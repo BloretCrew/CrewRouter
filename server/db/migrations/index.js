@@ -30,6 +30,7 @@ const {
   ensureModelsPricingFields,
   ensureModelsThinkingFields,
   ensureModelsForwardReasoningEffort,
+  ensureModelsCacheMultiplierColumn,
   ensureModelsUpstreamIdColumn,
   ensureModelResolutionIndexes,
   ensureUserGroupsTables,
@@ -125,6 +126,7 @@ const STARTUP_MIGRATIONS = [
     ensureModelsPricingFields,
     ensureModelsThinkingFields,
     ensureModelsForwardReasoningEffort,
+    ensureModelsCacheMultiplierColumn,
     ensureModelsUpstreamIdColumn,
     ensureModelResolutionIndexes,
     // user_groups 需先于 ensureAuthModeTables（auth_invites.group_id 外键引用）

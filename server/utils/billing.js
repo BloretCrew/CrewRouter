@@ -5,12 +5,13 @@
  * 管理员仅需设置 倍率 (model_multiplier)。
  *
  * 计算公式:
- *   weighted_tokens = (未缓存输入 + 缓存输入 × 0.1 + 输出 token) × 倍率
+ *   weighted_tokens = (未缓存输入 + 缓存输入 × 缓存倍率 + 输出 token) × 倍率
  *   points_cost     = weighted_tokens / 1,000,000
  *   1 积分 = 1,000,000 加权 Token
  *
  * 缓存命中折扣:
- *   - 缓存命中的输入 token 按 10% 计算 (90% 折扣)
+ *   - 每个模型通过 cache_multiplier 配置缓存输入权重 (默认 0.1，即 90% 折扣)
+ *   - 0 表示缓存输入免费；1 表示无折扣
  */
 
 const CACHE_HIT_DISCOUNT = 0.1;
@@ -79,6 +80,17 @@ function normalizeModelMultiplier(value) {
 }
 
 /**
+ * 缓存命中倍率：缓存输入 token 按 倍率 × 缓存倍率 计费。
+ * 0 表示缓存免费，1 表示无折扣；缺失或非法值回退为 CACHE_HIT_DISCOUNT (0.1)。
+ */
+function normalizeCacheMultiplier(value) {
+  if (value === null || value === undefined || value === '') return CACHE_HIT_DISCOUNT;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return CACHE_HIT_DISCOUNT;
+  return Math.min(number, 1);
+}
+
+/**
  * Calculate weighted tokens and points cost for a single API request.
  *
  * @param {object} modelConfig - Model configuration from DB
@@ -95,6 +107,8 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
 
   // 唯一倍率系数；0 表示无限制（不消耗积分）
   const multiplier = normalizeModelMultiplier(modelConfig.model_multiplier);
+  // 缓存命中倍率按模型配置，缺失回退 0.1（与旧行为一致）
+  const cacheMultiplier = normalizeCacheMultiplier(modelConfig.cache_multiplier);
 
   // 计算输入 token（区分缓存命中和未命中）
   const cachedInputTokens = Math.min(cachedTokens, promptTokens);
@@ -112,9 +126,9 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
   const imageTokens = Math.min(inputImageTokens, uncachedInputTokens);
   const nonImageInputTokens = uncachedInputTokens - imageTokens;
 
-  // 加权 token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × 0.1 + 输出) × 倍率
+  // 加权 token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × 缓存倍率 + 输出) × 倍率
   const weightedTokens = Math.round(
-    (nonImageInputTokens + imageTokens * imageRatio + cachedInputTokens * CACHE_HIT_DISCOUNT + completionTokens) * multiplier
+    (nonImageInputTokens + imageTokens * imageRatio + cachedInputTokens * cacheMultiplier + completionTokens) * multiplier
   );
 
   // 1 积分 = 1,000,000 加权 token
@@ -136,6 +150,7 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
       weightedTokens,
       pointsCost,
       multiplier,
+      cacheMultiplier,
       cacheHitRate: promptTokens > 0 ? (cachedInputTokens / promptTokens * 100).toFixed(1) : 0
     }
   };
@@ -144,6 +159,7 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
 module.exports = {
   calculateCost,
   normalizeModelMultiplier,
+  normalizeCacheMultiplier,
   countImageBlocks,
   estimateImageTokens,
   CACHE_HIT_DISCOUNT,

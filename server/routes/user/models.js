@@ -10,13 +10,14 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
-const { normalizeModelMultiplier } = require('../../utils/billing');
+const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('../../utils/billing');
+const { attachExpectedMultiplier } = require('../../utils/expected-multiplier');
 
 const { checkModelOwnership, getUserPersonalTeam } = require('./shared');
 
 // 用户添加模型到个人 Team
 router.post('/models', requireAuth, async (req, res) => {
-  const { id, provider, series, description, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias, completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, model_multiplier, completion_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, enabled } = req.body;
+  const { id, provider, series, description, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias, completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, enabled } = req.body;
 
   if (!provider) {
     return res.status(400).json({ error: '供应商不能为空' });
@@ -58,15 +59,15 @@ router.post('/models', requireAuth, async (req, res) => {
         reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens,
         rate_limit_rpm, rate_limit_tpm, icon_url, alias,
         completion_ratio, image_ratio, audio_ratio, model_price, billing_mode,
-        model_multiplier, completion_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, created_by)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
+        model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, created_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
     `, [modelId, name, provider, series || '', description || '', enabled !== false,
       input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0,
       reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0,
       rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0,
       model_price || 0, billing_mode || 'ratio',
-      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0,
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier),
       upstreamModelId, thinking_model_id || '', non_thinking_model_id || '',
       req.personalProviderManager ? null : req.authUser.id]);
 
@@ -91,7 +92,7 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
   descriptionFrom: (req) => `更新模型 #${req.params.id}`,
 }), async (req, res) => {
   const modelId = req.params.id;
-  const { series, description, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias, completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, model_multiplier, completion_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, enabled } = req.body;
+  const { series, description, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias, completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, enabled } = req.body;
 
   try {
     const ownership = await checkModelOwnership(req.authUser.id, modelId, req.personalProviderManager);
@@ -110,7 +111,7 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
         rate_limit_rpm = $11, rate_limit_tpm = $12, icon_url = $13, alias = $14,
         completion_ratio = $15, image_ratio = $16, audio_ratio = $17,
         model_price = $18, billing_mode = $19,
-        model_multiplier = $20, completion_multiplier = $21, upstream_model_id = $22,
+        model_multiplier = $20, completion_multiplier = $21, cache_multiplier = COALESCE($25::numeric, cache_multiplier), upstream_model_id = $22,
         thinking_model_id = $23, non_thinking_model_id = $24
       WHERE id = $1
     `, [modelId, name, series || '', description || '', enabled !== false,
@@ -120,7 +121,10 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0,
       model_price || 0, billing_mode || 'ratio',
       normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0,
-      upstreamModelId, thinking_model_id || '', non_thinking_model_id || '']);
+      upstreamModelId, thinking_model_id || '', non_thinking_model_id || '',
+      cache_multiplier === undefined || cache_multiplier === null || cache_multiplier === ''
+        ? null
+        : normalizeCacheMultiplier(cache_multiplier)]);
 
     Logger.info(`[用户编辑模型] 用户 ${req.authUser.username} 编辑了模型 ${modelId}`);
     res.json({ success: true });
@@ -218,8 +222,9 @@ router.get('/my-team-models', requireAuth, async (req, res) => {
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
              m.cached_output_price_per_1k_tokens,
              m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
+             m.reference_cached_output_price_per_1k_tokens,
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by,
-             m.billing_mode, m.model_multiplier, m.completion_multiplier,
+             m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
              m.upstream_model_id, m.thinking_model_id, m.non_thinking_model_id,
              p.name AS provider_name,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS display_upstream_id
@@ -230,7 +235,7 @@ router.get('/my-team-models', requireAuth, async (req, res) => {
       ORDER BY m.provider, m.name
     `, [personalTeam.id]);
 
-    res.json(result.rows);
+    res.json(await attachExpectedMultiplier(pool, result.rows));
   } catch (error) {
     Logger.error('[获取个人Team模型] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

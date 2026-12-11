@@ -91,7 +91,7 @@
   <script src="/js/liquid-glass.js?v=cr-liquid-43" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <script src="/js/i18n.js?v=cr-liquid-41" defer></script>
-  <script src="/js/shared/model-multiplier.js?v=unlimited-multiplier-20261208" defer></script>
+  <script src="/js/shared/model-multiplier.js?v=expected-multiplier-20261211" defer></script>
   <script>
     (function() {
       var theme = localStorage.getItem('theme') || 'system';
@@ -1970,13 +1970,18 @@
         <div style="border-top:1px solid var(--border);margin:16px 0;padding-top:16px;">
           <div style="font-weight:600;margin-bottom:12px;color:var(--foreground);"><span data-i18n="倍率设置">倍率设置</span></div>
           <small style="display:block;margin-bottom:12px;color:var(--muted-foreground);"><span data-i18n="倍率控制模型请求的积分消耗速度。1 积分 = 1,000,000 加权 Token。">
-            倍率控制模型请求的积分消耗速度。1 积分 = 1,000,000 加权 Token。</span><br><span data-i18n="加权 Token = (输入Token + 缓存输入×0.1 + 输出Token) × 倍率">
-            加权 Token = (输入Token + 缓存输入×0.1 + 输出Token) × 倍率
+            倍率控制模型请求的积分消耗速度。1 积分 = 1,000,000 加权 Token。</span><br><span data-i18n="加权 Token = (输入Token + 缓存输入×缓存命中倍率 + 输出Token) × 倍率">
+            加权 Token = (输入Token + 缓存输入×缓存命中倍率 + 输出Token) × 倍率
           </span></small>
           <div class="form-group">
             <label for="modelMultiplier"><span data-i18n="倍率">倍率</span></label>
             <input type="number" id="modelMultiplier" class="input" min="0" step="0.01" value="1.0">
             <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1；设为 0 表示无限制">模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1；设为 0 表示无限制</span></small>
+          </div>
+          <div class="form-group">
+            <label for="modelCacheMultiplier"><span data-i18n="缓存命中倍率">缓存命中倍率</span></label>
+            <input type="number" id="modelCacheMultiplier" class="input" min="0" max="1" step="0.01" value="0.1">
+            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="缓存命中的输入 Token 按 倍率×此系数 计费。1 表示无折扣，0 表示缓存免费，默认 0.1（一折）">缓存命中的输入 Token 按 倍率×此系数 计费。1 表示无折扣，0 表示缓存免费，默认 0.1（一折）</span></small>
           </div>
         </div>
         <div style="border-top:1px solid var(--border);margin:16px 0;padding-top:16px;">
@@ -2920,8 +2925,8 @@
   <script src="/js/admin/core.js?v=cr-liquid-43" defer></script>
   <script src="/js/admin/users.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/models-02-batch.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=cache-multiplier-20261211" defer></script>
+  <script src="/js/admin/models-02-batch.js?v=cache-multiplier-20261211" defer></script>
   <script src="/js/admin/models-03-sticky-series.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-01-form-keys.js?v=refactor-20261129" defer></script>

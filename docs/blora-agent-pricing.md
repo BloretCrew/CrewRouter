@@ -11,9 +11,11 @@
 CrewRouter 的倍率计费公式（`server/utils/billing.js`）保持为：
 
 ```text
-weighted_tokens = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × 0.1 + 输出) × model_multiplier
+weighted_tokens = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × cache_multiplier + 输出) × model_multiplier
 points = weighted_tokens / 1,000,000
 ```
+
+`cache_multiplier` 为每模型配置的缓存命中倍率（默认 0.1），管理员在模型设置中逐个配置。
 
 因此：
 

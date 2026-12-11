@@ -346,6 +346,21 @@ async function ensureModelsForwardReasoningEffort() {
   }
 }
 
+// ========== 自动迁移：为 models 添加缓存命中倍率 ==========
+async function ensureModelsCacheMultiplierColumn() {
+  try {
+    const cols = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'models'`);
+    const colNames = cols.rows.map(r => r.column_name);
+    if (!colNames.includes('cache_multiplier')) {
+      await pool.query(`ALTER TABLE models ADD COLUMN cache_multiplier DECIMAL(10, 4) DEFAULT 0.1`);
+      Logger.info('[迁移] 已为 models 表添加 cache_multiplier 字段');
+    }
+  } catch (err) {
+    Logger.error(`[迁移] models cache_multiplier 字段迁移跳过: ${err.message}`);
+    throw err;
+  }
+}
+
 // ========== 自动迁移：为 models 添加 upstream_model_id 列（支持同名模型来自不同供应商） ==========
 async function ensureModelsUpstreamIdColumn() {
   try {
@@ -1031,4 +1046,4 @@ async function ensurePolicyPlatformSchema() {
   await require('../../utils/policy/schema').ensurePolicySchema(pool);
 }
 
-module.exports = { ensureInstanceSettingsTable, ensurePolicyPlatformSchema, ensureRedemptionCodesTable, ensureBalanceAndRedemptionUseTable, ensureUserCodeBalancesTable, ensureConversationsTable, ensureProvidersGrpColumn, ensureProvidersModelsUrlColumn, ensureModelsSeriesColumn, ensureSeriesTable, ensureModelsAliasColumn, ensureModelsPricingFields, ensureModelsThinkingFields, ensureModelsForwardReasoningEffort, ensureModelsUpstreamIdColumn, ensureAuthModeTables, ensureAuthEnhancements, ensureEmailVerification, ensureNotificationSettings, ensurePopupNotices, ensureHookNotifyRules, ensureBalanceAlertSettings, ensureProductsTable, ensureSessionSummariesTable, ensureQuotaDataTable, ensureUserGroupsTables, ensureReservedResources, ensureModelCreatedBy, ensureTeamsTables };
+module.exports = { ensureInstanceSettingsTable, ensurePolicyPlatformSchema, ensureRedemptionCodesTable, ensureBalanceAndRedemptionUseTable, ensureUserCodeBalancesTable, ensureConversationsTable, ensureProvidersGrpColumn, ensureProvidersModelsUrlColumn, ensureModelsSeriesColumn, ensureSeriesTable, ensureModelsAliasColumn, ensureModelsPricingFields, ensureModelsThinkingFields, ensureModelsForwardReasoningEffort, ensureModelsCacheMultiplierColumn, ensureModelsUpstreamIdColumn, ensureAuthModeTables, ensureAuthEnhancements, ensureEmailVerification, ensureNotificationSettings, ensurePopupNotices, ensureHookNotifyRules, ensureBalanceAlertSettings, ensureProductsTable, ensureSessionSummariesTable, ensureQuotaDataTable, ensureUserGroupsTables, ensureReservedResources, ensureModelCreatedBy, ensureTeamsTables };

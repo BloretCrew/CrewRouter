@@ -13,7 +13,7 @@ const { requireAuth, requireAdmin, requireProviderManager } = require('../../mid
 const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const { normalizeTestUserAgent } = require('../../utils/model-test');
-const { normalizeModelMultiplier } = require('../../utils/billing');
+const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('../../utils/billing');
 
 const { addModelsToFrontierTeams, purgeModelsCompletely } = require('./shared');
 
@@ -25,7 +25,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
 }), async (req, res) => {
   const { id, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
     completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, thinking_model_id, non_thinking_model_id,
-    model_multiplier, completion_multiplier, forward_reasoning_effort } = req.body;
+    model_multiplier, completion_multiplier, cache_multiplier, forward_reasoning_effort } = req.body;
   if (!provider) {
     return res.status(400).json({ error: '提供商不能为空' });
   }
@@ -43,8 +43,8 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
     await (client || pool).query(`
       INSERT INTO models (id, name, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
         completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, thinking_model_id, non_thinking_model_id,
-        model_multiplier, completion_multiplier, upstream_model_id, forward_reasoning_effort)
-      VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, TRUE), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+        model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, forward_reasoning_effort)
+      VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, TRUE), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         provider = EXCLUDED.provider,
@@ -70,11 +70,12 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         non_thinking_model_id = EXCLUDED.non_thinking_model_id,
         model_multiplier = EXCLUDED.model_multiplier,
         completion_multiplier = EXCLUDED.completion_multiplier,
+        cache_multiplier = EXCLUDED.cache_multiplier,
         upstream_model_id = EXCLUDED.upstream_model_id,
         forward_reasoning_effort = EXCLUDED.forward_reasoning_effort
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', thinking_model_id || '', non_thinking_model_id || '',
-      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, upstreamModelId, forward_reasoning_effort === true]);
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true]);
 
     if (enabled === false) {
       const keyIds = await clearDisabledModelBindings(client, [modelId]);

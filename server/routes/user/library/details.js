@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess } = require('./shared');
+const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 
 router.get('/models/:id/info', requireAuth, async (req, res) => {
   try {
@@ -25,8 +26,9 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       SELECT m.id AS model_id, m.name, m.alias, m.provider, m.series, m.description,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.cached_output_price_per_1k_tokens,
              m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
+             m.reference_cached_output_price_per_1k_tokens,
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
-             m.billing_mode, m.model_multiplier, m.completion_multiplier,
+             m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
              m.thinking_model_id, m.non_thinking_model_id,
              p.name AS provider_name, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
@@ -46,7 +48,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       return res.status(404).json({ error: '模型不存在' });
     }
 
-    const row = result.rows[0];
+    const [row] = await attachExpectedMultiplier(pool, [result.rows[0]]);
     res.json({
       model_id: row.model_id,
       name: row.name,
@@ -58,6 +60,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       cached_output_price_per_1k_tokens: row.cached_output_price_per_1k_tokens,
       reference_input_price_per_1k_tokens: row.reference_input_price_per_1k_tokens,
       reference_output_price_per_1k_tokens: row.reference_output_price_per_1k_tokens,
+      reference_cached_output_price_per_1k_tokens: row.reference_cached_output_price_per_1k_tokens,
       rate_limit_rpm: row.rate_limit_rpm,
       rate_limit_tpm: row.rate_limit_tpm,
       icon_url: row.icon_url,
@@ -67,6 +70,9 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       billing_mode: row.billing_mode,
       model_multiplier: row.model_multiplier,
       completion_multiplier: row.completion_multiplier,
+      cache_multiplier: row.cache_multiplier,
+      expected_multiplier: row.expected_multiplier,
+      cache_hit_rate: row.cache_hit_rate,
       thinking_model_id: row.thinking_model_id,
       non_thinking_model_id: row.non_thinking_model_id,
       upstream_model_id: row.upstream_model_id,

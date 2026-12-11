@@ -198,6 +198,7 @@ async function initDatabase() {
         cached_output_price_per_1k_tokens DECIMAL(10, 6) DEFAULT 0,
         model_multiplier DECIMAL(10, 4) DEFAULT 1.0,
         completion_multiplier DECIMAL(10, 4) DEFAULT 1.0,
+        cache_multiplier DECIMAL(10, 4) DEFAULT 0.1,
         rate_limit_rpm INTEGER DEFAULT 0,
         rate_limit_tpm BIGINT DEFAULT 0,
         icon_url VARCHAR(500) DEFAULT '',
@@ -301,7 +302,8 @@ async function initDatabase() {
     // 添加倍率字段（如果不存在）
     const multiplierCols = [
       { name: 'model_multiplier', type: 'DECIMAL(10, 4) DEFAULT 1.0' },
-      { name: 'completion_multiplier', type: 'DECIMAL(10, 4) DEFAULT 1.0' }
+      { name: 'completion_multiplier', type: 'DECIMAL(10, 4) DEFAULT 1.0' },
+      { name: 'cache_multiplier', type: 'DECIMAL(10, 4) DEFAULT 0.1' }
     ];
     for (const col of multiplierCols) {
       const colCheck = await client.query(`

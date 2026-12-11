@@ -19,5 +19,10 @@
     return parsed === 0 ? label(value) : `×${parsed.toFixed(2)}`;
   }
 
-  window.ModelMultiplier = { number, label, format };
+  // 预期倍率展示：缺失时回退到计费倍率（服务端仅在展示层提供 expected_multiplier）
+  function expected(expValue, baseValue) {
+    return expValue === null || expValue === undefined || expValue === '' ? baseValue : expValue;
+  }
+
+  window.ModelMultiplier = { number, label, format, expected };
 })();

@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomUUID, createHash } = require('crypto');
-const { calculateCost, normalizeModelMultiplier } = require('./billing');
+const { calculateCost, normalizeModelMultiplier, normalizeCacheMultiplier } = require('./billing');
 const { moneyToString } = require('./money');
 const { checkQuotaRules } = require('./points-deduct');
 const MAX_OUTPUT_TOKENS = 4096;
@@ -40,7 +40,7 @@ function createStore({ pool, getKeys }) {
   }
 
   async function targets(userId, db = pool, modelId = null) {
-    const result = await db.query(`SELECT m.id, m.name, m.upstream_model_id, m.model_multiplier,
+    const result = await db.query(`SELECT m.id, m.name, m.upstream_model_id, m.model_multiplier, m.cache_multiplier,
       p.id AS provider_id, p.name AS provider_name, p.base_url, p.format,
       p.api_key, p.api_keys, p.key_mode, p.proxy_pool, p.proxy_subscription_url,
       p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system,
@@ -113,6 +113,7 @@ function createStore({ pool, getKeys }) {
         provider_id: model.provider_id, provider_name: model.provider_name, key_id,
         key_label: entry.label || `Key ${getKeys(model).findIndex(item => keyId(item.key) === key_id) + 1}`,
         protocol: model.format || 'openai', model_multiplier: normalizeModelMultiplier(model.model_multiplier),
+        cache_multiplier: normalizeCacheMultiplier(model.cache_multiplier),
         configuration_hash: configurationHash(model), path: 'provider_direct', max_output_tokens: MAX_OUTPUT_TOKENS, timeout_ms: 60000 };
       return (await db.query(`INSERT INTO model_trace_jobs(id,user_id,team_id,model_id,provider_id,idempotency_key,parent_job_id,target,version)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [randomUUID(), userId, model.team_id, model.id, model.provider_id, body.idempotency_key, body.parent_job_id || null, target, version])).rows[0];

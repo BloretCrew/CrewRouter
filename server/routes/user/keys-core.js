@@ -10,6 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const apiKeyPermissions = require('../../utils/api-key-permissions');
+const { attachExpectedMultiplier } = require('../../utils/expected-multiplier');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 
 const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
@@ -57,6 +58,8 @@ router.get('/models', requireAuth, async (req, res) => {
         p.name AS provider_name,
         m.input_price_per_1k_tokens,
         m.output_price_per_1k_tokens,
+        m.model_multiplier,
+        m.cache_multiplier,
         COALESCE(m.output_kind, 'chat') AS output_kind
        FROM models m
        JOIN providers p ON m.provider = p.id AND p.enabled = TRUE
@@ -66,7 +69,7 @@ router.get('/models', requireAuth, async (req, res) => {
        ORDER BY m.name`,
       [req.authUser.id]
     );
-    res.json(result.rows);
+    res.json(await attachExpectedMultiplier(pool, result.rows));
   } catch (error) {
     Logger.error('[获取模型列表] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

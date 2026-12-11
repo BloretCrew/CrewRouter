@@ -199,7 +199,7 @@ function failResult(modelMeta, error) {
 async function testModel(modelId, userId) {
   // 先查模型元信息（不限 enabled），失败时也能返回模型名
   const metaResult = await pool.query(
-    `SELECT m.id, m.name, m.upstream_model_id, m.enabled AS model_enabled, m.model_multiplier,
+    `SELECT m.id, m.name, m.upstream_model_id, m.enabled AS model_enabled, m.model_multiplier, m.cache_multiplier,
             p.id AS provider_id, p.name AS provider_name, p.enabled AS provider_enabled,
             p.base_url, p.api_key, p.api_keys, p.api_key_select_mode, p.format,
             p.test_user_agent, p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system, p.proxy_pool
@@ -354,7 +354,7 @@ async function testModel(modelId, userId) {
   const durationSec = latency / 1000;
   const tokensPerSecond = durationSec > 0 ? (completionTokens / durationSec) : 0;
 
-  const modelConfig = { model_multiplier: model.model_multiplier };
+  const modelConfig = { model_multiplier: model.model_multiplier, cache_multiplier: model.cache_multiplier };
   const tokenUsage = { promptTokens, completionTokens, cachedTokens };
   const costInfo = calculateCost(modelConfig, tokenUsage);
 

@@ -40,7 +40,8 @@ async _expandLibraryProvidersInitial(container) {
         }
       }
       const isCurrent = (currentModel && String(currentModel.id) === String(modelId)) || inQueue;
-      const modelMult = window.ModelMultiplier.format(model.model_multiplier);
+      const modelMult = window.ModelMultiplier.format(
+        window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
       const providerId = model.provider_id || model.provider || '';
@@ -120,8 +121,8 @@ async _expandLibraryProvidersInitial(container) {
           ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
           <div class="model-library-item-price">
             <span class="model-price-item">
-              <span class="model-price-label">${t('倍率')}</span>
-              <span class="model-price-value">${modelMult}</span>
+              <span class="model-price-label">${t('预期倍率')}</span>
+              ${this._renderModelMultiplierTip(model, modelMult)}
             </span>
           </div>
           ${isKeyPicker ? '' : `<div class="trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>`}
@@ -173,9 +174,12 @@ async _expandLibraryProvidersInitial(container) {
       const latency = hasLatency ? Number(model.test_latency_ms) : null;
       const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
       const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
-      // Current gateway billing uses one multiplier for text input/output and
-      // a 10% weight for cache hits (server/utils/billing.js). Legacy price columns are not billable rates.
+      // 计费：文本输入/输出共用 倍率；缓存命中的输入按 倍率×cache_multiplier（每模型配置，默认 0.1）计费。
+      // Legacy price columns are not billable rates. 预期倍率仅用于展示。
       const multiplier = window.ModelMultiplier.number(model.model_multiplier);
+      const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
+        ? 0.1
+        : window.ModelMultiplier.number(model.cache_multiplier);
       const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
       const priceItem = (label, value) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(price.format(value))}</dd></div>`;
 
@@ -234,8 +238,12 @@ async _expandLibraryProvidersInitial(container) {
           </div>` : ''}
           ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
           <div class="ml-card-pricing">
-            <div class="ml-card-price-caption">${escapeHtml(t('积分 / 百万 Token'))}</div>
-            <dl>${priceItem('输入', multiplier)}${priceItem('输出', multiplier)}${priceItem('缓存读取', multiplier / 10)}</dl>
+            <div class="ml-card-price-caption">
+              <span>${escapeHtml(t('积分 / 百万 Token'))}</span>
+              ${this._renderModelMultiplierTip(model, window.ModelMultiplier.format(
+                window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier)))}
+            </div>
+            <dl>${priceItem('输入', multiplier)}${priceItem('输出', multiplier)}${priceItem('缓存读取', multiplier * cacheMultiplier)}</dl>
           </div>
           <div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>
         </div>
@@ -254,6 +262,49 @@ async _expandLibraryProvidersInitial(container) {
         </div>
       </div>
       `;
+    },
+
+    // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，悬停展开计费明细。
+    _renderModelMultiplierTip(model, valueText) {
+      const text = valueText != null
+        ? valueText
+        : window.ModelMultiplier.format(
+          window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
+      const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
+        ? 0.1
+        : window.ModelMultiplier.number(model.cache_multiplier);
+      const row = (label, value) => `<span class="ml-mult-tip-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`;
+      const rows = [
+        row('预期倍率', text),
+        row('计费倍率', window.ModelMultiplier.format(model.model_multiplier)),
+        row('缓存命中倍率', window.ModelMultiplier.format(cacheMultiplier))
+      ];
+      const hitRate = model.cache_hit_rate;
+      if (hitRate != null && hitRate !== '' && Number.isFinite(Number(hitRate))) {
+        rows.push(row('缓存命中率（30天）', `${Math.round(Number(hitRate) * 1000) / 10}%`));
+      }
+      rows.push(row('参考价（每百万 Token）', this._formatReferencePrices(model)));
+      return `<span class="blora-tooltip ml-mult-wrap" tabindex="-1">
+        <span class="ml-mult-value">${escapeHtml(text)}</span>
+        <span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span>
+      </span>`;
+    },
+
+    _formatReferencePrices(model) {
+      const perMillion = value => {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed * 1000 : null;
+      };
+      const input = perMillion(model.reference_input_price_per_1k_tokens);
+      const output = perMillion(model.reference_output_price_per_1k_tokens);
+      const cached = perMillion(model.reference_cached_output_price_per_1k_tokens);
+      if (input == null && output == null && cached == null) return '—';
+      const formatter = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 4 });
+      const parts = [];
+      if (input != null) parts.push(`${t('输入')} ${formatter.format(input)}`);
+      if (output != null) parts.push(`${t('输出')} ${formatter.format(output)}`);
+      if (cached != null) parts.push(`${t('缓存')} ${formatter.format(cached)}`);
+      return parts.join(' · ');
     },
 
     _formatUptimeSlotLabel(dateStr, granularity) {

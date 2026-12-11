@@ -12,6 +12,7 @@
       document.getElementById('modelRateLimitRpm').value = model.rate_limit_rpm || 0;
       document.getElementById('modelRateLimitTpm').value = model.rate_limit_tpm || 0;
       document.getElementById('modelMultiplier').value = model.model_multiplier != null && model.model_multiplier !== '' ? model.model_multiplier : 1.0;
+      document.getElementById('modelCacheMultiplier').value = model.cache_multiplier != null && model.cache_multiplier !== '' ? model.cache_multiplier : 0.1;
       document.getElementById('modelEnabled').value = model.enabled.toString();
       const freEl = document.getElementById('modelForwardReasoningEffort');
       if (freEl) freEl.value = (model.forward_reasoning_effort === true).toString();
@@ -93,6 +94,8 @@
       const rate_limit_tpm = parseInt(document.getElementById('modelRateLimitTpm').value);
       const multiplierInput = parseFloat(document.getElementById('modelMultiplier').value);
       const model_multiplier = Number.isFinite(multiplierInput) ? multiplierInput : 1.0;
+      const cacheMultiplierInput = parseFloat(document.getElementById('modelCacheMultiplier').value);
+      const cache_multiplier = Number.isFinite(cacheMultiplierInput) ? cacheMultiplierInput : 0.1;
       const enabled = document.getElementById('modelEnabled').value === 'true';
       const thinking_model_id = document.getElementById('modelThinkingModel').value;
       const non_thinking_model_id = document.getElementById('modelNonThinkingModel').value;
@@ -108,7 +111,7 @@
         const response = await fetch('/api/admin/models', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, upstream_model_id, alias, provider, series, description, input_price_per_1k_tokens: 1.0, output_price_per_1k_tokens: 1.0, rate_limit_rpm, rate_limit_tpm, enabled, model_multiplier, thinking_model_id, non_thinking_model_id, forward_reasoning_effort, test_user_agent })
+          body: JSON.stringify({ id, upstream_model_id, alias, provider, series, description, input_price_per_1k_tokens: 1.0, output_price_per_1k_tokens: 1.0, rate_limit_rpm, rate_limit_tpm, enabled, model_multiplier, cache_multiplier, thinking_model_id, non_thinking_model_id, forward_reasoning_effort, test_user_agent })
         });
 
         if (response.ok) {

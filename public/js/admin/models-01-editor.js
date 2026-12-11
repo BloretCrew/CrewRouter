@@ -281,6 +281,7 @@
       document.getElementById('modelRateLimitRpm').value = '0';
       document.getElementById('modelRateLimitTpm').value = '0';
       document.getElementById('modelMultiplier').value = '1.0';
+      document.getElementById('modelCacheMultiplier').value = '0.1';
       document.getElementById('modelEnabled').value = 'true';
       const freEl = document.getElementById('modelForwardReasoningEffort');
       if (freEl) freEl.value = 'false';

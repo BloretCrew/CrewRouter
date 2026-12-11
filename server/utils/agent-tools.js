@@ -325,7 +325,7 @@ function systemPrompt() {
     '',
     '倍率规则：',
     '- 1 积分 = 1,000,000 加权 Token。',
-    '- 加权 Token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × 0.1 + 输出) × model_multiplier。',
+    '- 加权 Token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × cache_multiplier + 输出) × model_multiplier（cache_multiplier 为每模型配置的缓存命中倍率，默认 0.1）。',
     '- 只允许调整 model_multiplier，不得修改 completion_multiplier 或计费公式。',
     '- new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率；服务端会重算，必须保持一致。',
     '- 先调用 preview_multiplier_batch；确认返回的 write_args 后，把 write_args 原样交给 batch_set_model_multipliers。',

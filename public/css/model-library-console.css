@@ -547,7 +547,37 @@
   background: var(--hover);
   border-radius: var(--lg-radius-field);
 }
-#modelLibraryPage .ml-card-price-caption { color: var(--lg-fg-secondary); font-size: 11px; margin-block-end: 4px; }
+#modelLibraryPage .ml-card-price-caption {
+  color: var(--lg-fg-secondary);
+  font-size: 11px;
+  margin-block-end: 4px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* 预期倍率：卡面唯一露出的计费数字，虚线下划线提示可悬停 */
+.ml-mult-wrap { cursor: help; }
+.ml-mult-value {
+  border-block-end: 1px dashed currentColor;
+  font-variant-numeric: tabular-nums;
+}
+#modelLibraryPage .ml-card-price-caption .ml-mult-value,
+#keyModelsModal .ml-mult-value {
+  color: var(--lg-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ml-mult-tip {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 14rem;
+  text-align: start;
+  white-space: nowrap;
+}
+.ml-mult-tip-row { display: flex; justify-content: space-between; gap: 16px; }
+.ml-mult-tip-row > span { color: var(--lg-tooltip-fg); opacity: 0.72; }
+.ml-mult-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 #modelLibraryPage :is(.ml-card-pricing dl, .ml-card-test-metrics) {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
