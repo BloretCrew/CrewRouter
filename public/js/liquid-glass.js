@@ -228,7 +228,7 @@
   const TEAM_PANELS = ':is(#modelLibraryPage, #adminModelLibraryPage).active .model-library-grid > .model-library-team';
   const VIEWPORT_GATED = `${PAGE_PANELS}, ${TEAM_PANELS}, .lg-page.active .cr-health-pill`;
   const PERSISTENT_PANELS = `${PAGE_PANELS}, ${TEAM_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page :is(.ba-history, .ba-main), [data-liquid-panel]`;
-  const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
+  const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .library-more-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
   const MODEL_PICKER_PANELS = '.provider-model-picker-dialog[open], #keyModelsModal[open], #modelPickerModal[open], .model-picker-modal, .key-model-picker-dialog[open]';
   const NATIVE_POPOVER = '.lg-native-select-popup';
   const TARGET_GROUPS = [
@@ -319,10 +319,30 @@
   const boxOwners = new Map();
   const adoptedHosts = new Set();
   const managedLensVars = new WeakMap();
+  const shadowDefs = new Map();
   let defs = null;
   let resizeObserver = null;
 
-  function ensureDefs() {
+  function isShadowRoot(root) {
+    return !!(root && typeof ShadowRoot === 'function' && root instanceof ShadowRoot);
+  }
+  function ensureDefs(root) {
+    // SVG url(#id) filters inside a ShadowRoot only resolve filters living
+    // in that same ShadowRoot (Chromium scopes SVG fragment refs per tree).
+    if (isShadowRoot(root)) {
+      const existing = shadowDefs.get(root);
+      if (existing && existing.isConnected) return existing;
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('data-lg-shadow-defs', '');
+      svg.style.cssText = 'position:fixed;width:0;height:0;overflow:hidden;pointer-events:none';
+      root.append(svg);
+      shadowDefs.set(root, svg);
+      optics.registerDefsRoot?.(svg);
+      return svg;
+    }
     if (defs && defs.isConnected) return defs;
     defs = document.createElementNS(NS, 'svg');
     defs.setAttribute('width', '0');
@@ -386,6 +406,14 @@
     if (!lens) return;
     lenses.delete(el);
     lens.filter.remove();
+    if (isShadowRoot(lens.defsRoot)) {
+      const svg = shadowDefs.get(lens.defsRoot);
+      if (svg && !svg.childElementCount) {
+        svg.remove();
+        shadowDefs.delete(lens.defsRoot);
+        optics.unregisterDefsRoot?.(svg);
+      }
+    }
     for (const node of new Set([el, lens.box, lens.shadowHost])) {
       if (node && managedLensVars.get(node) === lens.url) {
         managedLensVars.delete(node);
@@ -467,10 +495,11 @@
     if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
     const box = lensBox(el);
     if (!box) return;
-    const filter = optics.createFilter(ensureDefs(), `liquid-lens-${++serial}`);
+    const defsRoot = box.getRootNode();
+    const filter = optics.createFilter(ensureDefs(defsRoot), `liquid-lens-${++serial}`);
     const url = `url(#${filter.id})`;
-    const shadowHost = el.getRootNode()?.host;
-    lenses.set(el, { filter, profile, key: '', box, url, shadowHost });
+    const shadowHost = isShadowRoot(defsRoot) ? defsRoot.host : el.getRootNode()?.host;
+    lenses.set(el, { filter, profile, key: '', box, url, shadowHost, defsRoot });
     boxOwners.set(box, el);
     resizeObserver.observe(box);
     try { updateLens(el); } catch (err) { unregister(el); throw err; }
@@ -708,8 +737,15 @@
           item.indCreated.setAttribute('aria-hidden', 'true');
           box.prepend(item.indCreated);
         }
-        item.observer = new MutationObserver(() => updateIndicator(box));
-        item.observer.observe(box, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'] });
+        const attributeFilter = ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'];
+        // Stats tabs are native buttons: their selected state changes via .active.
+        if (box.matches('.stats-tab-bar')) attributeFilter.push('class');
+        item.observer = new MutationObserver(records => {
+          if (records.some(({ attributeName, target }) => attributeName !== 'class' || target.parentElement === box)) {
+            updateIndicator(box);
+          }
+        });
+        item.observer.observe(box, { subtree: true, attributes: true, attributeFilter });
         indicatorResize.observe(box);
       }
     }
@@ -1144,9 +1180,10 @@
       const sheet = document.createElement('style');
       sheet.textContent = `
         :host { --blora-color-action-primary-tint: transparent; }
-        .blora-select__popup { outline:0 !important; color:var(--lg-fg); }
+        .blora-select__trigger[aria-expanded="true"] { border-color: transparent; }
+        .blora-select__popup { outline:0 !important; color:var(--lg-fg); -webkit-backdrop-filter:var(--lens, var(--g-fallback-menu)); backdrop-filter:var(--lens, var(--g-fallback-menu)); }
         .blora-select__popup:popover-open { inset:var(--lg-select-top,8px) auto auto var(--lg-select-left,8px) !important; transform:none; }
-        .blora-select__option { position:relative; line-height:19px; padding:8px 12px 8px 34px; word-break:normal; }
+        .blora-select__option { box-sizing:border-box; position:relative; min-height:32px; border-radius:12px; line-height:18px; padding:7px 12px 7px 34px; word-break:normal; }
         .blora-select__option[aria-selected="true"] { color:var(--lg-accent-ink) !important; }
         .blora-select__option[data-selected] { background:transparent; }
         .blora-select__option[data-active] { background:var(--accent) !important; color:var(--lg-menu-active-ink, var(--on-accent)) !important; }
@@ -1241,13 +1278,60 @@
       return opened.has(host);
     }
     function syncBloraSelection(host, popup) {
-      for (const option of popup.querySelectorAll('[role="option"]')) {
+      const options = [...popup.querySelectorAll('[role="option"]')];
+      if (!options.length) return;
+      if (host.multiple) {
+        const raw = Array.isArray(host.values) ? host.values.map(String) : String(host.value ?? '').split(',').map(s => s.trim()).filter(Boolean);
+        const selectedSet = new Set(raw);
+        for (const option of options) {
+          option.id ||= `lg-menu-option-${++optionSerial}`;
+          const selected = selectedSet.has(String(option.dataset.value ?? ''));
+          option.toggleAttribute('data-selected', selected);
+          option.setAttribute('aria-selected', String(selected));
+        }
+        return;
+      }
+      let curVal = host.value == null || host.value === 'undefined' ? '' : String(host.value);
+      let matched = options.some(o => String(o.dataset.value ?? '') === curVal);
+      if (!matched) {
+        const declared = host.querySelector('blora-option[selected]');
+        if (declared) {
+          curVal = String(declared.getAttribute('value') ?? declared.textContent.trim());
+          matched = options.some(o => String(o.dataset.value ?? '') === curVal);
+        }
+      }
+      if (!matched) {
+        const trigger = triggerFor(host);
+        const trigText = trigger && !trigger.hasAttribute('data-placeholder') ? trigger.textContent.trim() : '';
+        if (trigText) {
+          const byLabel = options.find(o => o.textContent.trim() === trigText);
+          if (byLabel) {
+            curVal = String(byLabel.dataset.value ?? '');
+            matched = true;
+          }
+        }
+      }
+      for (const option of options) {
         option.id ||= `lg-menu-option-${++optionSerial}`;
-        if (host.multiple) continue;
-        const selected = option.dataset.value === host.value;
+        const selected = matched && String(option.dataset.value ?? '') === curVal;
         option.toggleAttribute('data-selected', selected);
         option.setAttribute('aria-selected', String(selected));
       }
+    }
+    function syncDropdownSelection(host, popup) {
+      const items = [...popup.querySelectorAll('.blora-dropdown__item')];
+      if (!items.length) return;
+      const hasAttrVal = host.hasAttribute('data-selected-value') || host.hasAttribute('value');
+      if (hasAttrVal) {
+        const cur = String(host.getAttribute('data-selected-value') ?? host.getAttribute('value') ?? '');
+        for (const item of items) {
+          const sel = String(item.dataset.value ?? '') === cur;
+          item.toggleAttribute('data-selected', sel);
+          item.setAttribute('aria-checked', String(sel));
+        }
+      }
+      const hasCheck = items.some(item => item.matches('[data-selected], [aria-checked="true"], [aria-selected="true"]'));
+      popup.toggleAttribute('data-has-checkmarks', hasCheck);
     }
     function promote(host) {
       if (!host.matches?.('blora-select, blora-dropdown') || opened.has(host)) return;
@@ -1255,6 +1339,7 @@
       const popup = isSelect ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
       if (!popup) return;
       if (isSelect) { styleSelect(host); syncBloraSelection(host, popup); }
+      else syncDropdownSelection(host, popup);
       // Blora focuses the current value on open, which would paint a second
       // filled row next to the hovered one. Keep the check only, and let the
       // first pointer move or arrow key take over the fill.
@@ -1341,7 +1426,7 @@
       popup.onclick = e => { const row = e.target.closest('[data-option-index]'); if (row) choose(Number(row.dataset.optionIndex)); };
       popup.onpointerover = e => { const row = e.target.closest('[data-option-index]'); if (row) selectActive(Number(row.dataset.optionIndex), false); };
       const selected = entries.findIndex(item => item.index === host.selectedIndex && !item.disabled);
-      selectActive(selected < 0 ? entries.findIndex(item => !item.disabled) : selected);
+      if (selected >= 0) entries[selected].row.scrollIntoView({ block: 'nearest' });
       return true;
     }
     scope.listen(document, 'pointerdown', e => {
@@ -1366,7 +1451,9 @@
       if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
         const forward = e.key === 'ArrowDown' || e.key === 'Home';
-        const start = e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : forward ? active + 1 : active - 1;
+        const fallbackIdx = entries.findIndex(item => item.index === host.selectedIndex && !item.disabled);
+        const base = active >= 0 ? active : fallbackIdx;
+        const start = e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : base < 0 ? (forward ? 0 : entries.length - 1) : (forward ? base + 1 : base - 1);
         for (let i = start; i >= 0 && i < entries.length; i += forward ? 1 : -1) if (!entries[i].disabled) { selectActive(i); break; }
         return;
       }
@@ -1519,6 +1606,8 @@
       for (const host of adoptedHosts) host.classList.remove('lg-scope');
       adoptedHosts.clear();
       defs?.remove(); defs = null;
+      for (const svg of shadowDefs.values()) { svg.remove(); optics.unregisterDefsRoot?.(svg); }
+      shadowDefs.clear();
       optics.clearCache(); palettePreviews.clear(); previewMaterial = '';
       clearWallpaperRaster(); wallpaperFrame = 0;
       $('#lg-wallpaper')?.remove();

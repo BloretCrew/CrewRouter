@@ -161,19 +161,6 @@
 .admin-model-library .aml-selection.ml-library-reorder-toolbar { display: flex; }
 .admin-model-library .aml-selection[hidden] { display: none !important; }
 
-/* 额度模块复用 provider-quota-stats 原生结构；宿主不额外制造滚动区。 */
-.admin-model-library .ml-model-quota-section .aml-quota-host { display: block; min-width: 0; max-height: none; overflow: visible; }
-.admin-model-library .ml-model-quota-section .quota-analysis {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.admin-model-library .ml-model-quota-section .quota-provider-grid { align-items: start; }
-.admin-model-library .ml-model-quota-section .quota-provider-card { align-self: start; }
-
 .admin-model-library .aml-check {
   display: inline-flex;
   flex: none;
@@ -332,9 +319,5 @@
 }
 
 @media (max-width: 390px) {
-  .admin-model-library .aml-quota-host,
-  .admin-model-library .ml-model-quota-section .aml-quota-host {
-    grid-template-columns: 1fr;
-  }
   #adminModelLibraryPage .ml-model-filter-bar { border-radius: 22px; }
 }

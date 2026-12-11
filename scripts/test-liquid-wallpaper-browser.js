@@ -137,7 +137,7 @@ async function main() {
     assert.ok(dialogLens.panelW > 200 && dialogLens.panelW < dialogLens.hostW, '透镜画在面板上');
     await cdp.evaluate(`document.getElementById('createApiKeyModal').close()`);
 
-    for (const page of ['/pages/usage.html', '/pages/store.html', '/pages/playground.html', '/pages/showcase.html', '/pages/data.html', '/pages/plain-login.html']) {
+    for (const page of ['/pages/usage.html', '/pages/store.html', '/pages/playground.html', '/pages/showcase.html', '/pages/data.html']) {
       await goto(cdp, base + page);
       const info = await cdp.evaluate(`({
         wall: !!document.getElementById('lg-wallpaper'),

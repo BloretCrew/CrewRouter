@@ -22,7 +22,7 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
       await target.waitForFunction(() => window.CrewRouterThemes?.active === 'liquid' && document.documentElement.dataset.consoleBoot === 'ready', undefined, { timeout: 30000 });
     };
     const scope = '#adminModelLibraryPage';
-    const panels = ['.model-library-header', '.model-library-binding-bar', '.ml-model-quota-section'];
+    const panels = ['.model-library-header', '.model-library-binding-bar'];
     await navigate('/admin#adminModelLibrary');
     await page.waitForSelector(`${scope}.active > [data-liquid-surface="panel"]`);
     const styles = [];
@@ -47,9 +47,8 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
       }));
     }
     assert.deepEqual(styles[0], styles[1]);
-    assert.deepEqual(styles[2], styles[1]);
     assert.equal(styles[0][1], '0px');
-    assert.equal(await page.locator(`${scope} .aml-quota-host .quota-heading`).count(), 0);
+    assert.equal(await page.locator(`${scope} [data-quota-context="overview"]`).count(), 0);
     await page.locator(`${scope} .model-library-header .ml-library-more-trigger`).click();
     const menu = page.locator(`${scope} .model-library-header .blora-dropdown__menu`);
     await page.waitForFunction(sel => {
@@ -86,8 +85,8 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     assert.deepEqual(collapseToggle, ['50%', '0px']);
     await page.evaluate(() => CrewRouterLiquid.setAppearance({ performanceMode: true }));
     await page.waitForFunction(() => {
-      const plate = document.querySelector('#adminModelLibraryPage .ml-model-quota-section');
-      return plate && !plate.style.getPropertyValue('--lens') && getComputedStyle(plate).backdropFilter === 'none';
+      const plate = document.querySelector('#adminModelLibraryPage .model-library-binding-bar');
+      return plate && !plate.style.getPropertyValue('--lens') && getComputedStyle(plate).backdropFilter.startsWith('blur(');
     });
     await page.evaluate(() => CrewRouterLiquid.setAppearance({ performanceMode: false }));
     await navigate('/console#modelLibrary');

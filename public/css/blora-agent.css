@@ -729,8 +729,12 @@
 
 /* ---------- 顶栏：模式分段控件 + 模型按钮 + 余额 ---------- */
 .lg-page.blora-agent-page .ba-top { gap: 8px; margin-block-end: 8px; }
-.lg-page.blora-agent-page .ba-top blora-segmented { display: inline-block; }
-.lg-page.blora-agent-page .ba-top .blora-segmented__item { padding-inline: 14px; }
+.lg-page.blora-agent-page #baModeSwitch { flex: 0 0 auto; }
+.lg-page.blora-agent-page #baModeSwitch blora-segmented { display: flex; }
+.lg-page.blora-agent-page #baModeSwitch .blora-segmented { overflow: hidden; isolation: isolate; }
+.lg-page.blora-agent-page #baModeSwitch .blora-segmented__item { flex: 0 0 auto; padding-inline: 14px; }
+/* Selection must not change the button widths while the glass pill is moving. */
+:root[data-skin="liquid"] #baModeSwitch .blora-segmented__item { font-weight: 600; }
 .lg-page.blora-agent-page #baModelPicker {
   --blora-button-height: 34px;
   min-height: 34px;

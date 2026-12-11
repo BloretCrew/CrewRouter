@@ -17,6 +17,27 @@
   box-sizing: border-box;
 }
 
+.ml-filter-host--sticky {
+  position: sticky;
+  top: var(--ml-sticky-top, 12px);
+  z-index: 45;
+}
+
+.ml-filter-host--sticky:has(:focus-within, blora-select[data-open], .blora-dropdown[data-open]) {
+  z-index: var(--blora-z-dropdown, 1000);
+}
+
+.ml-filter-sticky-sentinel {
+  display: block;
+  height: 1px;
+  margin-top: -1px;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
 .ml-filter-anchor {
   position: relative;
   z-index: 30;
@@ -35,19 +56,16 @@
   gap: 8px;
   padding: 8px 10px;
   border-radius: 22px;
-  background: var(--g-tint-bar, rgba(255, 255, 255, 0.72));
+  background-color: var(--g-tint-bar, rgba(255, 255, 255, 0.72));
   -webkit-backdrop-filter: var(--g-fallback, blur(16px) saturate(1.4));
   backdrop-filter: var(--lens, var(--g-fallback, blur(16px) saturate(1.4)));
   box-shadow: var(--g-depth, 0 1px 0 rgba(255, 255, 255, 0.4) inset), var(--shadow-float, 0 8px 24px rgba(0, 0, 0, 0.08));
-  transition: border-radius 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              border-radius 0.2s ease,
+              box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ml-filter-shell.is-sticky {
-  position: fixed;
-  top: 12px;
-  left: var(--ml-sticky-left, 24px);
-  width: var(--ml-sticky-width, calc(100% - 48px));
-  z-index: 45;
   box-shadow: var(--g-depth, 0 1px 0 rgba(255, 255, 255, 0.4) inset), 0 12px 32px rgba(0, 0, 0, 0.14);
 }
 
@@ -277,6 +295,30 @@ blora-search.ml-filter-search input {
 
 .ml-filter-sticky-right[hidden] {
   display: none;
+}
+
+.ml-filter-sticky-right:not([hidden]) {
+  animation: ml-sticky-right-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ml-sticky-right-in {
+  from { opacity: 0; transform: translateX(6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (max-width: 768px) {
+  .ml-filter-host--sticky {
+    --ml-sticky-top: calc(var(--mobile-topbar-h, 52px) + env(safe-area-inset-top, 0px) + 6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ml-filter-shell {
+    transition: none;
+  }
+  .ml-filter-sticky-right:not([hidden]) {
+    animation: none;
+  }
 }
 
 .ml-filter-field--daterange {

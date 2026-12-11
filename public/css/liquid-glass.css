@@ -459,8 +459,8 @@ body.blora-page::before { content: none; }
 
 .lg-glass, .lg-glass-pill { position: relative; }
 
-/* ---------- 4. Blora 令牌桥接：作用域内的 Blora 组件改用玻璃令牌 ---------- */
-:is(.lg-page, .lg-scope) {
+/* ---------- 4. Blora 令牌桥接：作用域及壳层内的 Blora 组件改用玻璃令牌 ---------- */
+:is(.lg-page, .lg-scope, .blora-page, .blora-admin-page) {
   /* .blora-page 把 --accent 映射成 shadcn 的 soft 底；玻璃作用域抢回晶液品牌色 */
   --accent: var(--lg-palette-accent, oklch(.58 calc(var(--chroma) * 1.3) var(--hue)));
   --accent-hi: var(--lg-palette-accent-hi, oklch(.68 calc(var(--chroma) * 1.25) calc(var(--hue) - 12)));
@@ -557,9 +557,9 @@ body.blora-page::before { content: none; }
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-:root.dark :is(.lg-page, .lg-scope),
-:root[data-theme="dark"] :is(.lg-page, .lg-scope),
-:root[data-blora-color-scheme="dark"] :is(.lg-page, .lg-scope) {
+:root.dark :is(.lg-page, .lg-scope, .blora-page, .blora-admin-page),
+:root[data-theme="dark"] :is(.lg-page, .lg-scope, .blora-page, .blora-admin-page),
+:root[data-blora-color-scheme="dark"] :is(.lg-page, .lg-scope, .blora-page, .blora-admin-page) {
   --accent: var(--lg-palette-accent, oklch(.62 calc(var(--chroma) * 1.35) var(--hue)));
   --accent-hi: var(--lg-palette-accent-hi, oklch(.72 calc(var(--chroma) * 1.3) calc(var(--hue) - 12)));
   --accent-ink: var(--lg-palette-accent-ink, oklch(.82 calc(var(--chroma) * 1.1) var(--hue)));
@@ -906,7 +906,7 @@ body.blora-page::before { content: none; }
 }
 /* 固定列不画竖向分隔线：横向滚动时，内容在模糊层下滑过即可看出边界 */
 :is(.lg-page, .lg-scope) .blora-table :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) { box-shadow: none; }
-:is(.lg-page, .lg-scope) .blora-table-loading { background: color-mix(in srgb, var(--lg-surface) 60%, transparent); color: var(--lg-fg-secondary); }
+:is(.lg-page, .lg-scope) .blora-table-loading { background: transparent; color: var(--lg-fg-secondary); }
 /* 批量操作条：强调色着色胶囊 */
 :is(.lg-page, .lg-scope) .blora-table-bulk {
   gap: 8px;
@@ -1735,7 +1735,6 @@ blora-command[open] {
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
 }
-:is(.lg-page, .lg-scope) .blora-table-loading,
 :is(.lg-page, .lg-scope) .blora-table [data-frozen],
 :is(.lg-page, .lg-scope) .blora-table th[data-sticky],
 :is(.lg-page, .lg-scope) .blora-table td[data-sticky] {

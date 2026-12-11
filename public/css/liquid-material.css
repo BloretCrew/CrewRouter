@@ -4,6 +4,20 @@
   --lg-exit-time: .18s;
   --lg-exit-scale: .94;
   --lg-exit-ease: cubic-bezier(.4, 0, 1, 1);
+  /* Match the stats cards, without a second sampled backdrop. */
+  --lg-inset-surface: var(--sheet-2);
+  --lg-inset-hover: color-mix(in oklch, var(--sheet-2) 82%, var(--field-hover));
+  --lg-inset-rim: var(--g-depth);
+  --lg-select-edge: inset 0 0 0 .5px var(--line-strong);
+  --lg-select-open-edge: inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, transparent);
+  --lg-select-focus-edge: inset 0 0 0 2px color-mix(in oklch, var(--focus) 80%, var(--lg-fg));
+}
+:root[data-skin="liquid"][data-translucency="off"] {
+  --lg-inset-surface: var(--g-tint-menu);
+  --lg-inset-hover: color-mix(in oklch, var(--g-tint-menu) 88%, var(--lg-fg));
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-skin="liquid"] { --lg-inset-surface: var(--sheet); --lg-inset-hover: color-mix(in oklch, var(--sheet) 88%, var(--lg-fg)); }
 }
 [data-liquid-settings]:not([hidden]) { display: grid; gap: 10px; }
 [data-liquid-settings] > label, [data-skin-picker] > label {
@@ -62,29 +76,60 @@
 #userAvatar[hidden], #userAvatarInitial[hidden] { display: none !important; }
 .cr-avatar-initial { background: var(--accent-soft); color: var(--accent-ink); }
 
-/* Single material owner per field: the trigger or search wrapper, never the host plus an inner control. */
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select {
+/* Single material owner per field: unified Liquid Glass trigger & menu recipe across ALL selects and dropdowns. */
+:root[data-skin="liquid"] blora-select {
   padding: 0 !important; border: 0 !important; background: transparent !important;
   box-shadow: none !important; outline: none !important; backdrop-filter: none !important;
 }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger) {
+:root[data-skin="liquid"] blora-select::part(trigger) {
   box-sizing: border-box; inline-size: 100%; min-height: 34px;
-  border: 0; border-radius: 999px; background: var(--field); color: var(--lg-fg);
-  padding-inline: 13px 32px; box-shadow: inset 0 0 0 .5px var(--line-strong);
+  /* Legacy page styles have per-ID selectors; only geometry and material are locked here. */
+  border: 0 !important; border-radius: var(--lg-radius-pill) !important; corner-shape: round !important;
+  background: var(--field) !important; color: var(--lg-fg);
+  padding-inline: 13px 32px; font-family: var(--lg-font); font-size: 13px; font-weight: 500;
+  line-height: 34px; text-align: start;
+  box-shadow: var(--lg-select-edge) !important;
+  outline: 0 !important;
+  transition: background-color .16s ease, box-shadow .16s ease;
 }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):hover { background: var(--field-hover); }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):focus-visible,
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select[data-open]::part(trigger),
-:root[data-skin="liquid"] select[data-liquid-native-open],
-:root[data-skin="liquid"] select:focus-visible {
-  outline: 0; background-color: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
+:root[data-skin="liquid"] blora-select::part(trigger)::after {
+  inset-inline-end: 11px; width: 12px; height: 12px; border: 0;
+  background: currentColor; opacity: .52;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23000' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7'/%3E%3C/svg%3E") center / 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23000' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7'/%3E%3C/svg%3E") center / 12px no-repeat;
+  transform: translateY(-50%);
+}
+:root[data-skin="liquid"] blora-select[data-open]::part(trigger)::after {
+  transform: translateY(-50%) rotate(180deg);
+}
+:root[data-skin="liquid"] blora-select::part(trigger):hover { background: var(--field-hover) !important; }
+:root[data-skin="liquid"] blora-select[data-open]::part(trigger),
+:root[data-skin="liquid"] select[data-liquid-native-open] {
+  outline: 0 !important;
+  background-color: var(--field-hover) !important;
+  box-shadow: var(--lg-select-open-edge) !important;
+}
+:root[data-skin="liquid"] blora-select::part(trigger):focus-visible,
+:root[data-skin="liquid"] blora-select[data-open]::part(trigger):focus-visible,
+:root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]):focus-visible {
+  outline: 0 !important;
+  background-color: var(--field-hover) !important;
+  box-shadow: var(--lg-select-focus-edge) !important;
 }
 :root[data-skin="liquid"] blora-select::part(popup),
-:root[data-skin="liquid"] :is(.lg-native-select-popup, .blora-dropdown__menu, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"]) {
-  background: var(--g-tint-menu-clear); color: var(--lg-fg);
-  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)); backdrop-filter: var(--lens, var(--g-fallback-menu));
-  border: 0; border-radius: 18px; padding: 6px; box-shadow: var(--g-depth), var(--shadow-float);
-  outline: 0;
+:root[data-skin="liquid"] blora-select::part(popup):popover-open,
+:root[data-skin="liquid"] [data-liquid-menu-plate],
+:root[data-skin="liquid"] :is(.lg-native-select-popup, .blora-dropdown__menu, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .library-more-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, .library-key-bubble-menu, .provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .pg-context-menu, [data-liquid-surface="menu"]) {
+  isolation: isolate;
+  background: var(--g-tint-menu-clear) !important;
+  color: var(--lg-fg);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu));
+  backdrop-filter: var(--lens, var(--g-fallback-menu));
+  border: 0 !important;
+  border-radius: 18px !important;
+  padding: 6px !important;
+  box-shadow: var(--g-depth), var(--shadow-float) !important;
+  outline: 0 !important;
 }
 :root[data-skin="liquid"] blora-select::part(popup):popover-open,
 :root[data-skin="liquid"] :is(.blora-dropdown__menu, .lg-native-select-popup):popover-open {
@@ -94,32 +139,77 @@
   outline: 0 !important;
 }
 :root[data-skin="liquid"] blora-select::part(listbox) { max-height: none; overflow: visible; }
-:root[data-skin="liquid"] :is(.lg-native-select-popup [role="option"], .blora-dropdown__item),
+:root[data-skin="liquid"] .lg-native-select-popup [role="option"],
 :root[data-skin="liquid"] blora-select::part(option) {
   box-sizing: border-box; position: relative; display: block; min-height: 32px; border-radius: 12px;
   padding: 7px 12px 7px 34px; font: 450 13px/18px var(--lg-font); color: var(--lg-fg);
   text-align: start; white-space: normal; overflow-wrap: anywhere;
 }
-:root[data-skin="liquid"] .blora-dropdown__item { padding-inline-start: 10px; }
+:root[data-skin="liquid"] .blora-dropdown__item {
+  box-sizing: border-box; position: relative; display: block; min-height: 32px; border-radius: 12px;
+  padding: 7px 12px; font: 450 13px/18px var(--lg-font); color: var(--lg-fg);
+  text-align: start; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-skin="liquid"] .blora-dropdown__menu[data-has-checkmarks] .blora-dropdown__item {
+  padding-inline-start: 34px;
+}
+:root[data-skin="liquid"] .blora-dropdown__item:is([data-selected], [aria-checked="true"], [aria-selected="true"]) {
+  color: var(--lg-accent-ink);
+}
+:root[data-skin="liquid"] .blora-dropdown__item:is([data-selected], [aria-checked="true"], [aria-selected="true"])::before {
+  content: '✓'; position: absolute; inset-inline-start: 12px; color: inherit;
+}
 :root[data-skin="liquid"] .lg-native-select-popup [role="option"] { cursor: pointer; }
 :root[data-skin="liquid"] .lg-native-select-group { padding: 6px 10px 4px; color: var(--lg-fg-tertiary); font-size: 11.5px; }
 :root[data-skin="liquid"] .lg-native-select-popup [aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-:root[data-skin="liquid"] blora-select::part(option)[aria-selected="true"],
 :root[data-skin="liquid"] .lg-native-select-popup [aria-selected="true"] { color: var(--lg-accent-ink); }
-:root[data-skin="liquid"] blora-select::part(option)[aria-selected="true"]::before,
 :root[data-skin="liquid"] .lg-native-select-popup [aria-selected="true"]::before { content: '✓'; position: absolute; inset-inline-start: 12px; }
-:root[data-skin="liquid"] blora-select::part(option):is([data-active], :hover):not([aria-disabled="true"]),
-:root[data-skin="liquid"] .lg-native-select-popup [role="option"]:is([data-active], :hover):not([aria-disabled="true"]) { background: var(--accent); color: var(--lg-on-accent); }
+:root[data-skin="liquid"] .lg-native-select-popup [role="option"]:is([data-active], :hover):not([aria-disabled="true"]),
+:root[data-skin="liquid"] .blora-dropdown__item:is(:hover, :focus, :focus-visible, [data-active]):not([aria-disabled="true"]):not(:disabled),
+:root[data-skin="liquid"] :is(.dropdown-item, .provider-row-dropdown button, .provider-more-dropdown button, .expand-dropdown-menu button, .library-key-bubble-item, .provider-tag-assign-item, .api-key-tag-assign-item, .pg-context-menu-item):is(:hover, :focus, :focus-visible, [data-active]):not([aria-disabled="true"]):not(:disabled) {
+  background: var(--accent) !important;
+  color: var(--lg-on-accent, #fff) !important;
+  border-radius: 12px;
+  outline: 0;
+}
+:root[data-skin="liquid"] :is(.blora-dropdown__item, .library-key-bubble-item, .provider-tag-assign-item, .api-key-tag-assign-item, .pg-context-menu-item):is(:hover, :focus, :focus-visible, [data-active]):not([aria-disabled="true"]):not(:disabled) * {
+  color: inherit !important;
+}
+:root[data-skin="liquid"] :is(.blora-dropdown__item, .pg-context-menu-item, .dropdown-item):is(.danger, .pg-context-menu-danger, [data-variant="danger"]):is(:hover, :focus, :focus-visible, [data-active]):not([aria-disabled="true"]):not(:disabled) {
+  background: var(--lg-red) !important;
+  color: #fff !important;
+}
 :root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]) {
-  box-sizing: border-box; min-height: 34px; border-radius: 999px;
-  padding-block: 5px; padding-inline: 13px 32px;
-  border: 0; background-color: var(--field); color: var(--lg-fg);
-  box-shadow: inset 0 0 0 .5px var(--line-strong);
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  box-sizing: border-box;
+  min-height: 34px;
+  height: auto;
+  border-radius: var(--lg-radius-pill) !important;
+  corner-shape: round !important;
+  padding-block: 5px !important;
+  padding-inline: 13px 32px !important;
+  border: 0 !important;
+  background-color: var(--field) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23475569' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
+  background-size: 12px 12px !important;
+  color: var(--lg-fg) !important;
+  font-family: var(--lg-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 24px;
+  box-shadow: var(--lg-select-edge) !important;
+  outline: 0 !important;
+  transition: background-color .16s ease, box-shadow .16s ease;
 }
-:root[data-skin="liquid"] select:is([data-liquid-native-open], :focus-visible) {
-  background-color: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
+:root[data-skin="liquid"].dark select:not([multiple], [size]:not([size="1"]), [data-native-select]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23cbd5e1' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7'/%3E%3C/svg%3E") !important;
 }
-:root[data-skin="liquid"] blora-select::part(trigger) { border-radius: 999px; }
+:root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]):hover {
+  background-color: var(--field-hover) !important;
+}
 :root[data-skin="liquid"] .theme-toggle .blora-language-select {
   flex: 0 0 auto; inline-size: 4.8rem !important; min-inline-size: 4.8rem; max-inline-size: 5rem;
   padding: 0 !important; border: 0 !important; border-radius: 999px; background: transparent !important; box-shadow: none !important;
@@ -129,23 +219,14 @@
   border: 0; box-shadow: inset 0 0 0 .5px var(--line-strong); color: var(--lg-fg); text-align: start;
 }
 :root[data-skin="liquid"] .theme-toggle .blora-language-select::part(trigger)::after { inset-inline-end: 10px; }
-:root[data-skin="liquid"] .theme-toggle .blora-language-select::part(trigger):focus-visible {
-  outline: 2px solid var(--focus); outline-offset: 2px;
-}
 :root[data-skin="liquid"] #langToggle::part(option) { white-space: nowrap; }
 /* Part pseudo-classes must follow ::part directly. Split rules so the
  * native fallback selectors cannot invalidate the entire selector list. */
 :root[data-skin="liquid"] blora-select::part(option):hover { background: var(--accent); color: var(--lg-on-accent); }
-:root[data-skin="liquid"] [data-liquid-menu-plate],
-:root[data-skin="liquid"] blora-select::part(popup):popover-open {
-  border-radius: 20px; padding: 8px;
-  background: color-mix(in oklch, var(--g-tint-menu) 54%, var(--g-tint-menu-dense));
-  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)); backdrop-filter: var(--lens, var(--g-fallback-menu));
-}
 :root[data-skin="liquid"][data-translucency="off"] blora-select::part(popup),
 :root[data-skin="liquid"][data-liquid-perf-overlays="true"] blora-select::part(popup),
-:root[data-skin="liquid"][data-translucency="off"] :is(.lg-native-select-popup, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu, [data-liquid-surface="menu"]),
-:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(.lg-native-select-popup, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu, [data-liquid-surface="menu"]) {
+:root[data-skin="liquid"][data-translucency="off"] :is(.lg-native-select-popup, .blora-dropdown__menu, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .library-more-dropdown-menu, .dropdown-menu, .library-key-bubble-menu, .provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .pg-context-menu, [data-liquid-surface="menu"], [data-liquid-menu-plate]),
+:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(.lg-native-select-popup, .blora-dropdown__menu, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .library-more-dropdown-menu, .dropdown-menu, .library-key-bubble-menu, .provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .pg-context-menu, [data-liquid-surface="menu"], [data-liquid-menu-plate]) {
   background: var(--sheet) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-search, .blora-search__control):has(input) {
@@ -166,8 +247,7 @@
   padding: 10px 12px; border: 0; border-radius: 20px; background: var(--hover);
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) blora-select::part(trigger) {
-  box-sizing: border-box; block-size: 36px !important; min-height: 36px !important; border: 0; border-radius: 999px !important;
-  background: var(--field); box-shadow: inset 0 0 0 .5px var(--line-strong);
+  box-sizing: border-box; block-size: 36px !important; min-height: 36px !important;
 }
 /* Legacy per-page ID rules hard-code 40px fields; this bar keeps every
  * control at one height and radius, so those two properties are important. */
@@ -176,8 +256,7 @@
   border: 0; border-radius: 999px !important; background: var(--field);
   box-shadow: inset 0 0 0 .5px var(--line-strong); padding: 0 13px;
 }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) input:not([type="checkbox"], [type="radio"]):focus-visible,
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) blora-select::part(trigger):focus-visible {
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) input:not([type="checkbox"], [type="radio"]):focus-visible {
   outline: 0; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > blora-select { flex: 0 1 164px; min-inline-size: min(10.25rem, 100%); }
@@ -320,15 +399,15 @@
 /* Shared filter controls follow the same field, button and selection materials. */
 :root[data-skin="liquid"] .ml-filter-shell {
   gap: 10px; padding: 10px 12px;
-  border: 0; background: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
+  border: 0; background-color: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 :root[data-skin="liquid"] :is(.ml-filter-shell.is-sticky, .model-library-sticky-bar, #apiKeysStickyBar) {
-  background: var(--g-tint-menu);
+  background-color: var(--g-tint-menu);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu));
   backdrop-filter: var(--lens, var(--g-fallback-menu));
 }
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill, .cr-filter-toggle-btn) {
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-filter-toggle-btn) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill) {
@@ -360,19 +439,52 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
   backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
-/* Inner sub-cards on glass overview/suite/upstream boards stay translucent and crisp. */
-:root[data-skin="liquid"] .lg-page.active > .settings-overview :is(.settings-version-card, .settings-category-card),
-:root[data-skin="liquid"] .lg-page.active > .suites-overview .suite-item-card,
-:root[data-skin="liquid"] #myUpstreamPage.active .up-provider-stat {
-  border: 0;
-  background-color: color-mix(in oklch, var(--sheet) 46%, var(--sheet-2));
+/* Quiet inner cards and lists across the console/admin. Imitate the tint
+ * and fine rim of the stats cards; reserve optics for the outer board. */
+:root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage, #statsPage, #adminStatsPage) :is(
+  .blora-card, .admin-card, .api-key-card, .session-card, .model-library-item,
+  .settings-version-card, .settings-category-card, .suite-item-card, .up-provider-stat, .policy-stat-card,
+  .stats-card, .admin-stat-card, .stats-table-card, .stats-insight-card, .chart-card, .today-yesterday-card,
+  .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill,
+  .stats-quota-overview, .stats-quota-mobile-entry, .multi-dimension-panel
+):not([data-liquid-surface], .selected, .is-selected, .api-key-drag-over, .api-key-sort-over-top, .api-key-sort-over-bottom),
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):not(.up-body > *, [data-liquid-surface]) {
+  background-color: var(--lg-inset-surface);
   background-image: none;
-  box-shadow: inset 0 0 0 .5px var(--line);
+  border-color: transparent;
+  box-shadow: var(--lg-inset-rim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-:root[data-skin="liquid"] .lg-page.active > .settings-overview .settings-category-card:hover,
-:root[data-skin="liquid"] .lg-page.active > .suites-overview .suite-item-card:hover {
-  background-color: color-mix(in oklch, var(--sheet) 64%, var(--sheet-2));
-  box-shadow: inset 0 0 0 .5px var(--line-strong);
+:root[data-skin="liquid"] .lg-page .stats-overview-card { --lg-card-bg: var(--lg-inset-surface); }
+:root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage) :is(.settings-category-card, .suite-item-card, .model-library-item, .api-key-card, .session-card):hover:not(.selected, .is-selected) {
+  background-color: var(--lg-inset-hover);
+}
+/* Loading placeholders use the surrounding table/board material, not a second white plate. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-table-loading, .page-loading) {
+  background: transparent;
+  color: var(--lg-fg-secondary);
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):is([data-loading], :has(> .page-loading)) {
+  background: var(--lg-inset-surface);
+  border-color: transparent;
+  box-shadow: var(--lg-inset-rim);
+}
+/* Only the wrapper paints the material. A second opaque table/header would
+ * hide it. Sticky/frozen cells deliberately keep their overlap protection. */
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll) > table,
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll) > table :is(thead, tbody, th, td):not([data-sticky], [data-frozen], [data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
+  background-color: transparent;
+}
+@media (max-width: 640px) {
+  :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):has(> .m-card-table):not([data-liquid-surface]) {
+    background-color: transparent;
+    box-shadow: none;
+  }
+  :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) table.m-card-table > tbody > tr:not(:has(> td [type="checkbox"]:checked)) {
+    background-color: var(--lg-inset-surface);
+    box-shadow: var(--lg-inset-rim);
+  }
 }
 
 /* Filter-bar and search inputs always use unified pill shape, overriding the
@@ -452,26 +564,23 @@
   background-color: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 
-/* Model library: share the binding panel recipe across all three outer surfaces. */
+/* Model library: share the binding panel recipe across outer surfaces. */
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] {
   background: var(--g-tint); border: 0; border-radius: var(--lg-radius-panel);
   box-shadow: var(--g-depth), var(--shadow-win);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 18px 24px; }
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .aml-quota-actions .blora-button, .quota-analysis .blora-button) {
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button) {
   min-height: 30px; border: 0; border-radius: 999px; background: var(--hover); color: var(--lg-fg); box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .aml-quota-actions .blora-button, .quota-analysis .blora-button):hover { background: var(--pressed); }
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button):hover { background: var(--pressed); }
 :root[data-skin="liquid"] #adminModelLibraryPage :is(.aml-team-tabs, .aml-team-results) .blora-button[aria-pressed="true"] { background: var(--lg-accent); color: var(--lg-on-accent); }
 :root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger { display: inline-flex; align-items: center; gap: 6px; padding-inline: 11px; font-size: 13px; }
 :root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-:root[data-skin="liquid"] #adminModelLibraryPage .aml-quota-actions { display: flex; flex: none; align-items: center; gap: 6px; }
-:root[data-skin="liquid"] .quota-analysis[data-quota-embedded] .quota-status:empty { display: none; }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-provider-card,
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card {
-  background: var(--hover); border: 0; border-radius: 16px; box-shadow: none;
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-provider-card {
+  background: transparent; border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-analysis :is(button, summary):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
@@ -480,7 +589,6 @@
 @media (max-width: 640px) {
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] { border-radius: 22px; }
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 14px 16px; }
-  :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: wrap; }
 }
 
 /* Allow mouse scrubbing without starting the browser's draggable URL badge.
@@ -532,6 +640,8 @@
   background: color-mix(in oklch, var(--sheet) 38%, var(--sheet-2));
   box-shadow: none;
 }
+:root[data-skin="liquid"] .lg-page .stats-quota-mobile-entry { border-radius: 16px; }
+:root[data-skin="liquid"] .lg-page .stats-quota-mobile[open] > .stats-quota-mobile-entry { background: transparent; box-shadow: none; }
 :root[data-skin="liquid"] .lg-page.active > .content-section :is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
   background: color-mix(in oklch, var(--sheet) 40%, transparent); box-shadow: none;
@@ -558,9 +668,10 @@
 :root[data-skin="liquid"] blora-dialog.lg-scope :is(input, textarea):focus-visible:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .blora-search *) { outline: 0; background: var(--g-field-glass-focus); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent); }
 :root[data-skin="liquid"] #createApiKeyModal .ak-perm-list { background: color-mix(in oklch, var(--sheet) 46%, var(--g-tint-menu)); border: 0; border-radius: 16px; padding: 6px; }
 @media (forced-colors: active) {
-  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):focus-visible,
-  :root[data-skin="liquid"] select:focus-visible,
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-search:focus-within { outline: 2px solid Highlight; }
+  :root[data-skin="liquid"] blora-select::part(trigger):focus-visible,
+  :root[data-skin="liquid"] blora-select[data-open]::part(trigger):focus-visible,
+  :root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]):focus-visible { outline: 2px solid Highlight !important; outline-offset: -2px; }
   :root[data-skin="liquid"] .lg-native-select-popup [data-active] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
 }
 .lg-performance-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding-block: 10px; border-bottom: 1px solid var(--line); }
@@ -598,7 +709,7 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-skin="liquid"] :is(.auth-card.login-card, .login-card, .plain-card) {
+:root[data-skin="liquid"] :is(.auth-card.login-card, .login-card) {
   border: 0;
   border-radius: 28px;
   background: var(--g-tint);
@@ -606,15 +717,26 @@
   backdrop-filter: var(--lens, var(--g-fallback));
   box-shadow: var(--g-depth), var(--shadow-win-focus);
 }
-:root[data-skin="liquid"] :is(.auth-card.login-card, .plain-card) :is(.auth-sheet, .plain-sheet) { border-radius: 20px; }
-:root[data-skin="liquid"] :is(.login-card, .plain-card) :is(input:not([type="checkbox"], [type="radio"]), textarea):not(:is(.auth-sheet, .plain-sheet) *) {
+:root[data-skin="liquid"] .login-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+:root[data-skin="liquid"] .login-card textarea {
   background: var(--g-field-glass);
+  border-radius: var(--lg-radius-pill);
+  padding-inline: 16px;
 }
-:root[data-skin="liquid"] :is(.login-card, .plain-card) :is(input:not([type="checkbox"], [type="radio"]), textarea):not(:is(.auth-sheet, .plain-sheet) *):hover { background: var(--g-field-glass-hover); }
-:root[data-skin="liquid"] :is(.login-card, .plain-card) :is(input:not([type="checkbox"], [type="radio"]), textarea):not(:is(.auth-sheet, .plain-sheet) *):focus { background: var(--g-field-glass-focus); }
+:root[data-skin="liquid"] .login-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover,
+:root[data-skin="liquid"] .login-card textarea:hover { background: var(--g-field-glass-hover); }
+:root[data-skin="liquid"] .login-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus,
+:root[data-skin="liquid"] .login-card textarea:focus { background: var(--g-field-glass-focus); }
+:root[data-skin="liquid"] .login-card :is(.blora-button[data-variant="outline"], .blora-button[data-variant="secondary"]) {
+  background: var(--g-field-glass);
+  box-shadow: inset 0 0 0 .5px var(--line-strong) !important;
+}
+:root[data-skin="liquid"] .login-card :is(.blora-button[data-variant="outline"], .blora-button[data-variant="secondary"]):hover {
+  background: var(--g-field-glass-hover);
+}
 
-:root[data-skin="liquid"] :is(.library-key-bubble-menu, .provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel) { background: var(--g-tint-menu-clear); }
-:root[data-skin="liquid"] :is(.pg-context-menu, .blora-tooltip__bubble, .api-key-route-queue-tip) { background: var(--g-tint-menu-dense); }
+:root[data-skin="liquid"] :is(.blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel) { background: var(--g-tint-menu-clear); }
+:root[data-skin="liquid"] :is(.blora-tooltip__bubble, .api-key-route-queue-tip) { background: var(--g-tint-menu-dense); }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-segmented, .blora-tabs__nav)[data-indicator] > :is([aria-selected="true"], [aria-pressed="true"], [data-active]) { background-color: transparent; }
 
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-checkbox__box::after { clip-path: inset(-2px 100% -2px -2px); }

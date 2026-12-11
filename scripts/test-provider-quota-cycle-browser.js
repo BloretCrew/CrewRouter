@@ -120,12 +120,14 @@ async function main() {
     const cdp = new CDP(target.webSocketDebuggerUrl);
     try {
       await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
+      await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled',{cacheDisabled:true});
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});
       await cdp.send('Page.navigate',{url:`${base}/${scope==='user'?'console':'admin'}?cycle-test=${width}`});
       const app = scope==='user'?'app':'adminApp';
       await waitFor(cdp,`typeof ${app}!=='undefined'&&!!window.CrewRouterQuotaStats`,'页面初始化');
       assert.ok(await cdp.evaluate('!!window.CrewRouterQuotaCycleReport'), '真实页面include周期资源');
-      await cdp.evaluate(`(${fixture.toString()})();${app}.navigateTo('${scope==='user'?'stats':'adminStats'}');${app}.switchStatsTab('overview');CrewRouterQuotaStats.refresh('${scope}')`);
+      await cdp.evaluate(`(${fixture.toString()})();void ${app}.navigateTo('${scope==='user'?'stats':'adminStats'}');${app}.switchStatsTab('overview');CrewRouterQuotaStats.refresh('${scope}')`);
+      if (width===390) await cdp.evaluate(`document.querySelector('.stats-quota-mobile').open=true`);
       const root=`[data-quota-scope="${scope}"][data-quota-context="overview"]`;
       await waitFor(cdp,`document.querySelector('${root} .quota-cycle-summary summary')?.textContent.includes('23')`,'周期摘要');
       await choose(cdp,scope==='user'?'#statsTimeRange':'#adminStatsDays','7');
@@ -133,7 +135,7 @@ async function main() {
       assert.equal(await cdp.evaluate(`document.querySelector('${root} .quota-cycle-summary').open`),false,'摘要默认折叠');
       assert.ok(await cdp.click(root+' .quota-cycle-summary summary'),'真实展开周期摘要');
       assert.ok(await cdp.evaluate(`document.querySelector('${root} .quota-cycle-summary').textContent.includes('完整周期')`),'摘要展示状态');
-      assert.ok(await cdp.click(root+' [data-quota-action="cycles"]'),'真实查看周期入口');
+      assert.ok(await cdp.click(root+' .quota-cycle-summary [data-quota-action="cycles"]'),'真实查看周期入口');
       await waitFor(cdp,`document.querySelector('#quotaCycleDialog .cycle-list')?.textContent.includes('待对账')`,'账户周期列表');
       assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="list-next"]'),'周期列表分页');
       await waitFor(cdp,`document.querySelector('#quotaCycleDialog .cycle-pagination')?.textContent.includes('第 2 页')`,'周期列表第二页');
@@ -161,7 +163,7 @@ async function main() {
       await sleep(1300); assert.equal(await cdp.evaluate('downloads.length'),1,'取消后不下载'); await cdp.evaluate('cycleDelay=0');
       for(const mode of ['oversize','changed']){await cdp.evaluate(`cycleMode='${mode}'`);assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="export"]'),'异常导出');await waitFor(cdp,`document.querySelector('.cycle-export-status').textContent.includes('${mode==='oversize'?'安全范围':'发生变化'}')`,'导出拒绝不完整下载');assert.equal(await cdp.evaluate('downloads.length'),1,'异常导出不下载');} await cdp.evaluate(`cycleMode='normal'`);
       assert.ok(await cdp.evaluate(`cycleCalls.filter(s=>s.includes('/cycles')).every(s=>!/[?&](user_id|team_id|model_id|request_source|workspace_path|api_key_id|data_source)=/.test(s))`),'周期不携带请求维度');
-      assert.ok(await cdp.evaluate(`document.querySelector('#quotaCycleDialog .modal-content').getBoundingClientRect().width<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`),'无水平溢出');
+      assert.ok(await cdp.evaluate(`document.querySelector('#quotaCycleDialog').shadowRoot.querySelector('[part="panel"]').getBoundingClientRect().width<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`),'无水平溢出');
       assert.ok(await cdp.click('#quotaCycleDialog .cycle-report-statistics summary'),'真实展开详尽覆盖质量');
       assert.ok(await cdp.evaluate(`document.querySelector('.cycle-report-statistics').open`),'详尽指标披露');
       await cdp.evaluate(`document.querySelector('.cycle-report-heading').scrollIntoView({block:'start',behavior:'instant'})`);await sleep(250);

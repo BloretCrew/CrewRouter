@@ -98,18 +98,29 @@ assert.ok(await c.evaluate("document.getElementById('providerCpaAuthIndex').getB
 await c.evaluate("document.getElementById('addProviderModal').close();adminApp.providersData.push(savedProvider);adminApp.checkProviderQuota('cpa-test')");await wait("document.getElementById('quotaContent').style.display==='block'");assert.equal(await c.evaluate("document.getElementById('quotaRemaining').textContent"),'50');assert.equal(await c.evaluate("document.getElementById('quotaEditBtn').style.display"),'none');
 await c.evaluate("window.fail=true;adminApp.checkProviderQuota('cpa-test')");await wait("document.getElementById('quotaError').style.display==='block'");assert.ok(await c.evaluate("document.getElementById('quotaError').textContent.includes('502')"));
 await c.evaluate("document.getElementById('providerQuotaModal').close();adminApp.showAddProviderModal();");assert.equal(await c.evaluate("document.getElementById('providerCpaPluginId').value"),'');assert.equal(await c.evaluate("document.getElementById('providerCpaAuthIndex').value"),'');assert.equal(await c.evaluate("document.getElementById('cpaQuotaConfigSection').style.display"),'none');
-await c.send('Page.navigate',{url:`${base}/console#modelLibrary`});await wait("typeof app!=='undefined'");await sleep(1500);
-await c.evaluate(`(()=>{const orig=fetch;window.testQuota=${JSON.stringify(q)};window.quotaFail=false;window.fetch=async(u,o)=>String(u).includes('/api/user/providers/quota')?Response.json({providers:[{id:'cpa-test',name:'CPA Test',ok:!quotaFail,error:quotaFail?'CPA HTTP 502':undefined,quota:testQuota}]}):orig(u,o);app.loadProviderQuota();})()`);await wait("document.getElementById('providerQuotaGrid').textContent.includes('CPA Test')");
-await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('weekly')"));
-await c.evaluate("window.quotaFail=true");await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('查询失败')"));
-await c.evaluate("window.quotaFail=false");await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('5h')"));
 const passive=normalizePassiveQuota({provider:'codex',quota:{observed_at:'2026-10-08T10:00:00Z',signals:{'x-codex-primary-used-percent':'60','x-codex-primary-window-minutes':'10080','x-codex-secondary-used-percent':'0','x-codex-secondary-window-minutes':'300'}},model_quotas:{old:{observed_at:'2026-10-08T09:00:00Z',signals:{'x-codex-primary-used-percent':'26'}}}});
-await c.evaluate(`window.testQuota=${JSON.stringify(passive)}`);await click('#providerQuotaRefreshBtn');
-assert.equal(await c.evaluate("document.querySelectorAll('#providerQuotaGrid .model-quota-period').length"),2);
-assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('7 天窗口（缓存）')"));
-assert.ok(await c.evaluate("!document.getElementById('providerQuotaGrid').textContent.includes('x-codex')"));
-await c.evaluate(`window.testQuota=${JSON.stringify(q)}`);await click('#providerQuotaRefreshBtn');
-assert.ok(await c.evaluate("!document.getElementById('providerQuotaGrid').textContent.includes('（缓存）')"));
+const { normalizeQuotaItems } = require('../server/utils/provider-quota-history');
+await c.send('Page.navigate',{url:`${base}/console#stats`});await wait("typeof app!=='undefined' && !!window.CrewRouterQuotaStats");
+await c.evaluate(`(()=>{const orig=fetch;window.testQuota=${JSON.stringify(normalizeQuotaItems(q))};window.quotaFail=false;window.fetch=async(u,o)=>{
+  const path = new URL(u, location.href).pathname;
+  if(path === '/api/user/providers/quota/refresh') return Response.json({providers:[{id:'cpa-test',status:quotaFail?'failed':'success'}]});
+  if(path === '/api/user/stats/provider-quota') return Response.json({accounts:testQuota.map(row=>({...row,provider_id:'cpa-test',provider_name:'CPA Test',account_id:'test',status:quotaFail?'failed':'success'}))});
+  return orig(u,o);
+};CrewRouterQuotaStats.refresh('user');})()`);
+const overview = '.stats-quota-overview';
+const refresh = overview+' [data-quota-action="refresh"]';
+const quotaText = `document.querySelector('${overview}').textContent`;
+if (width === 390) await click('.stats-quota-mobile-entry');
+await wait(`${quotaText}.includes('CPA Test')`);
+await click(refresh);await wait(`${quotaText}.includes('50%')`);
+await c.evaluate("window.quotaFail=true");await click(refresh);await wait(`${quotaText}.includes('查询失败')`);
+await c.evaluate("window.quotaFail=false");await click(refresh);await wait(`${quotaText}.includes('25%')`);
+await c.evaluate(`window.testQuota=${JSON.stringify(normalizeQuotaItems(passive))}`);await click(refresh);
+await wait(`${quotaText}.includes('7 天窗口')`);
+assert.equal(await c.evaluate(`document.querySelectorAll('${overview} progress').length`),2);
+assert.ok(await c.evaluate(`!${quotaText}.includes('x-codex') && ${quotaText}.includes('缓存')`));
+await c.evaluate(`window.testQuota=${JSON.stringify(normalizeQuotaItems(q))}`);await click(refresh);
+await wait(`!${quotaText}.includes('缓存')`);
 
 console.log('CPA desktop/mobile admin config, save/reopen, error and console refresh passed: '+width);
 }

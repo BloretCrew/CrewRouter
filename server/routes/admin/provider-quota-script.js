@@ -52,6 +52,27 @@ router.post('/providers/:id/quota-script', requireAuth, requireProviderManager, 
   }
 });
 
+// 统计页按需刷新，不依赖供应商管理列表的筛选和分页。
+router.post('/providers/quota/refresh', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT * FROM providers WHERE enabled = TRUE AND quota_enabled = TRUE ORDER BY name');
+    let failed = 0;
+    for (const provider of rows) {
+      try {
+        const result = await queryProviderQuotaPerKey(provider);
+        const history = await saveQuotaSnapshot(provider.id, result);
+        if (!result.ok || !history.recorded) failed++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    res.json({ total: rows.length, failed });
+  } catch (error) {
+    Logger.error('[刷新供应商额度] 查询失败:', error.code || 'quota_refresh_failed');
+    res.status(500).json({ error: '刷新失败' });
+  }
+});
+
 // 查询供应商额度（执行脚本）
 router.get('/providers/:id/check-quota', requireAuth, requireProviderManager, async (req, res) => {
   try {

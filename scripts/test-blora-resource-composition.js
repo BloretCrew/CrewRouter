@@ -27,37 +27,8 @@ app.user = { id: 1 };
 app._libraryKeys = [{ id: 1 }];
 app._renderModelUptimeSlot = () => '';
 app._renderLibraryMoveControls = () => '';
-for (const [input, output] of [
-  [99999724.725314, '99,999,724.73'], [100000000, '100,000,000'],
-  [0.000012345678, '0.0000123'], [0.12345678, '0.123'],
-  [0, '0'], [null, '—'], ['oops', '—'],
-]) assert.equal(context.formatQuotaNumber(input), output);
-assert.equal(context.formatQuotaPercent(63.50201769), '63.5');
-assert.equal(context.formatQuotaPercent(71.69949762704881), '71.7');
-elements.set('providerQuotaSection', { style: {} });
-elements.set('providerQuotaGrid', {});
 elements.set('modelLibraryContent', {});
-const quota = [
-  { name: 'Long upstream', quota: {
-    total: 100000000, used: 99999724.725314, remaining: 0.000012345678,
-    periods: [{ label: '每周窗口', percent: 63.50201769 }, { label: '月度额度', percent: 71.69949762704881 }],
-  } },
-  { name: 'Multi Key', quota: { total: 100000000, remaining: 99999724.725314 }, keys: [
-    { ok: true, index: 0, quota: { total: 100000000, remaining: 99999724.725314, used: 275.274686 } },
-    { ok: false, index: 1, error: 'failed' },
-  ] },
-];
-const before = JSON.stringify(quota);
-app.renderProviderQuota(quota);
-assert.equal(JSON.stringify(quota), before);
-const quotaHtml = elements.get('providerQuotaGrid').html;
-assert.match(quotaHtml, /63\.5%/);
-assert.match(quotaHtml, /71\.7%/);
-assert.match(quotaHtml, /99,999,724\.73/);
-assert.match(quotaHtml, /value="63\.50201769"/);
-assert.doesNotMatch(quotaHtml, />已用 63\.50201769%/);
-assert.match(quotaHtml, /Multi Key/);
-assert.match(quotaHtml, /failed/);
+assert.equal(app.renderProviderQuota, undefined, 'quota rendering belongs to the stats overview');
 const team = { team_id: 't1', team_name: 'Team', providers: [
   { provider_id: 'p1', provider_name: 'Provider', provider_enabled: false, is_hidden: true, model_count: 3 },
 ] };
@@ -89,4 +60,4 @@ assert.match(keyHtml, /<blora-copy\b(?=[^>]*\btext="sk-test-not-a-real-secret")(
 assert.match(keyHtml, /app.leaveCoKey\(7\)/);
 assert.doesNotMatch(keyHtml, /app.deleteApiKey\(7\)/);
 assert.match(keyHtml, /app.showKeyModels\(7\)/);
-console.log('Production VM resource composition: quota formats/precision, immutable data, multi-Key/error, model actions/state, masked Copy and Co-Key permissions passed.');
+console.log('Production VM resource composition: quota separated, model actions/state, masked Copy and Co-Key permissions passed.');

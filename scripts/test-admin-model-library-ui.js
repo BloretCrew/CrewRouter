@@ -230,34 +230,15 @@ test('AdminLibraryText translates buttons, parameterized cards and preserves cal
   assert.equal(f.listeners.has('i18n:ready'), false);
 });
 
-test('quota overview mounts and loads historical widget without real quota checks', async () => {
+test('model library mount and catalog refresh never load provider quota', async () => {
   const f = fixture();
-  const actions = [];
-  f.context.window.CrewRouterProviderQuotaStats = { mount: (host, scope) => actions.push(['mount', scope]), load: async () => actions.push(['load']) };
-  f.app.checkProviderQuota = () => { throw new Error('must not check quota automatically'); };
-  f.app.refreshPageQuotas = () => { throw new Error('must not refresh quota automatically'); };
+  const calls = [];
+  f.context.window.CrewRouterQuotaStats = { mount: () => calls.push('mount'), refresh: () => calls.push('refresh') };
+  f.app.refreshPageQuotas = () => calls.push('refresh-upstream');
   f.lib.mount(f.container);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(actions, [['mount', 'admin'], ['load']]);
-  assert.match(f.container.innerHTML, /class="aml-quota-host"/);
-  f.lib.destroy();
-});
-
-test('legacy quota widget is supported and real refresh requires explicit action', async () => {
-  const f = fixture();
-  let reads = 0;
-  const actions = [];
-  f.context.window.CrewRouterQuotaStats = { refresh: scope => { assert.equal(scope, 'admin'); reads++; } };
-  f.app.openLibraryManager = async kind => actions.push(kind);
-  f.app.refreshPageQuotas = () => actions.push('refresh');
-  f.app.pingProvider = () => actions.push('ping');
-  f.lib.mount(f.container);
-  assert.equal(reads, 1);
-  assert.deepEqual(actions, []);
-  await f.click('refresh-quotas');
-  assert.deepEqual(actions, ['providers', 'refresh']);
-  await f.click('test-provider', { id: 'p' });
-  assert.deepEqual(actions.slice(-1), ['ping']);
+  await f.lib.catalogChanged();
+  assert.deepEqual(calls, []);
+  assert.doesNotMatch(f.container.innerHTML, /data-quota-context="overview"|data-action="refresh-quotas"/);
   f.lib.destroy();
 });
 
@@ -298,8 +279,8 @@ test('i18n ready locally redraws while preserving pages, filters, selection and 
   f.lib.groups.set('p', group);
   f.lib.container.querySelector('.aml-more-filters').open = true;
   f.context.document.createElement = () => ({ innerHTML: '', content: { querySelector: selector => ({ selector }) } });
-  for (const selector of ['.aml-header', '.aml-toolbar', '.aml-quota-heading']) f.nodes.get(selector) || f.container.querySelector(selector);
-  for (const selector of ['.aml-header', '.aml-toolbar', '.aml-quota-heading']) f.nodes.get(selector).replaceWith = () => {};
+  for (const selector of ['.aml-header', '.aml-toolbar']) f.nodes.get(selector) || f.container.querySelector(selector);
+  for (const selector of ['.aml-header', '.aml-toolbar']) f.nodes.get(selector).replaceWith = () => {};
   f.container.querySelector('.aml-team-more').querySelector = () => ({ textContent: '' });
   let renders = 0;
   f.lib.providerElement = () => null;

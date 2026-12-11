@@ -76,7 +76,27 @@
 }
 
 .auth-card .blora-field { margin-bottom: var(--blora-space-4); }
-.auth-card .blora-button .sf-icon { width: 1.125rem; height: 1.125rem; flex: none; display: block; }
+.auth-card .blora-button .sf-icon,
+.auth-card .blora-button > [data-fluent-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+.auth-card .blora-button > [data-fluent-icon] > svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.auth-card svg.fluent-icon path {
+  stroke: currentColor;
+  stroke-width: 0.45px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
 .auth-inline-loading { display: inline-flex; align-items: center; gap: var(--blora-space-2); }
 
 .auth-actions { display: flex; flex-direction: column; gap: var(--blora-space-3); margin-top: var(--blora-space-5); }
@@ -111,8 +131,29 @@
   padding-top: var(--blora-space-4);
   border-top: var(--blora-border-subtle);
 }
-.auth-card__footer .blora-button { color: var(--blora-color-text-muted); }
-.auth-card__footer .blora-button .sf-icon { width: 1rem; height: 1rem; }
+.auth-card__footer .blora-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--blora-color-text-muted);
+}
+.auth-card__footer .blora-button .sf-icon,
+.auth-card__footer .blora-button > [data-fluent-icon] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+.auth-card__footer .blora-button > [data-fluent-icon] > svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.auth-card__footer .blora-button > [data-fluent-icon][style*="display:none"],
+.auth-card__footer .blora-button > [data-fluent-icon][style*="display: none"] {
+  display: none !important;
+}
 .auth-lang { display: inline-block; }
 .auth-lang-select { width: auto; min-width: 5rem; }
 
@@ -172,7 +213,7 @@
 
 /* =========================================================================
    公共认证壳层 · Liquid Glass
-   登录 / 设置密码 / OAuth 授权 / 初始化 / 飞书绑定 / 简洁登录共用。
+   登录 / 设置密码 / OAuth 授权 / 初始化 / 飞书绑定共用。
    这些页面没有 .lg-page，在 <body> 上加 lg-scope 取得令牌与组件皮肤；
    本文件只负责卡片与容器的材质层级。
    ========================================================================= */
@@ -197,13 +238,12 @@ body.blora-page.lg-scope::before { content: none; }
 .auth-card.login-card {
   width: min(100%, 26rem);
   max-width: 26rem;
-  padding: 26px 16px 18px;
+  padding: 32px 28px 22px;
 }
-.auth-card.login-card:not(:has(.auth-sheet)) { padding: 32px 28px; }
 
 .auth-card__header {
   gap: 6px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 .auth-card__logo {
   width: 52px;
@@ -223,16 +263,8 @@ body.blora-page.lg-scope::before { content: none; }
 }
 .auth-card__header p { color: var(--lg-fg-secondary); font-size: 13px; }
 
-/* 晶液规则 1 + 4：内容坐在 --sheet 纸面上，同心圆角 32 → 22 */
-.auth-sheet {
-  padding: 22px 20px;
-  border-radius: 22px;
-  background: var(--sheet);
-  box-shadow: var(--lg-shadow-control);
-}
-.auth-sheet .blora-field { margin-bottom: 14px; }
-.auth-sheet .blora-divider[data-variant="text"] { margin-block: 18px 14px; color: var(--lg-fg-tertiary); font-size: 12px; }
-.auth-sheet .auth-simple-link { margin-top: 12px; }
+.auth-card.login-card .blora-field { margin-bottom: 14px; }
+.auth-card.login-card .blora-divider[data-variant="text"] { margin-block: 18px 14px; color: var(--lg-fg-tertiary); font-size: 12px; }
 
 .auth-actions { gap: 10px; margin-top: 18px; }
 .auth-actions .blora-button { --blora-button-height: 42px; min-height: 42px; gap: 8px; }
@@ -308,9 +340,7 @@ body.lg-scope .auth-lang-select::part(trigger) {
 }
 @media (max-width: 480px) {
   .login-container { padding: 20px 14px; }
-  .auth-card.login-card { padding: 22px 12px 16px; border-radius: 26px; }
-  .auth-card.login-card:not(:has(.auth-sheet)) { padding: 26px 20px; }
-  .auth-sheet { padding: 18px 16px; border-radius: 18px; }
+  .auth-card.login-card { padding: 26px 20px 18px; border-radius: 26px; }
   .setup-container { padding-block: 24px; }
   .setup-card { padding: 20px; }
   .auth-card__header h1 { font-size: 21px; }
@@ -395,8 +425,8 @@ body.blora-page.lg-scope .purchase-btn:active:not(:disabled) { scale: .955; tran
 body.blora-page.lg-scope .purchase-btn:disabled { opacity: 0.45; }
 body.blora-page.lg-scope .back-link { color: var(--lg-accent-ink); }
 body.blora-page.lg-scope .error-text { color: var(--lg-red-ink); }
-/* 语言选择（页面顶部的绝对定位 <select> 控件）改为玻璃胶囊，不误伤 <blora-dropdown> */
-body.blora-page.lg-scope select#langToggle {
+/* 语言选择（页面顶部的绝对定位 <select> 控件）仅约束非液态皮肤，液态皮肤交由 liquid-material.css 统一胶囊样式 */
+:root:not([data-skin="liquid"]) body.blora-page.lg-scope select#langToggle {
   height: 32px !important;
   padding: 0 10px !important;
   border: 1px solid var(--lg-glass-border) !important;

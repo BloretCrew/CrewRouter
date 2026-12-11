@@ -34,10 +34,11 @@ class CDP {
     return response.result.value;
   }
   async click(selector) {
+    await this.evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'center', behavior: 'instant' })`);
+    await sleep(150);
     const point = await this.evaluate(`(() => {
       const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.disabled);
       if (!el) return null;
-      el.scrollIntoView({ block: 'center', behavior: 'instant' });
       const r = el.getBoundingClientRect();
       const x = r.x + r.width / 2, y = r.y + r.height / 2;
       const hit = document.elementFromPoint(x, y);
@@ -45,6 +46,7 @@ class CDP {
       return { x, y };
     })()`);
     if (!point) return false;
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
     await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
     await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
     await sleep(250);
@@ -95,7 +97,10 @@ function fixture() {
   ];
   window.fetch = async function(input,options) {
     const url = new URL(typeof input==='string'?input:input.url, location.origin);
-    if (url.pathname.endsWith('/providers/quota')) return Response.json({providers:[{id:'p1',name:'Command Code GOAT',quota:{unit:'percent',periods:[{key:'monthly',label:'每月',percent:89.2059}]}}]});
+    if (/\/providers\/quota(?:\/refresh)?$/.test(url.pathname)) {
+      window.layoutCalls.push(url.pathname);
+      return Response.json(url.pathname.startsWith('/api/admin/') ? {total: 1, failed: 0} : {providers:[{id:'p1',status:'success'}]});
+    }
     if (url.pathname.includes('/stats/multi-dimension')) {
       window.layoutCalls.push(url.pathname+url.search);
       if(window.layoutMode==='denied')return new Response('{}',{status:403});
@@ -110,7 +115,7 @@ function fixture() {
       window.layoutCalls.push(url.pathname+url.search);
       if(window.layoutMode==='denied')return new Response('{}',{status:403});
       if(window.layoutMode==='error')return new Response('{}',{status:500});
-      const rows=window.layoutMode==='empty'?[]:records.filter(r=>(!url.searchParams.get('provider_id')||r.provider_id===url.searchParams.get('provider_id'))&&(!url.searchParams.get('account_id')||r.account_id===url.searchParams.get('account_id')));
+      const rows=window.layoutMode==='empty'?[]:records.filter(r=>(window.layoutMode!=='single'||r.provider_id==='p1')&&(!url.searchParams.get('provider_id')||r.provider_id===url.searchParams.get('provider_id'))&&(!url.searchParams.get('account_id')||r.account_id===url.searchParams.get('account_id')));
       if (url.pathname.endsWith('/history')) {
         const historyRows = [{ ...records[0], provider_name: 'Command Code GOAT', checked_at: '2026-10-10T10:00:00Z', used_percent: 22 }, { ...records[0], provider_name: 'Command Code GOAT', checked_at: '2026-10-11T10:00:00Z', used_percent: 47 }, { ...records[1], provider_name: 'Command Code GOAT', checked_at: '2026-10-12T10:00:00Z', remaining: 150, total: 200, status: 'success' }];
         return Response.json({ rows: historyRows, total: historyRows.length, page: 1, limit: 20 });
@@ -137,15 +142,29 @@ async function chooseSource(cdp, multi, source) {
   assert.equal(await cdp.evaluate(`document.querySelector('${selector}').checked`),wanted,'供应商额度维度勾选状态');
 }
 async function main(){
-  for(const scope of ['user','admin']) for(const width of [1440,390]){
+  const scopes = process.env.QUOTA_TEST_SCOPE ? [process.env.QUOTA_TEST_SCOPE] : ['user','admin'];
+  for(const scope of scopes) for(const width of [1440,390]){
     const target=await fetch(`${debug}/json/new?about:blank`,{method:'PUT'}).then(r=>r.json());const cdp=new CDP(target.webSocketDebuggerUrl);
     try{
       await cdp.send('Page.enable');await cdp.send('Runtime.enable');
+      await cdp.send('Network.enable');await cdp.send('Network.setCacheDisabled',{cacheDisabled:true});
+      await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});
       await cdp.send('Page.navigate',{url:`${base}/${scope==='user'?'console':'admin'}?layout=${width}`});
       const app=scope==='user'?'app':'adminApp';
       await waitFor(cdp,`typeof ${app}!=='undefined'&&!!window.CrewRouterQuotaStats&&!!window.CrewRouterMultiDimension`,'页面初始化');
-      await cdp.evaluate(`(${fixture.toString()})();${app}.navigateTo('${scope==='user'?'stats':'adminStats'}');${app}.switchStatsTab('overview');CrewRouterQuotaStats.refresh('${scope}')`);
+      await waitFor(cdp, `typeof window.Chart === 'function' || !!window.CrewRouterConsoleBoot?.loadChart`, '图表加载器初始化');
+      await cdp.evaluate(`if (typeof window.Chart !== 'function') void window.CrewRouterConsoleBoot?.loadChart()`);
+      await waitFor(cdp, `typeof window.Chart === 'function'`, '图表加载完成');
+      await cdp.evaluate(`(${fixture.toString()})()`);
+      const statsPage = scope==='user'?'stats':'adminStats';
+      await cdp.evaluate(`void ${app}.navigateTo('${statsPage}')`);
+      await waitFor(cdp, `document.getElementById('${statsPage}Page')?.classList.contains('active') && document.documentElement.dataset.consoleBoot === 'ready'`, '统计页已就绪');
+      await cdp.evaluate(`${app}.switchStatsTab('overview');CrewRouterQuotaStats.refresh('${scope}')`);
+      if (width === 390) {
+        assert.ok(await cdp.click('.stats-quota-mobile-entry'),'移动端从统计摘要进入额度');
+        await waitFor(cdp, `document.querySelector('.stats-quota-mobile[open] .stats-quota-overview')?.getClientRects().length > 0`, '移动端额度详情已显示');
+      }
       const root=`[data-quota-scope="${scope}"][data-quota-context="overview"]`;
       await waitFor(cdp,`document.querySelector('${root} .quota-accounts')?.textContent.includes('Command Code GOAT')`,'概览供应商摘要');
       assert.equal(await cdp.evaluate(`document.querySelectorAll('${root} table').length`),0,'总览没有原始大表');
@@ -153,12 +172,43 @@ async function main(){
       assert.ok(await cdp.evaluate(`!document.querySelector('${root}').textContent.includes('89.2059')&&!document.querySelector('${root}').textContent.includes('window')&&!document.querySelector('${root}').textContent.includes('percent')`),'百分比整数与中文类型');
       assert.ok(await cdp.evaluate(`document.querySelector('${root}').textContent.includes('89%')&&document.querySelector('${root}').textContent.includes('每月')`),'窗口按适用指标展示');
       assert.ok(await cdp.evaluate(`document.querySelector('${root}').textContent.includes('99,997,501.22')`),'金额最多两位');
-      assert.ok(await cdp.evaluate(`document.querySelector('${root}').getBoundingClientRect().height<1100`),'总览默认高度受控');
+      const layout = await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');return {height:el.offsetHeight,parts:[...el.children].map(e=>[e.className,e.offsetHeight]),cards:[...el.querySelectorAll('.quota-provider-card')].map(e=>e.offsetHeight)}})()`);
+      assert.ok(layout.height > 0 && layout.height < 850, `总览默认高度受控 (${scope}/${width}): ${JSON.stringify(layout)}`);
+      if (width === 1440) await waitFor(cdp, `document.querySelector('${root}')?.closest('.cr-health-secondary')`, '额度卡放在 Bento 洞察栏');
+      const geometry = await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');const cards=[...el.querySelectorAll('.quota-provider-card')];return {width:el.offsetWidth,sectionWidth:el.closest('.content-section').clientWidth,stacked:cards.every((c,i)=>i===0||c.getBoundingClientRect().top>=cards[i-1].getBoundingClientRect().bottom),pct:el.querySelector('progress').value,heading:el.querySelectorAll('[data-quota-provider-id="p1"] h5').length}})()`);
+      assert.ok(geometry.width > 0 && geometry.stacked && (width === 390 || geometry.width < geometry.sectionWidth * .55), JSON.stringify(geometry));
+      assert.equal(geometry.pct, 89.2059, '进度条保留原始精度');
+      await cdp.evaluate(`layoutMode='single';CrewRouterQuotaStats.refresh('${scope}')`);
+      await waitFor(cdp, `document.querySelectorAll('${root} .quota-provider-card').length === 1`, '单供应商紧凑显示');
+      assert.equal(await cdp.evaluate(`document.querySelector('${root}').offsetWidth`), geometry.width, '单供应商不撑宽');
+      await cdp.evaluate(`layoutMode='normal';CrewRouterQuotaStats.refresh('${scope}')`);
+      await waitFor(cdp, `document.querySelectorAll('${root} .quota-provider-card').length === 3`, '恢复多个供应商');
+      assert.equal(geometry.heading, 1, '同一供应商只显示一次标题');
+      assert.ok(await cdp.click(root+' [data-quota-action="refresh"]'),'统计内可手动刷新');
+      await waitFor(cdp, `layoutCalls.includes('/api/${scope}/providers/quota/refresh')&&!document.querySelector('${root} [data-quota-action="refresh"]').disabled`, '刷新完成');
+      const refreshCount = await cdp.evaluate(`layoutCalls.filter(path => path === '/api/${scope}/providers/quota/refresh').length`);
+      assert.equal(refreshCount, 1, '额度只在明确点击时查询上游');
+      assert.ok(await cdp.click(root+' .quota-provider-title[data-provider="p1"]'),'点击供应商标题打开历史');
+      await waitFor(cdp, `document.getElementById('quotaHistoryDialog')?.hasAttribute('open')`, '额度历史已打开');
+      assert.ok(await cdp.click('#quotaHistoryDialog .modal-close'),'关闭历史');
+      await cdp.evaluate(`window.__quotaNode = document.querySelector('${root}'); window.__quotaCalls = layoutCalls.length;`);
+      await cdp.evaluate(`void ${app}.navigateTo('${scope==='user'?'modelLibrary':'adminModelLibrary'}')`);
+      await waitFor(cdp, `!!document.querySelector('.page.active:is(#modelLibraryPage, #adminModelLibraryPage)')`, '模型库已显示');
+      assert.ok(await cdp.evaluate(`!document.querySelector('#modelLibraryPage [data-quota-context="overview"], #adminModelLibraryPage [data-quota-context="overview"], #providerQuotaGrid') && !layoutCalls.slice(__quotaCalls).some(x=>x.includes('/providers/quota/refresh'))`),'模型库无额度板块或自动刷新');
+      await cdp.evaluate(`void ${app}.navigateTo('${statsPage}');${app}.switchStatsTab('overview')`);
+      if (width === 390 && !await cdp.evaluate(`document.querySelector('.stats-quota-mobile').open`)) await cdp.click('.stats-quota-mobile-entry');
+      assert.ok(await cdp.evaluate(`document.querySelector('${root}') === __quotaNode`),'Bento 重绘不替换额度节点');
+      if (process.env.OVERVIEW_ONLY === '1') {
+        console.log(`PASS quota overview ${scope} ${width}: compact column, stacked cards, history, manual refresh and model library separation`);
+        continue;
+      }
       assert.ok(await cdp.click(root+' [data-quota-action="more"]'),'展开更多供应商');await sleep(150);
       assert.ok(await cdp.click(root+' .quota-trend-details > summary'),'展开趋势');await sleep(250);
       assert.ok(await cdp.evaluate(`document.querySelectorAll('${root} canvas').length>0`),'展开才绘图');
       assert.ok(await cdp.click(root+' .quota-trend-details > summary'),'折叠趋势');
-      await cdp.evaluate(`${app}.switchStatsTab('multi')`);await sleep(300);
+      if (width === 390) await cdp.evaluate(`${app}.openMobileStatsDetail('all', 'multi')`);
+      else await cdp.evaluate(`${app}.switchStatsTab('multi')`);
+      await sleep(300);
       const multi=scope==='user'?'#userMultiDimension':'#adminMultiDimension';
       const panel=`[data-quota-scope="${scope}"][data-quota-context="multi"]`;
       assert.ok(await cdp.evaluate(`document.querySelector('${panel}').hidden`),'请求分析隐藏额度上下文');
@@ -238,17 +288,13 @@ async function main(){
         await waitFor(cdp,`document.querySelector('#quotaLatestObservation').textContent.includes('每月')`,'供应商详情使用适配窗口');
         assert.ok(await cdp.click('#quotaLatestObservation [data-quota-action="history"]'),'供应商详情打开历史');await sleep(250);
         assert.ok(await cdp.click('#quotaHistoryDialog .modal-close'));await cdp.evaluate(`adminApp.closeModals()`);
-      }else{
-        await cdp.evaluate(`app.navigateTo('modelLibrary');app.renderProviderQuota([{id:'p1',name:'Command Code GOAT',quota:{unit:'percent',used:89.2059,periods:[{key:'monthly',label:'每月',percent:89.2059}]}}])`);await sleep(250);
-        assert.ok(await cdp.evaluate(`!document.querySelector('#providerQuotaGrid .quota-library-latest')`),'模型库只保留一份额度展示');
-        assert.ok(await cdp.click('#providerQuotaGrid .quota-history-title[data-quota-provider="p1"]'),'点击供应商标题打开历史');await sleep(250);assert.ok(await cdp.click('#quotaHistoryDialog .modal-close'));
       }
       await cdp.evaluate(`${app}.navigateTo('${scope==='user'?'stats':'adminStats'}');${app}.switchStatsTab('multi')`);await sleep(250);
       await cdp.evaluate(`layoutMode='denied';CrewRouterQuotaStats.refresh('${scope}');CrewRouterMultiDimension.load('${scope}')`);await sleep(300);
       assert.ok(await cdp.evaluate(`document.querySelector('${multi} .multi-dimension-status').textContent.includes('额度数据加载失败')`),'额度请求撤权后图表报告错误');
       await cdp.evaluate(`layoutMode='normal';${app}.switchStatsTab('overview');CrewRouterQuotaStats.refresh('${scope}')`);await sleep(250);
       assert.ok(await cdp.evaluate(`document.documentElement.scrollWidth<=innerWidth+1`),'无页面横向溢出');
-      for(const tab of ['daily',scope==='user'?'apikey':'provider','logs']){await cdp.evaluate(`${app}.switchStatsTab('${tab}')`);assert.ok(await cdp.evaluate(`!document.querySelector('${root}').getClientRects().length`),'其他统计标签保持本页职责');}
+      for(const tab of ['daily',scope==='user'?'apikey':'providers','logs']){await cdp.evaluate(`${app}.switchStatsTab('${tab}')`);assert.ok(await cdp.evaluate(`!document.querySelector('${root}').getClientRects().length`),'其他统计标签保持本页职责');}
       assert.equal(cdp.events.filter(e=>e.method==='Runtime.exceptionThrown').length,0,'无未捕获错误');
       console.log(`PASS stats layout ${scope} ${width}: overview compact, lazy trends, dimension isolation, association context, six-column history, pagination, permission, routes, responsive`);
     }finally{cdp.ws.close();await fetch(`${debug}/json/close/${target.id}`);}

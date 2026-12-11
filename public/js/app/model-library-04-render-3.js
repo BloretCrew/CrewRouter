@@ -37,7 +37,7 @@ _renderModelUptimeSlot(modelId, modelName) {
     _renderLibraryUptime(modelId, modelName, summary, opts = {}) {
       // page2-step2b：在线率是 24h 时间线（每 15 分钟一格），不是单条进度条
       const pctNum = summary?.uptime_pct == null ? null : Number(summary.uptime_pct);
-      const pct = pctNum == null ? '—' : `${pctNum.toFixed(2)}%`;
+      const pct = pctNum == null || !Number.isFinite(pctNum) ? '—' : `${pctNum.toFixed(2)}%`;
       const n = this._uptimeSlotCount || 96;
       const spark = Array.isArray(summary?.spark) ? summary.spark.slice(-n) : [];
       let slots = spark.length < n ? Array(n - spark.length).fill('none').concat(spark) : spark;
@@ -66,6 +66,13 @@ _renderModelUptimeSlot(modelId, modelName) {
         return `<span class="blora-tooltip ml-uptime-seg-wrap" tabindex="-1"><span class="ml-uptime-seg" data-status="${k}"></span><span class="blora-tooltip__bubble" role="tooltip">${hhmm(from)}–${hhmm(to)} · ${escapeHtml(label[k])}</span></span>`;
       }).join('');
       const { danger } = this._libraryUptimeFillState(summary);
+      if (opts.card) {
+        const label = escapeHtml(t('近 24 小时可用率'));
+        return `<button type="button" class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" aria-label="${label} ${escapeHtml(pct)}" title="${label}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
+          <span class="ml-card-uptime-head"><span>${label}</span><strong class="ml-model-uptime-pct">${escapeHtml(pct)}</strong></span>
+          <span class="ml-uptime-track" aria-hidden="true">${segs}</span>
+        </button>`;
+      }
       return `<div class="ml-model-uptime ml-uptime-timeline${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
         <div class="ml-uptime-track" role="img" aria-label="${escapeHtml(t('近 24 小时调用状态'))} ${escapeHtml(pct)}">${segs}</div>
         <div class="ml-uptime-axis"><span>${escapeHtml(t('24 小时前'))}</span><span class="ml-uptime-axis-end">${!opts.compact && this._libraryIsDemo ? `<span class="blora-tag ml-demo-tag" data-variant="neutral">${t('示例数据')}</span>` : ''}<span>${escapeHtml(t('现在'))}</span></span></div>

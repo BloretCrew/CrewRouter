@@ -289,6 +289,8 @@
         t: (k) => t(k),
         sticky: false,
         hashPrefix: '#leaderboard',
+        showReset: false,
+        requiredQuickKeys: ['days'],
         searchLabel: '搜索用户',
         searchPlaceholder: '搜索用户名...',
         defaults: { q: '', days: '30', sort: 'tokens' },

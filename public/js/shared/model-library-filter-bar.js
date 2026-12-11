@@ -13,6 +13,8 @@
      * @param {Function} [config.t] i18n 翻译函数
      * @param {Object} config.defaults 默认筛选值字典
      * @param {Array} config.quickChips 快捷胶囊配置 [{ key, value, label, activeValue?, visible? }]
+     * @param {string[]} [config.requiredQuickKeys] 必须保留一个选项的快捷筛选字段
+     * @param {boolean} [config.showReset] 是否显示清空筛选按钮
      * @param {Array} config.sortOptions 排序选项 [{ value, label }]
      * @param {Array} config.advancedFields 次级筛选字段 [{ key, label, allLabel, options?, visible?, getLabel? }]
      * @param {string} [config.searchPlaceholder] 搜索占位符
@@ -39,13 +41,19 @@
       this.resultText = '';
       this._searchTimer = null;
       this._observer = null;
+      this._sentinel = null;
+      this._stickyTop = 12;
       this._mounted = false;
 
       this._onInput = this._handleInput.bind(this);
       this._onChange = this._handleChange.bind(this);
       this._onClick = this._handleClick.bind(this);
       this._onKeydown = this._handleKeydown.bind(this);
-      this._onResize = this._syncStickyPosition.bind(this);
+      this._onResize = () => {
+        const prev = this._stickyTop;
+        if (this._measureStickyTop() !== prev) this._initStickyObserver();
+        else this.recheckSticky();
+      };
       this._onScroll = this.recheckSticky.bind(this);
     }
 
@@ -63,7 +71,10 @@
       clearTimeout(this._searchTimer);
       this._observer?.disconnect?.();
       this._observer = null;
+      this._sentinel?.remove?.();
+      this._sentinel = null;
       if (this.container) {
+        this.container.classList?.remove?.('ml-filter-host--sticky');
         this.container.removeEventListener('input', this._onInput);
         this.container.removeEventListener('change', this._onChange);
         this.container.removeEventListener('blora-change', this._onChange);
@@ -139,6 +150,7 @@
         const duplicate = page?.querySelector('#modelLibraryCount, #adminModelLibraryCount');
         if (duplicate) duplicate.toggleAttribute('data-cr-count-duplicate', !!this.resultText);
       }
+      if (this.config.showReset === false) this.renderActiveBar();
     }
 
     refreshVisibility() {
@@ -237,9 +249,9 @@
       const resultBarHtml = `
             <div class="ml-filter-result-bar" hidden>
               <span class="ml-filter-result-count" hidden></span>
-              <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
+              ${this.config.showReset === false ? '' : `<button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
                 ${esc(t('清空筛选'))}
-              </button>
+              </button>`}
             </div>`;
       this.container.innerHTML = `
         <div class="ml-filter-anchor${this.config.compact ? ' is-compact' : ''}">
@@ -272,8 +284,15 @@
             ${!quickChipsHtml ? resultBarHtml : ''}
           </div>
         </div>
-        ${this.config.sticky !== false ? '<div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>' : ''}
       `;
+      if (this.config.sticky !== false) {
+        this.container.classList?.add?.('ml-filter-host--sticky');
+        this._ensureStickySentinel();
+      } else {
+        this.container.classList?.remove?.('ml-filter-host--sticky');
+        this._sentinel?.remove?.();
+        this._sentinel = null;
+      }
 
       // 恢复已有动态 options
       for (const [k, items] of Object.entries(this.optionsMap)) {
@@ -323,9 +342,8 @@
       const bar = this.container?.querySelector('.ml-filter-result-bar');
       if (!bar) return;
       const active = this.hasActiveFilters();
-      // Nothing selected means the user already cleared everything, so the
-      // whole footer (count included) disappears instead of lingering.
-      bar.hidden = !active;
+      // Count-only toolbars have no unfiltered state tied to a reset action.
+      bar.hidden = this.config.showReset === false ? !this.resultText : !active;
       const count = bar.querySelector('.ml-filter-result-count');
       if (count) { count.hidden = !this.resultText; count.textContent = this.resultText || ''; }
       const clearBtn = bar.querySelector('[data-ml-action="reset"]');
@@ -413,6 +431,7 @@
         const key = chip.dataset.mlChipKey;
         const val = chip.dataset.mlChipVal;
         const cur = String(this.state[key] ?? '');
+        if (cur === String(val) && this.config.requiredQuickKeys?.includes(key)) return;
         this.state[key] = cur === String(val) ? String(this.defaults[key] ?? '') : val;
         this.syncControls();
         this.syncToHash();
@@ -436,6 +455,31 @@
       }
     }
 
+    _ensureStickySentinel() {
+      const parent = this.container?.parentNode;
+      if (!parent || typeof document === 'undefined') return null;
+      if (this._sentinel && this._sentinel.parentNode === parent && this._sentinel.nextSibling === this.container) {
+        return this._sentinel;
+      }
+      this._sentinel?.remove?.();
+      const sentinel = document.createElement('div');
+      sentinel.className = 'ml-filter-sticky-sentinel';
+      sentinel.setAttribute('aria-hidden', 'true');
+      parent.insertBefore(sentinel, this.container);
+      this._sentinel = sentinel;
+      return sentinel;
+    }
+
+    _measureStickyTop() {
+      if (!this.container || typeof getComputedStyle !== 'function') {
+        this._stickyTop = 12;
+        return 12;
+      }
+      const parsed = parseFloat(getComputedStyle(this.container).top);
+      this._stickyTop = Number.isFinite(parsed) ? parsed : 12;
+      return this._stickyTop;
+    }
+
     _isVisibleForSticky() {
       const anchor = this.container?.querySelector('.ml-filter-anchor');
       if (!anchor || anchor.offsetParent === null) return false;
@@ -452,46 +496,36 @@
         this._setSticky(false);
         return;
       }
-      const sentinel = this.container?.querySelector('.ml-filter-sticky-sentinel');
+      const sentinel = this._ensureStickySentinel();
       if (!sentinel) return;
-      const rect = sentinel.getBoundingClientRect();
-      this._setSticky(rect.bottom < 0);
+      const top = this._stickyTop ?? this._measureStickyTop();
+      const sRect = sentinel.getBoundingClientRect();
+      const hostRect = this.container.getBoundingClientRect();
+      this._setSticky(sRect.bottom <= top + 0.5 && hostRect.bottom > top + 4);
     }
 
     _initStickyObserver() {
       this._observer?.disconnect?.();
       if (this.config.sticky === false) return;
-      const sentinel = this.container?.querySelector('.ml-filter-sticky-sentinel');
-      if (!sentinel || typeof IntersectionObserver !== 'function') return;
-      this._observer = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (!entry || !this._isVisibleForSticky()) {
-          this._setSticky(false);
-          return;
-        }
-        const past = entry.boundingClientRect.bottom < 0;
-        this._setSticky(past);
-      }, { threshold: [0, 1] });
-      this._observer.observe(sentinel);
+      const sentinel = this._ensureStickySentinel();
+      if (!sentinel) return;
+      const top = this._measureStickyTop();
+      if (typeof IntersectionObserver === 'function') {
+        this._observer = new IntersectionObserver(() => {
+          this.recheckSticky();
+        }, { rootMargin: `-${Math.round(top)}px 0px 0px 0px`, threshold: [0, 1] });
+        this._observer.observe(sentinel);
+      }
+      this.recheckSticky();
     }
 
     _setSticky(flag) {
       const next = !!flag && this._isVisibleForSticky();
-      if (next === this.sticky) {
-        if (next) this._syncStickyPosition();
-        return;
-      }
+      if (next === this.sticky) return;
       this.sticky = next;
-      const anchor = this.container?.querySelector('.ml-filter-anchor');
       const shell = this.container?.querySelector('.ml-filter-shell');
       const stickyRight = this.container?.querySelector('.ml-filter-sticky-right');
-      if (!anchor || !shell) return;
-      if (next) {
-        anchor.style.minHeight = `${shell.offsetHeight}px`;
-        this._syncStickyPosition();
-      } else {
-        anchor.style.minHeight = '';
-      }
+      if (!shell) return;
       shell.classList.toggle('is-sticky', next);
       if (stickyRight) stickyRight.hidden = !next;
       if (global.CrewRouterLiquid?.updateLens) {
@@ -504,19 +538,12 @@
     }
 
     _syncStickyHeight() {
-      if (!this.sticky) return;
-      const anchor = this.container?.querySelector('.ml-filter-anchor');
-      const shell = this.container?.querySelector('.ml-filter-shell');
-      if (anchor && shell) anchor.style.minHeight = `${shell.offsetHeight}px`;
+      // Native position: sticky keeps the filter bar in document flow; no placeholder height needed.
     }
 
     _syncStickyPosition() {
-      const anchor = this.container?.querySelector('.ml-filter-anchor');
-      const shell = this.container?.querySelector('.ml-filter-shell');
-      if (!anchor || !shell) return;
-      const r = anchor.getBoundingClientRect();
-      shell.style.setProperty('--ml-sticky-left', `${r.left}px`);
-      shell.style.setProperty('--ml-sticky-width', `${r.width}px`);
+      this._measureStickyTop();
+      this.recheckSticky();
     }
 
     restoreFromHash() {
@@ -528,7 +555,10 @@
       if (qIdx < 0) return;
       const params = new URLSearchParams(hash.slice(qIdx + 1));
       for (const key of Object.keys(this.defaults)) {
-        if (params.has(key)) this.state[key] = params.get(key) ?? this.defaults[key];
+        if (!params.has(key)) continue;
+        const value = params.get(key);
+        if (this.config.requiredQuickKeys?.includes(key) && !this.config.quickChips?.some(chip => chip.key === key && String(chip.value) === value)) continue;
+        this.state[key] = value;
       }
     }
 
