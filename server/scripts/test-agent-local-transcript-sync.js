@@ -41,6 +41,7 @@ async function main() {
   page.renderConnectorStatus = () => {};
   let streaming = null;
   let stopped = false;
+  const realSetStreaming = page.setStreaming;
   page.setStreaming = (value) => { streaming = value; };
   page.stopLocalEvents = () => { stopped = true; page.stopLocalTranscriptSync(); };
   page.localSawSse = false;
@@ -276,6 +277,19 @@ async function main() {
     sessions: { total: 0, running: 0 }, connector: { connected: false, state: 'offline' },
   });
   assert.match(daemonPanel.innerHTML, /磁盘上的 Blora 二进制已更新/);
+  context.document.getElementById = originalGetElementById;
+
+  // While Blora works, CR shows the same ping-pong star spinner as the TUI.
+  const starNode = { hidden: true, textContent: '' };
+  context.document.getElementById = (id) => (id === 'baStar' ? starNode : null);
+  realSetStreaming.call(page, true);
+  assert.equal(starNode.hidden, false);
+  assert.equal(starNode.textContent, '✦');
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(['✧', '✩'].includes(starNode.textContent), `unexpected star frame ${starNode.textContent}`);
+  realSetStreaming.call(page, false);
+  assert.equal(starNode.hidden, true);
+  assert.equal(page.starTimer, null);
   context.document.getElementById = originalGetElementById;
 
   // Slash commands are handled locally and never become model prompts.

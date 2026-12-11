@@ -787,6 +787,12 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
       WHERE id = $4 RETURNING status, run_id, last_sequence`,
     [isSafeId(result.runId) ? result.runId : null, result.status,
       Number.isSafeInteger(result.lastSequence) ? result.lastSequence : 0, run.id]);
+    if (updated.rows[0].status === 'running') {
+      // Keep a server-side subscription so the run keeps being persisted and
+      // notifies completion even after the browser tab is closed.
+      hub.watchRun(thread.connector_id, thread.id, thread.daemon_session_id,
+        updated.rows[0].run_id || (isSafeId(result.runId) ? result.runId : null)).catch(() => {});
+    }
     return res.status(202).json({ requestId, status: updated.rows[0].status, runId: updated.rows[0].run_id || null });
   } catch (error) {
     await pool.query(`UPDATE agent_connector_runs SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'running'`, [run.id]);
@@ -856,6 +862,12 @@ router.post('/threads/:threadId/runs/:requestId/retry', requireAuth, async (req,
       WHERE id = $4 RETURNING status, run_id, last_sequence`,
     [isSafeId(result.runId) ? result.runId : null, result.status,
       Number.isSafeInteger(result.lastSequence) ? result.lastSequence : 0, run.id]);
+    if (updated.rows[0].status === 'running') {
+      // Keep a server-side subscription so the run keeps being persisted and
+      // notifies completion even after the browser tab is closed.
+      hub.watchRun(thread.connector_id, thread.id, thread.daemon_session_id,
+        updated.rows[0].run_id || (isSafeId(result.runId) ? result.runId : null)).catch(() => {});
+    }
     return res.status(202).json({ requestId, status: updated.rows[0].status, runId: updated.rows[0].run_id || null });
   } catch (error) {
     await pool.query(`UPDATE agent_connector_runs SET status = 'failed', updated_at = now()

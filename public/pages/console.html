@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/provider-model-picker.css?v=restore-0930-unified-20261003">
   <link rel="stylesheet" href="/css/main.css?v=ml-reset-20261025">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=mobile-sidebar-avatar-20261018">
-  <link rel="stylesheet" href="/css/console-blora.css?v=cr-liquid-13">
+  <link rel="stylesheet" href="/css/console-blora.css?v=sidebar-collapse-20261211">
   <link rel="stylesheet" href="/css/badges-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/progress-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sliders-blora.css?v=page3-step2b">
@@ -67,7 +67,7 @@
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-13">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=agent-daemon-20261210">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=agent-star-20261211">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -217,8 +217,8 @@
           <span id="userAvatarInitial" class="blora-avatar cr-avatar-initial" data-size="sm" aria-hidden="true">…</span>
           <span id="username"></span>
         </div>
-        <button id="logoutBtn" class="blora-button" title="登出" data-i18n-title="登出" data-variant="ghost" data-size="icon" aria-label="登出" data-i18n-aria-label="登出">
-          <span data-fluent-icon="sign-out-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+        <button id="sidebarCollapseBtn" class="blora-button" title="收起侧边栏" data-i18n-title="收起侧边栏" data-variant="ghost" data-size="icon" aria-label="收起侧边栏" data-i18n-aria-label="收起侧边栏" aria-expanded="true">
+          <span data-fluent-icon="arrow-left-20-regular" data-fluent-size="20" aria-hidden="true"></span>
         </button>
       </div>
     </aside>
@@ -1174,6 +1174,7 @@
               <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
               <button type="button" id="baAttachBtn" class="blora-button" data-variant="outline" hidden><span data-i18n="附件">附件</span></button>
               <button type="button" id="baLinkBtn" class="blora-button" data-variant="outline" hidden><span data-i18n="链接">链接</span></button>
+              <span id="baStar" class="ba-star" aria-hidden="true" hidden>✦</span>
               <button type="submit" id="baSend" class="blora-button" data-variant="primary"><span data-i18n="发送">发送</span></button>
               <button type="button" id="baStop" class="blora-button" data-variant="danger" hidden><span data-i18n="停止">停止</span></button>
             </form>
@@ -2504,7 +2505,7 @@
   <script type="module" src="/js/model-trace.js?v=uuid-fallback-20261208"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
-  <script src="/js/app/core.js?v=cr-liquid-13" defer></script>
+  <script src="/js/app/core.js?v=sidebar-collapse-20261211" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=refactor-20261129" defer></script>
   <script src="/js/app/api-keys-01-tags.js?v=refactor-20261129" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129" defer></script>
@@ -2551,7 +2552,7 @@
   <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
-  <script src="/js/blora-agent.js?v=agent-recovery-20261211" defer></script>
+  <script src="/js/blora-agent.js?v=agent-star-20261211" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
@@ -2854,7 +2855,7 @@
       };
 
       document.getElementById('mobileBrowseLogoutBtn')?.addEventListener('click', () => {
-        sourceFooter?.querySelector('#logoutBtn')?.click();
+        window.app?.logout?.();
       });
 
       // Apple HIG: back always returns one level up the hierarchy (settings detail → settings → 更多)

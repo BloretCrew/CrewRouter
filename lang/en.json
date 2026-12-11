@@ -5497,5 +5497,7 @@
   "正在加载管理后台…": "Loading the admin console…",
   "刷新重试": "Reload and try again",
   "未绑定 · 本机": "Not bound · local",
-  "绑定本机会话失败": "Failed to bind local session"
+  "绑定本机会话失败": "Failed to bind local session",
+  "收起侧边栏": "Collapse sidebar",
+  "展开侧边栏": "Expand sidebar"
 }

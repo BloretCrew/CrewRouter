@@ -65,6 +65,10 @@ class ConnectorHub {
     this.notifiedToolFailures = new Set();
     this.notifiedRunTerminals = new Set();
     this.offlineTimers = new Map();
+    // Server-side event subscriptions for runs that are in flight. They keep
+    // persisting events and firing notifications even when no browser tab is
+    // open; the browser SSE subscription is independent.
+    this.runWatchers = new Map();
   }
 
   attach(httpServer) {
@@ -659,6 +663,10 @@ class ConnectorHub {
       status: updated.rows[0].status, runId: updated.rows[0].run_id || run.run_id,
       lastSequence: Number(updated.rows[0].last_sequence) });
     const next = updated.rows[0].status;
+    if (next !== 'running') {
+      this.unwatchRun(connection.connector.id, thread.id, payload.runId || run.run_id).catch(() => {});
+      this.unwatchRun(connection.connector.id, thread.id, null).catch(() => {});
+    }
     if (next !== 'running' && next !== run.status) {
       const failed = next !== 'succeeded';
       this._notifyHook({
@@ -873,6 +881,54 @@ class ConnectorHub {
     this.offlineTimers.delete(connectorId);
   }
 
+  async watchRun(connectorId, threadId, sessionId, runId) {
+    if (!this.isOnline(connectorId) || !isSafeId(sessionId)) return null;
+    const key = `${connectorId}:${threadId}:${runId || 'session'}`;
+    if (this.runWatchers.has(key)) return this.runWatchers.get(key);
+    const thread = await this.db.query('SELECT connector_sequence FROM agent_threads WHERE id = $1', [threadId]);
+    const after = Number(thread.rows[0]?.connector_sequence) || 0;
+    const watcher = { subscriptionId: null, timer: null };
+    this.runWatchers.set(key, watcher);
+    try {
+      const subscribed = await this.request(connectorId, 'events.subscribe', {
+        sessionId,
+        ...(runId ? { runId } : {}),
+        after,
+      });
+      if (!subscribed?.subscriptionId || !isSafeId(subscribed.subscriptionId)) {
+        this.runWatchers.delete(key);
+        return null;
+      }
+      watcher.subscriptionId = subscribed.subscriptionId;
+      // Safety valve for a connector that never reports a terminal status.
+      watcher.timer = setTimeout(() => { void this.unwatchRun(connectorId, threadId, runId); }, 6 * 60 * 60 * 1000);
+      watcher.timer.unref?.();
+      return watcher;
+    } catch (_) {
+      this.runWatchers.delete(key);
+      return null;
+    }
+  }
+
+  async unwatchRun(connectorId, threadId, runId) {
+    const key = `${connectorId}:${threadId}:${runId || 'session'}`;
+    const watcher = this.runWatchers.get(key);
+    if (!watcher) return;
+    this.runWatchers.delete(key);
+    if (watcher.timer) clearTimeout(watcher.timer);
+    if (watcher.subscriptionId && this.isOnline(connectorId)) {
+      await this.request(connectorId, 'events.unsubscribe', { subscriptionId: watcher.subscriptionId }).catch(() => {});
+    }
+  }
+
+  _clearRunWatchers(connectorId) {
+    for (const [key, watcher] of this.runWatchers) {
+      if (!key.startsWith(`${connectorId}:`)) continue;
+      if (watcher.timer) clearTimeout(watcher.timer);
+      this.runWatchers.delete(key);
+    }
+  }
+
   async _reconcileConnectorRuns(connection) {
     const connectorId = connection.connector.id;
     const userId = connection.connector.userId;
@@ -938,14 +994,21 @@ class ConnectorHub {
             maxPages: 10,
           });
         } catch (_) {}
+        const effectiveRunId = remote?.runId || row.run_id;
+        if (status === 'running') {
+          await this.watchRun(connectorId, row.thread_id, row.daemon_session_id, effectiveRunId);
+        } else {
+          await this.unwatchRun(connectorId, row.thread_id, effectiveRunId);
+        }
         this._publish(row.thread_id, { kind: 'run.status', threadId: row.thread_id,
-          requestId: row.request_id, runId: remote?.runId || row.run_id, status,
+          requestId: row.request_id, runId: effectiveRunId, status,
           lastSequence: Number(remote?.lastSequence) || 0, recovered: true });
       }
     }
   }
 
   async _handleOffline(connectorId, userId) {
+    this._clearRunWatchers(connectorId);
     const closedAt = new Date();
     await this._markConnectorInterrupted(connectorId, userId).catch((error) => {
       Logger.warn(`[连接器] 断线状态更新失败 connector=${connectorId}: ${error.message}`);

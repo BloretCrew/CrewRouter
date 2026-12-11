@@ -1,6 +1,21 @@
 (function () {
   'use strict';
 
+  // Mirrors crates/blora-tui/src/view.rs SPINNER and
+  // text_helpers::spinner(tick): the same ping-pong star sequence the TUI
+  // shows while Blora is working.
+  const BLORA_STAR_SPINNER = [
+    '✦', '✧', '✩', '✪', '✫', '✬', '✭', '✮', '✯', '✰',
+    '✴', '✵', '✶', '✷', '✸', '✹', '✺', '✻', '✼', '✽',
+  ];
+
+  function bloraStar(tick) {
+    const count = BLORA_STAR_SPINNER.length;
+    const period = 2 * (count - 1);
+    const step = ((Number(tick) || 0) % period + period) % period;
+    return BLORA_STAR_SPINNER[step < count ? step : period - step];
+  }
+
   const page = {
     mode: 'chat',
     admin: false,
@@ -34,6 +49,8 @@
     currentRequestId: null,
     localSequence: 0,
     optionsOpen: false,
+    starTimer: null,
+    starTick: 0,
 
     async open(mode) {
       this.admin = window.app?.user?.isAdmin === true;
@@ -2223,6 +2240,23 @@
       const stop = document.getElementById('baStop');
       if (send) send.hidden = active;
       if (stop) stop.hidden = !active;
+      const star = document.getElementById('baStar');
+      if (star) star.hidden = !active;
+      if (active) {
+        this.starTick = 0;
+        if (star) star.textContent = bloraStar(0);
+        if (!this.starTimer) {
+          this.starTimer = setInterval(() => {
+            const node = document.getElementById('baStar');
+            if (!node || node.hidden) return;
+            this.starTick += 1;
+            node.textContent = bloraStar(this.starTick);
+          }, 50);
+        }
+      } else if (this.starTimer) {
+        clearInterval(this.starTimer);
+        this.starTimer = null;
+      }
     },
 
     appendError(message) {

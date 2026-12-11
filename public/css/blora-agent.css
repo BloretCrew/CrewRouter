@@ -612,6 +612,16 @@
   border-radius: 12px;
 }
 
+.ba-star {
+  flex: none;
+  align-self: center;
+  color: var(--blora-color-rose, var(--blora-color-action-primary-default, #d6478f));
+  font-family: var(--blora-font-heading, inherit);
+  font-size: 20px;
+  line-height: 1;
+  user-select: none;
+}
+
 .ba-options,
 .ba-composer {
   flex-shrink: 0;

@@ -98,6 +98,7 @@
         document.querySelectorAll('[data-page="myUpstream"] [data-i18n="我的上游"]').forEach(el => { el.dataset.i18n = '供应商管理'; el.textContent = t('供应商管理'); });
       }
       this.bindEvents();
+      this.restoreSidebarCollapse();
       document.addEventListener('i18n:ready', () => {
         this.rerenderApiKeyPermissionPickers();
         // 语言切换后结果统计、空态文案需要用新语言重绘（不重新请求列表）
@@ -261,7 +262,7 @@
       document.getElementById('desktopSettingsCard')?.addEventListener('click', () => this.showSettingsCategory('desktop'));
       document.getElementById('settingsBackButton')?.addEventListener('click', () => this.showSettingsOverview());
 
-      document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
+      document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());
       document.getElementById('createApiKeyBtn')?.addEventListener('click', () => this.openCreateApiKeyModal());
       document.getElementById('confirmCreateApiKey')?.addEventListener('click', () => this.createApiKey());
       document.getElementById('confirmAddEditModel')?.addEventListener('click', () => this.submitAddEditModel());
@@ -598,6 +599,34 @@
       } else {
         setTimeout(run, 0);
       }
+    },
+
+    applySidebarCollapse(collapsed) {
+      document.body.classList.toggle('sidebar-collapsed', collapsed);
+      const button = document.getElementById('sidebarCollapseBtn');
+      if (!button) return;
+      button.setAttribute('aria-expanded', String(!collapsed));
+      const label = t(collapsed ? '展开侧边栏' : '收起侧边栏');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+    },
+
+    restoreSidebarCollapse() {
+      let collapsed = false;
+      try { collapsed = localStorage.getItem('crSidebarCollapsed') === '1'; } catch (_) {}
+      this.applySidebarCollapse(collapsed);
+    },
+
+    toggleSidebarCollapse() {
+      // The sidebar is an off-canvas drawer on phones; there is no collapsed rail.
+      if (window.matchMedia('(max-width: 640px)').matches) {
+        document.querySelector('.sidebar')?.classList.remove('open');
+        document.getElementById('sidebarOverlay')?.classList.remove('active');
+        return;
+      }
+      const collapsed = !document.body.classList.contains('sidebar-collapsed');
+      this.applySidebarCollapse(collapsed);
+      try { localStorage.setItem('crSidebarCollapsed', collapsed ? '1' : '0'); } catch (_) {}
     },
 
     async logout() {

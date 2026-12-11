@@ -471,6 +471,20 @@ async function main() {
     hub.request = originalRequest;
     assert.equal((await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_recovered'")).rows[0].status, 'running');
     await pool.query("UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_recovered'");
+    // A server-side watcher keeps persisting/notifying for an in-flight run
+    // even when no browser tab is subscribed.
+    const watchPromise = hub.watchRun('conn_hub', 1, 'ses_hub', 'run_watch');
+    const watchRequest = await historyIo.next(frame => frame.type === 'request' && frame.method === 'events.subscribe');
+    assert.equal(watchRequest.params.runId, 'run_watch');
+    answer(historyIo, watchRequest, { subscriptionId: 'sub_watch' });
+    assert.ok(await watchPromise);
+    assert.equal(hub.runWatchers.has('conn_hub:1:run_watch'), true);
+    const unwatchPromise = hub.unwatchRun('conn_hub', 1, 'run_watch');
+    const unwatchRequest = await historyIo.next(frame => frame.type === 'request' && frame.method === 'events.unsubscribe');
+    assert.equal(unwatchRequest.params.subscriptionId, 'sub_watch');
+    answer(historyIo, unwatchRequest, { unsubscribed: true, subscriptionId: 'sub_watch' });
+    await unwatchPromise;
+    assert.equal(hub.runWatchers.has('conn_hub:1:run_watch'), false);
     historyWs.close();
     await waitFor(() => historyWs.readyState === WebSocket.CLOSED);
     await pool.query(`INSERT INTO agent_connector_runs
