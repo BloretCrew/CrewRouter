@@ -2996,6 +2996,7 @@
         if (!response.ok) throw new Error(data.error || t('回答提交失败'));
         const card = document.querySelector(`[data-input-card="${CSS.escape(inputRequestId)}"]`);
         await this.fadeRemove(card);
+        delete this.questionPages[inputRequestId];
         this.localInputs = this.localInputs.filter(item => item.inputRequestId !== inputRequestId);
         this.renderThread();
       } catch (error) { this.appendError(error.message); }
