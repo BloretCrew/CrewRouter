@@ -512,7 +512,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/plain-login', (req, res) => {
-  return sendLoginPage(res, path.join(PUBLIC_DIR, 'pages/plain-login.html'));
+  return res.redirect(302, '/');
 });
 
 app.get('/console', (req, res) => {
