@@ -62,7 +62,7 @@
   <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/retention-settings.css?v=1">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
-  <link rel="stylesheet" href="/css/sidebar-blora.css?v=mobile-sidebar-avatar-20261018">
+  <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-29">
   <link rel="stylesheet" href="/css/admin-stats-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
@@ -109,7 +109,7 @@
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261207b">
   <script src="/js/vendor/fluent-icons.js" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-28">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-29">
 </head>
 <body class="blora-page blora-admin-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载管理后台…">
@@ -157,7 +157,7 @@
       <nav class="sidebar-nav" hidden>
         <div class="nav-section">
           <div class="nav-item" data-page="adminUsers" data-capability="multiUser">
-            <span data-fluent-icon="people-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-fluent-icon="people-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="用户管理">用户管理</span></span>
           </div>
           <div class="nav-item" data-page="adminPolicies" data-capability="teamPolicies">
@@ -169,11 +169,11 @@
             <span data-i18n="模型库">模型库</span>
           </div>
           <div class="nav-item active" data-page="adminStats" data-capability="adminStats">
-            <span data-fluent-icon="data-bar-vertical-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="统计信息">统计信息</span></span>
           </div>
           <div class="nav-item" data-page="adminErrorLogs">
-            <span data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-fluent-icon="warning-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="调用错误">调用错误</span></span>
           </div>
           <div class="nav-item" data-page="adminAuditLogs" data-capability="teamAuditLogs">
@@ -198,14 +198,14 @@
         <div class="nav-section">
           <div class="nav-section-title"><span data-i18n="系统">系统</span></div>
           <div class="nav-item" data-page="adminSettings">
-            <span data-fluent-icon="settings-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="系统设置">系统设置</span></span>
           </div>
         </div>
 
         <div class="nav-section">
           <div class="nav-item" onclick="window.location.href='/console'">
-            <span data-fluent-icon="arrow-left-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-fluent-icon="arrow-left-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="返回用户控制台">返回用户控制台</span></span>
           </div>
         </div>
@@ -3532,10 +3532,18 @@
               const label = document.createElement('span');
               label.className = 'business-nav-label';
               label.textContent = item.textContent.trim();
-              const icon = item.querySelector('.sf-icon, svg');
+              const iconHost = item.querySelector('[data-fluent-icon]');
+              const icon = iconHost
+                ? Object.assign(document.createElement('span'), { ariaHidden: 'true' })
+                : item.querySelector('.sf-icon, svg')?.cloneNode(true);
+              if (iconHost && icon) {
+                icon.setAttribute('data-fluent-icon', iconHost.getAttribute('data-fluent-icon'));
+                icon.setAttribute('data-fluent-size', iconHost.getAttribute('data-fluent-size') || '20');
+              }
               link.replaceChildren();
-              if (icon) link.append(icon.cloneNode(true));
+              if (icon) link.append(icon);
               link.append(label);
+              if (iconHost && icon) window.FluentIcons?.mount(icon);
             }
           });
         }

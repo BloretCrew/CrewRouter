@@ -411,6 +411,24 @@
 :root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) a.blora-sidebar-nav__link * {
   -webkit-user-drag: none; user-select: none;
 }
+/* Uniform 18x18 centered icon slot so every sidebar label shares one left edge,
+ * with medium-weight stroke matching BloraPanel's sidebar iconography. */
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link {
+  gap: 10px;
+}
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link > :is([data-fluent-icon], .sf-icon, svg) {
+  display: inline-flex; align-items: center; justify-content: center;
+  inline-size: 18px; block-size: 18px; flex: 0 0 18px;
+}
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link > [data-fluent-icon] > svg {
+  inline-size: 18px; block-size: 18px; display: block;
+}
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link svg.fluent-icon path {
+  stroke: currentColor; stroke-width: 0.45px; stroke-linecap: round; stroke-linejoin: round; paint-order: stroke fill;
+}
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link > .business-nav-label {
+  flex: 1 1 auto; min-inline-size: 0; text-align: start;
+}
 :root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link:focus-visible {
   outline: 2px solid var(--lg-accent-ink); outline-offset: -3px; z-index: 4;
 }

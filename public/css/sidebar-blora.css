@@ -144,7 +144,7 @@
 .business-sidebar-navigation .blora-sidebar-nav__link {
   display: flex;
   align-items: center;
-  gap: var(--blora-space-3);
+  gap: 10px;
   width: 100%;
   min-height: 2.5rem;
   padding: var(--blora-space-2) var(--blora-space-3);
@@ -159,8 +159,34 @@
   color: var(--blora-color-text-primary);
   text-decoration: none;
 }
+.business-sidebar-navigation .blora-sidebar-nav__link > [data-fluent-icon],
 .business-sidebar-navigation .blora-sidebar-nav__link > .sf-icon,
-.business-sidebar-navigation .blora-sidebar-nav__link > svg { width: 1rem; height: 1rem; flex: none; }
+.business-sidebar-navigation .blora-sidebar-nav__link > svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 18px;
+  block-size: 18px;
+  flex: 0 0 18px;
+}
+.business-sidebar-navigation .blora-sidebar-nav__link > [data-fluent-icon] > svg {
+  inline-size: 18px;
+  block-size: 18px;
+  display: block;
+}
+.business-sidebar-navigation .blora-sidebar-nav__link svg.fluent-icon path {
+  stroke: currentColor;
+  stroke-width: 0.45px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+.business-sidebar-navigation .blora-sidebar-nav__link > .business-nav-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  text-align: start;
+  line-height: 1.35;
+}
 .business-sidebar-navigation .blora-sidebar-nav__group-label {
   padding: var(--blora-space-4) var(--blora-space-3) var(--blora-space-1);
   color: var(--blora-color-text-muted);
