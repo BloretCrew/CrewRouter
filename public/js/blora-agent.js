@@ -107,13 +107,24 @@
       // blora-select emits native input/change, not the blora-change event used
       // by tabs and segmented controls.
       document.getElementById('baRunLocation')?.addEventListener('change', (event) => this.selectRunLocation(event.currentTarget.value));
-      document.getElementById('baConnectorManage')?.addEventListener('click', () => this.openConnectorManager());
-      document.getElementById('baDaemonToggle')?.addEventListener('click', () => this.toggleDaemonPanel());
+      document.getElementById('baConnectorManage')?.addEventListener('click', () => { this.toggleContextPanel(false); this.openConnectorManager(); });
+      document.getElementById('baDaemonToggle')?.addEventListener('click', () => { this.toggleContextPanel(false); this.toggleDaemonPanel(); });
       document.getElementById('baDaemonPanel')?.addEventListener('click', (event) => {
         if (event.target.closest('[data-daemon-refresh]')) { this.refreshDaemonStatus().catch(() => {}); return; }
         if (event.target.closest('[data-daemon-close]')) this.hideDaemonPanel();
       });
       document.getElementById('baNew')?.addEventListener('click', () => this.startNew());
+      document.getElementById('baContextBtn')?.addEventListener('click', () => this.toggleContextPanel());
+      document.querySelector('[data-ba-context-close]')?.addEventListener('click', () => this.toggleContextPanel(false));
+      document.addEventListener('click', (event) => {
+        const panel = document.getElementById('baContextPanel');
+        if (!panel || panel.hidden) return;
+        if (event.target.closest('#baContextPanel') || event.target.closest('#baContextBtn')) return;
+        this.toggleContextPanel(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') this.toggleContextPanel(false);
+      });
       document.getElementById('baHistoryToggle')?.addEventListener('click', () => this.toggleHistory(true));
       document.getElementById('baOverlay')?.addEventListener('click', () => this.toggleHistory(false));
       document.getElementById('baTemperature')?.addEventListener('input', (event) => {
@@ -191,10 +202,16 @@
       button.type = 'button';
       button.id = 'baOptionsToggle';
       button.className = 'blora-button';
-      button.dataset.variant = 'outline';
-      button.dataset.size = 'sm';
-      button.textContent = t('选项');
+      button.dataset.variant = 'ghost';
+      button.dataset.size = 'icon';
+      button.title = t('选项');
+      button.setAttribute('aria-label', t('选项'));
       button.setAttribute('aria-expanded', 'false');
+      const icon = document.createElement('span');
+      icon.setAttribute('data-fluent-icon', 'options-20-regular');
+      icon.setAttribute('data-fluent-size', '20');
+      icon.setAttribute('aria-hidden', 'true');
+      button.appendChild(icon);
       button.addEventListener('click', () => {
         this.optionsOpen = !this.optionsOpen;
         this.applyModeChrome();
@@ -202,9 +219,52 @@
       top.appendChild(button);
     },
 
+    toggleContextPanel(open) {
+      const panel = document.getElementById('baContextPanel');
+      const button = document.getElementById('baContextBtn');
+      if (!panel) return;
+      const next = open === undefined ? panel.hidden : !!open;
+      panel.hidden = !next;
+      button?.setAttribute('aria-expanded', String(next));
+      if (!next) return;
+      this.renderContextSummary();
+      const page = panel.offsetParent;
+      if (!page || !button) return;
+      const pageRect = page.getBoundingClientRect();
+      const buttonRect = button.getBoundingClientRect();
+      const maxLeft = Math.max(0, pageRect.width - panel.offsetWidth);
+      const left = Math.min(Math.max(0, buttonRect.left - pageRect.left), maxLeft);
+      panel.style.left = `${Math.round(left)}px`;
+    },
+
+    renderContextSummary() {
+      const label = document.getElementById('baContextSummary');
+      const button = document.getElementById('baContextBtn');
+      if (!label) return;
+      if (this.runLocation !== 'local') {
+        label.textContent = t('云端');
+        label.setAttribute('data-i18n', '云端');
+        if (button) {
+          button.setAttribute('data-i18n-title', '会话设置');
+          button.title = t('会话设置');
+        }
+        return;
+      }
+      const connector = this.connectorById(this.connectorId);
+      const workspace = (this.workspaces || []).find(item => item.id === this.selectedWorkspaceId);
+      const mode = { code: 'Code', work: 'Work', agent: 'Agent' }[this.agentMode] || 'Code';
+      const workspaceName = workspace?.name || t('默认项目');
+      label.removeAttribute('data-i18n');
+      label.textContent = `${workspaceName} · ${mode}`;
+      if (button) {
+        button.removeAttribute('data-i18n-title');
+        button.title = `${connector?.name || t('我的电脑')} · ${workspace?.path || t('默认项目')} · ${mode}`;
+      }
+    },
+
     installPermissionSelect() {
-      const top = document.querySelector('.blora-agent-page .ba-top');
-      if (!top || document.getElementById('baPermission')) return;
+      const host = document.getElementById('baPermissionHost');
+      if (!host || document.getElementById('baPermission')) return;
       const select = document.createElement('blora-select');
       select.id = 'baPermission';
       select.setAttribute('aria-label', t('运行权限'));
@@ -228,7 +288,7 @@
         try { localStorage.setItem('baPermission', value); } catch (_) {}
         this.persistLocalPermission(value).catch(() => {});
       });
-      top.insertBefore(select, document.getElementById('baOptionsToggle') || null);
+      host.appendChild(select);
     },
 
     async persistLocalPermission(value) {
@@ -255,8 +315,8 @@
     },
 
     installLocalContextControls() {
-      const top = document.querySelector('.blora-agent-page .ba-top');
-      if (!top || document.getElementById('baWorkspace')) return;
+      const host = document.getElementById('baLocalContext');
+      if (!host || document.getElementById('baWorkspace')) return;
       const workspaceGroup = document.createElement('div');
       workspaceGroup.className = 'ba-run-location';
       workspaceGroup.id = 'baWorkspaceGroup';
@@ -271,14 +331,21 @@
         try {
           if (this.connectorId) localStorage.setItem(`baWorkspace:${this.connectorId}`, this.selectedWorkspaceId || '');
         } catch (_) {}
+        this.renderContextSummary();
       });
       const add = document.createElement('button');
       add.type = 'button';
       add.id = 'baWorkspaceAdd';
       add.className = 'blora-button';
-      add.dataset.variant = 'outline';
-      add.dataset.size = 'sm';
-      add.textContent = t('添加项目');
+      add.dataset.variant = 'ghost';
+      add.dataset.size = 'icon';
+      add.title = t('添加项目');
+      add.setAttribute('aria-label', t('添加项目'));
+      const addIcon = document.createElement('span');
+      addIcon.setAttribute('data-fluent-icon', 'add-20-regular');
+      addIcon.setAttribute('data-fluent-size', '20');
+      addIcon.setAttribute('aria-hidden', 'true');
+      add.appendChild(addIcon);
       add.addEventListener('click', () => this.openWorkspaceDialog());
       workspaceGroup.append(label, select, add);
 
@@ -301,9 +368,10 @@
       modeSelect.addEventListener('change', (event) => this.selectAgentMode(event.currentTarget.value));
       modeGroup.append(modeLabel, modeSelect);
 
-      const anchor = document.getElementById('baModelPicker');
-      top.insertBefore(workspaceGroup, anchor || null);
-      top.insertBefore(modeGroup, anchor || null);
+      const anchor = document.getElementById('baPermissionGroup');
+      host.insertBefore(workspaceGroup, anchor || null);
+      host.insertBefore(modeGroup, anchor || null);
+      this.renderContextSummary();
     },
 
     async loadWorkspaces() {
@@ -318,6 +386,7 @@
         option.textContent = t('默认项目');
         select.appendChild(option);
         select.value = '';
+        this.renderContextSummary();
         return;
       }
       try {
@@ -343,16 +412,19 @@
       const values = new Set(this.workspaces.map(workspace => workspace.id));
       this.selectedWorkspaceId = previous && values.has(previous) ? previous : '';
       select.value = this.selectedWorkspaceId || '';
+      this.renderContextSummary();
     },
 
     renderWorkspaceSelection() {
       const select = document.getElementById('baWorkspace');
       if (select) select.value = this.selectedWorkspaceId || '';
+      this.renderContextSummary();
     },
 
     renderAgentMode() {
       const select = document.getElementById('baAgentMode');
       if (select) select.value = this.agentMode;
+      this.renderContextSummary();
     },
 
     async selectAgentMode(mode) {
@@ -479,21 +551,31 @@
       const attach = document.getElementById('baAttachBtn');
       const link = document.getElementById('baLinkBtn');
       const runLocation = document.getElementById('baRunLocationGroup');
-      const permission = document.getElementById('baPermission');
-      const workspaceGroup = document.getElementById('baWorkspaceGroup');
-      const modeGroup = document.getElementById('baAgentModeGroup');
+      const permissionGroup = document.getElementById('baPermissionGroup');
+      const localContext = document.getElementById('baLocalContext');
+      const contextButton = document.getElementById('baContextBtn');
+      const contextPanel = document.getElementById('baContextPanel');
+      const connectorManage = document.getElementById('baConnectorManage');
       const local = this.runLocation === 'local';
       const showOptions = this.mode === 'chat' && !local && this.optionsOpen === true;
       if (chatOptions) chatOptions.hidden = !showOptions;
       if (optionsToggle) {
         optionsToggle.hidden = this.mode !== 'chat' || local;
         optionsToggle.setAttribute('aria-expanded', String(showOptions));
-        optionsToggle.textContent = showOptions ? t('收起选项') : t('选项');
+        const optionsLabel = showOptions ? t('收起选项') : t('选项');
+        optionsToggle.title = optionsLabel;
+        optionsToggle.setAttribute('aria-label', optionsLabel);
+        optionsToggle.dataset.active = showOptions ? 'true' : 'false';
+      }
+      if (contextButton) contextButton.hidden = this.mode !== 'chat';
+      if (contextPanel && this.mode !== 'chat') {
+        contextPanel.hidden = true;
+        contextButton?.setAttribute('aria-expanded', 'false');
       }
       if (runLocation) runLocation.hidden = this.mode !== 'chat';
-      if (permission) permission.hidden = this.mode !== 'chat' || !local;
-      if (workspaceGroup) workspaceGroup.hidden = this.mode !== 'chat' || !local;
-      if (modeGroup) modeGroup.hidden = this.mode !== 'chat' || !local;
+      if (localContext) localContext.hidden = this.mode !== 'chat' || !local;
+      if (permissionGroup) permissionGroup.hidden = this.mode !== 'chat' || !local;
+      if (connectorManage) connectorManage.hidden = this.mode !== 'chat';
       if (size) size.hidden = this.mode !== 'imagine';
       if (attach) attach.hidden = this.mode !== 'manage';
       if (link) link.hidden = this.mode !== 'manage';
@@ -526,6 +608,7 @@
       this.setStreaming(false);
       this.renderConnectorStatus();
       this.renderAttachments();
+      this.renderContextSummary();
     },
 
     async csrfHeaders(extra = {}) {
@@ -910,6 +993,7 @@
       const value = this.runLocation === 'local' && this.connectorId ? `local:${this.connectorId}` : 'cloud';
       select.setAttribute('value', value);
       select.value = value;
+      this.renderContextSummary();
     },
 
     restoreRunLocation() {

@@ -5,6 +5,7 @@
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  position: relative;
 }
 
 .blora-agent-page [hidden] {
@@ -57,6 +58,67 @@
 }
 
 .ba-run-location blora-select { min-width: 160px; }
+
+/* ---------- 会话设置：顶栏上下文摘要 + 弹出面板 ---------- */
+.ba-context-btn {
+  gap: 6px;
+  max-width: min(22rem, 42vw);
+  flex: 0 1 auto;
+}
+
+.ba-context-btn__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ba-context-panel {
+  position: absolute;
+  z-index: 40;
+  top: 50px;
+  left: 0;
+  display: grid;
+  gap: 12px;
+  width: min(24rem, calc(100% - 24px));
+  padding: 14px;
+  border: 1px solid var(--lg-glass-border, var(--blora-color-border, var(--border)));
+  border-radius: 14px;
+  background-color: var(--lg-card-bg, var(--blora-color-surface-default, var(--card)));
+  background-image: var(--lg-sheen, none);
+  box-shadow: var(--lg-rim, none), 0 18px 48px rgba(0, 0, 0, 0.24);
+}
+
+.ba-context-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ba-context-panel__head strong { font-size: 13px; }
+
+.ba-context-panel__head .blora-button {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.ba-context-panel .ba-run-location { justify-content: space-between; }
+.ba-context-panel .ba-run-location blora-select { min-width: 0; flex: 1 1 auto; }
+
+#baLocalContext { display: grid; gap: 12px; }
+#baPermissionHost { flex: 1 1 auto; min-width: 0; }
+#baPermissionHost blora-select { width: 100%; min-width: 0; }
+
+.ba-context-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#baOptionsToggle[data-active="true"] {
+  color: var(--blora-color-action-primary-default, var(--primary));
+}
 
 .ba-connector-status {
   margin: 6px 12px 0;
@@ -691,6 +753,8 @@
   }
   .ba-overlay.is-open { opacity: 1; pointer-events: auto; }
   .ba-history-toggle { display: inline-flex; }
+  .ba-context-panel { top: 48px; }
+  .ba-context-btn { max-width: 45vw; }
   .ba-run-location { flex-wrap: wrap; width: 100%; }
   .ba-run-location blora-select { min-width: 0; flex: 1; }
   .ba-connector-card { grid-template-columns: 1fr; }

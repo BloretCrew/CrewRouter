@@ -25,6 +25,16 @@ assert.equal(bindings[0][1], 'change', 'blora-select emits native change, not bl
 assert.match(bindings[0][2], /selectRunLocation\(event\.currentTarget\.value\)/,
   'the listener must forward the select value');
 
+// Top bar mirrors the BA header: one summary control, while run location,
+// project, mode and permission live in its popover instead of the toolbar.
+assert.match(consoleHtml, /id="baContextBtn"/, 'context summary button is missing');
+assert.match(consoleHtml, /id="baContextPanel"[^>]*hidden/, 'context panel must start hidden');
+assert.ok(consoleHtml.indexOf('id="baContextPanel"') < consoleHtml.indexOf('<blora-select id="baRunLocation"'),
+  'run location must live inside the context panel');
+assert.match(agentSource, /toggleContextPanel\(/, 'context panel toggle is missing');
+assert.match(agentSource, /renderContextSummary\(/, 'context summary renderer is missing');
+assert.match(agentSource, /getElementById\('baLocalContext'\)/, 'local context group must mount in the panel');
+
 const designVersion = pkg.dependencies?.['@bloret-crew/blora-design'];
 assert.ok(designVersion, 'blora-design dependency is missing');
 const selectPath = path.join(root, 'public/vendor', `blora-${designVersion}`, 'components/select/index.js');

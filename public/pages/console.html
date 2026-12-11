@@ -92,7 +92,7 @@
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=cr-liquid-45">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=cr-liquid-47">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1126,17 +1126,38 @@
       <div id="bloraAgentPage" class="page lg-page blora-agent-page">
         <div class="ba-top">
           <div id="baModeSwitch"></div>
+          <button type="button" id="baContextBtn" class="blora-button ba-context-btn" data-variant="outline" data-size="sm" aria-haspopup="dialog" aria-controls="baContextPanel" aria-expanded="false" title="会话设置" data-i18n-title="会话设置" aria-label="会话设置" data-i18n-aria-label="会话设置">
+            <span data-fluent-icon="plug-connected-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span id="baContextSummary" class="ba-context-btn__label" data-i18n="云端">云端</span>
+            <span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+          </button>
+          <input type="hidden" id="baModel" name="model"><button type="button" id="baModelPicker" class="blora-button" data-variant="secondary" aria-haspopup="dialog"><span data-i18n="模型库">模型库</span></button>
+          <span id="baBalance" class="ba-balance"><span data-i18n="0 积分">0 积分</span></span>
+          <button type="button" id="baHistoryToggle" class="blora-button ba-history-toggle" data-variant="ghost" data-size="icon" title="历史" data-i18n-title="历史" aria-label="历史" data-i18n-aria-label="历史">
+            <span data-fluent-icon="clock-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div id="baContextPanel" class="ba-context-panel" role="dialog" aria-label="会话设置" data-i18n-aria-label="会话设置" hidden>
+          <div class="ba-context-panel__head">
+            <strong data-i18n="会话设置">会话设置</strong>
+            <button type="button" class="blora-button" data-variant="ghost" data-size="icon" data-ba-context-close aria-label="关闭" data-i18n-aria-label="关闭"><span aria-hidden="true">×</span></button>
+          </div>
           <div class="ba-run-location" id="baRunLocationGroup">
             <span class="ba-run-location__label" data-i18n="运行位置">运行位置</span>
             <blora-select id="baRunLocation" aria-label="运行位置" data-i18n-title="运行位置" data-i18n-aria-label="运行位置">
               <blora-option value="cloud" data-i18n="云端">云端</blora-option>
             </blora-select>
+          </div>
+          <div id="baLocalContext">
+            <div class="ba-run-location" id="baPermissionGroup" hidden>
+              <span class="ba-run-location__label" data-i18n="运行权限">运行权限</span>
+              <div id="baPermissionHost"></div>
+            </div>
+          </div>
+          <div class="ba-context-panel__actions">
             <button type="button" id="baConnectorManage" class="blora-button" data-variant="outline" data-size="sm" data-i18n="连接器">连接器</button>
             <button type="button" id="baDaemonToggle" class="blora-button" data-variant="outline" data-size="sm" data-i18n-title="本机 daemon 状态" data-i18n-aria-label="本机 daemon 状态" hidden>daemon</button>
           </div>
-          <input type="hidden" id="baModel" name="model"><button type="button" id="baModelPicker" class="blora-button" data-variant="secondary" aria-haspopup="dialog"><span data-i18n="模型库">模型库</span></button>
-          <span id="baBalance" class="ba-balance"><span data-i18n="0 积分">0 积分</span></span>
-          <button type="button" id="baHistoryToggle" class="blora-button ba-history-toggle" data-variant="outline" data-size="sm"><span data-i18n="历史">历史</span></button>
         </div>
         <div class="ba-body">
           <aside id="baHistory" class="ba-history">
@@ -2571,7 +2592,7 @@
   <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
-  <script src="/js/blora-agent.js?v=cr-liquid-46" defer></script>
+  <script src="/js/blora-agent.js?v=cr-liquid-48" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
