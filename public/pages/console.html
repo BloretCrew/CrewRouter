@@ -69,13 +69,13 @@
   <link rel="stylesheet" href="/css/sliders-blora.css?v=page3-step2b">
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/my-upstream.css?v=lg-3">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-35">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-45">
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-39" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
   <script src="/js/liquid-glass.js?v=cr-liquid-43" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
-  <link rel="stylesheet" href="/css/model-library-console.css?v=model-cards-44">
+  <link rel="stylesheet" href="/css/model-library-console.css?v=cr-liquid-45">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
@@ -92,7 +92,7 @@
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=agent-star-20261211">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=cr-liquid-45">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -112,7 +112,7 @@
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=model-cards-44">
   <script src="/js/vendor/fluent-icons.js" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-42">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-45">
 </head>
 <body class="blora-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载控制台…">
@@ -261,10 +261,6 @@
 
         <div id="traceReportsBanner" class="ml-trace-reports-banner" style="display:none;"></div>
 
-        <div id="libraryQuickAddSystemProvider" class="library-quick-add-system-provider" hidden>
-          <button type="button" onclick="app.showQuickAddSystemProviderDialog()"><span data-i18n="快速添加供应商到系统">快速添加供应商到系统</span></button>
-        </div>
-
         <!-- 顶部速览胶囊栏（桌面端） -->
         <div id="userModelLibraryPills" class="cr-library-pills-host"></div>
 
@@ -272,6 +268,9 @@
         <div class="model-library-header" data-liquid-surface="panel">
           <div class="model-library-header-left">
             <h2 class="ml-visually-hidden"><span data-i18n="模型库">模型库</span></h2>
+            <button type="button" id="libraryQuickAddSystemProvider" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.showQuickAddSystemProviderDialog()" hidden>
+              <span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="快速添加供应商到系统">快速添加供应商到系统</span>
+            </button>
           </div>
           <div class="model-library-header-actions" id="modelLibraryHeaderActions">
             <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.navigateTo('myUpstream')" title="管理自有供应商与模型" data-i18n-title="管理自有供应商与模型"><span data-fluent-icon="box-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="我的上游">我的上游</span></button>
@@ -2562,7 +2561,7 @@
   <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
-  <script src="/js/blora-agent.js?v=agent-fade-20261211c" defer></script>
+  <script src="/js/blora-agent.js?v=cr-liquid-45" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {

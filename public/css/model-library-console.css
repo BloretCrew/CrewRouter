@@ -21,7 +21,14 @@
   gap: 12px 16px;
   margin-block-end: var(--ml-section-gap);
 }
-#modelLibraryPage .model-library-header-left { flex: 1 1 320px; min-width: 0; }
+#modelLibraryPage .model-library-header-left { flex: 1 0 auto; min-width: 0; max-width: 100%; }
+#libraryQuickAddSystemProvider[hidden] { display: none !important; }
+@media (max-width: 640px) {
+  .blora-page #modelLibraryPage .model-library-header-left:has(#libraryQuickAddSystemProvider:not([hidden])) {
+    display: block;
+    padding-inline: 16px;
+  }
+}
 #modelLibraryPage .model-library-header-hint { color: var(--lg-fg-secondary); font-size: 13.5px; line-height: 1.5; }
 #modelLibraryPage .model-library-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
 #modelLibraryPage .model-library-header-actions .blora-button {

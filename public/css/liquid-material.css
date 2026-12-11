@@ -8,6 +8,9 @@
   --lg-inset-surface: var(--sheet-2);
   --lg-inset-hover: color-mix(in oklch, var(--sheet-2) 82%, var(--field-hover));
   --lg-inset-rim: var(--g-depth);
+  --lg-select-edge: inset 0 0 0 .5px var(--line-strong);
+  --lg-select-open-edge: inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, transparent);
+  --lg-select-focus-edge: inset 0 0 0 2px color-mix(in oklch, var(--focus) 80%, var(--lg-fg));
 }
 :root[data-skin="liquid"][data-translucency="off"] {
   --lg-inset-surface: var(--g-tint-menu);
@@ -80,10 +83,13 @@
 }
 :root[data-skin="liquid"] blora-select::part(trigger) {
   box-sizing: border-box; inline-size: 100%; min-height: 34px;
-  border: 0; border-radius: 999px; background-color: var(--field); color: var(--lg-fg);
+  /* Legacy page styles have per-ID selectors; only geometry and material are locked here. */
+  border: 0 !important; border-radius: var(--lg-radius-pill) !important; corner-shape: round !important;
+  background: var(--field) !important; color: var(--lg-fg);
   padding-inline: 13px 32px; font-family: var(--lg-font); font-size: 13px; font-weight: 500;
   line-height: 34px; text-align: start;
-  box-shadow: inset 0 0 0 .5px var(--line-strong);
+  box-shadow: var(--lg-select-edge) !important;
+  outline: 0 !important;
   transition: background-color .16s ease, box-shadow .16s ease;
 }
 :root[data-skin="liquid"] blora-select::part(trigger)::after {
@@ -96,18 +102,19 @@
 :root[data-skin="liquid"] blora-select[data-open]::part(trigger)::after {
   transform: translateY(-50%) rotate(180deg);
 }
-:root[data-skin="liquid"] blora-select::part(trigger):hover { background-color: var(--field-hover); }
-:root[data-skin="liquid"] blora-select::part(trigger):focus-visible,
-:root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select], [data-liquid-native-open]):focus-visible {
-  outline: 0 !important;
-  background-color: var(--field-hover) !important;
-  box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent) !important;
-}
+:root[data-skin="liquid"] blora-select::part(trigger):hover { background: var(--field-hover) !important; }
 :root[data-skin="liquid"] blora-select[data-open]::part(trigger),
 :root[data-skin="liquid"] select[data-liquid-native-open] {
   outline: 0 !important;
   background-color: var(--field-hover) !important;
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, transparent) !important;
+  box-shadow: var(--lg-select-open-edge) !important;
+}
+:root[data-skin="liquid"] blora-select::part(trigger):focus-visible,
+:root[data-skin="liquid"] blora-select[data-open]::part(trigger):focus-visible,
+:root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]):focus-visible {
+  outline: 0 !important;
+  background-color: var(--field-hover) !important;
+  box-shadow: var(--lg-select-focus-edge) !important;
 }
 :root[data-skin="liquid"] blora-select::part(popup),
 :root[data-skin="liquid"] blora-select::part(popup):popover-open,
@@ -178,7 +185,8 @@
   box-sizing: border-box;
   min-height: 34px;
   height: auto;
-  border-radius: 999px !important;
+  border-radius: var(--lg-radius-pill) !important;
+  corner-shape: round !important;
   padding-block: 5px !important;
   padding-inline: 13px 32px !important;
   border: 0 !important;
@@ -192,7 +200,8 @@
   font-size: 13px;
   font-weight: 500;
   line-height: 24px;
-  box-shadow: inset 0 0 0 .5px var(--line-strong) !important;
+  box-shadow: var(--lg-select-edge) !important;
+  outline: 0 !important;
   transition: background-color .16s ease, box-shadow .16s ease;
 }
 :root[data-skin="liquid"].dark select:not([multiple], [size]:not([size="1"]), [data-native-select]) {
@@ -238,8 +247,7 @@
   padding: 10px 12px; border: 0; border-radius: 20px; background: var(--hover);
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) blora-select::part(trigger) {
-  box-sizing: border-box; block-size: 36px !important; min-height: 36px !important; border: 0; border-radius: 999px !important;
-  background: var(--field); box-shadow: inset 0 0 0 .5px var(--line-strong);
+  box-sizing: border-box; block-size: 36px !important; min-height: 36px !important;
 }
 /* Legacy per-page ID rules hard-code 40px fields; this bar keeps every
  * control at one height and radius, so those two properties are important. */
@@ -248,8 +256,7 @@
   border: 0; border-radius: 999px !important; background: var(--field);
   box-shadow: inset 0 0 0 .5px var(--line-strong); padding: 0 13px;
 }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) input:not([type="checkbox"], [type="radio"]):focus-visible,
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) blora-select::part(trigger):focus-visible {
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) input:not([type="checkbox"], [type="radio"]):focus-visible {
   outline: 0; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > blora-select { flex: 0 1 164px; min-inline-size: min(10.25rem, 100%); }
@@ -453,6 +460,16 @@
 :root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage) :is(.settings-category-card, .suite-item-card, .model-library-item, .api-key-card, .session-card):hover:not(.selected, .is-selected) {
   background-color: var(--lg-inset-hover);
 }
+/* Loading placeholders use the surrounding table/board material, not a second white plate. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-table-loading, .page-loading) {
+  background: transparent;
+  color: var(--lg-fg-secondary);
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):is([data-loading], :has(> .page-loading)) {
+  background: var(--lg-inset-surface);
+  border-color: transparent;
+  box-shadow: var(--lg-inset-rim);
+}
 /* Only the wrapper paints the material. A second opaque table/header would
  * hide it. Sticky/frozen cells deliberately keep their overlap protection. */
 :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll) > table,
@@ -647,9 +664,10 @@
 :root[data-skin="liquid"] blora-dialog.lg-scope :is(input, textarea):focus-visible:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .blora-search *) { outline: 0; background: var(--g-field-glass-focus); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent); }
 :root[data-skin="liquid"] #createApiKeyModal .ak-perm-list { background: color-mix(in oklch, var(--sheet) 46%, var(--g-tint-menu)); border: 0; border-radius: 16px; padding: 6px; }
 @media (forced-colors: active) {
-  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):focus-visible,
-  :root[data-skin="liquid"] select:focus-visible,
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-search:focus-within { outline: 2px solid Highlight; }
+  :root[data-skin="liquid"] blora-select::part(trigger):focus-visible,
+  :root[data-skin="liquid"] blora-select[data-open]::part(trigger):focus-visible,
+  :root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]):focus-visible { outline: 2px solid Highlight !important; outline-offset: -2px; }
   :root[data-skin="liquid"] .lg-native-select-popup [data-active] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
 }
 .lg-performance-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding-block: 10px; border-bottom: 1px solid var(--line); }

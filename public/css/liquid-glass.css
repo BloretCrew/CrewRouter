@@ -906,7 +906,7 @@ body.blora-page::before { content: none; }
 }
 /* 固定列不画竖向分隔线：横向滚动时，内容在模糊层下滑过即可看出边界 */
 :is(.lg-page, .lg-scope) .blora-table :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) { box-shadow: none; }
-:is(.lg-page, .lg-scope) .blora-table-loading { background: color-mix(in srgb, var(--lg-surface) 60%, transparent); color: var(--lg-fg-secondary); }
+:is(.lg-page, .lg-scope) .blora-table-loading { background: transparent; color: var(--lg-fg-secondary); }
 /* 批量操作条：强调色着色胶囊 */
 :is(.lg-page, .lg-scope) .blora-table-bulk {
   gap: 8px;
@@ -1735,7 +1735,6 @@ blora-command[open] {
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
 }
-:is(.lg-page, .lg-scope) .blora-table-loading,
 :is(.lg-page, .lg-scope) .blora-table [data-frozen],
 :is(.lg-page, .lg-scope) .blora-table th[data-sticky],
 :is(.lg-page, .lg-scope) .blora-table td[data-sticky] {

@@ -241,7 +241,20 @@
       if (!host) return;
       const modes = this.admin ? ['chat', 'imagine', 'manage'] : ['chat', 'imagine'];
       const labels = { chat: 'Chat', imagine: 'Imagine', manage: 'Manage' };
+      const modeSet = modes.join(' ');
+      const current = host.querySelector('blora-segmented');
+      if (current?.dataset.modeSet === modeSet) {
+        // Keep the track and glass indicator mounted through a mode switch.
+        // The vendor has already updated selection on click; sync only for hash/navigation changes.
+        if (current.value !== this.mode) {
+          const button = [...current.querySelectorAll('.blora-segmented__item')].find(el => el.dataset.value === this.mode);
+          if (button) button.click();
+          else if (!current.querySelector('.blora-segmented')) current.setAttribute('value', this.mode);
+        }
+        return;
+      }
       const control = document.createElement('blora-segmented');
+      control.dataset.modeSet = modeSet;
       control.setAttribute('value', this.mode);
       modes.forEach((mode) => {
         const segment = document.createElement('blora-segment');
@@ -257,6 +270,8 @@
         if (!value || value === this.mode) return;
         window.app?.navigateTo('bloraAgent', { agentMode: value });
       });
+      // On first entry, mount the themed indicator before the next paint.
+      document.dispatchEvent(new Event('crewrouter:glass-content'));
     },
 
     applyModeChrome() {
