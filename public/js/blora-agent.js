@@ -2161,13 +2161,29 @@
         return;
       }
       if (kind === 'approval.resolved') {
+        const card = typeof CSS !== 'undefined'
+          ? document.querySelector(`[data-approval-card="${CSS.escape(event.approvalId)}"]`)
+          : null;
         this.localApprovals = this.localApprovals.filter(item => item.approvalId !== event.approvalId);
-        this.renderThread();
+        if (card && card.classList) {
+          card.classList.add('cr-fade-out');
+          setTimeout(() => { card.remove(); this.renderThread(); }, 120);
+        } else {
+          this.renderThread();
+        }
         return;
       }
       if (kind === 'input.resolved') {
+        const card = typeof CSS !== 'undefined'
+          ? document.querySelector(`[data-input-card="${CSS.escape(event.inputRequestId)}"]`)
+          : null;
         this.localInputs = this.localInputs.filter(item => item.inputRequestId !== event.inputRequestId);
-        this.renderThread();
+        if (card && card.classList) {
+          card.classList.add('cr-fade-out');
+          setTimeout(() => { card.remove(); this.renderThread(); }, 120);
+        } else {
+          this.renderThread();
+        }
         return;
       }
       if (kind === 'approval.requested') {
