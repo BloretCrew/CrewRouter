@@ -28,7 +28,7 @@ test('image_ratio only amplifies the image portion of prompt tokens', () => {
 
 test('image token weighting respects cache discount and model multiplier', () => {
   const result = calculateCost(
-    { model_multiplier: 1.5, image_ratio: 2 },
+    { model_multiplier: 1.5, image_ratio: 2, cache_multiplier: 0.1 },
     { promptTokens: 1000, completionTokens: 100, cachedTokens: 400, imageTokens: 200 }
   );
   // (600 - 200) + 200*2 + 400*0.1 + 100 = 940; ×1.5 = 1410

@@ -10,11 +10,11 @@
  *   1 积分 = 1,000,000 加权 Token
  *
  * 缓存命中折扣:
- *   - 每个模型通过 cache_multiplier 配置缓存输入权重 (默认 0.1，即 90% 折扣)
- *   - 0 表示缓存输入免费；1 表示无折扣
+ *   - 每个模型通过 cache_multiplier 配置缓存输入权重 (默认 1.0，即与标准倍率一致、不打折)
+ *   - 0 表示缓存输入免费；小于 1 表示打折
  */
 
-const CACHE_HIT_DISCOUNT = 0.1;
+const DEFAULT_CACHE_MULTIPLIER = 1.0;
 const PER_MILLION = 1000000;
 const DEFAULT_IMAGE_TOKEN_ESTIMATE = (() => {
   const configured = Number(process.env.CREWROUTER_IMAGE_TOKEN_ESTIMATE);
@@ -81,12 +81,13 @@ function normalizeModelMultiplier(value) {
 
 /**
  * 缓存命中倍率：缓存输入 token 按 倍率 × 缓存倍率 计费。
- * 0 表示缓存免费，1 表示无折扣；缺失或非法值回退为 CACHE_HIT_DISCOUNT (0.1)。
+ * 1 表示与标准倍率一致（默认，不打折），0 表示缓存免费；
+ * 缺失或非法值回退为 DEFAULT_CACHE_MULTIPLIER (1.0)。
  */
 function normalizeCacheMultiplier(value) {
-  if (value === null || value === undefined || value === '') return CACHE_HIT_DISCOUNT;
+  if (value === null || value === undefined || value === '') return DEFAULT_CACHE_MULTIPLIER;
   const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) return CACHE_HIT_DISCOUNT;
+  if (!Number.isFinite(number) || number < 0) return DEFAULT_CACHE_MULTIPLIER;
   return Math.min(number, 1);
 }
 
@@ -107,7 +108,7 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
 
   // 唯一倍率系数；0 表示无限制（不消耗积分）
   const multiplier = normalizeModelMultiplier(modelConfig.model_multiplier);
-  // 缓存命中倍率按模型配置，缺失回退 0.1（与旧行为一致）
+  // 缓存命中倍率按模型配置，缺失回退 1.0（标准倍率，不打折）
   const cacheMultiplier = normalizeCacheMultiplier(modelConfig.cache_multiplier);
 
   // 计算输入 token（区分缓存命中和未命中）
@@ -162,6 +163,6 @@ module.exports = {
   normalizeCacheMultiplier,
   countImageBlocks,
   estimateImageTokens,
-  CACHE_HIT_DISCOUNT,
+  DEFAULT_CACHE_MULTIPLIER,
   DEFAULT_IMAGE_TOKEN_ESTIMATE
 };

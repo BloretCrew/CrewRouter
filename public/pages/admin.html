@@ -1980,8 +1980,8 @@
           </div>
           <div class="form-group">
             <label for="modelCacheMultiplier"><span data-i18n="缓存命中倍率">缓存命中倍率</span></label>
-            <input type="number" id="modelCacheMultiplier" class="input" min="0" max="1" step="0.01" value="0.1">
-            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="缓存命中的输入 Token 按 倍率×此系数 计费。1 表示无折扣，0 表示缓存免费，默认 0.1（一折）">缓存命中的输入 Token 按 倍率×此系数 计费。1 表示无折扣，0 表示缓存免费，默认 0.1（一折）</span></small>
+            <input type="number" id="modelCacheMultiplier" class="input" min="0" max="1" step="0.01" value="1">
+            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="缓存命中的输入 Token 按 倍率×此系数 计费。1 表示与标准倍率一致、不打折（默认），0 表示缓存免费">缓存命中的输入 Token 按 倍率×此系数 计费。1 表示与标准倍率一致、不打折（默认），0 表示缓存免费</span></small>
           </div>
         </div>
         <div style="border-top:1px solid var(--border);margin:16px 0;padding-top:16px;">
@@ -2925,8 +2925,8 @@
   <script src="/js/admin/core.js?v=cr-liquid-43" defer></script>
   <script src="/js/admin/users.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=cache-multiplier-20261211" defer></script>
-  <script src="/js/admin/models-02-batch.js?v=cache-multiplier-20261211" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=cache-standard-20261212" defer></script>
+  <script src="/js/admin/models-02-batch.js?v=cache-standard-20261212" defer></script>
   <script src="/js/admin/models-03-sticky-series.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-01-form-keys.js?v=refactor-20261129" defer></script>

@@ -64,7 +64,7 @@ async function main() {
       assert.equal(result.response_model, 'served-model');
       assert.equal(result.usage.promptTokens, 100);
       assert.equal(result.usage.cachedTokens, 80);
-      assert.equal(calculateCost({ model_multiplier: 1 }, result.usage).weightedTokens, 328);
+      assert.equal(calculateCost({ model_multiplier: 1, cache_multiplier: 0.1 }, result.usage).weightedTokens, 328);
       const request = requests.at(-1);
       assert.equal(request.path, '/v1/' + ({ openai: 'chat/completions', anthropic: 'messages', responses: 'responses' })[protocol]);
       assert.equal(request.body.model, 'fixed-model');
@@ -84,7 +84,7 @@ async function main() {
         assert.ok(result.error);
         assert.equal(result.text, text);
         assert.equal(result.usage.completionTokens, 300);
-        assert.equal(calculateCost({ model_multiplier: 1 }, result.usage).weightedTokens, 328);
+        assert.equal(calculateCost({ model_multiplier: 1, cache_multiplier: 0.1 }, result.usage).weightedTokens, 328);
         assert.equal(result.error.includes(key), false);
       }
     }

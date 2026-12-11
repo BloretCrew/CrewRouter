@@ -53,12 +53,13 @@ test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模�
   const failure = { ...panel, success: false, [billingAttempt]: { ...panelAttempt, id: 'excluded-capture' } };
   const judge = { usage: { promptTokens: 4 }, [billingModel]: { model_multiplier: 3 }, [billingAttempt]: { ended: true, metadata: { status: 'failed' } } };
   const outer = { model_id: 'upstream', usage: { completionTokens: 3 }, [billingModel]: { model_multiplier: 7 }, [billingAttempt]: outerAttempt };
+  // 默认 cache_multiplier=1（标准倍率）：缓存命中不额外打折
   assert.deepEqual(summarizeFusionUsage([panel, failure], judge, outer), {
-    promptTokens: 16, completionTokens: 5, weightedTokens: 51, totalTokens: 21,
-    [billingAttemptWeights]: new Map([[panelAttempt, 18], [outerAttempt, 21]])
+    promptTokens: 16, completionTokens: 5, weightedTokens: 69, totalTokens: 21,
+    [billingAttemptWeights]: new Map([[panelAttempt, 36], [outerAttempt, 21]])
   });
   const sharedAttempt = summarizeFusionUsage([panel], null, { ...outer, [billingAttempt]: panelAttempt });
-  assert.deepEqual(sharedAttempt[billingAttemptWeights], new Map([[panelAttempt, 39]]));
+  assert.deepEqual(sharedAttempt[billingAttemptWeights], new Map([[panelAttempt, 57]]));
   assert.doesNotMatch(JSON.stringify([panel, judge, outer, summarizeFusionUsage([panel], judge, outer)]), /model_multiplier|-capture/);
 });
 

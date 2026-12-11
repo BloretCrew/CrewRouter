@@ -15,7 +15,7 @@ weighted_tokens = (非图片输入 + 图片输入 × image_ratio + 缓存输入 
 points = weighted_tokens / 1,000,000
 ```
 
-`cache_multiplier` 为每模型配置的缓存命中倍率（默认 0.1），管理员在模型设置中逐个配置。
+`cache_multiplier` 为每模型配置的缓存命中倍率（默认 1，即与标准倍率一致、不打折；小于 1 表示缓存打折，0 表示缓存免费），管理员在模型设置中逐个配置。
 
 因此：
 

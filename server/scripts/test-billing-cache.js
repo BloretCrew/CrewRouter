@@ -15,18 +15,20 @@ test('cache_multiplier weights cached input tokens', () => {
   assert.equal(result.breakdown.cacheMultiplier, 0.25);
 });
 
-test('missing or invalid cache_multiplier falls back to 0.1 (legacy behavior)', () => {
-  const legacy = calculateCost(
-    { model_multiplier: 1 },
+test('missing or invalid cache_multiplier defaults to standard rate (no discount)', () => {
+  const standard = calculateCost(
+    { model_multiplier: 1, cache_multiplier: 1 },
     { promptTokens: 1000, completionTokens: 100, cachedTokens: 400 }
   );
+  assert.equal(standard.weightedTokens, 1100);
+
   for (const value of [undefined, null, '', 'bad', Number.NaN, -0.5]) {
     const result = calculateCost(
       { model_multiplier: 1, cache_multiplier: value },
       { promptTokens: 1000, completionTokens: 100, cachedTokens: 400 }
     );
-    assert.equal(result.weightedTokens, legacy.weightedTokens, `cache_multiplier=${value}`);
-    assert.equal(result.breakdown.cacheMultiplier, 0.1, `cache_multiplier=${value}`);
+    assert.equal(result.weightedTokens, standard.weightedTokens, `cache_multiplier=${value}`);
+    assert.equal(result.breakdown.cacheMultiplier, 1, `cache_multiplier=${value}`);
   }
   // 超过 1 的值 clamp 为 1（缓存不再打折）
   const clampedHigh = calculateCost(
@@ -35,8 +37,12 @@ test('missing or invalid cache_multiplier falls back to 0.1 (legacy behavior)', 
   );
   assert.equal(clampedHigh.breakdown.cacheMultiplier, 1);
   assert.equal(clampedHigh.weightedTokens, 1100);
-  // 600 + 400×0.1 + 100 = 740
-  assert.equal(legacy.weightedTokens, 740);
+  // 默认即标准倍率：缓存命中与未命中同价
+  const noOption = calculateCost(
+    { model_multiplier: 1 },
+    { promptTokens: 1000, completionTokens: 100, cachedTokens: 400 }
+  );
+  assert.equal(noOption.weightedTokens, 1100);
 });
 
 test('cache_multiplier 0 makes cached input free, 1 removes the discount', () => {
@@ -63,18 +69,24 @@ test('zero model multiplier stays unlimited regardless of cache_multiplier', () 
 });
 
 test('normalizeCacheMultiplier clamps and defaults', () => {
-  assert.equal(normalizeCacheMultiplier(undefined), 0.1);
-  assert.equal(normalizeCacheMultiplier(''), 0.1);
+  assert.equal(normalizeCacheMultiplier(undefined), 1);
+  assert.equal(normalizeCacheMultiplier(''), 1);
   assert.equal(normalizeCacheMultiplier('0.25'), 0.25);
   assert.equal(normalizeCacheMultiplier(0), 0);
+  assert.equal(normalizeCacheMultiplier(0.1), 0.1);
   assert.equal(normalizeCacheMultiplier(1), 1);
   assert.equal(normalizeCacheMultiplier(2), 1);
-  assert.equal(normalizeCacheMultiplier(-1), 0.1);
+  assert.equal(normalizeCacheMultiplier(-1), 1);
 });
 
 test('expected multiplier follows 倍率 × (1 − hitRate × (1 − cache))', () => {
   const noData = computeExpectedMultiplier(1.5, 0.1, undefined);
   assert.equal(noData.expected, 1.5);
+
+  // 默认缓存倍率 1（标准倍率）：预期倍率恒等于计费倍率
+  const defaultCache = computeExpectedMultiplier(1.5, undefined, 0.6);
+  assert.equal(defaultCache.cache, 1);
+  assert.equal(defaultCache.expected, 1.5);
 
   const halfHits = computeExpectedMultiplier(1, 0.1, 0.5);
   assert.ok(Math.abs(halfHits.expected - 0.55) < 1e-12);

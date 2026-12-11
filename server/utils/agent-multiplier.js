@@ -6,7 +6,7 @@
  * 计费口径（沿用 billing.js）：
  *   1 积分 = 1,000,000 加权 Token
  *   weighted = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × cache_multiplier + 输出) × model_multiplier
- *   （cache_multiplier 为每模型配置的缓存命中倍率，默认 0.1）
+ *   （cache_multiplier 为每模型配置的缓存命中倍率，默认 1 不打折）
  *
  * 倍率换算：
  *   new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率

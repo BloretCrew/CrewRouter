@@ -61,7 +61,7 @@
         this.modelPricing[m.id] = {
           multiplier: window.ModelMultiplier.number(m.model_multiplier),
           cacheMultiplier: m.cache_multiplier == null || m.cache_multiplier === ''
-            ? 0.1
+            ? 1
             : window.ModelMultiplier.number(m.cache_multiplier)
         };
         this.modelInfo[m.id] = {

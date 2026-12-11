@@ -349,11 +349,19 @@ async function ensureModelsForwardReasoningEffort() {
 // ========== 自动迁移：为 models 添加缓存命中倍率 ==========
 async function ensureModelsCacheMultiplierColumn() {
   try {
-    const cols = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'models'`);
-    const colNames = cols.rows.map(r => r.column_name);
-    if (!colNames.includes('cache_multiplier')) {
-      await pool.query(`ALTER TABLE models ADD COLUMN cache_multiplier DECIMAL(10, 4) DEFAULT 0.1`);
+    const cols = await pool.query(`SELECT column_name, column_default FROM information_schema.columns WHERE table_name = 'models'`);
+    const col = cols.rows.find(r => r.column_name === 'cache_multiplier');
+    if (!col) {
+      await pool.query(`ALTER TABLE models ADD COLUMN cache_multiplier DECIMAL(10, 4) DEFAULT 1.0`);
       Logger.info('[迁移] 已为 models 表添加 cache_multiplier 字段');
+      return;
+    }
+    // 早期版本默认 0.1；升级为 1.0（标准倍率，默认不打折）。
+    // 仅当列默认值仍为 0.1 时执行一次，避免覆盖管理员后来配置的值。
+    if (col.column_default != null && Number(col.column_default) === 0.1) {
+      await pool.query(`ALTER TABLE models ALTER COLUMN cache_multiplier SET DEFAULT 1.0`);
+      await pool.query(`UPDATE models SET cache_multiplier = 1.0 WHERE cache_multiplier IS NULL OR cache_multiplier = 0.1`);
+      Logger.info('[迁移] 已将 models.cache_multiplier 默认值升级为 1.0');
     }
   } catch (err) {
     Logger.error(`[迁移] models cache_multiplier 字段迁移跳过: ${err.message}`);

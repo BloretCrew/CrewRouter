@@ -174,11 +174,11 @@ async _expandLibraryProvidersInitial(container) {
       const latency = hasLatency ? Number(model.test_latency_ms) : null;
       const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
       const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
-      // 计费：文本输入/输出共用 倍率；缓存命中的输入按 倍率×cache_multiplier（每模型配置，默认 0.1）计费。
+      // 计费：文本输入/输出共用 倍率；缓存命中的输入按 倍率×cache_multiplier（每模型配置，默认 1 不打折）计费。
       // Legacy price columns are not billable rates. 预期倍率仅用于展示。
       const multiplier = window.ModelMultiplier.number(model.model_multiplier);
       const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
-        ? 0.1
+        ? 1
         : window.ModelMultiplier.number(model.cache_multiplier);
       const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
       const priceItem = (label, value) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(price.format(value))}</dd></div>`;
@@ -271,7 +271,7 @@ async _expandLibraryProvidersInitial(container) {
         : window.ModelMultiplier.format(
           window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
       const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
-        ? 0.1
+        ? 1
         : window.ModelMultiplier.number(model.cache_multiplier);
       const row = (label, value) => `<span class="ml-mult-tip-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`;
       const rows = [

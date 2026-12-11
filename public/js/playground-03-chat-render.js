@@ -226,7 +226,7 @@
         const pricing = this.modelPricing?.[model];
         const multiplier = pricing?.multiplier || 1.0;
         if (multiplier > 0) {
-          const weightedTokens = Math.round((promptTokens + (cachedTokens || 0) * (pricing?.cacheMultiplier ?? 0.1) + completionTokens) * multiplier);
+          const weightedTokens = Math.round((promptTokens + (cachedTokens || 0) * (pricing?.cacheMultiplier ?? 1) + completionTokens) * multiplier);
           const cost = weightedTokens / 1000000;
           this.totalCost += cost;
           document.getElementById('pgCost').textContent = `${this.totalCost.toFixed(4)}${t('积分')}`;
