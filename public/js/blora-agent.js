@@ -42,6 +42,7 @@
     localAssistant: '',
     localApprovals: [],
     localInputs: [],
+    localRecap: null,
     localInterrupted: null,
     localReviewReady: false,
     localStopped: false,
@@ -118,6 +119,11 @@
         const localInput = event.target.closest('[data-local-input]');
         if (localInput) {
           this.answerLocalInput(localInput.dataset.localInput, localInput.dataset.runId);
+          return;
+        }
+        const localRecapResume = event.target.closest('[data-local-recap-resume]');
+        if (localRecapResume) {
+          document.getElementById('baInput')?.focus();
           return;
         }
         const localReview = event.target.closest('[data-local-review]');
@@ -305,6 +311,7 @@
       this.currentRunId = null;
       this.localApprovals = [];
       this.localInputs = [];
+      this.localRecap = null;
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localSequence = 0;
@@ -738,6 +745,7 @@
       this.localReasoning = '';
       this.localApprovals = [];
       this.localInputs = [];
+      this.localRecap = null;
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localStopped = false;
@@ -1319,6 +1327,7 @@
       this.localReasoning = '';
       this.localApprovals = [];
       this.localInputs = [];
+      this.localRecap = null;
       const latestRun = data.latestRun;
       this.currentRequestId = latestRun?.request_id || null;
       this.currentRunId = latestRun?.run_id || null;
@@ -1360,6 +1369,7 @@
       this.localReasoning = '';
       this.localApprovals = [];
       this.localInputs = [];
+      this.localRecap = null;
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localStopped = false;
@@ -1568,8 +1578,9 @@
         + `<pre>${Dom.escapeHtml(item.summary || '')}</pre>`
         + `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="allow">${t('允许')}</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="deny">${t('拒绝')}</button></div></article>`).join('');
       const inputCards = this.localInputs.map(item => `<article class="ba-card${this._newInputs.has(item.inputRequestId) ? ' cr-fade-in' : ''}" data-input-card="${Dom.escapeHtml(item.inputRequestId)}"><header><span>${t('本机提问')}</span></header><p>${Dom.escapeHtml(item.question || '')}</p><input class="blora-input" data-local-input-answer="${Dom.escapeHtml(item.inputRequestId)}"><div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`).join('');
+      const recapCard = this.localRecap ? `<article class="ba-card" data-recap-card><header><span>${t('完成度复核')}</span><span class="blora-tag" data-variant="warning">${t('已暂停')}</span></header><p>${Dom.escapeHtml(this.localRecap.summary || '')}</p>${this.localRecap.neededFromUser ? `<p>${Dom.escapeHtml(this.localRecap.neededFromUser)}</p>` : ''}<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-recap-resume>${t('继续')}</button></div></article>` : '';
       const interrupted = this.localInterrupted ? `<article class="ba-card"><header><span>${t('运行已中断')}</span></header><p>${this.localReviewReady ? t('人工核查已记录。确认连接器恢复在线后继续。') : t('连接器已离线或运行停止，系统不会自动重试。请先在本机确认状态，再执行人工核查。')}</p><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-review="${Dom.escapeHtml(this.localInterrupted)}">${this.localReviewReady ? t('继续运行') : t('人工核查')}</button></article>` : '';
-      return approvalCards + inputCards + interrupted;
+      return recapCard + approvalCards + inputCards + interrupted;
     },
 
     bubbleHtml(message) {
@@ -1754,6 +1765,7 @@
         return;
       }
       input.value = '';
+      this.localRecap = null;
       if (this.mode === 'imagine') return this.sendImage(text, model);
       if (this.mode === 'chat' && this.runLocation === 'local') {
         await this.sendLocal(text);
@@ -1935,6 +1947,7 @@
           this.setStreaming(false);
           this.localApprovals = [];
           this.localInputs = [];
+          this.localRecap = null;
           this.stopLocalEvents();
           this.renderThread();
           this.renderConnectorStatus();
@@ -1962,6 +1975,7 @@
         this.setStreaming(false);
         this.localApprovals = [];
         this.localInputs = [];
+        this.localRecap = null;
         this.stopLocalEvents();
         this.renderThread();
         this.renderConnectorStatus();
@@ -2101,6 +2115,7 @@
           this.setStreaming(false);
           this.localApprovals = [];
           this.localInputs = [];
+          this.localRecap = null;
           this.stopLocalEvents();
         }
         this.renderConnectorStatus();
@@ -2135,6 +2150,7 @@
           this.setStreaming(false);
           this.localApprovals = [];
           this.localInputs = [];
+          this.localRecap = null;
           this.renderConnectorStatus();
           this.renderThread();
         }
@@ -2220,8 +2236,30 @@
         this.renderThread();
         return;
       }
+      if (kind === 'recap.completed') {
+        if (event.status === 'paused') {
+          this.localRecap = {
+            status: 'paused',
+            summary: event.summary || '',
+            neededFromUser: event.neededFromUser || null,
+            runId: event.runId || null,
+            cycle: event.cycle || 0,
+          };
+          if (event.runId) this.currentRunId = event.runId;
+        } else {
+          this.localRecap = null;
+        }
+        this.renderThread();
+        return;
+      }
+      if (kind === 'recap.started' || kind === 'recap.feedback' || kind === 'recap.failed') {
+        this.localRecap = null;
+        this.renderThread();
+        return;
+      }
       if (kind === 'run.status') {
         if (event.status === 'running') {
+          this.localRecap = null;
           this.currentRunId = event.runId || this.currentRunId;
           this.localStopped = true;
           this.setStreaming(true);
@@ -2249,6 +2287,7 @@
           else this.crRunRequestId = null;
           this.localApprovals = [];
           this.localInputs = [];
+          this.localRecap = null;
           this.localAssistant = '';
           this.localReasoning = '';
           if (event.recovered && this.localThreadId) {
@@ -2383,7 +2422,8 @@
         const previousInputs = new Set(this.localInputs.map(item => item.inputRequestId));
         this.localApprovals = Array.isArray(data.approvals) ? data.approvals : [];
         this.localInputs = Array.isArray(data.inputs) ? data.inputs : [];
-        const pendingRunId = this.localInputs[0]?.runId || this.localApprovals[0]?.runId;
+        this.localRecap = data.recap && data.recap.status === 'paused' ? data.recap : null;
+        const pendingRunId = this.localRecap?.runId || this.localInputs[0]?.runId || this.localApprovals[0]?.runId;
         if (pendingRunId) this.currentRunId = pendingRunId;
         if (this.localApprovals.length || this.localInputs.length) {
           if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
