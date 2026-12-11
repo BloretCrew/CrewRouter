@@ -22,8 +22,13 @@
   color: #eef2f5;
 }
 .cr-console-loading__spinner {
-  width: 26px;
-  height: 26px;
+  display: block;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 26px !important;
+  block-size: 26px !important;
+  min-inline-size: 26px; min-block-size: 26px;
+  max-inline-size: 26px; max-block-size: 26px;
   border-radius: 50%;
   border: 2.5px solid color-mix(in oklch, currentColor 18%, transparent);
   border-top-color: color-mix(in oklch, currentColor 72%, transparent);

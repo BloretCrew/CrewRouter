@@ -279,6 +279,7 @@
     ].join(', ')],
     ['panel', [
       PAGE_PANELS,
+      ':is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team',
       '.lg-performance-layer[open] > .lg-performance-panel',
       '.cr-custom-dialog',
       MODEL_PICKER_PANELS,
@@ -1105,6 +1106,22 @@
     });
   }
 
+  // Content boards mount after the first scan (async model/prompt lists). Watch
+  // only those hosts' direct children so a late board still gets its lens
+  // without a document-wide observer.
+  const CONTENT_HOSTS = '.model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content';
+  const contentObserved = new WeakSet();
+  let contentObserver = null;
+  function watchContentHosts() {
+    if (!scope) return;
+    if (!contentObserver) contentObserver = new MutationObserver(() => scheduleScan());
+    for (const host of $$(CONTENT_HOSTS)) {
+      if (contentObserved.has(host)) continue;
+      contentObserved.add(host);
+      contentObserver.observe(host, { childList: true });
+    }
+  }
+
   function mountAnchoredLayers() {
     const opened = new Map();
     const selectStyles = new Map();
@@ -1227,6 +1244,10 @@
       const popup = isSelect ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
       if (!popup) return;
       if (isSelect) { styleSelect(host); syncBloraSelection(host, popup); }
+      // Blora focuses the current value on open, which would paint a second
+      // filled row next to the hovered one. Keep the check only, and let the
+      // first pointer move or arrow key take over the fill.
+      popup.querySelectorAll('[data-active]').forEach(option => option.removeAttribute('data-active'));
       if (show(host, popup) && isSelect) {
         const contentScope = host.closest('.lg-page, .lg-scope') || document.documentElement;
         // The popover lives in the top layer, but its palette follows its
@@ -1371,6 +1392,34 @@
       if (e.detail.open) promote(e.target);
       else demote(e.target);
     }, true);
+    // Keyboard navigation for select menus: the vendor only listens on the
+    // trigger, so once focus moves into the popover the rows would never move.
+    scope.listen(document, 'keydown', e => {
+      const host = [...opened.keys()].find(item => item.matches?.('blora-select'));
+      if (!host) return;
+      const popup = opened.get(host).popup;
+      const rows = [...popup.querySelectorAll('[role="option"], .blora-select__option')];
+      if (!rows.length) return;
+      if (e.key === 'Enter') {
+        const active = popup.querySelector('[data-active]');
+        if (!active) return;
+        e.preventDefault(); e.stopPropagation();
+        active.click();
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      const current = rows.findIndex(row => row.hasAttribute('data-active'));
+      const forward = e.key === 'ArrowDown' || e.key === 'Home';
+      let next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : forward ? current + 1 : current - 1;
+      next = Math.max(0, Math.min(rows.length - 1, next));
+      rows.forEach(row => row.removeAttribute('data-active'));
+      const row = rows[next];
+      row.setAttribute('data-active', '');
+      row.id ||= `lg-menu-option-${++optionSerial}`;
+      triggerFor(host)?.setAttribute('aria-activedescendant', row.id);
+      row.scrollIntoView({ block: 'nearest' });
+    }, true);
     scope.listen(document, 'keydown', e => {
       if (e.key !== 'Escape' || !opened.size) return;
       const host = [...opened.keys()].at(-1);
@@ -1428,6 +1477,7 @@
       for (const [box, item] of readyBoxes) disposeBox(box, item);
       resizeObserver.disconnect(); indicatorResize.disconnect();
       pageViewport?.disconnect(); pageViewport = null; observedPagePanels.clear(); visiblePagePanels.clear();
+      contentObserver?.disconnect(); contentObserver = null;
       for (const host of adoptedHosts) host.classList.remove('lg-scope');
       adoptedHosts.clear();
       defs?.remove(); defs = null;
@@ -1444,6 +1494,7 @@
     mountAppearanceOptions();
     mountWallpaper();
     mountPickers();
+    watchContentHosts();
     toastStack();
     scheduleScan();
 
@@ -1486,10 +1537,10 @@
       onTheme();
     });
     for (const query of [narrow, coarse, transparency]) scope.listen(query, 'change', refreshAppearance);
-    [400, 1500].forEach(ms => scope.later(() => { mountPickers(); scheduleScan(); }, ms));
+    [400, 1500].forEach(ms => scope.later(() => { mountPickers(); watchContentHosts(); scheduleScan(); }, ms));
     scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', scheduleScan);
-    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); scheduleScan(); });
+    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); scheduleScan(); });
     scope.listen(document, 'crewrouter:glass-content', scheduleScan);
     scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
     scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });
