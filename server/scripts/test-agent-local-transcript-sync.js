@@ -345,6 +345,15 @@ async function main() {
   assert.equal(permissionNode.value, 'acceptEdits');
   context.document.getElementById = originalGetElementById;
 
+  // Newly added transcript rows fade in once; existing rows do not re-animate.
+  page.messages = [
+    { role: 'user', content: 'hi', _new: true },
+    { role: 'reasoning', content: 'thought', _new: true },
+  ];
+  assert.match(page.messagesHtml(), /cr-fade-in/);
+  page.messages = [{ role: 'user', content: 'hi' }];
+  assert.doesNotMatch(page.messagesHtml(), /cr-fade-in/);
+
   // Slash commands are handled locally and never become model prompts.
   page.models = [{ id: 'model-1', name: 'Model One' }];
   page.connectorById = () => null;

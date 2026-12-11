@@ -72,6 +72,11 @@ assert.match(hubSource, /permission\.changed/, 'permission changes must reach CR
 assert.match(protocolSource, /'sessions\.permission'/, 'sessions.permission must be relayable');
 assert.match(routesSource, /sessions\.permission/, 'CR must push permission changes to the daemon');
 assert.match(agentSource, /persistLocalPermission/, 'CR must persist permission changes immediately');
+const shellCss = fs.readFileSync(path.join(root, 'public/css/console-blora.css'), 'utf8');
+assert.match(shellCss, /@keyframes cr-fade-in/, 'shared fade-in animation is missing');
+assert.match(shellCss, /@keyframes cr-fade-out/, 'shared fade-out animation is missing');
+assert.match(agentSource, /cr-fade-in/, 'agent transcript must fade new rows in');
+assert.match(agentSource, /fadeRemove\(/, 'resolved cards must fade out');
 assert.match(agentSource, /approval\.resolved/, 'CR must handle approval resolutions from the TUI');
 assert.match(agentSource, /A run started from the local TUI/, 'TUI-origin runs must be adopted');
 

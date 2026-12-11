@@ -411,3 +411,24 @@
     max-inline-size: 90vw;
   }
 }
+
+/* Shared text/element fade for dynamically inserted copy. */
+@keyframes cr-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes cr-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.cr-fade-in {
+  animation: cr-fade-in var(--blora-duration-base, 180ms) var(--blora-easing-standard, cubic-bezier(.2, 0, 0, 1)) both;
+}
+.cr-fade-out {
+  animation: cr-fade-out var(--blora-duration-fast, 120ms) var(--blora-easing-standard, cubic-bezier(.2, 0, 0, 1)) both;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-fade-in,
+  .cr-fade-out { animation: none !important; }
+}

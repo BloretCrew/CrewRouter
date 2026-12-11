@@ -52,6 +52,9 @@
     optionsOpen: false,
     starTimer: null,
     starTick: 0,
+    _newApprovals: new Set(),
+    _newInputs: new Set(),
+    daemonCloseTimer: null,
 
     async open(mode) {
       this.admin = window.app?.user?.isAdmin === true;
@@ -767,14 +770,22 @@
         return;
       }
       const connector = this.connectorById(this.connectorId);
+      const wasHidden = host.hidden;
       host.hidden = false;
       host.dataset.tone = connector?.online ? 'normal' : 'danger';
-      if (!connector) host.textContent = t('连接器已被移除或撤销。');
-      else if (this.localInterrupted && this.localReviewReady) host.textContent = t('已记录人工核查。连接器恢复在线后可继续运行。');
-      else if (this.localInterrupted) host.textContent = t('上次运行已中断，请人工核查本地状态后继续。');
-      else if (!connector.online) host.textContent = `${connector.name} ${t('当前离线。进行中的运行会标记为中断，请人工核查后再继续。')}`;
-      else if (connector.supportsModelPin === false) host.textContent = `${connector.name} ${t('已连接，但连接器版本过旧，模型切换不会生效；请重启或升级本机 Blora。')}`;
-      else host.textContent = `${connector.name} ${t('已连接，运行和审批将转发到本机 Blora。')}`;
+      let text = '';
+      if (!connector) text = t('连接器已被移除或撤销。');
+      else if (this.localInterrupted && this.localReviewReady) text = t('已记录人工核查。连接器恢复在线后可继续运行。');
+      else if (this.localInterrupted) text = t('上次运行已中断，请人工核查本地状态后继续。');
+      else if (!connector.online) text = `${connector.name} ${t('当前离线。进行中的运行会标记为中断，请人工核查后再继续。')}`;
+      else if (connector.supportsModelPin === false) text = `${connector.name} ${t('已连接，但连接器版本过旧，模型切换不会生效；请重启或升级本机 Blora。')}`;
+      else text = `${connector.name} ${t('已连接，运行和审批将转发到本机 Blora。')}`;
+      if (wasHidden) {
+        host.textContent = text;
+        this.fadeInElement(host);
+      } else {
+        this.setFadeText(host, text);
+      }
     },
 
     toggleDaemonPanel() {
@@ -788,19 +799,34 @@
       const panel = document.getElementById('baDaemonPanel');
       document.getElementById('baDaemonToggle')?.setAttribute('aria-expanded', 'false');
       if (!panel) return;
-      panel.hidden = true;
-      panel.replaceChildren();
-      delete panel.dataset.connectorId;
+      if (this.daemonCloseTimer) { clearTimeout(this.daemonCloseTimer); this.daemonCloseTimer = null; }
+      if (panel.hidden) {
+        panel.replaceChildren();
+        delete panel.dataset.connectorId;
+        return;
+      }
+      panel.classList.remove('cr-fade-in');
+      panel.classList.add('cr-fade-out');
+      this.daemonCloseTimer = setTimeout(() => {
+        this.daemonCloseTimer = null;
+        panel.hidden = true;
+        panel.classList.remove('cr-fade-out');
+        panel.replaceChildren();
+        delete panel.dataset.connectorId;
+      }, 120);
     },
 
     async refreshDaemonStatus() {
       const panel = document.getElementById('baDaemonPanel');
       const connector = this.connectorById(this.connectorId);
       if (!panel || !connector) return;
+      if (this.daemonCloseTimer) { clearTimeout(this.daemonCloseTimer); this.daemonCloseTimer = null; }
+      panel.classList.remove('cr-fade-out');
       panel.hidden = false;
       panel.dataset.connectorId = connector.id;
       document.getElementById('baDaemonToggle')?.setAttribute('aria-expanded', 'true');
       panel.innerHTML = `<div class="ba-daemon__muted">${t('正在读取 daemon 状态…')}</div>`;
+      this.fadeInElement(panel);
       try {
         const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/daemon`, { credentials: 'same-origin' });
         const data = await response.json().catch(() => ({}));
@@ -814,6 +840,7 @@
         const stale = /unsupported|capability|过旧/i.test(`${error.message || ''} ${error.code || ''}`);
         panel.innerHTML = `<div class="ba-daemon__head"><strong>${Dom.escapeHtml(connector.name || t('本机 daemon'))}</strong><span class="ba-daemon__state" data-tone="danger">${t('不可用')}</span><span class="ba-daemon__spacer"></span><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-daemon-refresh>${t('刷新')}</button><button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-daemon-close>${t('收起')}</button></div>`
           + `<div class="ba-daemon__muted">${stale ? t('连接器版本过旧，升级并重启本机 Blora 后可读取 daemon 状态。') : t('读取 daemon 状态失败')}: ${Dom.escapeHtml(String(error.message || error))}</div>`;
+        this.fadeInElement(panel);
       }
     },
 
@@ -845,6 +872,7 @@
         + `<span>${t('连接状态')}</span><span>${connectorState} · ${t('最后心跳')} ${lastHeartbeat}</span>`
         + errorRow
         + `</div>`;
+      this.fadeInElement(panel);
     },
 
     formatUptime(ms) {
@@ -1218,6 +1246,7 @@
       const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
       if (!response.ok) return;
       const data = await response.json();
+      await this.fadeThreadOut();
       this.activeId = data.id;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
       if (data.model) {
@@ -1246,6 +1275,7 @@
       if (response.status === 404) return this.showUnavailable();
       if (!response.ok) return;
       const data = await response.json();
+      await this.fadeThreadOut();
       this.activeId = data.id;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
       this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
@@ -1271,6 +1301,7 @@
       if (!response.ok) return this.appendError(t('本机会话加载失败'));
       const data = await response.json();
       if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
+      await this.fadeThreadOut();
       this.activeId = data.id;
       this.localThreadId = data.id;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
@@ -1306,7 +1337,8 @@
       this.loadHistory();
     },
 
-    startNew() {
+    async startNew() {
+      await this.fadeThreadOut();
       this.stopLocalEvents();
       this.activeId = null;
       this.messages = [];
@@ -1330,6 +1362,44 @@
       this.loadHistory();
     },
 
+    fadeThreadOut() {
+      const thread = document.getElementById('baThread');
+      if (!thread || !thread.children.length) return Promise.resolve();
+      thread.classList.remove('cr-fade-in');
+      thread.classList.add('cr-fade-out');
+      return new Promise(resolve => setTimeout(() => {
+        thread.classList.remove('cr-fade-out');
+        resolve();
+      }, 120));
+    },
+
+    setFadeText(element, text) {
+      if (!element || element.textContent === text) return;
+      if (element._crFadeTimer) clearTimeout(element._crFadeTimer);
+      element.classList.remove('cr-fade-in');
+      element.classList.add('cr-fade-out');
+      element._crFadeTimer = setTimeout(() => {
+        element._crFadeTimer = null;
+        element.textContent = text;
+        element.classList.remove('cr-fade-out');
+        element.classList.add('cr-fade-in');
+      }, 110);
+    },
+
+    fadeInElement(element) {
+      if (!element || !element.classList) return;
+      element.classList.remove('cr-fade-in');
+      void element.offsetWidth;
+      element.classList.add('cr-fade-in');
+    },
+
+    async fadeRemove(element) {
+      if (!element) return;
+      element.classList.add('cr-fade-out');
+      await new Promise(resolve => setTimeout(resolve, 120));
+      element.remove();
+    },
+
     renderThread() {
       const thread = document.getElementById('baThread');
       if (!thread) return;
@@ -1347,6 +1417,9 @@
         html += this.toolCard(this.pendingApproval.name, JSON.stringify(this.pendingApproval.arguments || {}, null, 2), true, this.pendingApproval.preview);
       }
       setHTML(thread, html);
+      for (const message of this.messages) if (message._new) delete message._new;
+      this._newApprovals.clear();
+      this._newInputs.clear();
       thread.scrollTop = thread.scrollHeight;
     },
 
@@ -1450,7 +1523,7 @@
       const label = sentence || Dom.escapeHtml(t('执行了 {count} 次工具调用', { count: tools.length }));
       const errorTag = errors ? `<span class="ba-activity__error">${errors} ${t('项失败')}</span>` : '';
       const open = running || (this.streaming && !this.localAssistant);
-      return `<details class="ba-activity"${open ? ' open' : ''}>
+      return `<details class="ba-activity${items.some(item => item._new) ? ' cr-fade-in' : ''}"${open ? ' open' : ''}>
         <summary class="ba-activity__line">
           <span class="ba-activity__dot" aria-hidden="true"></span>
           <span class="ba-activity__text">${label}</span>
@@ -1463,7 +1536,7 @@
 
     thinkingSummaryHtml(thoughts) {
       const open = !!(this.streaming && !this.localAssistant);
-      return `<details class="ba-activity ba-activity--thinking"${open ? ' open' : ''}>
+      return `<details class="ba-activity ba-activity--thinking${thoughts.some(item => item._new) ? ' cr-fade-in' : ''}"${open ? ' open' : ''}>
         <summary class="ba-activity__line">
           <span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span>
           <span class="ba-activity__text">${t('已深度思考')}</span>
@@ -1476,23 +1549,23 @@
     reasoningHtml(message) {
       const text = String(message.content || '');
       if (!text) return '';
-      return `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(text)}</pre></details>`;
+      return `<details class="ba-thinking-detail${message._new ? ' cr-fade-in' : ''}"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(text)}</pre></details>`;
     },
 
     localPendingHtml() {
       if (this.runLocation !== 'local') return '';
-      const approvalCards = this.localApprovals.map(item => `<article class="ba-card">`
+      const approvalCards = this.localApprovals.map(item => `<article class="ba-card${this._newApprovals.has(item.approvalId) ? ' cr-fade-in' : ''}" data-approval-card="${Dom.escapeHtml(item.approvalId)}">`
         + `<header><span>${Dom.escapeHtml(item.capability || t('本机审批'))}</span><span class="blora-tag" data-variant="warning">${t('等待审批')}</span></header>`
         + `<pre>${Dom.escapeHtml(item.summary || '')}</pre>`
         + `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="allow">${t('允许')}</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="deny">${t('拒绝')}</button></div></article>`).join('');
-      const inputCards = this.localInputs.map(item => `<article class="ba-card"><header><span>${t('本机提问')}</span></header><p>${Dom.escapeHtml(item.question || '')}</p><input class="blora-input" data-local-input-answer="${Dom.escapeHtml(item.inputRequestId)}"><div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`).join('');
+      const inputCards = this.localInputs.map(item => `<article class="ba-card${this._newInputs.has(item.inputRequestId) ? ' cr-fade-in' : ''}" data-input-card="${Dom.escapeHtml(item.inputRequestId)}"><header><span>${t('本机提问')}</span></header><p>${Dom.escapeHtml(item.question || '')}</p><input class="blora-input" data-local-input-answer="${Dom.escapeHtml(item.inputRequestId)}"><div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`).join('');
       const interrupted = this.localInterrupted ? `<article class="ba-card"><header><span>${t('运行已中断')}</span></header><p>${this.localReviewReady ? t('人工核查已记录。确认连接器恢复在线后继续。') : t('连接器已离线或运行停止，系统不会自动重试。请先在本机确认状态，再执行人工核查。')}</p><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-review="${Dom.escapeHtml(this.localInterrupted)}">${this.localReviewReady ? t('继续运行') : t('人工核查')}</button></article>` : '';
       return approvalCards + inputCards + interrupted;
     },
 
     bubbleHtml(message) {
       if (message.role === 'system') {
-        return `<div class="ba-notice">${this.renderRich(message.content || '')}</div>`;
+        return `<div class="ba-notice${message._new ? ' cr-fade-in' : ''}">${this.renderRich(message.content || '')}</div>`;
       }
       if (message.role === 'reasoning') {
         return this.reasoningHtml(message);
@@ -1507,7 +1580,7 @@
       const role = message.role === 'user' ? 'user' : 'assistant';
       const reasoning = message.reasoning ? `<div class="ba-thinking">${this.renderRich(message.reasoning)}</div>` : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
-      return `<div class="ba-bubble ba-bubble--${role}">${reasoning}${this.renderRich(message.content || '')}${attachments}</div>`;
+      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}">${reasoning}${this.renderRich(message.content || '')}${attachments}</div>`;
     },
 
     riskLabel(flag) {
@@ -1595,7 +1668,7 @@
       const summary = this.toolSummaryLine(meta.arguments);
       const output = String(message.content || '');
       const error = typeof meta.error === 'string' ? meta.error : '';
-      return `<details class="ba-tool" data-status="${status}"${status === 'failed' ? ' open' : ''}>
+      return `<details class="ba-tool${message._new ? ' cr-fade-in' : ''}" data-status="${status}"${status === 'failed' ? ' open' : ''}>
         <summary class="ba-tool__line">
           <span class="ba-tool__dot" aria-hidden="true"></span>
           <span class="ba-tool__name">${Dom.escapeHtml(message.tool_name || 'tool')}</span>
@@ -1771,8 +1844,8 @@
       if (!connector || !connector.online) return this.appendError(t('所选连接器当前离线'));
       const input = document.getElementById('baInput');
       if (input) input.value = '';
-      this.messages.push({ role: 'user', content: text });
-      const assistant = { role: 'assistant', content: '' };
+      this.messages.push({ role: 'user', content: text, _new: true });
+      const assistant = { role: 'assistant', content: '', _new: true };
       this.messages.push(assistant);
       this.localAssistant = '';
       this.localReasoning = '';
@@ -2096,14 +2169,20 @@
       }
       if (kind === 'approval.requested') {
           if (event.runId !== this.currentRunId) return;
-        if (!this.localApprovals.some(item => item.approvalId === event.approvalId)) this.localApprovals.push(event);
+        if (!this.localApprovals.some(item => item.approvalId === event.approvalId)) {
+          this.localApprovals.push(event);
+          this._newApprovals.add(event.approvalId);
+        }
         if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
         this.renderThread();
         return;
       }
       if (kind === 'input.requested') {
           if (event.runId !== this.currentRunId) return;
-        if (!this.localInputs.some(item => item.inputRequestId === event.inputRequestId)) this.localInputs.push(event);
+        if (!this.localInputs.some(item => item.inputRequestId === event.inputRequestId)) {
+          this.localInputs.push(event);
+          this._newInputs.add(event.inputRequestId);
+        }
         if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
         this.renderThread();
         return;
@@ -2154,7 +2233,7 @@
           const text = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           // CR already pushed the prompt optimistically when sending.
-          if (!(last?.role === 'user' && last.content === text)) this.messages.push({ role: 'user', content: text });
+          if (!(last?.role === 'user' && last.content === text)) this.messages.push({ role: 'user', content: text, _new: true });
           this.renderThread();
         } else if (canonical.type === 'assistant.delta' && typeof canonical.payload?.text === 'string') {
           if (this.localDeltaSuppressed) return;
@@ -2164,7 +2243,7 @@
           this.localAssistant += canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant' && !last.tool_calls) last.content = this.localAssistant;
-          else this.messages.push({ role: 'assistant', content: this.localAssistant });
+          else this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
           this.renderThread();
         } else if (canonical.type === 'assistant.message.completed' && typeof canonical.payload?.text === 'string') {
           this.localDeltaSuppressed = false;
@@ -2172,7 +2251,7 @@
           this.localAssistant = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant') last.content = this.localAssistant;
-          else this.messages.push({ role: 'assistant', content: this.localAssistant });
+          else this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
           this.renderThread();
         } else if (canonical.type === 'assistant.reasoning' && typeof canonical.payload?.text === 'string') {
           const text = canonical.payload.text;
@@ -2183,7 +2262,7 @@
             last.content = this.localReasoning;
           } else {
             this.localReasoning = text;
-            const reasoning = { role: 'reasoning', content: this.localReasoning };
+            const reasoning = { role: 'reasoning', content: this.localReasoning, _new: true };
             // The composer creates an empty assistant bubble before events
             // arrive; thinking belongs before that bubble, not after it.
             if (last?.role === 'assistant' && !last.content && !last.tool_calls) {
@@ -2214,6 +2293,7 @@
               tool_call_id: callId,
               tool_calls: { arguments: payload.arguments ?? null, status: 'running' },
               content: '',
+              _new: true,
             };
             // Same as reasoning: keep the empty assistant placeholder after
             // the activity row instead of above it.
@@ -2259,8 +2339,12 @@
         const response = await fetch(`/api/connectors/threads/${this.localThreadId}/pending?runId=${encodeURIComponent(this.currentRunId || '')}`, { credentials: 'same-origin' });
         if (!response.ok) return;
         const data = await response.json();
+        const previousApprovals = new Set(this.localApprovals.map(item => item.approvalId));
+        const previousInputs = new Set(this.localInputs.map(item => item.inputRequestId));
         this.localApprovals = Array.isArray(data.approvals) ? data.approvals : [];
         this.localInputs = Array.isArray(data.inputs) ? data.inputs : [];
+        for (const item of this.localApprovals) if (!previousApprovals.has(item.approvalId)) this._newApprovals.add(item.approvalId);
+        for (const item of this.localInputs) if (!previousInputs.has(item.inputRequestId)) this._newInputs.add(item.inputRequestId);
         this.renderThread();
       } catch (_) {}
     },
@@ -2273,6 +2357,8 @@
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || t('审批提交失败'));
+        const card = document.querySelector(`[data-approval-card="${CSS.escape(approvalId)}"]`);
+        await this.fadeRemove(card);
         this.localApprovals = this.localApprovals.filter(item => item.approvalId !== approvalId);
         this.renderThread();
       } catch (error) { this.appendError(error.message); }
@@ -2288,6 +2374,8 @@
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || t('回答提交失败'));
+        const card = document.querySelector(`[data-input-card="${CSS.escape(inputRequestId)}"]`);
+        await this.fadeRemove(card);
         this.localInputs = this.localInputs.filter(item => item.inputRequestId !== inputRequestId);
         this.renderThread();
       } catch (error) { this.appendError(error.message); }
@@ -2354,7 +2442,7 @@
       const empty = thread?.querySelector('blora-empty');
       if (empty) empty.remove();
       const node = document.createElement('div');
-      node.className = 'ba-bubble ba-bubble--assistant';
+      node.className = 'ba-bubble ba-bubble--assistant cr-fade-in';
       node.textContent = message;
       thread?.appendChild(node);
     },
