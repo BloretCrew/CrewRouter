@@ -514,6 +514,23 @@ async function main() {
         resolve(event);
       });
     });
+    const externalInput = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'input.requested' || event.inputRequestId !== 'inp_external') return;
+        off();
+        resolve(event);
+      });
+    });
+    historyIo.send({ type: 'event', event: 'input.requested', payload: {
+      sessionId: 'ses_hub', runId: 'run_external', inputRequestId: 'inp_external',
+      question: 'Environment?', options: ['staging', 'production'],
+      questions: [{ id: 'q1', kind: 'single', question: 'Environment?',
+        options: [{ label: 'staging' }, { label: 'production' }, { label: '其他', other: true }] }],
+    } });
+    const inputEvent = await externalInput;
+    assert.equal(inputEvent.external, true);
+    assert.equal(inputEvent.questions[0].kind, 'single');
+    assert.equal(inputEvent.questions[0].options[2].other, true);
     historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 44,
       event: { sequence: 44, type: 'approval.resolved', payload: { approval_id: 'apr_external', decision: 'allow' } } } });
     assert.equal((await resolvedApproval).decision, 'allow');
