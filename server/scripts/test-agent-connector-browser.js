@@ -272,7 +272,7 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
   const debugging = `http://127.0.0.1:${await freePort()}`;
   const chromeData = fs.mkdtempSync(path.join(output, 'chrome-'));
   const chrome = spawn('google-chrome', ['--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking',
-    '--disable-sync', '--disable-features=GCMDriver', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
+    '--disable-sync', '--disable-features=GCMDriver', '--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND',
     '--no-first-run', `--user-data-dir=${chromeData}`, `--remote-debugging-port=${new URL(debugging).port}`, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'pipe'] });
   let chromeErrors = '';
