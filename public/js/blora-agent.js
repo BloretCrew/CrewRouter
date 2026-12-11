@@ -44,6 +44,7 @@
     localInputs: [],
     localRecap: null,
     localPlan: null,
+    _planSignature: '',
     workspaces: [],
     selectedWorkspaceId: null,
     agentMode: 'code',
@@ -1805,12 +1806,21 @@
         ? plan.steps.filter(step => step && typeof step === 'object')
         : [];
       if (!steps.length) {
-        host.hidden = true;
-        host.replaceChildren();
+        this._planSignature = '';
+        if (!host.hidden) {
+          host.hidden = true;
+          host.replaceChildren();
+        }
         return;
       }
       const allowed = new Set(['pending', 'in_progress', 'done']);
       const marks = { pending: '○', in_progress: '◐', done: '✓' };
+      const signature = JSON.stringify({ steps, note: plan.note || null });
+      if (signature === this._planSignature) {
+        host.hidden = false;
+        return;
+      }
+      this._planSignature = signature;
       const done = steps.filter(step => step.status === 'done').length;
       host.hidden = false;
       setHTML(host, `<div class="ba-plan__head"><strong>${t('任务清单')}</strong><span class="ba-plan__progress">${done} / ${steps.length}</span></div>`
