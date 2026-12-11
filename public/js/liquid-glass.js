@@ -196,7 +196,11 @@
     if (mode !== 'theme' || (!LENS && !perf('panels')) || transparency.matches) clearWallpaperRaster();
     else {
       if (!perf('panels')) clearBakedAppearance();
-      else $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
+      else {
+        $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
+        const svg = $('#lg-wallpaper > svg');
+        if (svg) svg.style.removeProperty('display');
+      }
       scheduleWallpaperRaster();
     }
     syncPickers();
@@ -224,7 +228,9 @@
 
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
   const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]), .lg-page.active [data-liquid-surface="empty"]';
-  const PERSISTENT_PANELS = `${PAGE_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
+  const TEAM_PANELS = ':is(#modelLibraryPage, #adminModelLibraryPage).active .model-library-grid > .model-library-team';
+  const VIEWPORT_GATED = `${PAGE_PANELS}, ${TEAM_PANELS}, .lg-page.active .cr-health-pill`;
+  const PERSISTENT_PANELS = `${PAGE_PANELS}, ${TEAM_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
   const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
   const MODEL_PICKER_PANELS = '.provider-model-picker-dialog[open], #keyModelsModal[open], #modelPickerModal[open], .model-picker-modal, .key-model-picker-dialog[open]';
   const NATIVE_POPOVER = '.lg-native-select-popup';
@@ -356,10 +362,19 @@
     if (!narrow.matches && !coarse.matches) return false;
     // Explicit glass sections get a lens on touch Chromium too, but only
     // while intersecting the viewport and never in reduced panel mode.
-    if (profile === 'panel' && el.matches(PAGE_PANELS)) return false;
+    if (profile === 'panel' && el.matches(`${PAGE_PANELS}, ${TEAM_PANELS}`)) return false;
     if (profile === 'menu' && (el.matches('.blora-select__popup, .blora-dropdown__menu, .lg-native-select-popup') || el.matches(LEGACY_MENUS))) return false;
     // Limit live refraction to small navigation surfaces on touch/narrow screens.
     return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
+  }
+
+  function surfaceKind(el, profile) {
+    if (profile === 'window') return 'backdrop';
+    if (profile === 'panel' && el.matches(PERSISTENT_PANELS)) return 'backdrop';
+    if (profile === 'capsule' && !el.classList.contains('is-sticky') && !el.matches('.mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile')) {
+      return 'backdrop';
+    }
+    return 'overlay';
   }
 
   function unregister(el) {
@@ -401,9 +416,10 @@
       img?.setAttribute('width', w); img?.setAttribute('height', h);
       return;
     }
-    const key = [w, h, r].join('|');
+    const surface = surfaceKind(el, profile);
+    const key = [w, h, r, surface].join('|');
     if (lens.key === key && !lens.stretched) return;
-    const params = optics.lensParams(profile, w, h, r);
+    const params = optics.lensParams(profile, w, h, r, { surface });
     if (!params) { unregister(el); return; }
     const map = optics.displacementMap(w, h, { ...params, r: Math.round(params.r) });
     if (!map) { unregister(el); return; }
@@ -419,12 +435,15 @@
 
   function isVisibleGlass(el) {
     if (!el || !el.isConnected) return false;
-    if (el.matches(LEGACY_MENUS) && getComputedStyle(el).opacity === '0') return false;
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
     if (el.matches('.blora-select__popup') && !el.hasAttribute('data-open')) return false;
     if (el.matches('.blora-dropdown__menu')) {
       const dropdown = el.closest('.blora-dropdown, blora-dropdown');
       if (dropdown && !dropdown.matches('[data-open], [open]') && !dropdown.closest('blora-dropdown[open], blora-dropdown[data-open]')) return false;
+    }
+    if (el.matches('.blora-tooltip__bubble')) {
+      const tip = el.closest('.blora-tooltip, blora-tooltip');
+      if (tip && !tip.matches(':hover, :focus-within, [data-open]')) return false;
     }
     if (el.matches && el.matches('blora-dialog, blora-drawer, blora-command')) {
       let popoverOpen = false;
@@ -432,13 +451,15 @@
       if (!el.hasAttribute('open') && !popoverOpen) return false;
     }
     if (!el.offsetWidth || !el.offsetHeight) return false;
+    if (el.matches(LEGACY_MENUS) && getComputedStyle(el).opacity === '0') return false;
+    if (typeof el.checkVisibility === 'function') return el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true });
     return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   }
 
   function register(el, profile) {
     if (!el || lenses.has(el) || profileDisabled(el, profile)) return;
     if (profile !== 'rim' && !isVisibleGlass(el)) return;
-    if (el.matches(PAGE_PANELS) && pageViewport && !visiblePagePanels.has(el)) return;
+    if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
     const box = lensBox(el);
     if (!box) return;
     const filter = optics.createFilter(ensureDefs(), `liquid-lens-${++serial}`);
@@ -460,7 +481,7 @@
     for (const [el, profile] of scanQueue) {
       scanQueue.delete(el);
       registerQueued(el, profile);
-      if (performance.now() - start >= 8) break;
+      if (performance.now() - start >= 24) break;
     }
     if (scanQueue.size) scope?.frame(pumpScan);
     else scanning = false;
@@ -498,12 +519,36 @@
   let pageViewport = null;
   const observedPagePanels = new Set();
   const visiblePagePanels = new Set();
+  function inViewportWithMargin(el, margin = 160) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    return r.bottom >= -margin && r.top <= innerHeight + margin && r.right >= -margin && r.left <= innerWidth + margin;
+  }
   function scanLenses() {
     adoptGlassHosts();
     if (pageViewport) {
-      const panels = lensesDisabled() || perf('panels') ? new Set() : new Set($$(PAGE_PANELS));
-      for (const el of observedPagePanels) if (!panels.has(el)) { pageViewport.unobserve(el); observedPagePanels.delete(el); visiblePagePanels.delete(el); unregister(el); }
-      for (const el of panels) if (!observedPagePanels.has(el)) { observedPagePanels.add(el); pageViewport.observe(el); }
+      const panels = lensesDisabled() || perf('panels') ? new Set() : new Set($$(VIEWPORT_GATED));
+      for (const el of observedPagePanels) {
+        if (!panels.has(el)) {
+          pageViewport.unobserve(el);
+          observedPagePanels.delete(el);
+          visiblePagePanels.delete(el);
+          el.removeAttribute('data-liquid-offscreen');
+          unregister(el);
+        }
+      }
+      for (const el of panels) {
+        if (!observedPagePanels.has(el)) {
+          observedPagePanels.add(el);
+          if (inViewportWithMargin(el)) {
+            visiblePagePanels.add(el);
+            el.removeAttribute('data-liquid-offscreen');
+          } else {
+            el.setAttribute('data-liquid-offscreen', 'true');
+          }
+          pageViewport.observe(el);
+        }
+      }
     }
     for (const [el, lens] of lenses) {
       if (!el.isConnected || !lens.box.isConnected || profileDisabled(el, lens.profile) ||
@@ -511,12 +556,12 @@
     }
     if (lensesDisabled()) return;
     const queue = (el, profile) => {
-      if (el.matches(PAGE_PANELS) && pageViewport && !visiblePagePanels.has(el)) return;
+      if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
       if (!lenses.has(el) && !scanQueue.has(el) && !profileDisabled(el, profile) && isVisibleGlass(el)) scanQueue.set(el, profile);
     };
     for (const [profile, selector] of TARGET_GROUPS) $$(selector).forEach(el => queue(el, profile));
     shadowPopups().forEach(([el, profile]) => queue(el, profile));
-    if (!scanning && scanQueue.size) { scanning = true; scope.frame(pumpScan); }
+    if (!scanning && scanQueue.size) { scanning = true; pumpScan(); }
   }
 
   const lensRefresh = new Set();
@@ -550,7 +595,9 @@
   let indicatorResize = null;
 
   function syncRim(box, item) {
-    const disabled = !box.offsetWidth || !box.offsetHeight || profileDisabled(box, 'rim');
+    const isMobileBar = box.matches('.mobile-bottom-tabbar__list');
+    const hasSelection = isMobileBar || indGeo.get(box)?.o === '1' || !!box.querySelector(IND_SEL)?.offsetWidth;
+    const disabled = !box.offsetWidth || !box.offsetHeight || !hasSelection || profileDisabled(box, 'rim');
     const rim = item.rim;
     if (disabled) {
       if (rim) { unregister(rim); rim.remove(); item.rim = null; }
@@ -574,6 +621,8 @@
       if (!prev || prev.o !== '0') {
         indGeo.set(box, { x: '', y: '', w: '', h: '', o: '0' });
         box.style.setProperty('--ind-o', '0');
+        const item = readyBoxes.get(box);
+        if (item) syncRim(box, item);
       }
       return;
     }
@@ -589,6 +638,7 @@
       box.style.setProperty('--ind-h', h);
       box.style.setProperty('--ind-o', '1');
       const item = readyBoxes.get(box);
+      if (item && prev?.o !== '1') syncRim(box, item);
       const dx = parseFloat(x) - parseFloat(prev?.x), dy = parseFloat(y) - parseFloat(prev?.y);
       if (item && prev?.sel && sel !== prev.sel && !reduced() && !perf('droplet') && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
         box.classList.remove('ind-moving-x', 'ind-moving-y');
@@ -755,6 +805,8 @@
     wallpaperGeneration++;
     wallpaperKey = '';
     $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
+    const svg = $('#lg-wallpaper > svg');
+    if (svg) svg.style.removeProperty('display');
     clearBakedAppearance();
   }
   const bakedElements = new Set();
@@ -850,6 +902,8 @@
         if (!ctx) return;
         draw(ctx, width, height);
         host.append(canvas);
+        const inlineSvg = host.querySelector(':scope > svg');
+        if (inlineSvg) inlineSvg.style.display = 'none';
       }
     } catch { if (wallpaperGeneration === version) clearWallpaperRaster(); }
   }
@@ -1114,7 +1168,9 @@
   let contentObserver = null;
   function watchContentHosts() {
     if (!scope) return;
-    if (!contentObserver) contentObserver = new MutationObserver(() => scheduleScan());
+    if (!contentObserver) contentObserver = new MutationObserver(records => {
+      if (records.some(r => r.addedNodes.length || r.removedNodes.length)) scheduleScan();
+    });
     for (const host of $$(CONTENT_HOSTS)) {
       if (contentObserved.has(host)) continue;
       contentObserved.add(host);
@@ -1368,8 +1424,11 @@
       }
     }, true);
     scope.listen(document, 'pointerover', e => {
-      const row = e.target.closest?.('.blora-select__option');
-      if (row?.shadowRoot !== document.body) clearOptionFocus(row.closest('[part="popup"]'));
+      if (!opened.size) return;
+      const target = e.composedPath?.()[0] || e.target;
+      const row = target instanceof Element ? target.closest('.blora-select__option') : null;
+      const popup = row?.closest('[part="popup"]');
+      if (popup) clearOptionFocus(popup);
     }, true);
     scope.listen(document, 'blora-open', e => promote(e.target), true);
     scope.listen(document, 'keydown', e => {
@@ -1459,23 +1518,47 @@
     Object.assign(appearance, loadAppearance());
     const rootValues = [...LENS_DATA, 'data-wallpaper', 'data-wall-product'].map(key => [key, ROOT.getAttribute(key)]);
     const rootStyles = LENS_STYLE.map(key => [key, ROOT.style.getPropertyValue(key)]);
+    const pendingResize = new Set();
+    let resizeFrame = 0;
     resizeObserver = new ResizeObserver(entries => {
-      for (const entry of entries) updateLens(boxOwners.get(entry.target));
+      for (const entry of entries) {
+        const owner = boxOwners.get(entry.target);
+        if (owner) pendingResize.add(owner);
+      }
+      if (!pendingResize.size || resizeFrame || !scope) return;
+      resizeFrame = scope.frame(() => {
+        resizeFrame = 0;
+        const batch = [...pendingResize];
+        pendingResize.clear();
+        for (const el of batch) updateLens(el);
+      });
     });
     indicatorResize = new ResizeObserver(entries => entries.forEach(e => updateIndicator(e.target)));
     if (typeof IntersectionObserver !== 'undefined') pageViewport = new IntersectionObserver(entries => {
+      let needsScan = false;
       for (const entry of entries) {
         const el = entry.target;
-        if (entry.isIntersecting && observedPagePanels.has(el)) visiblePagePanels.add(el);
-        else { visiblePagePanels.delete(el); unregister(el); }
+        if (entry.isIntersecting && observedPagePanels.has(el)) {
+          el.removeAttribute('data-liquid-offscreen');
+          if (!visiblePagePanels.has(el)) {
+            visiblePagePanels.add(el);
+            needsScan = true;
+          }
+        } else {
+          visiblePagePanels.delete(el);
+          unregister(el);
+          if (observedPagePanels.has(el)) el.setAttribute('data-liquid-offscreen', 'true');
+        }
       }
-      scheduleScan();
-    }, { rootMargin: '80px' });
+      if (needsScan) scheduleScan();
+    }, { rootMargin: '160px 0px' });
     scope.cleanup(() => {
       finishDrag(false); swallowClick = false;
       clearLenses();
       for (const [box, item] of readyBoxes) disposeBox(box, item);
       resizeObserver.disconnect(); indicatorResize.disconnect();
+      pendingResize.clear(); resizeFrame = 0;
+      for (const el of observedPagePanels) el.removeAttribute('data-liquid-offscreen');
       pageViewport?.disconnect(); pageViewport = null; observedPagePanels.clear(); visiblePagePanels.clear();
       contentObserver?.disconnect(); contentObserver = null;
       for (const host of adoptedHosts) host.classList.remove('lg-scope');
@@ -1542,11 +1625,25 @@
     scope.listen(window, 'popstate', scheduleScan);
     scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); scheduleScan(); });
     scope.listen(document, 'crewrouter:glass-content', scheduleScan);
-    scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
+    let resizeWallTimer = 0;
+    scope.listen(window, 'resize', () => {
+      scheduleScan();
+      clearTimeout(resizeWallTimer);
+      resizeWallTimer = setTimeout(() => { resizeWallTimer = 0; scheduleWallpaperRaster(); }, 120);
+    }, { passive: true });
+    scope.cleanup(() => { clearTimeout(resizeWallTimer); resizeWallTimer = 0; });
     scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });
     for (const event of ['blora-open', 'blora-close', 'beforetoggle', 'toggle']) scope.listen(document, event, scheduleScan, true);
     const scanInteractive = e => {
-      if (e.target.closest?.('blora-tooltip, blora-select, blora-dropdown, [aria-haspopup], .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) scheduleScan();
+      const tip = e.target.closest?.('.blora-tooltip, blora-tooltip');
+      if (tip) {
+        const bubble = tip.querySelector('.blora-tooltip__bubble') || tip.shadowRoot?.querySelector('.blora-tooltip__bubble');
+        if (bubble && !lenses.has(bubble)) scope.frame(() => registerQueued(bubble, 'toast'));
+        return;
+      }
+      if (e.type === 'focusin' && e.target.closest?.('blora-select, blora-dropdown, .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) {
+        scheduleScan();
+      }
     };
     scope.listen(document, 'focusin', scanInteractive, true);
     scope.listen(document, 'pointerover', scanInteractive, { passive: true });

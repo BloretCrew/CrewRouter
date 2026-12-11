@@ -323,8 +323,11 @@
   border: 0; background: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill, .cr-filter-toggle-btn) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill) {
-  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--hover); box-shadow: none;
+  background: var(--hover); box-shadow: none;
 }
 :root[data-skin="liquid"] .ml-filter-shell :is(.ml-filter-chip-btn, .ml-filter-more-btn, .ml-filter-extra button) { border: 0; box-shadow: none; }
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-chip-btn { background: var(--hover); color: var(--lg-fg); }
@@ -572,6 +575,29 @@
 :root[data-skin="liquid"] .lg-desktop .launcher__choice { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
 :root[data-skin="liquid"] .lg-desktop .launcher__choice-copy { min-inline-size: 0; overflow-wrap: anywhere; }
 :root[data-skin="liquid"] .lg-desktop :is(.launcher__profile-icon, .launcher__choice-arrow) { color: var(--lg-fg-secondary); }
+
+/* Hidden/closed overlays, inactive pages, and offscreen viewport-gated boards
+ * must not keep live GPU backdrop-filter passes allocated while invisible. */
+:root[data-skin="liquid"] .blora-tooltip:not(:hover):not(:focus-within):not([data-open]) .blora-tooltip__bubble,
+:root[data-skin="liquid"] .blora-tooltip__bubble[hidden],
+:root[data-skin="liquid"] .blora-dropdown:not([data-open]) > .blora-dropdown__menu:not(:popover-open),
+:root[data-skin="liquid"] .blora-dropdown__menu[hidden],
+:root[data-skin="liquid"] .blora-popover:not([data-open]) > .blora-popover__panel,
+:root[data-skin="liquid"] .blora-popover__panel[hidden],
+:root[data-skin="liquid"] .blora-datepicker:not([data-open]) .blora-datepicker__panel,
+:root[data-skin="liquid"] .blora-timepicker:not([data-open]) .blora-timepicker__panel,
+:root[data-skin="liquid"] blora-select:not([data-open])::part(popup):not(:popover-open),
+:root[data-skin="liquid"] blora-dialog:not([open]) > .modal-content,
+:root[data-skin="liquid"] blora-dialog:not([open])::part(panel),
+:root[data-skin="liquid"] blora-drawer:not([open])::part(panel),
+:root[data-skin="liquid"] blora-drawer:not([open]) .blora-drawer__mask,
+:root[data-skin="liquid"] .lg-performance-layer:not([open]) .lg-performance-panel,
+:root[data-skin="liquid"] details.aml-team-more:not([open]) .aml-team-panel,
+:root[data-skin="liquid"] .page:not(.active) :is(.lg-glass, .lg-glass-pill, .content-section, .page-glass-panel, .model-library-team, .ml-filter-shell, .cr-health-pill, [data-liquid-surface]),
+:root[data-skin="liquid"] [data-liquid-offscreen="true"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
 
 /* No decoration may reintroduce a backdrop pass in opaque mode. */
 :root[data-skin="liquid"][data-translucency="off"] {
