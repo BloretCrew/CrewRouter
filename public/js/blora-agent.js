@@ -54,6 +54,7 @@
     starTick: 0,
     _newApprovals: new Set(),
     _newInputs: new Set(),
+    _pendingRefresh: null,
     daemonCloseTimer: null,
 
     async open(mode) {
@@ -1307,6 +1308,7 @@
       await this.fadeThreadOut();
       this.activeId = data.id;
       this.localThreadId = data.id;
+      this._pendingRefresh = null;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
       if (data.modelId) this.setModel(data.modelId);
       if (data.permissionMode) {
@@ -1335,7 +1337,10 @@
         const runningRequestId = latestRun?.status === 'running' ? latestRun.request_id : null;
         if (runningRequestId) this.setStreaming(true);
         this.connectLocalEvents(this.localThreadId, runningRequestId || null).catch(() => {});
-        if (runningRequestId) await this.refreshLocalPending();
+        // Pending questions/approvals also exist for TUI-origin runs, which
+        // have no CR ledger row. Always reconcile from the connector instead
+        // of only when `latestRun` is a running CR request.
+        await this.refreshLocalPending();
       }
       this.loadHistory();
     },
@@ -1349,6 +1354,7 @@
       this.draftAttachments = [];
       this.threadAttachments = [];
       this.localThreadId = null;
+      this._pendingRefresh = null;
       this.localRequestId = null;
       this.localAssistant = '';
       this.localReasoning = '';
@@ -2064,6 +2070,7 @@
           this.localReconnectTimer = setTimeout(() => {
             this.localReconnectTimer = null;
             if (this.localThreadId === threadId) {
+              this.refreshLocalPending().catch(() => {});
               this.connectLocalEvents(threadId, requestId).catch(() => {});
             }
           }, 1500);
@@ -2187,7 +2194,11 @@
         return;
       }
       if (kind === 'approval.requested') {
-          if (event.runId !== this.currentRunId) return;
+          // Pending events can arrive before the first run.status frame (or for
+          // a TUI-origin run with no CR ledger row). Only reject an event when
+          // we already know a different run is active.
+          if (this.currentRunId && event.runId && event.runId !== this.currentRunId) return;
+          if (!this.currentRunId && event.runId) this.currentRunId = event.runId;
         if (!this.localApprovals.some(item => item.approvalId === event.approvalId)) {
           this.localApprovals.push(event);
           this._newApprovals.add(event.approvalId);
@@ -2197,7 +2208,10 @@
         return;
       }
       if (kind === 'input.requested') {
-          if (event.runId !== this.currentRunId) return;
+          // See approval.requested above: accept pending questions when the
+          // active run id is not known yet.
+          if (this.currentRunId && event.runId && event.runId !== this.currentRunId) return;
+          if (!this.currentRunId && event.runId) this.currentRunId = event.runId;
         if (!this.localInputs.some(item => item.inputRequestId === event.inputRequestId)) {
           this.localInputs.push(event);
           this._newInputs.add(event.inputRequestId);
@@ -2352,20 +2366,34 @@
 
     async refreshLocalPending() {
       if (!this.localThreadId) return;
+      if (this._pendingRefresh) return this._pendingRefresh;
       const connector = this.connectorById(this.connectorId);
       if (!connector?.online) return;
-      try {
-        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/pending?runId=${encodeURIComponent(this.currentRunId || '')}`, { credentials: 'same-origin' });
+      this._pendingRefresh = (async () => {
+        const threadId = this.localThreadId;
+        try {
+        // The connector returns the session's authoritative pending set. Do not
+        // filter by the last known run id: a TUI-origin run has no CR ledger
+        // row, and the previous run may already be terminal.
+        const response = await fetch(`/api/connectors/threads/${threadId}/pending`, { credentials: 'same-origin' });
         if (!response.ok) return;
         const data = await response.json();
+        if (this.localThreadId !== threadId) return;
         const previousApprovals = new Set(this.localApprovals.map(item => item.approvalId));
         const previousInputs = new Set(this.localInputs.map(item => item.inputRequestId));
         this.localApprovals = Array.isArray(data.approvals) ? data.approvals : [];
         this.localInputs = Array.isArray(data.inputs) ? data.inputs : [];
+        const pendingRunId = this.localInputs[0]?.runId || this.localApprovals[0]?.runId;
+        if (pendingRunId) this.currentRunId = pendingRunId;
+        if (this.localApprovals.length || this.localInputs.length) {
+          if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
+        }
         for (const item of this.localApprovals) if (!previousApprovals.has(item.approvalId)) this._newApprovals.add(item.approvalId);
         for (const item of this.localInputs) if (!previousInputs.has(item.inputRequestId)) this._newInputs.add(item.inputRequestId);
         this.renderThread();
-      } catch (_) {}
+        } catch (_) {}
+      })().finally(() => { this._pendingRefresh = null; });
+      return this._pendingRefresh;
     },
 
     async decideLocalApproval(approvalId, runId, allow) {

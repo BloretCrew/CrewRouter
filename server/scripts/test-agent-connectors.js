@@ -231,6 +231,23 @@ async function main() {
       WHERE thread_id = 1 AND role = 'user' AND content = 'Concurrent request'`)).rows[0].count, 1);
     await pool.query(`UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_concurrent'`);
 
+    // Pending reconciliation must work without a run id (TUI-origin runs have no
+// CR ledger row), and an empty query parameter is treated as absent.
+    const pendingRoute = handlerFor(router, 'get', '/threads/:threadId/pending');
+    response = res();
+    await pendingRoute(req({ params: { threadId: '1' }, query: {} }), response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.payload, { approvals: [{ approvalId: 'apr_pending', runId: 'run_input' }], inputs: [] });
+    response = res();
+    await pendingRoute(req({ params: { threadId: '1' }, query: { runId: '' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.payload, { approvals: [{ approvalId: 'apr_pending', runId: 'run_input' }], inputs: [] });
+    response = res();
+    await pendingRoute(req({ params: { threadId: '1' }, query: { runId: 'run_input' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(requests.at(-1)[1], 'pending.list');
+    assert.deepEqual(requests.at(-1)[2], { sessionId: 'ses_1', runId: 'run_input' });
+
     // Approval requires the exact active run, while input answers derive the
     // active run server-side and reject any mismatched explicit runId.
     const inputRoute = handlerFor(router, 'post', '/threads/:threadId/pending/:id/input');

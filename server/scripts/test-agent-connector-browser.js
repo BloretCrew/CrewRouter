@@ -464,6 +464,19 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
 
     await sendInput(ws, { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId });
     await wait("!!document.querySelector('[data-local-input-answer]')");
+    // Switching pages must restore the pending question from the connector,
+    // not only from the in-memory arrays.
+    await page.navigate(`${browserBase}/console#bloraAgent/chat`);
+    await wait('!!window.BloraAgentPage');
+    const reloadSubscribe = await ioReader.next(frame => frame.type === 'request' && frame.method === 'events.subscribe', 5000);
+    await answer(ioReader, reloadSubscribe, { subscriptionId: 'sub_browser_reload', sessionId: 'ses_browser',
+      runId: null, after: reloadSubscribe.params.after });
+    const reloadPending = await ioReader.next(frame => frame.type === 'request' && frame.method === 'pending.list', 5000);
+    await answer(ioReader, reloadPending, { approvals: [], inputs: [{
+      inputRequestId: 'inp_browser', sessionId: 'ses_browser', runId: 'run_browser_1',
+      question: 'Environment?', options: ['staging', 'production'],
+    }] });
+    await wait("!!document.querySelector('[data-local-input-answer]')");
     await page.js("document.querySelector('[data-local-input-answer]').value = 'staging'");
     await click('[data-local-input]');
     const input = await ioRequest(ws, 'input.answer');
@@ -561,6 +574,11 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await page.navigate(`${browserBase}/console#bloraAgent/chat`);
     await wait('document.readyState !== \'loading\'');
     await wait('!!window.app?.user && !!window.BloraAgentPage');
+    const mobileSubscribe = await ioReader.next(frame => frame.type === 'request' && frame.method === 'events.subscribe', 3000).catch(() => null);
+    if (mobileSubscribe) await answer(ioReader, mobileSubscribe, { subscriptionId: 'sub_browser_mobile',
+      sessionId: 'ses_browser', runId: null, after: mobileSubscribe.params.after });
+    const mobilePending = await ioReader.next(frame => frame.type === 'request' && frame.method === 'pending.list', 3000).catch(() => null);
+    if (mobilePending) await answer(ioReader, mobilePending, { approvals: [], inputs: [] });
     await noHorizontalOverflow();
     await screenshot('mobile');
     assert.deepEqual(page.errors, []);

@@ -964,7 +964,7 @@ router.get('/threads/:threadId/pending', requireAuth, async (req, res) => {
   const thread = await ownedThread(userIdOf(req), req.params.threadId);
   if (!thread) return fail(res, 404, 'thread_not_found', '会话不存在');
   if (!thread.connector_id || !thread.daemon_session_id) return fail(res, 409, 'thread_not_local', '该会话未绑定连接器');
-  const runId = req.query.runId;
+  const runId = req.query.runId || undefined;
   if (runId !== undefined && (!isSafeId(runId) || String(runId).length > 128)) return fail(res, 400, 'invalid_request', '运行标识无效');
   try {
     const params = { sessionId: thread.daemon_session_id };
