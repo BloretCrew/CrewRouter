@@ -35,6 +35,15 @@ assert.match(agentSource, /toggleContextPanel\(/, 'context panel toggle is missi
 assert.match(agentSource, /renderContextSummary\(/, 'context summary renderer is missing');
 assert.match(agentSource, /getElementById\('baLocalContext'\)/, 'local context group must mount in the panel');
 
+// Structured ask_user cards: choices are one per row with inline descriptions,
+// and the tool summary must name the questions instead of "[object Object]".
+const agentCss = fs.readFileSync(path.join(root, 'public/css/blora-agent.css'), 'utf8');
+assert.match(agentCss, /\.ba-question__choices\s*\{[^}]*display:\s*grid/, 'question choices must stack');
+assert.match(agentCss, /\.ba-choice\s*\{[^}]*display:\s*grid/, 'question choices must be structured rows');
+assert.match(agentCss, /\.ba-choice \.ba-question__hint\s*\{[^}]*grid-column:\s*2/, 'option descriptions must sit under the label');
+assert.match(agentSource, /Array\.isArray\(value\.questions\)/, 'ask_user summary must not stringify questions');
+assert.match(agentSource, /个问题/, 'ask_user summary must count the questions');
+
 const designVersion = pkg.dependencies?.['@bloret-crew/blora-design'];
 assert.ok(designVersion, 'blora-design dependency is missing');
 const selectPath = path.join(root, 'public/vendor', `blora-${designVersion}`, 'components/select/index.js');

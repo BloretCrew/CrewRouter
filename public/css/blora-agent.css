@@ -509,6 +509,84 @@
   font-size: 12px;
 }
 
+/* 本机提问：题目与结构化选项 */
+.ba-question {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ba-question__text {
+  margin: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ba-question__header {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ba-question__choices {
+  display: grid;
+  gap: 6px;
+}
+
+.ba-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--blora-color-border, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--blora-color-surface-default, var(--card)) 55%, transparent);
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.ba-choice:hover {
+  border-color: color-mix(in srgb, var(--blora-color-action-primary-default, var(--primary)) 55%, transparent);
+}
+
+.ba-choice:has(input:checked) {
+  border-color: var(--blora-color-action-primary-default, var(--primary));
+  background: color-mix(in srgb, var(--blora-color-action-primary-default, var(--primary)) 10%, transparent);
+}
+
+.ba-choice:focus-within {
+  outline: 2px solid var(--blora-color-action-primary-default, var(--primary));
+  outline-offset: 2px;
+}
+
+.ba-choice input[type="radio"],
+.ba-choice input[type="checkbox"] {
+  grid-row: 1 / span 2;
+  margin: 3px 0 0;
+  flex: none;
+}
+
+.ba-choice > span {
+  grid-column: 2;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ba-choice .ba-question__hint {
+  grid-column: 2;
+  margin: 0;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ba-question__choices > .blora-input {
+  margin-top: 2px;
+}
+
 .ba-activity,
 .ba-tool,
 .ba-thinking-detail {

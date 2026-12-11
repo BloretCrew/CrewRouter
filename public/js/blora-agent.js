@@ -1899,13 +1899,14 @@
       const inputType = kind === 'multi' ? 'checkbox' : 'radio';
       const name = `cr-q-${item.inputRequestId}-${index}`;
       const choices = options.map(option => {
-        const label = String(option.label || '');
-        const value = option.other ? '__other__' : label;
-        const description = option.description
-          ? `<small class="ba-question__hint">${Dom.escapeHtml(option.description)}</small>`
+        const item = option && typeof option === 'object' ? option : { label: String(option ?? '') };
+        const label = String(item.label || '');
+        const value = item.other ? '__other__' : label;
+        const description = item.description
+          ? `<small class="ba-question__hint">${Dom.escapeHtml(item.description)}</small>`
           : '';
-        const otherAttr = option.other ? ` data-local-other-check="${index}"` : '';
-        const otherInput = option.other
+        const otherAttr = item.other ? ` data-local-other-check="${index}"` : '';
+        const otherInput = item.other
           ? `<input class="blora-input" data-local-other="${index}" placeholder="${t('请输入“其他”内容')}">`
           : '';
         return `<label class="ba-choice"><input type="${inputType}" name="${Dom.escapeHtml(name)}" data-local-choice="${index}" data-choice-label="${Dom.escapeHtml(value)}" value="${Dom.escapeHtml(value)}"${otherAttr}> <span>${Dom.escapeHtml(label)}</span>${description}</label>${otherInput}`;
@@ -2095,11 +2096,26 @@
         try { value = JSON.parse(value); } catch (_) { return value.split('\n')[0].trim().slice(0, 120); }
       }
       if (!value || typeof value !== 'object') return String(value).slice(0, 120);
+      if (Array.isArray(value.questions) && value.questions.length) {
+        const first = value.questions[0] || {};
+        const text = String(first.question || first.header || '').split('\n')[0].trim().slice(0, 100);
+        const count = `${value.questions.length} ${t('个问题')}`;
+        return text ? `${count}：${text}` : count;
+      }
       for (const key of ['command', 'path', 'file_path', 'query', 'url', 'pattern', 'description']) {
         if (typeof value[key] === 'string' && value[key].trim()) return value[key].trim().slice(0, 120);
       }
       const first = Object.entries(value).find(([, item]) => item != null);
-      return first ? `${first[0]}: ${String(first[1]).slice(0, 100)}` : '';
+      if (!first) return '';
+      const [key, item] = first;
+      if (Array.isArray(item)) {
+        const primitives = item.filter(entry => typeof entry === 'string' || typeof entry === 'number');
+        return primitives.length
+          ? `${key}: ${primitives.join(', ').slice(0, 100)}`
+          : `${key}: ${item.length} ${t('项')}`;
+      }
+      if (typeof item === 'object') return `${key}: ${JSON.stringify(item).slice(0, 100)}`;
+      return `${key}: ${String(item).slice(0, 100)}`;
     },
 
     findLocalTool(payload) {
