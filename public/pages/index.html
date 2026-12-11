@@ -68,11 +68,11 @@
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-39" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-39" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-41" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-10">
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-39">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-41">
 </head>
 <body class="blora-page lg-scope">
   <main class="auth-page login-container">
@@ -108,13 +108,13 @@
       <p id="localPassportNotice" class="auth-simple-link" hidden><span data-i18n="本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。">本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。</span></p>
 
       <footer class="auth-card__footer">
-        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言" data-i18n-aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-20-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="/?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="/?lang=en">EN</blora-dropdown-item></blora-dropdown>
+        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" data-selected-value="zh" aria-label="选择语言" data-i18n-aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-20-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="/?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="/?lang=en">EN</blora-dropdown-item></blora-dropdown>
         <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题" data-i18n-aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="16" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span></button>
       </footer>
     </section>
   </main>
 
-  <script src="/js/i18n.js?v=login-embed-20261206"></script>
+  <script src="/js/i18n.js?v=cr-liquid-41"></script>
   <script src="/js/theme.js?v=login-embed-20261206"></script>
   <script src="/js/edition-badge.js?v=login-embed-20261206"></script>
   <script>
@@ -509,15 +509,19 @@
 <script>
   // Page-level i18n: apply catalog to static DOM once ready.
   (function () {
-    function apply() { if (window.I18N) I18N.applyDom(); }
+    function syncLangToggle() {
+      var curLang = (window.I18N && typeof I18N.current === 'function' && I18N.current() === 'en') ? 'en' : 'zh';
+      var label = document.getElementById('langToggleLabel');
+      if (label) label.textContent = curLang === 'en' ? 'EN' : '中文';
+      var langToggle = document.getElementById('langToggle');
+      if (langToggle) langToggle.setAttribute('data-selected-value', curLang);
+    }
+    function apply() { if (window.I18N) I18N.applyDom(); syncLangToggle(); }
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', apply);
     } else { apply(); }
     document.addEventListener('i18n:ready', apply);
-    var label = document.getElementById('langToggleLabel');
-    if (label && window.I18N && typeof I18N.current === 'function') {
-      label.textContent = I18N.current() === 'en' ? 'EN' : '中文';
-    }
+    syncLangToggle();
   })();
 </script>
 </body>

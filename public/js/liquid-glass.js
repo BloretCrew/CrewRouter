@@ -1271,13 +1271,60 @@
       return opened.has(host);
     }
     function syncBloraSelection(host, popup) {
-      for (const option of popup.querySelectorAll('[role="option"]')) {
+      const options = [...popup.querySelectorAll('[role="option"]')];
+      if (!options.length) return;
+      if (host.multiple) {
+        const raw = Array.isArray(host.values) ? host.values.map(String) : String(host.value ?? '').split(',').map(s => s.trim()).filter(Boolean);
+        const selectedSet = new Set(raw);
+        for (const option of options) {
+          option.id ||= `lg-menu-option-${++optionSerial}`;
+          const selected = selectedSet.has(String(option.dataset.value ?? ''));
+          option.toggleAttribute('data-selected', selected);
+          option.setAttribute('aria-selected', String(selected));
+        }
+        return;
+      }
+      let curVal = host.value == null || host.value === 'undefined' ? '' : String(host.value);
+      let matched = options.some(o => String(o.dataset.value ?? '') === curVal);
+      if (!matched) {
+        const declared = host.querySelector('blora-option[selected]');
+        if (declared) {
+          curVal = String(declared.getAttribute('value') ?? declared.textContent.trim());
+          matched = options.some(o => String(o.dataset.value ?? '') === curVal);
+        }
+      }
+      if (!matched) {
+        const trigger = triggerFor(host);
+        const trigText = trigger && !trigger.hasAttribute('data-placeholder') ? trigger.textContent.trim() : '';
+        if (trigText) {
+          const byLabel = options.find(o => o.textContent.trim() === trigText);
+          if (byLabel) {
+            curVal = String(byLabel.dataset.value ?? '');
+            matched = true;
+          }
+        }
+      }
+      for (const option of options) {
         option.id ||= `lg-menu-option-${++optionSerial}`;
-        if (host.multiple) continue;
-        const selected = option.dataset.value === host.value;
+        const selected = matched && String(option.dataset.value ?? '') === curVal;
         option.toggleAttribute('data-selected', selected);
         option.setAttribute('aria-selected', String(selected));
       }
+    }
+    function syncDropdownSelection(host, popup) {
+      const items = [...popup.querySelectorAll('.blora-dropdown__item')];
+      if (!items.length) return;
+      const hasAttrVal = host.hasAttribute('data-selected-value') || host.hasAttribute('value');
+      if (hasAttrVal) {
+        const cur = String(host.getAttribute('data-selected-value') ?? host.getAttribute('value') ?? '');
+        for (const item of items) {
+          const sel = String(item.dataset.value ?? '') === cur;
+          item.toggleAttribute('data-selected', sel);
+          item.setAttribute('aria-checked', String(sel));
+        }
+      }
+      const hasCheck = items.some(item => item.matches('[data-selected], [aria-checked="true"], [aria-selected="true"]'));
+      popup.toggleAttribute('data-has-checkmarks', hasCheck);
     }
     function promote(host) {
       if (!host.matches?.('blora-select, blora-dropdown') || opened.has(host)) return;
@@ -1285,6 +1332,7 @@
       const popup = isSelect ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
       if (!popup) return;
       if (isSelect) { styleSelect(host); syncBloraSelection(host, popup); }
+      else syncDropdownSelection(host, popup);
       // Blora focuses the current value on open, which would paint a second
       // filled row next to the hovered one. Keep the check only, and let the
       // first pointer move or arrow key take over the fill.

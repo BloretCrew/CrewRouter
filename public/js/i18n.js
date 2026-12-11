@@ -110,6 +110,7 @@
     load: function (lang) {
       var self = this;
       lang = lang || this.current();
+      try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* ignore */ }
       var finish = function () {
         self.setLang(lang);
         if (document.readyState === 'loading') {
@@ -137,6 +138,13 @@
     },
 
     current: function () {
+      try {
+        var qs = new URLSearchParams(window.location.search).get('lang');
+        if (qs === 'zh' || qs === 'en') {
+          try { localStorage.setItem(LANG_KEY, qs); } catch (e) { /* ignore */ }
+          return qs;
+        }
+      } catch (e) { /* ignore */ }
       try {
         var saved = localStorage.getItem(LANG_KEY);
         if (saved) return saved;
