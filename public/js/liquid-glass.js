@@ -737,8 +737,15 @@
           item.indCreated.setAttribute('aria-hidden', 'true');
           box.prepend(item.indCreated);
         }
-        item.observer = new MutationObserver(() => updateIndicator(box));
-        item.observer.observe(box, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'] });
+        const attributeFilter = ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'];
+        // Stats tabs are native buttons: their selected state changes via .active.
+        if (box.matches('.stats-tab-bar')) attributeFilter.push('class');
+        item.observer = new MutationObserver(records => {
+          if (records.some(({ attributeName, target }) => attributeName !== 'class' || target.parentElement === box)) {
+            updateIndicator(box);
+          }
+        });
+        item.observer.observe(box, { subtree: true, attributes: true, attributeFilter });
         indicatorResize.observe(box);
       }
     }
