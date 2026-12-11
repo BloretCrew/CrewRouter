@@ -262,17 +262,15 @@
             ${hasAdvFields ? `<div class="ml-filter-advanced" ${this.advancedOpen ? '' : 'hidden'}>
               <div class="ml-filter-advanced-grid">${advFieldsHtml}</div>
             </div>` : ''}
+            <div class="ml-filter-result-bar" hidden>
+              <span class="ml-filter-result-count" hidden></span>
+              <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
+                ${esc(t('清空筛选'))}
+              </button>
+            </div>
           </div>
         </div>
         ${this.config.sticky !== false ? '<div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>' : ''}
-        <div class="ml-filter-result-bar" hidden>
-          <div class="ml-filter-active-meta">
-            <span class="ml-filter-result-count" hidden></span>
-            <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
-              ${esc(t('清空筛选'))}
-            </button>
-          </div>
-        </div>
       `;
 
       // 恢复已有动态 options
@@ -320,12 +318,15 @@
       // themselves. This bar only carries the result count and Reset.
       const bar = this.container?.querySelector('.ml-filter-result-bar');
       if (!bar) return;
-      const active = Object.keys(this.defaults).some(key => String(this.state[key] ?? '') !== String(this.defaults[key] ?? ''));
-      bar.hidden = !active && !this.resultText;
+      const active = this.hasActiveFilters();
+      // Nothing selected means the user already cleared everything, so the
+      // whole footer (count included) disappears instead of lingering.
+      bar.hidden = !active;
       const count = bar.querySelector('.ml-filter-result-count');
-      if (count) count.hidden = !this.resultText;
+      if (count) { count.hidden = !this.resultText; count.textContent = this.resultText || ''; }
       const clearBtn = bar.querySelector('[data-ml-action="reset"]');
       if (clearBtn) clearBtn.hidden = !active;
+      this.container?.querySelector('.ml-filter-shell')?.classList.toggle('has-active-filters', active);
     }
 
     _bindEvents() {

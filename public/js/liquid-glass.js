@@ -279,6 +279,7 @@
     ].join(', ')],
     ['panel', [
       PAGE_PANELS,
+      ':is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team',
       '.lg-performance-layer[open] > .lg-performance-panel',
       '.cr-custom-dialog',
       MODEL_PICKER_PANELS,
@@ -543,7 +544,7 @@
   /* ---------- Selection indicators: copied from scaffold.js + liquid.js ---------- */
   const IND_ITEM = ':scope > :not(.indicator, .ind-rim, .view-tab-add, .blora-sidebar-nav__group-label, .blora-tabs__indicator, :disabled, [aria-disabled="true"])';
   const IND_STYLES = ['--ind-x', '--ind-y', '--ind-w', '--ind-h', '--ind-o', '--ind-along', '--ind-across'];
-  const IND_SEL = ':scope > [aria-current="page"], :scope > [data-active], :scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .selected';
+  const IND_SEL = ':scope > [aria-current="page"], :scope > [data-active], :scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .selected, :scope > .active';
   const indGeo = new WeakMap();
   const readyBoxes = new Map();
   let indicatorResize = null;
@@ -605,7 +606,10 @@
     item.observer?.disconnect();
     indicatorResize?.unobserve(box);
     if (item.indCreated) item.indCreated.remove();
-    if (item.indPromoted) item.indPromoted.classList.remove('indicator');
+    if (item.indPromoted) {
+      item.indPromoted.style.display = item.vendorDisplay || '';
+      item.indPromoted.removeAttribute('data-lg-vendor-indicator');
+    }
     if (!item.hadIndicator) box.removeAttribute('data-indicator');
     if (!item.hadReady) box.removeAttribute('data-ind-ready');
     if (!item.hadVertical) box.classList.remove('sidebar-list');
@@ -629,14 +633,20 @@
         box.setAttribute('data-indicator', '');
         if (vertical) box.classList.add('sidebar-list');
         if (!box.querySelector(':scope > .indicator')) {
+          // The vendor indicator is positioned by the component's own inline
+          // transform/width, which fights our droplet geometry. Keep it in the
+          // tree for the component's a11y wiring but draw our own shape.
           const vendor = box.querySelector(':scope > .blora-segmented__indicator, :scope > .blora-tabs__indicator');
-          if (vendor) { vendor.classList.add('indicator'); item.indPromoted = vendor; }
-          else {
-            item.indCreated = document.createElement('span');
-            item.indCreated.className = 'indicator';
-            item.indCreated.setAttribute('aria-hidden', 'true');
-            box.prepend(item.indCreated);
+          if (vendor) {
+            item.indPromoted = vendor;
+            item.vendorDisplay = vendor.style.display;
+            vendor.style.display = 'none';
+            vendor.setAttribute('data-lg-vendor-indicator', '');
           }
+          item.indCreated = document.createElement('span');
+          item.indCreated.className = 'indicator';
+          item.indCreated.setAttribute('aria-hidden', 'true');
+          box.prepend(item.indCreated);
         }
         item.observer = new MutationObserver(() => updateIndicator(box));
         item.observer.observe(box, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'] });
@@ -650,7 +660,7 @@
   function scanDroplets() {
     for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
     $$('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
-    $$('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle').forEach(el => mountBox(el, false));
+    $$('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle, .stats-tab-bar').forEach(el => mountBox(el, false));
     $$('.blora-tabs > .blora-tabs__nav').forEach(el => mountBox(el, el.parentElement.dataset.orientation === 'vertical'));
     $$('.mobile-bottom-tabbar__list').forEach(el => mountBox(el, false, true));
   }
@@ -1096,6 +1106,22 @@
     });
   }
 
+  // Content boards mount after the first scan (async model/prompt lists). Watch
+  // only those hosts' direct children so a late board still gets its lens
+  // without a document-wide observer.
+  const CONTENT_HOSTS = '.model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content';
+  const contentObserved = new WeakSet();
+  let contentObserver = null;
+  function watchContentHosts() {
+    if (!scope) return;
+    if (!contentObserver) contentObserver = new MutationObserver(() => scheduleScan());
+    for (const host of $$(CONTENT_HOSTS)) {
+      if (contentObserved.has(host)) continue;
+      contentObserved.add(host);
+      contentObserver.observe(host, { childList: true });
+    }
+  }
+
   function mountAnchoredLayers() {
     const opened = new Map();
     const selectStyles = new Map();
@@ -1218,6 +1244,10 @@
       const popup = isSelect ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
       if (!popup) return;
       if (isSelect) { styleSelect(host); syncBloraSelection(host, popup); }
+      // Blora focuses the current value on open, which would paint a second
+      // filled row next to the hovered one. Keep the check only, and let the
+      // first pointer move or arrow key take over the fill.
+      popup.querySelectorAll('[data-active]').forEach(option => option.removeAttribute('data-active'));
       if (show(host, popup) && isSelect) {
         const contentScope = host.closest('.lg-page, .lg-scope') || document.documentElement;
         // The popover lives in the top layer, but its palette follows its
@@ -1362,6 +1392,34 @@
       if (e.detail.open) promote(e.target);
       else demote(e.target);
     }, true);
+    // Keyboard navigation for select menus: the vendor only listens on the
+    // trigger, so once focus moves into the popover the rows would never move.
+    scope.listen(document, 'keydown', e => {
+      const host = [...opened.keys()].find(item => item.matches?.('blora-select'));
+      if (!host) return;
+      const popup = opened.get(host).popup;
+      const rows = [...popup.querySelectorAll('[role="option"], .blora-select__option')];
+      if (!rows.length) return;
+      if (e.key === 'Enter') {
+        const active = popup.querySelector('[data-active]');
+        if (!active) return;
+        e.preventDefault(); e.stopPropagation();
+        active.click();
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      const current = rows.findIndex(row => row.hasAttribute('data-active'));
+      const forward = e.key === 'ArrowDown' || e.key === 'Home';
+      let next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : forward ? current + 1 : current - 1;
+      next = Math.max(0, Math.min(rows.length - 1, next));
+      rows.forEach(row => row.removeAttribute('data-active'));
+      const row = rows[next];
+      row.setAttribute('data-active', '');
+      row.id ||= `lg-menu-option-${++optionSerial}`;
+      triggerFor(host)?.setAttribute('aria-activedescendant', row.id);
+      row.scrollIntoView({ block: 'nearest' });
+    }, true);
     scope.listen(document, 'keydown', e => {
       if (e.key !== 'Escape' || !opened.size) return;
       const host = [...opened.keys()].at(-1);
@@ -1419,6 +1477,7 @@
       for (const [box, item] of readyBoxes) disposeBox(box, item);
       resizeObserver.disconnect(); indicatorResize.disconnect();
       pageViewport?.disconnect(); pageViewport = null; observedPagePanels.clear(); visiblePagePanels.clear();
+      contentObserver?.disconnect(); contentObserver = null;
       for (const host of adoptedHosts) host.classList.remove('lg-scope');
       adoptedHosts.clear();
       defs?.remove(); defs = null;
@@ -1435,6 +1494,7 @@
     mountAppearanceOptions();
     mountWallpaper();
     mountPickers();
+    watchContentHosts();
     toastStack();
     scheduleScan();
 
@@ -1477,10 +1537,10 @@
       onTheme();
     });
     for (const query of [narrow, coarse, transparency]) scope.listen(query, 'change', refreshAppearance);
-    [400, 1500].forEach(ms => scope.later(() => { mountPickers(); scheduleScan(); }, ms));
+    [400, 1500].forEach(ms => scope.later(() => { mountPickers(); watchContentHosts(); scheduleScan(); }, ms));
     scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', scheduleScan);
-    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); scheduleScan(); });
+    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); scheduleScan(); });
     scope.listen(document, 'crewrouter:glass-content', scheduleScan);
     scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
     scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });

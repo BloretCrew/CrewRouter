@@ -380,9 +380,25 @@ app.use((req, res, next) => {
   next();
 });
 
-// 静态文件（开发环境禁用强缓存）
+// 静态文件：HTML 不做缓存；带版本号的 CSS/JS/图片长缓存，避免每次导航重新下载。
 if (consoleEnabled) {
-  app.use(express.static(PUBLIC_DIR, { etag: false, maxAge: 0 }));
+  app.use(express.static(PUBLIC_DIR, {
+    etag: true,
+    lastModified: true,
+    setHeaders(res, filePath, stat) {
+      const url = res.req?.originalUrl || '';
+      const versioned = /[?&]v=[^&]+/.test(url);
+      const immutableAsset = /\.(?:js|css|svg|png|jpe?g|webp|woff2?|ttf)$/i.test(filePath) || filePath.includes(`${path.sep}vendor${path.sep}`);
+      if (/\.html?$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (immutableAsset && versioned) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      }
+      res.setHeader('Last-Modified', stat.mtime.toUTCString());
+    },
+  }));
 
   // 官方 Blora 资源映射：生产路由与 smoke test 共用同一资源模块。
   app.use('/blora', createBloraResourceRouter());

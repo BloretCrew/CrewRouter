@@ -32,6 +32,31 @@
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.modal-footer, .dialog-actions, [slot="footer"], .cell-actions, .binding-empty) { flex-wrap: wrap; }
 :root[data-skin="liquid"] :is(.binding-empty-actions, .binding-empty, .lg-performance-actions) > .blora-button:not([data-size="icon"]) { padding-inline: 16px; }
 
+/* Flat controls: no bevel, no inner gradient, no painted border. Edges come
+ * from the fill colour against the surface, as in the reference skin. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, .btn, button.blora-button) {
+  background-image: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  text-shadow: none !important;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, button.blora-button):focus-visible {
+  outline: var(--focus-ring); outline-offset: var(--focus-offset); box-shadow: none !important;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, button.blora-button):is(:hover, :active) {
+  filter: none !important; box-shadow: none !important;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, button.blora-button)[data-variant="secondary"],
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, button.blora-button):not([data-variant]) {
+  background: var(--field); color: var(--lg-fg);
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, button.blora-button)[data-variant="outline"] {
+  background: var(--field); color: var(--lg-fg);
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-button, button.blora-button):is([data-variant="secondary"], [data-variant="outline"], :not([data-variant])):hover {
+  background: var(--field-hover);
+}
+
 :where(blora-select):not(:defined) > blora-option { display: none !important; }
 :where(blora-select):not(:defined) { display: inline-block; min-height: 34px; }
 #userAvatar[hidden], #userAvatarInitial[hidden] { display: none !important; }
@@ -167,7 +192,8 @@
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-search-row > input { flex: 1 1 100%; inline-size: 100%; min-inline-size: 0; }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input { flex: 1 1 120px; min-inline-size: min(110px, 100%); }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input[type="number"] { flex: 0 1 92px; min-inline-size: 82px; }
-  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters .m-date-field > input { inline-size: 146px; min-inline-size: 146px; flex: none; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters :is(.m-date-field > input, > input[type="date"]) { inline-size: 146px; min-inline-size: 146px; flex: 0 0 146px; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input[type="text"] { flex: 1 1 140px; }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-filter-actions .blora-button { flex: 0 0 auto; }
 }
 @media (max-width: 640px) {
@@ -175,6 +201,121 @@
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > blora-select { flex: 1 1 124px; min-inline-size: min(124px, 100%); }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > button { flex: 0 0 auto; inline-size: auto; }
 }
+
+/* One tab system: the stats bars reuse the Blora tabs track and droplet
+ * instead of drawing their own white block. */
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar,
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage).cr-bento-enabled .stats-tab-bar {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
+  inline-size: fit-content; max-inline-size: 100%; margin: 0 0 18px; padding: 3px;
+  overflow-x: auto; scrollbar-width: none;
+  border: 0; border-radius: 999px;
+  background: oklch(.3 .04 var(--hue) / .07);
+  box-shadow: inset 0 1px 2px oklch(.3 .04 var(--hue) / .08);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="liquid"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) :is(#statsPage, #adminStatsPage) .stats-tab-bar {
+  background: oklch(0 0 0 / .22); box-shadow: inset 0 1px 2px oklch(0 0 0 / .3);
+}
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar::-webkit-scrollbar { display: none; }
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > button {
+  position: relative; z-index: 1;
+  display: inline-flex; flex: none; align-items: center; gap: 6px;
+  block-size: 32px; min-height: 32px; padding: 0 14px;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--lg-fg-secondary); font-family: var(--lg-font); font-size: 13px; font-weight: 500;
+  white-space: nowrap; cursor: pointer; box-shadow: none;
+  transition: color .2s var(--ease-out), scale .26s var(--spring);
+}
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > button :is(svg, [data-fluent-icon]) { inline-size: 14px; block-size: 14px; }
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > button:hover { color: var(--lg-fg); background: transparent; }
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > button.active {
+  background: transparent; box-shadow: none; color: var(--lg-fg); font-weight: 600;
+}
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > button:active { scale: .97; }
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+
+/* Any remaining native focus ring inherits the OS accent (a muddy red on some
+ * desktops). Pin every focus colour to the liquid accent instead. */
+:root[data-skin="liquid"] :focus-visible { outline-color: color-mix(in oklch, var(--focus) 70%, transparent) !important; }
+:root[data-skin="liquid"] :is(.ml-filter-chip-btn, .ml-filter-view-btn, .ml-filter-more-btn):focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+:root[data-skin="liquid"] .ml-filter-chip-btn { border: 0; }
+:root[data-skin="liquid"] .ml-filter-chip-btn.is-active { border: 0; }
+
+/* Selection indicator for segmented/tab tracks: the vendor's own indicator is
+ * hidden by the runtime, so this one owns geometry and the droplet look. */
+:root[data-skin="liquid"] :is(.blora-segmented, .blora-tabs__nav) { position: relative; }
+:root[data-skin="liquid"] [data-lg-vendor-indicator] { display: none !important; }
+:root[data-skin="liquid"] :is(.blora-segmented, .blora-tabs__nav) > .indicator {
+  position: absolute; inset: 3px auto auto 3px; z-index: 0;
+  inline-size: var(--ind-w, 0); block-size: var(--ind-h, 0);
+  translate: calc(var(--ind-x, 0px) - 3px) calc(var(--ind-y, 0px) - 3px);
+  border-radius: 999px; background: var(--selection-glass); box-shadow: var(--selection-glass-shadow);
+  pointer-events: none;
+}
+:root[data-skin="liquid"] :is(.blora-segmented, .blora-tabs__nav) > :not(.indicator, .ind-rim) { position: relative; z-index: 1; }
+
+/* One table scale for the call-log table: the model name gets the room, the
+ * numeric columns shrink so rows no longer stretch tall. Both console and
+ * admin tables share the same colgroup classes. */
+:root[data-skin="liquid"] .usage-logs-table { table-layout: fixed; inline-size: 100%; min-inline-size: 72rem; }
+:root[data-skin="liquid"] .usage-logs-table > colgroup > col { box-sizing: border-box; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-time { inline-size: 10rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-user { inline-size: 8rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-model { inline-size: 22rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-provider { inline-size: 8.5rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-type { inline-size: 6.5rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-source { inline-size: 8.5rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-key { inline-size: 11rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-tokens { inline-size: 8rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-cache { inline-size: 7rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-cost { inline-size: 6.5rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-latency { inline-size: 5.5rem; }
+:root[data-skin="liquid"] .usage-logs-table .usage-col-actions { inline-size: 4.5rem; }
+:root[data-skin="liquid"] .usage-logs-table td { vertical-align: top; }
+:root[data-skin="liquid"] .usage-logs-table td .model-identity-summary { max-inline-size: 100%; overflow-wrap: anywhere; line-height: 1.45; }
+:root[data-skin="liquid"] .usage-logs-table th, :root[data-skin="liquid"] .usage-logs-table td { padding: 8px 10px; }
+
+/* Row actions inside toolbars must not share space with the search field;
+ * the export/aggregate buttons used to be squeezed into ellipses. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .admin-filter-bar > :is(.blora-button, button, .section-actions > .blora-button),
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.m-filter-actions, .m-search-row) > :is(.blora-button, button) {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .admin-filter-bar { row-gap: 10px; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.filter-info, .cr-log-filters .filter-info) { flex: 0 0 auto; }
+
+/* Legacy "invalid" surfaces painted a dark maroon outline and tint. Keep the
+ * error meaning but render it with the liquid red tokens instead. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.is-invalid, [aria-invalid="true"], .model-quota-card.error, .up-dialog-error) {
+  border-color: color-mix(in oklch, var(--lg-red) 38%, transparent) !important;
+  background-color: color-mix(in oklch, var(--lg-red) 10%, transparent) !important;
+  box-shadow: none !important;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.is-invalid, [aria-invalid="true"], .model-quota-card.error) :is(strong, .up-cell-title, .up-cell-sub) { color: var(--lg-red-ink); }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.provider-api-key-disable, .provider-api-key-disable.is-on) {
+  border-color: transparent; background: var(--hover); color: var(--lg-red-ink); box-shadow: none;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.provider-api-key-disable, .provider-api-key-disable.is-on):hover { background: var(--pressed); }
+
+/* The stats bar draws its selection with the droplet, so both the button and
+ * its wrapper stay flat. */
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar > .indicator {
+  position: absolute; inset: 3px auto auto 3px; z-index: 0;
+  inline-size: var(--ind-w, 0); block-size: var(--ind-h, 0);
+  translate: calc(var(--ind-x, 0px) - 3px) calc(var(--ind-y, 0px) - 3px);
+  border-radius: 999px; background: var(--selection-glass); box-shadow: var(--selection-glass-shadow);
+  pointer-events: none;
+}
+:root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar { position: relative; }
+
+/* Result count + Reset share the chips row. */
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar { padding: 0 2px; }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > [hidden] { display: none !important; }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn { --lg-button-gutter: 10px; min-block-size: 28px; background: transparent; color: var(--lg-fg-secondary); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn:hover { background: var(--hover); color: var(--lg-fg); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-count { color: var(--lg-fg-secondary); font-size: 12.5px; }
 
 /* Shared filter controls follow the same field, button and selection materials. */
 :root[data-skin="liquid"] .ml-filter-shell {
@@ -217,6 +358,19 @@
 :root[data-skin="liquid"][data-liquid-perf-panels="true"] .lg-page.active [data-liquid-surface="empty"] {
   background-color: var(--sheet); backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+/* Team / starred groups are the large content boards under the toolbar; they
+ * are glass too, with the runtime supplying the lens. */
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team {
+  background-color: var(--g-tint); background-image: none;
+  border: 0; border-radius: var(--lg-radius-panel);
+  box-shadow: var(--g-depth), var(--shadow-win);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
+}
+:root[data-skin="liquid"][data-translucency="off"] :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team,
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team {
+  background-color: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+
 /* Model library: share the binding panel recipe across all three outer surfaces. */
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] {
   background: var(--g-tint); border: 0; border-radius: var(--lg-radius-panel);
@@ -264,16 +418,17 @@
   :root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link:focus-visible { outline-color: Highlight; }
 }
 
-/* Sign out is quiet chrome, not a pre-painted destructive square. */
-:root[data-skin="liquid"] .sidebar-footer #logoutBtn {
+/* Footer icon actions (sign out, collapse) are quiet chrome, not raised
+ * primary/secondary Blora buttons. */
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn {
   display: inline-grid; place-items: center; flex: 0 0 36px; inline-size: 36px; block-size: 36px; min-height: 36px;
   padding: 0; border: 0; border-radius: 50%; background: var(--hover); color: var(--lg-fg-secondary); box-shadow: none;
   transition: background .15s var(--ease-out), color .15s, scale .25s var(--spring);
 }
-:root[data-skin="liquid"] .sidebar-footer #logoutBtn:hover { background: var(--pressed); color: var(--lg-fg); }
-:root[data-skin="liquid"] .sidebar-footer #logoutBtn:active { scale: .92; }
-:root[data-skin="liquid"] .sidebar-footer #logoutBtn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-:root[data-skin="liquid"] .sidebar-footer #logoutBtn :is(svg, [data-fluent-icon]) { display: block; inline-size: 18px; block-size: 18px; }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:hover { background: var(--pressed); color: var(--lg-fg); }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:active { scale: .92; }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn :is(svg, [data-fluent-icon]) { display: block; inline-size: 18px; block-size: 18px; }
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel) :is(.api-key-card, .stats-card, .admin-stat-card, .stats-table-card) {
   background: color-mix(in oklch, var(--sheet) 38%, var(--sheet-2));
   box-shadow: none;

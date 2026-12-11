@@ -233,23 +233,26 @@ blora-search.ml-filter-search input {
   padding-inline-start: 2px;
 }
 
+/* Count + Reset live inside the glass bar, under the controls, so the search
+ * row keeps its full width instead of being squeezed by a second column. */
+/* Count + Reset sit on the same row as the quick chips, pushed to the end. */
 .ml-filter-result-bar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  margin-block-end: 12px;
-  padding: 4px 2px;
+  gap: 10px;
+  margin-inline-start: auto;
+  padding-inline-start: 6px;
 }
 
-.ml-filter-result-bar[hidden] {
-  display: none;
+.ml-filter-result-bar[hidden],
+.ml-filter-result-bar > [hidden] {
+  display: none !important;
 }
 
 .ml-filter-active-meta {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-inline-start: auto;
 }
 
 .ml-filter-result-count {

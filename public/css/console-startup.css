@@ -1,10 +1,8 @@
-/* Critical console shell. Intentionally outside every skin's stylesheet scope.
- * Reserve layer ordering before the flattened vendor stylesheet is parsed. */
+/* Critical console shell. Kept outside the skin stylesheet so the first paint
+ * never shows a half-built sidebar. Reserve layer order before vendor CSS. */
 @layer legacy-reset, legacy, blora;
 .cr-console-loading { display: none; }
-:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body {
-  overflow: hidden;
-}
+:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body { overflow: hidden; }
 :root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body > :not(.cr-console-loading, script, style, link, noscript) {
   visibility: hidden !important;
   pointer-events: none !important;
@@ -13,41 +11,38 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
-  box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(170px, 226px) minmax(0, 780px);
-  align-content: start;
-  justify-content: center;
-  gap: 16px;
-  padding: clamp(12px, 4vw, 48px);
-  padding-top: clamp(20px, 10vh, 92px);
-  background: var(--wp-bg, #e1e6ef);
+  place-items: center;
+  margin: 0;
+  background: var(--wp-bg, #dfe7ec);
   color: var(--text, #1b2435);
-  overflow: auto;
-  font: 14px/1.45 system-ui, sans-serif;
 }
-:root:is(.dark, [data-theme="dark"]) .cr-console-loading { background: var(--wp-bg, #222937); color: var(--text, #e9edf5); }
-.cr-console-loading__nav, .cr-console-loading__main {
-  min-width: 0;
-  display: grid;
-  align-content: start;
-  gap: 14px;
-  padding: clamp(16px, 3vw, 25px);
-  border-radius: 22px;
-  background: color-mix(in srgb, currentColor 5%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 6%, transparent);
+:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) .cr-console-loading {
+  background: var(--wp-bg, #13181d);
+  color: #eef2f5;
 }
-.cr-console-loading__brand { display: flex; align-items: center; gap: 9px; font-size: 16px; white-space: nowrap; }
-.cr-console-loading__brand img { width: 24px; height: 24px; border-radius: 7px; }
-.cr-console-loading__lines { display: grid; gap: 12px; }
-.cr-console-loading__lines i { display: block; height: 9px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); }
-.cr-console-loading__lines i:nth-child(2n) { width: 70%; }
-.cr-console-loading__main > .cr-console-loading__lines { gap: 16px; padding-block: 5px; }
-.cr-console-loading__main > .cr-console-loading__lines i { height: clamp(25px, 5vw, 48px); opacity: .58; }
-.cr-console-loading__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
-.cr-console-loading__retry { display: none; color: inherit; text-decoration: underline; }
-:root[data-console-boot="waiting"] .cr-console-loading__retry { display: inline; }
-@media (max-width: 640px) {
-  :root:is([data-console-boot="loading"], [data-console-boot="waiting"]) .cr-console-loading { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: max(14px, env(safe-area-inset-top)); }
-  .cr-console-loading__nav > .cr-console-loading__lines { display: none; }
+.cr-console-loading__spinner {
+  display: block;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 26px !important;
+  block-size: 26px !important;
+  min-inline-size: 26px; min-block-size: 26px;
+  max-inline-size: 26px; max-block-size: 26px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in oklch, currentColor 18%, transparent);
+  border-top-color: color-mix(in oklch, currentColor 72%, transparent);
+  animation: cr-console-spin .8s linear infinite;
+}
+.cr-console-loading__retry {
+  display: none;
+  margin: 18px 0 0;
+  color: inherit;
+  font: 13px/1.4 system-ui, sans-serif;
+  text-decoration: underline;
+}
+:root[data-console-boot="waiting"] .cr-console-loading__retry { display: block; text-align: center; }
+@keyframes cr-console-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cr-console-loading__spinner { animation-duration: 2.4s; }
 }
