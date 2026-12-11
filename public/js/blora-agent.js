@@ -1571,13 +1571,100 @@
       return `<details class="ba-thinking-detail${message._new ? ' cr-fade-in' : ''}"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(text)}</pre></details>`;
     },
 
+    localInputCard(item) {
+      const questions = Array.isArray(item.questions) && item.questions.length
+        ? item.questions
+        : [{
+          id: 'legacy',
+          kind: (item.options || []).length ? 'single' : 'text',
+          question: item.question || '',
+          options: (item.options || []).map(label => ({ label, other: false })),
+        }];
+      const body = questions.map((question, index) => this.localQuestionHtml(item, question, index)).join('');
+      return `<article class="ba-card${this._newInputs.has(item.inputRequestId) ? ' cr-fade-in' : ''}" data-input-card="${Dom.escapeHtml(item.inputRequestId)}"><header><span>${t('本机提问')}</span>${questions.length > 1 ? `<span class="blora-tag">${questions.length} ${t('题')}</span>` : ''}</header>${body}<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`;
+    },
+
+    localQuestionHtml(item, question, index) {
+      const kind = String(question.kind || 'text');
+      const prompt = `<p class="ba-question__text"><strong>${index + 1}.</strong> ${question.header ? `<small class="ba-question__header">${Dom.escapeHtml(question.header)}</small>` : ''}${Dom.escapeHtml(question.question || '')}</p>`;
+      if (kind === 'text' || kind === 'folder' || kind === 'file') {
+        const placeholder = kind === 'folder'
+          ? t('工作区内的文件夹路径')
+          : kind === 'file' ? t('工作区内的文件路径') : t('请输入回答');
+        return `<div class="ba-question" data-question-index="${index}" data-kind="${kind}">${prompt}<input class="blora-input" data-local-question="${index}" placeholder="${placeholder}"></div>`;
+      }
+      const options = Array.isArray(question.options) && question.options.length
+        ? question.options
+        : (kind === 'boolean' ? [{ label: '是' }, { label: '否' }, { label: '其他', other: true }] : []);
+      const inputType = kind === 'multi' ? 'checkbox' : 'radio';
+      const name = `cr-q-${item.inputRequestId}-${index}`;
+      const choices = options.map(option => {
+        const label = String(option.label || '');
+        const value = option.other ? '__other__' : label;
+        const description = option.description
+          ? `<small class="ba-question__hint">${Dom.escapeHtml(option.description)}</small>`
+          : '';
+        const otherAttr = option.other ? ` data-local-other-check="${index}"` : '';
+        const otherInput = option.other
+          ? `<input class="blora-input" data-local-other="${index}" placeholder="${t('请输入“其他”内容')}">`
+          : '';
+        return `<label class="ba-choice"><input type="${inputType}" name="${Dom.escapeHtml(name)}" data-local-choice="${index}" data-choice-label="${Dom.escapeHtml(value)}" value="${Dom.escapeHtml(value)}"${otherAttr}> <span>${Dom.escapeHtml(label)}</span>${description}</label>${otherInput}`;
+      }).join('');
+      return `<div class="ba-question" data-question-index="${index}" data-kind="${kind}">${prompt}<div class="ba-question__choices">${choices}</div></div>`;
+    },
+
+    questionAnswerTitle(question) {
+      const header = String(question?.header || '').trim();
+      const raw = String(header || question?.question || '').split('\n')[0];
+      const title = Array.from(raw.replace(/[：:]/g, '')).slice(0, 80).join('').trim();
+      return title || '问题';
+    },
+
+    composeLocalInputAnswer(item) {
+      const card = document.querySelector(`[data-input-card="${CSS.escape(item.inputRequestId)}"]`);
+      if (!card) return { error: t('提问卡片已失效') };
+      const questions = Array.isArray(item.questions) && item.questions.length
+        ? item.questions
+        : [{ kind: 'text', question: item.question || '' }];
+      const lines = [];
+      for (let index = 0; index < questions.length; index += 1) {
+        const question = questions[index];
+        const kind = String(question.kind || 'text');
+        let value = '';
+        if (kind === 'text' || kind === 'folder' || kind === 'file') {
+          value = String(card.querySelector(`[data-local-question="${index}"]`)?.value || '').trim();
+        } else if (kind === 'multi') {
+          const selected = [...card.querySelectorAll(`[data-local-choice="${index}"]:checked`)]
+            .map(input => input.dataset.choiceLabel || '')
+            .filter(label => label && label !== '__other__');
+          if (card.querySelector(`[data-local-other-check="${index}"]:checked`)) {
+            const other = String(card.querySelector(`[data-local-other="${index}"]`)?.value || '').trim();
+            if (!other) return { error: t('请填写“其他”内容') };
+            selected.push(other);
+          }
+          value = selected.join(', ');
+        } else {
+          const checked = card.querySelector(`[data-local-choice="${index}"]:checked`);
+          if (checked?.dataset.choiceLabel === '__other__') {
+            value = String(card.querySelector(`[data-local-other="${index}"]`)?.value || '').trim();
+            if (!value) return { error: t('请填写“其他”内容') };
+          } else {
+            value = checked?.dataset.choiceLabel || '';
+          }
+        }
+        if (!value) return { error: t('请回答每一道题') };
+        lines.push(`${index + 1}. ${this.questionAnswerTitle(question)}：${value}`);
+      }
+      return { answer: lines.join('\n') };
+    },
+
     localPendingHtml() {
       if (this.runLocation !== 'local') return '';
       const approvalCards = this.localApprovals.map(item => `<article class="ba-card${this._newApprovals.has(item.approvalId) ? ' cr-fade-in' : ''}" data-approval-card="${Dom.escapeHtml(item.approvalId)}">`
         + `<header><span>${Dom.escapeHtml(item.capability || t('本机审批'))}</span><span class="blora-tag" data-variant="warning">${t('等待审批')}</span></header>`
         + `<pre>${Dom.escapeHtml(item.summary || '')}</pre>`
         + `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="allow">${t('允许')}</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="deny">${t('拒绝')}</button></div></article>`).join('');
-      const inputCards = this.localInputs.map(item => `<article class="ba-card${this._newInputs.has(item.inputRequestId) ? ' cr-fade-in' : ''}" data-input-card="${Dom.escapeHtml(item.inputRequestId)}"><header><span>${t('本机提问')}</span></header><p>${Dom.escapeHtml(item.question || '')}</p><input class="blora-input" data-local-input-answer="${Dom.escapeHtml(item.inputRequestId)}"><div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`).join('');
+      const inputCards = this.localInputs.map(item => this.localInputCard(item)).join('');
       const recapCard = this.localRecap ? `<article class="ba-card" data-recap-card><header><span>${t('完成度复核')}</span><span class="blora-tag" data-variant="warning">${t('已暂停')}</span></header><p>${Dom.escapeHtml(this.localRecap.summary || '')}</p>${this.localRecap.neededFromUser ? `<p>${Dom.escapeHtml(this.localRecap.neededFromUser)}</p>` : ''}<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-recap-resume>${t('继续')}</button></div></article>` : '';
       const interrupted = this.localInterrupted ? `<article class="ba-card"><header><span>${t('运行已中断')}</span></header><p>${this.localReviewReady ? t('人工核查已记录。确认连接器恢复在线后继续。') : t('连接器已离线或运行停止，系统不会自动重试。请先在本机确认状态，再执行人工核查。')}</p><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-review="${Dom.escapeHtml(this.localInterrupted)}">${this.localReviewReady ? t('继续运行') : t('人工核查')}</button></article>` : '';
       return recapCard + approvalCards + inputCards + interrupted;
@@ -2453,11 +2540,18 @@
 
     async answerLocalInput(inputRequestId, runId) {
       if (!this.localThreadId) return;
-      const field = document.querySelector(`[data-local-input-answer="${CSS.escape(inputRequestId)}"]`);
-      const answer = field?.value ?? '';
+      const item = this.localInputs.find(entry => entry.inputRequestId === inputRequestId);
+      if (!item) return;
+      const composed = this.composeLocalInputAnswer(item);
+      if (composed.error) {
+        this.appendError(composed.error);
+        return;
+      }
+      const effectiveRunId = runId || item.runId;
       try {
         const response = await fetch(`/api/connectors/threads/${this.localThreadId}/pending/${encodeURIComponent(inputRequestId)}/input`, {
-          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ answer, ...(runId ? { runId } : {}) }),
+          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ answer: composed.answer, ...(effectiveRunId ? { runId: effectiveRunId } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || t('回答提交失败'));

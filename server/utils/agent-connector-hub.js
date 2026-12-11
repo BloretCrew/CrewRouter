@@ -481,6 +481,9 @@ class ConnectorHub {
           options: Array.isArray(eventPayload.options)
             ? eventPayload.options.filter(item => typeof item === 'string').slice(0, 20)
             : [],
+          questions: Array.isArray(eventPayload.questions)
+            ? eventPayload.questions.filter(isPlainObject).slice(0, 6)
+            : [],
           external: !run });
         if (this._rememberOnce(this.notifiedInputs, `${thread.id}:${inputRequestId}`)) {
           this._notifyHook({
@@ -923,7 +926,10 @@ class ConnectorHub {
     const run = await this.db.query(`SELECT id FROM agent_connector_runs
       WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
     this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
-      inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [], external: !run.rows[0] });
+      inputRequestId: payload.inputRequestId, question: String(payload.question || ''),
+      options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [],
+      questions: Array.isArray(payload.questions) ? payload.questions.filter(isPlainObject).slice(0, 6) : [],
+      external: !run.rows[0] });
     if (this._rememberOnce(this.notifiedInputs, `${thread.id}:${payload.inputRequestId}`)) {
       this._notifyHook({
         userId: thread.user_id,

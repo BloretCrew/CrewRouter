@@ -463,7 +463,7 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await wait("!document.querySelector('[data-local-approval]')");
 
     await sendInput(ws, { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId });
-    await wait("!!document.querySelector('[data-local-input-answer]')");
+    await wait("!!document.querySelector('[data-input-card]')");
     // Switching pages must restore the pending question from the connector,
     // not only from the in-memory arrays.
     await page.navigate(`${browserBase}/console#bloraAgent/chat`);
@@ -475,12 +475,14 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await answer(ioReader, reloadPending, { approvals: [], inputs: [{
       inputRequestId: 'inp_browser', sessionId: 'ses_browser', runId: 'run_browser_1',
       question: 'Environment?', options: ['staging', 'production'],
+      questions: [{ id: 'q1', kind: 'single', question: 'Environment?',
+        options: [{ label: 'staging' }, { label: 'production' }, { label: '其他', other: true }] }],
     }] });
-    await wait("!!document.querySelector('[data-local-input-answer]')");
-    await page.js("document.querySelector('[data-local-input-answer]').value = 'staging'");
+    await wait("!!document.querySelector('[data-input-card]')");
+    await click('input[data-local-choice="0"][value="staging"]');
     await click('[data-local-input]');
     const input = await ioRequest(ws, 'input.answer');
-    assert.equal(input.params.answer, 'staging');
+    assert.equal(input.params.answer, '1. Environment?：staging');
     await answer(ioReader, input, { answered: true, inputRequestId: 'inp_browser' });
     await wait("!document.querySelector('[data-local-input]')");
 
@@ -615,7 +617,18 @@ function sendApproval(ws, ids) {
 }
 
 function sendInput(ws, ids) {
-  return sendEvent(ws, 'input.requested', { ...ids, inputRequestId: 'inp_browser', question: 'Environment?', options: ['staging', 'production'] });
+  return sendEvent(ws, 'input.requested', {
+    ...ids,
+    inputRequestId: 'inp_browser',
+    question: 'Environment?',
+    options: ['staging', 'production'],
+    questions: [{
+      id: 'q1',
+      kind: 'single',
+      question: 'Environment?',
+      options: [{ label: 'staging' }, { label: 'production' }, { label: '其他', other: true }],
+    }],
+  });
 }
 
 async function main() {
