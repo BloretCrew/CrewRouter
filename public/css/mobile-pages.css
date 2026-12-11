@@ -887,6 +887,12 @@
     grid-row: 2;
   }
 
+  .blora-page #modelLibraryPage .ml-model-detail-card { display: flex; flex-direction: column; align-items: stretch; gap: 9px; }
+  .blora-page #modelLibraryPage .ml-model-detail-card.selected::after { position: absolute; inset: 10px 12px auto auto; }
+  .blora-page #modelLibraryPage .ml-model-detail-card.selected .model-library-item-name { padding-inline-end: 30px; }
+  .blora-page #modelLibraryPage .ml-model-detail-card .ml-card-footer { flex-wrap: nowrap; }
+  .blora-page #modelLibraryPage .ml-model-detail-card .ml-card-health { flex-basis: 0; }
+
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-info {
     grid-column: 1;
     grid-row: 1 / span 2;

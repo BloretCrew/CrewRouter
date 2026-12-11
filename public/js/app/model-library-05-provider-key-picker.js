@@ -11,11 +11,15 @@
         document.querySelectorAll(`.model-uptime[data-uptime-model="${CSS.escape(String(id))}"], .ml-model-uptime[data-uptime-model="${CSS.escape(String(id))}"]`).forEach(el => {
           const name = el.getAttribute('data-uptime-name') || id;
           const wrap = document.createElement('div');
-          const html = this._renderModelUptimeCompact(id, name, summary);
-          // 控制台模型库用 ml- 前缀类名，避开共享 CSS
-          setHTML(wrap, el.closest('#modelLibraryPage') ? this._renderLibraryUptime(id, name, summary, { compact: !el.closest('.binding-uptime') }) : html);
+          const html = el.closest('#modelLibraryPage')
+            ? this._renderLibraryUptime(id, name, summary, { compact: !el.closest('.binding-uptime'), card: el.matches('.ml-card-uptime') })
+            : this._renderModelUptimeCompact(id, name, summary);
+          setHTML(wrap, html);
           const next = wrap.firstElementChild;
-          if (next) el.replaceWith(next);
+          if (!next) return;
+          const focused = document.activeElement === el;
+          el.replaceWith(next);
+          if (focused) next.focus({ preventScroll: true });
         });
       }
     },

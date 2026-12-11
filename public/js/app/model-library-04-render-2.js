@@ -154,21 +154,7 @@ async _expandLibraryProvidersInitial(container) {
       const isOwner = !!(team?.is_personal && this.user && model.created_by === this.user.id);
       const modelId = model.model_id || model.id;
       if (modelId == null || modelId === '') return '';
-      const isKeyPicker = options.mode === 'keyPicker';
-      let queueIndex = -1;
-      let inQueue = false;
-      if (isKeyPicker && this._keyModelPicker) {
-        const assigned = this._keyModelPicker.assignedModelIds;
-        if (assigned && typeof assigned.has === 'function') {
-          inQueue = assigned.has(String(modelId));
-        }
-        if (Array.isArray(this._keyModelPicker.queue)) {
-          queueIndex = this._keyModelPicker.queue.findIndex(m => String(m?.id) === String(modelId));
-          if (queueIndex >= 0) inQueue = true;
-        }
-      }
-      const isCurrent = (currentModel && String(currentModel.id) === String(modelId)) || inQueue;
-      const modelMult = window.ModelMultiplier.format(model.model_multiplier);
+      const isCurrent = currentModel && String(currentModel.id) === String(modelId);
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
       const providerId = model.provider_id || model.provider || '';
@@ -178,23 +164,22 @@ async _expandLibraryProvidersInitial(container) {
         ? ''
         : this._mlClass(renderProviderNameTag(model.provider_name || model.provider, { tag: true }));
       const subtitleHtml = options.subtitle || '';
+      const series = model.series && model.series !== (model.provider_name || model.provider) ? model.series : '';
+      const testBadgeHtml = model.test_ok === false
+        ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(model.test_tested_at || '')}">${escapeHtml(t('测试失败'))}</span>` : '';
+      const metric = (label, value, unit) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
+      const hasTestMetric = value => model.test_ok === true && value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
+      const hasLatency = hasTestMetric(model.test_latency_ms);
+      const latency = hasLatency ? Number(model.test_latency_ms) : null;
+      const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
+      const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
+      // Current gateway billing uses one multiplier for text input/output and
+      // a 10% weight for cache hits (server/utils/billing.js). Legacy price columns are not billable rates.
+      const multiplier = window.ModelMultiplier.number(model.model_multiplier);
+      const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
+      const priceItem = (label, value) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(price.format(value))}</dd></div>`;
 
-      const testOk = model.test_ok;
-      const testLatency = model.test_latency_ms;
-      const testTps = model.test_tokens_per_second;
-      const testTestedAt = model.test_tested_at;
-
-      const testTpsText = this._formatTestTps(testTps);
-
-      let testBadgeHtml = '';
-      if (testOk === true) {
-        const tpsText = testTpsText ? ` · ${testTpsText} t/s` : '';
-        testBadgeHtml = `<span class="blora-tag ml-model-test-badge pass" data-variant="neutral" data-tested-at="${escapeHtml(testTestedAt || '')}">${testLatency}ms${tpsText}</span>`;
-      } else if (testOk === false) {
-        testBadgeHtml = `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(testTestedAt || '')}">${t('失败')}</span>`;
-      }
-
-      const modelMoreItems = isKeyPicker ? [] : [
+      const modelMoreItems = [
         ...(isProviderDisabled ? [] : [isCurrent ? { label: t('已绑定'), disabled: true } : { label: t('绑定到当前 Key'), onClick }]),
         { label: t('模型归因'), icon: 'test', onClick: `app.openModelTrace('${this._jsString(modelId)}')` },
         {
@@ -231,41 +216,41 @@ async _expandLibraryProvidersInitial(container) {
       ];
 
       return `
-      <div class="model-library-item ${isCurrent ? 'selected' : ''} ${isProviderDisabled ? 'model-disabled' : ''} ${isModelHidden ? 'model-hidden' : ''} ${isStarred ? 'model-starred' : ''}" data-model-id="${escapeHtml(modelId)}" data-team-id="${escapeHtml(teamId)}" data-provider-id="${escapeHtml(providerId)}" data-variant="hover" ${isProviderDisabled ? '' : `onclick="${onClick}"`}>
+      <div class="model-library-item ml-model-detail-card ${isCurrent ? 'selected' : ''} ${isProviderDisabled ? 'model-disabled' : ''} ${isModelHidden ? 'model-hidden' : ''} ${isStarred ? 'model-starred' : ''}" data-model-id="${escapeHtml(modelId)}" data-team-id="${escapeHtml(teamId)}" data-provider-id="${escapeHtml(providerId)}" data-variant="hover" ${isProviderDisabled ? '' : `onclick="${onClick}"`}>
         <div class="model-library-item-info">
           <div class="model-library-item-name">
-            ${isKeyPicker ? '' : `<button type="button" class="blora-button ml-model-star-btn ${isStarred ? 'starred' : ''}" data-variant="ghost" data-size="icon" title="${isStarred ? t('取消星标') : t('星标此模型')}" aria-label="${isStarred ? t('取消星标') : t('星标此模型')}" aria-pressed="${isStarred ? 'true' : 'false'}" onclick="event.stopPropagation();app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})">${isStarred ? '<span data-fluent-icon="star-16-filled" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="star-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</button>`}
+            <button type="button" class="blora-button ml-model-star-btn ${isStarred ? 'starred' : ''}" data-variant="ghost" data-size="icon" title="${isStarred ? t('取消星标') : t('星标此模型')}" aria-label="${isStarred ? t('取消星标') : t('星标此模型')}" aria-pressed="${isStarred ? 'true' : 'false'}" onclick="event.stopPropagation();app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})">${isStarred ? '<span data-fluent-icon="star-16-filled" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="star-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</button>
             ${safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">` : ''}
             <span class="ml-model-name">${escapeHtml(model.name || model.id || '')}</span>
           </div>
-          <div class="ml-model-item-badges">
+          ${testBadgeHtml || providerTagHtml || subtitleHtml || series || isOwner || isModelHidden || isProviderDisabled ? `<div class="ml-model-item-badges">
             ${testBadgeHtml}
             ${providerTagHtml ? `<span class="blora-tag" data-variant="neutral">${providerTagHtml}</span>` : ''}
             ${subtitleHtml ? `<span class="blora-tag" data-variant="neutral">${subtitleHtml}</span>` : ''}
-            ${model.series && model.series !== (model.provider_name || model.provider) ? `<span class="blora-tag" data-variant="neutral">${escapeHtml(model.series)}</span>` : ''}
+            ${series ? `<span class="blora-tag" data-variant="neutral">${escapeHtml(series)}</span>` : ''}
             ${isOwner ? '<span class="blora-tag" data-variant="neutral">' + t('我的') + '</span>' : ''}
             ${isModelHidden ? '<span class="blora-tag" data-variant="warning">' + t('已隐藏') + '</span>' : ''}
-          </div>
+            ${isProviderDisabled ? '<span class="blora-tag" data-variant="warning">' + t('供应商已禁用') + '</span>' : ''}
+          </div>` : ''}
           ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
-          <div class="model-library-item-price">
-            <span class="ml-model-price-item">
-              <span class="ml-model-price-label">${t('倍率')}</span>
-              <span class="ml-model-price-value">${modelMult}</span>
-            </span>
+          <div class="ml-card-pricing">
+            <div class="ml-card-price-caption">${escapeHtml(t('积分 / 百万 Token'))}</div>
+            <dl>${priceItem('输入', multiplier)}${priceItem('输出', multiplier)}${priceItem('缓存读取', multiplier / 10)}</dl>
           </div>
-          ${isKeyPicker ? '' : `<div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>`}
-          ${this._renderLibraryUptime(modelId, model.name, null, { compact: true })}
+          <div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>
         </div>
-        <div class="model-library-item-actions">
-          ${isKeyPicker ? '' : this._renderLibraryMoveControls('model', team.team_id, providerId)}
-          ${isProviderDisabled
-            ? '<button type="button" class="blora-button model-action-disabled" data-variant="ghost" data-size="sm" disabled>' + t('供应商已禁用') + '</button>'
-            : isKeyPicker
-              ? (queueIndex >= 0
-                ? `<button type="button" class="model-action-bound" title="${t('再次点击可移出队列')}">${t('队列 #')}${queueIndex + 1}</button>`
-                : '<button type="button" class="model-action-primary">' + t('加入队列') + '</button>')
-            : ''}
-          ${isKeyPicker ? '' : this._renderLibraryMoreMenu(modelMoreItems)}
+        <div class="ml-card-footer">
+          <div class="ml-card-health">
+            ${this._renderLibraryUptime(modelId, model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
+            <dl class="ml-card-test-metrics" title="${escapeHtml(testHint)}">
+              ${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}
+              ${metric('吞吐', tps, 't/s')}
+            </dl>
+          </div>
+          <div class="model-library-item-actions">
+            ${this._renderLibraryMoveControls('model', teamId, providerId)}
+            ${this._renderLibraryMoreMenu(modelMoreItems)}
+          </div>
         </div>
       </div>
       `;

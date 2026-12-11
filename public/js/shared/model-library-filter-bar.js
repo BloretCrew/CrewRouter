@@ -13,6 +13,8 @@
      * @param {Function} [config.t] i18n 翻译函数
      * @param {Object} config.defaults 默认筛选值字典
      * @param {Array} config.quickChips 快捷胶囊配置 [{ key, value, label, activeValue?, visible? }]
+     * @param {string[]} [config.requiredQuickKeys] 必须保留一个选项的快捷筛选字段
+     * @param {boolean} [config.showReset] 是否显示清空筛选按钮
      * @param {Array} config.sortOptions 排序选项 [{ value, label }]
      * @param {Array} config.advancedFields 次级筛选字段 [{ key, label, allLabel, options?, visible?, getLabel? }]
      * @param {string} [config.searchPlaceholder] 搜索占位符
@@ -148,6 +150,7 @@
         const duplicate = page?.querySelector('#modelLibraryCount, #adminModelLibraryCount');
         if (duplicate) duplicate.toggleAttribute('data-cr-count-duplicate', !!this.resultText);
       }
+      if (this.config.showReset === false) this.renderActiveBar();
     }
 
     refreshVisibility() {
@@ -246,9 +249,9 @@
       const resultBarHtml = `
             <div class="ml-filter-result-bar" hidden>
               <span class="ml-filter-result-count" hidden></span>
-              <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
+              ${this.config.showReset === false ? '' : `<button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
                 ${esc(t('清空筛选'))}
-              </button>
+              </button>`}
             </div>`;
       this.container.innerHTML = `
         <div class="ml-filter-anchor${this.config.compact ? ' is-compact' : ''}">
@@ -339,9 +342,8 @@
       const bar = this.container?.querySelector('.ml-filter-result-bar');
       if (!bar) return;
       const active = this.hasActiveFilters();
-      // Nothing selected means the user already cleared everything, so the
-      // whole footer (count included) disappears instead of lingering.
-      bar.hidden = !active;
+      // Count-only toolbars have no unfiltered state tied to a reset action.
+      bar.hidden = this.config.showReset === false ? !this.resultText : !active;
       const count = bar.querySelector('.ml-filter-result-count');
       if (count) { count.hidden = !this.resultText; count.textContent = this.resultText || ''; }
       const clearBtn = bar.querySelector('[data-ml-action="reset"]');
@@ -429,6 +431,7 @@
         const key = chip.dataset.mlChipKey;
         const val = chip.dataset.mlChipVal;
         const cur = String(this.state[key] ?? '');
+        if (cur === String(val) && this.config.requiredQuickKeys?.includes(key)) return;
         this.state[key] = cur === String(val) ? String(this.defaults[key] ?? '') : val;
         this.syncControls();
         this.syncToHash();
@@ -552,7 +555,10 @@
       if (qIdx < 0) return;
       const params = new URLSearchParams(hash.slice(qIdx + 1));
       for (const key of Object.keys(this.defaults)) {
-        if (params.has(key)) this.state[key] = params.get(key) ?? this.defaults[key];
+        if (!params.has(key)) continue;
+        const value = params.get(key);
+        if (this.config.requiredQuickKeys?.includes(key) && !this.config.quickChips?.some(chip => chip.key === key && String(chip.value) === value)) continue;
+        this.state[key] = value;
       }
     }
 

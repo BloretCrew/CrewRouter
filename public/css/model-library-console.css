@@ -532,6 +532,68 @@
 #modelLibraryPage .model-library-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 #modelLibraryPage .model-library-item-actions .model-action-disabled { --blora-button-height: 30px; font-size: 12.5px; }
 
+/* Compact detail cards: billing above, live state and actions together below. */
+#modelLibraryPage .ml-model-detail-card { gap: 10px; }
+#modelLibraryPage .ml-model-detail-card .ml-trace-latest:empty { display: none; }
+#modelLibraryPage .ml-card-pricing {
+  padding: 8px 10px;
+  background: var(--hover);
+  border-radius: var(--lg-radius-field);
+}
+#modelLibraryPage .ml-card-price-caption { color: var(--lg-fg-secondary); font-size: 11px; margin-block-end: 4px; }
+#modelLibraryPage :is(.ml-card-pricing dl, .ml-card-test-metrics) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin: 0;
+}
+#modelLibraryPage :is(.ml-card-pricing, .ml-card-test-metrics) dt { color: var(--lg-fg-secondary); font-size: 11.5px; }
+#modelLibraryPage :is(.ml-card-pricing, .ml-card-test-metrics) dd {
+  margin: 1px 0 0;
+  color: var(--lg-fg);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#modelLibraryPage .ml-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+}
+#modelLibraryPage .ml-card-health {
+  flex: 1 1 11rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-inline-size: 0;
+}
+#modelLibraryPage .ml-card-test-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#modelLibraryPage .ml-card-metric-unit { color: var(--lg-fg-secondary); font-size: 10px; white-space: nowrap; }
+#modelLibraryPage .ml-model-detail-card .ml-card-uptime {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lg-fg-secondary);
+  font: inherit;
+  font-size: 11px;
+  text-align: start;
+  cursor: pointer;
+}
+#modelLibraryPage .ml-card-uptime:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+#modelLibraryPage .ml-card-uptime-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; justify-content: space-between; }
+#modelLibraryPage .ml-card-uptime-head strong { color: var(--lg-fg); font-variant-numeric: tabular-nums; }
+#modelLibraryPage .ml-card-uptime.is-danger strong { color: var(--lg-red-ink); }
+#modelLibraryPage .ml-card-uptime .ml-uptime-track { block-size: 8px; gap: 1px; }
+#modelLibraryPage .ml-card-uptime :is(.ml-uptime-seg, .ml-uptime-seg-wrap) { min-inline-size: 0; }
+
 /* ---------- 6. 在线率时间线（卡片与绑定卡共用） ---------- */
 #modelLibraryPage .ml-uptime-timeline {
   display: grid;
