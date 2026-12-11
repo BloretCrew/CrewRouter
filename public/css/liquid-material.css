@@ -192,7 +192,8 @@
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-search-row > input { flex: 1 1 100%; inline-size: 100%; min-inline-size: 0; }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input { flex: 1 1 120px; min-inline-size: min(110px, 100%); }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input[type="number"] { flex: 0 1 92px; min-inline-size: 82px; }
-  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters .m-date-field > input { inline-size: 146px; min-inline-size: 146px; flex: none; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters :is(.m-date-field > input, > input[type="date"]) { inline-size: 146px; min-inline-size: 146px; flex: 0 0 146px; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input[type="text"] { flex: 1 1 140px; }
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-filter-actions .blora-button { flex: 0 0 auto; }
 }
 @media (max-width: 640px) {
