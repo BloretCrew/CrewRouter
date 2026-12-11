@@ -233,12 +233,16 @@ blora-search.ml-filter-search input {
   padding-inline-start: 2px;
 }
 
+/* Count + Reset live inside the glass bar, under the controls, so the search
+ * row keeps its full width instead of being squeezed by a second column. */
 .ml-filter-result-bar {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  margin-block-end: 12px;
-  padding: 4px 2px;
+  gap: 10px;
+  margin-block-start: 2px;
+  padding-block-start: 8px;
+  border-top: 1px solid var(--line, rgba(127, 127, 127, 0.14));
 }
 
 .ml-filter-result-bar[hidden] {
@@ -249,7 +253,6 @@ blora-search.ml-filter-search input {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-inline-start: auto;
 }
 
 .ml-filter-result-count {

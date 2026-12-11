@@ -302,6 +302,12 @@
 }
 :root[data-skin="liquid"] :is(#statsPage, #adminStatsPage) .stats-tab-bar { position: relative; }
 
+/* Result count + Reset share the filter bar's own row. */
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar { padding: 8px 4px 0; }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn { --lg-button-gutter: 10px; min-block-size: 28px; background: transparent; color: var(--lg-fg-secondary); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn:hover { background: var(--hover); color: var(--lg-fg); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-count { color: var(--lg-fg-secondary); font-size: 12.5px; }
+
 /* Shared filter controls follow the same field, button and selection materials. */
 :root[data-skin="liquid"] .ml-filter-shell {
   gap: 10px; padding: 10px 12px;

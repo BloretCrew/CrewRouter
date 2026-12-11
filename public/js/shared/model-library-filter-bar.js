@@ -262,17 +262,15 @@
             ${hasAdvFields ? `<div class="ml-filter-advanced" ${this.advancedOpen ? '' : 'hidden'}>
               <div class="ml-filter-advanced-grid">${advFieldsHtml}</div>
             </div>` : ''}
+            <div class="ml-filter-result-bar" hidden>
+              <span class="ml-filter-result-count" hidden></span>
+              <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
+                ${esc(t('清空筛选'))}
+              </button>
+            </div>
           </div>
         </div>
         ${this.config.sticky !== false ? '<div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>' : ''}
-        <div class="ml-filter-result-bar" hidden>
-          <div class="ml-filter-active-meta">
-            <span class="ml-filter-result-count" hidden></span>
-            <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
-              ${esc(t('清空筛选'))}
-            </button>
-          </div>
-        </div>
       `;
 
       // 恢复已有动态 options
