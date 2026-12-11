@@ -125,6 +125,8 @@ async function main() {
     const hub = { isOnline: id => online && id === 'conn_test',
       connectorVersion: id => id === 'conn_test' ? '27.0.0-beta.5' : null,
       supportsCapability: (id, capability) => id === 'conn_test' && capability === 'runs.model',
+      watchRun: async () => null,
+      unwatchRun: async () => {},
       request: async (...args) => {
       requests.push(args);
       if (args[1] === 'runs.start') {
@@ -223,8 +225,8 @@ async function main() {
     releaseRunStart();
     await Promise.all([firstRequest, secondRequest]);
     runStartBarrier = null;
-    assert.equal(firstResponse.statusCode, 202);
-    assert.equal(secondResponse.statusCode, 202);
+    assert.equal(firstResponse.statusCode, 202, JSON.stringify(firstResponse.payload));
+    assert.equal(secondResponse.statusCode, 202, JSON.stringify(secondResponse.payload));
     assert.equal((await pool.query(`SELECT count(*)::int AS count FROM agent_connector_runs
       WHERE thread_id = 1 AND request_id = 'req_concurrent'`)).rows[0].count, 1);
     assert.equal((await pool.query(`SELECT count(*)::int AS count FROM agent_messages
@@ -246,7 +248,7 @@ async function main() {
     await pendingRoute(req({ params: { threadId: '1' }, query: { runId: 'run_input' } }), response);
     assert.equal(response.statusCode, 200);
     assert.equal(requests.at(-1)[1], 'pending.list');
-    assert.deepEqual(requests.at(-1)[2], { sessionId: 'ses_1', runId: 'run_input' });
+    assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1)[2])), { sessionId: 'ses_1', runId: 'run_input' });
 
     // Approval requires the exact active run, while input answers derive the
     // active run server-side and reject any mismatched explicit runId.
