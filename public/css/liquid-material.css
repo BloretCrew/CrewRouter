@@ -348,6 +348,38 @@
   box-shadow: var(--g-depth), var(--shadow-win);
   -webkit-backdrop-filter: var(--lens, none); backdrop-filter: var(--lens, none);
 }
+
+/* Keep one page heading (#pageTitle): hide duplicate card-top h2 titles that
+ * only repeat the active page title already shown in .content-header. */
+:root[data-skin="liquid"] :is(
+  #adminUsersPage > .content-section > h2,
+  #adminPoliciesPage > .policy-header > div:first-child > h2,
+  #adminTeamsListSection > h2,
+  #adminModelsPage .model-library-header-left > h2,
+  #adminModelLibraryPage .aml-header-copy > h2,
+  #adminProvidersPage > .content-section > .section-header > div:first-child > h2,
+  #adminPluginsPage > .content-section > .section-header > div:first-child > h2,
+  #adminStatsPage > .content-section > .section-header > div:first-child > h2,
+  #adminErrorLogsPage > .content-section > .section-header > div:first-child > h2,
+  #adminAuditLogsPage > .content-section > .section-header > h2,
+  #adminPromptsPage > .content-section > .section-header > h2,
+  #statsPage > .content-section > .section-header > div:first-child > h2,
+  #projectWorkPage > .content-section > .section-header > div:first-child > h2,
+  #leaderboardPage > .content-section > .section-header > div:first-child > h2,
+  #balancePage > .content-section:first-child > h2,
+  #auditLogsPage > .content-section > .section-header,
+  #sessionsPage #sessionsTitle,
+  #suitesPage #suitesOverview > .suites-title,
+  #policyCenterPage > .content-section > .section-header > h2
+) {
+  display: none;
+}
+:root[data-skin="liquid"] #adminPromptsPage > .content-section > .section-header > p {
+  margin-top: 0 !important;
+}
+:root[data-skin="liquid"] #policyCenterPage > .content-section > .section-header {
+  justify-content: flex-end;
+}
 :root[data-skin="liquid"] .lg-page.active .up-empty-glass {
   border-radius: var(--lg-radius-panel);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));

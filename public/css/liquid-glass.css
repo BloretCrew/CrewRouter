@@ -1072,8 +1072,7 @@ body.blora-page::before { content: none; }
 }
 
 /* 旧版内容区：纸面，不是玻璃 */
-.lg-page .content-section,
-.lg-page .content-section:hover {
+.lg-page .content-section {
   position: relative;
   padding: 20px 22px;
   border: 0;
@@ -1083,6 +1082,9 @@ body.blora-page::before { content: none; }
   box-shadow: var(--lg-shadow-card);
   overflow-x: clip;
   overflow-y: visible;
+}
+.lg-page .content-section:hover {
+  border-color: transparent;
 }
 .lg-page .content-section::before { content: none; }
 .lg-page .content-section + .content-section { margin-block-start: 20px; }
