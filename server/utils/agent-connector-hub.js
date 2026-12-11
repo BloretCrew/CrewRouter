@@ -64,6 +64,10 @@ class ConnectorHub {
     this.notifiedInputs = new Set();
     this.notifiedToolFailures = new Set();
     this.notifiedRunTerminals = new Set();
+    this.notifiedRecaps = new Set();
+    // Latest completion-review result per thread+run. A recap notification is
+    // authoritative, so the later generic run-terminal notification is muted.
+    this.recapByRun = new Map();
     this.offlineTimers = new Map();
     // Server-side event subscriptions for runs that are in flight. They keep
     // persisting events and firing notifications even when no browser tab is
@@ -365,6 +369,11 @@ class ConnectorHub {
     const canonical = payload.event && typeof payload.event === 'object' ? payload.event : {};
     const type = typeof canonical.type === 'string' ? canonical.type : 'run.event';
     const eventPayload = canonical.payload && typeof canonical.payload === 'object' ? canonical.payload : {};
+    if (type === 'run.started' && payload.runId) {
+      // A resume starts a new execution segment under the same run id; a stale
+      // recap entry must not mute its eventual terminal notification.
+      this.recapByRun.delete(`${thread.id}:${payload.runId}`);
+    }
     // Runs started from the local TUI have no CrewRouter ledger row. They must
     // still be persisted and relayed so CR mirrors the same session in real
     // time; the run ledger is only updated when it exists.
@@ -484,6 +493,54 @@ class ConnectorHub {
           });
         }
       }
+    } else if (type === 'recap.started') {
+      this._publish(thread.id, { kind: 'recap.started', threadId: thread.id,
+        runId: payload.runId || null, cycle: Number(eventPayload.cycle) || 0 });
+    } else if (type === 'recap.feedback') {
+      this._publish(thread.id, { kind: 'recap.feedback', threadId: thread.id,
+        runId: payload.runId || null, cycle: Number(eventPayload.cycle) || 0,
+        summary: String(eventPayload.summary || ''),
+        remaining: Array.isArray(eventPayload.remaining)
+          ? eventPayload.remaining.filter(item => typeof item === 'string').slice(0, 20)
+          : [] });
+    } else if (type === 'recap.failed') {
+      this._publish(thread.id, { kind: 'recap.failed', threadId: thread.id,
+        runId: payload.runId || null, cycle: Number(eventPayload.cycle) || 0,
+        error: String(eventPayload.error || '') });
+    } else if (type === 'recap.completed') {
+      const recapStatus = String(eventPayload.status || '').toLowerCase();
+      const summary = String(eventPayload.summary || '');
+      const runId = payload.runId || null;
+      if (['completed', 'paused', 'impossible'].includes(recapStatus)) {
+        this._rememberRecap(thread.id, runId, recapStatus, summary);
+        this._publish(thread.id, { kind: 'recap.completed', threadId: thread.id,
+          runId, requestId: payload.requestId || null, status: recapStatus,
+          summary,
+          reasons: Array.isArray(eventPayload.reasons)
+            ? eventPayload.reasons.filter(item => typeof item === 'string').slice(0, 10)
+            : [],
+          neededFromUser: String(eventPayload.needed_from_user || '') });
+        if (runId && this._rememberOnce(this.notifiedRecaps, `${thread.id}:${runId}:${recapStatus}`)) {
+          const event = recapStatus === 'impossible'
+            ? 'response_stop_failure'
+            : recapStatus === 'paused'
+              ? 'notification'
+              : 'response_stop';
+          this._notifyHook({
+            userId: thread.user_id,
+            harness: 'blora_agent',
+            event,
+            sessionId: thread.daemon_session_id,
+            sessionTitle: thread.title,
+            detail: {
+              recapStatus,
+              summary,
+              message: summary,
+              ...(recapStatus === 'paused' ? { notificationType: 'recap_paused' } : {}),
+            },
+          });
+        }
+      }
     }
     if (!run) {
       // External (TUI) runs have no ledger row; canonical lifecycle events are
@@ -559,6 +616,15 @@ class ConnectorHub {
     return true;
   }
 
+  _rememberRecap(threadId, runId, status, summary) {
+    if (!threadId || !runId) return;
+    const key = `${threadId}:${runId}`;
+    this.recapByRun.set(key, { status, summary, at: Date.now() });
+    if (this.recapByRun.size > 2000) {
+      this.recapByRun.delete(this.recapByRun.keys().next().value);
+    }
+  }
+
   _notifyToolFailure(thread, payload, sequence) {
     const callId = payload.call_id || `seq_${sequence}`;
     if (!this._rememberOnce(this.notifiedToolFailures, `${thread.id}:${callId}`)) return;
@@ -575,6 +641,11 @@ class ConnectorHub {
 
   _notifyRunTerminal(thread, status, runId, requestId) {
     if (!this._rememberOnce(this.notifiedRunTerminals, `${thread.id}:${runId || requestId}:${status}`)) return;
+    // The completion review sends its own notification with the summary. Do not
+    // follow it with the generic "任务完成/任务出错" copy for the same run. The
+    // entry is cleared when the run starts again, so a later resume/failure
+    // still produces the normal terminal notification.
+    if (runId && this.recapByRun.has(`${thread.id}:${runId}`)) return;
     const failed = status !== 'succeeded';
     this._notifyHook({
       userId: thread.user_id,
@@ -771,6 +842,9 @@ class ConnectorHub {
     this._touchThreadWatcher(thread.id);
     const run = await this._loadRunForPayload(connection, thread, payload);
     const status = payload.status;
+    if (status === 'running' && payload.runId) {
+      this.recapByRun.delete(`${thread.id}:${payload.runId}`);
+    }
     if (!run) {
       this._publish(thread.id, {
         kind: 'run.status', threadId: thread.id,

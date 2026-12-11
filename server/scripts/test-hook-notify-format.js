@@ -132,3 +132,38 @@ test('digest groups multiple harnesses and ignores activity-only rows', () => {
   const activityOnly = formatDigest([{ harness: 'grok', category: CATEGORY.ACTIVITY, count: 99 }]);
   assert.equal(activityOnly, null);
 });
+
+test('recap results drive the notification category and include the summary', () => {
+  assert.equal(classifyHookEvent({ event: 'response_stop', detail: { recapStatus: 'completed' } }), CATEGORY.COMPLETED);
+  assert.equal(classifyHookEvent({ event: 'notification', detail: { recapStatus: 'paused' } }), CATEGORY.ATTENTION);
+  assert.equal(classifyHookEvent({ event: 'response_stop_failure', detail: { recapStatus: 'impossible' } }), CATEGORY.ERROR);
+
+  const completed = formatHookEvent({
+    harness: 'blora_agent',
+    event: 'response_stop',
+    sessionTitle: '修复登录',
+    detail: { recapStatus: 'completed', summary: '修改了登录流程并补充测试' },
+  });
+  assert.equal(completed.title, 'CrewRouter · Blora Agent · 任务完成');
+  assert.match(completed.body, /已完成/);
+  assert.match(completed.body, /修改了登录流程并补充测试/);
+
+  const paused = formatHookEvent({
+    harness: 'blora_agent',
+    event: 'notification',
+    sessionTitle: '修复登录',
+    detail: { recapStatus: 'paused', summary: '需要你提供 API key', notificationType: 'recap_paused' },
+  });
+  assert.equal(paused.title, 'CrewRouter · Blora Agent · 需要你处理');
+  assert.match(paused.body, /任务已暂停/);
+  assert.match(paused.body, /需要你提供 API key/);
+
+  const impossible = formatHookEvent({
+    harness: 'blora_agent',
+    event: 'response_stop_failure',
+    sessionTitle: '修复登录',
+    detail: { recapStatus: 'impossible', summary: '要求与现有环境矛盾' },
+  });
+  assert.equal(impossible.title, 'CrewRouter · Blora Agent · 任务出错');
+  assert.match(impossible.body, /要求与现有环境矛盾/);
+});

@@ -99,6 +99,7 @@ const NOTIFICATION_TYPE_LABELS = Object.freeze({
   permission_request: '需要你确认权限',
   idle_prompt: '等待你的下一步指示',
   agent_error: '任务出错',
+  recap_paused: '任务已暂停',
 });
 
 function harnessLabel(value) {
@@ -158,6 +159,10 @@ function errorTypeFromMessage(message) {
 
 /** Classify one canonical hook event for both single-send and digest paths. */
 function classifyHookEvent({ event, detail } = {}) {
+  const recapStatus = String(detail?.recapStatus || '').trim().toLowerCase();
+  if (recapStatus === 'completed') return CATEGORY.COMPLETED;
+  if (recapStatus === 'paused') return CATEGORY.ATTENTION;
+  if (recapStatus === 'impossible') return CATEGORY.ERROR;
   const type = String(detail?.notificationType || '').trim().toLowerCase();
   const message = String(detail?.message || detail?.error || '');
   if (event === 'response_stop') return CATEGORY.COMPLETED;
@@ -238,24 +243,28 @@ function formatHookEvent(event = {}) {
   const tool = toolLabel(event.toolName);
 
   if (category === CATEGORY.COMPLETED) {
+    const summary = String(event.detail?.summary || '').trim();
     const title = `CrewRouter · ${harness} · 任务完成`;
-    const body = session ? `${session}${event.sessionTitle ? '' : ' '}已完成。` : '任务已完成。';
-    return { title, body, category };
+    const base = session ? `${session}${event.sessionTitle ? '' : ' '}已完成。` : '任务已完成。';
+    return { title, body: summary ? `${base}\n${summary}` : base, category };
   }
   if (category === CATEGORY.ATTENTION) {
     const reason = notificationTypeLabel(type) || (event.event === 'permission_denied' ? '权限被拒绝' : '') || '需要你处理';
     const title = `CrewRouter · ${harness} · 需要你处理`;
     const lines = [reason];
-    if (message && !MESSAGE_LABELS.some(([pattern]) => pattern.test(message))) lines.push(messageLabel(message));
+    const summary = String(event.detail?.summary || '').trim();
+    if (summary) lines.push(summary);
+    if (message && !summary && !MESSAGE_LABELS.some(([pattern]) => pattern.test(message))) lines.push(messageLabel(message));
     if (session) lines.push(session);
     return { title, body: lines.join('\n'), category };
   }
   if (category === CATEGORY.ERROR) {
     const status = errorTypeFromMessage(message);
     const title = `CrewRouter · ${harness} · 任务出错`;
-    const detail = status
+    const summary = String(event.detail?.summary || '').trim();
+    const detail = summary || (status
       ? `接口错误（${STATUS_LABELS.get(status) || '请求失败'}，HTTP ${status}）`
-      : (message ? messageLabel(message) : eventLabel(event.event));
+      : (message ? messageLabel(message) : eventLabel(event.event)));
     const lines = [detail];
     if (session) lines.push(session);
     return { title, body: lines.join('\n'), category };
