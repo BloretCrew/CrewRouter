@@ -6,7 +6,7 @@
   const num = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString(window.I18N?.lang === 'en' ? 'en-US' : 'zh-CN', { maximumFractionDigits: 2 });
   const date = value => !value || Number.isNaN(new Date(value).getTime()) ? '—' : CRTime.formatTime(value);
   const statusLabels = { complete: t('完整周期'), partial: t('部分周期'), pending: t('待对账'), pending_reconciliation: t('待对账'), open: t('进行中'), active: t('进行中'), exhausted_pending_reconciliation: t('待对账'), reset_before_exhaustion: t('重置前未耗尽'), adjusted: t('额度调整'), invalidated: t('报告失效'), adjustment: t('额度调整'), topup: t('充值'), unchanged: t('额度未变化'), unknown: t('状态未提供'), cancelled: t('已取消'), rate_limited: t('采集限流'), unsupported: t('不支持采集'), running: t('进行中'), certain: t('确定关联'), candidate: t('候选关联'), reset: t('重置'), exhausted: t('额度耗尽'), increase: t('额度增加'), consumption: t('观测消耗'), initial: t('首次观测'), correction: t('观测修订'), gap: t('采样缺口'), success: t('正常'), failed: t('查询失败'), error: t('查询失败') };
-  const windowLabel = value => tr(({ monthly: t('每月'), weekly: t('每周'), daily: t('每日'), primary: t('主要窗口'), secondary: t('次要窗口'), seven_day: t('7 天'), five_hour: t('5 小时'), percent: t('使用率') })[value] || value || '—');
+  const windowLabel = value => tr(({ rolling: t('滚动窗口'), monthly: t('每月'), weekly: t('每周'), daily: t('每日'), primary: t('主要窗口'), secondary: t('次要窗口'), seven_day: t('7 天'), five_hour: t('5 小时'), percent: t('使用率') })[value] || value || '—');
   const label = value => tr(statusLabels[value] || t('状态未提供'));
   const button = (action, text, attrs = '') => `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-cycle-action="${action}" ${attrs}>${esc(tr(text))}</button>`;
   const badge = cycle => `<span class="cycle-badge" data-state="${esc(cycle.state || cycle.status || 'partial')}">${esc(label(cycle.state || cycle.status))}</span>`;
@@ -73,7 +73,7 @@
           const provider = c.provider_name || state.accounts.find(r => String(r.account_id) === String(c.account_id))?.provider_name || tr('供应商名称未提供');
           const account = c.account_label || c.label || state.accounts.find(r => String(r.account_id) === String(c.account_id))?.label || c.account_id;
           const startAt = date(c.started_at), endAt = date(c.ended_at);
-          return `<article class="cycle-list-card"><div class="cycle-list-card-heading"><div><strong>${esc(provider)}</strong><span>${esc(account)}</span></div>${badge(c)}</div><div class="cycle-list-facts"><div><span>${esc(tr('额度窗口'))}</span><strong>${esc(windowLabel(c.window_key || c.unit))}</strong></div><div><span>${esc(tr('周期开始'))}</span><strong>${esc(startAt)}</strong></div><div><span>${esc(tr('周期结束'))}</span><strong>${esc(endAt)}</strong></div></div><div class="cycle-list-card-footer"><span>${esc(startAt)} <i>→</i> ${esc(endAt)}</span>${button('report', t('查看周期报告'), `data-id="${esc(c.id)}"`)}</div></article>`;
+          return `<article class="cycle-list-card"><div class="cycle-list-card-heading"><div><strong>${esc(provider)}</strong>${account && account !== provider ? `<span>${esc(account)}</span>` : ''}</div>${badge(c)}</div><dl class="cycle-list-facts"><div><dt>${esc(tr('额度窗口'))}</dt><dd>${esc(windowLabel(c.window_key || c.unit))}</dd></div><div><dt>${esc(tr('周期开始'))}</dt><dd>${esc(startAt)}</dd></div><div><dt>${esc(tr('周期结束'))}</dt><dd>${esc(endAt)}</dd></div></dl><div class="cycle-list-card-footer">${button('report', t('查看周期报告'), `data-id="${esc(c.id)}"`)}</div></article>`;
         }).join('')}</div>${pager('list', data)}` : `<div class="cycle-list-empty">${esc(tr('当前条件下暂无周期数据'))}</div>`;
       };
     });
@@ -230,8 +230,7 @@
       dialog.addEventListener('click', event => {
         const el = event.target.closest('[data-cycle-action]'); if (!el || !active) return;
         const state = active, action = el.dataset.cycleAction;
-        if (action === 'close') { state.controller?.abort(); ++state.seq; dialog.close(); }
-        else if (action === 'apply') { state.page = 1; list(state); }
+        if (action === 'apply') { state.page = 1; list(state); }
         else if (action === 'report') report(state, el.dataset.id);
         else if (action.startsWith('list-')) { state.page = Math.max(1, state.page + (action.endsWith('next') ? 1 : -1)); list(state); }
         else if (action.startsWith('intervals-')) { state.intervalPage = Math.max(1, state.intervalPage + (action.endsWith('next') ? 1 : -1)); intervals(state); }
@@ -240,15 +239,15 @@
         else if (action === 'export') exportAll(state);
         else if (action === 'cancel-export') { ++state.seq; state.controller?.abort(); state.root.querySelector('.cycle-export-status').textContent = tr('导出已取消'); }
       });
-      dialog.addEventListener('close', () => { if (active) { active.controller?.abort(); ++active.seq; } });
+      dialog.addEventListener('blora-close', () => { if (active) { active.controller?.abort(); ++active.seq; } });
     }
     if (active) { active.controller?.abort(); ++active.seq; }
-    dialog.innerHTML = `<div class="modal-content"><div class="modal-header"><h3>${esc(tr('账户额度周期'))}</h3>${button('close', t('关闭'))}</div><div class="modal-body quota-cycle"><p class="quota-note">${esc(tr('仅按额度筛选，不受请求维度影响。时间为上海时区。'))}</p><div class="cycle-filters"></div><p class="cycle-status" role="status" aria-live="polite"></p><div class="cycle-list"></div><div class="cycle-report"></div></div></div>`;
+    dialog.innerHTML = `<span slot="title">${esc(tr('账户额度周期'))}</span><div class="quota-cycle"><div class="cycle-toolbar"><p class="quota-note">${esc(tr('仅按额度筛选，不受请求维度影响。时间为上海时区。'))}</p><div class="cycle-filters"></div></div><p class="cycle-status" role="status" aria-live="polite"></p><div class="cycle-list"></div><div class="cycle-report"></div></div>`;
     const state = active = { intervalPage: 1, scope, query: new URLSearchParams(initial), accounts, root: dialog.querySelector('.quota-cycle'), page: 1, requestPage: 1, seq: 0 };
     state.root.querySelector('.cycle-filters').innerHTML = [['provider_id', t('供应商'), t('全部供应商')], ['account_id', t('额度账户'), t('全部账户')], ['window_key', t('窗口'), t('全部窗口')]].map(([name, title, all]) => {
       const values = new Map(); accounts.forEach(r => { if (r[name]) values.set(String(r[name]), name === 'provider_id' ? r.provider_name : name === 'account_id' ? r.label : windowLabel(r.window_key)); });
       const selected = state.query.get(name) || ''; if (selected && !values.has(selected)) values.set(selected, tr('当前筛选'));
-      return `<label>${esc(tr(title))}<blora-select name="${name}"><blora-option value="">${esc(tr(all))}</blora-option>${[...values].map(([value, text]) => `<blora-option value="${esc(value)}">${esc(text)}</blora-option>`).join('')}</blora-select></label>`;
+      return `<label>${esc(tr(title))}<blora-select name="${name}" aria-label="${esc(tr(title))}" placeholder="${esc(tr(all))}"><blora-option value="">${esc(tr(all))}</blora-option>${[...values].map(([value, text]) => `<blora-option value="${esc(value)}">${esc(text)}</blora-option>`).join('')}</blora-select></label>`;
     }).join('') + button('apply', t('查询'));
     state.root.querySelectorAll('blora-select').forEach(el => { el.value = state.query.get(el.getAttribute('name')) || ''; });
     state.root.addEventListener('change', event => {

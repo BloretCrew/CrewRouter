@@ -163,7 +163,7 @@ async function main() {
       await sleep(1300); assert.equal(await cdp.evaluate('downloads.length'),1,'取消后不下载'); await cdp.evaluate('cycleDelay=0');
       for(const mode of ['oversize','changed']){await cdp.evaluate(`cycleMode='${mode}'`);assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="export"]'),'异常导出');await waitFor(cdp,`document.querySelector('.cycle-export-status').textContent.includes('${mode==='oversize'?'安全范围':'发生变化'}')`,'导出拒绝不完整下载');assert.equal(await cdp.evaluate('downloads.length'),1,'异常导出不下载');} await cdp.evaluate(`cycleMode='normal'`);
       assert.ok(await cdp.evaluate(`cycleCalls.filter(s=>s.includes('/cycles')).every(s=>!/[?&](user_id|team_id|model_id|request_source|workspace_path|api_key_id|data_source)=/.test(s))`),'周期不携带请求维度');
-      assert.ok(await cdp.evaluate(`document.querySelector('#quotaCycleDialog .modal-content').getBoundingClientRect().width<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`),'无水平溢出');
+      assert.ok(await cdp.evaluate(`document.querySelector('#quotaCycleDialog').shadowRoot.querySelector('[part="panel"]').getBoundingClientRect().width<=innerWidth&&document.documentElement.scrollWidth<=innerWidth`),'无水平溢出');
       assert.ok(await cdp.click('#quotaCycleDialog .cycle-report-statistics summary'),'真实展开详尽覆盖质量');
       assert.ok(await cdp.evaluate(`document.querySelector('.cycle-report-statistics').open`),'详尽指标披露');
       await cdp.evaluate(`document.querySelector('.cycle-report-heading').scrollIntoView({block:'start',behavior:'instant'})`);await sleep(250);
