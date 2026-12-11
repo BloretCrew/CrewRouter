@@ -164,6 +164,6 @@ test('recap results drive the notification category and include the summary', ()
     sessionTitle: '修复登录',
     detail: { recapStatus: 'impossible', summary: '要求与现有环境矛盾' },
   });
-  assert.equal(impossible.title, 'CrewRouter · Blora Agent · 任务出错');
+  assert.equal(impossible.title, 'CrewRouter · Blora Agent · 任务无法完成');
   assert.match(impossible.body, /要求与现有环境矛盾/);
 });

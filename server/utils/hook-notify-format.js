@@ -260,7 +260,9 @@ function formatHookEvent(event = {}) {
   }
   if (category === CATEGORY.ERROR) {
     const status = errorTypeFromMessage(message);
-    const title = `CrewRouter · ${harness} · 任务出错`;
+    const title = event.detail?.recapStatus === 'impossible'
+      ? `CrewRouter · ${harness} · 任务无法完成`
+      : `CrewRouter · ${harness} · 任务出错`;
     const summary = String(event.detail?.summary || '').trim();
     const detail = summary || (status
       ? `接口错误（${STATUS_LABELS.get(status) || '请求失败'}，HTTP ${status}）`
