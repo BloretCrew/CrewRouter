@@ -232,3 +232,5 @@
 @media (max-width: 834px) {
   .blora-page .sidebar-footer #sidebarCollapseBtn { display: none; }
 }
+
+#sidebarCollapseBtn [data-sidebar-icon][hidden] { display: none !important; }
