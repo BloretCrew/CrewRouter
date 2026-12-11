@@ -411,32 +411,3 @@
     max-inline-size: 90vw;
   }
 }
-
-/* Sidebar collapse (desktop rail). The footer button replaces the old logout
-   control; logout remains available from the account/mobile menu. */
-@media (min-width: 641px) {
-  .blora-page #sidebarCollapseBtn .sf-icon {
-    transition: transform var(--blora-duration-fast) var(--blora-easing-standard);
-  }
-  .blora-page.sidebar-collapsed .sidebar { width: 4.375rem; }
-  .blora-page.sidebar-collapsed .main-content { margin-left: 4.375rem; }
-  .blora-page.sidebar-collapsed .sidebar-header {
-    padding: var(--blora-space-3);
-    justify-content: center;
-  }
-  .blora-page.sidebar-collapsed .sidebar-header h2,
-  .blora-page.sidebar-collapsed .nav-section-title,
-  .blora-page.sidebar-collapsed .nav-item > span:last-child,
-  .blora-page.sidebar-collapsed .user-info span { display: none; }
-  .blora-page.sidebar-collapsed .nav-section { margin-bottom: var(--blora-space-2); }
-  .blora-page.sidebar-collapsed .nav-item {
-    justify-content: center;
-    padding-inline: var(--blora-space-2);
-  }
-  .blora-page.sidebar-collapsed .sidebar-footer {
-    padding-inline: var(--blora-space-2);
-    justify-content: center;
-  }
-  .blora-page.sidebar-collapsed .user-info { flex: 0 0 auto; }
-  .blora-page.sidebar-collapsed #sidebarCollapseBtn .sf-icon { transform: rotate(180deg); }
-}
