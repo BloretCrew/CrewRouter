@@ -338,6 +338,13 @@ async function main() {
     page.setStreaming = stubSetStreaming;
   }
 
+  // Permission changes made in ba are reflected in the CR selector.
+  const permissionNode = { value: 'default' };
+  context.document.getElementById = (id) => (id === 'baPermission' ? permissionNode : null);
+  page.handleLocalEvent({ kind: 'permission.changed', permissionMode: 'acceptEdits', source: 'ba' }, null);
+  assert.equal(permissionNode.value, 'acceptEdits');
+  context.document.getElementById = originalGetElementById;
+
   // Slash commands are handled locally and never become model prompts.
   page.models = [{ id: 'model-1', name: 'Model One' }];
   page.connectorById = () => null;

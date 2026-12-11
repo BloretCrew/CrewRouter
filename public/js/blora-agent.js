@@ -203,9 +203,30 @@
       try { saved = localStorage.getItem('baPermission') || 'default'; } catch (_) {}
       select.value = saved;
       select.addEventListener('change', (event) => {
-        try { localStorage.setItem('baPermission', event.currentTarget.value); } catch (_) {}
+        const value = event.currentTarget.value;
+        try { localStorage.setItem('baPermission', value); } catch (_) {}
+        this.persistLocalPermission(value).catch(() => {});
       });
       top.insertBefore(select, document.getElementById('baOptionsToggle') || null);
+    },
+
+    async persistLocalPermission(value) {
+      if (this.mode !== 'chat' || this.runLocation !== 'local' || !this.localThreadId) return;
+      const connector = this.connectorById(this.connectorId);
+      if (!connector?.online) return;
+      try {
+        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/permission`, {
+          method: 'POST', credentials: 'same-origin',
+          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ permission: value }),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || t('设置运行权限失败'));
+        }
+      } catch (error) {
+        this.appendError(error.message || t('设置运行权限失败'));
+      }
     },
 
     selectedPermission() {
@@ -2055,6 +2076,14 @@
       // when the same run's stream starts.
       if (event.requestId && (!this.currentRequestId || sameRun)) this.currentRequestId = event.requestId;
       if (event.runId) this.currentRunId = event.runId;
+      if (kind === 'permission.changed') {
+        const select = document.getElementById('baPermission');
+        if (select && event.permissionMode) {
+          select.value = event.permissionMode;
+          try { localStorage.setItem('baPermission', event.permissionMode); } catch (_) {}
+        }
+        return;
+      }
       if (kind === 'approval.resolved') {
         this.localApprovals = this.localApprovals.filter(item => item.approvalId !== event.approvalId);
         this.renderThread();

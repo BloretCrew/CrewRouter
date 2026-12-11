@@ -5499,5 +5499,6 @@
   "未绑定 · 本机": "Not bound · local",
   "绑定本机会话失败": "Failed to bind local session",
   "收起侧边栏": "Collapse sidebar",
-  "展开侧边栏": "Expand sidebar"
+  "展开侧边栏": "Expand sidebar",
+  "设置运行权限失败": "Failed to set run permission"
 }

@@ -508,6 +508,16 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
   const connector = await ownedConnector(userIdOf(req), thread.connector_id);
   if (!connector) return fail(res, 404, 'thread_not_found', '会话不存在');
   if (hub.isOnline(connector.id)) {
+    // The local TUI may have changed the session permission since CR last
+    // stored it; the daemon setting is authoritative for the next run.
+    try {
+      const opened = await hub.request(connector.id, 'sessions.open', { sessionId: thread.daemon_session_id });
+      const remotePermission = typeof opened?.permissionMode === 'string' ? opened.permissionMode : '';
+      if (remotePermission && remotePermission !== thread.permission_mode) {
+        await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [remotePermission, thread.id]);
+        thread.permission_mode = remotePermission;
+      }
+    } catch (_) {}
     // Sessions may also be used from the local Blora TUI. Backfill anything
     // the connector has that CR has not seen yet before returning the thread.
     try {
@@ -625,10 +635,11 @@ router.post('/:id/sessions/bind', requireAuth, async (req, res) => {
   let created = false;
   if (!thread) {
     thread = (await pool.query(
-      `INSERT INTO agent_threads (user_id, mode, title, model_id, connector_id, daemon_session_id, connector_sequence)
-       VALUES ($1, 'local', $2, '', $3, $4, 0)
+      `INSERT INTO agent_threads (user_id, mode, title, model_id, connector_id, daemon_session_id, connector_sequence, permission_mode)
+       VALUES ($1, 'local', $2, '', $3, $4, 0, $5)
        RETURNING id, title, connector_id, daemon_session_id, connector_sequence, model_id, permission_mode, created_at, updated_at`,
-      [userId, String(opened.title || '本机会话').slice(0, 200), connector.id, sessionId]
+      [userId, String(opened.title || '本机会话').slice(0, 200), connector.id, sessionId,
+        typeof opened.permissionMode === 'string' ? opened.permissionMode : '']
     )).rows[0];
     created = true;
   }
@@ -983,6 +994,27 @@ router.post('/threads/:threadId/runs/:requestId/cancel', requireAuth, async (req
     hub.publish(thread.id, { kind: 'run.status', threadId: thread.id, requestId: req.params.requestId,
       status: 'cancelled', runId: result.runId || run.rows[0]?.run_id || null, external: !run.rows[0] });
     return res.json(result);
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
+router.post('/threads/:threadId/permission', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  if (!rateLimit(req, res, 'connector-permission', 60, 60_000)) return;
+  const thread = await ownedThread(userId, req.params.threadId);
+  if (!thread || !thread.connector_id || !thread.daemon_session_id) return fail(res, 404, 'thread_not_found', '会话不存在');
+  const permission = connectorPermission(req.body?.permission);
+  if (!permission) return fail(res, 400, 'invalid_permission', '运行权限无效');
+  const connector = await ownedConnector(userId, thread.connector_id);
+  if (!connector || connector.status !== 'active') return fail(res, 409, 'connector_offline', '连接器不可用');
+  try {
+    const result = await hub.request(connector.id, 'sessions.permission', {
+      sessionId: thread.daemon_session_id,
+      permission,
+    });
+    await pool.query('UPDATE agent_threads SET permission_mode = $1, updated_at = now() WHERE id = $2', [permission, thread.id]);
+    hub.publish(thread.id, { kind: 'permission.changed', threadId: thread.id,
+      permissionMode: permission, source: 'cr' });
+    return res.json({ permissionMode: result?.permissionMode || permission });
   } catch (error) { return connectorErrorResponse(res, error); }
 });
 

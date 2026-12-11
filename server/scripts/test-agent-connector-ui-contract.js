@@ -68,6 +68,10 @@ assert.match(hubSource, /_reconcileConnectorRuns/, 'reconnect must reconcile int
 assert.match(hubSource, /offlineGraceMs/, 'offline transitions must wait for a reconnect grace window');
 assert.match(hubSource, /watchThread\(/, 'sessions must stay observed after the page closes');
 assert.match(hubSource, /approval\.resolved/, 'TUI approval decisions must dismiss CR cards');
+assert.match(hubSource, /permission\.changed/, 'permission changes must reach CR');
+assert.match(protocolSource, /'sessions\.permission'/, 'sessions.permission must be relayable');
+assert.match(routesSource, /sessions\.permission/, 'CR must push permission changes to the daemon');
+assert.match(agentSource, /persistLocalPermission/, 'CR must persist permission changes immediately');
 assert.match(agentSource, /approval\.resolved/, 'CR must handle approval resolutions from the TUI');
 assert.match(agentSource, /A run started from the local TUI/, 'TUI-origin runs must be adopted');
 

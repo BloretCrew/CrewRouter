@@ -419,6 +419,18 @@ class ConnectorHub {
       return;
     } finally { client.release(); }
     if (appended) this._publish(thread.id, appended);
+    // Keep the CR permission selector aligned with the daemon session.
+    const permissionMode = type === 'permission.changed'
+      ? (typeof eventPayload.to === 'string' ? eventPayload.to : '')
+      : (type === 'run.created' && typeof eventPayload.permission_mode === 'string'
+        ? eventPayload.permission_mode
+        : '');
+    if (permissionMode) {
+      await this.db.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2 AND permission_mode <> $1',
+        [permissionMode, thread.id]).catch(() => {});
+      this._publish(thread.id, { kind: 'permission.changed', threadId: thread.id,
+        permissionMode, source: type === 'permission.changed' ? 'ba' : 'run' });
+    }
     // Decisions made in the local TUI must dismiss the same cards in CR.
     if (type === 'approval.resolved') {
       const approvalId = eventPayload.approval_id || eventPayload.approvalId;

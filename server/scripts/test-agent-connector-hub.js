@@ -527,8 +527,19 @@ async function main() {
     historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 45,
       event: { sequence: 45, type: 'run.completed', payload: {} } } });
     assert.equal((await externalStatus).external, true);
+    const permissionChanged = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'permission.changed' || event.permissionMode !== 'acceptEdits') return;
+        off();
+        resolve(event);
+      });
+    });
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 46,
+      event: { sequence: 46, type: 'permission.changed', payload: { from: 'default', to: 'acceptEdits', source: 'user' } } } });
+    assert.equal((await permissionChanged).source, 'ba');
     await waitFor(() => pool.query('SELECT connector_sequence FROM agent_threads WHERE id=1')
-      .then(r => r.rows[0]?.connector_sequence === 45));
+      .then(r => r.rows[0]?.connector_sequence === 46));
+    assert.equal((await pool.query('SELECT permission_mode FROM agent_threads WHERE id=1')).rows[0].permission_mode, 'acceptEdits');
         const externalRows = (await pool.query("SELECT role, content FROM agent_messages WHERE thread_id=1 ORDER BY id DESC LIMIT 3")).rows.reverse();
     assert.deepEqual(externalRows.map(row => row.role), ['user', 'reasoning', 'assistant']);
     assert.equal(externalRows[0].content, 'tui prompt');
@@ -555,11 +566,11 @@ async function main() {
     hello(failIo, 'hello_fail');
     assert.equal((await failIo.response('hello_fail')).ok, true);
     failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
-      requestId: 'req_tool_fail', sequence: 46,
-      event: { sequence: 46, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'false' }, call_id: 'call_fail' } } } });
-    failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
       requestId: 'req_tool_fail', sequence: 47,
-      event: { sequence: 47, type: 'tool.failed', payload: { tool: 'bash', error: 'boom', call_id: 'call_fail' } } } });
+      event: { sequence: 47, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'false' }, call_id: 'call_fail' } } } });
+    failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
+      requestId: 'req_tool_fail', sequence: 48,
+      event: { sequence: 48, type: 'tool.failed', payload: { tool: 'bash', error: 'boom', call_id: 'call_fail' } } } });
     await waitFor(() => hookNotifications.some(event =>
       event.harness === 'blora_agent' && event.event === 'tool_use_failure' && event.toolName === 'bash'));
     failWs.close();
