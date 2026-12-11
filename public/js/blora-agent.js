@@ -765,6 +765,8 @@
       else if (panel && !panel.hidden && panel.dataset.connectorId && panel.dataset.connectorId !== this.connectorId) this.hideDaemonPanel();
       if (!host) return;
       if (!showDaemon) {
+        if (host._crFadeTimer) { clearTimeout(host._crFadeTimer); host._crFadeTimer = null; }
+        host.classList.remove('cr-fade-out', 'cr-fade-in');
         host.hidden = true;
         host.replaceChildren();
         return;
@@ -781,6 +783,7 @@
       else if (connector.supportsModelPin === false) text = `${connector.name} ${t('已连接，但连接器版本过旧，模型切换不会生效；请重启或升级本机 Blora。')}`;
       else text = `${connector.name} ${t('已连接，运行和审批将转发到本机 Blora。')}`;
       if (wasHidden) {
+        if (host._crFadeTimer) { clearTimeout(host._crFadeTimer); host._crFadeTimer = null; }
         host.textContent = text;
         this.fadeInElement(host);
       } else {
