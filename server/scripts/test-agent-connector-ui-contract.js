@@ -70,6 +70,7 @@ assert.match(agentCss, /\.ba-folder-picker__list\s*\{[^}]*overflow:\s*auto/, 'fo
 const routesSourceEarly = fs.readFileSync(path.join(root, 'server/routes/connectors.js'), 'utf8');
 assert.match(routesSourceEarly, /router\.get\('\/:id\/workspaces\/browse'/, 'workspace browse route is missing');
 assert.match(routesSourceEarly, /SELECT connector_sequence, plan FROM agent_threads/, 'thread must return the stored plan');
+assert.match(routesSourceEarly, /opened\?\.plan/, 'thread open must backfill the latest plan');
 const protocolSourceEarly = fs.readFileSync(path.join(root, 'server/utils/agent-connector-protocol.js'), 'utf8');
 for (const method of ['sessions.mode', 'workspaces.list', 'workspaces.add', 'workspaces.browse']) {
   assert.ok(protocolSourceEarly.includes(`'${method}'`), `${method} must be relayable`);

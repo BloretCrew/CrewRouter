@@ -519,6 +519,16 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
         await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [remotePermission, thread.id]);
         thread.permission_mode = remotePermission;
       }
+      // The daemon projection keeps the latest checklist even for sessions
+      // whose plan events already sit below CR's import cursor.
+      const remotePlan = opened?.plan;
+      if (remotePlan && Array.isArray(remotePlan.steps) && remotePlan.steps.length) {
+        const serialized = JSON.stringify(remotePlan);
+        if (serialized !== JSON.stringify(thread.plan || null)) {
+          await pool.query('UPDATE agent_threads SET plan = $1::jsonb WHERE id = $2', [serialized, thread.id]);
+          thread.plan = remotePlan;
+        }
+      }
     } catch (_) {}
     // Sessions may also be used from the local Blora TUI. Backfill anything
     // the connector has that CR has not seen yet before returning the thread.
