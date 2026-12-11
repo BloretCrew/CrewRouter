@@ -543,7 +543,7 @@
   /* ---------- Selection indicators: copied from scaffold.js + liquid.js ---------- */
   const IND_ITEM = ':scope > :not(.indicator, .ind-rim, .view-tab-add, .blora-sidebar-nav__group-label, .blora-tabs__indicator, :disabled, [aria-disabled="true"])';
   const IND_STYLES = ['--ind-x', '--ind-y', '--ind-w', '--ind-h', '--ind-o', '--ind-along', '--ind-across'];
-  const IND_SEL = ':scope > [aria-current="page"], :scope > [data-active], :scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .selected';
+  const IND_SEL = ':scope > [aria-current="page"], :scope > [data-active], :scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .selected, :scope > .active';
   const indGeo = new WeakMap();
   const readyBoxes = new Map();
   let indicatorResize = null;
@@ -605,7 +605,10 @@
     item.observer?.disconnect();
     indicatorResize?.unobserve(box);
     if (item.indCreated) item.indCreated.remove();
-    if (item.indPromoted) item.indPromoted.classList.remove('indicator');
+    if (item.indPromoted) {
+      item.indPromoted.style.display = item.vendorDisplay || '';
+      item.indPromoted.removeAttribute('data-lg-vendor-indicator');
+    }
     if (!item.hadIndicator) box.removeAttribute('data-indicator');
     if (!item.hadReady) box.removeAttribute('data-ind-ready');
     if (!item.hadVertical) box.classList.remove('sidebar-list');
@@ -629,14 +632,20 @@
         box.setAttribute('data-indicator', '');
         if (vertical) box.classList.add('sidebar-list');
         if (!box.querySelector(':scope > .indicator')) {
+          // The vendor indicator is positioned by the component's own inline
+          // transform/width, which fights our droplet geometry. Keep it in the
+          // tree for the component's a11y wiring but draw our own shape.
           const vendor = box.querySelector(':scope > .blora-segmented__indicator, :scope > .blora-tabs__indicator');
-          if (vendor) { vendor.classList.add('indicator'); item.indPromoted = vendor; }
-          else {
-            item.indCreated = document.createElement('span');
-            item.indCreated.className = 'indicator';
-            item.indCreated.setAttribute('aria-hidden', 'true');
-            box.prepend(item.indCreated);
+          if (vendor) {
+            item.indPromoted = vendor;
+            item.vendorDisplay = vendor.style.display;
+            vendor.style.display = 'none';
+            vendor.setAttribute('data-lg-vendor-indicator', '');
           }
+          item.indCreated = document.createElement('span');
+          item.indCreated.className = 'indicator';
+          item.indCreated.setAttribute('aria-hidden', 'true');
+          box.prepend(item.indCreated);
         }
         item.observer = new MutationObserver(() => updateIndicator(box));
         item.observer.observe(box, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'] });
@@ -650,7 +659,7 @@
   function scanDroplets() {
     for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
     $$('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
-    $$('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle').forEach(el => mountBox(el, false));
+    $$('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle, .stats-tab-bar').forEach(el => mountBox(el, false));
     $$('.blora-tabs > .blora-tabs__nav').forEach(el => mountBox(el, el.parentElement.dataset.orientation === 'vertical'));
     $$('.mobile-bottom-tabbar__list').forEach(el => mountBox(el, false, true));
   }

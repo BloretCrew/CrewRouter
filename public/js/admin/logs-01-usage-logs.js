@@ -141,7 +141,8 @@
         }
 
         setHTML(container, `
-          <table>
+          <table class="usage-logs-table">
+            <colgroup><col class="usage-col-time"><col class="usage-col-user"><col class="usage-col-model"><col class="usage-col-provider"><col class="usage-col-type"><col class="usage-col-source"><col class="usage-col-tokens"><col class="usage-col-cost"><col class="usage-col-latency"><col class="usage-col-actions"></colgroup>
             <thead>
               <tr>
                 <th>${t('时间')}</th>
