@@ -69,6 +69,7 @@ class ConnectorHub {
     // persisting events and firing notifications even when no browser tab is
     // open; the browser SSE subscription is independent.
     this.runWatchers = new Map();
+    this.threadWatchers = new Map();
   }
 
   attach(httpServer) {
@@ -356,6 +357,7 @@ class ConnectorHub {
   async _ingestRunEvent(connection, payload) {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread) return;
+    this._touchThreadWatcher(thread.id);
     const sequence = Number(payload.sequence ?? payload.event?.sequence);
     if (!Number.isSafeInteger(sequence) || sequence < 1) return this._send(connection, {
       type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Invalid event sequence' },
@@ -363,17 +365,11 @@ class ConnectorHub {
     const canonical = payload.event && typeof payload.event === 'object' ? payload.event : {};
     const type = typeof canonical.type === 'string' ? canonical.type : 'run.event';
     const eventPayload = canonical.payload && typeof canonical.payload === 'object' ? canonical.payload : {};
+    // Runs started from the local TUI have no CrewRouter ledger row. They must
+    // still be persisted and relayed so CR mirrors the same session in real
+    // time; the run ledger is only updated when it exists.
     const run = await this._loadRunForPayload(connection, thread, payload);
-    if (!run) {
-      // A session can also be driven from the local TUI. Those runs have no CR
-      // ledger row, but errors are still worth notifying while the thread is
-      // being watched.
-      if (type === 'tool.failed' || (type === 'tool.completed' && eventPayload.ok === false)) {
-        this._notifyToolFailure(thread, eventPayload, sequence);
-      }
-      return;
-    }
-    if (run.run_id && payload.runId !== run.run_id) return;
+    if (run?.run_id && payload.runId !== run.run_id) return;
     const relay = {
       ...payload,
       // Keep the browser's SSE event kind stable even though the wire protocol
@@ -404,13 +400,17 @@ class ConnectorHub {
         await client.query('ROLLBACK');
         return this._publish(thread.id, relay);
       }
-      const lockedRun = await client.query(`SELECT id, run_id FROM agent_connector_runs
-        WHERE id = $1 FOR UPDATE`, [run.id]);
-      if (!lockedRun.rows[0]) { await client.query('ROLLBACK'); return; }
+      if (run) {
+        const lockedRun = await client.query(`SELECT id, run_id FROM agent_connector_runs
+          WHERE id = $1 FOR UPDATE`, [run.id]);
+        if (!lockedRun.rows[0]) { await client.query('ROLLBACK'); return; }
+      }
       await this._persistCanonicalEvent(client, thread.id, type, eventPayload, sequence);
       await client.query(`UPDATE agent_threads SET connector_sequence = $1, updated_at = now() WHERE id = $2`, [sequence, thread.id]);
-      await client.query(`UPDATE agent_connector_runs SET last_sequence = GREATEST(last_sequence, $1), run_id = COALESCE($2, run_id), updated_at = now()
-        WHERE id = $3`, [sequence, isSafeId(payload.runId) ? payload.runId : null, run.id]);
+      if (run) {
+        await client.query(`UPDATE agent_connector_runs SET last_sequence = GREATEST(last_sequence, $1), run_id = COALESCE($2, run_id), updated_at = now()
+          WHERE id = $3`, [sequence, isSafeId(payload.runId) ? payload.runId : null, run.id]);
+      }
       await client.query('COMMIT');
       appended = relay;
     } catch (error) {
@@ -419,6 +419,112 @@ class ConnectorHub {
       return;
     } finally { client.release(); }
     if (appended) this._publish(thread.id, appended);
+    // Decisions made in the local TUI must dismiss the same cards in CR.
+    if (type === 'approval.resolved') {
+      const approvalId = eventPayload.approval_id || eventPayload.approvalId;
+      if (isSafeId(approvalId)) {
+        this._publish(thread.id, { kind: 'approval.resolved', threadId: thread.id,
+          runId: payload.runId || null, approvalId, decision: String(eventPayload.decision || '') });
+      }
+    } else if (type === 'input.provided') {
+      const inputRequestId = eventPayload.request_id || eventPayload.inputRequestId;
+      if (isSafeId(inputRequestId)) {
+        this._publish(thread.id, { kind: 'input.resolved', threadId: thread.id,
+          runId: payload.runId || null, inputRequestId, answer: eventPayload.answer ?? null });
+      }
+    } else if (type === 'approval.requested') {
+      const approvalId = eventPayload.approval_id || eventPayload.approvalId;
+      if (isSafeId(approvalId)) {
+        this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id,
+          runId: payload.runId || null, approvalId,
+          capability: String(eventPayload.capability || ''),
+          summary: String(eventPayload.summary || ''), external: !run });
+        if (this._rememberOnce(this.notifiedApprovals, `${thread.id}:${approvalId}`)) {
+          this._notifyHook({
+            userId: thread.user_id,
+            harness: 'blora_agent',
+            event: 'notification',
+            sessionId: thread.daemon_session_id,
+            sessionTitle: thread.title,
+            toolName: eventPayload.capability || null,
+            detail: { notificationType: 'permission_request', message: String(eventPayload.summary || '') },
+          });
+        }
+      }
+    } else if (type === 'input.requested') {
+      const inputRequestId = eventPayload.request_id || eventPayload.inputRequestId;
+      if (isSafeId(inputRequestId)) {
+        this._publish(thread.id, { kind: 'input.requested', threadId: thread.id,
+          runId: payload.runId || null, inputRequestId,
+          question: String(eventPayload.question || ''),
+          options: Array.isArray(eventPayload.options)
+            ? eventPayload.options.filter(item => typeof item === 'string').slice(0, 20)
+            : [],
+          external: !run });
+        if (this._rememberOnce(this.notifiedInputs, `${thread.id}:${inputRequestId}`)) {
+          this._notifyHook({
+            userId: thread.user_id,
+            harness: 'blora_agent',
+            event: 'notification',
+            sessionId: thread.daemon_session_id,
+            sessionTitle: thread.title,
+            detail: { notificationType: 'elicitation_dialog', message: String(eventPayload.question || '') },
+          });
+        }
+      }
+    }
+    if (!run) {
+      // External (TUI) runs have no ledger row; canonical lifecycle events are
+      // the authoritative signal for CR's live state.
+      const externalStatus = type === 'run.completed'
+        ? 'succeeded'
+        : type === 'run.failed'
+          ? 'failed'
+          : type === 'run.cancelled'
+            ? 'cancelled'
+            : type === 'run.started'
+              ? 'running'
+              : null;
+      if (externalStatus) {
+        this._publish(thread.id, {
+          kind: 'run.status', threadId: thread.id,
+          requestId: payload.requestId || null, runId: payload.runId || null,
+          status: externalStatus, lastSequence: sequence, external: true,
+        });
+        if (externalStatus === 'running') {
+          this.watchRun(connection.connector.id, thread.id, thread.daemon_session_id, payload.runId || null).catch(() => {});
+        } else {
+          this.unwatchRun(connection.connector.id, thread.id, payload.runId || null).catch(() => {});
+          this._notifyRunTerminal(thread, externalStatus, payload.runId, payload.requestId);
+        }
+      }
+    }
+    if (run) {
+      // Canonical lifecycle events are authoritative even when the connector
+      // does not send a separate run.status frame (for example, while the
+      // browser is closed but a TUI session subscription is active).
+      const lifecycleStatus = type === 'run.completed'
+        ? 'succeeded'
+        : type === 'run.failed'
+          ? 'failed'
+          : type === 'run.cancelled'
+            ? 'cancelled'
+            : null;
+      if (lifecycleStatus) {
+        const updated = await this.db.query(`UPDATE agent_connector_runs
+          SET status = $1, last_sequence = GREATEST(last_sequence, $2), updated_at = now()
+          WHERE id = $3 AND status = 'running' RETURNING status`,
+        [lifecycleStatus, sequence, run.id]);
+        if (updated.rowCount) {
+          this.unwatchRun(connection.connector.id, thread.id, payload.runId || run.run_id).catch(() => {});
+          this.unwatchRun(connection.connector.id, thread.id, null).catch(() => {});
+          this._publish(thread.id, { kind: 'run.status', threadId: thread.id,
+            requestId: payload.requestId || null, runId: payload.runId || run.run_id,
+            status: lifecycleStatus, lastSequence: sequence });
+          this._notifyRunTerminal(thread, lifecycleStatus, payload.runId || run.run_id, payload.requestId);
+        }
+      }
+    }
     if (type === 'tool.failed' || (type === 'tool.completed' && eventPayload.ok === false)) {
       this._notifyToolFailure(thread, eventPayload, sequence);
     }
@@ -455,8 +561,28 @@ class ConnectorHub {
     });
   }
 
+  _notifyRunTerminal(thread, status, runId, requestId) {
+    if (!this._rememberOnce(this.notifiedRunTerminals, `${thread.id}:${runId || requestId}:${status}`)) return;
+    const failed = status !== 'succeeded';
+    this._notifyHook({
+      userId: thread.user_id,
+      harness: 'blora_agent',
+      event: failed ? 'response_stop_failure' : 'response_stop',
+      sessionId: thread.daemon_session_id,
+      sessionTitle: thread.title,
+      detail: failed ? {
+        message: status === 'interrupted' ? '运行已中断，需要人工核查' : status === 'cancelled' ? '运行已取消' : '运行失败',
+      } : {},
+    });
+  }
+
   async _persistCanonicalEvent(client, threadId, type, payload, sequence) {
-    if (type === 'assistant.delta' && typeof payload.text === 'string') {
+    if (type === 'user.input' && typeof payload.text === 'string') {
+      // Ledger runs already inserted their prompt when the CR route received
+      // it; matching content only gains the event cursor. TUI-origin runs have
+      // no such row, so this is where their prompt enters the transcript.
+      await this._persistHistoryUserInput(client, threadId, payload.text, sequence);
+    } else if (type === 'assistant.delta' && typeof payload.text === 'string') {
       // Only consecutive deltas share one row. A tool call or thinking block
       // ends the segment, so the next text starts a new assistant row after it.
       const last = await client.query(`SELECT id, role FROM agent_messages
@@ -630,9 +756,20 @@ class ConnectorHub {
   async _ingestRunStatus(connection, payload) {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread) return;
+    this._touchThreadWatcher(thread.id);
     const run = await this._loadRunForPayload(connection, thread, payload);
     const status = payload.status;
     if (!run) {
+      this._publish(thread.id, {
+        kind: 'run.status', threadId: thread.id,
+        requestId: payload.requestId || null, runId: payload.runId || null,
+        status, lastSequence: Number(payload.lastSequence) || 0, external: true,
+      });
+      if (status === 'running') {
+        this.watchRun(connection.connector.id, thread.id, thread.daemon_session_id, payload.runId || null).catch(() => {});
+      } else {
+        this.unwatchRun(connection.connector.id, thread.id, payload.runId || null).catch(() => {});
+      }
       if (TERMINAL_RUN_STATUSES.has(status)
         && this._rememberOnce(this.notifiedRunTerminals, `${thread.id}:${payload.runId || payload.requestId}:${status}`)) {
         const failed = status !== 'succeeded';
@@ -668,29 +805,18 @@ class ConnectorHub {
       this.unwatchRun(connection.connector.id, thread.id, null).catch(() => {});
     }
     if (next !== 'running' && next !== run.status) {
-      const failed = next !== 'succeeded';
-      this._notifyHook({
-        userId: thread.user_id,
-        harness: 'blora_agent',
-        event: failed ? 'response_stop_failure' : 'response_stop',
-        sessionId: thread.daemon_session_id,
-        sessionTitle: thread.title,
-        detail: failed ? {
-          message: next === 'interrupted' ? '运行已中断，需要人工核查' : next === 'cancelled' ? '运行已取消' : '运行失败',
-        } : {},
-      });
+      this._notifyRunTerminal(thread, next, payload.runId || run.run_id, payload.requestId);
     }
   }
 
   async _ingestApproval(connection, payload) {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread || !isSafeId(payload.runId) || !isSafeId(payload.approvalId)) return;
+    this._touchThreadWatcher(thread.id);
     const run = await this.db.query(`SELECT id FROM agent_connector_runs
       WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
-    if (run.rows[0]) {
-      this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id, runId: payload.runId,
-        approvalId: payload.approvalId, capability: String(payload.capability || ''), summary: String(payload.summary || '') });
-    }
+    this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id, runId: payload.runId,
+      approvalId: payload.approvalId, capability: String(payload.capability || ''), summary: String(payload.summary || ''), external: !run.rows[0] });
     if (this._rememberOnce(this.notifiedApprovals, `${thread.id}:${payload.approvalId}`)) {
       this._notifyHook({
         userId: thread.user_id,
@@ -707,12 +833,11 @@ class ConnectorHub {
   async _ingestInput(connection, payload) {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread || !isSafeId(payload.runId) || !isSafeId(payload.inputRequestId)) return;
+    this._touchThreadWatcher(thread.id);
     const run = await this.db.query(`SELECT id FROM agent_connector_runs
       WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
-    if (run.rows[0]) {
-      this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
-        inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [] });
-    }
+    this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
+      inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [], external: !run.rows[0] });
     if (this._rememberOnce(this.notifiedInputs, `${thread.id}:${payload.inputRequestId}`)) {
       this._notifyHook({
         userId: thread.user_id,
@@ -881,6 +1006,64 @@ class ConnectorHub {
     this.offlineTimers.delete(connectorId);
   }
 
+  async watchThread(connectorId, threadId, sessionId, ttlMs = 2 * 60 * 60 * 1000) {
+    if (!this.isOnline(connectorId) || !isSafeId(sessionId)) return null;
+    const key = `thread:${connectorId}:${threadId}`;
+    const existing = this.threadWatchers.get(key);
+    if (existing) {
+      this._armThreadWatcher(existing, ttlMs);
+      return existing;
+    }
+    const thread = await this.db.query('SELECT connector_sequence FROM agent_threads WHERE id = $1', [threadId]);
+    const after = Number(thread.rows[0]?.connector_sequence) || 0;
+    const watcher = { connectorId, threadId, subscriptionId: null, timer: null };
+    this.threadWatchers.set(key, watcher);
+    try {
+      const subscribed = await this.request(connectorId, 'events.subscribe', { sessionId, after });
+      if (!subscribed?.subscriptionId || !isSafeId(subscribed.subscriptionId)) {
+        this.threadWatchers.delete(key);
+        return null;
+      }
+      watcher.subscriptionId = subscribed.subscriptionId;
+      this._armThreadWatcher(watcher, ttlMs);
+      return watcher;
+    } catch (_) {
+      this.threadWatchers.delete(key);
+      return null;
+    }
+  }
+
+  _armThreadWatcher(watcher, ttlMs = 2 * 60 * 60 * 1000) {
+    if (watcher.timer) clearTimeout(watcher.timer);
+    watcher.timer = setTimeout(() => { void this.unwatchThread(watcher.connectorId, watcher.threadId); }, ttlMs);
+    watcher.timer.unref?.();
+  }
+
+  _touchThreadWatcher(threadId) {
+    for (const watcher of this.threadWatchers.values()) {
+      if (watcher.threadId === threadId) this._armThreadWatcher(watcher);
+    }
+  }
+
+  async unwatchThread(connectorId, threadId) {
+    const key = `thread:${connectorId}:${threadId}`;
+    const watcher = this.threadWatchers.get(key);
+    if (!watcher) return;
+    this.threadWatchers.delete(key);
+    if (watcher.timer) clearTimeout(watcher.timer);
+    if (watcher.subscriptionId && this.isOnline(connectorId)) {
+      await this.request(connectorId, 'events.unsubscribe', { subscriptionId: watcher.subscriptionId }).catch(() => {});
+    }
+  }
+
+  _clearThreadWatchers(connectorId) {
+    for (const [key, watcher] of this.threadWatchers) {
+      if (!key.startsWith(`thread:${connectorId}:`)) continue;
+      if (watcher.timer) clearTimeout(watcher.timer);
+      this.threadWatchers.delete(key);
+    }
+  }
+
   async watchRun(connectorId, threadId, sessionId, runId) {
     if (!this.isOnline(connectorId) || !isSafeId(sessionId)) return null;
     const key = `${connectorId}:${threadId}:${runId || 'session'}`;
@@ -1009,6 +1192,7 @@ class ConnectorHub {
 
   async _handleOffline(connectorId, userId) {
     this._clearRunWatchers(connectorId);
+    this._clearThreadWatchers(connectorId);
     const closedAt = new Date();
     await this._markConnectorInterrupted(connectorId, userId).catch((error) => {
       Logger.warn(`[连接器] 断线状态更新失败 connector=${connectorId}: ${error.message}`);
@@ -1030,6 +1214,10 @@ class ConnectorHub {
     this.heartbeatTimer = null;
     for (const timer of this.offlineTimers.values()) clearTimeout(timer);
     this.offlineTimers.clear();
+    for (const watcher of this.threadWatchers.values()) {
+      if (watcher.timer) clearTimeout(watcher.timer);
+    }
+    this.threadWatchers.clear();
     if (this.httpServer) this.httpServer.off('upgrade', this._onUpgrade);
     for (const connection of this.connections.values()) {
       if (!connection.cleanupDone) {

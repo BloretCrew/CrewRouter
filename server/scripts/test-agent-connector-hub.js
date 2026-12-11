@@ -485,6 +485,66 @@ async function main() {
     answer(historyIo, unwatchRequest, { unsubscribed: true, subscriptionId: 'sub_watch' });
     await unwatchPromise;
     assert.equal(hub.runWatchers.has('conn_hub:1:run_watch'), false);
+    // TUI-origin runs have no CR ledger row but must still stream into the
+    // same transcript, including prompts, approvals and terminal state.
+    const externalBase = { sessionId: 'ses_hub', runId: 'run_external', requestId: 'req_external' };
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 40,
+      event: { sequence: 40, type: 'user.input', payload: { text: 'tui prompt' } } } });
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 41,
+      event: { sequence: 41, type: 'assistant.reasoning', payload: { text: 'tui think' } } } });
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 42,
+      event: { sequence: 42, type: 'assistant.delta', payload: { text: 'tui answer' } } } });
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 43,
+      event: { sequence: 43, type: 'assistant.message.completed', payload: { text: 'tui answer' } } } });
+    const externalApproval = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'approval.requested' || event.approvalId !== 'apr_external') return;
+        off();
+        resolve(event);
+      });
+    });
+    historyIo.send({ type: 'event', event: 'approval.requested', payload: {
+      sessionId: 'ses_hub', runId: 'run_external', approvalId: 'apr_external', capability: 'shell.exec', summary: 'TUI approval',
+    } });
+    assert.equal((await externalApproval).external, true);
+    const resolvedApproval = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'approval.resolved' || event.approvalId !== 'apr_external') return;
+        off();
+        resolve(event);
+      });
+    });
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 44,
+      event: { sequence: 44, type: 'approval.resolved', payload: { approval_id: 'apr_external', decision: 'allow' } } } });
+    assert.equal((await resolvedApproval).decision, 'allow');
+    const externalStatus = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'run.status' || event.runId !== 'run_external' || event.status !== 'succeeded') return;
+        off();
+        resolve(event);
+      });
+    });
+    historyIo.send({ type: 'event', event: 'run.event', payload: { ...externalBase, sequence: 45,
+      event: { sequence: 45, type: 'run.completed', payload: {} } } });
+    assert.equal((await externalStatus).external, true);
+    await waitFor(() => pool.query('SELECT connector_sequence FROM agent_threads WHERE id=1')
+      .then(r => r.rows[0]?.connector_sequence === 45));
+        const externalRows = (await pool.query("SELECT role, content FROM agent_messages WHERE thread_id=1 ORDER BY id DESC LIMIT 3")).rows.reverse();
+    assert.deepEqual(externalRows.map(row => row.role), ['user', 'reasoning', 'assistant']);
+    assert.equal(externalRows[0].content, 'tui prompt');
+    assert.equal(externalRows[2].content, 'tui answer');
+
+    // A TTL session watcher keeps the thread mirrored after the page closes.
+        const threadWatchPromise = hub.watchThread('conn_hub', 1, 'ses_hub');
+    const threadWatchRequest = await historyIo.next(frame => frame.type === 'request' && frame.method === 'events.subscribe');
+    answer(historyIo, threadWatchRequest, { subscriptionId: 'sub_thread' });
+    await threadWatchPromise;
+    assert.equal(hub.threadWatchers.has('thread:conn_hub:1'), true);
+    const threadUnwatchPromise = hub.unwatchThread('conn_hub', 1);
+    const threadUnwatchRequest = await historyIo.next(frame => frame.type === 'request' && frame.method === 'events.unsubscribe');
+    answer(historyIo, threadUnwatchRequest, { unsubscribed: true, subscriptionId: 'sub_thread' });
+    await threadUnwatchPromise;
+    assert.equal(hub.threadWatchers.has('thread:conn_hub:1'), false);
     historyWs.close();
     await waitFor(() => historyWs.readyState === WebSocket.CLOSED);
     await pool.query(`INSERT INTO agent_connector_runs
@@ -495,11 +555,11 @@ async function main() {
     hello(failIo, 'hello_fail');
     assert.equal((await failIo.response('hello_fail')).ok, true);
     failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
-      requestId: 'req_tool_fail', sequence: 30,
-      event: { sequence: 30, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'false' }, call_id: 'call_fail' } } } });
+      requestId: 'req_tool_fail', sequence: 46,
+      event: { sequence: 46, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'false' }, call_id: 'call_fail' } } } });
     failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
-      requestId: 'req_tool_fail', sequence: 31,
-      event: { sequence: 31, type: 'tool.failed', payload: { tool: 'bash', error: 'boom', call_id: 'call_fail' } } } });
+      requestId: 'req_tool_fail', sequence: 47,
+      event: { sequence: 47, type: 'tool.failed', payload: { tool: 'bash', error: 'boom', call_id: 'call_fail' } } } });
     await waitFor(() => hookNotifications.some(event =>
       event.harness === 'blora_agent' && event.event === 'tool_use_failure' && event.toolName === 'bash'));
     failWs.close();

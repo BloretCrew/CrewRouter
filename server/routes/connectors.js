@@ -518,6 +518,13 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
       });
     } catch (_) {}
   }
+  if (hub.isOnline(connector.id)) {
+    hub.watchThread(connector.id, thread.id, thread.daemon_session_id).catch(() => {});
+  }
+  // The history import above may advance the thread cursor; return the fresh
+  // value so the browser SSE resumes exactly after the returned messages.
+  const cursor = await pool.query('SELECT connector_sequence FROM agent_threads WHERE id = $1', [thread.id]);
+  if (cursor.rows[0]) thread.connector_sequence = cursor.rows[0].connector_sequence;
   const messages = await pool.query(
     `SELECT role, content, tool_calls, tool_call_id, tool_name, connector_sequence, created_at
      FROM agent_messages WHERE thread_id = $1 ORDER BY id`,
@@ -883,9 +890,6 @@ router.get('/threads/:threadId/events', requireAuth, async (req, res) => {
   if (!thread.connector_id || !thread.daemon_session_id) return fail(res, 409, 'thread_not_local', '该会话未绑定连接器');
   const after = Number(req.query.after ?? 0);
   if (!Number.isSafeInteger(after) || after < 0) return fail(res, 400, 'invalid_cursor', '事件游标无效');
-  const activeRun = await pool.query(`SELECT run_id FROM agent_connector_runs
-    WHERE thread_id = $1 AND connector_id = $2 AND user_id = $3 AND status = 'running' AND run_id IS NOT NULL
-    ORDER BY id DESC LIMIT 1`, [thread.id, thread.connector_id, userId]);
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-store, no-transform',
@@ -925,10 +929,14 @@ router.get('/threads/:threadId/events', requireAuth, async (req, res) => {
   keepalive.unref?.();
   req.once('close', cleanup);
   res.once('close', cleanup);
+  // Keep a TTL subscription on the server as well so closing the browser does
+  // not lose approvals/completion for a session still used by the TUI.
+  hub.watchThread(thread.connector_id, thread.id, thread.daemon_session_id).catch(() => {});
   try {
+    // Subscribe at session level so runs started from the local TUI are
+    // mirrored live, not just runs started from this CR page.
     const subscribed = await hub.request(thread.connector_id, 'events.subscribe', {
       sessionId: thread.daemon_session_id,
-      ...(activeRun.rows[0]?.run_id ? { runId: activeRun.rows[0].run_id } : {}),
       after,
     });
     subscriptionId = subscribed?.subscriptionId;
@@ -963,14 +971,17 @@ router.post('/threads/:threadId/runs/:requestId/cancel', requireAuth, async (req
   if (!isSafeId(req.params.requestId)) return fail(res, 400, 'invalid_request', '运行标识无效');
   const run = await pool.query(`SELECT * FROM agent_connector_runs WHERE thread_id = $1 AND request_id = $2 AND connector_id = $3 AND user_id = $4`,
     [thread.id, req.params.requestId, thread.connector_id, userId]);
-  if (!run.rows[0]) return fail(res, 404, 'run_not_found', '运行不存在');
-  if (TERMINAL_RUN_STATUSES.has(run.rows[0].status)) return fail(res, 409, 'run_not_active', '运行已结束');
+  if (run.rows[0] && TERMINAL_RUN_STATUSES.has(run.rows[0].status)) return fail(res, 409, 'run_not_active', '运行已结束');
   try {
+    // TUI-origin runs are not in the CR ledger; the connector validates the
+    // request id and confirms cancellation either way.
     const result = await hub.request(thread.connector_id, 'runs.cancel', { sessionId: thread.daemon_session_id, requestId: req.params.requestId });
     if (result?.cancelled !== true) throw Object.assign(new Error('连接器未确认取消'), { status: 502 });
-    await pool.query(`UPDATE agent_connector_runs SET status = 'cancelled', run_id = COALESCE($1, run_id), updated_at = now() WHERE id = $2`, [isSafeId(result.runId) ? result.runId : null, run.rows[0].id]);
+    if (run.rows[0]) {
+      await pool.query(`UPDATE agent_connector_runs SET status = 'cancelled', run_id = COALESCE($1, run_id), updated_at = now() WHERE id = $2`, [isSafeId(result.runId) ? result.runId : null, run.rows[0].id]);
+    }
     hub.publish(thread.id, { kind: 'run.status', threadId: thread.id, requestId: req.params.requestId,
-      status: 'cancelled', runId: result.runId || run.rows[0].run_id || null });
+      status: 'cancelled', runId: result.runId || run.rows[0]?.run_id || null, external: !run.rows[0] });
     return res.json(result);
   } catch (error) { return connectorErrorResponse(res, error); }
 });
@@ -981,9 +992,8 @@ router.post('/threads/:threadId/pending/:id/approval', requireAuth, async (req, 
   const thread = await ownedThread(userId, req.params.threadId);
   if (!thread || !thread.connector_id || !thread.daemon_session_id) return fail(res, 404, 'thread_not_found', '会话不存在');
   if (typeof req.body?.allow !== 'boolean' || !isSafeId(req.body?.runId) || !isSafeId(req.params.id)) return fail(res, 400, 'invalid_request', '审批参数无效');
-  const run = await pool.query(`SELECT * FROM agent_connector_runs WHERE thread_id = $1 AND connector_id = $2 AND user_id = $3 AND run_id = $4 AND status = 'running'`,
-    [thread.id, thread.connector_id, userId, req.body.runId]);
-  if (!run.rows[0]) return fail(res, 409, 'approval_expired', '审批已过期或运行不匹配');
+  // TUI-origin runs have no CR ledger row. The connector is authoritative for
+  // whether this approval still belongs to an active run, so resolve directly.
   try {
     return res.json(await hub.request(thread.connector_id, 'approval.resolve', { sessionId: thread.daemon_session_id, runId: req.body.runId, approvalId: req.params.id, allow: req.body.allow }));
   } catch (error) { return connectorErrorResponse(res, error); }
@@ -1006,15 +1016,16 @@ router.post('/threads/:threadId/pending/:id/input', requireAuth, async (req, res
       AND status = 'running' AND run_id IS NOT NULL
     ORDER BY id DESC`,
   [thread.id, thread.connector_id, userId]);
-  if (!runs.rows.length) return fail(res, 409, 'approval_expired', '提问已过期或运行不匹配');
-  const run = explicitRunId ? runs.rows.find(item => item.run_id === explicitRunId) : runs.rows[0];
-  if (!run || (runs.rows.length > 1 && explicitRunId === undefined)) {
+  const run = explicitRunId
+    ? runs.rows.find(item => item.run_id === explicitRunId)
+    : runs.rows[0];
+  if (!run && !explicitRunId) {
     return fail(res, 409, 'approval_expired', '提问已过期或运行不匹配');
   }
   try {
     return res.json(await hub.request(thread.connector_id, 'input.answer', {
       sessionId: thread.daemon_session_id,
-      runId: run.run_id,
+      runId: run?.run_id || explicitRunId,
       inputRequestId: req.params.id,
       answer: req.body.answer,
     }));

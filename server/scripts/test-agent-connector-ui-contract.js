@@ -66,5 +66,9 @@ assert.match(hubSource, /async importSessionHistory\(/, 'history importer is mis
 assert.match(hubSource, /notifyHookEvent\(event\)/, 'connector events must feed hook notifications');
 assert.match(hubSource, /_reconcileConnectorRuns/, 'reconnect must reconcile interrupted/running runs');
 assert.match(hubSource, /offlineGraceMs/, 'offline transitions must wait for a reconnect grace window');
+assert.match(hubSource, /watchThread\(/, 'sessions must stay observed after the page closes');
+assert.match(hubSource, /approval\.resolved/, 'TUI approval decisions must dismiss CR cards');
+assert.match(agentSource, /approval\.resolved/, 'CR must handle approval resolutions from the TUI');
+assert.match(agentSource, /A run started from the local TUI/, 'TUI-origin runs must be adopted');
 
 console.log('Agent run-location and daemon UI contract: select wiring and daemon relay verified.');

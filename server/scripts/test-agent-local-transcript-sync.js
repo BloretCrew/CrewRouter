@@ -292,6 +292,52 @@ async function main() {
   assert.equal(page.starTimer, null);
   context.document.getElementById = originalGetElementById;
 
+  // TUI-origin runs are adopted while CR is idle: approvals appear, events
+  // render, and their terminal status does not close the session stream.
+  const stubSetStreaming = page.setStreaming;
+  page.setStreaming = function (value) { realSetStreaming.call(page, value); };
+  try {
+  page.currentRequestId = 'req_old';
+  page.currentRunId = 'run_old';
+  page.crRunRequestId = null;
+  page.streaming = false;
+  page.localInterrupted = null;
+  page.localApprovals = [];
+  page.localInputs = [];
+  page.messages = [];
+  stopped = false;
+  page.handleLocalEvent({
+    kind: 'approval.requested', runId: 'run_tui', approvalId: 'apr_tui',
+    capability: 'shell.exec', summary: 'from TUI', external: true,
+  }, 'req_old');
+  assert.equal(page.currentRunId, 'run_tui');
+  assert.equal(page.localApprovals.length, 1);
+  assert.equal(page.streaming, true);
+  page.handleLocalEvent({ kind: 'approval.resolved', runId: 'run_tui', approvalId: 'apr_tui', decision: 'allow' }, 'req_old');
+  assert.equal(page.localApprovals.length, 0, 'TUI approval decisions must dismiss CR cards');
+  page.handleLocalEvent({
+    kind: 'run.event', runId: 'run_tui', requestId: 'req_tui', sequence: 49,
+    event: { type: 'user.input', payload: { text: 'tui prompt' } },
+  }, 'req_old');
+  assert.equal(page.messages.at(-1).role, 'user');
+  assert.equal(page.messages.at(-1).content, 'tui prompt');
+  page.handleLocalEvent({
+    kind: 'run.event', runId: 'run_tui', requestId: 'req_tui', sequence: 50,
+    event: { type: 'assistant.delta', payload: { text: 'tui answer' } },
+  }, 'req_old');
+  assert.equal(page.currentRequestId, 'req_tui');
+  assert.equal(page.messages.at(-1).role, 'assistant');
+  assert.equal(page.messages.at(-1).content, 'tui answer');
+  page.handleLocalEvent({
+    kind: 'run.status', runId: 'run_tui', requestId: 'req_tui', status: 'succeeded', external: true,
+  }, 'req_old');
+  assert.equal(page.streaming, false);
+  assert.equal(stopped, false, 'external terminal status must keep the session stream open');
+  } finally {
+    realSetStreaming.call(page, false);
+    page.setStreaming = stubSetStreaming;
+  }
+
   // Slash commands are handled locally and never become model prompts.
   page.models = [{ id: 'model-1', name: 'Model One' }];
   page.connectorById = () => null;

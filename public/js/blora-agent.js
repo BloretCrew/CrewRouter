@@ -48,6 +48,7 @@
     currentRunId: null,
     currentRequestId: null,
     localSequence: 0,
+    crRunRequestId: null,
     optionsOpen: false,
     starTimer: null,
     starTick: 0,
@@ -1264,6 +1265,7 @@
       const latestRun = data.latestRun;
       this.currentRequestId = latestRun?.request_id || null;
       this.currentRunId = latestRun?.run_id || null;
+      this.crRunRequestId = latestRun?.status === 'running' ? (latestRun.request_id || null) : null;
       this.localSequence = Number(data.connectorSequence || 0);
       this.localInterrupted = latestRun?.status === 'interrupted' ? latestRun.request_id : null;
       this.localReviewReady = latestRun?.status === 'interrupted' && !!latestRun.reviewed_at;
@@ -1272,10 +1274,13 @@
       this.renderConnectorStatus();
       this.localSequence = Number(data.connectorSequence || 0);
       const connector = this.connectorById(this.connectorId);
-      if (latestRun?.status === 'running' && connector?.online) {
-        this.setStreaming(true);
-        this.connectLocalEvents(this.localThreadId, latestRun.request_id).catch(() => {});
-        await this.refreshLocalPending();
+      if (connector?.online) {
+        // Keep a session-level stream open even without a CR-owned run so a
+        // TUI run on the same session appears here in real time.
+        const runningRequestId = latestRun?.status === 'running' ? latestRun.request_id : null;
+        if (runningRequestId) this.setStreaming(true);
+        this.connectLocalEvents(this.localThreadId, runningRequestId || null).catch(() => {});
+        if (runningRequestId) await this.refreshLocalPending();
       }
       this.loadHistory();
     },
@@ -1756,6 +1761,7 @@
         const threadId = await this.ensureLocalThread(text);
         const requestId = `req_${crypto.randomUUID()}`;
         this.localRequestId = requestId;
+        this.crRunRequestId = requestId;
         const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
         if (!response.ok) throw new Error(data.error || t('启动本机运行失败'));
         this.currentRunId = data.runId || null;
@@ -1919,7 +1925,7 @@
       const abort = new AbortController();
       this.localEventAbort = abort;
       this.currentRequestId = requestId;
-      this.startLocalTranscriptSync(threadId, requestId);
+      if (requestId) this.startLocalTranscriptSync(threadId, requestId);
       try {
         const response = await fetch(`/api/connectors/threads/${threadId}/events?after=${encodeURIComponent(this.localSequence || 0)}`, {
           credentials: 'same-origin', headers: { Accept: 'text/event-stream' }, signal: abort.signal,
@@ -1953,12 +1959,14 @@
         // A CR restart or proxy drop ends the stream while the daemon run keeps
         // going. Reconnect so tool calls, approvals and the terminal status are
         // resumed instead of leaving an empty reply behind.
-        if (latest?.status === 'running' && this.localThreadId === threadId
-          && this.currentRequestId === requestId) {
+        // Keep the session stream alive while the page is open. This is also
+        // what makes a TUI-started run appear without a CR-owned request.
+        if (!abort.signal.aborted && this.localThreadId === threadId
+          && this.connectorById(this.connectorId)?.online) {
           if (this.localReconnectTimer) clearTimeout(this.localReconnectTimer);
           this.localReconnectTimer = setTimeout(() => {
             this.localReconnectTimer = null;
-            if (this.localThreadId === threadId && this.currentRequestId === requestId) {
+            if (this.localThreadId === threadId) {
               this.connectLocalEvents(threadId, requestId).catch(() => {});
             }
           }, 1500);
@@ -2010,32 +2018,72 @@
       if (kind === 'run.status' && event.status === 'interrupted') {
         const activeRequestId = event.requestId || this.currentRequestId || requestId;
         if (!activeRequestId || activeRequestId === (this.currentRequestId || requestId)) {
-          this.localInterrupted = activeRequestId;
-          this.localReviewReady = false;
+          const owned = !!activeRequestId && activeRequestId === this.crRunRequestId;
+          if (owned) {
+            this.localInterrupted = activeRequestId;
+            this.localReviewReady = false;
+          } else {
+            this.localInterrupted = null;
+            this.localReviewReady = false;
+            this.messages.push({ role: 'system', content: t('本机运行已中断') });
+          }
           this.localStopped = false;
           this.setStreaming(false);
+          this.localApprovals = [];
+          this.localInputs = [];
           this.renderConnectorStatus();
           this.renderThread();
         }
         return;
       }
-      if ((event.requestId && event.requestId !== requestId && event.requestId !== this.currentRequestId) || (event.runId && this.currentRunId && event.runId !== this.currentRunId)) return;
+      const activeRequestId = this.currentRequestId || requestId;
+      const sameRun = !!event.runId && !!this.currentRunId && event.runId === this.currentRunId;
+      const runMismatch = !!event.runId && !!this.currentRunId && !sameRun;
+      const requestMismatch = !!event.requestId && !!activeRequestId
+        && event.requestId !== activeRequestId && !sameRun;
+      if (runMismatch || requestMismatch) {
+        // A run started from the local TUI may appear while CR is idle. Adopt
+        // it instead of dropping every event for a different run id.
+        if (this.streaming) return;
+        this.currentRequestId = event.requestId || null;
+        this.currentRunId = event.runId || null;
+        this.crRunRequestId = null;
+        this.localAssistant = '';
+        this.localReasoning = '';
+      }
+      // Approval events carry the run id but not the request id; fill it in
+      // when the same run's stream starts.
+      if (event.requestId && (!this.currentRequestId || sameRun)) this.currentRequestId = event.requestId;
       if (event.runId) this.currentRunId = event.runId;
+      if (kind === 'approval.resolved') {
+        this.localApprovals = this.localApprovals.filter(item => item.approvalId !== event.approvalId);
+        this.renderThread();
+        return;
+      }
+      if (kind === 'input.resolved') {
+        this.localInputs = this.localInputs.filter(item => item.inputRequestId !== event.inputRequestId);
+        this.renderThread();
+        return;
+      }
       if (kind === 'approval.requested') {
           if (event.runId !== this.currentRunId) return;
         if (!this.localApprovals.some(item => item.approvalId === event.approvalId)) this.localApprovals.push(event);
+        if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
         this.renderThread();
         return;
       }
       if (kind === 'input.requested') {
           if (event.runId !== this.currentRunId) return;
         if (!this.localInputs.some(item => item.inputRequestId === event.inputRequestId)) this.localInputs.push(event);
+        if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
         this.renderThread();
         return;
       }
       if (kind === 'run.status') {
         if (event.status === 'running') {
           this.currentRunId = event.runId || this.currentRunId;
+          this.localStopped = true;
+          this.setStreaming(true);
           if (this.localInterrupted && (!event.requestId || event.requestId === this.localInterrupted)) {
             this.localInterrupted = null;
             this.localReviewReady = false;
@@ -2051,11 +2099,17 @@
           return;
         }
         if (['succeeded', 'failed', 'cancelled'].includes(event.status)) {
+          const owned = !!event.requestId && event.requestId === this.crRunRequestId;
           this.localStopped = false;
           this.setStreaming(false);
-          this.stopLocalEvents();
+          // TUI-origin runs share the session-level SSE stream; never close it
+          // on their terminal status or later runs would stop appearing.
+          if (owned) this.stopLocalEvents();
+          else this.crRunRequestId = null;
           this.localApprovals = [];
           this.localInputs = [];
+          this.localAssistant = '';
+          this.localReasoning = '';
           if (event.recovered && this.localThreadId) {
             this.loadLocalThread(this.localThreadId).catch(() => {});
             return;
@@ -2065,8 +2119,15 @@
         return;
       }
       if (kind === 'run.event') {
+        if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
         const canonical = event.event || {};
-        if (canonical.type === 'assistant.delta' && typeof canonical.payload?.text === 'string') {
+        if (canonical.type === 'user.input' && typeof canonical.payload?.text === 'string') {
+          const text = canonical.payload.text;
+          const last = this.messages[this.messages.length - 1];
+          // CR already pushed the prompt optimistically when sending.
+          if (!(last?.role === 'user' && last.content === text)) this.messages.push({ role: 'user', content: text });
+          this.renderThread();
+        } else if (canonical.type === 'assistant.delta' && typeof canonical.payload?.text === 'string') {
           if (this.localDeltaSuppressed) return;
           // A new answer segment starts a new thinking segment; never carry the
           // previous reasoning text into the next one.
@@ -2194,7 +2255,7 @@
       const answer = field?.value ?? '';
       try {
         const response = await fetch(`/api/connectors/threads/${this.localThreadId}/pending/${encodeURIComponent(inputRequestId)}/input`, {
-          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ answer }),
+          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ answer, ...(runId ? { runId } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || t('回答提交失败'));
