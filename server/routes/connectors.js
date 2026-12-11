@@ -660,6 +660,16 @@ router.post('/:id/sessions/bind', requireAuth, async (req, res) => {
   });
 });
 
+router.get('/:id/workspaces/browse', requireAuth, async (req, res) => {
+  const connector = await ownedConnector(userIdOf(req), req.params.id);
+  if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  const path = typeof req.query?.path === 'string' ? req.query.path.trim() : '';
+  if (Buffer.byteLength(path, 'utf8') > 4096) return fail(res, 400, 'invalid_path', '项目路径无效');
+  try {
+    return res.json(await hub.request(connector.id, 'workspaces.browse', path ? { path } : {}));
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
 router.get('/:id/workspaces', requireAuth, async (req, res) => {
   const connector = await ownedConnector(userIdOf(req), req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');

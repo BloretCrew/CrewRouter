@@ -398,10 +398,16 @@
         try { return localStorage.getItem(`baWorkspace:${connector.id}`) || null; } catch (_) { return null; }
       })();
       select.replaceChildren();
-      const defaultOption = document.createElement('blora-option');
-      defaultOption.setAttribute('value', '');
-      defaultOption.textContent = t('默认项目');
-      select.appendChild(defaultOption);
+      if (!this.workspaces.length) {
+        const option = document.createElement('blora-option');
+        option.setAttribute('value', '');
+        option.textContent = t('默认项目');
+        select.appendChild(option);
+        this.selectedWorkspaceId = '';
+        select.value = '';
+        this.renderContextSummary();
+        return;
+      }
       this.workspaces.forEach(workspace => {
         const option = document.createElement('blora-option');
         option.setAttribute('value', workspace.id);
@@ -410,8 +416,15 @@
         select.appendChild(option);
       });
       const values = new Set(this.workspaces.map(workspace => workspace.id));
-      this.selectedWorkspaceId = previous && values.has(previous) ? previous : '';
-      select.value = this.selectedWorkspaceId || '';
+      let next = previous && values.has(previous) ? previous : '';
+      if (!next) {
+        // Follow the daemon's startup workspace so the picker names the same
+        // project the TUI shows instead of an anonymous "default" entry.
+        const fallback = this.workspaces.find(workspace => workspace.default === true) || this.workspaces[0];
+        next = fallback?.id || '';
+      }
+      this.selectedWorkspaceId = next;
+      select.value = next;
       this.renderContextSummary();
     },
 
@@ -457,32 +470,83 @@
       if (this.runLocation !== 'local' || !connector?.online) return this.appendError(t('所选连接器当前离线'));
       const modal = Dialog.showModal({
         title: t('添加项目'),
-        width: 560,
-        content: `<div class="form-group"><label for="baWorkspacePath">${Dom.escapeHtml(t('本机项目目录'))}</label>`
-          + `<input type="text" id="baWorkspacePath" class="blora-input" placeholder="/path/to/project" autocomplete="off"></div>`
-          + `<p id="baWorkspaceStatus" role="status" aria-live="polite"></p>`
-          + `<p class="ba-question__hint">${Dom.escapeHtml(t('目录必须位于 daemon 允许的工作区根目录下。'))}</p>`,
+        width: 640,
+        content: `<div class="ba-folder-picker">`
+          + `<div class="ba-folder-picker__path" id="baWorkspacePath" role="status" aria-live="polite">${Dom.escapeHtml(t('正在读取文件夹...'))}</div>`
+          + `<div class="ba-folder-picker__list" id="baWorkspaceList" role="listbox" aria-label="${Dom.escapeHtml(t('文件夹'))}"></div>`
+          + `<p class="ba-question__hint" id="baWorkspaceHint"></p>`
+          + '</div>',
         footer: `<button type="button" class="blora-button" data-variant="outline" data-workspace-cancel>${Dom.escapeHtml(t('取消'))}</button>`
-          + `<button type="button" class="blora-button" data-variant="primary" data-workspace-save>${Dom.escapeHtml(t('添加'))}</button>`
+          + `<button type="button" class="blora-button" data-variant="primary" data-workspace-save disabled>${Dom.escapeHtml(t('选择此文件夹'))}</button>`
       });
       const element = modal.element;
-      const input = element.querySelector('#baWorkspacePath');
-      const status = element.querySelector('#baWorkspaceStatus');
+      const pathLabel = element.querySelector('#baWorkspacePath');
+      const list = element.querySelector('#baWorkspaceList');
+      const hint = element.querySelector('#baWorkspaceHint');
       const save = element.querySelector('[data-workspace-save]');
+      let current = null;
       element.querySelector('[data-workspace-cancel]')?.addEventListener('click', () => element.close('cancel'));
-      const submit = async () => {
-        const path = (input?.value || '').trim();
-        if (!path) {
-          if (status) status.textContent = t('请输入项目目录');
-          return;
-        }
+
+      const showMessage = (text, tone) => {
+        const message = document.createElement('p');
+        message.className = 'ba-folder-picker__empty';
+        if (tone) message.dataset.tone = tone;
+        message.textContent = text;
+        list.replaceChildren(message);
+      };
+
+      const load = async (path) => {
         save.disabled = true;
-        if (status) status.textContent = t('正在添加项目...');
+        current = null;
+        showMessage(t('正在读取文件夹...'));
+        try {
+          const query = path ? `?path=${encodeURIComponent(path)}` : '';
+          const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/workspaces/browse${query}`, { credentials: 'same-origin' });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || t('读取文件夹失败'));
+          current = data.path;
+          pathLabel.textContent = data.path;
+          hint.removeAttribute('data-tone');
+          hint.textContent = Array.isArray(data.roots) && data.roots.length
+            ? `${t('可选范围')}：${data.roots.join('、')}`
+            : '';
+          list.replaceChildren();
+          const addRow = (label, target, icon, size) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'ba-folder-picker__row';
+            row.setAttribute('role', 'option');
+            const iconEl = document.createElement('span');
+            iconEl.setAttribute('data-fluent-icon', icon);
+            iconEl.setAttribute('data-fluent-size', size);
+            iconEl.setAttribute('aria-hidden', 'true');
+            const name = document.createElement('span');
+            name.className = 'ba-folder-picker__name';
+            name.textContent = label;
+            row.append(iconEl, name);
+            row.addEventListener('click', () => load(target));
+            list.appendChild(row);
+          };
+          if (data.parent) addRow(t('上级目录'), data.parent, 'arrow-up-16-regular', '18');
+          const entries = Array.isArray(data.entries) ? data.entries : [];
+          entries.forEach(entry => addRow(entry.name, entry.path, 'folder-20-regular', '18'));
+          if (!data.parent && !entries.length) showMessage(t('没有子文件夹'));
+          save.disabled = false;
+        } catch (error) {
+          current = null;
+          pathLabel.textContent = '';
+          showMessage(error.message, 'danger');
+        }
+      };
+
+      save?.addEventListener('click', async () => {
+        if (!current) return;
+        save.disabled = true;
         try {
           const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/workspaces`, {
             method: 'POST', credentials: 'same-origin',
             headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ path }),
+            body: JSON.stringify({ path: current }),
           });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(data.error || t('添加项目失败'));
@@ -491,17 +555,15 @@
           if (data.id) {
             this.selectedWorkspaceId = data.id;
             this.renderWorkspaceSelection();
+            try { localStorage.setItem(`baWorkspace:${connector.id}`, data.id); } catch (_) {}
           }
         } catch (error) {
-          if (status) status.textContent = error.message;
+          hint.textContent = error.message;
+          hint.dataset.tone = 'danger';
           save.disabled = false;
         }
-      };
-      save?.addEventListener('click', submit);
-      input?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') { event.preventDefault(); submit(); }
       });
-      input?.focus();
+      load('');
     },
 
     renderModeSwitch() {

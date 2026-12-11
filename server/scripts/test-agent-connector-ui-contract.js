@@ -44,6 +44,19 @@ assert.match(agentCss, /\.ba-choice \.ba-question__hint\s*\{[^}]*grid-column:\s*
 assert.match(agentSource, /Array\.isArray\(value\.questions\)/, 'ask_user summary must not stringify questions');
 assert.match(agentSource, /个问题/, 'ask_user summary must count the questions');
 
+// Project selection follows the daemon's startup workspace, and adding a
+// project uses a server-backed folder picker rather than a free-form path.
+assert.match(agentSource, /workspace\.default === true/, 'the picker must fall back to the daemon default workspace');
+assert.match(agentSource, /workspaces\/browse/, 'the add-project dialog must browse folders');
+assert.match(agentSource, /ba-folder-picker/, 'the folder picker markup is missing');
+assert.match(agentCss, /\.ba-folder-picker__list\s*\{[^}]*overflow:\s*auto/, 'folder picker list must scroll');
+const routesSourceEarly = fs.readFileSync(path.join(root, 'server/routes/connectors.js'), 'utf8');
+assert.match(routesSourceEarly, /router\.get\('\/:id\/workspaces\/browse'/, 'workspace browse route is missing');
+const protocolSourceEarly = fs.readFileSync(path.join(root, 'server/utils/agent-connector-protocol.js'), 'utf8');
+for (const method of ['sessions.mode', 'workspaces.list', 'workspaces.add', 'workspaces.browse']) {
+  assert.ok(protocolSourceEarly.includes(`'${method}'`), `${method} must be relayable`);
+}
+
 const designVersion = pkg.dependencies?.['@bloret-crew/blora-design'];
 assert.ok(designVersion, 'blora-design dependency is missing');
 const selectPath = path.join(root, 'public/vendor', `blora-${designVersion}`, 'components/select/index.js');

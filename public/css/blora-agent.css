@@ -530,6 +530,13 @@
   font-weight: 600;
 }
 
+.ba-question__hint {
+  margin: 0;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .ba-question__choices {
   display: grid;
   gap: 6px;
@@ -585,6 +592,81 @@
 
 .ba-question__choices > .blora-input {
   margin-top: 2px;
+}
+
+/* 项目文件夹选择器 */
+.ba-folder-picker {
+  display: grid;
+  gap: 10px;
+}
+
+.ba-folder-picker__path {
+  padding: 8px 10px;
+  border: 1px solid var(--blora-color-border, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--blora-color-text-muted, var(--muted-foreground)) 7%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ba-folder-picker__list {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  max-height: min(46vh, 420px);
+  padding: 4px;
+  border: 1px solid var(--blora-color-border, var(--border));
+  border-radius: 10px;
+  overflow: auto;
+}
+
+.ba-folder-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ba-folder-picker__row:hover,
+.ba-folder-picker__row:focus-visible {
+  background: color-mix(in srgb, var(--blora-color-action-primary-default, var(--primary)) 10%, transparent);
+  outline: none;
+}
+
+.ba-folder-picker__row > [data-fluent-icon] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+}
+
+.ba-folder-picker__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ba-folder-picker__empty {
+  margin: 0;
+  padding: 14px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  text-align: center;
+}
+
+.ba-folder-picker__empty[data-tone="danger"],
+#baWorkspaceHint[data-tone="danger"] {
+  color: var(--blora-color-status-danger, #c33);
 }
 
 .ba-activity,

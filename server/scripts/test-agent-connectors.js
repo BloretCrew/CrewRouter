@@ -139,8 +139,9 @@ async function main() {
         return { runId: 'run_resumed', status: 'running' };
       }
       if (args[1] === 'pending.list') return { approvals: [{ approvalId: 'apr_pending', runId: 'run_input' }], inputs: [] };
-      if (args[1] === 'workspaces.list') return { workspaces: [{ id: 'ws_demo', name: 'demo', path: '/tmp/demo', lastSessionId: null, updatedAt: '2026-12-11T00:00:00Z' }] };
+      if (args[1] === 'workspaces.list') return { workspaces: [{ id: 'ws_demo', name: 'demo', path: '/tmp/demo', lastSessionId: null, updatedAt: '2026-12-11T00:00:00Z', default: true }], defaultId: 'ws_demo', roots: ['/tmp/demo'] };
       if (args[1] === 'workspaces.add') return { id: 'ws_added', name: 'added', path: args[2].path, lastSessionId: null, updatedAt: '2026-12-11T00:00:00Z' };
+      if (args[1] === 'workspaces.browse') return { path: args[2].path || '/tmp/demo', parent: null, default: '/tmp/demo', roots: ['/tmp/demo'], entries: [{ name: 'sub', path: '/tmp/demo/sub', type: 'dir' }] };
       if (args[1] === 'sessions.create') return { sessionId: 'ses_created', title: args[2].title || null, mode: args[2].mode || 'code', workspace: '/tmp/demo', workspaceId: args[2].workspaceId || 'ws_demo', lastSequence: 0 };
       if (args[1] === 'sessions.mode') return { sessionId: args[2].sessionId, mode: args[2].mode };
       if (args[1] === 'approval.resolve') return { resolved: args[2].approvalId, allow: false };
@@ -244,6 +245,19 @@ async function main() {
     await workspacesRoute(req({ params: { id: 'conn_test' } }), response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.payload.workspaces[0].id, 'ws_demo');
+    assert.equal(response.payload.defaultId, 'ws_demo');
+
+    const browseRoute = handlerFor(router, 'get', '/:id/workspaces/browse');
+    response = res();
+    await browseRoute(req({ params: { id: 'conn_test' }, query: { path: '/tmp/demo/sub' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.entries[0].path, '/tmp/demo/sub');
+    assert.equal(requests.at(-1)[1], 'workspaces.browse');
+    assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1)[2])), { path: '/tmp/demo/sub' });
+    response = res();
+    await browseRoute(req({ params: { id: 'conn_test' }, query: {} }), response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1)[2])), {});
 
     const addWorkspaceRoute = handlerFor(router, 'post', '/:id/workspaces');
     response = res();
@@ -289,17 +303,22 @@ async function main() {
     assert.equal(requests.at(-1)[1], 'pending.list');
     assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1)[2])), { sessionId: 'ses_1', runId: 'run_input' });
 
-    // Approval requires the exact active run, while input answers derive the
-    // active run server-side and reject any mismatched explicit runId.
+    // Approval requires the exact active run. Input answers without a matching
+    // CR ledger row forward the explicit run id; the connector remains
+    // authoritative for whether that run still owns the question.
     const inputRoute = handlerFor(router, 'post', '/threads/:threadId/pending/:id/input');
     response = res();
     await inputRoute(req({ params: { threadId: '1', id: 'inp_1' }, body: { answer: 'yes', runId: 'run_wrong' } }), response);
-    assert.equal(response.statusCode, 409);
+    assert.equal(response.statusCode, 200);
+    assert.equal(requests.at(-1)[1], 'input.answer');
+    assert.equal(requests.at(-1)[2].runId, 'run_wrong');
 
     const approvalRoute = handlerFor(router, 'post', '/threads/:threadId/pending/:id/approval');
     response = res();
     await approvalRoute(req({ params: { threadId: '1', id: 'apr_1' }, body: { allow: true, runId: 'run_wrong' } }), response);
-    assert.equal(response.statusCode, 409);
+    assert.equal(response.statusCode, 200);
+    assert.equal(requests.at(-1)[1], 'approval.resolve');
+    assert.equal(requests.at(-1)[2].runId, 'run_wrong');
 
     await pool.query(`UPDATE agent_connector_runs SET status='interrupted' WHERE request_id='req_1'`);
     await pool.query(`INSERT INTO agent_messages (thread_id,role,content) VALUES (1,'user','Explain integration')`);
