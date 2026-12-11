@@ -507,11 +507,12 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
   }
   const connector = await ownedConnector(userIdOf(req), thread.connector_id);
   if (!connector) return fail(res, 404, 'thread_not_found', '会话不存在');
+  let opened = null;
   if (hub.isOnline(connector.id)) {
     // The local TUI may have changed the session permission since CR last
     // stored it; the daemon setting is authoritative for the next run.
     try {
-      const opened = await hub.request(connector.id, 'sessions.open', { sessionId: thread.daemon_session_id });
+      opened = await hub.request(connector.id, 'sessions.open', { sessionId: thread.daemon_session_id });
       const remotePermission = typeof opened?.permissionMode === 'string' ? opened.permissionMode : '';
       if (remotePermission && remotePermission !== thread.permission_mode) {
         await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [remotePermission, thread.id]);
@@ -558,6 +559,9 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
       connector_sequence: row.connector_sequence,
     })),
     latestRun: run.rows[0] || null,
+    agentMode: opened?.mode || null,
+    workspace: opened?.workspace || null,
+    workspaceId: opened?.workspaceId || null,
   });
 });
 
@@ -656,15 +660,45 @@ router.post('/:id/sessions/bind', requireAuth, async (req, res) => {
   });
 });
 
+router.get('/:id/workspaces', requireAuth, async (req, res) => {
+  const connector = await ownedConnector(userIdOf(req), req.params.id);
+  if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  try {
+    return res.json(await hub.request(connector.id, 'workspaces.list', {}));
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
+router.post('/:id/workspaces', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  if (!rateLimit(req, res, 'connector-workspace', 30, 60_000)) return;
+  const connector = await ownedConnector(userId, req.params.id);
+  if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  const path = typeof req.body?.path === 'string' ? req.body.path.trim() : '';
+  if (!path || Buffer.byteLength(path, 'utf8') > 4096) return fail(res, 400, 'invalid_path', '项目路径无效');
+  try {
+    return res.json(await hub.request(connector.id, 'workspaces.add', { path }));
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
 router.post('/:id/sessions', requireAuth, async (req, res) => {
   const userId = userIdOf(req);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
   const title = req.body?.title == null || req.body.title === '' ? undefined : String(req.body.title).trim();
   if (title !== undefined && (!title || Buffer.byteLength(title, 'utf8') > 256)) return fail(res, 400, 'invalid_title', '会话标题无效');
+  const workspaceId = req.body?.workspaceId == null || req.body.workspaceId === '' ? undefined : String(req.body.workspaceId).trim();
+  if (workspaceId !== undefined && (!isSafeId(workspaceId) || workspaceId.length > 128)) {
+    return fail(res, 400, 'invalid_workspace', '项目标识无效');
+  }
+  const mode = req.body?.mode == null || req.body.mode === '' ? undefined : String(req.body.mode);
+  if (mode !== undefined && !['code', 'work', 'agent'].includes(mode)) return fail(res, 400, 'invalid_mode', '模式无效');
   let daemon;
   try {
-    daemon = await hub.request(connector.id, 'sessions.create', title ? { title } : {});
+    const params = {};
+    if (title) params.title = title;
+    if (workspaceId) params.workspaceId = workspaceId;
+    if (mode) params.mode = mode;
+    daemon = await hub.request(connector.id, 'sessions.create', params);
   } catch (error) { return connectorErrorResponse(res, error); }
   if (!isSafeId(daemon?.sessionId)) return fail(res, 502, 'invalid_connector_response', '连接器返回无效会话');
   const client = await pool.connect();
@@ -681,7 +715,8 @@ router.post('/:id/sessions', requireAuth, async (req, res) => {
         [threadId, userId, connector.id]
       );
       if (!existingThread.rows[0]) return fail(res, 409, 'session_already_bound', '该本机会话已绑定');
-      return res.json({ ...mapLocalThread(existingThread.rows[0]), connector: { id: connector.id, name: connector.name } });
+      return res.json({ ...mapLocalThread(existingThread.rows[0]), connector: { id: connector.id, name: connector.name },
+        agentMode: daemon.mode || null, workspace: daemon.workspace || null, workspaceId: daemon.workspaceId || null });
     }
     thread = await client.query(
       `INSERT INTO agent_threads (user_id, mode, title, model_id, connector_id, daemon_session_id, connector_sequence)
@@ -693,7 +728,8 @@ router.post('/:id/sessions', requireAuth, async (req, res) => {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally { client.release(); }
-  return res.status(201).json({ ...mapLocalThread(thread.rows[0]), connector: { id: connector.id, name: connector.name } });
+  return res.status(201).json({ ...mapLocalThread(thread.rows[0]), connector: { id: connector.id, name: connector.name },
+    agentMode: daemon.mode || null, workspace: daemon.workspace || null, workspaceId: daemon.workspaceId || null });
 });
 
 router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
@@ -994,6 +1030,21 @@ router.post('/threads/:threadId/runs/:requestId/cancel', requireAuth, async (req
     hub.publish(thread.id, { kind: 'run.status', threadId: thread.id, requestId: req.params.requestId,
       status: 'cancelled', runId: result.runId || run.rows[0]?.run_id || null, external: !run.rows[0] });
     return res.json(result);
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
+router.post('/threads/:threadId/mode', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  if (!rateLimit(req, res, 'connector-mode', 60, 60_000)) return;
+  const thread = await ownedThread(userId, req.params.threadId);
+  if (!thread || !thread.connector_id || !thread.daemon_session_id) return fail(res, 404, 'thread_not_found', '会话不存在');
+  const mode = typeof req.body?.mode === 'string' ? req.body.mode : '';
+  if (!['code', 'work', 'agent'].includes(mode)) return fail(res, 400, 'invalid_mode', '模式无效');
+  try {
+    return res.json(await hub.request(thread.connector_id, 'sessions.mode', {
+      sessionId: thread.daemon_session_id,
+      mode,
+    }));
   } catch (error) { return connectorErrorResponse(res, error); }
 });
 

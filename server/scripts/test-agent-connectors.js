@@ -139,6 +139,10 @@ async function main() {
         return { runId: 'run_resumed', status: 'running' };
       }
       if (args[1] === 'pending.list') return { approvals: [{ approvalId: 'apr_pending', runId: 'run_input' }], inputs: [] };
+      if (args[1] === 'workspaces.list') return { workspaces: [{ id: 'ws_demo', name: 'demo', path: '/tmp/demo', lastSessionId: null, updatedAt: '2026-12-11T00:00:00Z' }] };
+      if (args[1] === 'workspaces.add') return { id: 'ws_added', name: 'added', path: args[2].path, lastSessionId: null, updatedAt: '2026-12-11T00:00:00Z' };
+      if (args[1] === 'sessions.create') return { sessionId: 'ses_created', title: args[2].title || null, mode: args[2].mode || 'code', workspace: '/tmp/demo', workspaceId: args[2].workspaceId || 'ws_demo', lastSequence: 0 };
+      if (args[1] === 'sessions.mode') return { sessionId: args[2].sessionId, mode: args[2].mode };
       if (args[1] === 'approval.resolve') return { resolved: args[2].approvalId, allow: false };
       return { sessions: [] };
     }, disconnect: async id => { online = false; requests.push(['disconnect', id]); }, publish() {} };
@@ -232,6 +236,41 @@ async function main() {
     assert.equal((await pool.query(`SELECT count(*)::int AS count FROM agent_messages
       WHERE thread_id = 1 AND role = 'user' AND content = 'Concurrent request'`)).rows[0].count, 1);
     await pool.query(`UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_concurrent'`);
+
+    // Workspace selection and mode switching are relayed to the connector and
+// reflected in the session/thread responses.
+    const workspacesRoute = handlerFor(router, 'get', '/:id/workspaces');
+    response = res();
+    await workspacesRoute(req({ params: { id: 'conn_test' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.workspaces[0].id, 'ws_demo');
+
+    const addWorkspaceRoute = handlerFor(router, 'post', '/:id/workspaces');
+    response = res();
+    await addWorkspaceRoute(req({ params: { id: 'conn_test' }, body: { path: '/tmp/added' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.id, 'ws_added');
+    assert.equal(requests.at(-1)[1], 'workspaces.add');
+    assert.equal(requests.at(-1)[2].path, '/tmp/added');
+
+    const createSessionRoute = handlerFor(router, 'post', '/:id/sessions');
+    response = res();
+    await createSessionRoute(req({ params: { id: 'conn_test' }, body: { title: 'x', workspaceId: 'ws_demo', mode: 'work' } }), response);
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.payload.agentMode, 'work');
+    assert.equal(response.payload.workspaceId, 'ws_demo');
+    assert.equal(requests.at(-1)[1], 'sessions.create');
+    assert.equal(requests.at(-1)[2].workspaceId, 'ws_demo');
+    assert.equal(requests.at(-1)[2].mode, 'work');
+
+    const modeRoute = handlerFor(router, 'post', '/threads/:threadId/mode');
+    response = res();
+    await modeRoute(req({ params: { threadId: '1' }, body: { mode: 'agent' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.mode, 'agent');
+    assert.equal(requests.at(-1)[1], 'sessions.mode');
+    assert.equal(requests.at(-1)[2].sessionId, 'ses_1');
+    assert.equal(requests.at(-1)[2].mode, 'agent');
 
     // Pending reconciliation must work without a run id (TUI-origin runs have no
 // CR ledger row), and an empty query parameter is treated as absent.

@@ -43,6 +43,9 @@
     localApprovals: [],
     localInputs: [],
     localRecap: null,
+    workspaces: [],
+    selectedWorkspaceId: null,
+    agentMode: 'code',
     localInterrupted: null,
     localReviewReady: false,
     localStopped: false,
@@ -70,6 +73,13 @@
       this.applyModeChrome();
       await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
       this.restoreRunLocation();
+      try {
+        const savedMode = localStorage.getItem('baAgentMode');
+        if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
+      } catch (_) {}
+      this.applyModeChrome();
+      await this.loadWorkspaces();
+      this.renderAgentMode();
       await this.loadHistory();
       if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
       else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
@@ -82,6 +92,7 @@
       this.bound = true;
       this.installOptionsToggle();
       this.installPermissionSelect();
+      this.installLocalContextControls();
       document.getElementById('baComposer')?.addEventListener('submit', (event) => {
         event.preventDefault();
         this.send();
@@ -243,6 +254,184 @@
       return document.getElementById('baPermission')?.value || 'default';
     },
 
+    installLocalContextControls() {
+      const top = document.querySelector('.blora-agent-page .ba-top');
+      if (!top || document.getElementById('baWorkspace')) return;
+      const workspaceGroup = document.createElement('div');
+      workspaceGroup.className = 'ba-run-location';
+      workspaceGroup.id = 'baWorkspaceGroup';
+      const label = document.createElement('span');
+      label.className = 'ba-run-location__label';
+      label.textContent = t('项目');
+      const select = document.createElement('blora-select');
+      select.id = 'baWorkspace';
+      select.setAttribute('aria-label', t('项目'));
+      select.addEventListener('change', (event) => {
+        this.selectedWorkspaceId = event.currentTarget.value || null;
+        try {
+          if (this.connectorId) localStorage.setItem(`baWorkspace:${this.connectorId}`, this.selectedWorkspaceId || '');
+        } catch (_) {}
+      });
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.id = 'baWorkspaceAdd';
+      add.className = 'blora-button';
+      add.dataset.variant = 'outline';
+      add.dataset.size = 'sm';
+      add.textContent = t('添加项目');
+      add.addEventListener('click', () => this.openWorkspaceDialog());
+      workspaceGroup.append(label, select, add);
+
+      const modeGroup = document.createElement('div');
+      modeGroup.className = 'ba-run-location';
+      modeGroup.id = 'baAgentModeGroup';
+      const modeLabel = document.createElement('span');
+      modeLabel.className = 'ba-run-location__label';
+      modeLabel.textContent = t('模式');
+      const modeSelect = document.createElement('blora-select');
+      modeSelect.id = 'baAgentMode';
+      modeSelect.setAttribute('aria-label', t('智能体模式'));
+      [['code', 'Code'], ['work', 'Work'], ['agent', 'Agent']].forEach(([value, text]) => {
+        const option = document.createElement('blora-option');
+        option.setAttribute('value', value);
+        option.textContent = text;
+        modeSelect.appendChild(option);
+      });
+      modeSelect.value = this.agentMode;
+      modeSelect.addEventListener('change', (event) => this.selectAgentMode(event.currentTarget.value));
+      modeGroup.append(modeLabel, modeSelect);
+
+      const anchor = document.getElementById('baModelPicker');
+      top.insertBefore(workspaceGroup, anchor || null);
+      top.insertBefore(modeGroup, anchor || null);
+    },
+
+    async loadWorkspaces() {
+      const select = document.getElementById('baWorkspace');
+      if (!select) return;
+      const connector = this.connectorById(this.connectorId);
+      if (this.runLocation !== 'local' || !connector || !connector.online) {
+        this.workspaces = [];
+        select.replaceChildren();
+        const option = document.createElement('blora-option');
+        option.setAttribute('value', '');
+        option.textContent = t('默认项目');
+        select.appendChild(option);
+        select.value = '';
+        return;
+      }
+      try {
+        const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/workspaces`, { credentials: 'same-origin' });
+        const data = response.ok ? await response.json() : {};
+        this.workspaces = Array.isArray(data.workspaces) ? data.workspaces : [];
+      } catch (_) { this.workspaces = []; }
+      const previous = this.selectedWorkspaceId || (() => {
+        try { return localStorage.getItem(`baWorkspace:${connector.id}`) || null; } catch (_) { return null; }
+      })();
+      select.replaceChildren();
+      const defaultOption = document.createElement('blora-option');
+      defaultOption.setAttribute('value', '');
+      defaultOption.textContent = t('默认项目');
+      select.appendChild(defaultOption);
+      this.workspaces.forEach(workspace => {
+        const option = document.createElement('blora-option');
+        option.setAttribute('value', workspace.id);
+        option.textContent = workspace.name || workspace.path;
+        option.title = workspace.path || '';
+        select.appendChild(option);
+      });
+      const values = new Set(this.workspaces.map(workspace => workspace.id));
+      this.selectedWorkspaceId = previous && values.has(previous) ? previous : '';
+      select.value = this.selectedWorkspaceId || '';
+    },
+
+    renderWorkspaceSelection() {
+      const select = document.getElementById('baWorkspace');
+      if (select) select.value = this.selectedWorkspaceId || '';
+    },
+
+    renderAgentMode() {
+      const select = document.getElementById('baAgentMode');
+      if (select) select.value = this.agentMode;
+    },
+
+    async selectAgentMode(mode) {
+      const next = ['code', 'work', 'agent'].includes(mode) ? mode : 'code';
+      const previous = this.agentMode;
+      this.agentMode = next;
+      this.renderAgentMode();
+      try { localStorage.setItem('baAgentMode', next); } catch (_) {}
+      if (this.mode !== 'chat' || this.runLocation !== 'local' || !this.localThreadId) return;
+      const connector = this.connectorById(this.connectorId);
+      if (!connector?.online) return;
+      try {
+        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/mode`, {
+          method: 'POST', credentials: 'same-origin',
+          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ mode: next }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t('切换模式失败'));
+      } catch (error) {
+        this.agentMode = previous;
+        this.renderAgentMode();
+        this.appendError(error.message);
+      }
+    },
+
+    openWorkspaceDialog() {
+      if (typeof Dialog === 'undefined') return;
+      const connector = this.connectorById(this.connectorId);
+      if (this.runLocation !== 'local' || !connector?.online) return this.appendError(t('所选连接器当前离线'));
+      const modal = Dialog.showModal({
+        title: t('添加项目'),
+        width: 560,
+        content: `<div class="form-group"><label for="baWorkspacePath">${Dom.escapeHtml(t('本机项目目录'))}</label>`
+          + `<input type="text" id="baWorkspacePath" class="blora-input" placeholder="/path/to/project" autocomplete="off"></div>`
+          + `<p id="baWorkspaceStatus" role="status" aria-live="polite"></p>`
+          + `<p class="ba-question__hint">${Dom.escapeHtml(t('目录必须位于 daemon 允许的工作区根目录下。'))}</p>`,
+        footer: `<button type="button" class="blora-button" data-variant="outline" data-workspace-cancel>${Dom.escapeHtml(t('取消'))}</button>`
+          + `<button type="button" class="blora-button" data-variant="primary" data-workspace-save>${Dom.escapeHtml(t('添加'))}</button>`
+      });
+      const element = modal.element;
+      const input = element.querySelector('#baWorkspacePath');
+      const status = element.querySelector('#baWorkspaceStatus');
+      const save = element.querySelector('[data-workspace-save]');
+      element.querySelector('[data-workspace-cancel]')?.addEventListener('click', () => element.close('cancel'));
+      const submit = async () => {
+        const path = (input?.value || '').trim();
+        if (!path) {
+          if (status) status.textContent = t('请输入项目目录');
+          return;
+        }
+        save.disabled = true;
+        if (status) status.textContent = t('正在添加项目...');
+        try {
+          const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/workspaces`, {
+            method: 'POST', credentials: 'same-origin',
+            headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ path }),
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || t('添加项目失败'));
+          element.close('added');
+          await this.loadWorkspaces();
+          if (data.id) {
+            this.selectedWorkspaceId = data.id;
+            this.renderWorkspaceSelection();
+          }
+        } catch (error) {
+          if (status) status.textContent = error.message;
+          save.disabled = false;
+        }
+      };
+      save?.addEventListener('click', submit);
+      input?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); submit(); }
+      });
+      input?.focus();
+    },
+
     renderModeSwitch() {
       const host = document.getElementById('baModeSwitch');
       if (!host) return;
@@ -276,6 +465,8 @@
       const link = document.getElementById('baLinkBtn');
       const runLocation = document.getElementById('baRunLocationGroup');
       const permission = document.getElementById('baPermission');
+      const workspaceGroup = document.getElementById('baWorkspaceGroup');
+      const modeGroup = document.getElementById('baAgentModeGroup');
       const local = this.runLocation === 'local';
       const showOptions = this.mode === 'chat' && !local && this.optionsOpen === true;
       if (chatOptions) chatOptions.hidden = !showOptions;
@@ -286,6 +477,8 @@
       }
       if (runLocation) runLocation.hidden = this.mode !== 'chat';
       if (permission) permission.hidden = this.mode !== 'chat' || !local;
+      if (workspaceGroup) workspaceGroup.hidden = this.mode !== 'chat' || !local;
+      if (modeGroup) modeGroup.hidden = this.mode !== 'chat' || !local;
       if (size) size.hidden = this.mode !== 'imagine';
       if (attach) attach.hidden = this.mode !== 'manage';
       if (link) link.hidden = this.mode !== 'manage';
@@ -754,6 +947,8 @@
       if (title) title.textContent = local ? t('本机会话') : t('对话历史');
       this.renderRunLocation();
       this.renderConnectorStatus();
+      await this.loadWorkspaces();
+      this.renderAgentMode();
       await this.loadHistory();
       this.renderThread();
     },
@@ -762,6 +957,8 @@
       await this.loadConnectors();
       this.renderRunLocation();
       this.renderConnectorStatus();
+      await this.loadWorkspaces();
+      this.renderAgentMode();
     },
 
     renderConnectorStatus() {
@@ -1336,6 +1533,10 @@
       this.localInterrupted = latestRun?.status === 'interrupted' ? latestRun.request_id : null;
       this.localReviewReady = latestRun?.status === 'interrupted' && !!latestRun.reviewed_at;
       this.localStopped = latestRun?.status === 'running';
+      if (data.agentMode) this.agentMode = data.agentMode;
+      if (data.workspaceId) this.selectedWorkspaceId = data.workspaceId;
+      this.renderAgentMode();
+      this.renderWorkspaceSelection();
       this.renderThread();
       this.renderConnectorStatus();
       this.localSequence = Number(data.connectorSequence || 0);
@@ -1931,15 +2132,22 @@
       if (this.localThreadId) return this.localThreadId;
       const connector = this.connectorById(this.connectorId);
       if (!connector || !connector.online) throw new Error(t('所选连接器当前离线'));
+      const body = { title: String(title || t('本机会话')).trim().slice(0, 80) || t('本机会话') };
+      if (this.selectedWorkspaceId) body.workspaceId = this.selectedWorkspaceId;
+      if (this.agentMode) body.mode = this.agentMode;
       const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions`, {
         method: 'POST', credentials: 'same-origin',
         headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ title: String(title || t('本机会话')).trim().slice(0, 80) || t('本机会话') }),
+        body: JSON.stringify(body),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || t('创建本机会话失败'));
       this.localThreadId = data.id;
       this.activeId = data.id;
+      if (data.agentMode) this.agentMode = data.agentMode;
+      if (data.workspaceId) this.selectedWorkspaceId = data.workspaceId;
+      this.renderAgentMode();
+      this.renderWorkspaceSelection();
       return data.id;
     },
 
