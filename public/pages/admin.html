@@ -62,7 +62,7 @@
   <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/retention-settings.css?v=1">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
-  <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-29">
+  <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-30">
   <link rel="stylesheet" href="/css/admin-stats-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
@@ -109,7 +109,7 @@
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261207b">
   <script src="/js/vendor/fluent-icons.js" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-33">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-34">
 </head>
 <body class="blora-page blora-admin-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载管理后台…">
@@ -212,18 +212,12 @@
       </nav>
 
       <div class="sidebar-footer">
-        <blora-dropdown id="userMenu" align="start" placement="top" class="sidebar-user-menu">
-          <button slot="trigger" type="button" class="user-info" aria-label="账户菜单" data-i18n-aria-label="账户菜单">
-            <img id="userAvatar" hidden alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
-            <span id="userAvatarInitial" class="blora-avatar cr-avatar-initial" data-size="sm" aria-hidden="true">…</span>
-            <span id="username"></span>
-          </button>
-          <button type="button" class="blora-dropdown__item" data-user-logout>
-            <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
-            <span data-i18n="退出登录">退出登录</span>
-          </button>
-        </blora-dropdown>
-        <button id="sidebarCollapseBtn" class="blora-button" title="收起侧边栏" data-i18n-title="收起侧边栏" data-variant="ghost" data-size="icon" aria-label="收起侧边栏" data-i18n-aria-label="收起侧边栏">
+        <div class="user-info">
+          <img id="userAvatar" hidden alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
+          <span id="userAvatarInitial" class="blora-avatar cr-avatar-initial" data-size="sm" aria-hidden="true">…</span>
+          <span id="username"></span>
+        </div>
+        <button id="sidebarCollapseBtn" type="button" class="blora-button" title="收起侧边栏" data-i18n-title="收起侧边栏" data-variant="ghost" data-size="icon" aria-label="收起侧边栏" data-i18n-aria-label="收起侧边栏">
           <span data-fluent-icon="arrow-left-20-regular" data-fluent-size="20" aria-hidden="true" data-sidebar-icon="contract"></span>
           <span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true" data-sidebar-icon="expand" hidden></span>
         </button>
@@ -1741,6 +1735,15 @@
         </div>
 
         <!-- 系统单代理设置 -->
+        <div class="content-section admin-settings-section admin-settings-category-auth" style="margin-top:24px;">
+          <h2><span data-i18n="账户">账户</span></h2>
+          <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前管理账号并返回登录页。">退出当前管理账号并返回登录页。</span></p>
+          <button type="button" class="blora-button" data-variant="outline" data-user-logout>
+            <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-i18n="退出登录">退出登录</span>
+          </button>
+        </div>
+
         <div class="content-section admin-settings-section admin-settings-category-network">
           <h2><span data-i18n="代理设置">代理设置</span></h2>
           <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。">配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。</span></p>
@@ -2915,7 +2918,7 @@
   <script src="/js/admin-policies-members.js?v=refactor-20261129" defer></script>
   <script src="/js/admin-policies-exceptions.js?v=refactor-20261129" defer></script>
   <script src="/js/admin-policies-notify.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/core.js?v=cr-liquid-27" defer></script>
+  <script src="/js/admin/core.js?v=cr-liquid-28" defer></script>
   <script src="/js/admin/users.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/models-01-editor.js?v=refactor-20261129" defer></script>

@@ -198,34 +198,7 @@
   font-weight: 600;
 }
 
-/* Sidebar footer: account menu + collapse toggle */
-.sidebar-footer .sidebar-user-menu {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.sidebar-footer .user-info {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  text-align: start;
-}
-.sidebar-footer .user-info:hover #username { color: var(--blora-color-text-strong, inherit); }
-.sidebar-footer .user-info:focus-visible { outline: 2px solid var(--blora-color-accent, currentColor); outline-offset: 2px; border-radius: 8px; }
-.sidebar-footer [data-user-logout] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
+/* Sidebar collapse toggle */
 .mobile-sidebar-drawer-content #sidebarCollapseBtn { display: none; }
 
 @media (min-width: 835px) {
