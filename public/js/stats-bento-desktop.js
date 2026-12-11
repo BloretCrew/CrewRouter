@@ -862,6 +862,8 @@
             ${chevronSvg()}
           </button>
 
+          <div data-stats-quota-slot></div>
+
           ${hideCard('sideDist') ? '' : `<section class="cr-health-dist-card">
             ${renderDistGroup(tr('常用模型 Top 5'), vm.modelRows, tr('暂无模型数据'), vm.distAction)}
             ${renderDistGroup(tr('客户端来源'), vm.sourceRows, tr('暂无客户端数据'), vm.sourceAction)}
@@ -874,11 +876,46 @@
   function setContainerHtml(id, html) {
     const el = document.getElementById(id);
     if (!el) return;
+    const home = el.parentElement?.querySelector(':scope > .stats-quota-home');
+    const quota = home && (home.firstElementChild || el.querySelector('.stats-quota-overview'));
+    const focus = quota?.contains(document.activeElement) ? document.activeElement : null;
+    // Keep the mounted quota node (requests, disclosures and charts) across Bento redraws.
+    if (quota && el.contains(quota)) {
+      // Replace the other side cards in place so polling cannot move a quota
+      // control between pointer-down and click or interrupt a keyboard user.
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const nextSlot = template.content.querySelector('[data-stats-quota-slot]');
+      const currentSlot = quota.parentElement;
+      const side = currentSlot.parentElement;
+      if (nextSlot && currentSlot.hasAttribute('data-stats-quota-slot')) {
+        const nextSide = nextSlot.parentElement;
+        const before = [], after = [];
+        let seen = false;
+        for (const child of nextSide.children) {
+          if (child === nextSlot) { seen = true; continue; }
+          (seen ? after : before).push(child);
+        }
+        for (const child of [...side.children]) if (child !== currentSlot) child.remove();
+        currentSlot.before(...before);
+        currentSlot.after(...after);
+        const grid = side.parentElement;
+        el.querySelector(':scope > .cr-health-pills')?.remove();
+        const pills = template.content.querySelector('.cr-health-pills');
+        if (pills) el.prepend(pills);
+        grid.querySelector(':scope > .cr-health-primary')?.replaceWith(template.content.querySelector('.cr-health-primary'));
+        document.dispatchEvent(new Event('crewrouter:glass-content'));
+        return;
+      }
+      home.append(quota);
+    }
     if (typeof global.setHTML === 'function') {
       global.setHTML(el, html);
     } else {
       el.innerHTML = html;
     }
+    if (quota) global.CrewRouterQuotaStats?.dockOverview(quota);
+    focus?.focus({ preventScroll: true });
     if (el.querySelector('.cr-health-pills')) document.dispatchEvent(new Event('crewrouter:glass-content'));
   }
 

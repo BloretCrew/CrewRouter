@@ -69,6 +69,17 @@ test('类型、单位和窗口不混合汇总；百分比和未知单位不可�
   assert.ok(groups.every(group => group.used_percent === undefined));
 });
 
+test('额度窗口保留脱敏后的可读名称和缓存标记', () => {
+  const { normalizeQuotaItems } = require('../utils/provider-quota-history');
+  const [item] = normalizeQuotaItems({ unit: 'percent', source: 'passive', periods: [{
+    key: 'x-codex-primary-', label: '7 天窗口（缓存） token=example-secret', percent: 0,
+  }] });
+  const output = publicItem(item);
+  assert.equal(output.used_percent, 0);
+  assert.equal(output.quality.cached, true);
+  assert.equal(output.quality.window_label, '7 天窗口（缓存） [redacted]');
+});
+
 test('概览保留失败前有效值，日聚合趋势与独立请求贡献不发生多对多膨胀', async () => {
   const pool = mockPool([
     [{ provider_id: 'p1', date: '2026-01-20', requests: '3', tokens: '100', cost: '2' }],

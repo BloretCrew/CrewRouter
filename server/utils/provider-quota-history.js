@@ -93,9 +93,10 @@ function normalizeQuotaItems(quota = {}, provider = {}) {
     seen.add(windowKey);
     const percent = numberOrNull(period.percent);
     if (percent === null) continue;
+    const windowLabel = safeText(period.label, provider, 128);
     items.push({ kind: 'window', unit: 'percent', window_key: windowKey,
       total: null, used: null, remaining: null, used_percent: percent,
-      resets_at: timestamp(period.resetsAt), quality });
+      resets_at: timestamp(period.resetsAt), quality: windowLabel ? { ...quality, window_label: windowLabel } : quality });
   }
   return items;
 }

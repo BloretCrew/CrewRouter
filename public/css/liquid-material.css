@@ -4,6 +4,17 @@
   --lg-exit-time: .18s;
   --lg-exit-scale: .94;
   --lg-exit-ease: cubic-bezier(.4, 0, 1, 1);
+  /* Match the stats cards, without a second sampled backdrop. */
+  --lg-inset-surface: var(--sheet-2);
+  --lg-inset-hover: color-mix(in oklch, var(--sheet-2) 82%, var(--field-hover));
+  --lg-inset-rim: var(--g-depth);
+}
+:root[data-skin="liquid"][data-translucency="off"] {
+  --lg-inset-surface: var(--g-tint-menu);
+  --lg-inset-hover: color-mix(in oklch, var(--g-tint-menu) 88%, var(--lg-fg));
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-skin="liquid"] { --lg-inset-surface: var(--sheet); --lg-inset-hover: color-mix(in oklch, var(--sheet) 88%, var(--lg-fg)); }
 }
 [data-liquid-settings]:not([hidden]) { display: grid; gap: 10px; }
 [data-liquid-settings] > label, [data-skin-picker] > label {
@@ -389,7 +400,7 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu));
   backdrop-filter: var(--lens, var(--g-fallback-menu));
 }
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill, .cr-filter-toggle-btn) {
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-filter-toggle-btn) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill) {
@@ -421,19 +432,42 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
   backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
-/* Inner sub-cards on glass overview/suite/upstream boards stay translucent and crisp. */
-:root[data-skin="liquid"] .lg-page.active > .settings-overview :is(.settings-version-card, .settings-category-card),
-:root[data-skin="liquid"] .lg-page.active > .suites-overview .suite-item-card,
-:root[data-skin="liquid"] #myUpstreamPage.active .up-provider-stat {
-  border: 0;
-  background-color: color-mix(in oklch, var(--sheet) 46%, var(--sheet-2));
+/* Quiet inner cards and lists across the console/admin. Imitate the tint
+ * and fine rim of the stats cards; reserve optics for the outer board. */
+:root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage, #statsPage, #adminStatsPage) :is(
+  .blora-card, .admin-card, .api-key-card, .session-card, .model-library-item,
+  .settings-version-card, .settings-category-card, .suite-item-card, .up-provider-stat, .policy-stat-card,
+  .stats-card, .admin-stat-card, .stats-table-card, .stats-insight-card, .chart-card, .today-yesterday-card,
+  .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill,
+  .stats-quota-overview, .stats-quota-mobile-entry, .multi-dimension-panel
+):not([data-liquid-surface], .selected, .is-selected, .api-key-drag-over, .api-key-sort-over-top, .api-key-sort-over-bottom),
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):not(.up-body > *, [data-liquid-surface]) {
+  background-color: var(--lg-inset-surface);
   background-image: none;
-  box-shadow: inset 0 0 0 .5px var(--line);
+  border-color: transparent;
+  box-shadow: var(--lg-inset-rim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-:root[data-skin="liquid"] .lg-page.active > .settings-overview .settings-category-card:hover,
-:root[data-skin="liquid"] .lg-page.active > .suites-overview .suite-item-card:hover {
-  background-color: color-mix(in oklch, var(--sheet) 64%, var(--sheet-2));
-  box-shadow: inset 0 0 0 .5px var(--line-strong);
+:root[data-skin="liquid"] .lg-page .stats-overview-card { --lg-card-bg: var(--lg-inset-surface); }
+:root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage) :is(.settings-category-card, .suite-item-card, .model-library-item, .api-key-card, .session-card):hover:not(.selected, .is-selected) {
+  background-color: var(--lg-inset-hover);
+}
+/* Only the wrapper paints the material. A second opaque table/header would
+ * hide it. Sticky/frozen cells deliberately keep their overlap protection. */
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll) > table,
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll) > table :is(thead, tbody, th, td):not([data-sticky], [data-frozen], [data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
+  background-color: transparent;
+}
+@media (max-width: 640px) {
+  :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):has(> .m-card-table):not([data-liquid-surface]) {
+    background-color: transparent;
+    box-shadow: none;
+  }
+  :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) table.m-card-table > tbody > tr:not(:has(> td [type="checkbox"]:checked)) {
+    background-color: var(--lg-inset-surface);
+    box-shadow: var(--lg-inset-rim);
+  }
 }
 
 /* Filter-bar and search inputs always use unified pill shape, overriding the
@@ -513,26 +547,23 @@
   background-color: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 
-/* Model library: share the binding panel recipe across all three outer surfaces. */
+/* Model library: share the binding panel recipe across outer surfaces. */
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] {
   background: var(--g-tint); border: 0; border-radius: var(--lg-radius-panel);
   box-shadow: var(--g-depth), var(--shadow-win);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 18px 24px; }
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .aml-quota-actions .blora-button, .quota-analysis .blora-button) {
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button) {
   min-height: 30px; border: 0; border-radius: 999px; background: var(--hover); color: var(--lg-fg); box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .aml-quota-actions .blora-button, .quota-analysis .blora-button):hover { background: var(--pressed); }
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button):hover { background: var(--pressed); }
 :root[data-skin="liquid"] #adminModelLibraryPage :is(.aml-team-tabs, .aml-team-results) .blora-button[aria-pressed="true"] { background: var(--lg-accent); color: var(--lg-on-accent); }
 :root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger { display: inline-flex; align-items: center; gap: 6px; padding-inline: 11px; font-size: 13px; }
 :root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-:root[data-skin="liquid"] #adminModelLibraryPage .aml-quota-actions { display: flex; flex: none; align-items: center; gap: 6px; }
-:root[data-skin="liquid"] .quota-analysis[data-quota-embedded] .quota-status:empty { display: none; }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-provider-card,
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card {
-  background: var(--hover); border: 0; border-radius: 16px; box-shadow: none;
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-provider-card {
+  background: transparent; border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-analysis :is(button, summary):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
@@ -541,7 +572,6 @@
 @media (max-width: 640px) {
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] { border-radius: 22px; }
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 14px 16px; }
-  :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: wrap; }
 }
 
 /* Allow mouse scrubbing without starting the browser's draggable URL badge.
@@ -589,10 +619,8 @@
 :root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:active { scale: .92; }
 :root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 :root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn :is(svg, [data-fluent-icon]) { display: block; inline-size: 18px; block-size: 18px; }
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel) :is(.api-key-card, .stats-card, .admin-stat-card, .stats-table-card) {
-  background: color-mix(in oklch, var(--sheet) 38%, var(--sheet-2));
-  box-shadow: none;
-}
+:root[data-skin="liquid"] .lg-page .stats-quota-mobile-entry { border-radius: 16px; }
+:root[data-skin="liquid"] .lg-page .stats-quota-mobile[open] > .stats-quota-mobile-entry { background: transparent; box-shadow: none; }
 :root[data-skin="liquid"] .lg-page.active > .content-section :is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
   background: color-mix(in oklch, var(--sheet) 40%, transparent); box-shadow: none;

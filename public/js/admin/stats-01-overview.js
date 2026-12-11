@@ -150,6 +150,7 @@
         tabContent.style.display = 'block';
       }
 
+      if (tab === 'overview') window.CrewRouterQuotaStats?.refresh('admin');
       if (tab === 'multi') {
         this.loadMultiStats();
         window.CrewRouterMultiDimension?.load('admin');

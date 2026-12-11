@@ -437,14 +437,6 @@
       });
     },
 
-    async refreshProviderQuotasFromLibrary() {
-      if (!(this.providersData || []).length) {
-        try { await this.loadProviders({ resetPage: true }); } catch (_) { /* 保留当前额度视图 */ }
-      }
-      await this.refreshPageQuotas();
-      this.modelLibrary?.loadQuotaOverview();
-    },
-
     _formatBigNumber(num) {
       if (!num && num !== 0) return '-';
       const compact = (value, unit, digits) => {

@@ -7,12 +7,26 @@
   const number = (value, digits = 0) => finite(value) ? Number(value).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
   const date = value => !value || Number.isNaN(new Date(value).getTime()) ? '—' : CRTime.formatTime(value);
   const array = value => Array.isArray(value) ? value : [];
-  const labels = { monthly: t('每月'), weekly: t('每周'), daily: t('每日'), primary: t('主要窗口'), secondary: t('次要窗口'), 'account-primary': t('账户主要额度'), 'account-secondary': t('账户次要额度'), seven_day: t('7 天'), five_hour: t('5 小时'), seven_day_opus: t('Opus · 7 天'), seven_day_sonnet: t('Sonnet · 7 天'), USD: t('美元'), CNY: t('人民币'), EUR: t('欧元'), GBP: t('英镑'), tokens: 'Token', credits: t('积分'), requests: t('请求次数'), balance: t('余额'), window: t('使用窗口'), percent: t('使用率'), unknown: t('单位未提供') };
+  const labels = { rolling: t('滚动窗口'), monthly: t('每月'), weekly: t('每周'), daily: t('每日'), primary: t('主要窗口'), secondary: t('次要窗口'), 'account-primary': t('账户主要额度'), 'account-secondary': t('账户次要额度'), seven_day: t('7 天'), five_hour: t('5 小时'), seven_day_opus: t('Opus · 7 天'), seven_day_sonnet: t('Sonnet · 7 天'), USD: t('美元'), CNY: t('人民币'), EUR: t('欧元'), GBP: t('英镑'), tokens: 'Token', credits: t('积分'), requests: t('请求次数'), balance: t('余额'), window: t('使用窗口'), percent: t('使用率'), unknown: t('单位未提供') };
   const friendly = value => value ? tr(labels[value] || String(value).replace(/seven[_-]day/g, t('7 天')).replace(/five[_-]hour/g, t('5 小时')).replace(/[_-]/g, ' ')) : '—';
   const statuses = { success: t('正常'), ok: t('正常'), failed: t('查询失败'), error: t('查询失败'), partial: t('部分成功'), stale: t('已过期'), unknown: t('状态未提供'), cached: t('缓存') };
   const status = row => tr(statuses[row.status] || t('状态未提供')) + (row.stale && row.status !== 'stale' ? ' / ' + tr('已过期') : '');
   const isWindow = row => row.kind === 'window' || row.unit === 'percent';
   const percent = value => finite(value) ? `${number(value)}%` : '—';
+  const windowLabel = row => {
+    const label = row.quality?.window_label;
+    if (label) return tr(label.replace(/（缓存）$/, ''));
+    const key = row.window_key || '';
+    if (/^(x-codex-|anthropic-ratelimit-unified-)/.test(key)) {
+      if (/-5h-/.test(key)) return tr('5 小时');
+      if (/-7d-/.test(key)) return tr('7 天');
+      if (/primary-$/.test(key)) return friendly('primary');
+      if (/secondary-$/.test(key)) return friendly('secondary');
+      return tr('使用窗口');
+    }
+    return key ? friendly(key) : tr('使用窗口');
+  };
+  const overviewLimit = 3;
   const button = (action, text, extra = '') => `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-quota-action="${action}" ${extra}>${esc(tr(text))}</button>`;
   function select(name, label, choices) {
     return `<label>${esc(tr(label))}<blora-select name="${name}" value="" placeholder="${esc(tr(choices[0]?.[1] || label))}">${choices.map(([value, text]) => `<blora-option value="${esc(value)}">${esc(tr(text))}</blora-option>`).join('')}</blora-select></label>`;
@@ -31,19 +45,19 @@
     root.classList.add('quota-analysis');
     root.dataset.quotaView = context;
     const controls = `<div class="quota-controls">${select('provider_id', t('供应商'), [['', t('全部供应商')]])}${select('account_id', t('额度账户'), [['', t('全部账户')]])}${select('unit', t('单位'), [['', t('全部单位')]])}${select('window_key', t('窗口'), [['', t('全部窗口')]])}${select('status', t('状态'), [['', t('全部状态')], ['success', t('正常')], ['partial', t('部分成功')], ['failed', t('查询失败')], ['stale', t('已过期')]])}${button('apply', t('查询'))}${button('reset', t('重置'))}</div>`;
-    const embedded = context === 'overview' && root.hasAttribute('data-quota-embedded');
-    const heading = embedded ? '' : `<div class="quota-heading"><h4>${esc(tr(context === 'multi' ? t('相关供应商额度') : context === 'dialog' ? t('额度查询记录') : t('供应商额度')))}</h4>${context === 'dialog' ? '' : button('history', t('额度历史'))}</div>`;
+    const heading = `<div class="quota-heading"><h4>${esc(tr(context === 'multi' ? t('相关供应商额度') : context === 'dialog' ? t('额度查询记录') : t('供应商额度')))}</h4>${context === 'dialog' ? '' : `<div class="quota-card-actions">${context === 'overview' ? button('refresh', scope === 'user' ? t('刷新额度') : t('刷新')) : ''}${button('history', t('额度历史'))}</div>`}</div>`;
     root.innerHTML = `${heading}
       ${context === 'dialog' ? `<div class="quota-history-toolbar"><div><span class="quota-history-eyebrow">${esc(tr('观测记录'))}</span><p class="quota-history-intro">${esc(tr('按供应商、账户和状态快速筛选；图表仅展示成功观测。'))}</p></div></div>${controls}` : context === 'multi' ? `<details class="quota-filter-details"><summary>${esc(tr('额度筛选'))}</summary>${controls}</details>` : `<div hidden>${controls}</div>`}
       <p class="quota-status" role="status" aria-live="polite"></p>
-      ${context === 'overview' ? '<div class="quota-summary"></div><details class="quota-cycle-summary"><summary></summary><div></div></details>' : ''}
+      ${context === 'overview' ? '<p class="quota-refresh-status quota-note" role="status"></p><div class="quota-summary"></div>' : ''}
       ${context !== 'dialog' ? '<div class="quota-accounts quota-provider-grid"></div><div class="quota-more"></div>' : `<div class="quota-history"><div class="quota-history-meta"><span>${esc(tr('仅按额度筛选，不受请求维度影响'))}</span><span>${esc(tr('时间为上海时区'))}</span></div><div class="quota-history-visual"></div><section class="quota-history-records"><div class="quota-history-records-heading"><div><h4>${esc(tr('观测明细'))}</h4><p>${esc(tr('查询失败不会补值，历史观测不是实时余额。'))}</p></div><span class="quota-history-total"></span></div><div class="quota-table-wrap quota-history-rows"></div><div class="quota-pagination">${button('prev', t('上一页'), 'disabled')}<span class="quota-page"></span>${button('next', t('下一页'), 'disabled')}</div></section></div>`}
-      ${context === 'overview' ? `<details class="quota-trend-details"><summary>${esc(tr('查看额度趋势'))}</summary><p class="quota-note quota-coverage"></p><div class="quota-trend-controls">${select('trend_metric', t('趋势指标'), [['remaining', t('剩余额度')], ['used_percent', t('窗口已用率')], ['observed_consumption', t('观测消耗')], ['percent_change', t('已用率变化（百分点）')]])}</div><div class="quota-trend"></div><div class="quota-events quota-note"></div></details>` : ''}`;
+      ${context === 'overview' ? `<div class="quota-overview-details"><details class="quota-cycle-summary"><summary>${esc(tr('周期状态'))}</summary><div></div></details><details class="quota-trend-details"><summary>${esc(tr('查看额度趋势'))}</summary><p class="quota-note quota-coverage"></p><div class="quota-trend-controls">${select('trend_metric', t('趋势指标'), [['remaining', t('剩余额度')], ['used_percent', t('窗口已用率')], ['observed_consumption', t('观测消耗')], ['percent_change', t('已用率变化（百分点）')]])}</div><div class="quota-trend"></div><div class="quota-events quota-note"></div></details></div>` : ''}`;
     const click = event => {
       const el = event.target.closest('[data-quota-action]');
       if (!el || !root.contains(el)) return;
       const action = el.dataset.quotaAction;
-      if (action === 'history') open(state.scope, el.dataset.provider || '', el.dataset.account || '');
+      if (action === 'refresh') refreshOverview(root, el);
+      else if (action === 'history') open(state.scope, el.dataset.provider || '', el.dataset.account || '');
       else if (action === 'cycles') openCycles(root, el.dataset.provider || '', el.dataset.account || '');
       else if (action === 'more') { state.expanded = !state.expanded; renderCards(root); }
       else if (action === 'apply' || action === 'reset') {
@@ -138,15 +152,49 @@
       return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}">${esc(accounts[0].provider_name || tr('供应商名称未提供'))}</button></h5><div class="quota-card-actions">${button('cycles', t('查看周期'), `data-provider="${esc(id)}"`)}</div></header>${accounts.slice(0, 3).map(item).join('')}${accounts.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${accounts.length - 3})</summary>${accounts.slice(3).map(item).join('')}</details>` : ''}${related}</article>`;
     }).join('');
   }
+  // Keep each provider title once; repeat an account label only when it changes.
+  function overviewCards(rows) {
+    return groups(rows).map(([id, accounts]) => {
+      const name = accounts[0].provider_name || tr('供应商名称未提供');
+      const accountCount = new Set(accounts.map(row => row.account_id)).size;
+      let lastAccount;
+      const item = row => {
+        const showAccount = (accountCount > 1 || (row.label && row.label !== name)) && lastAccount !== row.account_id;
+        lastAccount = row.account_id;
+        const account = showAccount ? `<div class="quota-overview-account">${esc(row.label || tr('额度账户'))}</div>` : '';
+        const note = !['success', 'ok'].includes(row.status) || row.stale ? status(row) : '';
+        const cached = row.quality?.cached ? tr('缓存') : '';
+        if (!row.kind || row.kind === 'status') return `${account}<div class="quota-overview-empty quota-note">${esc(note || tr('本次未取得有效额度；请查看查询状态。'))}</div>`;
+        const window = isWindow(row);
+        const label = window ? windowLabel(row) : `${tr('剩余额度')} · ${friendly(row.unit || 'unknown')}`;
+        const rawPercent = finite(row.used_percent) ? row.used_percent
+          : !window && Number(row.total) > 0 && finite(row.used) ? Number(row.used) / Number(row.total) * 100 : null;
+        const pct = Number(rawPercent);
+        const progress = finite(rawPercent) ? `<progress class="quota-overview-progress" data-level="${pct >= 90 ? 'high' : pct >= 70 ? 'warn' : 'normal'}" max="100" value="${Math.max(0, Math.min(100, pct))}" aria-label="${esc(`${label} · ${tr('已用')}`)}"></progress>` : '';
+        const reset = date(row.resets_at);
+        const observed = date(row.observed_at);
+        const timing = reset !== '—' ? `${tr('重置')} ${reset}` : observed !== '—' ? `${tr('最后有效观测')} ${observed}` : '';
+        return `${account}<div class="quota-overview-row">
+          <div class="quota-overview-line"><div class="quota-overview-label"><span>${esc(label)}</span>${timing ? `<span class="quota-note">${esc(timing)}</span>` : ''}</div><strong>${esc(window ? percent(row.used_percent) : number(row.remaining, 2))}</strong>
+            ${note || cached ? `<div class="quota-overview-meta quota-note">${esc([note, cached].filter(Boolean).join(' · '))}</div>` : ''}</div>${progress}</div>`;
+      };
+      return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}" title="${esc(tr('额度历史'))}">${esc(name)}</button></h5>${button('cycles', t('查看周期'), `data-provider="${esc(id)}"`)}</header>${accounts.slice(0, 3).map(item).join('')}${accounts.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${accounts.length - 3})</summary>${accounts.slice(3).map(item).join('')}</details>` : ''}</article>`;
+    }).join('');
+  }
   function renderCards(root) {
     const state = states.get(root);
     const data = state.data || {};
     const rows = array(data.accounts);
     const providers = groups(rows);
-    const limit = window.innerWidth <= 640 ? 3 : 6;
+    const limit = state.context === 'overview' ? overviewLimit : window.innerWidth <= 640 ? 3 : 6;
     const visible = new Set((state.expanded ? providers : providers.slice(0, limit)).map(([id]) => id));
-    root.querySelector('.quota-accounts').innerHTML = rows.length ? providerCards(rows.filter(row => visible.has(String(row.provider_id))), state.scope, state.context === 'multi', array(data.usage_trend)) : `<p class="quota-note">${esc(tr('当前条件下暂无可见额度账户'))}</p>`;
-    root.querySelector('.quota-more').innerHTML = providers.length > limit ? button('more', state.expanded ? t('收起供应商') : t('展开更多供应商'), `aria-expanded="${state.expanded}"`) : '';
+    const shown = rows.filter(row => visible.has(String(row.provider_id)));
+    const cards = root.querySelector('.quota-accounts');
+    cards.innerHTML = !shown.length ? `<p class="quota-note">${esc(tr('当前条件下暂无可见额度账户'))}</p>` : state.context === 'overview' ? overviewCards(shown) : providerCards(shown, state.scope, state.context === 'multi', array(data.usage_trend));
+    const more = root.querySelector('.quota-more');
+    const restoreFocus = more.contains(document.activeElement);
+    more.innerHTML = providers.length > limit ? button('more', state.expanded ? t('收起供应商') : t('展开更多供应商'), `aria-expanded="${state.expanded}"`) : '';
+    if (restoreFocus) more.querySelector('button')?.focus({ preventScroll: true });
   }
   function historyTable(rows) {
     const headings = [t('供应商 / 账户'), t('额度 / 窗口'), t('重置时间'), t('查询时间'), t('状态'), t('详情')];
@@ -276,6 +324,7 @@
     const state = states.get(root);
     destroyCharts(state);
     state.data = null;
+    state.cardKey = null;
     state.accounts = [];
     state.page = 1;
     ['.quota-summary', '.quota-cycle-summary > div', '.quota-cycle-summary > summary', '.quota-accounts', '.quota-more', '.quota-trend', '.quota-events', '.quota-coverage', '.quota-history-rows', '.quota-page'].forEach(selector => root.querySelector(selector)?.replaceChildren());
@@ -293,7 +342,7 @@
     const seq = ++state.seq;
     ++state.historySeq;
     const message = root.querySelector('.quota-status');
-    message.textContent = tr('正在加载...');
+    if (!state.data) message.textContent = tr('正在加载...');
     if (state.context === 'dialog') root.querySelector('.quota-history-rows').replaceChildren();
     try {
       const data = await request(state.scope, '', params(root));
@@ -303,18 +352,25 @@
       state.data = { ...data, accounts };
       if (!state.accounts.length || !root.querySelector('[name="provider_id"]').value) state.accounts = accounts;
       options(root, state.accounts);
-      message.textContent = state.context === 'overview' && root.hasAttribute('data-quota-embedded') ? '' : tr(state.context === 'dialog' ? t('查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。') : state.context === 'multi' ? t('选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。') : t('最后有效观测，非实时余额；查询失败时可能保留旧值。'));
+      message.textContent = tr(state.context === 'dialog' ? t('查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。') : state.context === 'multi' ? t('选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。') : t('最后有效观测，非实时余额；查询失败时可能保留旧值。'));
       if (state.context === 'dialog') { await history(root); return; }
       if (state.context === 'overview') {
         const summary = data.summary || {};
-        root.querySelector('.quota-summary').innerHTML = [['success', t('正常')], ['low', t('低额度')], ['failed', t('查询失败')], ['stale', t('已过期')]].map(([key, label]) => `<div><span>${esc(tr(label))}</span><strong>${esc(number(summary[key] ?? summary[key + '_count']))}</strong></div>`).join('');
+        root.querySelector('.quota-summary').innerHTML = [['success', t('正常')], ['low', t('低额度')], ['failed', t('查询失败')], ['stale', t('已过期')]].map(([key, label]) => {
+          const count = summary[key] ?? summary[key + '_count'];
+          return finite(count) && Number(count) > 0 ? `<div><span>${esc(tr(label))}</span><strong>${esc(number(count))}</strong></div>` : '';
+        }).join('');
+        root.querySelector('.quota-overview-details').hidden = !accounts.length;
       }
-      renderCards(root);
+      const cardKey = state.context === 'overview' ? JSON.stringify(accounts) : null;
+      if (cardKey == null || cardKey !== state.cardKey) renderCards(root);
+      state.cardKey = cardKey;
       renderTrend(root, data);
-      if (state.context === 'overview') cycleSummary(root, seq);
+      if (state.context === 'overview' && accounts.length) cycleSummary(root, seq);
     } catch (error) {
       if (seq !== state.seq) return;
       clear(root);
+      if (state.context === 'overview') root.querySelector('.quota-overview-details').hidden = true;
       message.textContent = error.message;
     }
   }
@@ -383,11 +439,45 @@
       if (error.message === tr('无权查看额度')) { clear(root); root.querySelector('.quota-status').textContent = error.message; }
     }
   }
+  async function refreshOverview(root, control) {
+    const refreshStatus = root.querySelector('.quota-refresh-status');
+    control.disabled = true;
+    control.setAttribute('aria-busy', 'true');
+    refreshStatus.textContent = tr('正在刷新供应商额度，请稍候...');
+    try {
+      const { scope } = states.get(root);
+      const response = await fetch(`/api/${scope}/providers/quota/refresh`, { method: 'POST' });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const failed = scope === 'admin' ? data.failed : array(data.providers).filter(provider => ['failed', 'error'].includes(provider.status) || provider.error || provider.history?.recorded === false).length;
+      const total = scope === 'admin' ? data.total : array(data.providers).length;
+      await load(root);
+      refreshStatus.textContent = failed ? `${tr(failed === total ? '刷新失败' : '部分成功')} (${failed}/${total})` : '';
+    } catch (_) {
+      refreshStatus.textContent = tr('刷新失败');
+    } finally {
+      control.disabled = false;
+      control.removeAttribute('aria-busy');
+    }
+  }
+  const overviewSelector = '.stats-quota-overview';
+  const desktop = matchMedia('(min-width: 641px)');
+  function dockOverview(root) {
+    const page = root.closest('.lg-page');
+    if (!page) return;
+    const home = page.querySelector('.stats-quota-home');
+    const target = page.querySelector(desktop.matches ? '[data-stats-quota-slot]' : '[data-stats-quota-mobile-slot]') || home;
+    if (target && root.parentElement !== target) target.append(root);
+  }
+  desktop.addEventListener('change', () => document.querySelectorAll(overviewSelector).forEach(dockOverview));
   function refresh(scope) {
     document.querySelectorAll(`[data-quota-scope="${scope}"]`).forEach(root => {
+      if (root.matches(overviewSelector)) dockOverview(root);
+      if (root.hidden || !root.closest('.page.active') || root.closest('.stats-tab-content')?.style.display === 'none') return;
       mount(root, scope);
       const state = states.get(root);
-      const selectedProvider = document.getElementById(scope === 'admin' ? 'multiStatsProvider' : 'statsProviderFilter')?.value;
+      const selectedProvider = scope === 'user' ? document.getElementById('statsProviderFilter')?.value
+        : state.context === 'multi' ? document.getElementById('multiStatsProvider')?.value : undefined;
       if (state.context !== 'dialog' && selectedProvider !== undefined && state.externalProvider !== selectedProvider) {
         root.querySelector('[name="provider_id"]').value = selectedProvider;
         root.querySelector('[name="account_id"]').value = '';
@@ -395,10 +485,12 @@
       }
       try {
         const key = params(root).toString();
-        if (state.queryKey !== key) { state.page = 1; state.expanded = false; }
-        state.queryKey = key;
-      } catch (_) { state.page = 1; }
-      load(root);
+        if (state.pendingRefresh && state.inFlightKey === key) return;
+        if (state.queryKey !== key) { state.page = 1; state.expanded = false; state.cardKey = null; }
+        state.queryKey = state.inFlightKey = key;
+      } catch (_) { state.page = 1; state.inFlightKey = null; }
+      const pending = state.pendingRefresh = load(root);
+      pending.finally(() => { if (state.pendingRefresh === pending) state.pendingRefresh = null; });
     });
   }
   function open(scope, providerId = '', accountId = '') {
@@ -419,10 +511,6 @@
     if (dialog.show) dialog.show(); else dialog.setAttribute('open', '');
     load(root);
   }
-  async function loadMounted(root) {
-    if (!root || !states.has(root)) return;
-    await load(root);
-  }
   async function detail(root, scope, providerId) {
     if (!root) return;
     const seq = Number(root.dataset.quotaSeq || 0) + 1;
@@ -438,24 +526,5 @@
       root.querySelectorAll('[data-quota-action="cycles"]').forEach(el => el.addEventListener('click', () => window.CrewRouterQuotaCycleReport?.open(scope, new URLSearchParams({ days: '30', provider_id: el.dataset.provider }), rows)));
     } catch (error) { if (Number(root.dataset.quotaSeq) === seq) root.textContent = error.message; }
   }
-  async function library(root) {
-    if (!root) return;
-    const seq = Number(root.dataset.quotaSeq || 0) + 1;
-    root.dataset.quotaSeq = seq;
-    root.querySelectorAll('.quota-library-latest').forEach(panel => panel.remove());
-    try {
-      const data = await request('user', '', new URLSearchParams({ days: '30' }));
-      if (Number(root.dataset.quotaSeq) !== seq) return;
-      root.querySelectorAll('[data-quota-provider]').forEach(button => {
-        const rows = array(data.accounts).filter(row => String(row.provider_id) === button.dataset.quotaProvider);
-        if (!rows.length || !button.closest('article')) return;
-        const panel = document.createElement('div'); panel.className = 'quota-library-latest quota-note';
-        panel.innerHTML = `<strong>${esc(tr('最后有效观测'))}</strong>` + rows.map(row => `<div class="quota-account-item"><span>${esc(friendly(row.label) === '—' ? tr('额度账户') : friendly(row.label))} · ${esc(status(row))}</span><div class="quota-metric">${metric(row, true)}</div><small>${esc(date(row.observed_at))}</small></div>`).join('');
-        button.before(panel);
-      });
-    } catch (_) {
-      if (Number(root.dataset.quotaSeq) === seq) root.querySelectorAll('.quota-library-latest').forEach(panel => panel.remove());
-    }
-  }
-  window.CrewRouterQuotaStats = { refresh, open, detail, library, mount, load: loadMounted };
+  window.CrewRouterQuotaStats = { refresh, open, detail, dockOverview };
 })();

@@ -97,7 +97,7 @@ function publicItem(row) {
   if (row.quality) {
     const quality = typeof row.quality === 'string' ? JSON.parse(row.quality) : row.quality;
     item.quality = {};
-    for (const key of ['cached', 'source', 'precision', 'event', 'last_event', 'interval_start', 'interval_end', 'last_resets_at', 'gap_count', 'reset_count', 'unknown_used', 'legacy', 'duplicate_sample', 'correction']) {
+    for (const key of ['cached', 'source', 'precision', 'event', 'last_event', 'interval_start', 'interval_end', 'last_resets_at', 'gap_count', 'reset_count', 'unknown_used', 'legacy', 'duplicate_sample', 'correction', 'window_label']) {
       if (['string', 'number', 'boolean'].includes(typeof quality[key]) || quality[key] === null) item.quality[key] = quality[key];
     }
   }

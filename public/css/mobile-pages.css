@@ -584,20 +584,6 @@
     max-width: 72vw;
   }
 
-  /* Quota overview */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section {
-    margin-bottom: 14px;
-    padding: 12px 14px;
-    border: 0;
-    border-radius: 26px;
-    background: var(--m-grouped-bg);
-    box-shadow: none;
-  }
-
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header p {
-    display: none;
-  }
-
   /* Search & filters: search field on its own row, filters as chips below */
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar {
     display: flex !important;
@@ -4990,46 +4976,6 @@
   /* Hide duplicate inner h2 on single-card Settings detail views */
   .blora-admin-page #adminSettingsPage :is(.admin-settings-category-general, #updateSection) > h2 {
     display: none !important;
-  }
-
-  /* Admin Model Library (#adminModelLibraryPage): eliminate duplicate quota heading & nested cards */
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .aml-quota-host .quota-heading h4 {
-    display: none !important;
-  }
-
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .aml-quota-host .quota-heading {
-    justify-content: flex-end;
-    margin-top: -36px;
-    margin-bottom: 6px;
-  }
-
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .aml-quota-heading {
-    padding-right: 92px;
-  }
-
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview :is(.quota-summary, .quota-cycles, .quota-card, .quota-provider-card, .quota-cycle-summary) {
-    background: transparent !important;
-    border-color: var(--m-separator) !important;
-    box-shadow: none !important;
-  }
-
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-provider-card {
-    padding: 12px 0 !important;
-    margin: 0 !important;
-    border: 0 !important;
-    border-top: 0.5px solid var(--m-separator) !important;
-    border-radius: 0 !important;
-  }
-
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-provider-card > header {
-    margin-bottom: 6px;
-  }
-
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-cycle-summary {
-    border: 0 !important;
-    border-top: 0.5px solid var(--m-separator) !important;
-    border-radius: 0 !important;
-    padding: 10px 0 4px !important;
   }
 
   .blora-admin-page #adminModelLibraryPage .model-library-header-actions {

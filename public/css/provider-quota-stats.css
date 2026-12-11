@@ -82,6 +82,59 @@
 .quota-card-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
 .quota-cycle-summary { margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 
+/* The overview sits in the Bento insight column. Until Bento is ready, cap
+   the fallback width independently rather than stretching a lone provider. */
+.stats-quota-home:empty { display: none; }
+.stats-quota-home { width: min(100%, 32rem); }
+[data-stats-quota-slot]:empty { display: none; }
+.stats-quota-mobile { display: none; }
+.stats-quota-home .stats-quota-overview,
+[data-stats-quota-slot] .stats-quota-overview,
+.stats-quota-mobile .stats-quota-overview { margin: 0; padding: 16px; border-radius: 22px; }
+.stats-quota-overview .quota-heading { flex-wrap: wrap; }
+.stats-quota-overview .quota-card-actions { justify-content: start; }
+.stats-quota-overview .quota-status { margin: 4px 0 10px; }
+.stats-quota-overview .quota-refresh-status { margin: 0 0 8px; }
+.stats-quota-overview .quota-refresh-status:empty,
+.stats-quota-overview .quota-summary:empty { display: none; }
+.stats-quota-overview .quota-summary { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; border: 0; }
+.stats-quota-overview .quota-summary > div { gap: 5px; }
+.stats-quota-overview .quota-summary strong { font-size: 13px; }
+.stats-quota-overview .quota-provider-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.stats-quota-overview .quota-provider-card { padding: 10px 12px; }
+.stats-quota-overview .quota-provider-card > header { flex-wrap: wrap; margin-bottom: 3px; }
+.stats-quota-overview .quota-provider-card > header > button { font-size: 12px; }
+.quota-overview-account { margin-block-start: 7px; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
+.quota-overview-row { padding-block: 5px; }
+.quota-overview-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; font-size: 13px; overflow-wrap: anywhere; }
+.quota-overview-line strong { text-align: end; font-variant-numeric: tabular-nums; }
+.quota-overview-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.quota-overview-label .quota-note, .quota-overview-meta { font-size: 11px; }
+.quota-overview-meta { grid-column: 1 / -1; }
+.quota-overview-progress {
+  display: block; inline-size: 100%; block-size: 4px; margin-block-start: 4px;
+  appearance: none; border: 0; overflow: hidden; border-radius: 999px;
+  background: var(--hover, var(--muted)); color: var(--lg-accent, var(--primary));
+}
+.quota-overview-progress[data-level="warn"] { color: var(--warning, #b45309); }
+.quota-overview-progress[data-level="high"] { color: var(--lg-red, var(--destructive)); }
+.quota-overview-progress::-webkit-progress-bar { background: transparent; }
+.quota-overview-progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
+.quota-overview-progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }
+.quota-overview-details { display: flex; flex-wrap: wrap; gap: 0 14px; margin-block-start: 8px; border-top: 1px solid var(--border); }
+.quota-overview-details > details { margin: 0; border: 0; min-width: 0; }
+.quota-overview-details > details[open] { flex: 1 0 100%; }
+@media (min-width: 641px) and (max-width: 1080px) {
+  [data-stats-quota-slot] { width: min(100%, 32rem); }
+}
+@media (max-width: 640px) {
+  .stats-quota-home { width: 100%; }
+  .lg-page:not(.m-health-sub) .stats-quota-mobile { display: block; margin-block-start: 12px; }
+  .stats-quota-mobile-entry { cursor: pointer; padding: 10px 14px; font-weight: 600; }
+  .stats-quota-mobile-entry:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .stats-quota-mobile[open] > summary { margin-block-end: 4px; }
+}
+
 #quotaHistoryDialog .quota-history-chart-card { margin: 12px 0 16px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--card, var(--background)); box-shadow: 0 4px 18px rgba(15,23,42,.035); }
 #quotaHistoryDialog .quota-history-chart-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
 #quotaHistoryDialog .quota-history-chart-heading strong { font-size: 15px; }

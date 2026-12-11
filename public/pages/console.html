@@ -75,7 +75,7 @@
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
   <script src="/js/liquid-glass.js?v=cr-liquid-41" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
-  <link rel="stylesheet" href="/css/model-library-console.css?v=cr-liquid-27">
+  <link rel="stylesheet" href="/css/model-library-console.css?v=stats-quota-42">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
@@ -105,14 +105,14 @@
       document.documentElement.classList.add(resolved);
     })();
   </script>
-  <link rel="stylesheet" href="/css/provider-quota-stats.css?v=request-cycles-20261012">
+  <link rel="stylesheet" href="/css/provider-quota-stats.css?v=stats-quota-42">
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261207b">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-quota-42">
   <script src="/js/vendor/fluent-icons.js" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-41">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-42">
 </head>
 <body class="blora-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载控制台…">
@@ -299,17 +299,6 @@
           </div>
         </div>
 
-        <!-- 供应商额度概览 -->
-        <div id="providerQuotaSection" class="ml-model-quota-section" data-liquid-surface="panel" style="display:none;">
-          <div class="ml-model-quota-section-header">
-            <div>
-              <h3><span data-i18n="供应商额度">供应商额度</span></h3>
-            </div>
-            <button type="button" id="providerQuotaRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshProviderQuota()" title="刷新额度" data-i18n-title="刷新额度" aria-label="刷新额度" data-i18n-aria-label="刷新额度"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
-          </div>
-          <div id="providerQuotaGrid" data-blora-state="idle" class="ml-model-quota-grid"></div>
-        </div>
-
         <!-- 排序模式工具条：拖拽 + 一键按测试结果排序 -->
         <div id="libraryReorderToolbar" class="ml-library-reorder-toolbar" style="display:none;">
           <div class="ml-library-reorder-toolbar-main">
@@ -483,6 +472,10 @@
 
           <!-- 移动端 Apple Health 风格摘要与提要卡片（桌面端隐藏） -->
           <div id="mStatsHealth" class="m-stats-health"></div>
+          <details class="stats-quota-mobile">
+            <summary class="stats-quota-mobile-entry"><span data-i18n="供应商额度">供应商额度</span></summary>
+            <div data-stats-quota-mobile-slot></div>
+          </details>
 
           <!-- 移动端 Apple Health 风格二级子页面（桌面端隐藏，点击置顶/提要卡片推入） -->
           <div id="mHealthDetailPage" class="m-health-detail" hidden></div>
@@ -744,7 +737,7 @@
                 </div>
               </div>
     </div>
-            <section data-quota-scope="user" data-quota-context="overview"></section>
+            <div class="stats-quota-home"><section class="stats-quota-overview" data-quota-scope="user" data-quota-context="overview" aria-label="供应商额度" data-i18n-aria-label="供应商额度" tabindex="-1"></section></div>
           </div>
 
           <!-- 延迟与吞吐 -->
@@ -2514,7 +2507,7 @@
   <script src="/js/vendor/marked.min.js?v=restore-0930-20261003" defer></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003" defer></script>
   <script src="/js/quota-cycle-report.js?v=policy-20261113" defer></script>
-  <script src="/js/provider-quota-stats.js?v=cr-liquid-27" defer></script>
+  <script src="/js/provider-quota-stats.js?v=stats-quota-42" defer></script>
   <script src="/js/multi-dimension-chart.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/model-identity.js?v=1" defer></script>
   <script src="/js/provider-model-picker.js?v=restore-0930-unified-20261003" defer></script>
@@ -2536,9 +2529,9 @@
   <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129" defer></script>
   <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210" defer></script>
-  <script src="/js/app/stats-01-overview.js?v=cr-liquid-27" defer></script>
+  <script src="/js/app/stats-01-overview.js?v=stats-quota-42" defer></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=blora-agent-source-20261210" defer></script>
-  <script src="/js/stats-bento-desktop.js?v=cr-liquid-27" defer></script>
+  <script src="/js/stats-bento-desktop.js?v=stats-quota-42" defer></script>
   <script src="/js/stats-mobile-ios27.js?v=20261207b" defer></script>
   <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a" defer></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129" defer></script>
@@ -2555,12 +2548,12 @@
   <script src="/js/app/my-upstream.js?v=refactor-20261129" defer></script>
   <script src="/js/app/my-team-models.js?v=cr-liquid-27" defer></script>
   <script src="/js/shared/model-library-filter-bar.js?v=cr-liquid-38" defer></script>
-  <script src="/js/app/model-library-00-core.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-00-core.js?v=stats-quota-42" defer></script>
   <script src="/js/app/model-library-01-filters.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-02-order.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-03-quota.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-04-render.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/model-library-04-render-1.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/model-library-04-render-1.js?v=stats-quota-42" defer></script>
   <script src="/js/app/model-library-04-render-2.js?v=mobile-20261205" defer></script>
   <script src="/js/app/model-library-04-render-3.js?v=refactor-20261130" defer></script>
   <script src="/js/app/model-library-05-provider-key-picker.js?v=batch-bind-20261208" defer></script>

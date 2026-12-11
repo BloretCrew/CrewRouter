@@ -36,28 +36,12 @@
       this._select = event => this.onSelect(event);
     }
 
-    async loadQuotaOverview() {
-      const host = this.container?.querySelector('.aml-quota-host');
-      if (!host) return;
-      try {
-        if (window.CrewRouterQuotaStats?.mount && window.CrewRouterQuotaStats?.load) {
-          window.CrewRouterQuotaStats.mount(host, 'admin');
-          await window.CrewRouterQuotaStats.load(host);
-        } else host.textContent = tr('进入管理查看');
-      } catch (error) {
-        if (this.container?.querySelector('.aml-quota-host') === host) host.textContent = error.message;
-      }
-    }
-
     renderLanguage() {
       if (!this.container || !this.shell) return;
       const template = document.createElement('template');
       template.innerHTML = this.shell();
-      for (const selector of ['.aml-header', '.aml-quota-heading']) {
-        const current = this.container.querySelector(selector);
-        const next = template.content.querySelector(selector);
-        if (current?.replaceWith && next) current.replaceWith(next);
-      }
+      const header = template.content.querySelector('.aml-header');
+      if (header) this.container.querySelector('.aml-header')?.replaceWith(header);
       const more = this.container.querySelector('.aml-team-more-trigger > span:first-child');
       if (more) more.textContent = tr('更多 TEAM');
       const search = this.container.querySelector('[data-team-search]');
@@ -131,19 +115,6 @@
             <span class="aml-team-error" role="status"></span>
           </div>
         </section>
-        <section class="ml-model-quota-section aml-quota-overview model-quota-section" data-liquid-surface="panel" aria-labelledby="adminModelQuotaTitle">
-          <div class="ml-model-quota-section-header aml-quota-heading model-quota-section-header">
-            <div>
-              <h3 id="adminModelQuotaTitle">${html(tr('供应商额度'))}</h3>
-              <p>${html(tr('最后有效观测，非实时余额；查询失败时可能保留旧值。'))}</p>
-            </div>
-            <div class="aml-quota-actions">
-              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-action="quota-history">${html(tr('额度历史'))}</button>
-              <button type="button" class="blora-button ml-model-quota-refresh" data-variant="ghost" data-size="icon" data-action="refresh-quotas" title="${html(tr('刷新额度'))}" aria-label="${html(tr('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            </div>
-          </div>
-          <div class="aml-quota-host" data-quota-scope="admin" data-quota-context="overview" data-quota-embedded></div>
-        </section>
         <div class="aml-selection ml-library-reorder-toolbar" hidden>
           <div class="ml-library-reorder-toolbar-main">
             <span data-selection-count>${html(tr('未选择模型'))}</span>
@@ -171,7 +142,6 @@
       document.addEventListener?.('i18n:ready', this._language);
       this.renderTeams();
       this.syncControls();
-      this.loadQuotaOverview();
       this.loadTeams();
       window.FluentIcons?.mount(container);
       window.CrewRouterLiquid?.scan?.();
@@ -674,7 +644,6 @@
       if (options.teams) await this.loadTeams();
       if (options.clearSelection) this.selected.clear();
       await this.load();
-      await this.loadQuotaOverview();
     }
 
     onInput(event) {
@@ -752,16 +721,6 @@
         else if (action === 'trace-model') window.ModelTrace?.open(id);
         else if (action === 'trace-provider') window.ModelTrace?.open(null, { providerId: id });
         else if (action === 'uptime-model') await this.app.showModelUptimeDetail(id, this.findModel(id)?.name || id);
-        else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
-        else if (action === 'refresh-quotas') {
-          if (this.refreshingQuotas) return;
-          this.refreshingQuotas = true;
-          control.disabled = true;
-          try {
-            if (typeof this.app.refreshProviderQuotasFromLibrary === 'function') await this.app.refreshProviderQuotasFromLibrary();
-            else { await this.openManager('providers'); await this.app.refreshPageQuotas(); }
-          } finally { this.refreshingQuotas = false; control.disabled = false; }
-        }
         else if (action === 'quota-provider') { await this.app.checkProviderQuota(id); }
         else if (action === 'toggle-provider') {
           if (this._toggleLock) return;
