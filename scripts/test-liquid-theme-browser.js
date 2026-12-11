@@ -143,8 +143,11 @@ async function main() {
     await run(() => document.querySelector('[data-liquid-performance-toggle] input').click());
     await until(() => !document.querySelector('#theme-fixture .ind-rim') && !document.querySelector('#theme-fixture .blora-dropdown__menu').style.getPropertyValue('--lens'));
     assert.equal(await run(() => getComputedStyle(document.querySelector('#theme-fixture .blora-dropdown__menu')).backdropFilter), 'none');
-    await until(() => !!document.querySelector('.sidebar[data-liquid-baked]'));
-    console.log('Checked baked performance material');
+    await until(() => {
+      const sb = document.querySelector('.sidebar');
+      return sb && !sb.style.getPropertyValue('--lens') && !sb.hasAttribute('data-liquid-baked') && /blur\(/.test(getComputedStyle(sb).backdropFilter);
+    });
+    console.log('Checked real-time pass-through performance material');
     await run(() => document.querySelector('.lg-performance-actions button').click());
     await until(() => !!document.querySelector('.lg-performance-layer[open]'));
     await run(() => document.querySelector('.lg-performance-layer[open] button[data-liquid-perf="overlayMode"][value="live"]').click());

@@ -20,7 +20,7 @@
   const ICONS = { frost: '磨砂', standard: '彩色', clear: '透明' };
   const PERFORMANCE = { windowGlass: true, overlayMode: 'tinted', droplet: true, motion: true, shadows: true };
   const PERF_ROWS = [
-    ['windowGlass', '窗口与常驻栏模糊', '用预烘焙材质替换常驻界面的实时模糊与折射。'],
+    ['windowGlass', '窗口与常驻栏模糊', '关闭常驻界面的实时折射透镜，改用轻量实时模糊以保证流畅与实时透过。'],
     ['overlayMode', '临时浮层效果', '菜单、下拉框、通知与对话框的渲染方式。'],
     ['droplet', '选中指示器折射', '关闭水滴的边缘实时折射与拖拽速度形变。'],
     ['motion', '界面过渡动效', '跳过视图切换、浮层退场与装饰过渡动效。'],
@@ -35,7 +35,7 @@
     '选择开启「性能优先」时要削弱的视觉效果：': 'Choose which visual effects to reduce:',
     '窗口与常驻栏模糊': 'Window and persistent bar blur', '临时浮层效果': 'Overlay effects', '着色表面（流畅）': 'Tinted surfaces', '保留实时模糊': 'Keep live blur',
     '选中指示器折射': 'Selection indicator refraction', '界面过渡动效': 'Interface transitions', '多层阴影与失焦滤镜': 'Layered shadows', '完成': 'Done',
-    '用预烘焙材质替换常驻界面的实时模糊与折射。': 'Replace live blur and refraction on persistent surfaces with baked material.',
+    '关闭常驻界面的实时折射透镜，改用轻量实时模糊以保证流畅与实时透过。': 'Replace live refraction lenses on persistent surfaces with lightweight real-time blur.',
     '菜单、下拉框、通知与对话框的渲染方式。': 'Rendering for menus, dropdowns, notifications, and dialogs.',
     '关闭水滴的边缘实时折射与拖拽速度形变。': 'Disable droplet edge refraction and drag deformation.',
     '跳过视图切换、浮层退场与装饰过渡动效。': 'Skip view changes, overlay exits, and decorative transitions.',
@@ -98,7 +98,7 @@
   const appearance = loadAppearance();
   const assets = filePage ? 'theme-assets/wallpapers/' : '/assets/wallpapers/';
   const LENS_DATA = ['data-palette', 'data-icon-mode', 'data-reduce-motion', 'data-translucency', 'data-liquid-performance', 'data-liquid-perf-panels', 'data-liquid-perf-overlays', 'data-liquid-perf-droplet', 'data-liquid-perf-motion', 'data-liquid-perf-shadows'];
-  const LENS_STYLE = ['--lg-wall-image', '--product-wallpaper', '--lg-baked-wallpaper', '--lg-baked-size'];
+  const LENS_STYLE = ['--lg-wall-image', '--product-wallpaper'];
 
   function normalizeAppearance(input) {
     const saved = input && typeof input === 'object' ? input : {};
@@ -194,15 +194,7 @@
     if (host) host.dataset.mode = mode;
     applyEffectsState();
     if (mode !== 'theme' || (!LENS && !perf('panels')) || transparency.matches) clearWallpaperRaster();
-    else {
-      if (!perf('panels')) clearBakedAppearance();
-      else {
-        $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
-        const svg = $('#lg-wallpaper > svg');
-        if (svg) svg.style.removeProperty('display');
-      }
-      scheduleWallpaperRaster();
-    }
+    else scheduleWallpaperRaster();
     syncPickers();
     syncPerformanceControls();
   }
@@ -227,10 +219,15 @@
   }
 
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
-  const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]), .lg-page.active [data-liquid-surface="empty"]';
+  const PAGE_PANELS = [
+    '.lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"])',
+    '.lg-page.active :is([data-liquid-surface="empty"], .model-library-empty)',
+    '.lg-page.active.blora-agent-page :is(.ba-history, .ba-main)',
+    ':is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap',
+  ].join(', ');
   const TEAM_PANELS = ':is(#modelLibraryPage, #adminModelLibraryPage).active .model-library-grid > .model-library-team';
   const VIEWPORT_GATED = `${PAGE_PANELS}, ${TEAM_PANELS}, .lg-page.active .cr-health-pill`;
-  const PERSISTENT_PANELS = `${PAGE_PANELS}, ${TEAM_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
+  const PERSISTENT_PANELS = `${PAGE_PANELS}, ${TEAM_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page :is(.ba-history, .ba-main), [data-liquid-panel]`;
   const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
   const MODEL_PICKER_PANELS = '.provider-model-picker-dialog[open], #keyModelsModal[open], #modelPickerModal[open], .model-picker-modal, .key-model-picker-dialog[open]';
   const NATIVE_POPOVER = '.lg-native-select-popup';
@@ -527,7 +524,7 @@
   function scanLenses() {
     adoptGlassHosts();
     if (pageViewport) {
-      const panels = lensesDisabled() || perf('panels') ? new Set() : new Set($$(VIEWPORT_GATED));
+      const panels = ROOT.dataset.translucency === 'off' ? new Set() : new Set($$(VIEWPORT_GATED));
       for (const el of observedPagePanels) {
         if (!panels.has(el)) {
           pageViewport.unobserve(el);
@@ -807,44 +804,6 @@
     $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
     const svg = $('#lg-wallpaper > svg');
     if (svg) svg.style.removeProperty('display');
-    clearBakedAppearance();
-  }
-  const bakedElements = new Set();
-  let bakedFrame = 0, bakedReady = false;
-  function clearBakedAppearance() {
-    bakedReady = false;
-    ROOT.style.removeProperty('--lg-baked-wallpaper');
-    ROOT.style.removeProperty('--lg-baked-size');
-    for (const el of bakedElements) {
-      el.style.removeProperty('--lg-baked-position');
-      el.removeAttribute('data-liquid-baked');
-    }
-    bakedElements.clear();
-  }
-  function queueBakedAlignment() {
-    if (!scope || !perf('panels') || !bakedReady || bakedFrame) return;
-    bakedFrame = scope.frame(() => {
-      bakedFrame = 0;
-      if (!perf('panels') || !bakedReady) return;
-      const active = new Set();
-      for (const [profile, selector] of TARGET_GROUPS) {
-        if (!['window', 'capsule', 'dock', 'panel'].includes(profile)) continue;
-        for (const el of $$(selector)) {
-          if ((profile === 'panel' && !el.matches(PERSISTENT_PANELS)) || !isVisibleGlass(el)) continue;
-          active.add(el);
-        }
-      }
-      // Read geometry together, then write; this path updates at most once per frame.
-      const positions = [...active].map(el => [el, el.getBoundingClientRect()]);
-      for (const el of bakedElements) if (!active.has(el)) {
-        el.removeAttribute('data-liquid-baked'); el.style.removeProperty('--lg-baked-position'); bakedElements.delete(el);
-      }
-      for (const [el, box] of positions) {
-        if (!bakedElements.has(el)) { bakedElements.add(el); el.setAttribute('data-liquid-baked', ''); }
-        const position = `${-Math.round(box.left)}px ${-Math.round(box.top)}px`;
-        if (el.style.getPropertyValue('--lg-baked-position') !== position) el.style.setProperty('--lg-baked-position', position);
-      }
-    });
   }
   function scheduleWallpaperRaster() {
     if (!scope || wallpaperFrame || (!LENS && !perf('panels')) || consoleStillLoading()) return;
@@ -853,7 +812,6 @@
   async function rasterizeWallpaper() {
     const host = $('#lg-wallpaper[data-mode="theme"]');
     if (!host || ROOT.dataset.translucency === 'off') return;
-    const bake = perf('panels');
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     const scale = Math.min(devicePixelRatio || 1, 2, 2560 / Math.max(w, h));
@@ -861,12 +819,13 @@
     const style = getComputedStyle(host);
     const colors = WALL_COLORS.map(token => style.getPropertyValue(token).trim());
     if (colors.some(color => !color)) return;
-    const key = [width, height, bake, ...colors].join('|');
+    const key = [width, height, ...colors].join('|');
     if (key === wallpaperKey) return;
     wallpaperKey = key;
     const version = ++wallpaperGeneration;
     const signal = scope.signal;
-    // Resolve colours in a standalone SVG so Chrome samples one static layer.
+    // Resolve colours in a standalone SVG so Chrome samples one static layer
+    // cleanly in both full Liquid mode and real-time pass-through perf mode.
     // Never decode or sample a user's custom or original wallpaper here.
     let svg = WALLPAPER.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" ');
     for (let i = 0; i < WALL_COLORS.length; i++) {
@@ -880,31 +839,15 @@
       img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
       await img.decode();
       if (signal.aborted || wallpaperGeneration !== version || !host.isConnected) return;
-      const draw = (ctx, w, h, padding = 0) => {
-        const fit = Math.max((w + padding * 2) / 1800, (h + padding * 2) / 1200);
-        ctx.drawImage(img, (w - 1800 * fit) / 2, (h - 1200 * fit) / 2, 1800 * fit, 1200 * fit);
-      };
-      if (bake) {
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * .5)); canvas.height = Math.max(1, Math.round(h * .5));
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) return;
-        ctx.filter = 'blur(4px)';
-        draw(ctx, canvas.width, canvas.height, 12);
-        ROOT.style.setProperty('--lg-baked-wallpaper', cssUrl(canvas.toDataURL()));
-        ROOT.style.setProperty('--lg-baked-size', `${w}px ${h}px`);
-        bakedReady = true;
-        queueBakedAlignment();
-      } else {
-        const canvas = host.querySelector('.lg-wallpaper-raster') || document.createElement('canvas');
-        canvas.className = 'lg-wallpaper-raster'; canvas.width = width; canvas.height = height;
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) return;
-        draw(ctx, width, height);
-        host.append(canvas);
-        const inlineSvg = host.querySelector(':scope > svg');
-        if (inlineSvg) inlineSvg.style.display = 'none';
-      }
+      const canvas = host.querySelector('.lg-wallpaper-raster') || document.createElement('canvas');
+      canvas.className = 'lg-wallpaper-raster'; canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) return;
+      const fit = Math.max(width / 1800, height / 1200);
+      ctx.drawImage(img, (width - 1800 * fit) / 2, (height - 1200 * fit) / 2, 1800 * fit, 1200 * fit);
+      host.append(canvas);
+      const inlineSvg = host.querySelector(':scope > svg');
+      if (inlineSvg) inlineSvg.style.display = 'none';
     } catch { if (wallpaperGeneration === version) clearWallpaperRaster(); }
   }
 
@@ -1156,14 +1099,13 @@
       scanLenses();
       scanDroplets();
       updateIndicators();
-      queueBakedAlignment();
     });
   }
 
   // Content boards mount after the first scan (async model/prompt lists). Watch
   // only those hosts' direct children so a late board still gets its lens
   // without a document-wide observer.
-  const CONTENT_HOSTS = '.model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content';
+  const CONTENT_HOSTS = '.model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content, .up-body, #suitesDetail';
   const contentObserved = new WeakSet();
   let contentObserver = null;
   function watchContentHosts() {
@@ -1565,7 +1507,7 @@
       adoptedHosts.clear();
       defs?.remove(); defs = null;
       optics.clearCache(); palettePreviews.clear(); previewMaterial = '';
-      clearWallpaperRaster(); wallpaperFrame = 0; bakedFrame = 0;
+      clearWallpaperRaster(); wallpaperFrame = 0;
       $('#lg-wallpaper')?.remove();
       toastStackEl?.remove(); toastStackEl = null;
       for (const [key, val] of rootValues) { if (val == null) ROOT.removeAttribute(key); else ROOT.setAttribute(key, val); }
@@ -1632,7 +1574,6 @@
       resizeWallTimer = setTimeout(() => { resizeWallTimer = 0; scheduleWallpaperRaster(); }, 120);
     }, { passive: true });
     scope.cleanup(() => { clearTimeout(resizeWallTimer); resizeWallTimer = 0; });
-    scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });
     for (const event of ['blora-open', 'blora-close', 'beforetoggle', 'toggle']) scope.listen(document, event, scheduleScan, true);
     const scanInteractive = e => {
       const tip = e.target.closest?.('.blora-tooltip, blora-tooltip');
