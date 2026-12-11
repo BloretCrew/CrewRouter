@@ -192,11 +192,9 @@
 .lg-page.blora-admin-settings-page .admin-default-theme-control blora-select::part(trigger),
 .lg-page.blora-admin-settings-page .settings-section blora-select::part(trigger) {
   box-sizing: border-box;
-  min-height: 40px;
-  border-radius: var(--lg-radius-pill);
-  background: var(--lg-surface);
-  line-height: 40px;
-  box-shadow: 0 0 0 1px var(--lg-glass-edge);
+  min-height: 36px;
+  border-radius: 999px;
+  line-height: 36px;
 }
 .lg-page.blora-admin-settings-page .admin-default-theme-help { color: var(--lg-fg-tertiary); }
 .lg-page.blora-admin-settings-page .settings-section .blora-button { font-family: var(--lg-font); }

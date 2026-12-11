@@ -34,11 +34,21 @@
       try { URL.revokeObjectURL(entry.url); } catch { /* already revoked */ }
     }
   }
+  const defsRoots = new Set();
+  function registerDefsRoot(el) { if (el) defsRoots.add(el); }
+  function unregisterDefsRoot(el) { if (el) defsRoots.delete(el); }
   function isUrlInUse(url) {
-    const defs = document.getElementById('lg-lens-defs');
-    if (!defs) return false;
-    for (const img of defs.querySelectorAll('feImage')) {
-      if (img.getAttribute('href') === url) return true;
+    const mainDefs = document.getElementById('lg-lens-defs');
+    if (mainDefs) {
+      for (const img of mainDefs.querySelectorAll('feImage')) {
+        if (img.getAttribute('href') === url) return true;
+      }
+    }
+    for (const root of defsRoots) {
+      if (!root?.isConnected) { defsRoots.delete(root); continue; }
+      for (const img of root.querySelectorAll('feImage')) {
+        if (img.getAttribute('href') === url) return true;
+      }
     }
     return false;
   }
@@ -305,6 +315,7 @@
   }
 
   window.CrewRouterLiquidOptics = Object.freeze({ lensParams, displacementMap, filterMarkup, patchFilter, createFilter,
+    registerDefsRoot, unregisterDefsRoot,
     clearCache() {
       for (const entry of maps.values()) revokeEntry(entry);
       maps.clear(); pixels = 0; scratch = null;

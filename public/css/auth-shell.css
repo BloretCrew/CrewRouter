@@ -384,8 +384,8 @@ body.blora-page.lg-scope .purchase-btn:active:not(:disabled) { scale: .955; tran
 body.blora-page.lg-scope .purchase-btn:disabled { opacity: 0.45; }
 body.blora-page.lg-scope .back-link { color: var(--lg-accent-ink); }
 body.blora-page.lg-scope .error-text { color: var(--lg-red-ink); }
-/* 语言选择（页面顶部的绝对定位 <select> 控件）改为玻璃胶囊，不误伤 <blora-dropdown> */
-body.blora-page.lg-scope select#langToggle {
+/* 语言选择（页面顶部的绝对定位 <select> 控件）仅约束非液态皮肤，液态皮肤交由 liquid-material.css 统一胶囊样式 */
+:root:not([data-skin="liquid"]) body.blora-page.lg-scope select#langToggle {
   height: 32px !important;
   padding: 0 10px !important;
   border: 1px solid var(--lg-glass-border) !important;
