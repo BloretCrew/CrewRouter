@@ -330,11 +330,11 @@
 /* Shared filter controls follow the same field, button and selection materials. */
 :root[data-skin="liquid"] .ml-filter-shell {
   gap: 10px; padding: 10px 12px;
-  border: 0; background: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
+  border: 0; background-color: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 :root[data-skin="liquid"] :is(.ml-filter-shell.is-sticky, .model-library-sticky-bar, #apiKeysStickyBar) {
-  background: var(--g-tint-menu);
+  background-color: var(--g-tint-menu);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu));
   backdrop-filter: var(--lens, var(--g-fallback-menu));
 }
