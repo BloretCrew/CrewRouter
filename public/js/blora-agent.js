@@ -485,6 +485,7 @@
       const hint = element.querySelector('#baWorkspaceHint');
       const save = element.querySelector('[data-workspace-save]');
       let current = null;
+      let browseSeq = 0;
       element.querySelector('[data-workspace-cancel]')?.addEventListener('click', () => element.close('cancel'));
 
       const showMessage = (text, tone) => {
@@ -496,6 +497,7 @@
       };
 
       const load = async (path) => {
+        const seq = ++browseSeq;
         save.disabled = true;
         current = null;
         showMessage(t('正在读取文件夹...'));
@@ -503,6 +505,7 @@
           const query = path ? `?path=${encodeURIComponent(path)}` : '';
           const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/workspaces/browse${query}`, { credentials: 'same-origin' });
           const data = await response.json().catch(() => ({}));
+          if (seq !== browseSeq) return;
           if (!response.ok) throw new Error(data.error || t('读取文件夹失败'));
           current = data.path;
           pathLabel.textContent = data.path;
@@ -533,6 +536,7 @@
           if (!data.parent && !entries.length) showMessage(t('没有子文件夹'));
           save.disabled = false;
         } catch (error) {
+          if (seq !== browseSeq) return;
           current = null;
           pathLabel.textContent = '';
           showMessage(error.message, 'danger');
