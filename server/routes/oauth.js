@@ -651,11 +651,11 @@ function renderDeviceShell(body, subtitle = '设备授权') {
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <link rel="stylesheet" href="/css/auth-shell.css?v=lg-6">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-27">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-28">
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
-  <script src="/js/liquid-optics.js?v=cr-liquid-27" defer></script>
-  <script src="/js/liquid-switch.js?v=cr-liquid-27" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-27" defer></script>
+  <script src="/js/liquid-optics.js?v=cr-liquid-28" defer></script>
+  <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-28" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-27">
   <script src="/js/oauth-client-icon.js"></script>
   <style>
@@ -666,7 +666,7 @@ function renderDeviceShell(body, subtitle = '设备授权') {
   </style>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-27">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-28">
 </head>
 <body class="blora-page lg-scope">
   <main class="auth-page login-container">

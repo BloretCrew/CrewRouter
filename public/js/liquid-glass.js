@@ -20,7 +20,7 @@
   const ICONS = { frost: '磨砂', standard: '彩色', clear: '透明' };
   const PERFORMANCE = { windowGlass: true, overlayMode: 'tinted', droplet: true, motion: true, shadows: true };
   const PERF_ROWS = [
-    ['windowGlass', '窗口与常驻栏模糊', '用预烘焙材质替换常驻界面的实时模糊与折射。'],
+    ['windowGlass', '窗口与常驻栏模糊', '关闭常驻界面的实时折射透镜，改用轻量实时模糊以保证流畅与实时透过。'],
     ['overlayMode', '临时浮层效果', '菜单、下拉框、通知与对话框的渲染方式。'],
     ['droplet', '选中指示器折射', '关闭水滴的边缘实时折射与拖拽速度形变。'],
     ['motion', '界面过渡动效', '跳过视图切换、浮层退场与装饰过渡动效。'],
@@ -35,7 +35,7 @@
     '选择开启「性能优先」时要削弱的视觉效果：': 'Choose which visual effects to reduce:',
     '窗口与常驻栏模糊': 'Window and persistent bar blur', '临时浮层效果': 'Overlay effects', '着色表面（流畅）': 'Tinted surfaces', '保留实时模糊': 'Keep live blur',
     '选中指示器折射': 'Selection indicator refraction', '界面过渡动效': 'Interface transitions', '多层阴影与失焦滤镜': 'Layered shadows', '完成': 'Done',
-    '用预烘焙材质替换常驻界面的实时模糊与折射。': 'Replace live blur and refraction on persistent surfaces with baked material.',
+    '关闭常驻界面的实时折射透镜，改用轻量实时模糊以保证流畅与实时透过。': 'Replace live refraction lenses on persistent surfaces with lightweight real-time blur.',
     '菜单、下拉框、通知与对话框的渲染方式。': 'Rendering for menus, dropdowns, notifications, and dialogs.',
     '关闭水滴的边缘实时折射与拖拽速度形变。': 'Disable droplet edge refraction and drag deformation.',
     '跳过视图切换、浮层退场与装饰过渡动效。': 'Skip view changes, overlay exits, and decorative transitions.',
@@ -98,7 +98,7 @@
   const appearance = loadAppearance();
   const assets = filePage ? 'theme-assets/wallpapers/' : '/assets/wallpapers/';
   const LENS_DATA = ['data-palette', 'data-icon-mode', 'data-reduce-motion', 'data-translucency', 'data-liquid-performance', 'data-liquid-perf-panels', 'data-liquid-perf-overlays', 'data-liquid-perf-droplet', 'data-liquid-perf-motion', 'data-liquid-perf-shadows'];
-  const LENS_STYLE = ['--lg-wall-image', '--product-wallpaper', '--lg-baked-wallpaper', '--lg-baked-size'];
+  const LENS_STYLE = ['--lg-wall-image', '--product-wallpaper'];
 
   function normalizeAppearance(input) {
     const saved = input && typeof input === 'object' ? input : {};
@@ -194,11 +194,7 @@
     if (host) host.dataset.mode = mode;
     applyEffectsState();
     if (mode !== 'theme' || (!LENS && !perf('panels')) || transparency.matches) clearWallpaperRaster();
-    else {
-      if (!perf('panels')) clearBakedAppearance();
-      else $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
-      scheduleWallpaperRaster();
-    }
+    else scheduleWallpaperRaster();
     syncPickers();
     syncPerformanceControls();
   }
@@ -223,8 +219,15 @@
   }
 
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
-  const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]), .lg-page.active [data-liquid-surface="empty"]';
-  const PERSISTENT_PANELS = `${PAGE_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
+  const PAGE_PANELS = [
+    '.lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"])',
+    '.lg-page.active :is([data-liquid-surface="empty"], .model-library-empty)',
+    '.lg-page.active.blora-agent-page :is(.ba-history, .ba-main)',
+    ':is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap',
+  ].join(', ');
+  const TEAM_PANELS = ':is(#modelLibraryPage, #adminModelLibraryPage).active .model-library-grid > .model-library-team';
+  const VIEWPORT_GATED = `${PAGE_PANELS}, ${TEAM_PANELS}, .lg-page.active .cr-health-pill`;
+  const PERSISTENT_PANELS = `${PAGE_PANELS}, ${TEAM_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page :is(.ba-history, .ba-main), [data-liquid-panel]`;
   const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
   const MODEL_PICKER_PANELS = '.provider-model-picker-dialog[open], #keyModelsModal[open], #modelPickerModal[open], .model-picker-modal, .key-model-picker-dialog[open]';
   const NATIVE_POPOVER = '.lg-native-select-popup';
@@ -356,10 +359,26 @@
     if (!narrow.matches && !coarse.matches) return false;
     // Explicit glass sections get a lens on touch Chromium too, but only
     // while intersecting the viewport and never in reduced panel mode.
-    if (profile === 'panel' && el.matches(PAGE_PANELS)) return false;
+    if (profile === 'panel' && el.matches(`${PAGE_PANELS}, ${TEAM_PANELS}`)) return false;
     if (profile === 'menu' && (el.matches('.blora-select__popup, .blora-dropdown__menu, .lg-native-select-popup') || el.matches(LEGACY_MENUS))) return false;
     // Limit live refraction to small navigation surfaces on touch/narrow screens.
     return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
+  }
+
+  function isStickyFloating(el) {
+    return el.classList.contains('is-sticky') || el.matches('.model-library-sticky-bar, #apiKeysStickyBar');
+  }
+  function effectiveProfile(el, profile) {
+    if (profile === 'capsule' && isStickyFloating(el)) return 'sticky';
+    return profile;
+  }
+  function surfaceKind(el, profile) {
+    if (profile === 'window') return 'backdrop';
+    if (profile === 'panel' && el.matches(PERSISTENT_PANELS)) return 'backdrop';
+    if (profile === 'capsule' && !isStickyFloating(el) && !el.matches('.mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile')) {
+      return 'backdrop';
+    }
+    return 'overlay';
   }
 
   function unregister(el) {
@@ -401,9 +420,11 @@
       img?.setAttribute('width', w); img?.setAttribute('height', h);
       return;
     }
-    const key = [w, h, r].join('|');
+    const surface = surfaceKind(el, profile);
+    const activeProfile = effectiveProfile(el, profile);
+    const key = [w, h, r, surface, activeProfile].join('|');
     if (lens.key === key && !lens.stretched) return;
-    const params = optics.lensParams(profile, w, h, r);
+    const params = optics.lensParams(activeProfile, w, h, r, { surface });
     if (!params) { unregister(el); return; }
     const map = optics.displacementMap(w, h, { ...params, r: Math.round(params.r) });
     if (!map) { unregister(el); return; }
@@ -419,12 +440,15 @@
 
   function isVisibleGlass(el) {
     if (!el || !el.isConnected) return false;
-    if (el.matches(LEGACY_MENUS) && getComputedStyle(el).opacity === '0') return false;
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
     if (el.matches('.blora-select__popup') && !el.hasAttribute('data-open')) return false;
     if (el.matches('.blora-dropdown__menu')) {
       const dropdown = el.closest('.blora-dropdown, blora-dropdown');
       if (dropdown && !dropdown.matches('[data-open], [open]') && !dropdown.closest('blora-dropdown[open], blora-dropdown[data-open]')) return false;
+    }
+    if (el.matches('.blora-tooltip__bubble')) {
+      const tip = el.closest('.blora-tooltip, blora-tooltip');
+      if (tip && !tip.matches(':hover, :focus-within, [data-open]')) return false;
     }
     if (el.matches && el.matches('blora-dialog, blora-drawer, blora-command')) {
       let popoverOpen = false;
@@ -432,13 +456,15 @@
       if (!el.hasAttribute('open') && !popoverOpen) return false;
     }
     if (!el.offsetWidth || !el.offsetHeight) return false;
+    if (el.matches(LEGACY_MENUS) && getComputedStyle(el).opacity === '0') return false;
+    if (typeof el.checkVisibility === 'function') return el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true });
     return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   }
 
   function register(el, profile) {
     if (!el || lenses.has(el) || profileDisabled(el, profile)) return;
     if (profile !== 'rim' && !isVisibleGlass(el)) return;
-    if (el.matches(PAGE_PANELS) && pageViewport && !visiblePagePanels.has(el)) return;
+    if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
     const box = lensBox(el);
     if (!box) return;
     const filter = optics.createFilter(ensureDefs(), `liquid-lens-${++serial}`);
@@ -460,7 +486,7 @@
     for (const [el, profile] of scanQueue) {
       scanQueue.delete(el);
       registerQueued(el, profile);
-      if (performance.now() - start >= 8) break;
+      if (performance.now() - start >= 24) break;
     }
     if (scanQueue.size) scope?.frame(pumpScan);
     else scanning = false;
@@ -498,25 +524,54 @@
   let pageViewport = null;
   const observedPagePanels = new Set();
   const visiblePagePanels = new Set();
+  function inViewportWithMargin(el, margin = 160) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    return r.bottom >= -margin && r.top <= innerHeight + margin && r.right >= -margin && r.left <= innerWidth + margin;
+  }
   function scanLenses() {
     adoptGlassHosts();
     if (pageViewport) {
-      const panels = lensesDisabled() || perf('panels') ? new Set() : new Set($$(PAGE_PANELS));
-      for (const el of observedPagePanels) if (!panels.has(el)) { pageViewport.unobserve(el); observedPagePanels.delete(el); visiblePagePanels.delete(el); unregister(el); }
-      for (const el of panels) if (!observedPagePanels.has(el)) { observedPagePanels.add(el); pageViewport.observe(el); }
+      const panels = ROOT.dataset.translucency === 'off' ? new Set() : new Set($$(VIEWPORT_GATED));
+      for (const el of observedPagePanels) {
+        if (!panels.has(el)) {
+          pageViewport.unobserve(el);
+          observedPagePanels.delete(el);
+          visiblePagePanels.delete(el);
+          el.removeAttribute('data-liquid-offscreen');
+          unregister(el);
+        }
+      }
+      for (const el of panels) {
+        if (!observedPagePanels.has(el)) {
+          observedPagePanels.add(el);
+          if (inViewportWithMargin(el)) {
+            visiblePagePanels.add(el);
+            el.removeAttribute('data-liquid-offscreen');
+          } else {
+            el.setAttribute('data-liquid-offscreen', 'true');
+          }
+          pageViewport.observe(el);
+        }
+      }
     }
     for (const [el, lens] of lenses) {
       if (!el.isConnected || !lens.box.isConnected || profileDisabled(el, lens.profile) ||
-          (lens.profile !== 'rim' && (!isVisibleGlass(el) || (el.matches('.cr-pn-card') && !el.matches('.is-active'))))) unregister(el);
+          (lens.profile !== 'rim' && (!isVisibleGlass(el) || (el.matches('.cr-pn-card') && !el.matches('.is-active'))))) {
+        unregister(el);
+      } else if (lens.profile === 'capsule') {
+        const expectedTail = `|${surfaceKind(el, lens.profile)}|${effectiveProfile(el, lens.profile)}`;
+        if (lens.key && !lens.key.endsWith(expectedTail)) updateLens(el);
+      }
     }
     if (lensesDisabled()) return;
     const queue = (el, profile) => {
-      if (el.matches(PAGE_PANELS) && pageViewport && !visiblePagePanels.has(el)) return;
+      if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
       if (!lenses.has(el) && !scanQueue.has(el) && !profileDisabled(el, profile) && isVisibleGlass(el)) scanQueue.set(el, profile);
     };
     for (const [profile, selector] of TARGET_GROUPS) $$(selector).forEach(el => queue(el, profile));
     shadowPopups().forEach(([el, profile]) => queue(el, profile));
-    if (!scanning && scanQueue.size) { scanning = true; scope.frame(pumpScan); }
+    if (!scanning && scanQueue.size) { scanning = true; pumpScan(); }
   }
 
   const lensRefresh = new Set();
@@ -550,7 +605,9 @@
   let indicatorResize = null;
 
   function syncRim(box, item) {
-    const disabled = !box.offsetWidth || !box.offsetHeight || profileDisabled(box, 'rim');
+    const isMobileBar = box.matches('.mobile-bottom-tabbar__list');
+    const hasSelection = isMobileBar || indGeo.get(box)?.o === '1' || !!box.querySelector(IND_SEL)?.offsetWidth;
+    const disabled = !box.offsetWidth || !box.offsetHeight || !hasSelection || profileDisabled(box, 'rim');
     const rim = item.rim;
     if (disabled) {
       if (rim) { unregister(rim); rim.remove(); item.rim = null; }
@@ -574,6 +631,8 @@
       if (!prev || prev.o !== '0') {
         indGeo.set(box, { x: '', y: '', w: '', h: '', o: '0' });
         box.style.setProperty('--ind-o', '0');
+        const item = readyBoxes.get(box);
+        if (item) syncRim(box, item);
       }
       return;
     }
@@ -589,6 +648,7 @@
       box.style.setProperty('--ind-h', h);
       box.style.setProperty('--ind-o', '1');
       const item = readyBoxes.get(box);
+      if (item && prev?.o !== '1') syncRim(box, item);
       const dx = parseFloat(x) - parseFloat(prev?.x), dy = parseFloat(y) - parseFloat(prev?.y);
       if (item && prev?.sel && sel !== prev.sel && !reduced() && !perf('droplet') && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
         box.classList.remove('ind-moving-x', 'ind-moving-y');
@@ -755,44 +815,8 @@
     wallpaperGeneration++;
     wallpaperKey = '';
     $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
-    clearBakedAppearance();
-  }
-  const bakedElements = new Set();
-  let bakedFrame = 0, bakedReady = false;
-  function clearBakedAppearance() {
-    bakedReady = false;
-    ROOT.style.removeProperty('--lg-baked-wallpaper');
-    ROOT.style.removeProperty('--lg-baked-size');
-    for (const el of bakedElements) {
-      el.style.removeProperty('--lg-baked-position');
-      el.removeAttribute('data-liquid-baked');
-    }
-    bakedElements.clear();
-  }
-  function queueBakedAlignment() {
-    if (!scope || !perf('panels') || !bakedReady || bakedFrame) return;
-    bakedFrame = scope.frame(() => {
-      bakedFrame = 0;
-      if (!perf('panels') || !bakedReady) return;
-      const active = new Set();
-      for (const [profile, selector] of TARGET_GROUPS) {
-        if (!['window', 'capsule', 'dock', 'panel'].includes(profile)) continue;
-        for (const el of $$(selector)) {
-          if ((profile === 'panel' && !el.matches(PERSISTENT_PANELS)) || !isVisibleGlass(el)) continue;
-          active.add(el);
-        }
-      }
-      // Read geometry together, then write; this path updates at most once per frame.
-      const positions = [...active].map(el => [el, el.getBoundingClientRect()]);
-      for (const el of bakedElements) if (!active.has(el)) {
-        el.removeAttribute('data-liquid-baked'); el.style.removeProperty('--lg-baked-position'); bakedElements.delete(el);
-      }
-      for (const [el, box] of positions) {
-        if (!bakedElements.has(el)) { bakedElements.add(el); el.setAttribute('data-liquid-baked', ''); }
-        const position = `${-Math.round(box.left)}px ${-Math.round(box.top)}px`;
-        if (el.style.getPropertyValue('--lg-baked-position') !== position) el.style.setProperty('--lg-baked-position', position);
-      }
-    });
+    const svg = $('#lg-wallpaper > svg');
+    if (svg) svg.style.removeProperty('display');
   }
   function scheduleWallpaperRaster() {
     if (!scope || wallpaperFrame || (!LENS && !perf('panels')) || consoleStillLoading()) return;
@@ -801,7 +825,6 @@
   async function rasterizeWallpaper() {
     const host = $('#lg-wallpaper[data-mode="theme"]');
     if (!host || ROOT.dataset.translucency === 'off') return;
-    const bake = perf('panels');
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     const scale = Math.min(devicePixelRatio || 1, 2, 2560 / Math.max(w, h));
@@ -809,12 +832,13 @@
     const style = getComputedStyle(host);
     const colors = WALL_COLORS.map(token => style.getPropertyValue(token).trim());
     if (colors.some(color => !color)) return;
-    const key = [width, height, bake, ...colors].join('|');
+    const key = [width, height, ...colors].join('|');
     if (key === wallpaperKey) return;
     wallpaperKey = key;
     const version = ++wallpaperGeneration;
     const signal = scope.signal;
-    // Resolve colours in a standalone SVG so Chrome samples one static layer.
+    // Resolve colours in a standalone SVG so Chrome samples one static layer
+    // cleanly in both full Liquid mode and real-time pass-through perf mode.
     // Never decode or sample a user's custom or original wallpaper here.
     let svg = WALLPAPER.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" ');
     for (let i = 0; i < WALL_COLORS.length; i++) {
@@ -828,29 +852,15 @@
       img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
       await img.decode();
       if (signal.aborted || wallpaperGeneration !== version || !host.isConnected) return;
-      const draw = (ctx, w, h, padding = 0) => {
-        const fit = Math.max((w + padding * 2) / 1800, (h + padding * 2) / 1200);
-        ctx.drawImage(img, (w - 1800 * fit) / 2, (h - 1200 * fit) / 2, 1800 * fit, 1200 * fit);
-      };
-      if (bake) {
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * .5)); canvas.height = Math.max(1, Math.round(h * .5));
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) return;
-        ctx.filter = 'blur(4px)';
-        draw(ctx, canvas.width, canvas.height, 12);
-        ROOT.style.setProperty('--lg-baked-wallpaper', cssUrl(canvas.toDataURL()));
-        ROOT.style.setProperty('--lg-baked-size', `${w}px ${h}px`);
-        bakedReady = true;
-        queueBakedAlignment();
-      } else {
-        const canvas = host.querySelector('.lg-wallpaper-raster') || document.createElement('canvas');
-        canvas.className = 'lg-wallpaper-raster'; canvas.width = width; canvas.height = height;
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) return;
-        draw(ctx, width, height);
-        host.append(canvas);
-      }
+      const canvas = host.querySelector('.lg-wallpaper-raster') || document.createElement('canvas');
+      canvas.className = 'lg-wallpaper-raster'; canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) return;
+      const fit = Math.max(width / 1800, height / 1200);
+      ctx.drawImage(img, (width - 1800 * fit) / 2, (height - 1200 * fit) / 2, 1800 * fit, 1200 * fit);
+      host.append(canvas);
+      const inlineSvg = host.querySelector(':scope > svg');
+      if (inlineSvg) inlineSvg.style.display = 'none';
     } catch { if (wallpaperGeneration === version) clearWallpaperRaster(); }
   }
 
@@ -1102,19 +1112,20 @@
       scanLenses();
       scanDroplets();
       updateIndicators();
-      queueBakedAlignment();
     });
   }
 
   // Content boards mount after the first scan (async model/prompt lists). Watch
   // only those hosts' direct children so a late board still gets its lens
   // without a document-wide observer.
-  const CONTENT_HOSTS = '.model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content';
+  const CONTENT_HOSTS = '#adminModelLibraryPage, .model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content, .up-body, #suitesDetail';
   const contentObserved = new WeakSet();
   let contentObserver = null;
   function watchContentHosts() {
     if (!scope) return;
-    if (!contentObserver) contentObserver = new MutationObserver(() => scheduleScan());
+    if (!contentObserver) contentObserver = new MutationObserver(records => {
+      if (records.some(r => r.addedNodes.length || r.removedNodes.length)) scheduleScan();
+    });
     for (const host of $$(CONTENT_HOSTS)) {
       if (contentObserved.has(host)) continue;
       contentObserved.add(host);
@@ -1368,8 +1379,11 @@
       }
     }, true);
     scope.listen(document, 'pointerover', e => {
-      const row = e.target.closest?.('.blora-select__option');
-      if (row?.shadowRoot !== document.body) clearOptionFocus(row.closest('[part="popup"]'));
+      if (!opened.size) return;
+      const target = e.composedPath?.()[0] || e.target;
+      const row = target instanceof Element ? target.closest('.blora-select__option') : null;
+      const popup = row?.closest('[part="popup"]');
+      if (popup) clearOptionFocus(popup);
     }, true);
     scope.listen(document, 'blora-open', e => promote(e.target), true);
     scope.listen(document, 'keydown', e => {
@@ -1459,30 +1473,54 @@
     Object.assign(appearance, loadAppearance());
     const rootValues = [...LENS_DATA, 'data-wallpaper', 'data-wall-product'].map(key => [key, ROOT.getAttribute(key)]);
     const rootStyles = LENS_STYLE.map(key => [key, ROOT.style.getPropertyValue(key)]);
+    const pendingResize = new Set();
+    let resizeFrame = 0;
     resizeObserver = new ResizeObserver(entries => {
-      for (const entry of entries) updateLens(boxOwners.get(entry.target));
+      for (const entry of entries) {
+        const owner = boxOwners.get(entry.target);
+        if (owner) pendingResize.add(owner);
+      }
+      if (!pendingResize.size || resizeFrame || !scope) return;
+      resizeFrame = scope.frame(() => {
+        resizeFrame = 0;
+        const batch = [...pendingResize];
+        pendingResize.clear();
+        for (const el of batch) updateLens(el);
+      });
     });
     indicatorResize = new ResizeObserver(entries => entries.forEach(e => updateIndicator(e.target)));
     if (typeof IntersectionObserver !== 'undefined') pageViewport = new IntersectionObserver(entries => {
+      let needsScan = false;
       for (const entry of entries) {
         const el = entry.target;
-        if (entry.isIntersecting && observedPagePanels.has(el)) visiblePagePanels.add(el);
-        else { visiblePagePanels.delete(el); unregister(el); }
+        if (entry.isIntersecting && observedPagePanels.has(el)) {
+          el.removeAttribute('data-liquid-offscreen');
+          if (!visiblePagePanels.has(el)) {
+            visiblePagePanels.add(el);
+            needsScan = true;
+          }
+        } else {
+          visiblePagePanels.delete(el);
+          unregister(el);
+          if (observedPagePanels.has(el)) el.setAttribute('data-liquid-offscreen', 'true');
+        }
       }
-      scheduleScan();
-    }, { rootMargin: '80px' });
+      if (needsScan) scheduleScan();
+    }, { rootMargin: '160px 0px' });
     scope.cleanup(() => {
       finishDrag(false); swallowClick = false;
       clearLenses();
       for (const [box, item] of readyBoxes) disposeBox(box, item);
       resizeObserver.disconnect(); indicatorResize.disconnect();
+      pendingResize.clear(); resizeFrame = 0;
+      for (const el of observedPagePanels) el.removeAttribute('data-liquid-offscreen');
       pageViewport?.disconnect(); pageViewport = null; observedPagePanels.clear(); visiblePagePanels.clear();
       contentObserver?.disconnect(); contentObserver = null;
       for (const host of adoptedHosts) host.classList.remove('lg-scope');
       adoptedHosts.clear();
       defs?.remove(); defs = null;
       optics.clearCache(); palettePreviews.clear(); previewMaterial = '';
-      clearWallpaperRaster(); wallpaperFrame = 0; bakedFrame = 0;
+      clearWallpaperRaster(); wallpaperFrame = 0;
       $('#lg-wallpaper')?.remove();
       toastStackEl?.remove(); toastStackEl = null;
       for (const [key, val] of rootValues) { if (val == null) ROOT.removeAttribute(key); else ROOT.setAttribute(key, val); }
@@ -1496,7 +1534,7 @@
     mountPickers();
     watchContentHosts();
     toastStack();
-    scheduleScan();
+    flushScan();
 
     scope.listen(document, 'dragstart', e => {
       if (e.target.closest?.(NAV_LINK)) e.preventDefault();
@@ -1540,13 +1578,26 @@
     [400, 1500].forEach(ms => scope.later(() => { mountPickers(); watchContentHosts(); scheduleScan(); }, ms));
     scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', scheduleScan);
-    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); scheduleScan(); });
-    scope.listen(document, 'crewrouter:glass-content', scheduleScan);
-    scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
-    scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });
+    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); flushScan(); });
+    scope.listen(document, 'crewrouter:glass-content', () => { watchContentHosts(); flushScan(); });
+    let resizeWallTimer = 0;
+    scope.listen(window, 'resize', () => {
+      scheduleScan();
+      clearTimeout(resizeWallTimer);
+      resizeWallTimer = setTimeout(() => { resizeWallTimer = 0; scheduleWallpaperRaster(); }, 120);
+    }, { passive: true });
+    scope.cleanup(() => { clearTimeout(resizeWallTimer); resizeWallTimer = 0; });
     for (const event of ['blora-open', 'blora-close', 'beforetoggle', 'toggle']) scope.listen(document, event, scheduleScan, true);
     const scanInteractive = e => {
-      if (e.target.closest?.('blora-tooltip, blora-select, blora-dropdown, [aria-haspopup], .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) scheduleScan();
+      const tip = e.target.closest?.('.blora-tooltip, blora-tooltip');
+      if (tip) {
+        const bubble = tip.querySelector('.blora-tooltip__bubble') || tip.shadowRoot?.querySelector('.blora-tooltip__bubble');
+        if (bubble && !lenses.has(bubble)) scope.frame(() => registerQueued(bubble, 'toast'));
+        return;
+      }
+      if (e.type === 'focusin' && e.target.closest?.('blora-select, blora-dropdown, .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) {
+        scheduleScan();
+      }
     };
     scope.listen(document, 'focusin', scanInteractive, true);
     scope.listen(document, 'pointerover', scanInteractive, { passive: true });
@@ -1636,7 +1687,7 @@
   window.CrewRouterLiquid = { mount: () => THEMES.activate('liquid'), updateIndicators, updateLens, register, scan: flushScan, setAppearance, appearance, toast };
   THEMES.register('liquid', { label: '晶液', sheets, mount });
 
-  const boot = () => setTimeout(THEMES.start, 0);
+  const boot = () => THEMES.start();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });
   } else {

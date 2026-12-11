@@ -3,7 +3,8 @@
 .mobile-bottom-tabbar,
 .mobile-topbar-avatar,
 .mobile-back-btn,
-.mobile-browse-page {
+.mobile-browse-page,
+.mobile-large-title {
   display: none;
 }
 

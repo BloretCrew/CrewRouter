@@ -13,6 +13,13 @@
    壳层（侧栏、标题、移动顶栏）对整个控制台生效。
    ========================================================================= */
 
+/* Prevent a parent glass surface's --lens custom property from inheriting into
+ * nested indicators, popovers, or child controls that have no lens of their own. */
+@property --lens {
+  syntax: "*";
+  inherits: false;
+}
+
 /* BloraPanel palettes.css: colour and wallpaper are independent settings. */
 :root, :root[data-palette="ice"] { --hue: 258; --chroma: .066; }
 :root[data-palette="crimson"] { --hue: 18; --chroma: .064; }
@@ -328,11 +335,12 @@
   background: var(--wp-bg);
   opacity: 0;
   contain: strict;
-  will-change: opacity;
+  will-change: transform;
+  transform: translateZ(0);
   transition: opacity .45s var(--ease-out);
 }
 .lg-wallpaper :is(svg, .lg-wallpaper-raster) { position: absolute; inset: 0; width: 100%; height: 100%; }
-.lg-wallpaper:has(> .lg-wallpaper-raster) > svg { visibility: hidden; }
+.lg-wallpaper:has(> .lg-wallpaper-raster) > svg { display: none; }
 :root[data-wallpaper="product"] .lg-wallpaper,
 :root[data-wallpaper="custom"] .lg-wallpaper,
 .lg-wallpaper[data-mode="product"],
@@ -1064,8 +1072,7 @@ body.blora-page::before { content: none; }
 }
 
 /* 旧版内容区：纸面，不是玻璃 */
-.lg-page .content-section,
-.lg-page .content-section:hover {
+.lg-page .content-section {
   position: relative;
   padding: 20px 22px;
   border: 0;
@@ -1075,6 +1082,9 @@ body.blora-page::before { content: none; }
   box-shadow: var(--lg-shadow-card);
   overflow-x: clip;
   overflow-y: visible;
+}
+.lg-page .content-section:hover {
+  border-color: transparent;
 }
 .lg-page .content-section::before { content: none; }
 .lg-page .content-section + .content-section { margin-block-start: 20px; }
@@ -2029,8 +2039,11 @@ blora-navbar.public-navbar .blora-navbar::before {
   to { opacity: 1; translate: 0 0; }
 }
 
+/* Avoid opacity/translate animation on .lg-page.page.active: opacity < 1
+ * creates a CSS Backdrop Root that blocks glass panels from sampling the
+ * wallpaper until the animation finishes. */
 .lg-page.page.active {
-  animation: lg-sheet-in .45s var(--spring-soft);
+  animation: none;
 }
 :is(.lg-page, .lg-scope) blora-select::part(popup) {
   transition: opacity .16s var(--ease-out), scale .38s var(--spring-soft), box-shadow .2s var(--ease-out);

@@ -234,12 +234,19 @@
       }).join('');
 
       const inlineQuick = !showSearch && !showSort && quickChipsHtml;
+      const resultBarHtml = `
+            <div class="ml-filter-result-bar" hidden>
+              <span class="ml-filter-result-count" hidden></span>
+              <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
+                ${esc(t('清空筛选'))}
+              </button>
+            </div>`;
       this.container.innerHTML = `
         <div class="ml-filter-anchor${this.config.compact ? ' is-compact' : ''}">
           <div class="ml-filter-shell ${this.sticky ? 'is-sticky' : ''}">
             <div class="ml-filter-primary">
               ${this.config.primaryLeftHtml ? `<div class="ml-filter-left">${this.config.primaryLeftHtml}</div>` : ''}
-              ${inlineQuick ? `<div class="ml-filter-quick-row ml-filter-quick-row--inline">${quickChipsHtml}</div>` : ''}
+              ${inlineQuick ? `<div class="ml-filter-quick-row ml-filter-quick-row--inline">${quickChipsHtml}${resultBarHtml}</div>` : ''}
               ${showSearch ? `<blora-search class="ml-filter-search" data-ml-filter="q"
                 label="${esc(t(this.config.searchLabel || '搜索'))}"
                 placeholder="${esc(t(this.config.searchPlaceholder || '搜索...'))}"></blora-search>` : ''}
@@ -258,16 +265,11 @@
               ${this.config.primaryExtraHtml ? `<div class="ml-filter-extra">${this.config.primaryExtraHtml}</div>` : ''}
               ${this.config.stickyRightHtml ? `<div class="ml-filter-sticky-right" ${this.sticky ? '' : 'hidden'}>${this.config.stickyRightHtml}</div>` : ''}
             </div>
-            ${!inlineQuick && quickChipsHtml ? `<div class="ml-filter-quick-row">${quickChipsHtml}</div>` : ''}
+            ${!inlineQuick && quickChipsHtml ? `<div class="ml-filter-quick-row">${quickChipsHtml}${resultBarHtml}</div>` : ''}
             ${hasAdvFields ? `<div class="ml-filter-advanced" ${this.advancedOpen ? '' : 'hidden'}>
               <div class="ml-filter-advanced-grid">${advFieldsHtml}</div>
             </div>` : ''}
-            <div class="ml-filter-result-bar" hidden>
-              <span class="ml-filter-result-count" hidden></span>
-              <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
-                ${esc(t('清空筛选'))}
-              </button>
-            </div>
+            ${!quickChipsHtml ? resultBarHtml : ''}
           </div>
         </div>
         ${this.config.sticky !== false ? '<div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>' : ''}
@@ -280,7 +282,9 @@
       this.syncControls();
       this.setView(this.view, { silent: true });
       global.FluentIcons?.mount?.(this.container);
-      this.container.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
+      if (typeof Event === 'function' && typeof this.container.dispatchEvent === 'function') {
+        this.container.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
+      }
     }
 
     syncControls() {
@@ -490,6 +494,13 @@
       }
       shell.classList.toggle('is-sticky', next);
       if (stickyRight) stickyRight.hidden = !next;
+      if (global.CrewRouterLiquid?.updateLens) {
+        global.CrewRouterLiquid.updateLens(shell);
+        if (next) global.CrewRouterLiquid.scan?.();
+      }
+      if (typeof Event === 'function' && typeof shell.dispatchEvent === 'function') {
+        shell.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
+      }
     }
 
     _syncStickyHeight() {

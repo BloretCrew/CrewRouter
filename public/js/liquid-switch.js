@@ -4,30 +4,48 @@
   const W = 48, H = 30, RES = 4, R = H / 2;
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 
+  const switchBlobUrls = [];
   function makeMap(edge) {
-    const canvas = document.createElement('canvas');
-    canvas.width = W * RES; canvas.height = H * RES;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-    const image = ctx.createImageData(canvas.width, canvas.height);
+    const bw = W * RES, bh = H * RES;
+    const stride = (bw * 3 + 3) & ~3;
+    const bodySize = stride * bh;
+    const bytes = new Uint8Array(54 + bodySize);
+    const view = new DataView(bytes.buffer);
+    bytes[0] = 66; bytes[1] = 77;
+    view.setUint32(2, bytes.length, true);
+    view.setUint32(10, 54, true);
+    view.setUint32(14, 40, true);
+    view.setInt32(18, bw, true);
+    view.setInt32(22, bh, true);
+    view.setUint16(26, 1, true);
+    view.setUint16(28, 24, true);
+    view.setUint32(34, bodySize, true);
     const max = edge ? 1.65 : 6.5, bezel = edge ? 5 : 6;
-    for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
-      const cx = (x + .5) / RES, cy = (y + .5) / RES;
-      const px = cx - W / 2, py = cy - H / 2;
-      const vx = px - clamp(px, -9, 9), len = Math.hypot(vx, py);
-      const nx = len > 1e-4 ? vx / len : 0, ny = len > 1e-4 ? py / len : 0;
-      const t = clamp(1 - Math.max(0, R - len) / bezel, 0, 1);
-      const bend = (t * t * (3 - 2 * t)) ** 2 * (edge ? max : 1.6);
-      const dx = nx * bend + (edge ? 0 : px * .18);
-      const dy = ny * bend + (edge ? 0 : py * .34);
-      const i = (y * canvas.width + x) * 4;
-      image.data[i] = clamp(Math.round(127.5 + (clamp(cx + dx, .5, W - .5) - cx) / max * 127.5), 0, 255);
-      image.data[i + 1] = clamp(Math.round(127.5 + (clamp(cy + dy, .5, H - .5) - cy) / max * 127.5), 0, 255);
-      image.data[i + 2] = 128;
-      image.data[i + 3] = 255;
+    for (let y = 0; y < bh; y++) {
+      const row = 54 + (bh - 1 - y) * stride;
+      const cy = (y + .5) / RES, py = cy - H / 2;
+      for (let x = 0; x < bw; x++) {
+        const cx = (x + .5) / RES, px = cx - W / 2;
+        const vx = px - clamp(px, -9, 9), len = Math.hypot(vx, py);
+        const nx = len > 1e-4 ? vx / len : 0, ny = len > 1e-4 ? py / len : 0;
+        const t = clamp(1 - Math.max(0, R - len) / bezel, 0, 1);
+        const bend = (t * t * (3 - 2 * t)) ** 2 * (edge ? max : 1.6);
+        const dx = nx * bend + (edge ? 0 : px * .18);
+        const dy = ny * bend + (edge ? 0 : py * .34);
+        const o = row + x * 3;
+        bytes[o] = 128;
+        bytes[o + 1] = clamp(Math.round(127.5 + (clamp(cy + dy, .5, H - .5) - cy) / max * 127.5), 0, 255);
+        bytes[o + 2] = clamp(Math.round(127.5 + (clamp(cx + dx, .5, W - .5) - cx) / max * 127.5), 0, 255);
+      }
     }
-    ctx.putImageData(image, 0, 0);
-    return canvas.toDataURL();
+    if (typeof Blob === 'function' && typeof URL?.createObjectURL === 'function') {
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'image/bmp' }));
+      switchBlobUrls.push(url);
+      return url;
+    }
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return `data:image/bmp;base64,${btoa(bin)}`;
   }
 
   function createLens(defs) {
@@ -114,7 +132,13 @@
       }
     }, true);
     scope.listen(window, 'blur', cancel);
-    scope.cleanup(() => { cancel(); swallow = null; lens?.remove(); });
+    scope.cleanup(() => {
+      cancel(); swallow = null; lens?.remove();
+      while (switchBlobUrls.length) {
+        const u = switchBlobUrls.pop();
+        try { URL.revokeObjectURL(u); } catch { /* revoked */ }
+      }
+    });
   }
   window.CrewRouterLiquidSwitch = Object.freeze({ mount });
 })();
