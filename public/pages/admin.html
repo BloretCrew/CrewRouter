@@ -70,7 +70,7 @@
   <link rel="stylesheet" href="/css/progress-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sliders-blora.css?v=page3-step2b">
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
-  <link rel="stylesheet" href="/css/admin-users-blora.css?v=lg-1">
+  <link rel="stylesheet" href="/css/admin-users-blora.css?v=edit-user-47">
   <link rel="stylesheet" href="/css/admin-teams-blora.css?v=cards-20261005">
   <link rel="stylesheet" href="/css/admin-models-blora.css?v=model-cards-20261005">
   <link rel="stylesheet" href="/css/admin-providers-blora.css?v=admin-editor-20261021c">
@@ -1871,58 +1871,54 @@
   </div>
 
   <!-- 编辑用户模态框 -->
-  <blora-dialog id="editUserModal" class="lg-scope" role="dialog" aria-modal="true">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3><span data-i18n="编辑用户">编辑用户</span></h3>
-        <button class="modal-close">&times;</button>
+  <blora-dialog id="editUserModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="editUserTitle">
+    <span slot="title" id="editUserTitle" data-i18n="编辑用户">编辑用户</span>
+    <div class="edit-user-fields">
+      <input type="hidden" id="editUserId">
+      <div class="form-group">
+        <label for="editUserEmail"><span data-i18n="邮箱">邮箱</span></label>
+        <input type="email" id="editUserEmail" class="input" placeholder="user@example.com">
       </div>
-      <div class="modal-body">
-        <input type="hidden" id="editUserId">
-        <div class="form-group">
-          <label for="editUserEmail"><span data-i18n="邮箱">邮箱</span></label>
-          <input type="email" id="editUserEmail" class="input" placeholder="user@example.com">
-        </div>
-        <div class="form-group">
-          <label for="editUserEmailVerified"><span data-i18n="邮箱验证状态">邮箱验证状态</span></label>
-          <blora-select id="editUserEmailVerified" placeholder="选择验证状态" data-i18n-placeholder="选择验证状态">
-            <blora-option value="true"><span data-i18n="已验证">已验证</span></blora-option>
-            <blora-option value="false"><span data-i18n="未验证">未验证</span></blora-option>
-          </blora-select>
-        </div>
-        <div class="form-group">
-          <label for="editUserAdmin"><span data-i18n="管理员权限">管理员权限</span></label>
-          <blora-select id="editUserAdmin" placeholder="选择用户角色" data-i18n-placeholder="选择用户角色">
-            <blora-option value="false"><span data-i18n="普通用户">普通用户</span></blora-option>
-            <blora-option value="true"><span data-i18n="管理员">管理员</span></blora-option>
-          </blora-select>
-        </div>
-        <div class="form-group">
-          <label for="editUserBalance"><span data-i18n="积分">积分</span></label>
-          <input type="number" id="editUserBalance" class="input" step="1">
-        </div>
-        <div class="form-group">
-          <label for="editUserTeam"><span data-i18n="Team">Team</span></label>
-          <blora-select id="editUserTeam" placeholder="全部 Team" data-i18n-placeholder="全部 Team">
-            <blora-option value=""><span data-i18n="未指定 Team">未指定 Team</span></blora-option>
-          </blora-select>
-        </div>
-        <div class="form-group">
-          <label for="editUserTags"><span data-i18n="标签（逗号分隔）">标签（逗号分隔）</span></label>
-          <input type="text" id="editUserTags" class="input" placeholder="标签1, 标签2" data-i18n-placeholder="标签1, 标签2">
-        </div>
-        <div class="form-group">
-          <label for="editUserRateLimitRpm"><span data-i18n="速率限制 - 每分钟请求数（0=不限制）">速率限制 - 每分钟请求数（0=不限制）</span></label>
-          <input type="number" id="editUserRateLimitRpm" class="input" min="0" value="0">
-        </div>
-        <div class="form-group">
-          <label for="editUserRateLimitTpm"><span data-i18n="速率限制 - 每分钟Token数（0=不限制）">速率限制 - 每分钟Token数（0=不限制）</span></label>
-          <input type="number" id="editUserRateLimitTpm" class="input" min="0" value="0">
-        </div>
+      <div class="form-group">
+        <label for="editUserEmailVerified"><span data-i18n="邮箱验证状态">邮箱验证状态</span></label>
+        <blora-select id="editUserEmailVerified" placeholder="选择验证状态" data-i18n-placeholder="选择验证状态">
+          <blora-option value="true"><span data-i18n="已验证">已验证</span></blora-option>
+          <blora-option value="false"><span data-i18n="未验证">未验证</span></blora-option>
+        </blora-select>
       </div>
-      <div class="modal-footer">
-        <button type="button" id="saveUserBtn" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="保存">保存</span></button>
+      <div class="form-group">
+        <label for="editUserAdmin"><span data-i18n="管理员权限">管理员权限</span></label>
+        <blora-select id="editUserAdmin" placeholder="选择用户角色" data-i18n-placeholder="选择用户角色">
+          <blora-option value="false"><span data-i18n="普通用户">普通用户</span></blora-option>
+          <blora-option value="true"><span data-i18n="管理员">管理员</span></blora-option>
+        </blora-select>
       </div>
+      <div class="form-group">
+        <label for="editUserBalance"><span data-i18n="积分">积分</span></label>
+        <input type="number" id="editUserBalance" class="input" step="1">
+      </div>
+      <div class="form-group">
+        <label for="editUserTeam"><span data-i18n="Team">Team</span></label>
+        <blora-select id="editUserTeam" placeholder="全部 Team" data-i18n-placeholder="全部 Team">
+          <blora-option value=""><span data-i18n="未指定 Team">未指定 Team</span></blora-option>
+        </blora-select>
+      </div>
+      <div class="form-group">
+        <label for="editUserTags"><span data-i18n="标签（逗号分隔）">标签（逗号分隔）</span></label>
+        <input type="text" id="editUserTags" class="input" placeholder="标签1, 标签2" data-i18n-placeholder="标签1, 标签2">
+      </div>
+      <div class="form-group">
+        <label for="editUserRateLimitRpm"><span data-i18n="速率限制 - 每分钟请求数（0=不限制）">速率限制 - 每分钟请求数（0=不限制）</span></label>
+        <input type="number" id="editUserRateLimitRpm" class="input" min="0" value="0">
+      </div>
+      <div class="form-group">
+        <label for="editUserRateLimitTpm"><span data-i18n="速率限制 - 每分钟Token数（0=不限制）">速率限制 - 每分钟Token数（0=不限制）</span></label>
+        <input type="number" id="editUserRateLimitTpm" class="input" min="0" value="0">
+      </div>
+    </div>
+    <div slot="footer" class="edit-user-actions">
+      <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
+      <button type="button" id="saveUserBtn" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="保存">保存</span></button>
     </div>
   </blora-dialog>
 

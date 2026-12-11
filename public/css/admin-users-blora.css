@@ -26,18 +26,28 @@
 .lg-page.blora-admin-users-page .users-table td[style*="tabular-nums"] { font-variant-numeric: tabular-nums; }
 .lg-page.blora-admin-users-page .users-table td [style*="status-success"] { color: var(--lg-green-ink) !important; }
 
-/* 编辑用户弹窗使用旧版 .modal-content 结构 */
-#editUserModal.lg-scope .modal-content { color: var(--lg-fg); }
-#editUserModal.lg-scope .modal-header h3 {
-  color: var(--lg-fg);
-  font-family: var(--lg-font-display);
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+/* One native panel with a bounded width and an independently scrolling form. */
+#editUserModal::part(panel) {
+  width: min(600px, calc(100vw - 32px));
+  max-width: min(600px, calc(100vw - 32px));
+  max-height: min(88dvh, calc(100dvh - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-#editUserModal.lg-scope .form-group label { color: var(--lg-fg); font-size: 13px; font-weight: 500; }
-#editUserModal.lg-scope .form-group small,
-#editUserModal.lg-scope .modal-body p[style*="muted-foreground"] { color: var(--lg-fg-secondary) !important; }
+#editUserModal::part(header), #editUserModal::part(footer) { flex: none; }
+#editUserModal::part(body) { min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
+#editUserModal::part(footer) { justify-content: flex-end; }
+#editUserModal :is(.edit-user-fields, .edit-user-actions) { min-inline-size: 0; }
+#editUserModal .edit-user-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+#editUserModal .edit-user-fields .form-group { min-inline-size: 0; margin: 0; }
+#editUserModal .edit-user-fields .form-group:has(> #editUserEmail) { grid-column: 1 / -1; }
+#editUserModal .edit-user-fields label { color: var(--lg-fg, var(--foreground)); font-size: 13px; font-weight: 500; }
+#editUserModal .edit-user-fields .form-group > :is(input, blora-select) { min-inline-size: 0; inline-size: 100%; }
+#editUserModal .edit-user-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+@media (max-width: 520px) {
+  #editUserModal .edit-user-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
 
 @media (max-width: 640px) {
   .lg-page.blora-admin-users-page > .content-section { padding: 18px; }
