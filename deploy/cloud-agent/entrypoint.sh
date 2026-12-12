@@ -14,10 +14,24 @@ if [ ! -s "$BLORA_CONNECTOR_CONFIG" ]; then
     echo "cloud-agent: missing $BLORA_CONNECTOR_CONFIG and CR_PAIR_CODE" >&2
     exit 2
   fi
-  /usr/local/bin/blora --home "$BLORA_HOME" connect pair \
-    --server "${CR_SERVER:-https://router.bloret.net}" \
-    --code "$CR_PAIR_CODE" \
-    --name "${CR_WORKER_NAME:-Cloud Sandbox}"
+  pair_json=$(curl -fsS -X POST "${CR_SERVER:-https://router.bloret.net}/api/connectors/pair" \
+    -H 'Content-Type: application/json' \
+    --data "{\"code\":\"${CR_PAIR_CODE}\",\"name\":\"${CR_WORKER_NAME:-Cloud Sandbox}\",\"platform\":\"podman\",\"version\":\"cr-cloud-agent\"}")
+  connector_id=$(printf '%s' "$pair_json" | jq -er '.connectorId')
+  connector_token=$(printf '%s' "$pair_json" | jq -er '.token')
+  connector_ws=$(printf '%s' "$pair_json" | jq -er '.wsUrl')
+  paired_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  umask 077
+  jq -n \
+    --arg server "${CR_SERVER:-https://router.bloret.net}" \
+    --arg ws "$connector_ws" \
+    --arg id "$connector_id" \
+    --arg name "${CR_WORKER_NAME:-Cloud Sandbox}" \
+    --arg token "$connector_token" \
+    --arg at "$paired_at" \
+    '{server:$server,wsUrl:$ws,connectorId:$id,name:$name,token:$token,pairedAt:$at}' \
+    > "$BLORA_CONNECTOR_CONFIG"
+  chmod 600 "$BLORA_CONNECTOR_CONFIG"
 fi
 
 exec /usr/local/bin/blora --home "$BLORA_HOME" daemon start \

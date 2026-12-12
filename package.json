@@ -62,6 +62,7 @@
     "test:oauth-clients-postgres": "node server/scripts/test-oauth-clients-postgres.js",
     "test:oauth-connector": "node server/scripts/test-oauth-connector-enroll.js && node server/scripts/test-agent-connector-hub.js && node server/scripts/test-oauth-connector-integration.js",
     "test:agent-connector-ui": "node server/scripts/test-agent-connector-ui-contract.js && node server/scripts/test-agent-local-transcript-sync.js",
+    "test:cloud-agent-worker": "node server/scripts/test-cloud-agent-worker.js",
     "test:oauth": "node --test server/scripts/test-oauth-clients.js server/scripts/test-oauth-scope-console.js server/scripts/test-oauth-gateway-key-binding.js server/scripts/test-oauth-enrollment-switch.js && node server/scripts/test-oauth-clients-postgres.js && node server/scripts/test-account-oauth-main.js && node server/scripts/test-oauth-revocation-security.js",
     "test:api-key-permissions": "node --test server/scripts/test-api-key-permissions.js server/scripts/test-console-key-auth.js && node server/scripts/test-console-route-auth-coverage.js",
     "test:csrf-boundaries": "node server/scripts/test-csrf-boundaries.js",

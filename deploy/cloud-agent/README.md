@@ -36,6 +36,31 @@ it. The container runs with a read-only root filesystem, no host mounts other
 than the agent home and workspace, dropped capabilities, `no-new-privileges`,
 768 MiB memory and one CPU.
 
+## Run as a service
+
+Install the scripts under `/opt/cr-cloud-agent`, then:
+
+```sh
+install -m 0644 deploy/cloud-agent/cr-cloud-agent.service /etc/systemd/system/
+install -d -m 0755 /etc
+cat > /etc/cr-cloud-agent.env <<'EOF'
+CR_PROVIDER_CONFIG=/root/.config/blora/cloud-agent-crewrouter.json
+CR_PAIR_CODE=REPLACE_WITH_ONE_TIME_CODE
+CR_SERVER=https://router.bloret.net
+CR_WORKER_NAME=云端沙箱
+WORKER_ROOT=/var/lib/cr-cloud-agent
+BLORA_BIN=/opt/cr-cloud-agent/blora
+EOF
+chmod 0600 /etc/cr-cloud-agent.env
+systemctl daemon-reload
+systemctl enable --now cr-cloud-agent.service
+```
+
+Prebuild the image before enabling the service, or place the `blora` binary at
+`BLORA_BIN` so the first start can build it. Remove `CR_PAIR_CODE` from the
+environment file after the connector config has been written.
+
+
 ## Limits and security
 
 - The container shares the host kernel. Use a dedicated host or a microVM

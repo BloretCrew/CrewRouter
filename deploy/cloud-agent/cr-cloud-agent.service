@@ -1,0 +1,24 @@
+[Unit]
+Description=CrewRouter cloud agent worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/cr-cloud-agent.env
+ExecStart=/bin/sh /opt/cr-cloud-agent/run-worker.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillMode=mixed
+
+# Keep the worker host responsive while agents run. The containers also carry
+# their own per-agent limits; these caps cover the whole worker.
+MemoryMax=3G
+CPUQuota=250%
+TasksMax=1024
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

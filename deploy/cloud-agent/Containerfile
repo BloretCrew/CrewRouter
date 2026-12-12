@@ -1,7 +1,7 @@
 FROM registry.fedoraproject.org/fedora:43
 
 RUN dnf install -y --setopt=install_weak_deps=False \
-      bash coreutils findutils grep sed git ripgrep ca-certificates curl \
+      bash coreutils findutils grep sed git ripgrep ca-certificates curl jq \
     && dnf clean all \
     && rm -rf /var/cache/dnf /var/lib/dnf
 
