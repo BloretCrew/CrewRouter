@@ -570,7 +570,8 @@ router.get('/me', async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT password_hash, suspended_at, suspended_until, suspended_reason, suspended_scope,
-              policy_bypass, policy_bypass_until, api_signature_enabled, api_signature_template
+              policy_bypass, policy_bypass_until, api_signature_enabled, api_signature_template,
+              cloud_agent_enabled, cloud_agent_mode
          FROM users WHERE id = $1`,
       [req.session.user.id]
     );
@@ -598,6 +599,9 @@ router.get('/me', async (req, res) => {
       suspended_scope: suspended.scope || 'all',
       policy_bypass: row.policy_bypass === true,
       policy_bypass_until: row.policy_bypass_until ? new Date(row.policy_bypass_until).toISOString() : null,
+      // 云端 Agent 授权：管理员开通后控制台才允许展示云端 Agent 入口。
+      cloudAgentEnabled: row.cloud_agent_enabled === true,
+      cloudAgentMode: row.cloud_agent_mode === 'sandbox' ? 'sandbox' : 'light',
     });
   } catch (error) {
     Logger.error('[me] 错误:', error);

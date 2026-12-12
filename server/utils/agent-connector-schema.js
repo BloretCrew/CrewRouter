@@ -76,4 +76,24 @@ async function ensureAgentConnectorSchema(db = pool) {
   await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_threads_user_connector_session ON agent_threads (user_id, connector_id, daemon_session_id) WHERE connector_id IS NOT NULL AND daemon_session_id IS NOT NULL`);
 }
 
-module.exports = { ensureAgentConnectorSchema };
+// 云端 Agent 授权：管理员在用户设置里为单个用户开通云端 Agent。授权只是
+// 允许该用户绑定云端 Worker，不代表 Worker 已部署或用户可立即运行。
+async function ensureCloudAgentUserSettings(db = pool) {
+  const users = await db.query("SELECT to_regclass('public.users') AS name");
+  if (!users.rows[0]?.name) return;
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS cloud_agent_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS cloud_agent_mode VARCHAR(16) NOT NULL DEFAULT 'light'`);
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS cloud_agent_workspace_quota_mb INTEGER NOT NULL DEFAULT 512`);
+  await db.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_cloud_agent_mode_check`);
+  await db.query(`
+    ALTER TABLE users ADD CONSTRAINT users_cloud_agent_mode_check
+      CHECK (cloud_agent_mode IN ('light', 'sandbox'))
+  `);
+  await db.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_cloud_agent_quota_check`);
+  await db.query(`
+    ALTER TABLE users ADD CONSTRAINT users_cloud_agent_quota_check
+      CHECK (cloud_agent_workspace_quota_mb >= 0 AND cloud_agent_workspace_quota_mb <= 65536)
+  `);
+}
+
+module.exports = { ensureAgentConnectorSchema, ensureCloudAgentUserSettings };

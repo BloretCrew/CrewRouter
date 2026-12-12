@@ -44,4 +44,18 @@ assert.doesNotMatch(summary, /api_key/, 'provisioner summary must not contain th
 assert.doesNotMatch(summary, /pairingCode|: code\b/, 'provisioner summary must not contain the pairing code');
 assert.match(provisioner, /agent_connector_pairings/, 'provisioner must create a one-time pairing code');
 
+// Admin users endpoint exposes cloud-agent entitlement, and the console user
+// payload carries the same flag so the Blora Agent page can gate the entry.
+const adminUsersSource = read('server/routes/admin/users.js');
+assert.match(adminUsersSource, /u\.cloud_agent_enabled, u\.cloud_agent_mode, u\.cloud_agent_workspace_quota_mb/, 'admin user list must return cloud-agent entitlement');
+assert.match(adminUsersSource, /cloudAgentEnabled/, 'admin user update must accept the entitlement');
+assert.match(adminUsersSource, /cloudAgentMode 只能是 light 或 sandbox/, 'admin user update must validate the mode');
+assert.match(adminUsersSource, /cloudAgentWorkspaceQuotaMb 必须是 0 到 65536 的整数/, 'admin user update must validate the workspace quota');
+assert.match(read('server/routes/auth.js'), /cloudAgentEnabled: row\.cloud_agent_enabled === true/, 'console user payload must expose the entitlement');
+assert.match(read('public/pages/admin.html'), /id="editUserCloudAgent"/, 'edit-user modal must expose the entitlement');
+assert.match(read('public/pages/admin.html'), /id="editUserCloudAgentMode"/, 'edit-user modal must expose the mode');
+assert.match(read('public/pages/admin.html'), /id="editUserCloudAgentQuotaMb"/, 'edit-user modal must expose the quota');
+assert.match(read('public/js/admin/users.js'), /_setCloudAgentFields/, 'edit-user handler must fill cloud-agent fields');
+assert.match(read('public/js/admin/users.js'), /云端 Agent/, 'user list must show the cloud-agent column');
+
 console.log('Cloud agent worker contract: isolation flags, pairing, scoped credentials and secret handling verified.');

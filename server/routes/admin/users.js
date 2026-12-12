@@ -107,6 +107,7 @@ router.get('/users', requireAuth, requireAdmin, requireTeamAdminEdition, async (
     const selectCols = `
        SELECT u.id, u.username, u.email, u.email_verified, u.avatar, u.balance, u.refund_balance,
               u.is_admin, u.tags, u.rate_limit_rpm, u.rate_limit_tpm, u.created_at,
+              u.cloud_agent_enabled, u.cloud_agent_mode, u.cloud_agent_workspace_quota_mb,
               u.team_id, t.name AS team_name`;
 
     // 无 page 参数时保持旧行为（全量数组），兼容成员选择等场景
@@ -170,9 +171,16 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
   resourceType: 'user',
   resourceIdFrom: (req) => req.params.id,
   descriptionFrom: (req) => `更新用户 #${req.params.id}`,
-  detailsFrom: (req) => ({ username: req.body?.username, is_admin: req.body?.is_admin, balance: req.body?.balance, team_id: req.body?.team_id }),
+  detailsFrom: (req) => ({
+    username: req.body?.username, is_admin: req.body?.is_admin, balance: req.body?.balance, team_id: req.body?.team_id,
+    cloudAgentEnabled: req.body?.cloudAgentEnabled, cloudAgentMode: req.body?.cloudAgentMode,
+    cloudAgentWorkspaceQuotaMb: req.body?.cloudAgentWorkspaceQuotaMb,
+  }),
 }), async (req, res) => {
-  const { email, email_verified, isAdmin, balance, tags, rate_limit_rpm, rate_limit_tpm, team_id } = req.body;
+  const {
+    email, email_verified, isAdmin, balance, tags, rate_limit_rpm, rate_limit_tpm, team_id,
+    cloudAgentEnabled, cloudAgentMode, cloudAgentWorkspaceQuotaMb,
+  } = req.body;
   if (Object.prototype.hasOwnProperty.call(req.body, 'group_id')) return res.status(400).json({ error: '请使用 team_id 设置唯一 Team 归属' });
   if (Object.prototype.hasOwnProperty.call(req.body, 'refundBalance')) {
     return res.status(400).json({ error: '可退款余额由兑换码余额明细维护，请使用退款功能调整' });
@@ -265,6 +273,30 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
     if (team_id !== undefined) {
       sets.push(`team_id = $${idx++}`);
       params.push(team_id === null || team_id === '' ? null : Number(team_id));
+    }
+    // 云端 Agent 授权：只是允许管理员为该用户绑定云端 Worker；授权本身不保证
+    // Worker 已存在，也不授予用户任何本机权限。
+    if (cloudAgentEnabled !== undefined) {
+      if (typeof cloudAgentEnabled !== 'boolean') {
+        return res.status(400).json({ error: 'cloudAgentEnabled 必须是布尔值' });
+      }
+      sets.push(`cloud_agent_enabled = $${idx++}`);
+      params.push(cloudAgentEnabled);
+    }
+    if (cloudAgentMode !== undefined) {
+      if (cloudAgentMode !== 'light' && cloudAgentMode !== 'sandbox') {
+        return res.status(400).json({ error: 'cloudAgentMode 只能是 light 或 sandbox' });
+      }
+      sets.push(`cloud_agent_mode = $${idx++}`);
+      params.push(cloudAgentMode);
+    }
+    if (cloudAgentWorkspaceQuotaMb !== undefined) {
+      const quota = Number(cloudAgentWorkspaceQuotaMb);
+      if (!Number.isInteger(quota) || quota < 0 || quota > 65536) {
+        return res.status(400).json({ error: 'cloudAgentWorkspaceQuotaMb 必须是 0 到 65536 的整数（MB）' });
+      }
+      sets.push(`cloud_agent_workspace_quota_mb = $${idx++}`);
+      params.push(quota);
     }
 
     if (sets.length === 0) {

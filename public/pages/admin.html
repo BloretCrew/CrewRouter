@@ -1925,6 +1925,28 @@
         <label for="editUserRateLimitTpm"><span data-i18n="速率限制 - 每分钟Token数（0=不限制）">速率限制 - 每分钟Token数（0=不限制）</span></label>
         <input type="number" id="editUserRateLimitTpm" class="input" min="0" value="0">
       </div>
+      <div class="form-group">
+        <label for="editUserCloudAgent"><span data-i18n="云端 Agent">云端 Agent</span></label>
+        <blora-select id="editUserCloudAgent" placeholder="选择授权状态" data-i18n-placeholder="选择授权状态">
+          <blora-option value="false"><span data-i18n="未开通">未开通</span></blora-option>
+          <blora-option value="true"><span data-i18n="已授权">已授权</span></blora-option>
+        </blora-select>
+        <small style="color:var(--muted-foreground);margin-top:4px;display:block;" data-i18n="授权后还需为该用户绑定云端 Worker，并为其 API Key 选择可用模型，用户才能在 Blora Agent 使用云端运行。">授权后还需为该用户绑定云端 Worker，并为其 API Key 选择可用模型，用户才能在 Blora Agent 使用云端运行。</small>
+      </div>
+      <div id="editUserCloudAgentFields" style="display:grid;gap:12px;">
+        <div class="form-group">
+          <label for="editUserCloudAgentMode"><span data-i18n="云端模式">云端模式</span></label>
+          <blora-select id="editUserCloudAgentMode" placeholder="选择模式" data-i18n-placeholder="选择模式">
+            <blora-option value="light"><span data-i18n="轻量（网页搜索/抓取/计划/提问）">轻量（网页搜索/抓取/计划/提问）</span></blora-option>
+            <blora-option value="sandbox"><span data-i18n="沙箱（文件与命令）">沙箱（文件与命令）</span></blora-option>
+          </blora-select>
+        </div>
+        <div class="form-group">
+          <label for="editUserCloudAgentQuotaMb"><span data-i18n="工作区配额（MB）">工作区配额（MB）</span></label>
+          <input type="number" id="editUserCloudAgentQuotaMb" class="input" min="0" max="65536" value="512">
+          <small style="color:var(--muted-foreground);margin-top:4px;display:block;" data-i18n="该用户云端 Worker 持久工作区的最大磁盘用量。">该用户云端 Worker 持久工作区的最大磁盘用量。</small>
+        </div>
+      </div>
     </div>
     <div slot="footer" class="edit-user-actions">
       <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>

@@ -214,6 +214,7 @@
               <th>${t('验证状态')}</th>
               <th>${t('积分')}</th>
               <th>${t('角色')}</th>
+              <th>${t('云端 Agent')}</th>
               <th>${t('速率限制')}</th>
               <th>${t('注册时间')}</th>
               <th>${t('操作')}</th>
@@ -227,6 +228,7 @@
                 <td>${user.email_verified ? '<span style="color:var(--status-success);font-size:12px;">' + t('✓ 已验证') + '</span>' : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('✗ 未验证') + '</span>'}</td>
                 <td style="font-variant-numeric:tabular-nums;">${parseFloat(user.balance || 0).toFixed(0)}</td>
                 <td>${user.is_admin ? '<span class="blora-badge" data-variant="info">' + t('管理员') + '</span>' : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('普通用户') + '</span>'}</td>
+                <td>${user.cloud_agent_enabled ? `<span class="blora-badge" data-variant="success">${escapeHtml(user.cloud_agent_mode === 'sandbox' ? t('沙箱') : t('轻量'))}</span>` : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('未开通') + '</span>'}</td>
                 <td style="font-size:12px;">${this.formatRateLimit(user.rate_limit_rpm, user.rate_limit_tpm)}</td>
                 <td style="color:var(--muted-foreground);font-size:12px;">${CRTime.formatDate(user.created_at)}</td>
                 <td>
@@ -282,10 +284,42 @@
       document.getElementById('editUserTags').value = (user.tags || []).join(', ');
       document.getElementById('editUserRateLimitRpm').value = user.rate_limit_rpm || 0;
       document.getElementById('editUserRateLimitTpm').value = user.rate_limit_tpm || 0;
+      this._setCloudAgentFields({
+        enabled: user.cloud_agent_enabled === true,
+        mode: user.cloud_agent_mode === 'sandbox' ? 'sandbox' : 'light',
+        quotaMb: Number(user.cloud_agent_workspace_quota_mb ?? 512),
+      });
 
       this.loadTeamsForUserSelect(user.team_id);
       this.loadUserCodeBalances(user.id);
       this.showModal('editUserModal');
+    },
+
+    _setCloudAgentFields({ enabled, mode, quotaMb }) {
+      const enabledSelect = document.getElementById('editUserCloudAgent');
+      const fields = document.getElementById('editUserCloudAgentFields');
+      if (enabledSelect) {
+        if (!enabledSelect.dataset.cloudAgentBound) {
+          enabledSelect.dataset.cloudAgentBound = '1';
+          enabledSelect.addEventListener('blora-change', (event) => this._toggleCloudAgentFields(event));
+          enabledSelect.addEventListener('change', () => this._toggleCloudAgentFields({ currentTarget: { value: enabledSelect.value } }));
+        }
+      }
+      if (fields) fields.hidden = !enabled;
+      const modeSelect = document.getElementById('editUserCloudAgentMode');
+      if (modeSelect) modeSelect.value = mode === 'sandbox' ? 'sandbox' : 'light';
+      const quota = document.getElementById('editUserCloudAgentQuotaMb');
+      if (quota) quota.value = Number.isFinite(quotaMb) && quotaMb > 0 ? quotaMb : 512;
+    },
+
+    async _toggleCloudAgentFields(event) {
+      const enabled = event?.currentTarget?.value === 'true';
+      const fields = document.getElementById('editUserCloudAgentFields');
+      if (fields) fields.hidden = !enabled;
+      const modeSelect = document.getElementById('editUserCloudAgentMode');
+      if (enabled && modeSelect && !modeSelect.value) modeSelect.value = 'light';
+      const quota = document.getElementById('editUserCloudAgentQuotaMb');
+      if (enabled && quota && !Number(quota.value)) quota.value = 512;
     },
 
     async loadTeamsForUserSelect(selectedTeamId) {
@@ -380,12 +414,18 @@
       const tags = tagsStr ? tagsStr.split(',').map(t => t.trim()) : [];
       const rate_limit_rpm = parseInt(document.getElementById('editUserRateLimitRpm').value) || 0;
       const rate_limit_tpm = parseInt(document.getElementById('editUserRateLimitTpm').value) || 0;
+      const cloudAgentEnabled = document.getElementById('editUserCloudAgent')?.value === 'true';
+      const cloudAgentMode = document.getElementById('editUserCloudAgentMode')?.value === 'sandbox' ? 'sandbox' : 'light';
+      const cloudAgentWorkspaceQuotaMb = parseInt(document.getElementById('editUserCloudAgentQuotaMb')?.value, 10) || 0;
 
       try {
         const response = await fetch(`/api/admin/users/${userId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, email_verified, isAdmin, balance, team_id, tags, rate_limit_rpm, rate_limit_tpm })
+          body: JSON.stringify({
+            email, email_verified, isAdmin, balance, team_id, tags, rate_limit_rpm, rate_limit_tpm,
+            cloudAgentEnabled, cloudAgentMode, cloudAgentWorkspaceQuotaMb,
+          })
         });
 
         if (response.ok) {
