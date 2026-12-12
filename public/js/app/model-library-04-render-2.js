@@ -40,8 +40,6 @@ async _expandLibraryProvidersInitial(container) {
         }
       }
       const isCurrent = (currentModel && String(currentModel.id) === String(modelId)) || inQueue;
-      const modelMult = window.ModelMultiplier.format(
-        window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
       const providerId = model.provider_id || model.provider || '';
@@ -122,7 +120,7 @@ async _expandLibraryProvidersInitial(container) {
           <div class="model-library-item-price">
             <span class="model-price-item">
               <span class="model-price-label">${t('预期倍率')}</span>
-              ${this._renderModelMultiplierTip(model, modelMult)}
+              ${this._renderModelMultiplierTip(model)}
             </span>
           </div>
           ${isKeyPicker ? '' : `<div class="trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>`}
@@ -174,14 +172,7 @@ async _expandLibraryProvidersInitial(container) {
       const latency = hasLatency ? Number(model.test_latency_ms) : null;
       const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
       const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
-      // 计费：文本输入/输出共用 倍率；缓存命中的输入按 倍率×cache_multiplier（每模型配置，默认 1 不打折）计费。
-      // Legacy price columns are not billable rates. 预期倍率仅用于展示。
-      const multiplier = window.ModelMultiplier.number(model.model_multiplier);
-      const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
-        ? 1
-        : window.ModelMultiplier.number(model.cache_multiplier);
-      const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
-      const priceItem = (label, value) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(price.format(value))}</dd></div>`;
+      const modelName = escapeHtml(model.name || model.id || '');
 
       const modelMoreItems = [
         ...(isProviderDisabled ? [] : [isCurrent ? { label: t('已绑定'), disabled: true } : { label: t('绑定到当前 Key'), onClick }]),
@@ -225,7 +216,8 @@ async _expandLibraryProvidersInitial(container) {
           <div class="model-library-item-name">
             <button type="button" class="blora-button ml-model-star-btn ${isStarred ? 'starred' : ''}" data-variant="ghost" data-size="icon" title="${isStarred ? t('取消星标') : t('星标此模型')}" aria-label="${isStarred ? t('取消星标') : t('星标此模型')}" aria-pressed="${isStarred ? 'true' : 'false'}" onclick="event.stopPropagation();app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})">${isStarred ? '<span data-fluent-icon="star-16-filled" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="star-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</button>
             ${safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">` : ''}
-            <span class="ml-model-name">${escapeHtml(model.name || model.id || '')}</span>
+            <span class="ml-model-name" title="${modelName}">${modelName}</span>
+            ${this._renderModelMultiplierTip(model, { showPrices: true })}
           </div>
           ${testBadgeHtml || providerTagHtml || subtitleHtml || series || isOwner || isModelHidden || isProviderDisabled ? `<div class="ml-model-item-badges">
             ${testBadgeHtml}
@@ -237,24 +229,14 @@ async _expandLibraryProvidersInitial(container) {
             ${isProviderDisabled ? '<span class="blora-tag" data-variant="warning">' + t('供应商已禁用') + '</span>' : ''}
           </div>` : ''}
           ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
-          <div class="ml-card-pricing">
-            <div class="ml-card-price-caption">
-              <span>${escapeHtml(t('积分 / 百万 Token'))}</span>
-              ${this._renderModelMultiplierTip(model, window.ModelMultiplier.format(
-                window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier)))}
-            </div>
-            <dl>${priceItem('输入', multiplier)}${priceItem('输出', multiplier)}${priceItem('缓存读取', multiplier * cacheMultiplier)}</dl>
-          </div>
           <div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>
+          ${this._renderLibraryUptime(modelId, model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
         </div>
         <div class="ml-card-footer">
-          <div class="ml-card-health">
-            ${this._renderLibraryUptime(modelId, model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
-            <dl class="ml-card-test-metrics" title="${escapeHtml(testHint)}">
-              ${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}
-              ${metric('吞吐', tps, 't/s')}
-            </dl>
-          </div>
+          <dl class="ml-card-test-metrics" title="${escapeHtml(testHint)}">
+            ${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}
+            ${metric('吞吐', tps, 't/s')}
+          </dl>
           <div class="model-library-item-actions">
             ${this._renderLibraryMoveControls('model', teamId, providerId)}
             ${this._renderLibraryMoreMenu(modelMoreItems)}
@@ -265,11 +247,9 @@ async _expandLibraryProvidersInitial(container) {
     },
 
     // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，悬停展开计费明细。
-    _renderModelMultiplierTip(model, valueText) {
-      const text = valueText != null
-        ? valueText
-        : window.ModelMultiplier.format(
-          window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
+    _renderModelMultiplierTip(model, { showPrices = false } = {}) {
+      const text = window.ModelMultiplier.format(
+        window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
       const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
         ? 1
         : window.ModelMultiplier.number(model.cache_multiplier);
@@ -284,8 +264,14 @@ async _expandLibraryProvidersInitial(container) {
         rows.push(row('缓存命中率（30天）', `${Math.round(Number(hitRate) * 1000) / 10}%`));
       }
       rows.push(row('参考价（每百万 Token）', this._formatReferencePrices(model)));
-      return `<span class="blora-tooltip ml-mult-wrap" tabindex="-1">
-        <span class="ml-mult-value">${escapeHtml(text)}</span>
+      if (showPrices) {
+        const rate = window.ModelMultiplier.number(model.model_multiplier);
+        const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
+        rows.push(`<span class="ml-card-pricing">${escapeHtml(t('积分 / 百万 Token'))}</span>`,
+          row('输入', price.format(rate)), row('输出', price.format(rate)), row('缓存读取', price.format(rate * cacheMultiplier)));
+      }
+      return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom" onclick="event.stopPropagation()"' : 'tabindex="-1"'}>
+        ${showPrices ? `<button type="button" class="ml-mult-value">${escapeHtml(text)}</button>` : `<span class="ml-mult-value">${escapeHtml(text)}</span>`}
         <span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span>
       </span>`;
     },

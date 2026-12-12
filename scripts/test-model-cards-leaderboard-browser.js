@@ -39,11 +39,16 @@ async function main() {
         });
         const success = page.locator('[data-model-id="fixture-card-passed"]');
         const fail = page.locator('[data-model-id="fixture-card-failed"]');
+        await success.evaluate(card => card.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await success.locator('.ml-mult-value').focus();
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#fixture-model-cards .ml-mult-tip')).opacity === '1');
+        const tip = await success.locator('.ml-mult-tip').boundingBox();
+        assert.ok(tip.x >= 0 && tip.x + tip.width <= width, `倍率提示在 ${width}px 下完整显示`);
         const billed = [
           { promptTokens: 1e6 }, { completionTokens: 1e6 }, { promptTokens: 1e6, cachedTokens: 1e6 }
         ].map(usage => calculateCost({ model_multiplier: 50 }, usage).pointsCost);
-        assert.deepEqual((await success.locator('.ml-card-pricing dd').allTextContents()).map(Number), billed);
-        assert.deepEqual(await fail.locator('.ml-card-pricing dd').allTextContents(), ['0', '0', '0']);
+        assert.deepEqual((await success.locator('.ml-card-pricing ~ .ml-mult-tip-row b').allTextContents()).map(Number), billed);
+        assert.deepEqual(await fail.locator('.ml-card-pricing ~ .ml-mult-tip-row b').allTextContents(), ['0', '0', '0']);
         assert.deepEqual(await success.locator('.ml-card-test-metrics dd').allTextContents(), ['5.27 s', '195.6 t/s']);
         assert.deepEqual(await fail.locator('.ml-card-test-metrics dd').allTextContents(), ['—', '—']);
         assert.equal(await fail.locator('.ml-model-test-badge.fail').count(), 1);
@@ -57,7 +62,9 @@ async function main() {
         await page.keyboard.press('Escape');
         const fits = await success.evaluate(card => {
           const r = card.getBoundingClientRect();
-          return ['.ml-card-pricing', '.ml-card-uptime', '.ml-card-test-metrics', '.model-library-item-actions'].every(selector => {
+          const info = card.querySelector('.model-library-item-info');
+          if (info.querySelector('.ml-card-uptime').clientWidth !== info.clientWidth) return false;
+          return ['.model-library-item-name .ml-mult-value', '.ml-card-uptime', '.ml-card-test-metrics', '.model-library-item-actions'].every(selector => {
             const child = card.querySelector(selector), box = child.getBoundingClientRect();
             return box.width > 0 && box.left >= r.left && box.right <= r.right && child.scrollWidth <= child.clientWidth + 1;
           });
