@@ -1999,7 +1999,7 @@
     </div>
     <div slot="footer" id="providerFooterStep1" class="up-dialog-actions">
       <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
-      <button type="button" id="providerNextBtn" class="blora-button" data-variant="primary" disabled onclick="app._selectedProvider &amp;&amp; app.showProviderStep(2)"><span data-i18n="下一步">下一步</span></button>
+      <button type="button" id="providerNextBtn" class="blora-button" data-variant="primary" disabled onclick="if (app._selectedProvider) app.showProviderStep(2)"><span data-i18n="下一步">下一步</span></button>
     </div>
     <div slot="footer" id="providerFooterStep2" class="up-dialog-actions" hidden>
       <button type="button" class="blora-button" data-variant="secondary" onclick="app.showProviderStep(1)"><span data-i18n="上一步">上一步</span></button>
