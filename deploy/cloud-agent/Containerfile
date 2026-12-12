@@ -1,0 +1,16 @@
+FROM registry.fedoraproject.org/fedora:43
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+      bash coreutils findutils grep sed git ripgrep ca-certificates curl \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/lib/dnf
+
+COPY blora /usr/local/bin/blora
+COPY entrypoint.sh /usr/local/bin/blora-entrypoint.sh
+
+RUN chmod 0755 /usr/local/bin/blora /usr/local/bin/blora-entrypoint.sh \
+    && useradd --uid 1000 --create-home --home-dir /home/blora --shell /bin/bash blora
+
+USER 1000:1000
+WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/blora-entrypoint.sh"]
