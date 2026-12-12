@@ -25,8 +25,9 @@ new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率
 
 - 1 积分 = 1,000,000 加权 Token。
 - 实例积分按人民币口径折算；资料为 USD 等外币时必须由管理员提供汇率。
-- 单倍率无法同时精确表达输入价、输出价和缓存价。Agent 必须让管理员选择 `basis`（`input`/`output`/`single`），并在预览中标记 `output_price_mismatch`、`cache_price_mismatch` 等风险。
-- 只修改 `model_multiplier`，不修改 `completion_multiplier`；后者当前不参与计费。
+- 单倍率无法同时精确表达输入价、输出价和缓存价。Agent 必须让管理员选择 `basis`（`input`/`output`/`single`），并在预览中标记 `output_price_mismatch` 等风险。
+- 资料明确给出缓存价时，Agent 可以同时调整 `cache_multiplier`：`cache_multiplier = 缓存价 ÷ 输入价`（同计价单位，0–1；仅在 `basis=input` 时可由缓存价推导；缓存价高于输入价视为错误）。资料没有缓存价时不得修改缓存倍率，保持该模型当前配置。
+- 只修改 `model_multiplier` 与 `cache_multiplier`，不修改 `completion_multiplier`、价格列或计费公式；后者当前不参与计费。
 
 ## 资料工具
 
@@ -45,8 +46,8 @@ new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率
 
 `preview_multiplier_batch` 返回：
 
-- `changes`：每项的当前倍率、服务端重算的新倍率、来源价、币种、汇率、加价系数、风险标记。
-- `write_args`：可直接传给 `batch_set_model_multipliers` 的参数。
+- `changes`：每项的当前倍率、服务端重算的新倍率、来源价、币种、汇率、加价系数、风险标记；若资料给出缓存价，还包含当前/新缓存倍率与推导用的缓存价。
+- `write_args`：可直接传给 `batch_set_model_multipliers` 的参数；修改缓存倍率的条目会带上 `cache_multiplier`、`expected_current_cache_multiplier` 和 `cached_source_price`。
 - `unmatched`：找不到或存在多个候选的模型，不猜测。
 - `errors`：缺价格、缺币种、缺汇率、缺计价单位、倍率越界等。
 - `summary`：变更、未变、过期、未匹配和无效项计数。
@@ -56,7 +57,9 @@ new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率
 - 1–100 项，模型 id 唯一。
 - 新倍率 `0.0001–10000`，四舍五入到 4 位。
 - 服务端重算结果与提交值偏差不超过 0.0001。
-- 事务内按 id 排序加锁，逐项比对 `expected_current_multiplier`；任一不一致则整批回滚并返回 `stale_multiplier`（HTTP 409）。
+- 缓存倍率必须为 0–1；给出缓存价时，`缓存价 ÷ 输入价` 必须与提交的缓存倍率一致，且缓存价不得高于输入价。
+- 事务内按 id 排序加锁，逐项比对 `expected_current_multiplier` 与 `expected_current_cache_multiplier`；任一不一致则整批回滚并返回 `stale_multiplier`（HTTP 409）。
+- 未提交缓存字段的条目保持数据库中的当前 `cache_multiplier` 不变。
 
 ## 资料限制
 

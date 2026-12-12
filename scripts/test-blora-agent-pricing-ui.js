@@ -46,6 +46,10 @@ const preview = {
     current_multiplier: 1,
     proposed_multiplier: 2.4,
     delta_pct: 140,
+    current_cache_multiplier: 1,
+    proposed_cache_multiplier: 0.25,
+    cache_delta_pct: -75,
+    cached_source_price: 0.5,
     source_price: 2,
     price_unit: 'per_1m',
     source_currency: 'USD',
@@ -64,6 +68,8 @@ const html = page.approvalCard(preview);
 assert.match(html, /ba-approval__table/);
 assert.match(html, /1\.0000/);
 assert.match(html, /2\.4000/);
+assert.match(html, /缓存倍率/);
+assert.match(html, /1\.0000 → 0\.2500/);
 assert.match(html, /prices\.csv/);
 assert.match(html, /data-decision="allow"/);
 assert.match(html, /data-decision="deny"/);

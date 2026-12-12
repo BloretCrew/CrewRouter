@@ -2155,6 +2155,8 @@
         provider_disabled: t('供应商已禁用'),
         output_price_mismatch: t('输出价远高于输入价'),
         cache_price_mismatch: t('缓存价与 10% 折扣不一致'),
+        cache_price_out_of_range: t('缓存价高于输入价'),
+        cache_multiplier_mismatch: t('缓存倍率与缓存价推导不一致'),
         large_change: t('倍率变化过大'),
         zero_price: t('价格为 0'),
         tiered_pricing: t('阶梯定价'),
@@ -2176,13 +2178,19 @@
       const rowsHtml = rows.map(row => {
         const flags = (row.risk_flags || []).map(flag => `<span class="blora-tag" data-variant="${flag === 'stale' || flag === 'large_change' ? 'danger' : 'warning'}">${Dom.escapeHtml(this.riskLabel(flag))}</span>`).join(' ');
         const delta = row.delta_pct == null ? '-' : `${row.delta_pct > 0 ? '+' : ''}${Number(row.delta_pct).toFixed(1)}%`;
+        const cacheOld = row.current_cache_multiplier == null ? '—' : Number(row.current_cache_multiplier).toFixed(4);
+        const cacheNew = row.proposed_cache_multiplier == null ? '—' : Number(row.proposed_cache_multiplier).toFixed(4);
+        const cacheText = row.proposed_cache_multiplier == null ? cacheOld : `${cacheOld} → ${cacheNew}`;
+        const cachedSource = row.cached_source_price == null ? ''
+          : `<br><small>${Dom.escapeHtml(t('缓存'))} ${Dom.escapeHtml(String(row.cached_source_price))}</small>`;
         return `<tr>`
           + `<td><strong>${Dom.escapeHtml(row.name || row.upstream_model_id || row.model_id)}</strong><br><small>${Dom.escapeHtml(row.upstream_model_id || '')}</small></td>`
           + `<td>${Dom.escapeHtml(row.provider_name || row.provider || '')}</td>`
           + `<td>${Number(row.current_multiplier).toFixed(4)}</td>`
           + `<td><strong>${Number(row.proposed_multiplier).toFixed(4)}</strong></td>`
+          + `<td>${Dom.escapeHtml(cacheText)}</td>`
           + `<td>${Dom.escapeHtml(delta)}</td>`
-          + `<td>${Dom.escapeHtml(String(row.source_price))} ${Dom.escapeHtml(row.source_currency || '')}<br><small>${Dom.escapeHtml(String(row.price_unit || ''))}</small></td>`
+          + `<td>${Dom.escapeHtml(String(row.source_price))} ${Dom.escapeHtml(row.source_currency || '')}<br><small>${Dom.escapeHtml(String(row.price_unit || ''))}</small>${cachedSource}</td>`
           + `<td>${flags || '-'}</td>`
           + '</tr>';
       }).join('');
@@ -2200,12 +2208,16 @@
       return `<article class="ba-card ba-approval">`
         + `<header><span>${Dom.escapeHtml(t('倍率调整草案'))}</span></header>`
         + `<div class="ba-approval__summary">`
-        + `<span>${Dom.escapeHtml(t('共 {count} 项，变更 {changed} 项', { count: summary.count ?? rows.length, changed: summary.changed ?? rows.filter(row => Math.abs(row.proposed_multiplier - row.current_multiplier) > 0.0001).length }))}</span>`
+        + `<span>${Dom.escapeHtml(t('共 {count} 项，变更 {changed} 项', {
+          count: summary.count ?? rows.length,
+          changed: summary.changed ?? rows.filter(row => Math.abs(row.proposed_multiplier - row.current_multiplier) > 0.0001
+            || (row.proposed_cache_multiplier != null && Math.abs(row.proposed_cache_multiplier - row.current_cache_multiplier) > 0.0001)).length
+        }))}</span>`
         + `<span>${Dom.escapeHtml(t('基准'))}: ${Dom.escapeHtml(basis)} · ${Dom.escapeHtml(preview.currency || '')}${fx} · ${Dom.escapeHtml(t('加价系数'))} ${Dom.escapeHtml(String(preview.markup ?? '-'))}</span>`
         + `</div>`
         + `<div class="ba-approval__table-wrap"><table class="ba-approval__table"><thead><tr>`
-        + `<th>${Dom.escapeHtml(t('模型'))}</th><th>${Dom.escapeHtml(t('供应商'))}</th><th>${Dom.escapeHtml(t('旧倍率'))}</th><th>${Dom.escapeHtml(t('新倍率'))}</th><th>${Dom.escapeHtml(t('变化'))}</th><th>${Dom.escapeHtml(t('来源价'))}</th><th>${Dom.escapeHtml(t('风险'))}</th>`
-        + `</tr></thead><tbody>${rowsHtml || `<tr><td colspan="7">${Dom.escapeHtml(t('没有可执行的变更'))}</td></tr>`}</tbody></table></div>`
+        + `<th>${Dom.escapeHtml(t('模型'))}</th><th>${Dom.escapeHtml(t('供应商'))}</th><th>${Dom.escapeHtml(t('旧倍率'))}</th><th>${Dom.escapeHtml(t('新倍率'))}</th><th>${Dom.escapeHtml(t('缓存倍率'))}</th><th>${Dom.escapeHtml(t('变化'))}</th><th>${Dom.escapeHtml(t('来源价'))}</th><th>${Dom.escapeHtml(t('风险'))}</th>`
+        + `</tr></thead><tbody>${rowsHtml || `<tr><td colspan="8">${Dom.escapeHtml(t('没有可执行的变更'))}</td></tr>`}</tbody></table></div>`
         + (uniqueWarnings.length ? `<div class="ba-approval__warnings">${uniqueWarnings.map(item => `<span class="blora-tag" data-variant="warning">${Dom.escapeHtml(this.riskLabel(item))}</span>`).join(' ')}</div>` : '')
         + (unmatched.length ? `<p class="ba-approval__unmatched">${Dom.escapeHtml(t('未匹配'))}: ${Dom.escapeHtml(unmatched.join('、'))}</p>` : '')
         + (errors.length ? `<p class="ba-approval__unmatched">${Dom.escapeHtml(t('无效项'))}: ${Dom.escapeHtml(errors.join('、'))}</p>` : '')

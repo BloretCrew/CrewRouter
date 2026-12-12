@@ -28,13 +28,15 @@ async function fixture(cluster) {
     CREATE TABLE models(
       id TEXT PRIMARY KEY, name TEXT, alias TEXT, upstream_model_id TEXT, provider TEXT,
       enabled BOOLEAN, output_kind TEXT, model_multiplier NUMERIC,
-      completion_multiplier NUMERIC, input_price_per_1k_tokens NUMERIC,
+      completion_multiplier NUMERIC, cache_multiplier NUMERIC,
+      input_price_per_1k_tokens NUMERIC,
       output_price_per_1k_tokens NUMERIC, cached_output_price_per_1k_tokens NUMERIC
     );
     INSERT INTO models VALUES
-      ('m1','Model One','','up-1','p1',TRUE,'chat',1.0,1.0,0.002,0.008,0.0002),
-      ('m2','Model Two','alias-two','up-2','p1',TRUE,'chat',2.0,2.0,0.002,0.008,0.0002),
-      ('m3','Model Three','','up-3','p2',FALSE,'chat',0.5,0.5,0.01,0.02,0.001);
+      ('m1','Model One','','up-1','p1',TRUE,'chat',1.0,1.0,1.0,0.002,0.008,0.0002),
+      ('m2','Model Two','alias-two','up-2','p1',TRUE,'chat',2.0,2.0,0.25,0.002,0.008,0.0002),
+      ('m3','Model Three','','up-3','p2',FALSE,'chat',0.5,0.5,0.1,0.01,0.02,0.001),
+      ('m4','Model Four','','up-4','p1',TRUE,'chat',1.0,1.0,1.0,0.002,0.008,0.0002);
     CREATE TABLE settings(key TEXT PRIMARY KEY, value JSONB);
     INSERT INTO settings VALUES ('billing_points_currency','"CNY"');
     CREATE TABLE agent_threads(id INTEGER PRIMARY KEY, user_id INTEGER, mode TEXT);
@@ -86,6 +88,126 @@ async function main() {
     assert.equal(shaped.rows[0].current_multiplier, 1);
     assert.equal(shaped.rows[0].proposed_multiplier, 2.4);
     ok('CNY per-1m and per-1k prices both compute correctly');
+
+    const cacheDerived = await normalizeMultiplierBatch(pool, {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 2,
+        price_unit: 'per_1m',
+        cached_source_price: 0.5,
+        expected_current_multiplier: 1,
+        expected_current_cache_multiplier: 1
+      }]
+    }, { requireExpected: true });
+    assert.equal(cacheDerived.ok, true);
+    assert.equal(cacheDerived.changes[0].new_cache_multiplier, 0.25);
+    assert.equal(cacheDerived.changes[0].current_cache_multiplier, 1);
+    assert.equal(draftProblem(cacheDerived).ok, true);
+    const cacheShaped = toApprovalPreview(cacheDerived);
+    assert.equal(cacheShaped.rows[0].current_cache_multiplier, 1);
+    assert.equal(cacheShaped.rows[0].proposed_cache_multiplier, 0.25);
+    assert.equal(cacheShaped.rows[0].cached_source_price, 0.5);
+    ok('cached source price derives the cache multiplier (0.5 / 2 = 0.25)');
+
+    const cacheExplicit = await normalizeMultiplierBatch(pool, {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 2,
+        price_unit: 'per_1m',
+        cache_multiplier: 0.25,
+        expected_current_multiplier: 1,
+        expected_current_cache_multiplier: 1
+      }]
+    }, { requireExpected: true });
+    assert.equal(cacheExplicit.changes[0].new_cache_multiplier, 0.25);
+    ok('explicit cache multipliers are accepted when within 0–1');
+
+    const cacheExpectedMissing = await normalizeMultiplierBatch(pool, {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 2,
+        price_unit: 'per_1m',
+        cache_multiplier: 0.25,
+        expected_current_multiplier: 1
+      }]
+    }, { requireExpected: true });
+    assert.ok(cacheExpectedMissing.errors.some(item => item.reason === 'expected_cache_multiplier_required'));
+    ok('changing the cache multiplier requires its expected current value');
+
+    const cacheStale = await normalizeMultiplierBatch(pool, {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 2,
+        price_unit: 'per_1m',
+        cache_multiplier: 0.25,
+        expected_current_multiplier: 1,
+        expected_current_cache_multiplier: 0.5
+      }]
+    }, { requireExpected: true });
+    assert.equal(cacheStale.changes[0].stale, true);
+    assert.equal(draftProblem(cacheStale).code, 'stale_multiplier');
+    ok('a stale expected cache multiplier is detected before approval');
+
+    const cacheMismatch = await normalizeMultiplierBatch(pool, {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 2,
+        price_unit: 'per_1m',
+        cached_source_price: 0.5,
+        cache_multiplier: 0.3,
+        expected_current_multiplier: 1,
+        expected_current_cache_multiplier: 1
+      }]
+    }, { requireExpected: true });
+    assert.equal(cacheMismatch.errors[0].reason, 'cache_multiplier_mismatch');
+    ok('explicit cache multipliers must match the cached-price derivation');
+
+    const cacheTooHigh = await normalizeMultiplierBatch(pool, {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 2,
+        price_unit: 'per_1m',
+        cached_source_price: 3,
+        expected_current_multiplier: 1,
+        expected_current_cache_multiplier: 1
+      }]
+    }, { requireExpected: true });
+    assert.equal(cacheTooHigh.errors[0].reason, 'cache_price_out_of_range');
+    ok('cached prices above the input price are rejected instead of clamped');
+
+    const cacheWrongBasis = await normalizeMultiplierBatch(pool, {
+      basis: 'output',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_ref: 'm1',
+        source_price: 8,
+        price_unit: 'per_1m',
+        cached_source_price: 0.5,
+        expected_current_multiplier: 1,
+        expected_current_cache_multiplier: 1
+      }]
+    }, { requireExpected: true });
+    assert.equal(cacheWrongBasis.errors[0].reason, 'cache_basis_requires_input');
+    ok('cached-price derivation is rejected outside basis=input');
 
     const usd = await normalizeMultiplierBatch(pool, {
       basis: 'input',
@@ -269,6 +391,64 @@ async function main() {
     assert.equal(approvalPreview.sources[0].filename, 'prices.csv');
     assert.ok(approvalPreview.rows[0].current_multiplier > 0);
     ok('approval previews include rows, summary and source attachments');
+
+    const cacheWriteArgs = {
+      basis: 'input',
+      currency: 'CNY',
+      markup: 1.2,
+      changes: [{
+        model_id: 'm4',
+        expected_current_multiplier: 1,
+        source_price: 2,
+        price_unit: 'per_1m',
+        source_currency: 'CNY',
+        fx_rate: 1,
+        markup: 1.2,
+        basis: 'input',
+        new_multiplier: 2.4,
+        cached_source_price: 0.5,
+        cache_multiplier: 0.25,
+        expected_current_cache_multiplier: 1
+      }]
+    };
+    const cacheValidation = await validateToolCall(pool, {
+      name: 'batch_set_model_multipliers', arguments: cacheWriteArgs
+    }, {});
+    assert.equal(cacheValidation.ok, true);
+    const cacheWriteClient = await pool.connect();
+    try {
+      await cacheWriteClient.query('BEGIN');
+      const out = await applyMultiplierBatch(cacheWriteClient, cacheWriteArgs);
+      assert.equal(out.updated, 1);
+      assert.equal(out.changes[0].old_cache_multiplier, 1);
+      assert.equal(out.changes[0].new_cache_multiplier, 0.25);
+      await cacheWriteClient.query('COMMIT');
+    } finally {
+      cacheWriteClient.release();
+    }
+    const m4After = await pool.query("SELECT model_multiplier, cache_multiplier FROM models WHERE id='m4'");
+    assert.equal(Number(m4After.rows[0].model_multiplier), 2.4);
+    assert.equal(Number(m4After.rows[0].cache_multiplier), 0.25);
+
+    const preserveClient = await pool.connect();
+    try {
+      await preserveClient.query('BEGIN');
+      const out = await applyMultiplierBatch(preserveClient, {
+        basis: 'input',
+        currency: 'CNY',
+        markup: 1,
+        changes: [{ model_ref: 'm4', source_price: 3, price_unit: 'per_1m', expected_current_multiplier: 2.4 }]
+      });
+      assert.equal(out.updated, 1);
+      assert.equal(out.changes[0].new_cache_multiplier, null);
+      await preserveClient.query('COMMIT');
+    } finally {
+      preserveClient.release();
+    }
+    const m4Preserved = await pool.query("SELECT model_multiplier, cache_multiplier FROM models WHERE id='m4'");
+    assert.equal(Number(m4Preserved.rows[0].model_multiplier), 3);
+    assert.equal(Number(m4Preserved.rows[0].cache_multiplier), 0.25, 'entries without cache fields keep their cache multiplier');
+    ok('cache multiplier writes apply and untouched entries keep their value');
 
     console.log(`\n${passed} assertions passed`);
   } finally {

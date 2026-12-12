@@ -11,10 +11,11 @@
  * 倍率换算：
  *   new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率
  *
- * 本模块只处理 model_multiplier，不修改 completion_multiplier、价格列或计费公式。
+ * 本模块只处理 model_multiplier 与 cache_multiplier（后者仅在资料给出缓存价/缓存倍率时），
+ * 不修改 completion_multiplier、价格列或计费公式。
  */
 
-const { normalizeModelMultiplier } = require('./billing');
+const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('./billing');
 
 const MAX_BATCH = 100;
 const MIN_MULTIPLIER = 0.0001;
@@ -80,6 +81,7 @@ function normalizeModel(row) {
     providerEnabled: row.provider_enabled !== false,
     enabled: row.enabled === true,
     currentMultiplier: normalizeModelMultiplier(row.model_multiplier),
+    currentCacheMultiplier: normalizeCacheMultiplier(row.cache_multiplier),
     inputPrice: Number(row.input_price_per_1k_tokens || 0),
     outputPrice: Number(row.output_price_per_1k_tokens || 0),
     cachedOutputPrice: Number(row.cached_output_price_per_1k_tokens || 0)
@@ -102,7 +104,7 @@ async function loadPointsCurrency(db) {
 async function loadModelsForDraft(db) {
   const result = await db.query(
     `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.provider, m.enabled,
-            m.model_multiplier, m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
+            m.model_multiplier, m.cache_multiplier, m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
             m.cached_output_price_per_1k_tokens,
             p.name AS provider_name, p.enabled AS provider_enabled
      FROM models m
@@ -160,12 +162,6 @@ function riskFlags(model, current, next, basis) {
   const priceTableConfigured = !(model.inputPrice === 1 && model.outputPrice === 1 && model.cachedOutputPrice === 1);
   if (priceTableConfigured && basis === 'input' && model.inputPrice > 0 && model.outputPrice > 0
       && model.outputPrice / model.inputPrice > 4) flags.push('output_price_mismatch');
-  if (priceTableConfigured && model.inputPrice > 0 && model.cachedOutputPrice > 0) {
-    const expectedCache = model.inputPrice * 0.1;
-    if (Math.abs(model.cachedOutputPrice - expectedCache) > Math.max(0.000001, model.inputPrice * 0.01)) {
-      flags.push('cache_price_mismatch');
-    }
-  }
   return flags;
 }
 
@@ -297,6 +293,73 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
       });
       continue;
     }
+    // 缓存命中倍率：仅当资料给出缓存价/缓存倍率时才调整，未提供的模型保持原值。
+    const cachePriceProvided = item.cached_source_price !== undefined && item.cached_source_price !== null && item.cached_source_price !== '';
+    const cachePrice = cachePriceProvided ? parsePositiveNumber(item.cached_source_price) : null;
+    if (cachePriceProvided && !cachePrice) {
+      errors.push({ model_ref: refLabel, model_id: model.id, reason: 'invalid_cached_source_price' });
+      continue;
+    }
+    const explicitCacheProvided = item.cache_multiplier !== undefined && item.cache_multiplier !== null && item.cache_multiplier !== '';
+    let explicitCache = null;
+    if (explicitCacheProvided) {
+      const raw = Number(item.cache_multiplier);
+      if (!Number.isFinite(raw) || raw < 0 || raw > 1) {
+        errors.push({
+          model_ref: refLabel, model_id: model.id, reason: 'invalid_cache_multiplier',
+          message: '缓存倍率必须在 0–1 之间'
+        });
+        continue;
+      }
+      explicitCache = round4(raw);
+    }
+    let derivedCache = null;
+    if (cachePrice !== null) {
+      // 缓存价只能相对“输入价”推导；basis 为 output/single 时 source_price 不是输入价。
+      if (itemBasis !== 'input') {
+        errors.push({
+          model_ref: refLabel, model_id: model.id, reason: 'cache_basis_requires_input',
+          message: '给出缓存价时 basis 必须为 input，或直接提供 cache_multiplier'
+        });
+        continue;
+      }
+      // 缓存价 ÷ 输入价：同计价单位下币种与单位相消，只剩纯比率。
+      derivedCache = round4(cachePrice / price);
+      if (derivedCache > 1) {
+        errors.push({
+          model_ref: refLabel, model_id: model.id, reason: 'cache_price_out_of_range',
+          message: `缓存价推导出的缓存倍率 ${derivedCache} 大于 1，缓存价不能高于输入价`
+        });
+        continue;
+      }
+    }
+    if (explicitCache !== null && derivedCache !== null && Math.abs(explicitCache - derivedCache) > 0.0001) {
+      errors.push({
+        model_ref: refLabel, model_id: model.id, reason: 'cache_multiplier_mismatch',
+        message: `缓存倍率 ${explicitCache} 与服务端按缓存价推导的 ${derivedCache} 不一致`
+      });
+      continue;
+    }
+    const newCacheMultiplier = derivedCache !== null ? derivedCache : explicitCache;
+    let expectedCache = null;
+    if (newCacheMultiplier !== null) {
+      const rawExpectedCache = item.expected_current_cache_multiplier;
+      const cacheExpectedProvided = rawExpectedCache !== undefined && rawExpectedCache !== null && rawExpectedCache !== '';
+      if (cacheExpectedProvided) {
+        const raw = Number(rawExpectedCache);
+        if (!Number.isFinite(raw) || raw < 0 || raw > 1) {
+          errors.push({
+            model_ref: refLabel, model_id: model.id, reason: 'invalid_expected_cache_multiplier',
+            message: 'expected_current_cache_multiplier 必须在 0–1 之间'
+          });
+          continue;
+        }
+        expectedCache = round4(raw);
+      } else if (requireExpected) {
+        errors.push({ model_ref: refLabel, model_id: model.id, reason: 'expected_cache_multiplier_required' });
+        continue;
+      }
+    }
     const current = model.currentMultiplier;
     const expected = requireExpected
       ? parsePositiveNumber(item.expected_current_multiplier)
@@ -305,8 +368,14 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
       errors.push({ model_ref: refLabel, model_id: model.id, reason: 'expected_multiplier_required' });
       continue;
     }
-    const stale = expected !== null && Math.abs(expected - current) > 0.0001;
+    const multiplierStale = expected !== null && Math.abs(expected - current) > 0.0001;
+    const cacheStale = newCacheMultiplier !== null && expectedCache !== null
+      && Math.abs(expectedCache - model.currentCacheMultiplier) > 0.0001;
+    const stale = multiplierStale || cacheStale;
     const deltaPct = current > 0 ? round4(((proposed - current) / current) * 100) : null;
+    const cacheDeltaPct = newCacheMultiplier !== null && model.currentCacheMultiplier > 0
+      ? round4(((newCacheMultiplier - model.currentCacheMultiplier) / model.currentCacheMultiplier) * 100)
+      : null;
     const flags = riskFlags(model, current, proposed, itemBasis);
     if (stale) flags.push('stale');
     const sourceIds = Array.isArray(item.source_attachment_ids)
@@ -330,6 +399,11 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
       expected_current_multiplier: expected,
       new_multiplier: proposed,
       delta_pct: deltaPct,
+      current_cache_multiplier: model.currentCacheMultiplier,
+      expected_current_cache_multiplier: expectedCache,
+      new_cache_multiplier: newCacheMultiplier,
+      cached_source_price: cachePrice,
+      cache_delta_pct: cacheDeltaPct,
       risk_flags: [...new Set(flags)],
       reason: typeof item.reason === 'string' ? item.reason.slice(0, 500) : '',
       source_attachment_ids: sourceIds,
@@ -337,7 +411,10 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
     });
   }
 
-  const changed = results.filter(item => Math.abs(item.new_multiplier - item.current_multiplier) > 0.0001);
+  const changed = results.filter(item =>
+    Math.abs(item.new_multiplier - item.current_multiplier) > 0.0001
+    || (item.new_cache_multiplier !== null
+      && Math.abs(item.new_cache_multiplier - item.current_cache_multiplier) > 0.0001));
   const unchanged = results.length - changed.length;
   const staleCount = results.filter(item => item.stale).length;
 
@@ -396,10 +473,13 @@ async function applyMultiplierBatch(db, args) {
   const changes = normalized.changes;
   const ids = [...new Set(changes.map(item => item.model_id))].sort();
   const rows = await db.query(
-    'SELECT id, model_multiplier FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE',
+    'SELECT id, model_multiplier, cache_multiplier FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE',
     [ids]
   );
-  const byId = new Map(rows.rows.map(row => [row.id, normalizeModelMultiplier(row.model_multiplier)]));
+  const byId = new Map(rows.rows.map(row => [row.id, {
+    multiplier: normalizeModelMultiplier(row.model_multiplier),
+    cacheMultiplier: normalizeCacheMultiplier(row.cache_multiplier)
+  }]));
   if (byId.size !== ids.length) {
     const error = new Error('模型不存在或已被删除');
     error.code = 'model_not_found';
@@ -409,8 +489,17 @@ async function applyMultiplierBatch(db, args) {
   for (const item of changes) {
     const current = byId.get(item.model_id);
     if (item.expected_current_multiplier === null
-        || Math.abs(current - item.expected_current_multiplier) > 0.0001) {
-      stale.push({ model_id: item.model_id, expected: item.expected_current_multiplier, current });
+        || Math.abs(current.multiplier - item.expected_current_multiplier) > 0.0001) {
+      stale.push({ model_id: item.model_id, expected: item.expected_current_multiplier, current: current.multiplier });
+    }
+    if (item.new_cache_multiplier !== null
+        && (item.expected_current_cache_multiplier === null
+          || Math.abs(current.cacheMultiplier - item.expected_current_cache_multiplier) > 0.0001)) {
+      stale.push({
+        model_id: item.model_id,
+        expected_cache_multiplier: item.expected_current_cache_multiplier,
+        current_cache_multiplier: current.cacheMultiplier
+      });
     }
   }
   if (stale.length) {
@@ -419,19 +508,25 @@ async function applyMultiplierBatch(db, args) {
     error.details = stale;
     throw error;
   }
-  const toUpdate = changes.filter(item => Math.abs(item.new_multiplier - byId.get(item.model_id)) > 0.0001);
+  const toUpdate = changes.filter(item => {
+    const current = byId.get(item.model_id);
+    return Math.abs(item.new_multiplier - current.multiplier) > 0.0001
+      || (item.new_cache_multiplier !== null
+        && Math.abs(item.new_cache_multiplier - current.cacheMultiplier) > 0.0001);
+  });
   if (toUpdate.length) {
     const values = [];
     const params = [];
     toUpdate.forEach((item, index) => {
-      const base = index * 2;
-      values.push(`($${base + 1}::text, $${base + 2}::numeric)`);
-      params.push(item.model_id, item.new_multiplier);
+      const base = index * 3;
+      values.push(`($${base + 1}::text, $${base + 2}::numeric, $${base + 3}::numeric)`);
+      params.push(item.model_id, item.new_multiplier, item.new_cache_multiplier);
     });
     await db.query(
       `UPDATE models AS m
-       SET model_multiplier = v.multiplier
-       FROM (VALUES ${values.join(',')}) AS v(id, multiplier)
+       SET model_multiplier = v.multiplier,
+           cache_multiplier = COALESCE(v.cache_multiplier, m.cache_multiplier)
+       FROM (VALUES ${values.join(',')}) AS v(id, multiplier, cache_multiplier)
        WHERE m.id = v.id`,
       params
     );
@@ -443,8 +538,10 @@ async function applyMultiplierBatch(db, args) {
       id: item.model_id,
       name: item.name,
       provider: item.provider,
-      old_multiplier: byId.get(item.model_id),
-      new_multiplier: item.new_multiplier
+      old_multiplier: byId.get(item.model_id).multiplier,
+      new_multiplier: item.new_multiplier,
+      old_cache_multiplier: byId.get(item.model_id).cacheMultiplier,
+      new_cache_multiplier: item.new_cache_multiplier
     }))
   };
 }
@@ -467,6 +564,10 @@ function toApprovalPreview(normalized) {
       current_multiplier: item.current_multiplier,
       proposed_multiplier: item.new_multiplier,
       delta_pct: item.delta_pct,
+      current_cache_multiplier: item.current_cache_multiplier,
+      proposed_cache_multiplier: item.new_cache_multiplier,
+      cache_delta_pct: item.cache_delta_pct,
+      cached_source_price: item.cached_source_price,
       basis: item.basis,
       source_price: item.source_price,
       price_unit: item.price_unit,

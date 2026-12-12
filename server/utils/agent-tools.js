@@ -164,6 +164,8 @@ const TOOL_SPECS = Object.freeze([
               fx_rate: { type: 'number', description: '可选，覆盖默认汇率' },
               markup: { type: 'number', description: '可选，覆盖默认加价系数' },
               basis: { type: 'string', enum: ['input', 'output', 'single'], description: '可选，覆盖默认基准' },
+              cached_source_price: { type: 'number', description: '可选，上游缓存输入价（与 source_price 同计价单位）；仅在 basis=input 时用于推导缓存倍率' },
+              cache_multiplier: { type: 'number', description: '可选，缓存命中倍率 0–1；仅在资料明确给出时填写，且须与缓存价推导结果一致' },
               reason: { type: 'string', description: '该项的依据或备注' },
               source_attachment_ids: { type: 'array', items: { type: 'integer' }, maxItems: 20 }
             },
@@ -246,6 +248,9 @@ const TOOL_SPECS = Object.freeze([
               markup: { type: 'number' },
               basis: { type: 'string', enum: ['input', 'output', 'single'] },
               new_multiplier: { type: 'number' },
+              cached_source_price: { type: 'number', description: '可选，上游缓存价（同 source_price 计价单位，仅 basis=input 时有效），服务端会重新推导校验' },
+              cache_multiplier: { type: 'number', description: '可选，缓存命中倍率 0–1；不填表示该模型不修改缓存倍率' },
+              expected_current_cache_multiplier: { type: 'number', description: '可选，修改缓存倍率时必填：草案中的当前缓存倍率，用于并发校验' },
               reason: { type: 'string' },
               source_attachment_ids: { type: 'array', items: { type: 'integer' }, maxItems: 20 }
             },
@@ -326,7 +331,8 @@ function systemPrompt() {
     '倍率规则：',
     '- 1 积分 = 1,000,000 加权 Token。',
     '- 加权 Token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × cache_multiplier + 输出) × model_multiplier（cache_multiplier 为每模型配置的缓存命中倍率，默认 1 不打折）。',
-    '- 只允许调整 model_multiplier，不得修改 completion_multiplier 或计费公式。',
+    '- 只允许调整 model_multiplier 与 cache_multiplier（后者仅在资料给出缓存价时），不得修改 completion_multiplier、价格列或计费公式。',
+    '- 缓存命中倍率 = 缓存价 ÷ 输入价（同计价单位，范围 0–1；仅在 basis=input 时可由缓存价推导）；缓存价高于输入价视为错误，不得截断或猜测。资料没有缓存价时不得修改 cache_multiplier。',
     '- new_multiplier = 上游每百万 Token 价格 × 加价系数 × 汇率；服务端会重算，必须保持一致。',
     '- 先调用 preview_multiplier_batch；确认返回的 write_args 后，把 write_args 原样交给 batch_set_model_multipliers。',
     '- 先精确匹配模型 id/别名/名称/上游模型名，匹配不到或多个候选时列出，不得猜。',
@@ -592,6 +598,10 @@ async function previewMultiplierBatch(db, args) {
       current_multiplier: item.current_multiplier,
       expected_current_multiplier: item.current_multiplier,
       new_multiplier: item.new_multiplier,
+      current_cache_multiplier: item.current_cache_multiplier,
+      new_cache_multiplier: item.new_cache_multiplier,
+      cached_source_price: item.cached_source_price,
+      cache_delta_pct: item.cache_delta_pct,
       source_price: item.source_price,
       price_unit: item.price_unit,
       source_currency: item.source_currency,
@@ -622,6 +632,11 @@ async function previewMultiplierBatch(db, args) {
         markup: item.markup,
         basis: item.basis,
         new_multiplier: item.new_multiplier,
+        ...(item.new_cache_multiplier !== null ? {
+          cache_multiplier: item.new_cache_multiplier,
+          expected_current_cache_multiplier: item.current_cache_multiplier
+        } : {}),
+        ...(item.cached_source_price !== null ? { cached_source_price: item.cached_source_price } : {}),
         reason: item.reason,
         source_attachment_ids: item.source_attachment_ids
       }))
