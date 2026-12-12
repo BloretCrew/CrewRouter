@@ -105,6 +105,7 @@ const {
   ensureApiErrorRecordsTable,
   ensureAgentSchema,
   ensureAgentConnectorSchema,
+  ensureCloudAgentUserSettings,
   ensureSudoSecuritySchema,
   ensurePluginsTables,
   migrateUtcWallTimestampsToShanghai,
