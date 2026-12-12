@@ -105,6 +105,7 @@ async function main() {
               model_id: 'm1', name: '<img src=x onerror=alert(1)>', upstream_model_id: 'gpt-4.1',
               provider: 'openai', provider_name: 'OpenAI', current_multiplier: 1, proposed_multiplier: 2.4,
               delta_pct: 140, source_price: 2, price_unit: 'per_1m', source_currency: 'USD',
+              current_cache_multiplier: 1, proposed_cache_multiplier: 0.25, cached_source_price: 0.5,
               fx_rate: 7.2, markup: 1.2, risk_flags: ['large_change'], reason: 'test'
             }, {
               model_id: 'm2', name: 'Claude', upstream_model_id: 'claude-opus-4',
@@ -122,6 +123,8 @@ async function main() {
       await check(`!!document.querySelector('.ba-approval__table')`, '审批卡渲染表格');
       await check(`document.querySelectorAll('.ba-approval__table tbody tr').length === 2`, '审批卡渲染两行');
       await check(`document.querySelector('.ba-approval').textContent.includes('prices.csv')`, '审批卡显示来源资料');
+      await check(`document.querySelector('.ba-approval').textContent.includes('缓存倍率')`, '审批卡显示缓存倍率列');
+      await check(`document.querySelector('.ba-approval').textContent.includes('1.0000 → 0.2500')`, '审批卡显示缓存倍率变化');
       await check(`document.querySelector('.ba-approval').textContent.includes('未匹配')`, '审批卡显示未匹配项');
       await check(`!!document.querySelector('[data-decision="allow"]') && !!document.querySelector('[data-decision="deny"]')`, '审批按钮存在');
       await check(`!document.querySelector('.ba-approval img[src="x"]') && document.querySelector('.ba-approval').textContent.includes('<img src=x')`, '模型名称被转义');
