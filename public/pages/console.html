@@ -93,7 +93,7 @@
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=mobile-fix-15">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=mobile-fix-16">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1236,10 +1236,10 @@
               <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
               <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools"><span data-fluent-icon="add-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
               <div id="chat-tools" popover>
-                <div id="baPhotoActions"><button type="button" data-pick="photo"><i aria-hidden="true"><span data-fluent-icon="color-20-regular" data-fluent-size="20"></span></i>照片</button>
-                <button type="button" data-pick="camera"><i aria-hidden="true"><span data-fluent-icon="image-16-regular" data-fluent-size="20"></span></i>拍照</button></div>
-              <button type="button" id="baAttachBtn" class="blora-button" data-variant="outline" hidden><span data-fluent-icon="arrow-upload-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="附件">附件</span></button>
-              <button type="button" id="baLinkBtn" class="blora-button" data-variant="outline" hidden><span data-fluent-icon="open-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="链接">链接</span></button>
+                <div id="baPhotoActions"><button type="button" data-pick="camera"><i aria-hidden="true"><span data-fluent-icon="camera-20-regular" data-fluent-size="20"></span></i><span data-i18n="相机">相机</span></button>
+                <button type="button" data-pick="photo"><i aria-hidden="true"><span data-fluent-icon="image-20-regular" data-fluent-size="20"></span></i><span data-i18n="照片">照片</span></button></div>
+              <button type="button" id="baAttachBtn"><i aria-hidden="true"><span data-fluent-icon="document-20-regular" data-fluent-size="20"></span></i><span data-i18n="文件">文件</span></button>
+              <button type="button" id="baLinkBtn" hidden><i aria-hidden="true"><span data-fluent-icon="open-20-regular" data-fluent-size="20"></span></i><span data-i18n="链接">链接</span></button>
                 <button type="button" id="baPickModel"><i aria-hidden="true"><span data-fluent-icon="library-20-regular" data-fluent-size="20"></span></i><span data-i18n="模型库">模型库</span></button>
                 <button type="button" popovertarget="baDetails"><i aria-hidden="true"><span data-fluent-icon="data-pie-20-regular" data-fluent-size="20"></span></i><span data-i18n="统计与设置">统计与设置</span></button>
                 <button type="button" popovertarget="baDetails"><i aria-hidden="true"><span data-fluent-icon="options-20-regular" data-fluent-size="20"></span></i><span data-i18n="会话设置">会话设置</span></button>
@@ -2680,7 +2680,7 @@
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>
   <script src="/js/ba-right-panel.js?v=agent-pty-5" defer></script>
-  <script src="/js/blora-agent.js?v=confirm-run-8" defer></script>
+  <script src="/js/blora-agent.js?v=confirm-run-9" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {

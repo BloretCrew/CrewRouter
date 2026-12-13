@@ -2051,7 +2051,7 @@
 #bloraAgentPage #chat-tools button:hover { background: var(--chat-line); }
 #bloraAgentPage #chat-tools i { color: white; }
 #bloraAgentPage #chat-tools i .fluent-icon { width: 20px; height: 20px; }
-#bloraAgentPage #chat-tools i, #bloraAgentPage #chat-tools :is(#baAttachBtn,#baLinkBtn)::before {
+#bloraAgentPage #chat-tools i {
   display: grid;
   place-items: center;
   width: 36px;
@@ -2060,13 +2060,14 @@
   color: white;
   font: 600 21px/1 system-ui;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 #bloraAgentPage #chat-tools [data-pick=photo] i { background: conic-gradient(#ffa555,#f36277,#936ed9,#558df8,#62cda6,#ffa555); }
 #bloraAgentPage #chat-tools [data-pick=camera] i { background: radial-gradient(#99d9ff,#162442 32%,#35363a 52%,#d7d7dd 60%); }
+#bloraAgentPage #chat-tools #baAttachBtn i { background: linear-gradient(150deg,#38bdf8,#0284c7); }
+#bloraAgentPage #chat-tools #baLinkBtn i { background: linear-gradient(150deg,#34d399,#059669); }
+#bloraAgentPage #chat-tools #baPickModel i { background: linear-gradient(150deg,#a78bfa,#6366f1); }
 #bloraAgentPage #chat-tools button:last-child i { background: linear-gradient(150deg,#ee9b64,#f25442); }
-@media (min-width: 801px) {
-  #bloraAgentPage [data-pick=camera] { display: none !important; }
-}
 @media (max-width: 640px) {
   :root[data-theme="dark"] #bloraAgentPage { --chat-bg: #000; --chat-side: #000; --chat-reply: #262629; }
   #bloraAgentPage { --chat-size: 16px; }

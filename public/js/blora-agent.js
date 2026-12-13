@@ -614,17 +614,17 @@
       });
       document.getElementById('baLinkBtn')?.addEventListener('click', () => this.openLinkDialog());
       document.getElementById('baComposer')?.addEventListener('dragover', (event) => {
-        if (this.mode !== 'manage') return;
+        if (this.mode !== 'manage' && this.mode !== 'chat') return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
       });
       document.getElementById('baComposer')?.addEventListener('drop', (event) => {
-        if (this.mode !== 'manage') return;
+        if (this.mode !== 'manage' && this.mode !== 'chat') return;
         event.preventDefault();
         if (event.dataTransfer?.files?.length) this.uploadFiles(event.dataTransfer.files);
       });
       document.getElementById('baInput')?.addEventListener('paste', (event) => {
-        if (this.mode !== 'manage') return;
+        if (this.mode !== 'manage' && this.mode !== 'chat') return;
         const files = event.clipboardData?.files;
         if (files?.length) {
           event.preventDefault();
@@ -1092,8 +1092,10 @@
       if (permissionGroup) permissionGroup.hidden = this.mode !== 'chat' || !local;
       if (connectorManage) connectorManage.hidden = this.mode !== 'chat';
       if (size) size.hidden = this.mode !== 'imagine';
-      document.getElementById('baPhotoActions').hidden = this.mode !== 'manage';
-      if (attach) attach.hidden = this.mode !== 'manage';
+      const allowFiles = this.mode === 'manage' || this.mode === 'chat';
+      const photoActions = document.getElementById('baPhotoActions');
+      if (photoActions) photoActions.hidden = !allowFiles;
+      if (attach) attach.hidden = !allowFiles;
       if (link) link.hidden = this.mode !== 'manage';
       if (input) {
         input.placeholder = this.mode === 'imagine'
@@ -1157,15 +1159,15 @@
       const kindLabel = { image: t('图片'), video: t('视频'), audio: t('音频') };
       setHTML(host, uploading + items.map(item => {
         const id = Number(item.id);
-        const content = `/api/agent/manage/attachments/${id}/content`;
+        const content = item.dataUrl || `/api/agent/manage/attachments/${id}/content`;
         const remove = `<button type="button" class="ba-attachment__remove" data-remove-attachment="${id}" aria-label="${Dom.escapeHtml(t('移除'))}">&times;</button>`;
         if (item.kind === 'image') {
           return `<span class="ba-attachment ba-attachment--media" data-attachment-id="${id}" title="${Dom.escapeHtml(item.filename || '')}">`
-            + `<img class="ba-attachment__thumb" alt="${Dom.escapeHtml(item.filename || '')}" src="${content}">${remove}</span>`;
+            + `<img class="ba-attachment__thumb" alt="${Dom.escapeHtml(item.filename || '')}" src="${Dom.escapeHtml(content)}">${remove}</span>`;
         }
         if (item.kind === 'video') {
           return `<span class="ba-attachment ba-attachment--media" data-attachment-id="${id}" title="${Dom.escapeHtml(item.filename || '')}">`
-            + `<video class="ba-attachment__thumb" muted preload="metadata" src="${content}"></video>${remove}</span>`;
+            + `<video class="ba-attachment__thumb" muted preload="metadata" src="${Dom.escapeHtml(content)}"></video>${remove}</span>`;
         }
         const label = kindLabel[item.kind] || (item.truncated ? t('已截断') : t('资料'));
         return `<span class="ba-attachment" data-attachment-id="${id}">`
@@ -1179,8 +1181,56 @@
       return (this.draftAttachments || []).map(item => Number(item.id)).filter(Number.isInteger);
     },
 
+    readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error(t('读取文件失败')));
+        reader.readAsDataURL(file);
+      });
+    },
+
+    isTextLikeFile(file) {
+      if (!file) return false;
+      if (/^text\//.test(file.type) || /(json|xml|yaml|csv|javascript|typescript)/.test(file.type || '')) return true;
+      return /\.(txt|md|markdown|json|ya?ml|csv|tsv|log|xml|html?|css|js|jsx|ts|tsx|py|sh|sql|ini|conf|env)$/i.test(file.name || '');
+    },
+
+    async readLocalDraftAttachment(file) {
+      const id = -((Date.now() * 1000) + Math.floor(Math.random() * 1000));
+      const isImage = /^image\//.test(file.type);
+      if (isImage) {
+        const dataUrl = await this.readFileAsDataUrl(file);
+        return { id, localOnly: true, kind: 'image', filename: file.name, mime: file.type, bytes: file.size, dataUrl };
+      }
+      if (this.isTextLikeFile(file)) {
+        const raw = await file.text();
+        const maxChars = 64 * 1024;
+        const truncated = raw.length > maxChars;
+        return {
+          id,
+          localOnly: true,
+          kind: 'file',
+          filename: file.name,
+          mime: file.type || 'text/plain',
+          bytes: file.size,
+          textContent: truncated ? raw.slice(0, maxChars) : raw,
+          truncated
+        };
+      }
+      return {
+        id,
+        localOnly: true,
+        kind: 'file',
+        filename: file.name,
+        mime: file.type || 'application/octet-stream',
+        bytes: file.size,
+        truncated: false
+      };
+    },
+
     async uploadFiles(fileList) {
-      if (this.mode !== 'manage') return;
+      if (this.mode !== 'manage' && this.mode !== 'chat') return;
       const files = Array.from(fileList || []);
       if (!files.length) return;
       if ((this.draftAttachments?.length || 0) + files.length > 5) {
@@ -1203,6 +1253,20 @@
           this.appendError(t('单个文档不能超过 8 MiB'));
           return;
         }
+      }
+      if (this.mode === 'chat') {
+        this.uploads += files.length;
+        this.renderAttachments();
+        try {
+          const added = await Promise.all(files.map(file => this.readLocalDraftAttachment(file)));
+          this.draftAttachments = [...(this.draftAttachments || []), ...added];
+        } catch (error) {
+          this.appendError(error.message || t('读取附件失败'));
+        } finally {
+          this.uploads = Math.max(0, this.uploads - files.length);
+          this.renderAttachments();
+        }
+        return;
       }
       this.uploads += files.length;
       this.renderAttachments();
@@ -1288,7 +1352,7 @@
       const target = (this.draftAttachments || []).find(item => Number(item.id) === Number(id));
       this.draftAttachments = (this.draftAttachments || []).filter(item => Number(item.id) !== Number(id));
       this.renderAttachments();
-      if (!target) return;
+      if (!target || target.localOnly) return;
       const query = this.activeId ? `?thread_id=${encodeURIComponent(this.activeId)}` : '';
       fetch(`/api/agent/manage/attachments/${Number(id)}${query}`, {
         method: 'DELETE',
@@ -3408,8 +3472,10 @@
       }
       if (this.streaming || this.pendingApproval) return;
       const attachmentIds = this.mode === 'manage' ? this.collectAttachmentIds() : [];
-      if (!text && !attachmentIds.length) return;
-      if (attachmentIds.length && this.uploads > 0) {
+      const chatAttachments = this.mode === 'chat' ? (this.draftAttachments || []).slice() : [];
+      const hasAttachments = attachmentIds.length > 0 || chatAttachments.length > 0;
+      if (!text && !hasAttachments) return;
+      if (hasAttachments && this.uploads > 0) {
         this.appendError(t('附件还在上传，请稍候'));
         return;
       }
@@ -3423,7 +3489,9 @@
       this.localRecap = null;
       if (this.mode === 'imagine') return this.sendImage(text, model);
       if (this.mode === 'chat' && this.runLocation === 'local') {
-        await this.sendLocal(text);
+        this.draftAttachments = [];
+        this.renderAttachments();
+        await this.sendLocal(text, chatAttachments);
         return;
       }
       if (this.mode === 'manage') {
@@ -3433,7 +3501,9 @@
         this.renderAttachments();
         return sent;
       }
-      return this.sendChat(text, model);
+      this.draftAttachments = [];
+      this.renderAttachments();
+      return this.sendChat(text, model, chatAttachments);
     },
 
     async runLocalCommand(text) {
@@ -3522,7 +3592,24 @@
       return data.id;
     },
 
-    async sendLocal(text) {
+    buildChatPromptAndImages(text, attachments = []) {
+      const items = Array.isArray(attachments) ? attachments : [];
+      const imageUrls = [];
+      const notes = [];
+      for (const item of items) {
+        if (item.kind === 'image' && item.dataUrl) {
+          imageUrls.push(item.dataUrl);
+        } else if (item.textContent) {
+          notes.push(`<attachment name="${item.filename || 'file'}"${item.truncated ? ' truncated="true"' : ''}>\n${item.textContent}\n</attachment>`);
+        } else if (item.filename) {
+          notes.push(`[${t('附件')}: ${item.filename} (${this.formatBytes(item.bytes || 0)})]`);
+        }
+      }
+      const combinedText = [text, ...notes].filter(Boolean).join('\n\n');
+      return { combinedText, imageUrls };
+    },
+
+    async sendLocal(rawText, attachments = []) {
       if (this.streaming || this.pendingApproval || this.localInterrupted) {
         if (this.localInterrupted) this.appendError(t('请先完成中断运行的人工核查'));
         return;
@@ -3531,7 +3618,21 @@
       if (!connector || !connector.online) return this.appendError(t('所选连接器当前离线'));
       const input = document.getElementById('baInput');
       if (input) { input.value = ''; input.style.height = ''; }
-      this.messages.push({ role: 'user', content: text, _new: true });
+      const { combinedText } = this.buildChatPromptAndImages(rawText, attachments);
+      const text = combinedText || rawText || t('（已附加资料）');
+      const displayAttachments = (attachments || []).map(item => ({
+        id: item.id,
+        kind: item.kind,
+        filename: item.filename,
+        mime: item.mime,
+        byte_size: item.bytes
+      }));
+      this.messages.push({
+        role: 'user',
+        content: rawText || t('（已附加资料）'),
+        ...(displayAttachments.length ? { attachments: displayAttachments } : {}),
+        _new: true
+      });
       // daemon 会把同一条提示再回显一次（user.input），先登记以便去重。
       this.pendingUserEchoes.push(text);
       const assistant = { role: 'assistant', content: '', _new: true };
@@ -3542,7 +3643,7 @@
       this.setStreaming(true);
       const version = this.localContextVersion;
       try {
-        const threadId = await this.ensureLocalThread(text);
+        const threadId = await this.ensureLocalThread(rawText || displayAttachments[0]?.filename || t('新对话'));
         if (this.localThreadId === threadId) this.saveRecapChoice();
         if (version !== this.localContextVersion) return;
         const requestId = `req_${crypto.randomUUID()}`;
@@ -4364,13 +4465,26 @@
       thread?.appendChild(node);
     },
 
-    async sendChat(text, model) {
+    async sendChat(text, model, attachments = []) {
       const system = document.getElementById('baSystem')?.value || '';
       const temperature = Number(document.getElementById('baTemperature')?.value || 1);
       const maxTokens = Number(document.getElementById('baMaxTokens')?.value || 4096);
       const thinking = document.getElementById('baThinking')?.checked !== false;
       const reasoningEffort = document.getElementById('baReasoning')?.value || 'medium';
-      this.messages.push({ role: 'user', content: text, _new: true });
+      const { combinedText, imageUrls } = this.buildChatPromptAndImages(text, attachments);
+      const displayAttachments = (attachments || []).map(item => ({
+        id: item.id,
+        kind: item.kind,
+        filename: item.filename,
+        mime: item.mime,
+        byte_size: item.bytes
+      }));
+      this.messages.push({
+        role: 'user',
+        content: text || t('（已附加资料）'),
+        ...(displayAttachments.length ? { attachments: displayAttachments } : {}),
+        _new: true
+      });
       this.messages.push({ role: 'assistant', content: '', reasoning: '' });
       this.renderThread();
       this.setStreaming(true);
@@ -4381,8 +4495,24 @@
       try {
         const apiMessages = [];
         if (system) apiMessages.push({ role: 'system', content: system });
-        this.messages.slice(0, -1).forEach(message => {
-          if (message.role === 'user' || message.role === 'assistant') apiMessages.push({ role: message.role, content: message.content || '' });
+        const history = this.messages.slice(0, -1);
+        history.forEach((message, idx) => {
+          if (message.role !== 'user' && message.role !== 'assistant') return;
+          if (idx === history.length - 1 && message.role === 'user' && (imageUrls.length || combinedText !== (message.content || ''))) {
+            if (imageUrls.length) {
+              apiMessages.push({
+                role: 'user',
+                content: [
+                  { type: 'text', text: combinedText || t('请查看图片') },
+                  ...imageUrls.map(url => ({ type: 'image_url', image_url: { url } }))
+                ]
+              });
+            } else {
+              apiMessages.push({ role: 'user', content: combinedText });
+            }
+          } else {
+            apiMessages.push({ role: message.role, content: message.content || '' });
+          }
         });
         const response = await fetch('/api/playground/chat', {
           method: 'POST',
