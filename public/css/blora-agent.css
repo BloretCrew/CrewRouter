@@ -2398,8 +2398,9 @@
 #baComposer #baStar { order: 1; align-self: center; }
 #baComposer #baImageSize:not([hidden]) { flex: 1 0 100%; }
 #bloraAgentPage #baComposer #baStop:not([hidden]) { background: #dc3545; }
-#baComposer :is(#baSend,#baStop) > span[data-i18n] { font-size: 0; }
-#baComposer :is(#baSend,#baStop) .fluent-icon { width: 20px; height: 20px; }
+#baComposer :is(#baSend,#baStop) { gap: 0; }
+#baComposer :is(#baSend,#baStop) > span[data-i18n] { display: none; }
+#baComposer :is(#baSend,#baStop) .fluent-icon { display: block; width: 18px; height: 18px; margin: 0; }
 @media (max-width:800px) {
   #bloraAgentPage .ba-body,
   #bloraAgentPage .ba-body.ba-rp-open:not(.ba-rp-drawer) {
@@ -2761,6 +2762,43 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
   transition: opacity 180ms ease, transform 240ms var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1)), display 180ms allow-discrete;
   transition-behavior: allow-discrete;
 }
+#bloraAgentPage .ba-work-status {
+  width: min(calc(100% - 32px), 868px);
+  margin: 0 auto 2px;
+  padding: 4px 12px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--chat-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  transition: opacity 180ms ease, transform 220ms var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1)), display 180ms allow-discrete;
+  transition-behavior: allow-discrete;
+}
+#bloraAgentPage .ba-work-status[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(6px);
+}
+@starting-style {
+  #bloraAgentPage .ba-work-status:not([hidden]) {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+#bloraAgentPage .ba-work-status .ba-loader-svg {
+  width: 18px;
+  height: 18px;
+}
+#bloraAgentPage .ba-work-status__text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #bloraAgentPage .ba-loader__icon,
 #bloraAgentPage .ba-loader-svg {
   display: block;

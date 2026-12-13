@@ -93,7 +93,7 @@
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=mobile-fix-12">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=mobile-fix-13">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1224,6 +1224,7 @@
               </label>
             </div>
             <div id="baPlan" class="ba-plan" role="status" aria-live="polite" hidden></div>
+            <div id="baWorkStatus" class="ba-work-status" role="status" aria-live="polite" hidden><svg id="baStar" class="ba-star ba-loader-svg" viewBox="0 0 100 100" width="18" height="18" aria-hidden="true"></svg><span id="baWorkStatusText" class="ba-work-status__text"></span></div>
             <form id="baComposer" class="ba-composer">
               <div id="baAttachments" class="ba-attachments" hidden></div>
               <textarea id="baInput" class="blora-textarea" rows="1" data-i18n-placeholder="发送消息" placeholder="发送消息"></textarea>
@@ -1243,7 +1244,6 @@
                 <button type="button" popovertarget="baDetails"><i aria-hidden="true"><span data-fluent-icon="data-pie-20-regular" data-fluent-size="20"></span></i><span data-i18n="统计与设置">统计与设置</span></button>
                 <button type="button" popovertarget="baDetails"><i aria-hidden="true"><span data-fluent-icon="options-20-regular" data-fluent-size="20"></span></i><span data-i18n="会话设置">会话设置</span></button>
               </div>
-              <svg id="baStar" class="ba-star ba-loader-svg" viewBox="0 0 100 100" width="20" height="20" aria-hidden="true" hidden></svg>
               <button type="submit" id="baSend" class="blora-button" data-variant="primary" aria-label="发送"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="发送">发送</span></button>
               <button type="button" id="baStop" class="blora-button" data-variant="danger" hidden><span data-fluent-icon="record-stop-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="停止">停止</span></button>
             </form>
@@ -2680,7 +2680,7 @@
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>
   <script src="/js/ba-right-panel.js?v=agent-pty-5" defer></script>
-  <script src="/js/blora-agent.js?v=confirm-run-5" defer></script>
+  <script src="/js/blora-agent.js?v=confirm-run-6" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {

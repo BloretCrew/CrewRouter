@@ -2503,6 +2503,7 @@
       updateThread(thread, rows, this.streaming || this.messages.some(message => message._new));
       const recapStar = thread.querySelector('[data-recap-star]');
       if (recapStar && !recapStar._loaderRaf) this.mountBloraLoader(recapStar, true);
+      if (this.streaming) this.updateWorkStatus();
       for (const message of this.messages) if (message._new) delete message._new;
       this._newApprovals.clear();
       this._newInputs.clear();
@@ -2521,6 +2522,9 @@
           const left = Number(previous.connector_sequence);
           const right = Number(source.connector_sequence);
           if (Number.isFinite(right) && (!Number.isFinite(left) || right < left)) previous.connector_sequence = right;
+          continue;
+        }
+        if (source.role === 'assistant' && !source.tool_calls && !(source.content || '').trim() && !(source.reasoning || '').trim()) {
           continue;
         }
         if (source.role === 'assistant' && !source.tool_calls && (source.content || '').trim() !== '') {
@@ -4284,6 +4288,39 @@
       } catch (error) { this.appendError(error.message); }
     },
 
+    computeWorkStatusText() {
+      if (this.localRecap?.status === 'reviewing') return t('正在复核结果...');
+      const runningTool = [...this.messages].reverse().find(m => m.role === 'tool' && m.tool_calls?.status === 'running');
+      if (runningTool) {
+        const args = runningTool.tool_calls?.arguments || {};
+        const cmd = args.command || args.cmd || args.CommandLine || args.script;
+        if (typeof cmd === 'string' && cmd.trim()) {
+          const singleLine = cmd.trim().replace(/\s+/g, ' ');
+          return `${t('正在执行命令')}：${singleLine}`;
+        }
+        const name = runningTool.tool_name || 'tool';
+        return `${t('正在执行')}：${name}`;
+      }
+      if (this.localAssistant) return t('正在回复...');
+      if (this.localReasoning) return t('正在思考...');
+      for (let i = this.messages.length - 1; i >= 0; i -= 1) {
+        const m = this.messages[i];
+        if (m.role === 'user') break;
+        if (m.role === 'assistant' && m.content) return t('正在回复...');
+        if (m.role === 'reasoning' || (m.role === 'assistant' && m.reasoning)) return t('正在思考...');
+      }
+      return t('正在思考...');
+    },
+
+    updateWorkStatus() {
+      const host = document.getElementById('baWorkStatus');
+      const textEl = document.getElementById('baWorkStatusText');
+      if (!host) return;
+      const active = Boolean(this.streaming);
+      host.hidden = !active;
+      if (active && textEl) textEl.textContent = this.computeWorkStatusText();
+    },
+
     setStreaming(active) {
       this.streaming = active;
       const send = document.getElementById('baSend');
@@ -4292,6 +4329,7 @@
       if (stop) stop.hidden = !active;
       const star = document.getElementById('baStar');
       if (star) star.hidden = !active;
+      this.updateWorkStatus();
       if (this.activeId) {
         const row = document.querySelector(`#baHistoryList .chat-row[data-id="${Number(this.activeId)}"]`);
         if (row) {
