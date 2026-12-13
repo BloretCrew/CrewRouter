@@ -2638,6 +2638,54 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
   padding-top: 0;
 }
 
+#bloraAgentPage .ba-loader {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 25;
+  transform: translate(-50%, -50%) scale(1);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--g-tint-menu-clear, var(--g-tint-menu, var(--chat-glass)));
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu, blur(28px) saturate(160%)));
+  backdrop-filter: var(--lens, var(--g-fallback-menu, blur(28px) saturate(160%)));
+  box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 16%)), var(--shadow-float, 0 12px 36px rgb(0 0 0 / 28%));
+  color: var(--chat-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 240ms var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1)), display 180ms allow-discrete;
+  transition-behavior: allow-discrete;
+}
+#bloraAgentPage .ba-loader[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.92);
+}
+@starting-style {
+  #bloraAgentPage .ba-loader:not([hidden]) {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
+}
+#bloraAgentPage .ba-history__skeleton {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 11px 10px;
+}
+#bloraAgentPage .ba-history__skeleton-avatar {
+  grid-row: 1 / 3;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #bloraAgentPage :is(.chat-row,.chat-identity,#baNew,#baSend,#baStop,#chat-tools,#baDetails,#baThread > *) { transition: none !important; }
   @starting-style { #bloraAgentPage :is(#chat-tools:popover-open,#baDetails:popover-open,#baThread > *) { opacity: 0; transform: none; } }

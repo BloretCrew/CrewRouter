@@ -203,6 +203,14 @@
     _pendingRefresh: null,
     daemonCloseTimer: null,
 
+    setLoading(active, label) {
+      const loader = document.getElementById('baLoader');
+      const textEl = document.getElementById('baLoaderText');
+      if (!loader) return;
+      if (textEl && label) textEl.textContent = label;
+      loader.hidden = !active;
+    },
+
     async open(mode) {
       this.admin = window.app?.user?.isAdmin === true;
       const requested = mode === 'imagine' || mode === 'manage' || mode === 'chat' ? mode : 'chat';
@@ -213,20 +221,25 @@
       this.bind();
       this.renderModeSwitch();
       this.applyModeChrome();
-      await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
-      this.restoreRunLocation();
+      this.setLoading(true, t('正在加载…'));
       try {
-        const savedMode = localStorage.getItem('baAgentMode');
-        if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
-      } catch (_) {}
-      this.applyModeChrome();
-      await this.loadWorkspaces();
-      this.renderAgentMode();
-      await this.loadHistory();
-      if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
-      else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
-      else if (this.mode === 'manage' && this.activeId) await this.loadThread(this.activeId);
-      else this.renderThread();
+        await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
+        this.restoreRunLocation();
+        try {
+          const savedMode = localStorage.getItem('baAgentMode');
+          if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
+        } catch (_) {}
+        this.applyModeChrome();
+        await this.loadWorkspaces();
+        this.renderAgentMode();
+        await this.loadHistory();
+        if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
+        else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
+        else if (this.mode === 'manage' && this.activeId) await this.loadThread(this.activeId);
+        else this.renderThread();
+      } finally {
+        this.setLoading(false);
+      }
     },
 
     bind() {
@@ -1829,6 +1842,9 @@
     async loadHistory() {
       const list = document.getElementById('baHistoryList');
       if (!list) return;
+      if (!list.querySelector('.chat-row')) {
+        setHTML(list, Array.from({ length: 4 }, () => `<div class="ba-history__skeleton" aria-hidden="true"><blora-skeleton class="ba-history__skeleton-avatar" shape="circle"></blora-skeleton><blora-skeleton style="height:14px;width:68%"></blora-skeleton><blora-skeleton style="height:12px;width:90%"></blora-skeleton></div>`).join(''));
+      }
       try {
         if (this.mode === 'chat' && this.runLocation === 'cloud') {
           const response = await fetch('/api/conversations', { credentials: 'same-origin' });
@@ -1943,6 +1959,7 @@
     async bindLocalSession(sessionId) {
       const connector = this.connectorById(this.connectorId);
       if (!connector) return;
+      this.setLoading(true, t('正在连接会话…'));
       try {
         const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions/bind`, {
           method: 'POST', credentials: 'same-origin',
@@ -1954,23 +1971,30 @@
         await this.loadLocalThread(data.id);
       } catch (error) {
         this.appendError(error.message || t('绑定本机会话失败'));
+      } finally {
+        this.setLoading(false);
       }
     },
 
     async loadConversation(id) {
-      const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
-      if (!response.ok) return;
-      const data = await response.json();
-      await this.fadeThreadOut();
-      this.activeId = data.id;
-      this.messages = Array.isArray(data.messages) ? data.messages : [];
-      if (data.model) {
-        this.setModel(data.model);
+      this.setLoading(true, t('正在加载对话…'));
+      try {
+        const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
+        if (!response.ok) return;
+        const data = await response.json();
+        await this.fadeThreadOut();
+        this.activeId = data.id;
+        this.messages = Array.isArray(data.messages) ? data.messages : [];
+        if (data.model) {
+          this.setModel(data.model);
+        }
+        const system = document.getElementById('baSystem');
+        if (system && data.system_prompt) system.value = data.system_prompt;
+        this.renderThread();
+        this.loadHistory();
+      } finally {
+        this.setLoading(false);
       }
-      const system = document.getElementById('baSystem');
-      if (system && data.system_prompt) system.value = data.system_prompt;
-      this.renderThread();
-      this.loadHistory();
     },
 
     showImage(id) {
@@ -1986,28 +2010,33 @@
     },
 
     async loadThread(id) {
-      const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
-      if (response.status === 404) return this.showUnavailable();
-      if (!response.ok) return;
-      const data = await response.json();
-      await this.fadeThreadOut();
-      this.activeId = data.id;
-      this.messages = Array.isArray(data.messages) ? data.messages : [];
-      this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
-        approval_id: data.approval.id,
-        id: data.approval.tool_call_id,
-        name: data.approval.tool_name,
-        arguments: data.approval.arguments || {},
-        preview: data.approval.preview || null
-      } : null;
-      this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
-      this.draftAttachments = [];
-      this.renderAttachments();
-      if (data.model_id) {
-        this.setModel(data.model_id);
+      this.setLoading(true, t('正在加载对话…'));
+      try {
+        const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
+        if (response.status === 404) return this.showUnavailable();
+        if (!response.ok) return;
+        const data = await response.json();
+        await this.fadeThreadOut();
+        this.activeId = data.id;
+        this.messages = Array.isArray(data.messages) ? data.messages : [];
+        this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
+          approval_id: data.approval.id,
+          id: data.approval.tool_call_id,
+          name: data.approval.tool_name,
+          arguments: data.approval.arguments || {},
+          preview: data.approval.preview || null
+        } : null;
+        this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
+        this.draftAttachments = [];
+        this.renderAttachments();
+        if (data.model_id) {
+          this.setModel(data.model_id);
+        }
+        this.renderThread();
+        this.loadHistory();
+      } finally {
+        this.setLoading(false);
       }
-      this.renderThread();
-      this.loadHistory();
     },
 
     async loadLocalThread(id) {
@@ -2015,14 +2044,16 @@
       this.stopLocalEvents();
       this.localSession = null;
       this.syncRightPanel();
-      const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
-      if (version !== this.localContextVersion) return;
-      if (!response.ok) return this.appendError(t('本机会话加载失败'));
-      const data = await response.json();
-      if (version !== this.localContextVersion) return;
-      if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
-      await this.fadeThreadOut();
-      if (version !== this.localContextVersion) return;
+      this.setLoading(true, t('正在加载会话…'));
+      try {
+        const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
+        if (version !== this.localContextVersion) return;
+        if (!response.ok) return this.appendError(t('本机会话加载失败'));
+        const data = await response.json();
+        if (version !== this.localContextVersion) return;
+        if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
+        await this.fadeThreadOut();
+        if (version !== this.localContextVersion) return;
       this.activeId = data.id;
       this.localThreadId = data.id;
       this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
@@ -2073,6 +2104,9 @@
         await this.refreshLocalPending();
       }
       this.loadHistory();
+      } finally {
+        if (version === this.localContextVersion) this.setLoading(false);
+      }
     },
 
     async startNew() {
