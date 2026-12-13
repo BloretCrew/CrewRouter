@@ -2944,6 +2944,7 @@
         if (this.localThreadId === threadId) this.saveRecapChoice();
         if (version !== this.localContextVersion) return;
         const requestId = `req_${crypto.randomUUID()}`;
+        this.currentRequestId = requestId;
         this.localRequestId = requestId;
         this.crRunRequestId = requestId;
         const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
@@ -3059,16 +3060,27 @@
     async stopCurrentRun() {
       if (this.runLocation !== 'local') {
         this.abort?.abort();
+        this.setStreaming(false);
         return;
       }
-      if (!this.localThreadId || !this.currentRequestId) return;
+      const requestId = this.currentRequestId || this.localRequestId || this.crRunRequestId;
+      if (!this.localThreadId || !requestId) {
+        this.setStreaming(false);
+        return;
+      }
       const button = document.getElementById('baStop');
       if (button) button.disabled = true;
       try {
-        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/runs/${encodeURIComponent(this.currentRequestId)}/cancel`, {
+        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/runs/${encodeURIComponent(requestId)}/cancel`, {
           method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: '{}',
         });
         const data = await response.json().catch(() => ({}));
+        if (response.status === 409) {
+          this.localStopped = true;
+          this.setStreaming(false);
+          this.renderThread();
+          return;
+        }
         if (!response.ok) throw new Error(data.error || t('取消运行失败'));
         // Wait for the connector's terminal status event before closing the
         // event stream. Closing immediately can race the status relay.
