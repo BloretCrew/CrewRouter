@@ -2072,6 +2072,10 @@
   --rp-border: var(--chat-line);
   --rp-highlight: var(--lg-chip-hover, color-mix(in srgb, var(--chat-ink) 10%, transparent));
   --rp-chip: var(--lg-chip-bg, color-mix(in srgb, var(--chat-ink) 7%, transparent));
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: var(--chat-side);
   color: var(--chat-ink);
   border: 0;
@@ -2109,6 +2113,10 @@
 #bloraAgentPage #baRightPanel .ba-rp-bar {
   padding: 8px 12px;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 #bloraAgentPage #baRightPanel > .ba-rp-bar {
   border-bottom: 1px solid color-mix(in srgb, var(--chat-line) 75%, transparent);
@@ -2118,6 +2126,8 @@
   border-radius: 999px;
   padding: 3px;
   gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 #bloraAgentPage #baRightPanel #baRpTabs button {
   border-radius: 999px;
@@ -2142,8 +2152,10 @@
   place-items: center;
 }
 #bloraAgentPage #baRightPanel #baRpAdd {
-  width: 34px;
-  padding: 0 4px;
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  padding: 0;
   text-align: center;
 }
 #bloraAgentPage #baRightPanel :is(#baRpRefresh, #baRpStartShell) {
@@ -2354,7 +2366,7 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
   padding: 12px;
 }
 .main-content:has(> #bloraAgentPage.active) > :is(.mobile-large-title,.content-header) { display: none; }
-#bloraAgentPage.active { flex: 1; height: 100%; min-height: 0; }
+#bloraAgentPage.active { flex: 1; width: 100%; max-width: 100%; min-width: 0; height: 100%; min-height: 0; }
 #bloraAgentPage #baOptionsToggle { width: auto; gap: 6px; padding-inline: 10px; }
 #bloraAgentPage #baHistorySearch .blora-search { min-height: 38px; border-radius: 999px; }
 #bloraAgentPage .ba-activity, #bloraAgentPage .ba-tool { max-width: 100%; }
@@ -2378,8 +2390,8 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
 
 /* ---------- 桌面端：限制阅读列宽 ---------- */
 @media (min-width: 801px) {
-  #bloraAgentPage #baThread { max-width: min(100%, 1040px); margin-inline: auto; }
-  #bloraAgentPage #baComposer { max-width: min(100%, 900px); margin-inline: auto; }
+  #bloraAgentPage #baThread { width: 100%; max-width: min(100%, 1040px); box-sizing: border-box; margin-inline: auto; }
+  #bloraAgentPage #baComposer { width: 100%; max-width: min(100%, 900px); box-sizing: border-box; margin-inline: auto; }
   #bloraAgentPage #baHistoryTitle { display: none; }
   #bloraAgentPage #baNew { height: 36px; min-width: 36px; width: 36px; min-height: 36px; padding: 0; background: var(--g-tint-bar, var(--chat-glass)); color: var(--chat-ink); border: 0; box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 14%)), var(--shadow-float, 0 2px 8px rgb(0 0 0 / 16%)); border-radius: 50%; }
   #bloraAgentPage #baNew > span[data-i18n] { font-size: 0; }
