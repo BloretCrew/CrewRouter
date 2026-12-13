@@ -298,6 +298,7 @@
       'blora-dialog[open]',
       '.trace-report-dialog',
       '#scriptAiModelPickerOverlay > [role="dialog"]',
+      '#bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel:not([hidden])',
       '.script-ai-model-picker',
       '.cr-pn-card.is-active',
       '.auth-card',

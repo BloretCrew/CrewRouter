@@ -2057,36 +2057,184 @@
 #bloraAgentPage .ba-main { position: relative; }
 #bloraAgentPage .ba-main, #bloraAgentPage #baHistory { background: var(--chat-bg); border: none; border-radius: 0; box-shadow: none; }
 #bloraAgentPage #baHistory { background: var(--chat-side); padding: 12px 10px; border-right: 1px solid var(--chat-line); }
+#bloraAgentPage #baRightResizer {
+  z-index: 15;
+}
+#bloraAgentPage #baRightResizer:is(:hover, :focus-visible)::after {
+  inset: 16px 4px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--chat-blue);
+}
 #bloraAgentPage #baRightPanel {
   --rp-border: var(--chat-line);
-  --rp-highlight: color-mix(in srgb, var(--chat-blue) 16%, transparent);
+  --rp-highlight: var(--lg-chip-hover, color-mix(in srgb, var(--chat-ink) 10%, transparent));
+  --rp-chip: var(--lg-chip-bg, color-mix(in srgb, var(--chat-ink) 7%, transparent));
   background: var(--chat-side);
   color: var(--chat-ink);
   border: 0;
   border-left: 1px solid var(--chat-line);
   border-radius: 0;
+  gap: 2px;
 }
 #bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: min(var(--ba-right-width, 380px), calc(100% - 268px));
+  inset: 10px 10px 10px auto;
+  width: min(var(--ba-right-width, 390px), calc(100% - 288px));
   max-width: 100%;
   z-index: 30;
-  padding: 0;
-  border-radius: 0;
-  border-left: 1px solid var(--chat-line);
-  background: var(--chat-side);
-  box-shadow: -14px 0 36px rgb(0 0 0 / 32%);
+  padding: 2px;
+  border-radius: 24px;
+  border: 0;
+  background: var(--g-tint-menu, var(--chat-side));
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu, blur(32px) saturate(165%)));
+  backdrop-filter: var(--lens, var(--g-fallback-menu, blur(32px) saturate(165%)));
+  box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 16%)), var(--shadow-float, 0 18px 48px rgb(0 0 0 / 34%));
 }
 @media (max-width: 800px) {
   #bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel {
     inset: 0;
     width: 100%;
+    padding: 0 0 env(safe-area-inset-bottom);
+    border-radius: 0;
     border-left: 0;
     background: var(--chat-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: none;
-    padding: 0 0 env(safe-area-inset-bottom);
   }
+}
+#bloraAgentPage #baRightPanel .ba-rp-bar {
+  padding: 8px 12px;
+  gap: 6px;
+}
+#bloraAgentPage #baRightPanel > .ba-rp-bar {
+  border-bottom: 1px solid color-mix(in srgb, var(--chat-line) 75%, transparent);
+}
+#bloraAgentPage #baRightPanel #baRpTabs {
+  background: var(--rp-chip);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+#bloraAgentPage #baRightPanel #baRpTabs button {
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 0;
+}
+#bloraAgentPage #baRightPanel #baRpTabs button[aria-selected="true"] {
+  background: var(--g-tint-bar, var(--chat-glass));
+  box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 16%)), 0 2px 8px rgb(0 0 0 / 16%);
+  font-weight: 600;
+}
+#bloraAgentPage #baRightPanel :is(#baRpAdd, #baRpClose, #baRpRemove, #baRpDismiss, #baRpUp) {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--rp-chip);
+  border: 0;
+  display: inline-grid;
+  place-items: center;
+}
+#bloraAgentPage #baRightPanel #baRpAdd {
+  width: 34px;
+  padding: 0 4px;
+  text-align: center;
+}
+#bloraAgentPage #baRightPanel :is(#baRpRefresh, #baRpStartShell) {
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--rp-chip);
+  border: 0;
+}
+#bloraAgentPage #baRightPanel :is(#baRpSend, #baRpSave) {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--chat-blue);
+  color: #fff;
+  border: 0;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--chat-blue) 35%, transparent);
+}
+#bloraAgentPage #baRightPanel :is(#baRpKill, #baRpEndShell) {
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: color-mix(in srgb, #ff453a 16%, transparent);
+  color: #ff453a;
+  border: 0;
+}
+#bloraAgentPage #baRightPanel #baRpTitle {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+#bloraAgentPage #baRightPanel :is(#baRpEntries, #baRpProcesses) {
+  padding: 6px 10px;
+  display: grid;
+  gap: 2px;
+}
+#bloraAgentPage #baRightPanel :is(#baRpEntries, #baRpProcesses) button {
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  border: 0;
+}
+#bloraAgentPage #baRightPanel #baRpContents {
+  margin: 4px 10px 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--rp-chip);
+  border: 1px solid var(--chat-line);
+}
+#bloraAgentPage #baRightPanel #baRpOutput,
+#bloraAgentPage #baRightPanel #baRpShell {
+  margin: 4px 10px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--chat-line);
+}
+#bloraAgentPage #baRightPanel #baRpMessages {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#bloraAgentPage #baRightPanel #baRpMessages > div {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  max-width: 88%;
+  width: fit-content;
+  background: var(--chat-reply);
+  color: var(--chat-ink);
+}
+#bloraAgentPage #baRightPanel #baRpMessages > [data-role="user"] {
+  margin-inline-start: auto;
+  background: var(--chat-blue);
+  color: #fff;
+}
+#bloraAgentPage #baRightPanel #baRpForm {
+  padding: 10px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--chat-line) 75%, transparent);
+}
+#bloraAgentPage #baRightPanel #baRpPrompt {
+  border-radius: 16px;
+  padding: 9px 12px;
+  background: var(--rp-chip);
+  border: 1px solid var(--chat-line);
+  font-size: 13.5px;
+}
+#bloraAgentPage #baRightPanel #baRpPrompt:focus {
+  outline: 2px solid color-mix(in srgb, var(--chat-blue) 48%, transparent);
 }
 #bloraAgentPage #baThread { padding-top: 96px; }
 #bloraAgentPage #baThread .ba-recap {
