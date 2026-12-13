@@ -2445,16 +2445,16 @@
 
     recapHtml(message) {
       const meta = message.tool_calls || {};
-      const labels = { completed: t('复核通过'), incomplete: t('尚未完成，继续执行'), paused: t('已暂停'),
-        impossible: t('无法完成'), failed: t('复核失败，任务完成情况未确认') };
+      const labels = { completed: t('已完成'), incomplete: t('继续处理中'), paused: t('需要补充信息'),
+        impossible: t('无法完成'), failed: t('未确认完成') };
       const status = Object.hasOwn(labels, meta.status) ? meta.status : 'failed';
-      const sections = [[t('判定依据'), meta.reasons], [t('验证证据'), meta.evidence], [t('待完成'), meta.remaining]]
+      const sections = [[t('依据'), meta.reasons], [t('验证'), meta.evidence], [t('待处理'), meta.remaining]]
         .filter(([, values]) => Array.isArray(values) && values.length)
         .map(([name, values]) => `<strong>${name}</strong><ul>${values.map(value => `<li>${Dom.escapeHtml(value)}</li>`).join('')}</ul>`).join('');
-      const title = `<strong>${labels[status]}</strong><small>${t('完成度复核')} · ${Number(meta.cycle) || 1}</small>`;
+      const title = `<span class="ba-recap__head">${labels[status]}</span>`;
       const summary = message.content ? `<p>${Dom.escapeHtml(message.content)}</p>` : '';
       const needed = meta.neededFromUser ? `<p>${Dom.escapeHtml(meta.neededFromUser)}</p>` : '';
-      return `<article class="ba-recap" data-status="${status}">${title}${summary}${needed}${sections ? `<details><summary>${t('复核详情')}</summary>${sections}</details>` : ''}</article>`;
+      return `<article class="ba-recap" data-status="${status}">${title}${summary}${needed}${sections ? `<details><summary>${t('详情')}</summary>${sections}</details>` : ''}</article>`;
     },
 
     localPendingHtml() {
@@ -2466,7 +2466,7 @@
       const inputCards = this.localInputs.map(item => this.localInputCard(item)).join('');
       let recapCard = '';
       if (this.localRecap?.status === 'reviewing') {
-        recapCard = `<div class="ba-recap" data-recap-card role="status"><span data-recap-star aria-hidden="true">${bloraStar(this.starTick)}</span> ${t('正在复核任务完成情况')} · ${Number(this.localRecap.cycle) || 1}</div>`;
+        recapCard = `<div class="ba-recap ba-recap--status" data-recap-card role="status"><span class="ba-recap__dot" aria-hidden="true"></span><span>${t('正在确认结果…')}</span></div>`;
       } else if (this.localRecap?.status === 'paused') {
         const hasCard = this.latestRecapRow()?.tool_calls?.status === 'paused';
         recapCard = `<div class="ba-recap" data-recap-card>${hasCard ? '' : `<p>${Dom.escapeHtml(this.localRecap.neededFromUser || this.localRecap.summary)}</p>`}<button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-recap-resume>${t('补充信息后继续')}</button></div>`;

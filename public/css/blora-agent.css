@@ -1695,6 +1695,105 @@
 #bloraAgentPage .ba-body {
   grid-template-columns: 268px minmax(0, 1fr);
 }
+#bloraAgentPage .ba-body.ba-rp-open:not(.ba-rp-drawer) {
+  grid-template-columns: 268px minmax(0, 1fr) var(--ba-right-width, 360px);
+}
+#bloraAgentPage #baRightResizer {
+  z-index: 15;
+}
+#bloraAgentPage #baRightPanel {
+  --rp-border: var(--chat-line);
+  --rp-highlight: color-mix(in srgb, var(--chat-blue) 16%, transparent);
+  background: var(--chat-side);
+  color: var(--chat-ink);
+  border: 0;
+  border-left: 1px solid var(--chat-line);
+  border-radius: 0;
+}
+#bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(var(--ba-right-width, 380px), calc(100% - 268px));
+  max-width: 100%;
+  z-index: 30;
+  padding: 0;
+  border-radius: 0;
+  border-left: 1px solid var(--chat-line);
+  background: var(--chat-side);
+  box-shadow: -14px 0 36px rgb(0 0 0 / 32%);
+}
+@media (max-width: 800px) {
+  #bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel {
+    inset: 0;
+    width: 100%;
+    border-left: 0;
+    background: var(--chat-bg);
+    box-shadow: none;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+}
+#bloraAgentPage #baThread .ba-recap {
+  margin-inline-start: 38px;
+  max-inline-size: min(76%, 640px);
+  width: fit-content;
+  padding: 9px 14px;
+  border-inline-start: 0;
+  border: 1px solid var(--chat-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--chat-reply) 70%, transparent);
+  color: var(--chat-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+#bloraAgentPage #baThread .ba-recap.ba-recap--status {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--chat-muted);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+#bloraAgentPage #baThread .ba-recap__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chat-muted);
+  flex: none;
+  animation: ba-recap-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ba-recap-pulse {
+  0%, 100% { opacity: .35; transform: scale(.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+#bloraAgentPage #baThread .ba-recap__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--chat-muted);
+}
+#bloraAgentPage #baThread .ba-recap__head::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chat-muted);
+}
+#bloraAgentPage #baThread .ba-recap[data-status="completed"] .ba-recap__head::before { background: #34c759; }
+#bloraAgentPage #baThread .ba-recap:is([data-status="paused"], [data-status="incomplete"]) .ba-recap__head::before { background: #ff9f0a; }
+#bloraAgentPage #baThread .ba-recap:is([data-status="failed"], [data-status="impossible"]) .ba-recap__head::before { background: #ff453a; }
+#bloraAgentPage #baThread .ba-recap details {
+  margin-top: 6px;
+  color: var(--chat-muted);
+  font-size: 12px;
+}
+#bloraAgentPage #baThread .ba-recap summary {
+  cursor: pointer;
+  user-select: none;
+}
 #bloraAgentPage .ba-main {
   position: relative;
 }
