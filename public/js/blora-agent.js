@@ -1827,6 +1827,8 @@
             const data = await sessionsResponse.json().catch(() => ({}));
             unbound = (Array.isArray(data.sessions) ? data.sessions : [])
               .filter(session => session?.sessionId && !boundSessions.has(session.sessionId))
+              // 旧版 daemon 仍会把 [recap] 复核子会话列进来，这里按标题前缀兜底隐藏。
+              .filter(session => !/^\[recap/.test(String(session.title || '')))
               .slice(0, 100)
               .map(session => ({ ...session, unbound: true }));
           }
