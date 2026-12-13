@@ -1,4 +1,24 @@
-# CrewRouter
+<img src="ico.png" width="128" alt="CrewRouter" align="left" />
+<div align="center">
+  <h1>CrewRouter</h1>
+  <p>自托管的 AI 模型 API 网关</p>
+</div>
+<br clear="all" />
+
+<div align="center">
+
+[![Build & Release](https://github.com/BloretCrew/CrewRouter/actions/workflows/build-docker.yml/badge.svg)](https://github.com/BloretCrew/CrewRouter/actions/workflows/build-docker.yml)
+![仓库大小](https://img.shields.io/github/repo-size/BloretCrew/CrewRouter?style=social&label=%E4%BB%93%E5%BA%93%E5%A4%A7%E5%B0%8F)
+![星标数](https://img.shields.io/github/stars/BloretCrew/CrewRouter?style=social&label=%E6%98%9F%E6%A0%87)
+![许可证](https://img.shields.io/github/license/BloretCrew/CrewRouter?label=License)
+[![最新版本](https://img.shields.io/github/v/release/BloretCrew/CrewRouter?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/BloretCrew/CrewRouter/releases)
+![Docker](https://img.shields.io/badge/Docker-detritalw%2Fcrewrouter-2496ED?logo=docker&logoColor=white)
+
+[演示站](https://crewrouter.bloret.net/) · [部署](docs/deployment.md) · [API](docs/API.md) · [GitHub Releases](https://github.com/BloretCrew/CrewRouter/releases)
+
+</div>
+
+---
 
 CrewRouter 是一个用 Node.js 编写的 AI 模型 API 网关。管理员在服务端配置模型供应商，客户端通过 CrewRouter 的地址和 API Key 调用模型，客户端不需要保存供应商的密钥。
 
@@ -120,3 +140,7 @@ npm run test:cli
 ## 许可证
 
 CrewRouter 使用 [GNU GPL v3.0](LICENSE)。界面使用的 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) 由 Microsoft 按 MIT License 发布。
+
+## 星标历史
+
+[![Star History Chart](https://api.star-history.com/chart?repos=BloretCrew/CrewRouter&type=date&legend=top-left)](https://www.star-history.com/?repos=BloretCrew%2FCrewRouter&type=date&legend=top-left)
