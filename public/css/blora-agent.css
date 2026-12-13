@@ -1833,7 +1833,7 @@
 #bloraAgentPage #baThread > * { flex-shrink: 0; margin-block: 12px 0; }
 #bloraAgentPage #baThread .ba-bubble--user + .ba-bubble--user, #bloraAgentPage #baThread .ba-bubble--assistant + .ba-bubble--assistant { margin-top: 4px; }
 #bloraAgentPage #baThread .ba-bubble--user, #bloraAgentPage #baThread .ba-bubble--assistant { position: relative; max-inline-size: min(78%, 760px); min-width: 0; width: fit-content; }
-#bloraAgentPage #baThread .ba-bubble--user { align-self: flex-end; --fill: var(--chat-blue); --text: white; }
+#bloraAgentPage #baThread .ba-bubble--user { align-self: flex-end; --fill: var(--chat-blue); --text: white; margin-inline-end: 38px; }
 #bloraAgentPage #baThread .ba-bubble--assistant { align-self: flex-start; --fill: var(--chat-reply); --text: var(--chat-ink); margin-inline-start: 36px; }
 #bloraAgentPage #baThread .ba-bubble--user, #bloraAgentPage #baThread .ba-bubble--assistant {
   position: relative;
@@ -2038,6 +2038,7 @@
   #bloraAgentPage .chat-avatar .fluent-icon { width: 28px; height: 28px; }
   #bloraAgentPage #baThread { padding: 106px 15px 14px; }
   #bloraAgentPage #baThread .ba-bubble--assistant { margin-inline-start: 37px; }
+  #bloraAgentPage #baThread .ba-bubble--user { margin-inline-end: 37px; }
   #bloraAgentPage #baComposer { border-radius: 0; padding: 8px 14px max(12px,env(safe-area-inset-bottom)); }
   #bloraAgentPage #baComposer #baInput { font-size: 16px; }
   #bloraAgentPage #baHistoryList .chat-row, #bloraAgentPage #baHistoryList .chat-row:is(.is-active,[aria-current]) { padding-block: 17px; background: transparent; color: var(--chat-ink); font-size: 17px; --chat-muted: #909098; }
@@ -2299,6 +2300,21 @@
 #bloraAgentPage #baThread .ba-bubble--assistant:has(+ .ba-bubble--assistant)::before { display: none; }
 #bloraAgentPage #baThread .ba-bubble--assistant:not(.ba-bubble--assistant + .ba-bubble--assistant) { margin-top: 32px; }
 #bloraAgentPage #baThread .ba-bubble--assistant:not(.ba-bubble--assistant + .ba-bubble--assistant) .ba-markdown::before { position: absolute; top: -20px; left: 10px; content: 'Blora Agent'; color: var(--chat-muted); font-size: 12px; white-space: nowrap; }
+#bloraAgentPage #baThread .ba-bubble--user::before {
+  content: var(--ba-user-initial, '我');
+  color: #fff;
+  font: 600 13px/1 system-ui;
+  background: var(--ba-user-avatar, linear-gradient(150deg, #4ea8ff, #0a84ff));
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -37px;
+  bottom: 0;
+}
+#bloraAgentPage #baThread .ba-bubble--user:has(+ .ba-bubble--user)::before { display: none; }
 #baThread .ba-markdown { color: inherit; font-size: inherit; line-height: inherit; }
 #baComposer #baAttachments { flex-basis: 100%; max-height: 18vh; overflow: auto; }
 #baComposer #baStar { order: 1; align-self: center; }

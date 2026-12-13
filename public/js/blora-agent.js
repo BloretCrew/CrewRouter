@@ -219,6 +219,7 @@
         window.app._writeConsoleHash('bloraAgent', { agentMode: 'chat' });
       }
       this.bind();
+      this.syncUserAvatar();
       this.renderModeSwitch();
       this.applyModeChrome();
       this.setLoading(true, t('正在加载…'));
@@ -2235,7 +2236,24 @@
       });
     },
 
+    syncUserAvatar() {
+      const root = document.getElementById('bloraAgentPage');
+      if (!root) return;
+      const user = window.app?.user || {};
+      const avatar = typeof user.avatar === 'string' ? user.avatar.trim() : '';
+      const safeUrl = /^(https?:\/\/|\/)[^\s"'()<>]+$/.test(avatar) ? avatar : '';
+      const initial = Array.from(String(user.username || user.display_name || user.email || '我').trim())[0] || '我';
+      if (safeUrl) {
+        root.style.setProperty('--ba-user-avatar', `url("${safeUrl.replace(/"/g, '%22')}") center / cover no-repeat, linear-gradient(150deg, #4ea8ff, #0a84ff)`);
+        root.style.setProperty('--ba-user-initial', '""');
+      } else {
+        root.style.removeProperty('--ba-user-avatar');
+        root.style.setProperty('--ba-user-initial', `"${initial.replace(/["\\]/g, '')}"`);
+      }
+    },
+
     renderThread(force = false) {
+      this.syncUserAvatar();
       if (!force && this.streaming) {
         if (this._renderQueued) return;
         this._renderQueued = true;
