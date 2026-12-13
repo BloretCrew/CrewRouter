@@ -945,6 +945,14 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   } finally { client.release(); }
 
   if (needsInterruptedReview) return fail(res, 409, 'interrupted_review_required', '中断运行需要人工核查后继续');
+  if (created) {
+    hub.publish(thread.id, {
+      kind: 'run.event',
+      threadId: thread.id,
+      requestId,
+      event: { type: 'user.input', payload: { text: prompt } },
+    });
+  }
   if (!created && !shouldForward) return res.status(202).json({ requestId, status: run.status, runId: run.run_id || null });
   if (TERMINAL_RUN_STATUSES.has(run.status)) return res.status(202).json({ requestId, status: run.status, runId: run.run_id || null });
   try {

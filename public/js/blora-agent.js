@@ -3265,6 +3265,8 @@
         this.currentRequestId = requestId;
         this.localRequestId = requestId;
         this.crRunRequestId = requestId;
+        if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
+        this._seenUserRequestIds.add(requestId);
         const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
         if (version !== this.localContextVersion) return;
         if (!response.ok) throw new Error(data.error || t('启动本机运行失败'));
@@ -3721,12 +3723,22 @@
         const canonical = event.event || {};
         if (canonical.type === 'user.input' && typeof canonical.payload?.text === 'string') {
           const text = canonical.payload.text;
+          const reqId = event.requestId || activeRequestId;
           // CR 已经乐观地把这条提示推给用户了；daemon 回显时不要再插一条，
           // 否则同一条消息会在会话里出现两次。
           const echoIndex = this.pendingUserEchoes.indexOf(text);
           if (echoIndex >= 0) {
             this.pendingUserEchoes.splice(echoIndex, 1);
+            if (reqId) {
+              if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
+              this._seenUserRequestIds.add(reqId);
+            }
             return;
+          }
+          if (reqId) {
+            if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
+            if (this._seenUserRequestIds.has(reqId)) return;
+            this._seenUserRequestIds.add(reqId);
           }
           const last = this.messages[this.messages.length - 1];
           if (!(last?.role === 'user' && last.content === text)) this.messages.push({ role: 'user', content: text, _new: true });
