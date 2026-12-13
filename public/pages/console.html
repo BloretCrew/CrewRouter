@@ -75,12 +75,12 @@
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
   <script src="/js/liquid-glass.js?v=cr-liquid-43" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
-  <link rel="stylesheet" href="/css/model-library-console.css?v=model-card-layout-20261212">
+  <link rel="stylesheet" href="/css/model-library-console.css?v=expected-multiplier-20261211">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
   <link rel="stylesheet" href="/css/stats-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-27">
+  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-28">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
   <link rel="stylesheet" href="/css/project-work.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/project-work-blora.css?v=lg-7">
@@ -92,7 +92,8 @@
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=cr-liquid-58">
+  <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=messages-1">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -109,8 +110,9 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=cr-liquid-46">
   <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
+  <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=model-card-layout-20261212">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=model-cards-44">
   <script src="/js/vendor/fluent-icons.js" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-46">
 </head>
@@ -1124,7 +1126,7 @@
 
       <!-- Blora Agent：Chat / Imagine / Manage -->
       <div id="bloraAgentPage" class="page lg-page blora-agent-page">
-        <div class="ba-top">
+        <div class="ba-top" id="baDetails" popover>
           <div id="baModeSwitch"></div>
           <button type="button" id="baContextBtn" class="blora-button ba-context-btn" data-variant="outline" data-size="sm" aria-haspopup="dialog" aria-controls="baContextPanel" aria-expanded="false" title="会话设置" data-i18n-title="会话设置" aria-label="会话设置" data-i18n-aria-label="会话设置">
             <span data-fluent-icon="plug-connected-20-regular" data-fluent-size="16" aria-hidden="true"></span>
@@ -1133,9 +1135,6 @@
           </button>
           <input type="hidden" id="baModel" name="model"><button type="button" id="baModelPicker" class="blora-button" data-variant="secondary" aria-haspopup="dialog"><span data-i18n="模型库">模型库</span></button>
           <span id="baBalance" class="ba-balance"><span data-i18n="0 积分">0 积分</span></span>
-          <button type="button" id="baHistoryToggle" class="blora-button ba-history-toggle" data-variant="ghost" data-size="icon" title="历史" data-i18n-title="历史" aria-label="历史" data-i18n-aria-label="历史">
-            <span data-fluent-icon="clock-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-          </button>
         </div>
         <div id="baContextPanel" class="ba-context-panel" role="dialog" aria-label="会话设置" data-i18n-aria-label="会话设置" hidden>
           <div class="ba-context-panel__head">
@@ -1149,6 +1148,11 @@
             </blora-select>
           </div>
           <div id="baLocalContext">
+            <label class="ba-recap-setting" hidden id="baRecapSetting">
+              <input type="checkbox" id="baRecap" checked>
+              <span data-i18n="完成度复核">完成度复核</span>
+              <small data-i18n="工具任务结束后自动检查，下一轮生效">工具任务结束后自动检查，下一轮生效</small>
+            </label>
             <div class="ba-run-location" id="baPermissionGroup" hidden>
               <span class="ba-run-location__label" data-i18n="运行权限">运行权限</span>
               <div id="baPermissionHost"></div>
@@ -1159,19 +1163,29 @@
             <button type="button" id="baDaemonToggle" class="blora-button" data-variant="outline" data-size="sm" data-i18n-title="本机 daemon 状态" data-i18n-aria-label="本机 daemon 状态" hidden>daemon</button>
           </div>
         </div>
+        <div id="baRpNotice" role="status" hidden></div>
         <div class="ba-body">
           <aside id="baHistory" class="ba-history">
             <div class="ba-history__bar">
+              <button type="button" id="baHistoryBack" aria-label="返回聊天"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
               <strong id="baHistoryTitle"><span data-i18n="对话历史">对话历史</span></strong>
-              <button type="button" id="baNew" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="新对话">新对话</span></button>
+              <button type="button" id="baHistoryFilterBtn" class="ba-history__filter-btn" aria-label="筛选对话" title="筛选对话" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg></button>
+              <button type="button" id="baNew" aria-label="新对话" title="新对话" class="blora-button" data-variant="primary" data-size="sm"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span data-i18n="新对话">新对话</span></button>
             </div>
             <div class="ba-history__filter" style="padding:0 10px 8px;">
-              <blora-search id="baHistorySearch" class="ba-history__search" label="搜索历史" placeholder="搜索标题或模型..." data-i18n-label="搜索历史" data-i18n-placeholder="搜索标题或模型..."></blora-search>
+              <blora-search id="baHistorySearch" class="ba-history__search" label="搜索历史" placeholder="搜索" data-i18n-label="搜索历史" data-i18n-placeholder="搜索"></blora-search>
             </div>
             <div id="baHistoryList" class="ba-history__list"></div>
           </aside>
           <div id="baOverlay" class="ba-overlay"></div>
           <section class="ba-main">
+            <div class="chat-heading">
+          <button type="button" id="baHistoryToggle" class="blora-button ba-history-toggle" data-variant="ghost" data-size="icon" title="历史" data-i18n-title="历史" aria-label="历史" data-i18n-aria-label="历史">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+              <button type="button" class="chat-identity" popovertarget="baDetails"><span id="baChatName">Blora Agent</span></button>
+          <button type="button" id="baRightToggle" aria-label="右侧面板" class="blora-button" data-variant="outline" data-size="sm" aria-controls="baRightPanel" aria-expanded="false" aria-keyshortcuts="Control+i" title="Ctrl+I" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="15" y1="4" x2="15" y2="20"/></svg><span data-i18n="面板">面板</span></button>
+            </div>
             <div id="baConnectorStatus" class="ba-connector-status" role="status" aria-live="polite" hidden></div>
             <div id="baDaemonPanel" class="ba-daemon" hidden></div>
             <div id="baPlan" class="ba-plan" role="status" aria-live="polite" hidden></div>
@@ -1197,20 +1211,75 @@
             </div>
             <form id="baComposer" class="ba-composer">
               <div id="baAttachments" class="ba-attachments" hidden></div>
-              <textarea id="baInput" class="blora-textarea" rows="2" data-i18n-placeholder="输入消息，Enter 发送，Shift+Enter 换行" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+              <textarea id="baInput" class="blora-textarea" rows="1" data-i18n-placeholder="发送消息" placeholder="发送消息"></textarea>
               <blora-select id="baImageSize" name="size" aria-label="尺寸" data-i18n-aria-label="尺寸">
                 <blora-option value="1024x1024" selected>1024×1024</blora-option>
                 <blora-option value="1024x1792">1024×1792</blora-option>
                 <blora-option value="1792x1024">1792×1024</blora-option>
               </blora-select>
               <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
+              <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+              <div id="chat-tools" popover>
+                <div id="baPhotoActions"><button type="button" data-pick="photo"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/><path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.1 0L7 18"/></svg></i><span>照片</span></button>
+                <button type="button" data-pick="camera"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg></i><span>拍照</span></button></div>
               <button type="button" id="baAttachBtn" class="blora-button" data-variant="outline" hidden><span data-i18n="附件">附件</span></button>
               <button type="button" id="baLinkBtn" class="blora-button" data-variant="outline" hidden><span data-i18n="链接">链接</span></button>
+                <button type="button" id="baPickModel"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg></i><span data-i18n="模型库">模型库</span></button>
+                <button type="button" id="baToolsOptions" hidden><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg></i><span data-i18n="对话参数">对话参数</span></button>
+                <button type="button" popovertarget="baDetails"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg></i><span data-i18n="会话设置">会话设置</span></button>
+              </div>
               <span id="baStar" class="ba-star" aria-hidden="true" hidden>✦</span>
               <button type="submit" id="baSend" class="blora-button" data-variant="primary"><span data-i18n="发送">发送</span></button>
               <button type="button" id="baStop" class="blora-button" data-variant="danger" hidden><span data-i18n="停止">停止</span></button>
             </form>
           </section>
+          <div id="baRightResizer" role="separator" aria-orientation="vertical" aria-label="面板宽度" tabindex="0" hidden></div>
+          <aside id="baRightPanel" aria-label="本机面板" tabindex="-1" hidden>
+            <div class="ba-rp-bar">
+              <div id="baRpTabs" role="tablist" aria-label="已打开面板"></div>
+              <select id="baRpAdd" aria-label="打开面板">
+                <option value="">＋</option>
+                <option value="files" data-i18n="文件">文件</option>
+                <option value="terminal" data-i18n="终端">终端</option>
+                <option value="chat" data-i18n="侧聊">侧聊</option>
+              </select>
+              <button id="baRpClose" type="button" aria-label="收起面板" title="Ctrl+I">»</button>
+            </div>
+            <div class="ba-rp-bar">
+              <strong id="baRpTitle"></strong>
+              <span id="baRpStar" aria-hidden="true" hidden></span>
+              <button type="button" id="baRpRefresh" data-i18n="刷新">刷新</button>
+              <button type="button" id="baRpRemove" aria-label="关闭当前标签" title="Ctrl+W">×</button>
+            </div>
+            <div id="baRpHint" role="status" hidden></div>
+            <section id="baRpFiles" role="tabpanel" aria-labelledby="baRpTab-files" hidden>
+              <div class="ba-rp-bar"><button type="button" id="baRpUp" aria-label="上一级">↑</button><bdi id="baRpPath"></bdi></div>
+              <div id="baRpEntries"></div>
+              <div id="baRpEditor" hidden>
+                <div class="ba-rp-bar"><bdi id="baRpFilename"></bdi><button type="button" id="baRpSave" data-i18n="保存">保存</button><button type="button" id="baRpDismiss" aria-label="关闭文件">×</button></div>
+                <textarea id="baRpContents" aria-label="文件内容" wrap="off" spellcheck="false"></textarea>
+              </div>
+            </section>
+            <section id="baRpTerminal" role="tabpanel" aria-labelledby="baRpTab-terminal" hidden>
+              <div class="ba-rp-bar" id="baRpShellBar" hidden>
+                <button type="button" id="baRpStartShell" data-i18n="开启交互终端">开启交互终端</button>
+                <button type="button" id="baRpEndShell" hidden data-i18n="结束终端">结束终端</button>
+                <span id="baRpShellStatus" role="status"></span>
+              </div>
+              <div id="baRpShell" hidden></div>
+              <div id="baRpProcesses"></div>
+              <div class="ba-rp-bar"><span id="baRpStatus"></span><button type="button" id="baRpKill" data-i18n="终止" hidden>终止</button></div>
+              <pre id="baRpOutput" tabindex="0" aria-label="后台进程输出"></pre>
+            </section>
+            <section id="baRpChat" role="tabpanel" aria-labelledby="baRpTab-chat" hidden>
+              <div id="baRpMessages" role="log"></div>
+              <div id="baRpRunStatus" role="status"></div>
+              <form id="baRpForm">
+                <textarea id="baRpPrompt" rows="3" aria-label="侧聊消息" placeholder="输入侧聊消息" data-i18n-placeholder="输入侧聊消息"></textarea>
+                <div class="ba-rp-bar"><button type="submit" id="baRpSend" data-i18n="发送">发送</button><button type="button" id="baRpStop" data-i18n="停止" hidden>停止</button></div>
+              </form>
+            </section>
+          </aside>
         </div>
       </div>
 
@@ -1999,7 +2068,7 @@
     </div>
     <div slot="footer" id="providerFooterStep1" class="up-dialog-actions">
       <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
-      <button type="button" id="providerNextBtn" class="blora-button" data-variant="primary" disabled onclick="if (app._selectedProvider) app.showProviderStep(2)"><span data-i18n="下一步">下一步</span></button>
+      <button type="button" id="providerNextBtn" class="blora-button" data-variant="primary" disabled onclick="app._selectedProvider &amp;&amp; app.showProviderStep(2)"><span data-i18n="下一步">下一步</span></button>
     </div>
     <div slot="footer" id="providerFooterStep2" class="up-dialog-actions" hidden>
       <button type="button" class="blora-button" data-variant="secondary" onclick="app.showProviderStep(1)"><span data-i18n="上一步">上一步</span></button>
@@ -2139,35 +2208,35 @@
         <h4 class="cfg-group-title"><span data-i18n="命令行与终端工具">命令行与终端工具</span></h4>
         <div class="config-tool-list config-tool-grid">
           <button type="button" class="config-tool-option" data-keywords="claude code anthropic settings.json" onclick="app.generateToolConfig('claude')">
-            <img src="https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1" alt="" class="config-tool-option-icon">
+            <img src="/icons/harness/claude.png" alt="" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Claude Code</span>
               <span class="config-tool-option-path">~/.claude/settings.json</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="codex openai config.toml" onclick="app.generateToolConfig('codex')">
-            <img src="https://img.bloret.net/img/1781951439833/5dd31c41da3d9ba8d8c63c41ba899d52" alt="" class="config-tool-option-icon">
+            <img src="/icons/harness/codex.png" alt="" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Codex</span>
               <span class="config-tool-option-path">~/.codex/config.toml</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="opencode opencode.json" onclick="app.generateToolConfig('opencode')">
-            <img src="https://img.bloret.net/img/1781951398735/6d800bec66c4599b4f8e8e42bb9331d6" alt="" class="config-tool-option-icon">
+            <img src="/icons/harness/opencode.png" alt="" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">OpenCode</span>
               <span class="config-tool-option-path">opencode.json</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="gemini cli google .env" onclick="app.generateToolConfig('gemini_cli')">
-            <img src="https://img.bloret.net/img/1781991757737/4589a05ed1f724de155c9916b5f9dcdd" alt="Gemini CLI" class="config-tool-option-icon">
+            <img src="/icons/harness/gemini.png" alt="Gemini CLI" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Gemini CLI</span>
               <span class="config-tool-option-path">~/.gemini/.env</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="qwen code alibaba settings.json" onclick="app.generateToolConfig('qwen_code')">
-            <img src="https://img.bloret.net/img/1783300468869/0e65783456053817af53fe8e72836b5d" alt="Qwen Code" class="config-tool-option-icon">
+            <img src="/icons/harness/qwen-code.png" alt="Qwen Code" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Qwen Code</span>
               <span class="config-tool-option-path">~/.qwen/settings.json</span>
@@ -2181,35 +2250,35 @@
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="grok build xai config.toml" onclick="app.generateToolConfig('grok')">
-            <img src="https://media.x.ai/v1/website/spacexai-symbol-black-transparent-6435cf42.png" alt="Grok Build" class="config-tool-option-icon">
+            <img src="/icons/harness/grok.png" alt="Grok Build" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Grok Build</span>
               <span class="config-tool-option-path">~/.grok/config.toml</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="deepseek harness dsh settings.yaml" onclick="app.generateToolConfig('deepseek')">
-            <img src="https://img.bloret.net/img/1786632261665/ef60a8b9b5a3da93259ffb7b024fd80f" alt="DeepSeek Harness" class="config-tool-option-icon">
+            <img src="/icons/harness/deepseek.png" alt="DeepSeek Harness" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">DeepSeek Harness</span>
               <span class="config-tool-option-path">~/.dsh/settings.yaml</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="hermes agent config.yaml" onclick="app.generateToolConfig('hermes')">
-            <img src="https://raw.githubusercontent.com/NousResearch/hermes-agent/main/assets/icon-master.svg" alt="Hermes Agent" class="config-tool-option-icon">
+            <span class="config-tool-option-badge" data-fluent-icon="code-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Hermes</span>
               <span class="config-tool-option-path">~/.hermes/config.yaml</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="openclaw openclaw.json" onclick="app.generateToolConfig('openclaw')">
-            <img src="https://img.bloret.net/img/1783300468566/b085d548a9a6683cc47d4dc104e93d7a" alt="OpenClaw" class="config-tool-option-icon">
+            <img src="/icons/harness/openclaw.png" alt="OpenClaw" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">OpenClaw</span>
               <span class="config-tool-option-path">openclaw.json</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="pi agent models.json" onclick="app.generateToolConfig('pi')">
-            <img src="/icons/pi.svg" alt="Pi" class="config-tool-option-icon">
+            <img src="/icons/harness/pi.png" alt="Pi" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Pi</span>
               <span class="config-tool-option-path">~/.pi/agent/models.json</span>
@@ -2230,7 +2299,7 @@
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="antigravity cli agy settings.json" onclick="app.generateToolConfig('agy')">
-            <img src="/icons/antigravity.svg" alt="Antigravity CLI" class="config-tool-option-icon">
+            <img src="/icons/harness/antigravity.png" alt="Antigravity CLI" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Antigravity CLI (agy)</span>
               <span class="config-tool-option-path">~/.crewrouter/agy/antigravity-cli/settings.json</span>
@@ -2243,14 +2312,14 @@
         <h4 class="cfg-group-title"><span data-i18n="桌面应用与编辑器">桌面应用与编辑器</span></h4>
         <div class="config-tool-list config-tool-grid">
           <button type="button" class="config-tool-option" data-keywords="claude desktop 3p configlibrary" onclick="app.generateToolConfig('claude_desktop')">
-            <img src="/icons/claude-desktop.svg" alt="Claude Desktop" class="config-tool-option-icon">
+            <img src="/icons/harness/claude.png" alt="Claude Desktop" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Claude Desktop</span>
               <span class="config-tool-option-path">Claude-3p/configLibrary</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="cursor ide editor settings models" onclick="app.generateToolConfig('cursor')">
-            <img src="/icons/cursor.svg" alt="Cursor" class="config-tool-option-icon">
+            <img src="/icons/harness/cursor.png" alt="Cursor" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Cursor</span>
               <span class="config-tool-option-path">Settings → Models</span>
@@ -2270,7 +2339,7 @@
         <h4 class="cfg-group-title"><span data-i18n="一键导入">一键导入</span></h4>
         <div class="config-tool-list">
           <button type="button" class="config-tool-option config-tool-option--featured" data-keywords="cc switch ccswitch deep link 一键导入" onclick="app.showCcSwitchSubmenu()">
-            <img src="https://img.bloret.net/img/1782959477140/73ea67d49cd40c9b00b85de08e5ee534" alt="" class="config-tool-option-icon">
+            <span class="config-tool-option-badge" data-fluent-icon="arrow-swap-24-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">CC Switch</span>
               <span class="config-tool-option-path"><span data-i18n="一键导入到已安装的客户端">一键导入到已安装的客户端</span></span>
@@ -2295,42 +2364,42 @@
       <p class="cfg-lead"><span data-i18n="选择要导入的目标应用，将生成 ccswitch:// 深链接并尝试唤起 CC Switch。">选择要导入的目标应用，将生成 ccswitch:// 深链接并尝试唤起 CC Switch。</span></p>
       <div class="config-tool-list config-tool-grid">
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('claude')">
-          <img src="https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/claude.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Claude Code</span>
             <span class="config-tool-option-path">Anthropic JSON</span>
           </span>
         </button>
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('codex')">
-          <img src="https://img.bloret.net/img/1781951439833/5dd31c41da3d9ba8d8c63c41ba899d52" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/codex.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Codex</span>
             <span class="config-tool-option-path">OpenAI TOML</span>
           </span>
         </button>
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('gemini')">
-          <img src="https://img.bloret.net/img/1781991757737/4589a05ed1f724de155c9916b5f9dcdd" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/gemini.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Gemini CLI</span>
             <span class="config-tool-option-path">Gemini ENV</span>
           </span>
         </button>
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('agy')">
-          <img src="/icons/antigravity.svg" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/antigravity.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Antigravity CLI (agy)</span>
             <span class="config-tool-option-path">Gemini ENV</span>
           </span>
         </button>
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('claude-desktop')">
-          <img src="/icons/claude-desktop.svg" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/claude.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Claude Desktop</span>
             <span class="config-tool-option-path">Anthropic JSON</span>
           </span>
         </button>
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('pi')">
-          <img src="/icons/pi.svg" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/pi.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Pi</span>
             <span class="config-tool-option-path">OpenAI Completions</span>
@@ -2567,7 +2636,8 @@
   <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a" defer></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129" defer></script>
   <script src="/js/app/testing.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/usage-logs.js?v=blora-agent-source-20261210" defer></script>
+  <script src="/js/shared/harness-icons.js" defer></script>
+  <script src="/js/app/usage-logs.js?v=harness-icons-1" defer></script>
   <script src="/js/app/sessions.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/session-summary.js?v=refactor-20261129" defer></script>
   <script src="/js/app/prompts.js?v=refactor-20261129" defer></script>
@@ -2585,7 +2655,7 @@
   <script src="/js/app/model-library-03-quota.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-04-render.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-04-render-1.js?v=stats-quota-42" defer></script>
-  <script src="/js/app/model-library-04-render-2.js?v=model-card-layout-20261212" defer></script>
+  <script src="/js/app/model-library-04-render-2.js?v=cache-standard-20261212" defer></script>
   <script src="/js/app/model-library-04-render-3.js?v=model-cards-44" defer></script>
   <script src="/js/app/model-library-05-provider-key-picker.js?v=model-cards-44" defer></script>
   <script src="/js/app/model-library-06-key-binding.js?v=mobile-20261205b" defer></script>
@@ -2593,7 +2663,9 @@
   <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
-  <script src="/js/blora-agent.js?v=cache-multiplier-20261212" defer></script>
+  <script src="/js/ba-pty.js?v=1" defer></script>
+  <script src="/js/ba-right-panel.js?v=agent-pty-1" defer></script>
+  <script src="/js/blora-agent.js?v=messages-1" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {

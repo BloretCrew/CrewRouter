@@ -134,6 +134,20 @@
   color: var(--blora-color-danger, #a22);
 }
 
+.ba-recap-setting { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; align-items: center; cursor: pointer; }
+.ba-recap-setting[hidden] { display: none !important; }
+.ba-recap-setting small { grid-column: 2; color: var(--blora-color-text-muted); }
+.ba-recap { align-self: flex-start; width: min(100%, 680px); box-sizing: border-box; padding: 10px 14px;
+  border-inline-start: 3px solid var(--lg-accent, var(--primary)); border-radius: 8px;
+  background: color-mix(in srgb, currentColor 5%, transparent); font-size: 13px; overflow-wrap: anywhere; }
+.ba-recap[data-status="completed"] { border-color: var(--status-success, #259566); }
+.ba-recap:is([data-status="paused"], [data-status="incomplete"]) { border-color: #cb8b28; }
+.ba-recap:is([data-status="failed"], [data-status="impossible"]) { border-color: var(--destructive, #c44); }
+.ba-recap summary { cursor: pointer; }
+.ba-recap p, .ba-recap ul { margin: 5px 0; line-height: 1.55; }
+.ba-recap ul { padding-inline-start: 1.3em; list-style: disc; }
+.ba-recap small { color: var(--blora-color-text-muted); margin-inline-start: .65em; }
+
 .ba-plan {
   flex: 0 0 auto;
   margin: 0 12px 8px;
@@ -275,6 +289,60 @@
 }
 
 .ba-daemon__error { color: var(--blora-color-status-danger, #c33); }
+
+.ba-devices-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ba-devices-bar strong { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+.ba-connector-management [hidden],
+.ba-connector-management [data-device-feedback]:empty,
+.ba-connector-management .ba-connector-pairing__head:not(:has([data-active="true"])) { display: none !important; }
+.ba-connector-management [data-device-feedback] { color: var(--blora-color-danger, #c33); }
+.ba-connector-management .ba-connector-list { max-height: 48dvh; overflow: auto; }
+.ba-connector-card { align-items: center; overflow-wrap: anywhere; }
+.ba-connector-card[data-current="true"] {
+  border-color: var(--blora-color-action-primary-default, var(--primary));
+  background: var(--blora-color-action-primary-soft);
+}
+.ba-connector-card__actions summary { cursor: pointer; padding: 6px; font-size: 13px; }
+.ba-connector-card__actions details[open] { flex-basis: 100%; }
+.ba-connector-card__actions details[open] summary { margin-bottom: 4px; }
+.ba-connector-management pre code { font-size: 12px; letter-spacing: normal; }
+.ba-connector-management .ba-connector-pairing { overflow-wrap: anywhere; min-width: 0; }
+
+.ba-thread > * { flex-shrink: 0; }
+.ba-markdown { min-width: 0; overflow-wrap: anywhere; overflow-x: auto; }
+.ba-markdown--streaming { white-space: pre-wrap; }
+.ba-markdown > :first-child { margin-block-start: 0; }
+.ba-markdown > :last-child { margin-block-end: 0; }
+.ba-markdown :is(h1,h2,h3,h4,h5,h6) { margin: 1em 0 .4em; line-height: 1.35; font-weight: 650; }
+.ba-markdown h1 { font-size: 1.45em; }
+.ba-markdown h2 { font-size: 1.28em; }
+.ba-markdown h3 { font-size: 1.12em; }
+.ba-markdown :is(p,ol,ul,blockquote,table) { margin-block: .65em; }
+.ba-markdown :is(ol,ul) { padding-inline-start: 1.6em; }
+.ba-markdown ul { list-style: disc; }
+.ba-markdown ol { list-style: decimal; }
+.ba-markdown li > :is(ol,ul,p) { margin-block: .2em; }
+.ba-markdown blockquote { margin-inline: 0; padding-inline-start: .9em; border-inline-start: 3px solid currentColor; opacity: .82; }
+.ba-markdown table { border-collapse: collapse; font-size: .95em; }
+.ba-markdown :is(th,td) { text-align: start; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); padding: .35em .7em; }
+.ba-markdown th { background: color-mix(in srgb, currentColor 6%, transparent); }
+.ba-markdown a { color: var(--lg-accent, var(--primary)); text-decoration: underline; text-underline-offset: .16em; }
+.ba-markdown pre { white-space: pre; overflow: auto; }
+.ba-markdown hr { border: none; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .ba-glyph { animation: cr-fade-in 200ms ease-out both; }
+  .ba-thread details::details-content {
+    transition: opacity 140ms ease, content-visibility 140ms allow-discrete;
+    opacity: 0;
+  }
+  .ba-thread details[open]::details-content { opacity: 1; }
+  .ba-plan:not([hidden]), .ba-folder-picker__list, .ba-connector-pairing:not([hidden]) { animation: cr-fade-in 160ms ease-out; }
+}
 
 .ba-connector-management {
   display: flex;
@@ -453,6 +521,7 @@
 }
 
 .ba-body {
+  position: relative;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   gap: 12px;
@@ -1463,4 +1532,594 @@
 @media (max-width: 640px) {
   .lg-page.blora-agent-page .ba-attachment__meta strong { max-inline-size: 11rem; }
   .lg-page.blora-agent-page .ba-approval__table { font-size: 12px; }
+}
+
+
+/* Local workspace panel. The separator occupies the existing grid gap. */
+.ba-body.ba-rp-open:not(.ba-rp-drawer) {
+  grid-template-columns: 240px minmax(0, 1fr) var(--ba-right-width, 360px);
+}
+#baRightToggle { flex: none; white-space: nowrap; }
+#baRightResizer {
+  position: absolute;
+  inset: 0 var(--ba-right-width) 0 auto;
+  width: 12px;
+  touch-action: none;
+  cursor: col-resize;
+  z-index: 1;
+}
+#baRightResizer:is(:hover, :focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 6px 5px;
+  background: var(--blora-color-action-primary-default);
+}
+#baRightPanel {
+  --rp-border: var(--blora-color-border, var(--border));
+  --rp-highlight: color-mix(in srgb, var(--blora-color-action-primary-default) 13%, transparent);
+  background: var(--blora-color-surface, var(--card));
+  border: 1px solid var(--rp-border);
+  border-radius: 12px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  overflow: hidden;
+}
+.ba-body.ba-rp-drawer #baRightPanel {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  border-radius: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background: var(--blora-color-surface-raised, var(--card));
+}
+.ba-rp-bar, #baRpTabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ba-rp-bar { padding: 6px 8px; }
+#baRightPanel > .ba-rp-bar { border-bottom: 1px solid var(--rp-border); }
+#baRpTabs { flex: 1; overflow-x: auto; }
+#baRightPanel #baRpTabs button { padding-inline: 5px; font-size: 13px; }
+#baRpTitle, #baRightPanel bdi, #baRpStatus {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#baRightPanel :is(button, select, textarea:not(.xterm-helper-textarea)) {
+  border: 1px solid transparent;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 7px;
+  box-sizing: border-box;
+}
+#baRightPanel :is(button, select) { cursor: pointer; flex: none; white-space: nowrap; }
+#baRightPanel :is(button:hover:not(:disabled), [aria-selected=true], [aria-pressed=true], #baRpSend, #baRpSave) {
+  background: var(--rp-highlight);
+}
+#baRightPanel button:disabled { opacity: .55; cursor: default; }
+#baRightPanel #baRpAdd { width: 48px; border-color: var(--rp-border); }
+#baRpAdd option { background: var(--blora-color-surface-raised, var(--card)); }
+#baRpNotice, #baRpHint, #baRpRunStatus:not(:empty) {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+}
+#baRightPanel [role=tabpanel], #baRpEditor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+#baRpEntries, #baRpProcesses, #baRpMessages {
+  padding: 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#baRpEntries:has(+ #baRpEditor:not([hidden])), #baRpProcesses { max-height: 36%; }
+#baRpEntries button, #baRpProcesses button {
+  display: block;
+  text-align: start;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#baRpEditor, #baRpForm { border-top: 1px solid var(--rp-border); }
+#baRightPanel textarea:not(.xterm-helper-textarea) { resize: none; width: 100%; border-color: var(--rp-border); }
+#baRightPanel #baRpContents, #baRpOutput {
+  font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  tab-size: 4;
+}
+#baRpOutput {
+  background: #111720;
+  color: #e1e9f1;
+  padding: 12px;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#baRpMessages { flex: 1; }
+#baRpMessages > div { white-space: pre-wrap; margin-block: 6px; padding: 8px; }
+#baRpMessages [data-role=user] {
+  margin-inline-start: auto;
+  width: fit-content;
+  max-width: 90%;
+  background: var(--rp-highlight);
+  border-radius: 10px;
+}
+#baRpForm { padding: 8px; }
+#baRpForm .ba-rp-bar { justify-content: flex-end; padding: 4px 0 0; }
+
+#baRpShell { background: #111720; flex: 1; min-height: 0; padding: 6px; overflow: hidden; }
+#baRpShell .xterm { height: 100%; }
+#baRpShell:not([hidden]) ~ * { display: none; }
+#baRpShellStatus { font-size: 12px; overflow-wrap: anywhere; }
+#baRpShellBar button { background: var(--rp-highlight); }
+
+/* Conversation surfaces (iMessage Liquid Glass 1:1) */
+#bloraAgentPage {
+  --chat-bg: #fff;
+  --chat-side: #f5f5f7;
+  --chat-ink: #161619;
+  --chat-muted: #73737c;
+  --chat-reply: #e9e9ed;
+  --chat-blue: #0878ec;
+  --chat-glass: rgb(242 242 245 / 78%);
+  --chat-line: rgb(110 110 120 / 20%);
+  --chat-rim: rgb(255 255 255 / 55%);
+  --chat-avatar: linear-gradient(150deg, #92cfff, #476de3 75%);
+  --chat-size: 15px;
+}
+:root[data-theme="dark"] #bloraAgentPage {
+  --chat-bg: #1c1c1e;
+  --chat-side: #232325;
+  --chat-ink: #fafafa;
+  --chat-muted: #9898a0;
+  --chat-reply: #2c2c2e;
+  --chat-blue: #0a84ff;
+  --chat-glass: rgb(44 44 46 / 74%);
+  --chat-line: rgb(255 255 255 / 14%);
+  --chat-rim: rgb(255 255 255 / 16%);
+}
+#bloraAgentPage .ba-body {
+  grid-template-columns: 268px minmax(0, 1fr);
+}
+#bloraAgentPage .ba-main {
+  position: relative;
+}
+#bloraAgentPage .chat-heading {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 12;
+  height: 88px;
+  pointer-events: none;
+  color: var(--chat-ink);
+  background: linear-gradient(to bottom, var(--chat-bg) 34%, color-mix(in srgb, var(--chat-bg) 72%, transparent) 72%, transparent);
+}
+#bloraAgentPage .chat-heading > * {
+  pointer-events: auto;
+}
+#bloraAgentPage .chat-identity {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  max-width: 55%;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: 600 13px/1.25 system-ui;
+}
+#bloraAgentPage .chat-identity::before, #bloraAgentPage #baHistoryList .chat-row::before {
+  content: '✦';
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font: 600 23px/1 system-ui;
+  color: white;
+  background: var(--chat-avatar);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+}
+#bloraAgentPage .chat-identity span {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: -8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: var(--chat-glass);
+  border: 1px solid var(--chat-line);
+  box-shadow: inset 0 1px 0 var(--chat-rim), 0 4px 14px rgb(0 0 0 / 20%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+#bloraAgentPage .chat-identity span::after { content: ' ›'; color: var(--chat-muted); }
+#bloraAgentPage #baHistoryList .chat-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 10px;
+  background: transparent;
+  color: var(--chat-ink);
+  border: 0;
+  border-radius: 10px;
+  text-decoration: none;
+  font: 14px/1.35 system-ui;
+}
+#bloraAgentPage #baHistoryList .chat-row::before { content: attr(data-initial); grid-row: 1 / 3; width: 42px; height: 42px; font-size: 17px; box-shadow: none; }
+#bloraAgentPage #baHistoryList .chat-row:nth-child(3n+1)::before { background: linear-gradient(160deg,#bae9b6,#469f85); }
+#bloraAgentPage #baHistoryList .chat-row:nth-child(3n)::before { background: linear-gradient(150deg,#e8b4ce,#996bc1); }
+#bloraAgentPage #baHistoryList .chat-row:after { content: ''; position: absolute; inset: auto 8px 0 62px; border-bottom: 1px solid var(--chat-line); }
+#bloraAgentPage #baHistoryList .chat-row:is(:hover,:focus-visible) { background: var(--chat-line); }
+#bloraAgentPage #baHistoryList .chat-row:is(.is-active,[aria-current]) { background: var(--chat-blue); color: white; --chat-muted: rgb(255 255 255 / 86%); }
+#bloraAgentPage #baHistoryList .chat-row:is(.is-active,[aria-current])::after { opacity: 0; }
+#bloraAgentPage #baHistoryList .chat-row strong, #bloraAgentPage #baHistoryList .chat-row small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#bloraAgentPage #baHistoryList .chat-row small, #bloraAgentPage #baHistoryList .chat-row time { color: var(--chat-muted); font-size: .88em; }
+#bloraAgentPage #baHistoryList .chat-row small { grid-column: 2 / -1; align-self: start; margin: 0; }
+#bloraAgentPage #baHistoryList .chat-row time { font-variant-numeric: tabular-nums; }
+#bloraAgentPage #baHistoryList .chat-row[data-status=running] strong::before { content: '● '; color: #43d680; }
+#bloraAgentPage #baThread {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 96px 20px 18px;
+  scrollbar-width: thin;
+  color: var(--chat-ink);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+#bloraAgentPage #baThread > * { flex-shrink: 0; margin-block: 12px 0; }
+#bloraAgentPage #baThread .ba-bubble--user + .ba-bubble--user, #bloraAgentPage #baThread .ba-bubble--assistant + .ba-bubble--assistant { margin-top: 3px; }
+#bloraAgentPage #baThread .ba-bubble--user, #bloraAgentPage #baThread .ba-bubble--assistant { position: relative; max-inline-size: min(76%, 720px); min-width: 0; width: fit-content; }
+#bloraAgentPage #baThread .ba-bubble--user { align-self: flex-end; --fill: var(--chat-blue); --text: white; }
+#bloraAgentPage #baThread .ba-bubble--assistant { align-self: flex-start; --fill: var(--chat-reply); --text: var(--chat-ink); margin-inline-start: 38px; }
+#bloraAgentPage #baThread .ba-bubble--user, #bloraAgentPage #baThread .ba-bubble--assistant {
+  position: relative;
+  overflow: visible;
+  background: var(--fill);
+  color: var(--text);
+  font-size: var(--chat-size);
+  line-height: 1.38;
+  border-radius: 19px;
+  padding: 7px 14px;
+  border: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+#bloraAgentPage #baThread .ba-bubble--user:not(:has(+ .ba-bubble--user))::after, #bloraAgentPage #baThread .ba-bubble--assistant:not(:has(+ .ba-bubble--assistant))::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -5px;
+  width: 18px;
+  height: 17px;
+  background: var(--fill);
+  clip-path: path('M 0 17 Q 8 11 6 0 L 18 12 Q 12 16 0 17');
+}
+#bloraAgentPage #baThread .ba-bubble--user:not(:has(+ .ba-bubble--user))::after { left: auto; right: -5px; transform: scaleX(-1); }
+#bloraAgentPage #baThread .ba-bubble :is(pre,table) { display: block; max-width: 100%; overflow: auto; }
+#bloraAgentPage #baThread .ba-bubble :is(pre,code) { overflow-wrap: normal; }
+#bloraAgentPage #baThread .ba-bubble :is(.ba-markdown,.blora-md) > :first-child { margin-top: 0; }
+#bloraAgentPage #baThread .ba-bubble :is(.ba-markdown,.blora-md) > :last-child { margin-bottom: 0; }
+#bloraAgentPage #baThread .ba-bubble--user :is(p,a) { color: inherit; }
+#bloraAgentPage #baThread .ba-bubble--user a { text-decoration: underline; }
+#bloraAgentPage #baComposer {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  box-sizing: border-box;
+  margin: 0;
+  flex: none;
+  width: 100%;
+  background: linear-gradient(to top, var(--chat-bg) 55%, transparent);
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#bloraAgentPage #baComposer #baInput {
+  flex: 1 1 0;
+  order: 2;
+  min-width: 0;
+  min-height: 40px;
+  max-height: min(160px,28dvh);
+  height: 40px;
+  margin: 0;
+  resize: none;
+  border-radius: 22px;
+  padding: 8px 44px 8px 16px;
+  font: 15px/22px system-ui;
+  scrollbar-width: none;
+  box-sizing: border-box;
+  color: var(--chat-ink);
+  background: var(--chat-glass);
+  backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid var(--chat-line);
+  box-shadow: inset 0 1px 0 var(--chat-rim);
+}
+#bloraAgentPage #baComposer #baInput::placeholder { white-space: nowrap; text-overflow: ellipsis; color: var(--chat-muted); }
+#bloraAgentPage #baComposer #baInput:focus { outline: 2px solid color-mix(in srgb,var(--chat-blue) 52%,transparent); }
+#bloraAgentPage #baComposer .chat-plus, #bloraAgentPage .chat-heading > button:not(.chat-identity) {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: var(--chat-glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  border-radius: 50%;
+  color: var(--chat-ink);
+  border: 1px solid var(--chat-line);
+  box-shadow: inset 0 1px 0 var(--chat-rim), 0 4px 14px rgb(0 0 0 / 18%);
+  font: 400 22px/1 system-ui;
+  cursor: pointer;
+}
+#bloraAgentPage #baComposer .chat-plus { order: 1; }
+#bloraAgentPage #baComposer :is(#baSend,#baStop) {
+  order: 3;
+  position: relative;
+  margin: 0 5px 5px -41px;
+  background: var(--chat-blue);
+  color: white;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font-size: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+#bloraAgentPage #baComposer :is(#baSend,#baStop)::before { content: '↑'; font: 600 18px/1 system-ui; }
+#bloraAgentPage .chat-heading > button:not(.chat-identity) { position: absolute; inset: 12px 14px auto auto; }
+#bloraAgentPage [popover]:not(:popover-open) { display: none !important; }
+#bloraAgentPage [popover]:popover-open {
+  position: fixed;
+  inset: 12% auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 14px;
+  background: color-mix(in srgb, var(--chat-glass) 58%, var(--chat-side));
+  backdrop-filter: blur(38px) saturate(175%);
+  color: var(--chat-ink);
+  border-radius: 26px;
+  border: 1px solid var(--chat-line);
+  box-shadow: inset 0 1px 0 var(--chat-rim), 0 18px 60px rgb(0 0 0 / 38%);
+  max-height: 74dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  width: min(450px,94vw);
+}
+#bloraAgentPage #chat-tools::backdrop {
+  background: rgb(0 0 0 / 26%);
+  backdrop-filter: blur(4px);
+}
+#bloraAgentPage #chat-tools:popover-open {
+  top: auto;
+  transform: none;
+  width: min(304px,85vw);
+  padding: 10px 8px;
+  border-radius: 32px;
+  box-shadow: inset 0 1px 0 var(--chat-rim), 0 22px 64px rgb(0 0 0 / 48%);
+}
+#bloraAgentPage #chat-tools button, #bloraAgentPage #chat-tools label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 15px;
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  padding: 7px 14px;
+  border-radius: 22px;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  color: inherit;
+  font: 500 17px/1.3 system-ui;
+  cursor: pointer;
+}
+#bloraAgentPage #chat-tools button:hover { background: var(--chat-line); }
+#bloraAgentPage #chat-tools i, #bloraAgentPage #chat-tools :is(#baAttachBtn,#baLinkBtn)::before {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  background: var(--chat-avatar);
+  color: white;
+  font: 600 19px/1 system-ui;
+  border-radius: 50%;
+}
+#bloraAgentPage #chat-tools [data-pick=photo] i { background: conic-gradient(#ffa555,#f36277,#936ed9,#558df8,#62cda6,#ffa555); }
+#bloraAgentPage #chat-tools [data-pick=camera] i { background: radial-gradient(#99d9ff,#162442 32%,#35363a 52%,#d7d7dd 60%); }
+#bloraAgentPage #chat-tools #baAttachBtn::before { background: linear-gradient(150deg,#4ea8ff,#0a84ff); }
+#bloraAgentPage #chat-tools #baLinkBtn::before { background: linear-gradient(150deg,#b388ff,#6e56cf); }
+#bloraAgentPage #chat-tools #baPickModel i { background: linear-gradient(150deg,#6eb8ff,#3b66f5); }
+#bloraAgentPage #chat-tools #baToolsOptions i { background: linear-gradient(150deg,#52d6c7,#1890a8); }
+#bloraAgentPage #chat-tools button:last-child i { background: linear-gradient(150deg,#ee9b64,#f25442); }
+@media (min-width: 801px) {
+  #bloraAgentPage [data-pick=camera] { display: none !important; }
+}
+@media (max-width: 640px) {
+  :root[data-theme="dark"] #bloraAgentPage {
+    --chat-bg: #000;
+    --chat-side: #000;
+    --chat-reply: #262629;
+    --chat-glass: rgb(38 38 40 / 78%);
+  }
+  #bloraAgentPage { --chat-size: 16px; }
+  #bloraAgentPage .chat-heading { height: 98px; }
+  #bloraAgentPage .chat-identity::before { width: 52px; height: 52px; font-size: 28px; }
+  #bloraAgentPage .chat-identity span { margin-top: -10px; font-size: 13px; padding: 4px 12px; }
+  #bloraAgentPage #baThread { padding: 106px 14px 16px; }
+  #bloraAgentPage #baThread .ba-bubble--assistant { margin-inline-start: 37px; }
+  #bloraAgentPage #baComposer { padding: 8px 14px max(12px,env(safe-area-inset-bottom)); }
+  #bloraAgentPage #baComposer #baInput { font-size: 16px; }
+  #bloraAgentPage #baHistoryList .chat-row, #bloraAgentPage #baHistoryList .chat-row:is(.is-active,[aria-current]) { padding: 14px 6px; background: transparent; color: var(--chat-ink); font-size: 16px; --chat-muted: #8e8e93; grid-template-columns: 50px minmax(0, 1fr) auto; column-gap: 12px; }
+  #bloraAgentPage #baHistoryList .chat-row::before { width: 50px; height: 50px; font-size: 20px; }
+  #bloraAgentPage #baHistoryList .chat-row::after { inset: auto 6px 0 68px; }
+  #bloraAgentPage #baHistoryList .chat-row time::after { content: '  ›'; }
+  #bloraAgentPage #chat-tools button { min-height: 58px; font-size: 18px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #bloraAgentPage [popover]:popover-open { background: var(--chat-side); backdrop-filter: none; }
+}
+
+#bloraAgentPage .ba-body { gap: 0; background: var(--chat-bg); color: var(--chat-ink); border-radius: 16px; }
+#bloraAgentPage .ba-main, #bloraAgentPage #baHistory { background: var(--chat-bg); border: none; border-radius: 0; box-shadow: none; }
+#bloraAgentPage #baHistory { background: var(--chat-side); padding: 12px 10px; border-right: 1px solid var(--chat-line); }
+#bloraAgentPage .ba-history__bar { gap: 8px; margin-bottom: 10px; padding-inline: 2px; }
+#bloraAgentPage #baHistoryTitle { flex: 1; min-width: 0; color: var(--chat-ink); font-size: 15px; font-weight: 600; }
+#bloraAgentPage .ba-history__filter-btn,
+#bloraAgentPage #baNew {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--chat-glass);
+  border: 1px solid var(--chat-line);
+  box-shadow: inset 0 1px 0 var(--chat-rim);
+  color: var(--chat-ink);
+  cursor: pointer;
+}
+#bloraAgentPage .ba-history__filter-btn[aria-pressed="true"] {
+  background: var(--chat-blue);
+  border-color: var(--chat-blue);
+  color: #fff;
+}
+#bloraAgentPage #baNew span { display: none; }
+#bloraAgentPage #baHistoryList { gap: 0; flex: 1; }
+#bloraAgentPage .ba-history__filter { padding-inline: 0 !important; }
+#bloraAgentPage #baHistorySearch .blora-search {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--chat-glass);
+  border: 1px solid var(--chat-line);
+  box-shadow: inset 0 1px 0 var(--chat-rim);
+}
+#bloraAgentPage #baHistoryBack, #bloraAgentPage #baHistoryToggle { display: none; }
+#bloraAgentPage #baRightToggle { font-size: 18px; }
+#baRightToggle span { display: none; }
+#bloraAgentPage #baDetails:popover-open { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#bloraAgentPage #baBalance { margin-left: 0; }
+#bloraAgentPage #baContextPanel { max-height: 75%; overflow: auto; background: var(--chat-side); color: var(--chat-ink); z-index: 40; }
+#bloraAgentPage #baThread .ba-bubble--assistant::before { content: '✦'; color: white; background: var(--chat-avatar); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; position: absolute; left: -37px; bottom: 0; font-size: 14px; }
+#bloraAgentPage #baThread .ba-bubble--assistant:has(+ .ba-bubble--assistant)::before { display: none; }
+#bloraAgentPage #baThread .ba-bubble--assistant:not(.ba-bubble--assistant + .ba-bubble--assistant) { margin-top: 32px; }
+#bloraAgentPage #baThread .ba-bubble--assistant:not(.ba-bubble--assistant + .ba-bubble--assistant) .ba-markdown::before { position: absolute; top: -20px; left: 10px; content: 'Blora Agent'; color: var(--chat-muted); font-size: 12px; white-space: nowrap; }
+#baThread .ba-markdown { color: inherit; font-size: inherit; line-height: inherit; }
+#baComposer #baAttachments { flex-basis: 100%; max-height: 18vh; overflow: auto; }
+#baComposer #baStar { order: 1; align-self: center; }
+#baComposer #baImageSize:not([hidden]) { flex: 1 0 100%; }
+#baComposer #baStop::before { content: '■'; font-size: 13px; }
+#baComposer #baStop:not([hidden]) { background: #dc3545; }
+#baComposer :is(#baSend,#baStop) span { font-size: 0; }
+#baComposer #baAttachBtn::before { content: '↥'; }
+#baComposer #baLinkBtn::before { content: '↗'; }
+@media (max-width:800px) {
+  #bloraAgentPage #baHistoryToggle { display: grid; inset: 12px auto auto 14px; width: 42px; min-width: 42px; height: 42px; min-height: 42px; }
+  #bloraAgentPage #baHistory { width: 100%; max-width: 100%; box-sizing: border-box; padding: 14px 16px; border-right: 0; }
+  #bloraAgentPage #baHistoryBack {
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--chat-line);
+    color: var(--chat-ink);
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--chat-glass);
+    backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: inset 0 1px 0 var(--chat-rim);
+    cursor: pointer;
+  }
+  #bloraAgentPage .ba-history__bar { flex-wrap: wrap; justify-content: space-between; margin-bottom: 4px; }
+  #bloraAgentPage .ba-history__filter-btn { width: 42px; min-width: 42px; height: 42px; min-height: 42px; backdrop-filter: blur(24px) saturate(160%); }
+  #bloraAgentPage #baHistoryTitle { order: 3; flex-basis: 100%; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 8px; }
+  #bloraAgentPage #baHistoryList { padding-bottom: 78px; }
+  #bloraAgentPage .ba-history__filter {
+    position: absolute;
+    inset: auto 70px max(16px,env(safe-area-inset-bottom)) 16px;
+    z-index: 5;
+    padding: 0 !important;
+  }
+  #bloraAgentPage #baHistorySearch .blora-search {
+    min-height: 44px;
+    height: 44px;
+    backdrop-filter: blur(28px) saturate(160%);
+    box-shadow: inset 0 1px 0 var(--chat-rim), 0 8px 24px rgb(0 0 0 / 32%);
+  }
+  #bloraAgentPage #baNew {
+    position: absolute;
+    bottom: max(16px,env(safe-area-inset-bottom));
+    right: 16px;
+    z-index: 5;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+    backdrop-filter: blur(28px) saturate(160%);
+    box-shadow: inset 0 1px 0 var(--chat-rim), 0 8px 24px rgb(0 0 0 / 32%);
+  }
+}
+
+.blora-page .main-content:has(> #bloraAgentPage.active) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 12px;
+}
+.main-content:has(> #bloraAgentPage.active) > :is(.mobile-large-title,.content-header) { display: none; }
+#bloraAgentPage.active { flex: 1; height: 100dvh; }
+#bloraAgentPage #baOptionsToggle { width: auto; gap: 6px; padding-inline: 10px; }
+#bloraAgentPage .ba-activity, #bloraAgentPage .ba-tool { max-width: 100%; }
+@media (max-width: 640px) {
+  .blora-page .main-content:has(> #bloraAgentPage.active) { padding: calc(56px + env(safe-area-inset-top, 0px)) 0 0; }
+  #bloraAgentPage .ba-body { border-radius: 0; }
+  #bloraAgentPage #baHistory { inset-block-start: calc(56px + env(safe-area-inset-top, 0px)); block-size: calc(100dvh - 56px - env(safe-area-inset-top, 0px)); padding-bottom: max(16px,env(safe-area-inset-bottom)); }
+  #bloraAgentPage #baNew { bottom: max(16px,env(safe-area-inset-bottom)); }
 }
