@@ -2879,6 +2879,14 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
   pointer-events: none;
 }
 
+@keyframes ba-thread-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#bloraAgentPage #baThread.ba-thread--enter {
+  animation: ba-thread-in 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #bloraAgentPage :is(.chat-row,.chat-identity,#baNew,#baSend,#baStop,#chat-tools,#baDetails,#baThread > *) { transition: none !important; }
   @starting-style { #bloraAgentPage :is(#chat-tools:popover-open,#baDetails:popover-open,#baThread > *) { opacity: 0; transform: none; } }

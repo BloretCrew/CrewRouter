@@ -2206,6 +2206,7 @@
         const system = document.getElementById('baSystem');
         if (system && data.system_prompt) system.value = data.system_prompt;
         this.renderThread();
+        this.fadeThreadIn();
         this.loadHistory();
       } finally {
         this.setLoading(false);
@@ -2221,6 +2222,7 @@
         <img class="ba-image" alt="" src="${Dom.escapeHtml(image.url)}">
         <div class="ba-bubble ba-bubble--user">${this.renderRich(image.prompt || '')}</div>
       `);
+      this.fadeThreadIn();
       this.loadHistory();
     },
 
@@ -2248,6 +2250,7 @@
           this.setModel(data.model_id);
         }
         this.renderThread();
+        this.fadeThreadIn();
         this.loadHistory();
       } finally {
         this.setLoading(false);
@@ -2304,6 +2307,7 @@
       this.renderAgentMode();
       this.renderWorkspaceSelection();
       this.renderThread();
+      this.fadeThreadIn();
       this.renderConnectorStatus();
       this.localSequence = Number(data.connectorSequence || 0);
       const connector = this.connectorById(this.connectorId);
@@ -2356,10 +2360,18 @@
       this.loadHistory();
     },
 
+    fadeThreadIn() {
+      const thread = document.getElementById('baThread');
+      if (!thread || !motion()) return;
+      thread.classList.remove('ba-thread--enter');
+      void thread.offsetWidth;
+      thread.classList.add('ba-thread--enter');
+    },
+
     fadeThreadOut() {
       const thread = document.getElementById('baThread');
       if (!thread || !thread.children.length) return Promise.resolve();
-      thread.classList.remove('cr-fade-in');
+      thread.classList.remove('cr-fade-in', 'ba-thread--enter');
       thread.classList.add('cr-fade-out');
       return new Promise(resolve => setTimeout(() => {
         thread.replaceChildren();
