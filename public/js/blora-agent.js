@@ -1588,16 +1588,19 @@
           const id = escape(connector.id);
           const seen = connector.lastSeenAt && new Date(connector.lastSeenAt).toLocaleString();
           const info = [connector.version, !connector.online && seen && `${t('上次连接')} ${seen}`, connector.tokenPrefix].filter(Boolean).join(' · ');
+          const isCloudSandbox = Boolean(connector.isCloudSandbox || connector.source === 'cloud-worker');
           return `<article class="ba-connector-card" data-connector-id="${id}" data-current="${current(connector)}">
             <div><strong>${escape(connector.name)}</strong>
               <span class="ba-connector-online" data-online="${!!connector.online}">${connector.online ? t('在线') : t('离线')}</span>
               <small>${escape(info)}</small>${rotation}</div>
             <div class="ba-connector-card__actions">
               ${current(connector) ? `<span class="blora-tag">${t('当前设备')}</span>` : connector.online ? `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-use-device="${id}" ${this.streaming ? 'disabled' : ''}>${t('切换到此设备')}</button>` : ''}
-              <details><summary>${t('管理')}</summary>
-                <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${id}">${t('轮换')}</button>
-                <button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${id}">${t('撤销')}</button>
-              </details>
+              ${isCloudSandbox
+                ? `<span class="blora-tag">${t('云端沙箱 · 不可移除')}</span>`
+                : `<button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${id}">${t('移除')}</button>
+                  <details><summary>${t('管理')}</summary>
+                    <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${id}">${t('轮换')}</button>
+                  </details>`}
             </div></article>`;
         }).join(''));
       };
@@ -1775,13 +1778,16 @@
         if (!revoke && !rotate) return;
         const id = (revoke || rotate).dataset.revoke || (revoke || rotate).dataset.rotate;
         const connector = this.connectorById(id);
-        if (!connector) return;
-        if (revoke && !await Dialog.confirm(t('撤销设备'), `${escape(connector.name)}：${t('连接将断开，再次使用需要重新配对。')}`, { danger: true, confirmText: t('撤销') })) return;
+        if (!connector || connector.isCloudSandbox || connector.source === 'cloud-worker') return;
+        if (revoke && !await Dialog.confirm(t('移除设备'), `${escape(connector.name)}：${t('连接将断开，再次使用需要重新配对。')}`, { danger: true, confirmText: t('移除') })) return;
         if (closed || !(await ensureSudo())) return;
         try {
           if (revoke) {
             await postWithSudo(`/api/connectors/${encodeURIComponent(id)}/revoke`, {});
             await this.loadConnectors();
+            if (this.runLocation === 'local' && this.connectorId === id) {
+              await this.selectRunLocation('cloud');
+            }
             render();
             return;
           }
