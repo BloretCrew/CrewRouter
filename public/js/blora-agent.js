@@ -79,7 +79,7 @@
 
   function updateThread(thread, rows, live) {
     const follow = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 48;
-    const old = new Map([...thread.children].map(node => [node._rowKey, node]));
+    const old = new Map([...thread.children].filter(node => !node.dataset.exiting).map(node => [node._rowKey, node]));
     // The third tool wraps the first two in a group without changing their call IDs.
     const calls = new Map([...thread.querySelectorAll('details[data-call]')]
       .filter(node => node.dataset.call).map(node => [node.dataset.call, node.open]));
@@ -90,7 +90,7 @@
       let inPlace = false;
       if (row && row._source !== source && message?.role === 'assistant'
         && row.classList.contains('ba-bubble--assistant')) {
-        inPlace = page.updateStreamingBubble(row, message, live);
+        inPlace = this.updateStreamingBubble(row, message, live);
         if (inPlace) row._source = source;
       }
       if (!inPlace && (!row || row._source !== source)) {
@@ -144,10 +144,34 @@
         row._source = source;
       }
       if (row !== cursor) thread.insertBefore(row, cursor);
+      while (cursor && cursor.dataset.exiting) cursor = cursor.nextElementSibling;
       cursor = row.nextElementSibling;
     }
-    while (cursor) { const next = cursor.nextElementSibling; cursor.remove(); cursor = next; }
-    if (follow) thread.scrollTop = thread.scrollHeight;
+    while (cursor) {
+      const next = cursor.nextElementSibling;
+      if (!cursor.dataset.exiting) {
+        if (motion() && cursor.matches?.('.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail')) {
+          const exiting = cursor;
+          exiting.dataset.exiting = 'true';
+          setTimeout(() => exiting.remove(), 260);
+        } else {
+          cursor.remove();
+        }
+      }
+      cursor = next;
+    }
+    if (follow) {
+      thread.scrollTop = thread.scrollHeight;
+      if (motion() && thread.querySelector(':is(.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail).cr-fade-in')) {
+        const until = performance.now() + 340;
+        const pinBottom = (now) => {
+          if (!thread.isConnected) return;
+          thread.scrollTop = thread.scrollHeight;
+          if (now < until) requestAnimationFrame(pinBottom);
+        };
+        requestAnimationFrame(pinBottom);
+      }
+    }
   }
 
   const page = {
@@ -203,14 +227,6 @@
     _pendingRefresh: null,
     daemonCloseTimer: null,
 
-    setLoading(active, label) {
-      const loader = document.getElementById('baLoader');
-      const textEl = document.getElementById('baLoaderText');
-      if (!loader) return;
-      if (textEl && label) textEl.textContent = label;
-      loader.hidden = !active;
-    },
-
     async open(mode) {
       this.admin = window.app?.user?.isAdmin === true;
       const requested = mode === 'imagine' || mode === 'manage' || mode === 'chat' ? mode : 'chat';
@@ -219,28 +235,22 @@
         window.app._writeConsoleHash('bloraAgent', { agentMode: 'chat' });
       }
       this.bind();
-      this.syncUserAvatar();
       this.renderModeSwitch();
       this.applyModeChrome();
-      this.setLoading(true, t('正在加载…'));
+      await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
+      this.restoreRunLocation();
       try {
-        await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
-        this.restoreRunLocation();
-        try {
-          const savedMode = localStorage.getItem('baAgentMode');
-          if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
-        } catch (_) {}
-        this.applyModeChrome();
-        await this.loadWorkspaces();
-        this.renderAgentMode();
-        await this.loadHistory();
-        if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
-        else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
-        else if (this.mode === 'manage' && this.activeId) await this.loadThread(this.activeId);
-        else this.renderThread();
-      } finally {
-        this.setLoading(false);
-      }
+        const savedMode = localStorage.getItem('baAgentMode');
+        if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
+      } catch (_) {}
+      this.applyModeChrome();
+      await this.loadWorkspaces();
+      this.renderAgentMode();
+      await this.loadHistory();
+      if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
+      else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
+      else if (this.mode === 'manage' && this.activeId) await this.loadThread(this.activeId);
+      else this.renderThread();
     },
 
     bind() {
@@ -320,37 +330,13 @@
       document.getElementById('baContextBtn')?.addEventListener('click', () => this.toggleContextPanel());
       document.querySelector('[data-ba-context-close]')?.addEventListener('click', () => this.toggleContextPanel(false));
       document.addEventListener('click', (event) => {
-        const bubbleMenu = document.getElementById('baBubbleMenu');
-        if (bubbleMenu && !bubbleMenu.hidden && !event.target.closest('#baBubbleMenu')) {
-          this.hideBubbleMenu();
-        }
-        const historyMenu = document.getElementById('baHistoryMenu');
-        if (historyMenu && !historyMenu.hidden && !event.target.closest('#baHistoryMenu')) {
-          this.hideHistoryMenu();
-        }
         const panel = document.getElementById('baContextPanel');
         if (!panel || panel.hidden) return;
         if (event.target.closest('#baContextPanel') || event.target.closest('#baContextBtn')) return;
         this.toggleContextPanel(false);
       });
       document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-          this.toggleContextPanel(false);
-          this.hideBubbleMenu();
-          this.hideHistoryMenu();
-        }
-      });
-      document.getElementById('baThread')?.addEventListener('contextmenu', (event) => this.openBubbleMenu(event));
-      document.getElementById('baThread')?.addEventListener('scroll', () => this.hideBubbleMenu(), { passive: true });
-      document.getElementById('baBubbleMenu')?.addEventListener('click', (event) => {
-        const btn = event.target.closest('[data-bubble-action]');
-        if (btn) this.runBubbleAction(btn.dataset.bubbleAction);
-      });
-      document.getElementById('baHistoryList')?.addEventListener('contextmenu', (event) => this.openHistoryMenu(event));
-      document.getElementById('baHistoryList')?.addEventListener('scroll', () => this.hideHistoryMenu(), { passive: true });
-      document.getElementById('baHistoryMenu')?.addEventListener('click', (event) => {
-        const btn = event.target.closest('[data-history-action]');
-        if (btn) this.runHistoryAction(btn.dataset.historyAction);
+        if (event.key === 'Escape') this.toggleContextPanel(false);
       });
       document.getElementById('baHistoryToggle')?.addEventListener('click', () => this.toggleHistory(true));
       document.getElementById('baOverlay')?.addEventListener('click', () => this.toggleHistory(false));
@@ -953,14 +939,24 @@
         ? `<span class="ba-attachment ba-attachment--uploading"><span class="ba-attachment__meta"><strong>${Dom.escapeHtml(t('上传中...'))}</strong><small>${this.uploads}</small></span></span>`
         : '';
       host.hidden = !items.length && !uploading;
+      const kindLabel = { image: t('图片'), video: t('视频'), audio: t('音频') };
       setHTML(host, uploading + items.map(item => {
-        const image = item.kind === 'image'
-          ? `<img class="ba-attachment__thumb" alt="" src="/api/agent/manage/attachments/${Number(item.id)}/content">`
-          : '';
-        return `<span class="ba-attachment" data-attachment-id="${Number(item.id)}">${image}`
+        const id = Number(item.id);
+        const content = `/api/agent/manage/attachments/${id}/content`;
+        const remove = `<button type="button" class="ba-attachment__remove" data-remove-attachment="${id}" aria-label="${Dom.escapeHtml(t('移除'))}">&times;</button>`;
+        if (item.kind === 'image') {
+          return `<span class="ba-attachment ba-attachment--media" data-attachment-id="${id}" title="${Dom.escapeHtml(item.filename || '')}">`
+            + `<img class="ba-attachment__thumb" alt="${Dom.escapeHtml(item.filename || '')}" src="${content}">${remove}</span>`;
+        }
+        if (item.kind === 'video') {
+          return `<span class="ba-attachment ba-attachment--media" data-attachment-id="${id}" title="${Dom.escapeHtml(item.filename || '')}">`
+            + `<video class="ba-attachment__thumb" muted preload="metadata" src="${content}"></video>${remove}</span>`;
+        }
+        const label = kindLabel[item.kind] || (item.truncated ? t('已截断') : t('资料'));
+        return `<span class="ba-attachment" data-attachment-id="${id}">`
           + `<span class="ba-attachment__meta"><strong>${Dom.escapeHtml(item.filename || '')}</strong>`
-          + `<small>${Dom.escapeHtml(item.kind === 'image' ? t('图片') : (item.truncated ? t('已截断') : t('资料')))} · ${Dom.escapeHtml(this.formatBytes(item.bytes))}</small></span>`
-          + `<button type="button" class="ba-attachment__remove" data-remove-attachment="${Number(item.id)}" aria-label="${Dom.escapeHtml(t('移除'))}">&times;</button></span>`;
+          + `<small>${Dom.escapeHtml(label)} · ${Dom.escapeHtml(this.formatBytes(item.bytes))}</small></span>`
+          + `${remove}</span>`;
       }).join(''));
     },
 
@@ -978,17 +974,20 @@
       }
       const total = files.reduce((sum, file) => sum + file.size, 0)
         + (this.draftAttachments || []).reduce((sum, item) => sum + Number(item.bytes || 0), 0);
-      if (total > 20 * 1024 * 1024) {
-        this.appendError(t('附件总大小不能超过 20 MiB'));
+      if (total > 48 * 1024 * 1024) {
+        this.appendError(t('附件总大小不能超过 48 MiB'));
         return;
       }
       for (const file of files) {
-        const image = /^image\//.test(file.type);
-        if (image && file.size > 4 * 1024 * 1024) {
+        if (/^image\//.test(file.type) && file.size > 4 * 1024 * 1024) {
           this.appendError(t('单张图片不能超过 4 MiB'));
           return;
         }
-        if (!image && file.size > 8 * 1024 * 1024) {
+        if (/^(video|audio)\//.test(file.type) && file.size > 16 * 1024 * 1024) {
+          this.appendError(t('单个视频或音频不能超过 16 MiB'));
+          return;
+        }
+        if (!/^(image|video|audio)\//.test(file.type) && file.size > 8 * 1024 * 1024) {
           this.appendError(t('单个文档不能超过 8 MiB'));
           return;
         }
@@ -1843,9 +1842,6 @@
     async loadHistory() {
       const list = document.getElementById('baHistoryList');
       if (!list) return;
-      if (!list.querySelector('.chat-row')) {
-        setHTML(list, Array.from({ length: 4 }, () => `<div class="ba-history__skeleton" aria-hidden="true"><blora-skeleton class="ba-history__skeleton-avatar" shape="circle"></blora-skeleton><blora-skeleton style="height:14px;width:68%"></blora-skeleton><blora-skeleton style="height:12px;width:90%"></blora-skeleton></div>`).join(''));
-      }
       try {
         if (this.mode === 'chat' && this.runLocation === 'cloud') {
           const response = await fetch('/api/conversations', { credentials: 'same-origin' });
@@ -1960,7 +1956,6 @@
     async bindLocalSession(sessionId) {
       const connector = this.connectorById(this.connectorId);
       if (!connector) return;
-      this.setLoading(true, t('正在连接会话…'));
       try {
         const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions/bind`, {
           method: 'POST', credentials: 'same-origin',
@@ -1972,30 +1967,23 @@
         await this.loadLocalThread(data.id);
       } catch (error) {
         this.appendError(error.message || t('绑定本机会话失败'));
-      } finally {
-        this.setLoading(false);
       }
     },
 
     async loadConversation(id) {
-      this.setLoading(true, t('正在加载对话…'));
-      try {
-        const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
-        if (!response.ok) return;
-        const data = await response.json();
-        await this.fadeThreadOut();
-        this.activeId = data.id;
-        this.messages = Array.isArray(data.messages) ? data.messages : [];
-        if (data.model) {
-          this.setModel(data.model);
-        }
-        const system = document.getElementById('baSystem');
-        if (system && data.system_prompt) system.value = data.system_prompt;
-        this.renderThread();
-        this.loadHistory();
-      } finally {
-        this.setLoading(false);
+      const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
+      if (!response.ok) return;
+      const data = await response.json();
+      await this.fadeThreadOut();
+      this.activeId = data.id;
+      this.messages = Array.isArray(data.messages) ? data.messages : [];
+      if (data.model) {
+        this.setModel(data.model);
       }
+      const system = document.getElementById('baSystem');
+      if (system && data.system_prompt) system.value = data.system_prompt;
+      this.renderThread();
+      this.loadHistory();
     },
 
     showImage(id) {
@@ -2011,33 +1999,28 @@
     },
 
     async loadThread(id) {
-      this.setLoading(true, t('正在加载对话…'));
-      try {
-        const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
-        if (response.status === 404) return this.showUnavailable();
-        if (!response.ok) return;
-        const data = await response.json();
-        await this.fadeThreadOut();
-        this.activeId = data.id;
-        this.messages = Array.isArray(data.messages) ? data.messages : [];
-        this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
-          approval_id: data.approval.id,
-          id: data.approval.tool_call_id,
-          name: data.approval.tool_name,
-          arguments: data.approval.arguments || {},
-          preview: data.approval.preview || null
-        } : null;
-        this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
-        this.draftAttachments = [];
-        this.renderAttachments();
-        if (data.model_id) {
-          this.setModel(data.model_id);
-        }
-        this.renderThread();
-        this.loadHistory();
-      } finally {
-        this.setLoading(false);
+      const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
+      if (response.status === 404) return this.showUnavailable();
+      if (!response.ok) return;
+      const data = await response.json();
+      await this.fadeThreadOut();
+      this.activeId = data.id;
+      this.messages = Array.isArray(data.messages) ? data.messages : [];
+      this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
+        approval_id: data.approval.id,
+        id: data.approval.tool_call_id,
+        name: data.approval.tool_name,
+        arguments: data.approval.arguments || {},
+        preview: data.approval.preview || null
+      } : null;
+      this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
+      this.draftAttachments = [];
+      this.renderAttachments();
+      if (data.model_id) {
+        this.setModel(data.model_id);
       }
+      this.renderThread();
+      this.loadHistory();
     },
 
     async loadLocalThread(id) {
@@ -2045,16 +2028,14 @@
       this.stopLocalEvents();
       this.localSession = null;
       this.syncRightPanel();
-      this.setLoading(true, t('正在加载会话…'));
-      try {
-        const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
-        if (version !== this.localContextVersion) return;
-        if (!response.ok) return this.appendError(t('本机会话加载失败'));
-        const data = await response.json();
-        if (version !== this.localContextVersion) return;
-        if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
-        await this.fadeThreadOut();
-        if (version !== this.localContextVersion) return;
+      const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
+      if (version !== this.localContextVersion) return;
+      if (!response.ok) return this.appendError(t('本机会话加载失败'));
+      const data = await response.json();
+      if (version !== this.localContextVersion) return;
+      if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
+      await this.fadeThreadOut();
+      if (version !== this.localContextVersion) return;
       this.activeId = data.id;
       this.localThreadId = data.id;
       this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
@@ -2105,9 +2086,6 @@
         await this.refreshLocalPending();
       }
       this.loadHistory();
-      } finally {
-        if (version === this.localContextVersion) this.setLoading(false);
-      }
     },
 
     async startNew() {
@@ -2205,55 +2183,16 @@
       }
       this._planSignature = signature;
       const done = steps.filter(step => step.status === 'done').length;
-      const currentStep = steps.find(step => step.status === 'in_progress')
-        || steps.find(step => step.status === 'pending')
-        || steps[steps.length - 1];
-      const collapsedLabel = currentStep?.title
-        ? `${t('正在推进任务')} ${done}/${steps.length} : ${currentStep.title}`
-        : `${t('正在推进任务')} ${done}/${steps.length}`;
-      const collapsed = this._planCollapsed === true;
       host.hidden = false;
-      host.dataset.collapsed = String(collapsed);
-      setHTML(host, `<div class="ba-plan__details">`
-        + `<button type="button" class="ba-plan__head" aria-expanded="${String(!collapsed)}">`
-        + `<span data-fluent-icon="clipboard-task-list-ltr-20-regular" data-fluent-size="16" aria-hidden="true"></span>`
-        + `<strong class="ba-plan__title-expanded">${t('任务清单')}</strong>`
-        + `<strong class="ba-plan__title-collapsed">${Dom.escapeHtml(collapsedLabel)}</strong>`
-        + `<span class="ba-plan__progress">${done} / ${steps.length}</span>`
-        + `<span class="ba-plan__chevron" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>`
-        + `</button>`
-        + `<div class="ba-plan__collapse"><div class="ba-plan__body"><ol class="ba-plan__steps">${steps.map(step => {
+      setHTML(host, `<div class="ba-plan__head"><strong>${t('任务清单')}</strong><span class="ba-plan__progress">${done} / ${steps.length}</span></div>`
+        + `<ol class="ba-plan__steps">${steps.map(step => {
           const status = allowed.has(step.status) ? step.status : 'pending';
           return `<li class="ba-plan__step" data-status="${status}"><span class="ba-plan__mark" aria-hidden="true">${marks[status]}</span><span class="ba-plan__title">${Dom.escapeHtml(String(step.title || ''))}</span></li>`;
         }).join('')}</ol>`
-        + (plan.note ? `<p class="ba-plan__note">${Dom.escapeHtml(String(plan.note))}</p>` : '')
-        + `</div></div></div>`);
-      const headBtn = host.querySelector('.ba-plan__head');
-      headBtn?.addEventListener('click', () => {
-        this._planCollapsed = !this._planCollapsed;
-        host.dataset.collapsed = String(this._planCollapsed);
-        headBtn.setAttribute('aria-expanded', String(!this._planCollapsed));
-      });
-    },
-
-    syncUserAvatar() {
-      const root = document.getElementById('bloraAgentPage');
-      if (!root) return;
-      const user = window.app?.user || {};
-      const avatar = typeof user.avatar === 'string' ? user.avatar.trim() : '';
-      const safeUrl = /^(https?:\/\/|\/)[^\s"'()<>]+$/.test(avatar) ? avatar : '';
-      const initial = Array.from(String(user.username || user.display_name || user.email || '我').trim())[0] || '我';
-      if (safeUrl) {
-        root.style.setProperty('--ba-user-avatar', `url("${safeUrl.replace(/"/g, '%22')}") center / cover no-repeat, linear-gradient(150deg, #4ea8ff, #0a84ff)`);
-        root.style.setProperty('--ba-user-initial', '""');
-      } else {
-        root.style.removeProperty('--ba-user-avatar');
-        root.style.setProperty('--ba-user-initial', `"${initial.replace(/["\\]/g, '')}"`);
-      }
+        + (plan.note ? `<p class="ba-plan__note">${Dom.escapeHtml(String(plan.note))}</p>` : ''));
     },
 
     renderThread(force = false) {
-      this.syncUserAvatar();
       if (!force && this.streaming) {
         if (this._renderQueued) return;
         this._renderQueued = true;
@@ -2297,8 +2236,7 @@
       // delta before the thinking that preceded it. Merge split reasoning rows
       // and put that thinking back in front of the answer it belongs to.
       const messages = [];
-      for (let i = 0; i < this.messages.length; i += 1) {
-        const source = this.messages[i];
+      for (const source of this.messages) {
         if (source.role === 'reasoning' && messages[messages.length - 1]?.role === 'reasoning') {
           const previous = messages[messages.length - 1];
           previous.content = `${previous.content || ''}${previous.content ? '\n' : ''}${source.content || ''}`;
@@ -2307,19 +2245,7 @@
           if (Number.isFinite(right) && (!Number.isFinite(left) || right < left)) previous.connector_sequence = right;
           continue;
         }
-        if (source.role === 'assistant' && !source.tool_calls && (source.content || '').trim() !== '') {
-          const norm = source.content.trim();
-          let dup = false;
-          for (let k = messages.length - 1; k >= 0; k -= 1) {
-            if (messages[k].role === 'user') break;
-            if (messages[k].role === 'assistant' && !messages[k].tool_calls && (messages[k].content || '').trim() === norm) {
-              dup = true;
-              break;
-            }
-          }
-          if (dup) continue;
-        }
-        messages.push({ ...source, _sourceIndex: i });
+        messages.push({ ...source });
       }
       for (let index = 0; index < messages.length - 1; index += 1) {
         const answer = messages[index];
@@ -2623,258 +2549,7 @@
         ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(String(message.reasoning))}</pre></details>`
         : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
-      const indexAttr = Number.isFinite(message._sourceIndex) ? ` data-msg-index="${message._sourceIndex}"` : '';
-      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}>${reasoning}<div class="ba-markdown">${content}</div>${attachments}</div>`;
-    },
-
-    positionContextMenu(menu, event) {
-      menu.hidden = false;
-      const rect = menu.getBoundingClientRect();
-      const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - rect.width - 8));
-      const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - rect.height - 8));
-      menu.style.left = `${Math.round(x)}px`;
-      menu.style.top = `${Math.round(y)}px`;
-      menu.style.transformOrigin = `${event.clientX > window.innerWidth - rect.width - 16 ? 'right' : 'left'} ${event.clientY > window.innerHeight - rect.height - 16 ? 'bottom' : 'top'}`;
-    },
-
-    openBubbleMenu(event) {
-      const bubble = event.target.closest('.ba-bubble--user, .ba-bubble--assistant');
-      const menu = document.getElementById('baBubbleMenu');
-      if (!bubble || !menu) return;
-      event.preventDefault();
-      this.hideHistoryMenu();
-      const idx = bubble.dataset.msgIndex !== '' && bubble.dataset.msgIndex !== undefined ? Number(bubble.dataset.msgIndex) : NaN;
-      const message = Number.isFinite(idx) ? this.messages[idx] : null;
-      const selection = window.getSelection?.()?.toString()?.trim() || '';
-      const rawText = message?.content || bubble.querySelector('.ba-markdown')?.innerText || bubble.innerText || '';
-      const role = bubble.classList.contains('ba-bubble--user') ? 'user' : 'assistant';
-      const isCloudChat = this.mode === 'chat' && this.runLocation === 'cloud';
-      this._bubbleContext = { idx, message, role, text: selection || rawText, fullText: rawText };
-
-      const regenBtn = menu.querySelector('[data-bubble-action="regenerate"]');
-      const editBtn = menu.querySelector('[data-bubble-action="edit"]');
-      const delBtn = menu.querySelector('[data-bubble-action="delete"]');
-      const forkBtn = menu.querySelector('[data-bubble-action="fork"]');
-      if (regenBtn) regenBtn.hidden = role !== 'assistant' || this.streaming || !Number.isFinite(idx);
-      if (editBtn) editBtn.hidden = role !== 'user';
-      if (delBtn) delBtn.hidden = !isCloudChat || !this.activeId || !Number.isFinite(idx) || this.streaming;
-      if (forkBtn) forkBtn.hidden = this.mode === 'imagine';
-
-      this.positionContextMenu(menu, event);
-    },
-
-    hideBubbleMenu() {
-      const menu = document.getElementById('baBubbleMenu');
-      if (menu && !menu.hidden) menu.hidden = true;
-    },
-
-    async runBubbleAction(action) {
-      const ctx = this._bubbleContext;
-      this.hideBubbleMenu();
-      if (!ctx) return;
-      const input = document.getElementById('baInput');
-      if (action === 'copy') {
-        try {
-          await navigator.clipboard.writeText(ctx.text || '');
-          window.app?.showToast?.(t('已复制'), 'success');
-        } catch (_) {}
-        return;
-      }
-      if (action === 'quote') {
-        if (!input) return;
-        const snippet = String(ctx.fullText || '').trim().split('\n').slice(0, 6).map(line => `> ${line}`).join('\n');
-        input.value = `${snippet}\n\n${input.value || ''}`.trimStart();
-        input.dispatchEvent(new Event('input'));
-        input.focus();
-        return;
-      }
-      if (action === 'edit') {
-        if (!input) return;
-        input.value = String(ctx.fullText || '');
-        input.dispatchEvent(new Event('input'));
-        input.focus();
-        return;
-      }
-      if (action === 'regenerate') {
-        if (this.streaming || !Number.isFinite(ctx.idx)) return;
-        let promptText = '';
-        for (let i = ctx.idx - 1; i >= 0; i -= 1) {
-          if (this.messages[i]?.role === 'user' && this.messages[i].content) {
-            promptText = this.messages[i].content;
-            break;
-          }
-        }
-        if (!promptText || !input) return;
-        input.value = promptText;
-        input.dispatchEvent(new Event('input'));
-        document.getElementById('baComposer')?.requestSubmit();
-        return;
-      }
-      if (action === 'fork') {
-        if (this.mode === 'chat' && this.runLocation === 'cloud' && this.activeId && Number.isFinite(ctx.idx)) {
-          try {
-            let forkedId = null;
-            if (ctx.idx >= this.messages.length - 1) {
-              const res = await fetch(`/api/conversations/${this.activeId}/fork`, {
-                method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders(),
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok || !data.id) throw new Error(data.error || t('分支对话失败'));
-              forkedId = data.id;
-            } else {
-              const sliced = this.messages.slice(0, ctx.idx + 1).map(m => ({
-                role: m.role, content: m.content || '', reasoning: m.reasoning || undefined,
-              }));
-              const active = (this.conversations || []).find(c => Number(c.id) === Number(this.activeId));
-              const res = await fetch('/api/conversations', {
-                method: 'POST', credentials: 'same-origin',
-                headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({
-                  title: `${active?.title || t('对话')} (${t('分支')})`,
-                  model: this.selectedModel(),
-                  system_prompt: document.getElementById('baSystem')?.value || '',
-                  temperature: Number(document.getElementById('baTemperature')?.value || 1),
-                  max_tokens: Number(document.getElementById('baMaxTokens')?.value || 4096),
-                  messages: sliced,
-                }),
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok || !data.id) throw new Error(data.error || t('分支对话失败'));
-              forkedId = data.id;
-            }
-            await this.loadConversation(forkedId);
-            window.app?.showToast?.(t('已创建分支对话'), 'success');
-          } catch (error) {
-            this.appendError(error.message || t('分支对话失败'));
-          }
-          return;
-        }
-        await this.startNew();
-        if (input && ctx.fullText) {
-          const snippet = String(ctx.fullText).trim().split('\n').slice(0, 8).map(line => `> ${line}`).join('\n');
-          input.value = `${snippet}\n\n`;
-          input.dispatchEvent(new Event('input'));
-          input.focus();
-        }
-        return;
-      }
-      if (action === 'delete') {
-        if (this.mode !== 'chat' || this.runLocation !== 'cloud' || !this.activeId || !Number.isFinite(ctx.idx)) return;
-        try {
-          const res = await fetch(`/api/conversations/${this.activeId}/messages/${ctx.idx}`, {
-            method: 'DELETE', credentials: 'same-origin', headers: await this.csrfHeaders(),
-          });
-          if (!res.ok) throw new Error(t('删除消息失败'));
-          this.messages.splice(ctx.idx, 1);
-          this.renderThread();
-          this.loadHistory();
-        } catch (error) {
-          this.appendError(error.message || t('删除消息失败'));
-        }
-      }
-    },
-
-    openHistoryMenu(event) {
-      const row = event.target.closest('.chat-row');
-      const menu = document.getElementById('baHistoryMenu');
-      if (!row || !menu) return;
-      event.preventDefault();
-      this.hideBubbleMenu();
-      const id = row.dataset.id ? Number(row.dataset.id) : null;
-      const sessionId = row.dataset.session || '';
-      const title = row.querySelector('strong')?.textContent || '';
-      const isCloudChat = this.mode === 'chat' && this.runLocation === 'cloud' && Number.isFinite(id) && id > 0;
-      this._historyContext = { row, id, sessionId, title };
-
-      const renameBtn = menu.querySelector('[data-history-action="rename"]');
-      const forkBtn = menu.querySelector('[data-history-action="fork"]');
-      const delBtn = menu.querySelector('[data-history-action="delete"]');
-      if (renameBtn) renameBtn.hidden = !isCloudChat;
-      if (forkBtn) forkBtn.hidden = !isCloudChat;
-      if (delBtn) delBtn.hidden = !isCloudChat;
-
-      this.positionContextMenu(menu, event);
-    },
-
-    hideHistoryMenu() {
-      const menu = document.getElementById('baHistoryMenu');
-      if (menu && !menu.hidden) menu.hidden = true;
-    },
-
-    async runHistoryAction(action) {
-      const ctx = this._historyContext;
-      this.hideHistoryMenu();
-      if (!ctx) return;
-      if (action === 'open') {
-        ctx.row?.click();
-        return;
-      }
-      if (action === 'copy') {
-        try {
-          await navigator.clipboard.writeText(ctx.title || '');
-          window.app?.showToast?.(t('已复制'), 'success');
-        } catch (_) {}
-        return;
-      }
-      if (!ctx.id || this.mode !== 'chat' || this.runLocation !== 'cloud') return;
-      if (action === 'rename') {
-        const modal = Dialog.showModal({
-          title: t('重命名对话'),
-          width: 400,
-          content: `<div class="form-group"><input id="baRenameInput" class="blora-input" value="${Dom.escapeHtml(ctx.title)}" maxlength="120" placeholder="${Dom.escapeHtml(t('输入新标题'))}"></div>`,
-          footer: `<button type="button" class="blora-button" data-variant="outline" data-rename-cancel>${t('取消')}</button><button type="button" class="blora-button" data-variant="primary" data-rename-save>${t('保存')}</button>`,
-        });
-        const inputEl = modal.element.querySelector('#baRenameInput');
-        inputEl?.focus();
-        inputEl?.select();
-        modal.element.querySelector('[data-rename-cancel]')?.addEventListener('click', () => modal.close(false));
-        const submitRename = async () => {
-          const title = (inputEl?.value || '').trim();
-          if (!title) return;
-          try {
-            const res = await fetch(`/api/conversations/${ctx.id}`, {
-              method: 'PUT', credentials: 'same-origin',
-              headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({ title }),
-            });
-            if (!res.ok) throw new Error(t('重命名失败'));
-            modal.close(true);
-            await this.loadHistory();
-          } catch (error) {
-            this.appendError(error.message || t('重命名失败'));
-          }
-        };
-        modal.element.querySelector('[data-rename-save]')?.addEventListener('click', submitRename);
-        inputEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitRename(); } });
-        return;
-      }
-      if (action === 'fork') {
-        try {
-          const res = await fetch(`/api/conversations/${ctx.id}/fork`, {
-            method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders(),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.id) throw new Error(data.error || t('分支对话失败'));
-          await this.loadConversation(data.id);
-          window.app?.showToast?.(t('已创建分支对话'), 'success');
-        } catch (error) {
-          this.appendError(error.message || t('分支对话失败'));
-        }
-        return;
-      }
-      if (action === 'delete') {
-        if (!await Dialog.confirm(t('删除对话'), `${Dom.escapeHtml(ctx.title)}：${t('删除后将无法恢复。')}`, { danger: true, confirmText: t('删除') })) return;
-        try {
-          const res = await fetch(`/api/conversations/${ctx.id}`, {
-            method: 'DELETE', credentials: 'same-origin', headers: await this.csrfHeaders(),
-          });
-          if (!res.ok) throw new Error(t('删除对话失败'));
-          if (Number(this.activeId) === Number(ctx.id)) await this.startNew();
-          await this.loadHistory();
-        } catch (error) {
-          this.appendError(error.message || t('删除对话失败'));
-        }
-      }
+      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}">${reasoning}<div class="ba-markdown">${content}</div>${attachments}</div>`;
     },
 
     riskLabel(flag) {
@@ -3317,8 +2992,6 @@
         this.currentRequestId = requestId;
         this.localRequestId = requestId;
         this.crRunRequestId = requestId;
-        if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
-        this._seenUserRequestIds.add(requestId);
         const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
         if (version !== this.localContextVersion) return;
         if (!response.ok) throw new Error(data.error || t('启动本机运行失败'));
@@ -3427,17 +3100,6 @@
         this.renderThread();
         this.renderConnectorStatus();
       }
-    },
-
-    hasDuplicateRecentAssistant(text) {
-      const norm = String(text || '').trim();
-      if (!norm) return false;
-      for (let i = this.messages.length - 1; i >= 0; i -= 1) {
-        const msg = this.messages[i];
-        if (msg?.role === 'user') break;
-        if (msg?.role === 'assistant' && !msg.tool_calls && (msg.content || '').trim() === norm) return true;
-      }
-      return false;
     },
 
     async stopCurrentRun() {
@@ -3775,22 +3437,12 @@
         const canonical = event.event || {};
         if (canonical.type === 'user.input' && typeof canonical.payload?.text === 'string') {
           const text = canonical.payload.text;
-          const reqId = event.requestId || activeRequestId;
           // CR 已经乐观地把这条提示推给用户了；daemon 回显时不要再插一条，
           // 否则同一条消息会在会话里出现两次。
           const echoIndex = this.pendingUserEchoes.indexOf(text);
           if (echoIndex >= 0) {
             this.pendingUserEchoes.splice(echoIndex, 1);
-            if (reqId) {
-              if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
-              this._seenUserRequestIds.add(reqId);
-            }
             return;
-          }
-          if (reqId) {
-            if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
-            if (this._seenUserRequestIds.has(reqId)) return;
-            this._seenUserRequestIds.add(reqId);
           }
           const last = this.messages[this.messages.length - 1];
           if (!(last?.role === 'user' && last.content === text)) this.messages.push({ role: 'user', content: text, _new: true });
@@ -3811,9 +3463,7 @@
           this.localAssistant = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant') last.content = this.localAssistant;
-          else if (!this.hasDuplicateRecentAssistant(this.localAssistant)) {
-            this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
-          }
+          else this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
           this.renderThread();
         } else if (canonical.type === 'assistant.reasoning' && typeof canonical.payload?.text === 'string') {
           const text = canonical.payload.text;

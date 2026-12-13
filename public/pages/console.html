@@ -73,7 +73,7 @@
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-39" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-47" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-45" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=expected-multiplier-20261211">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
@@ -93,7 +93,7 @@
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=mobile-fix-6">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=attach-mix-2">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1164,21 +1164,6 @@
           </div>
         </div>
         <div id="baRpNotice" role="status" hidden></div>
-        <div id="baHistoryMenu" class="ba-bubble-menu ba-history-menu" role="menu" aria-label="会话操作" data-i18n-aria-label="会话操作" hidden>
-          <button type="button" role="menuitem" data-history-action="open"><span data-fluent-icon="chat-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="打开会话">打开会话</span></button>
-          <button type="button" role="menuitem" data-history-action="copy"><span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="复制名称">复制名称</span></button>
-          <button type="button" role="menuitem" data-history-action="rename" hidden><span data-fluent-icon="edit-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="重命名">重命名</span></button>
-          <button type="button" role="menuitem" data-history-action="fork" hidden><span data-fluent-icon="branch-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="创建分支">创建分支</span></button>
-          <button type="button" role="menuitem" data-history-action="delete" data-tone="danger" hidden><span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="删除对话">删除对话</span></button>
-        </div>
-        <div id="baBubbleMenu" class="ba-bubble-menu" role="menu" aria-label="消息操作" data-i18n-aria-label="消息操作" hidden>
-          <button type="button" role="menuitem" data-bubble-action="copy"><span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="复制">复制</span></button>
-          <button type="button" role="menuitem" data-bubble-action="quote"><span data-fluent-icon="arrow-reply-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="引用">引用</span></button>
-          <button type="button" role="menuitem" data-bubble-action="fork"><span data-fluent-icon="branch-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="分支">分支</span></button>
-          <button type="button" role="menuitem" data-bubble-action="regenerate" hidden><span data-fluent-icon="arrow-clockwise-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="重新生成">重新生成</span></button>
-          <button type="button" role="menuitem" data-bubble-action="edit" hidden><span data-fluent-icon="edit-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="编辑重发">编辑重发</span></button>
-          <button type="button" role="menuitem" data-bubble-action="delete" data-tone="danger" hidden><span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="删除">删除</span></button>
-        </div>
         <div class="ba-body">
           <aside id="baHistory" class="ba-history">
             <div class="ba-history__bar">
@@ -1196,13 +1181,13 @@
           <button type="button" id="baHistoryToggle" class="blora-button ba-history-toggle" data-variant="ghost" data-size="icon" title="历史" data-i18n-title="历史" aria-label="历史" data-i18n-aria-label="历史">
             <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="20" aria-hidden="true"></span>
           </button>
-              <button type="button" class="chat-identity" popovertarget="baDetails"><span class="chat-avatar" aria-hidden="true"></span><span id="baChatName">Blora Agent</span></button>
+              <button type="button" class="chat-identity" popovertarget="baDetails"><span class="chat-avatar" data-fluent-icon="sparkle-20-regular" data-fluent-size="22" aria-hidden="true"></span><span id="baChatName">Blora Agent</span></button>
           <button type="button" id="baRightToggle" aria-label="右侧面板" class="blora-button" data-variant="outline" data-size="sm" aria-controls="baRightPanel" aria-expanded="false" aria-keyshortcuts="Control+i" title="Ctrl+I" hidden><span data-fluent-icon="board-20-regular" data-fluent-size="20" aria-hidden="true"></span> <span data-i18n="面板">面板</span></button>
             </div>
             <div id="baConnectorStatus" class="ba-connector-status" role="status" aria-live="polite" hidden></div>
             <div id="baDaemonPanel" class="ba-daemon" hidden></div>
+            <div id="baPlan" class="ba-plan" role="status" aria-live="polite" hidden></div>
             <div id="baThread" class="ba-thread" aria-live="polite"></div>
-            <div id="baLoader" class="ba-loader" role="status" aria-live="polite" hidden><blora-spinner size="sm"></blora-spinner><span id="baLoaderText" data-i18n="加载中…">加载中…</span></div>
             <div id="baChatOptions" class="ba-options">
               <label class="ba-option ba-option--system"><span data-i18n="系统提示词">系统提示词</span>
                 <textarea id="baSystem" class="blora-textarea" rows="2" data-i18n-placeholder="你是一个有用的助手" placeholder="你是一个有用的助手"></textarea>
@@ -1222,7 +1207,6 @@
                 </blora-select>
               </label>
             </div>
-            <div id="baPlan" class="ba-plan" role="status" aria-live="polite" hidden></div>
             <form id="baComposer" class="ba-composer">
               <div id="baAttachments" class="ba-attachments" hidden></div>
               <textarea id="baInput" class="blora-textarea" rows="1" data-i18n-placeholder="发送消息" placeholder="发送消息"></textarea>
@@ -1231,7 +1215,7 @@
                 <blora-option value="1024x1792">1024×1792</blora-option>
                 <blora-option value="1792x1024">1792×1024</blora-option>
               </blora-select>
-              <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
+              <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/flac,.mp4,.webm,.mov,.mp3,.wav,.m4a,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
               <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools"><span data-fluent-icon="add-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
               <div id="chat-tools" popover>
                 <div id="baPhotoActions"><button type="button" data-pick="photo"><i aria-hidden="true"><span data-fluent-icon="color-20-regular" data-fluent-size="20"></span></i>照片</button>
@@ -2679,7 +2663,7 @@
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>
   <script src="/js/ba-right-panel.js?v=agent-pty-2" defer></script>
-  <script src="/js/blora-agent.js?v=recap-hide-8" defer></script>
+  <script src="/js/blora-agent.js?v=attach-mix-2" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
