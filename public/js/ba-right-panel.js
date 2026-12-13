@@ -331,12 +331,35 @@
   // Side chat owns its cursor, run, stream and reconnect timers. Only the SSE
   // decoder and CSRF plumbing are shared with the main transcript.
   function message(role, text) {
+    const empty = $('Messages').querySelector('.ba-rp-empty');
+    if (empty) empty.remove();
     const node = document.createElement('div');
     node.dataset.role = role;
-    node.textContent = text;
+    if (role === 'assistant' && typeof page?.renderRich === 'function') {
+      const md = document.createElement('div');
+      md.className = 'ba-markdown';
+      md.innerHTML = page.renderRich(text || '');
+      node.append(md);
+    } else {
+      node.textContent = text;
+    }
     $('Messages').append(node);
     $('Messages').scrollTop = $('Messages').scrollHeight;
     return node;
+  }
+  function setAssistantContent(node, text) {
+    if (!node) return;
+    if (typeof page?.renderRich === 'function') {
+      let md = node.querySelector('.ba-markdown');
+      if (!md) {
+        md = document.createElement('div');
+        md.className = 'ba-markdown';
+        node.replaceChildren(md);
+      }
+      md.innerHTML = page.renderRich(text || '');
+    } else {
+      node.textContent = text || '';
+    }
   }
   function chatControls(v) {
     if (active !== 'chat') return;
@@ -381,10 +404,24 @@
     if (type === 'user.input') {
       if (text !== v.echo) message('user', text);
       v.echo = v.answer = null;
-    } else if (type === 'assistant.delta' || type === 'assistant.message.completed') {
+    } else if (type === 'assistant.delta') {
       v.answer ||= message('assistant', '');
-      if (type === 'assistant.delta') v.answer.textContent += text;
-      else { v.answer.textContent = text; v.answer = null; }
+      v.answerText = (v.answerText || '') + text;
+      setAssistantContent(v.answer, v.answerText);
+      $('Messages').scrollTop = $('Messages').scrollHeight;
+    } else if (type === 'assistant.message.completed') {
+      if (v.answer) {
+        setAssistantContent(v.answer, text);
+      } else {
+        const last = $('Messages').lastElementChild;
+        if (last?.dataset.role === 'assistant' && last.textContent.trim() === text.trim()) {
+          setAssistantContent(last, text);
+        } else if (text.trim()) {
+          message('assistant', text);
+        }
+      }
+      v.answer = null;
+      v.answerText = '';
       $('Messages').scrollTop = $('Messages').scrollHeight;
     }
   }
@@ -396,12 +433,13 @@
       });
       if (!response.ok) throw new Error();
       if (view !== v) return;
-      if (v.retry) hint();
+      hint();
       await page.readLocalEvents(response, signal, frame => event(v, frame));
-    } catch (_) { /* EOF and transport errors resume from the same cursor. */ }
+    } catch (_) {
+      if (view === v) hint(t('侧聊连接中断，正在重连…'));
+    }
     if (view !== v) return;
-    hint(t('侧聊连接中断，正在重连…'));
-    v.retry = setTimeout(() => stream(v), 3000);
+    v.retry = setTimeout(() => stream(v), 2000);
   }
   function monitor(v) {
     clearTimeout(v.poll);
@@ -410,11 +448,13 @@
       try {
         const run = await api(v, `${v.side}/runs/${enc(id)}/status`);
         if (view !== v || id !== v.requestId) return;
-        // A missed terminal control frame has no cursor. Recover the final history.
-        if (run.status !== 'running') return refresh();
+        if (run.status !== 'running') {
+          status(v, run.status);
+          return;
+        }
       } catch (_) { /* retry while the run is live */ }
       if (view === v && id === v.requestId) monitor(v);
-    }, 5000);
+    }, 4000);
   }
   async function history(v) {
     const threads = await api(v, `/threads?kind=side&parentThreadId=${enc(session.threadId)}`);
@@ -436,6 +476,11 @@
       }
       status(v, data.latestRun?.status);
       stream(v);
+    } else {
+      const empty = document.createElement('p');
+      empty.className = 'ba-rp-empty';
+      empty.textContent = t('发送消息开始侧聊，不会影响主对话上下文');
+      $('Messages').append(empty);
     }
     v.ready = true;
   }

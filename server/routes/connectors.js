@@ -787,7 +787,6 @@ router.post('/:id/sessions', requireAuth, async (req, res) => {
   const userId = userIdOf(req);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
-  if (connector.source === 'cloud-worker') return fail(res, 403, 'cloud_sandbox_managed', '云端沙箱暂不支持移除或操作');
   const title = req.body?.title == null || req.body.title === '' ? undefined : String(req.body.title).trim();
   if (title !== undefined && (!title || Buffer.byteLength(title, 'utf8') > 256)) return fail(res, 400, 'invalid_title', '会话标题无效');
   const workspaceId = req.body?.workspaceId == null || req.body.workspaceId === '' ? undefined : String(req.body.workspaceId).trim();

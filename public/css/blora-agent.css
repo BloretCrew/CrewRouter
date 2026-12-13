@@ -2218,7 +2218,7 @@
   border: 0;
   box-shadow: 0 2px 8px color-mix(in srgb, var(--chat-blue) 35%, transparent);
 }
-#bloraAgentPage #baRightPanel :is(#baRpKill, #baRpEndShell) {
+#bloraAgentPage #baRightPanel :is(#baRpKill, #baRpEndShell, #baRpStop) {
   border-radius: 999px;
   padding: 5px 12px;
   font-size: 12.5px;
@@ -2226,6 +2226,13 @@
   background: color-mix(in srgb, #ff453a 16%, transparent);
   color: #ff453a;
   border: 0;
+}
+#bloraAgentPage #baRightPanel .ba-rp-empty {
+  margin: auto;
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--chat-muted);
 }
 #bloraAgentPage #baRightPanel #baRpTitle {
   font-size: 13px;
