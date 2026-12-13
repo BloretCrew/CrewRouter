@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
   <script src="/js/blora-foundation.js?v=cr-liquid-27" defer></script>
-  <script src="/js/blora-dialog.js?v=lg-6" defer></script>
+  <script src="/js/blora-dialog.js?v=lg-5" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
   <link rel="stylesheet" href="/css/model-identity.css?v=1">
   <link rel="stylesheet" href="/css/model-trace.css?v=modeltrace-20261013">
@@ -73,7 +73,7 @@
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-39" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-43" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-44" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=expected-multiplier-20261211">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
@@ -93,7 +93,7 @@
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=messages-2">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=share-ask-2">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1167,13 +1167,11 @@
         <div class="ba-body">
           <aside id="baHistory" class="ba-history">
             <div class="ba-history__bar">
-              <button type="button" id="baHistoryBack" aria-label="返回聊天"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
-              <strong id="baHistoryTitle"><span data-i18n="对话历史">对话历史</span></strong>
-              <button type="button" id="baHistoryFilterBtn" class="ba-history__filter-btn" aria-label="筛选对话" title="筛选对话" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg></button>
-              <button type="button" id="baNew" aria-label="新对话" title="新对话" class="blora-button" data-variant="primary" data-size="sm"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span data-i18n="新对话">新对话</span></button>
+              <button type="button" id="baHistoryBack" aria-label="返回聊天"><span data-fluent-icon="arrow-left-20-regular" data-fluent-size="20" aria-hidden="true"></span></button><strong id="baHistoryTitle"><span data-i18n="对话历史">对话历史</span></strong>
+              <button type="button" id="baNew" aria-label="新对话" class="blora-button" data-variant="primary" data-size="sm"><span data-fluent-icon="add-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="新对话">新对话</span></button>
             </div>
             <div class="ba-history__filter" style="padding:0 10px 8px;">
-              <blora-search id="baHistorySearch" class="ba-history__search" label="搜索历史" placeholder="搜索" data-i18n-label="搜索历史" data-i18n-placeholder="搜索"></blora-search>
+              <blora-search id="baHistorySearch" class="ba-history__search" label="搜索历史" placeholder="搜索标题或模型..." data-i18n-label="搜索历史" data-i18n-placeholder="搜索标题或模型..."></blora-search>
             </div>
             <div id="baHistoryList" class="ba-history__list"></div>
           </aside>
@@ -1181,10 +1179,10 @@
           <section class="ba-main">
             <div class="chat-heading">
           <button type="button" id="baHistoryToggle" class="blora-button ba-history-toggle" data-variant="ghost" data-size="icon" title="历史" data-i18n-title="历史" aria-label="历史" data-i18n-aria-label="历史">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="20" aria-hidden="true"></span>
           </button>
-              <button type="button" class="chat-identity" popovertarget="baDetails"><span id="baChatName">Blora Agent</span></button>
-          <button type="button" id="baRightToggle" aria-label="右侧面板" class="blora-button" data-variant="outline" data-size="sm" aria-controls="baRightPanel" aria-expanded="false" aria-keyshortcuts="Control+i" title="Ctrl+I" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="15" y1="4" x2="15" y2="20"/></svg><span data-i18n="面板">面板</span></button>
+              <button type="button" class="chat-identity" popovertarget="baDetails"><span class="chat-avatar" data-fluent-icon="sparkle-20-regular" data-fluent-size="22" aria-hidden="true"></span><span id="baChatName">Blora Agent</span></button>
+          <button type="button" id="baRightToggle" aria-label="右侧面板" class="blora-button" data-variant="outline" data-size="sm" aria-controls="baRightPanel" aria-expanded="false" aria-keyshortcuts="Control+i" title="Ctrl+I" hidden><span data-fluent-icon="board-20-regular" data-fluent-size="20" aria-hidden="true"></span> <span data-i18n="面板">面板</span></button>
             </div>
             <div id="baConnectorStatus" class="ba-connector-status" role="status" aria-live="polite" hidden></div>
             <div id="baDaemonPanel" class="ba-daemon" hidden></div>
@@ -1218,19 +1216,19 @@
                 <blora-option value="1792x1024">1792×1024</blora-option>
               </blora-select>
               <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
-              <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+              <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools"><span data-fluent-icon="add-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
               <div id="chat-tools" popover>
-                <div id="baPhotoActions"><button type="button" data-pick="photo"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/><path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.1 0L7 18"/></svg></i><span>照片</span></button>
-                <button type="button" data-pick="camera"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg></i><span>拍照</span></button></div>
-              <button type="button" id="baAttachBtn" class="blora-button" data-variant="outline" hidden><span data-i18n="附件">附件</span></button>
-              <button type="button" id="baLinkBtn" class="blora-button" data-variant="outline" hidden><span data-i18n="链接">链接</span></button>
-                <button type="button" id="baPickModel"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg></i><span data-i18n="模型库">模型库</span></button>
-                <button type="button" id="baToolsOptions" hidden><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg></i><span data-i18n="对话参数">对话参数</span></button>
-                <button type="button" popovertarget="baDetails"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg></i><span data-i18n="会话设置">会话设置</span></button>
+                <div id="baPhotoActions"><button type="button" data-pick="photo"><i aria-hidden="true"><span data-fluent-icon="color-20-regular" data-fluent-size="20"></span></i>照片</button>
+                <button type="button" data-pick="camera"><i aria-hidden="true"><span data-fluent-icon="image-16-regular" data-fluent-size="20"></span></i>拍照</button></div>
+              <button type="button" id="baAttachBtn" class="blora-button" data-variant="outline" hidden><span data-fluent-icon="arrow-upload-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="附件">附件</span></button>
+              <button type="button" id="baLinkBtn" class="blora-button" data-variant="outline" hidden><span data-fluent-icon="open-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="链接">链接</span></button>
+                <button type="button" id="baPickModel"><i aria-hidden="true"><span data-fluent-icon="library-20-regular" data-fluent-size="20"></span></i><span data-i18n="模型库">模型库</span></button>
+                <button type="button" popovertarget="baDetails"><i aria-hidden="true"><span data-fluent-icon="data-pie-20-regular" data-fluent-size="20"></span></i><span data-i18n="统计与设置">统计与设置</span></button>
+                <button type="button" popovertarget="baDetails"><i aria-hidden="true"><span data-fluent-icon="options-20-regular" data-fluent-size="20"></span></i><span data-i18n="会话设置">会话设置</span></button>
               </div>
               <span id="baStar" class="ba-star" aria-hidden="true" hidden>✦</span>
-              <button type="submit" id="baSend" class="blora-button" data-variant="primary"><span data-i18n="发送">发送</span></button>
-              <button type="button" id="baStop" class="blora-button" data-variant="danger" hidden><span data-i18n="停止">停止</span></button>
+              <button type="submit" id="baSend" class="blora-button" data-variant="primary" aria-label="发送"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="发送">发送</span></button>
+              <button type="button" id="baStop" class="blora-button" data-variant="danger" hidden><span data-fluent-icon="record-stop-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="停止">停止</span></button>
             </form>
           </section>
           <div id="baRightResizer" role="separator" aria-orientation="vertical" aria-label="面板宽度" tabindex="0" hidden></div>
@@ -2665,7 +2663,7 @@
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>
   <script src="/js/ba-right-panel.js?v=agent-pty-1" defer></script>
-  <script src="/js/blora-agent.js?v=messages-2" defer></script>
+  <script src="/js/blora-agent.js?v=share-ask-2" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
