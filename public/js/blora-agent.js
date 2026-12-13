@@ -3524,7 +3524,18 @@
         this._seenUserRequestIds.add(requestId);
         const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
         if (version !== this.localContextVersion) return;
-        if (!response.ok) throw new Error(data.error || t('启动本机运行失败'));
+        if (!response.ok) {
+          if (data?.cancelled) {
+            if (this.messages[this.messages.length - 1]?.role === 'assistant') this.messages.pop();
+            if (this.messages[this.messages.length - 1]?.role === 'user') this.messages.pop();
+            this.pendingUserEchoes.pop();
+            if (input) input.value = text;
+            this.renderThread();
+            this.setStreaming(false);
+            return;
+          }
+          throw new Error(data.error || t('启动本机运行失败'));
+        }
         this.currentRunId = data.runId || null;
         this.localStopped = data.status === 'running';
         await this.connectLocalEvents(threadId, requestId);
@@ -3688,24 +3699,42 @@
       } catch (_) { return null; }
     },
 
+    async confirmBypassRun() {
+      return Dialog.confirm(
+        t('确认全自动运行'),
+        t('当前会话处于全自动权限，将直接执行命令与文件修改而不再逐项询问。是否确认继续运行？'),
+        { danger: true, confirmText: t('确认运行') }
+      );
+    },
+
     async startLocalRunWithRecovery(threadId, requestId, prompt) {
       const model = this.selectedModel();
       const permission = this.selectedPermission();
       const recap = this.connectorById(this.connectorId)?.supportsRecap ? this.recapOverride ?? undefined : undefined;
-      const post = async () => {
+      let confirmed = false;
+      if (permission === 'bypassPermissions') {
+        confirmed = await this.confirmBypassRun();
+        if (!confirmed) return { response: { ok: false, status: 400 }, data: { cancelled: true } };
+      }
+      const post = async (isConfirmed) => {
         const response = await fetch(`/api/connectors/threads/${threadId}/runs`, {
           method: 'POST', credentials: 'same-origin',
           headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ prompt, requestId, recap, ...(model ? { model } : {}), permission }),
+          body: JSON.stringify({ prompt, requestId, recap, ...(model ? { model } : {}), permission, ...(isConfirmed ? { confirmed: true } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
         return { response, data };
       };
-      let outcome = await post();
+      let outcome = await post(confirmed);
+      if (outcome.response.status === 400 && outcome.data?.code === 'confirmation_required' && !confirmed) {
+        confirmed = await this.confirmBypassRun();
+        if (!confirmed) return { response: { ok: false, status: 400 }, data: { cancelled: true } };
+        outcome = await post(true);
+      }
       if (outcome.response.status >= 500) {
         const status = await this.verifyLocalRun(threadId, requestId);
         if (status?.status === 'running') return { response: { ok: true }, data: status };
-        if (!status) outcome = await post();
+        if (!status) outcome = await post(confirmed);
       }
       return outcome;
     },
