@@ -279,14 +279,12 @@ async function main() {
   assert.match(daemonPanel.innerHTML, /磁盘上的 Blora 二进制已更新/);
   context.document.getElementById = originalGetElementById;
 
-  // While Blora works, CR shows the same ping-pong star spinner as the TUI.
-  const starNode = { hidden: true, textContent: '' };
+  // While Blora works, CR shows the 44-shape SVG loader.
+  const starNode = { hidden: true, innerHTML: '', style: {} };
   context.document.getElementById = (id) => (id === 'baStar' ? starNode : null);
   realSetStreaming.call(page, true);
   assert.equal(starNode.hidden, false);
-  assert.equal(starNode.textContent, '✦');
-  await new Promise(resolve => setTimeout(resolve, 60));
-  assert.ok(['✧', '✩'].includes(starNode.textContent), `unexpected star frame ${starNode.textContent}`);
+  assert.match(starNode.innerHTML, /<path /);
   realSetStreaming.call(page, false);
   assert.equal(starNode.hidden, true);
   assert.equal(page.starTimer, null);

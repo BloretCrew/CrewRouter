@@ -59,12 +59,11 @@
   }
   function busy() {
     const loading = !!(view?.pending || view?.requestId);
-    $('Star').hidden = !loading;
-    if (!loading) { clearInterval(starTimer); starTimer = null; }
-    else if (!starTimer) {
-      let tick = 0;
-      $('Star').textContent = page.bloraStar(tick);
-      starTimer = setInterval(() => { $('Star').textContent = page.bloraStar(++tick); }, 50);
+    const star = $('Star');
+    if (!star) return;
+    star.hidden = !loading;
+    if (typeof page?.mountBloraLoader === 'function') {
+      page.mountBloraLoader(star, loading);
     }
   }
   function stop() {
