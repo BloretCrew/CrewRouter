@@ -2420,8 +2420,34 @@
 }
 
 #bloraAgentPage .ba-card,
-#bloraAgentPage .ba-attachment {
-  animation: ba-bubble-in-assistant 260ms var(--chat-spring) both;
+#bloraAgentPage .ba-attachment,
+#bloraAgentPage .ba-notice,
+#bloraAgentPage .ba-tool,
+#bloraAgentPage .ba-activity,
+#bloraAgentPage .ba-thinking-detail,
+#bloraAgentPage .ba-image,
+#bloraAgentPage #baRpMessages > div {
+  animation: ba-bubble-in-assistant 240ms var(--chat-ease-out) both;
+}
+#bloraAgentPage :is(#baLocalContext, #baRecapSetting, #baPermissionGroup, #baDaemonToggle, #baPhotoActions, #baAttachBtn, #baLinkBtn, #baToolsOptions, #baRpKill, #baRpEndShell, #baStar) {
+  transition: opacity 180ms ease, transform 220ms var(--chat-ease-out), display 180ms allow-discrete;
+}
+#bloraAgentPage :is(#baLocalContext, #baRecapSetting, #baPermissionGroup, #baDaemonToggle, #baPhotoActions, #baAttachBtn, #baLinkBtn, #baToolsOptions, #baRpKill, #baRpEndShell, #baStar)[hidden] {
+  display: none;
+  opacity: 0;
+  transform: scale(0.95);
+}
+@starting-style {
+  #bloraAgentPage :is(#baLocalContext, #baRecapSetting, #baPermissionGroup, #baDaemonToggle, #baPhotoActions, #baAttachBtn, #baLinkBtn, #baToolsOptions, #baRpKill, #baRpEndShell, #baStar):not([hidden]) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+#bloraAgentPage #baRightPanel :is(button, select) {
+  transition: background-color 160ms ease, transform 180ms var(--chat-spring), opacity 160ms ease;
+}
+#bloraAgentPage #baRightPanel :is(button, select):active {
+  transform: scale(0.96);
 }
 #bloraAgentPage #baThread details {
   interpolate-size: allow-keywords;

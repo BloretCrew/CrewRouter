@@ -153,12 +153,23 @@ const Dialog = (() => {
     return dialog;
   }
 
+  function scheduleRemove(dialog) {
+    if (!dialog || !dialog.isConnected) return;
+    dialog.style.pointerEvents = 'none';
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      dialog.remove();
+      return;
+    }
+    setTimeout(() => dialog.remove(), 260);
+  }
+
   function removeAfterClose(dialog, callback) {
     let removed = false;
     const remove = () => {
       if (removed) return;
       removed = true;
-      dialog.remove();
+      scheduleRemove(dialog);
       if (callback) callback();
     };
     dialog.addEventListener('blora-close', remove, { once: true });
@@ -207,7 +218,7 @@ const Dialog = (() => {
     const settle = (value) => {
       if (settled) return;
       settled = true;
-      dialog.remove();
+      scheduleRemove(dialog);
       resolvePromise(value);
     };
     const close = (value) => {
