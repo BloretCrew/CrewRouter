@@ -2563,50 +2563,78 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
   backdrop-filter: var(--lens, var(--g-fallback-clear, blur(24px) saturate(150%)));
   box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 14%)), var(--shadow-float, 0 6px 20px rgb(0 0 0 / 16%));
   color: var(--chat-ink);
-  max-height: min(30vh, 260px);
+  max-height: min(32vh, 280px);
   overflow: auto;
 }
-#bloraAgentPage .ba-plan__details {
-  interpolate-size: allow-keywords;
-}
 #bloraAgentPage .ba-plan__head {
+  width: 100%;
   margin-bottom: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
-  list-style: none;
-  justify-content: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
   user-select: none;
 }
-#bloraAgentPage .ba-plan__head::-webkit-details-marker {
-  display: none;
-}
-#bloraAgentPage .ba-plan__head > strong {
+#bloraAgentPage .ba-plan__head strong {
   font-size: 13px;
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#bloraAgentPage .ba-plan__title-collapsed {
+  display: none;
+  flex: 1;
+}
+#bloraAgentPage #baPlan[data-collapsed="true"] .ba-plan__title-expanded,
+#bloraAgentPage #baPlan[data-collapsed="true"] .ba-plan__progress {
+  display: none;
+}
+#bloraAgentPage #baPlan[data-collapsed="true"] .ba-plan__title-collapsed {
+  display: block;
 }
 #bloraAgentPage .ba-plan__progress {
   margin-left: auto;
+  flex: none;
 }
 #bloraAgentPage .ba-plan__chevron {
   display: inline-grid;
   place-items: center;
+  flex: none;
+  margin-left: auto;
   color: var(--chat-muted);
-  transition: transform 220ms var(--spring-soft, ease);
+  transition: transform 240ms var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1));
 }
-#bloraAgentPage .ba-plan__details:not([open]) .ba-plan__chevron {
+#bloraAgentPage #baPlan[data-collapsed="false"] .ba-plan__chevron {
+  margin-left: 0;
+}
+#bloraAgentPage #baPlan[data-collapsed="true"] .ba-plan__chevron {
   transform: rotate(-90deg);
 }
-#bloraAgentPage .ba-plan__details::details-content {
-  transition: block-size 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease, content-visibility 240ms allow-discrete;
-  block-size: 0;
-  opacity: 0;
-  overflow: hidden;
-}
-#bloraAgentPage .ba-plan__details[open]::details-content {
-  block-size: auto;
+#bloraAgentPage .ba-plan__collapse {
+  display: grid;
+  grid-template-rows: 1fr;
   opacity: 1;
+  transition: grid-template-rows 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease;
+}
+#bloraAgentPage #baPlan[data-collapsed="true"] .ba-plan__collapse {
+  grid-template-rows: 0fr;
+  opacity: 0;
 }
 #bloraAgentPage .ba-plan__body {
+  min-height: 0;
+  overflow: hidden;
   padding-top: 8px;
+  transition: padding-top 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+#bloraAgentPage #baPlan[data-collapsed="true"] .ba-plan__body {
+  padding-top: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
