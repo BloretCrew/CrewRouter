@@ -16,7 +16,7 @@
     return BLORA_STAR_SPINNER[step < count ? step : period - step];
   }
 
-  const BA_LOADER_INTERVAL = 300;
+  const BA_LOADER_INTERVAL = 420;
   const BA_LOADER_SHAPES = (() => {
     const starD = (n, outer = 44, inner = 18, start = -90) => {
       const pts = [];

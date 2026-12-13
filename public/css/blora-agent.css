@@ -2764,7 +2764,7 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
 }
 #bloraAgentPage .ba-work-status {
   width: min(calc(100% - 32px), 868px);
-  margin: 0 auto 2px;
+  margin: 4px auto 4px;
   padding: 4px 12px;
   box-sizing: border-box;
   display: flex;
