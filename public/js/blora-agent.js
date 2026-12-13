@@ -176,12 +176,15 @@
       node.replaceWith(fragment);
     }
     body._fadeTimes = times;
-    if (times.size) setTimeout(() => {
-      if (!body.isConnected) return;
-      body.querySelectorAll('.ba-glyph').forEach(span => span.replaceWith(span.firstChild));
-      body.normalize();
-      delete body._fadeTimes;
-    }, 560);
+    if (times.size) {
+      clearTimeout(body._fadeCleanupTimer);
+      body._fadeCleanupTimer = setTimeout(() => {
+        if (!body.isConnected) return;
+        body.querySelectorAll('.ba-glyph').forEach(span => span.replaceWith(span.firstChild));
+        body.normalize();
+        delete body._fadeTimes;
+      }, 560);
+    }
   }
 
   function updateThread(thread, rows, live) {
@@ -4144,19 +4147,11 @@
       if (reasoning && !thought) return false;
       if (thought) thought.textContent = reasoning;
       const content = String(message.content || '');
-      if (this.streaming && live) {
-        body.classList.add('ba-markdown--streaming');
-        const previous = body.textContent;
-        if (previous !== content) {
-          body.textContent = content;
-          if (motion()) revealText(body, { textContent: previous, _fadeTimes: body._fadeTimes });
-        }
-        return true;
-      }
       body.classList.remove('ba-markdown--streaming');
       const rendered = this.renderRich(content);
-      if (body.innerHTML !== rendered) {
+      if (body._renderedHtml !== rendered) {
         const previous = { textContent: body.textContent, _fadeTimes: body._fadeTimes };
+        body._renderedHtml = rendered;
         body.innerHTML = rendered;
         if (live && motion()) revealText(body, previous);
       }
