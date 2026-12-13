@@ -263,6 +263,17 @@
       document.getElementById('baHistoryBack')?.addEventListener('click', () => this.toggleHistory(false));
       document.getElementById('baPickModel')?.addEventListener('click', () => this.openModelLibrary());
       const details = document.getElementById('baDetails');
+      details?.addEventListener('beforetoggle', event => {
+        if (event.newState !== 'open') return;
+        const identity = document.querySelector('#bloraAgentPage .chat-identity');
+        if (!identity) return;
+        const rect = identity.getBoundingClientRect();
+        const halfW = Math.min(225, window.innerWidth * 0.47);
+        const centerX = Math.min(Math.max(rect.left + rect.width / 2, halfW + 8), window.innerWidth - halfW - 8);
+        details.style.left = `${Math.round(centerX)}px`;
+        details.style.top = `${Math.round(rect.bottom + 10)}px`;
+        details.style.maxHeight = `${Math.max(160, window.innerHeight - rect.bottom - 24)}px`;
+      });
       details?.addEventListener('click', event => {
         if (event.target.closest('button') && !event.target.closest('#baModeSwitch')) details.hidePopover();
       });

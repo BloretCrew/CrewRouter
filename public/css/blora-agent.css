@@ -1944,11 +1944,22 @@
 }
 #bloraAgentPage .chat-heading > button:not(.chat-identity) { position: absolute; inset: 10px 14px auto auto; }
 #bloraAgentPage [popover]:not(:popover-open) { display: none; }
+#bloraAgentPage #baDetails {
+  position: fixed;
+  inset: 12% auto auto 50%;
+  margin: 0;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-8px) scale(0.96);
+}
+#bloraAgentPage #baDetails:not(:popover-open) :is(.ind-rim, .blora-segmented__indicator) {
+  transition: none !important;
+}
 #bloraAgentPage [popover]:popover-open {
   position: fixed;
   inset: 12% auto auto 50%;
   z-index: 60;
-  transform: translateX(-50%);
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
   margin: 0;
   padding: 14px;
   background: var(--g-tint-menu, color-mix(in srgb, var(--chat-glass) 58%, var(--chat-side)));
