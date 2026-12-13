@@ -1860,7 +1860,9 @@
 }
 #bloraAgentPage #baThread .ba-bubble--user:not(:has(+ .ba-bubble--user))::after { left: auto; right: -5px; transform: scaleX(-1); }
 #bloraAgentPage #baThread .ba-bubble :is(pre,table) { display: block; max-width: 100%; overflow: auto; }
-#bloraAgentPage #baThread .ba-bubble :is(pre,code) { overflow-wrap: normal; }
+#bloraAgentPage #baThread .ba-bubble pre,
+#bloraAgentPage #baThread .ba-bubble pre code { overflow-wrap: normal; }
+#bloraAgentPage #baThread .ba-bubble :not(pre) > code { overflow-wrap: anywhere; }
 #bloraAgentPage #baThread .ba-bubble :is(.ba-markdown,.blora-md) > :first-child { margin-top: 0; }
 #bloraAgentPage #baThread .ba-bubble :is(.ba-markdown,.blora-md) > :last-child { margin-bottom: 0; }
 #bloraAgentPage #baThread .ba-bubble--user :is(p,a) { color: inherit; }
