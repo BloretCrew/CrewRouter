@@ -9,7 +9,7 @@
 }
 
 .blora-agent-page [hidden] {
-  display: none !important;
+  display: none;
 }
 
 .ba-top,
@@ -2397,12 +2397,58 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
 
 #bloraAgentPage #chat-tools, #bloraAgentPage #baDetails {
   transition: opacity 0.22s ease, transform 0.32s var(--spring-soft, cubic-bezier(0.2, 0.9, 0.3, 1.2)), display 0.26s allow-discrete, overlay 0.26s allow-discrete;
+  transition-behavior: allow-discrete;
 }
 #bloraAgentPage #chat-tools { transform-origin: bottom left; }
+#bloraAgentPage #chat-tools:not(:popover-open) { opacity: 0; transform: translateY(10px) scale(0.94); }
 #bloraAgentPage #baDetails { transform-origin: top center; }
 @starting-style {
   #bloraAgentPage #chat-tools:popover-open { opacity: 0; transform: translateY(10px) scale(0.94); }
   #bloraAgentPage #baDetails:popover-open { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.96); }
+}
+
+#bloraAgentPage :is(#baContextPanel, #baChatOptions, #baPlan, #baDaemonPanel, #baConnectorStatus, #baAttachments, #baImageSize, #baRightPanel, #baRpNotice, #baRpHint, #baRpEditor, #baRpFiles, #baRpTerminal, #baRpChat) {
+  transition: opacity 0.22s ease, transform 0.28s var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1)), display 0.24s allow-discrete;
+  transition-behavior: allow-discrete;
+}
+#bloraAgentPage #baContextPanel { transform-origin: top center; }
+#bloraAgentPage :is(#baContextPanel, #baPlan, #baDaemonPanel, #baConnectorStatus, #baRpNotice, #baRpHint)[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.96);
+}
+#bloraAgentPage :is(#baChatOptions, #baAttachments, #baImageSize, #baRpEditor)[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+}
+#bloraAgentPage #baRightPanel[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateX(24px);
+}
+#bloraAgentPage :is(#baRpFiles, #baRpTerminal, #baRpChat)[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(6px);
+}
+@starting-style {
+  #bloraAgentPage :is(#baContextPanel, #baPlan, #baDaemonPanel, #baConnectorStatus, #baRpNotice, #baRpHint):not([hidden]) {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  #bloraAgentPage :is(#baChatOptions, #baAttachments, #baImageSize, #baRpEditor):not([hidden]) {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  #bloraAgentPage #baRightPanel:not([hidden]) {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  #bloraAgentPage :is(#baRpFiles, #baRpTerminal, #baRpChat):not([hidden]) {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 #bloraAgentPage #baThread > * {
