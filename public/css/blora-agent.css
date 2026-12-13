@@ -1848,7 +1848,14 @@
   height: 7px;
   border-radius: 50%;
   background: #43d680;
-  margin-right: 4px;
+  margin-right: 6px;
+  vertical-align: middle;
+  margin-bottom: 2px;
+  animation: ba-running-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ba-running-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
 }
 #bloraAgentPage #baThread {
   display: flex;

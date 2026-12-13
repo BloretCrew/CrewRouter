@@ -2140,12 +2140,15 @@
         setHTML(list, `<blora-empty title="${Dom.escapeHtml(kw ? t('无匹配结果') : (this.mode === 'imagine' ? t('还没有图片') : t('还没有对话')))}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
-      setHTML(list, filtered.map(item => `
-        <button type="button" data-initial="${Dom.escapeHtml(Array.from(titleOf(item).trim())[0] || 'B')}" class="chat-row ba-history__item${!item.unbound && Number(item.id) === Number(this.activeId) ? ' is-active' : ''}" data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
+      setHTML(list, filtered.map(item => {
+        const isRunning = Boolean(item.running || item.status === 'running' || (this.streaming && !item.unbound && Number(item.id) === Number(this.activeId)));
+        return `
+        <button type="button" data-initial="${Dom.escapeHtml(Array.from(titleOf(item).trim())[0] || 'B')}" class="chat-row ba-history__item${!item.unbound && Number(item.id) === Number(this.activeId) ? ' is-active' : ''}"${isRunning ? ' data-status="running"' : ''} data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
           <strong>${Dom.escapeHtml(titleOf(item))}</strong><time>${Dom.escapeHtml(timeOf(item))}</time>
           <small>${Dom.escapeHtml(item.preview || metaOf(item))}</small>
         </button>
-      `).join(''));
+      `;
+      }).join(''));
       list.querySelectorAll('button[data-id]').forEach(button => {
         button.addEventListener('click', () => {
           this.toggleHistory(false);
@@ -4287,6 +4290,15 @@
       if (stop) stop.hidden = !active;
       const star = document.getElementById('baStar');
       if (star) star.hidden = !active;
+      if (this.activeId) {
+        const row = document.querySelector(`#baHistoryList .chat-row[data-id="${Number(this.activeId)}"]`);
+        if (row) {
+          if (active) row.setAttribute('data-status', 'running');
+          else row.removeAttribute('data-status');
+        }
+        const item = this._lastHistoryArgs?.items?.find(it => !it.unbound && Number(it.id) === Number(this.activeId));
+        if (item) item.running = Boolean(active);
+      }
       if (active) {
         this.starTick = 0;
         if (star) star.textContent = bloraStar(0);
