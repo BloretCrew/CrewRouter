@@ -9,7 +9,7 @@
 }
 
 .blora-agent-page [hidden] {
-  display: none !important;
+  display: none;
 }
 
 .ba-top,
@@ -2005,11 +2005,16 @@
 }
 #bloraAgentPage #baComposer :is(#baSend,#baStop)::before { content: '↑'; font: 600 18px/1 system-ui; }
 #bloraAgentPage .chat-heading > button:not(.chat-identity) { position: absolute; inset: 12px 14px auto auto; }
-#bloraAgentPage [popover]:not(:popover-open) { display: none !important; }
+#bloraAgentPage [popover] {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-8px) scale(0.93);
+  transition: opacity 220ms ease, transform 280ms var(--chat-spring), display 220ms allow-discrete, overlay 220ms allow-discrete;
+}
 #bloraAgentPage [popover]:popover-open {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
   position: fixed;
   inset: 12% auto auto 50%;
-  transform: translateX(-50%);
   margin: 0;
   padding: 14px;
   background: color-mix(in srgb, var(--chat-glass) 58%, var(--chat-side));
@@ -2023,17 +2028,27 @@
   box-sizing: border-box;
   width: min(450px,94vw);
 }
+#bloraAgentPage #chat-tools {
+  transform-origin: bottom left;
+  transform: translateY(14px) scale(0.86);
+}
 #bloraAgentPage #chat-tools::backdrop {
   background: rgb(0 0 0 / 26%);
   backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 220ms ease, display 220ms allow-discrete, overlay 220ms allow-discrete;
 }
 #bloraAgentPage #chat-tools:popover-open {
   top: auto;
-  transform: none;
+  opacity: 1;
+  transform: translateY(0) scale(1);
   width: min(304px,85vw);
   padding: 10px 8px;
   border-radius: 32px;
   box-shadow: inset 0 1px 0 var(--chat-rim), 0 22px 64px rgb(0 0 0 / 48%);
+}
+#bloraAgentPage #chat-tools:popover-open::backdrop {
+  opacity: 1;
 }
 #bloraAgentPage #chat-tools button, #bloraAgentPage #chat-tools label:not([hidden]) {
   display: flex;
@@ -2333,14 +2348,93 @@
 #bloraAgentPage #baContextPanel:not([hidden]) {
   animation: ba-pop-in 220ms var(--chat-spring) both;
 }
-#bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel:not([hidden]) {
-  transition: transform 280ms var(--chat-ease-out), opacity 200ms ease;
+
+/* Appear & Disappear Transitions for [hidden] Panels and Controls */
+#bloraAgentPage :is(#baContextPanel, #baChatOptions, #baPlan, #baDaemonPanel, #baConnectorStatus, #baAttachments, #baImageSize, #baRpNotice, #baRpHint, #baRpEditor, #baRpFiles, #baRpTerminal, #baRpChat, #baRpShellBar) {
+  transition: opacity 200ms ease, transform 260ms var(--chat-ease-out), display 200ms allow-discrete;
+}
+#bloraAgentPage :is(#baContextPanel, #baChatOptions, #baPlan, #baDaemonPanel, #baConnectorStatus, #baAttachments, #baImageSize, #baRpNotice, #baRpHint, #baRpEditor, #baRpFiles, #baRpTerminal, #baRpChat, #baRpShellBar)[hidden] {
+  display: none;
+}
+#bloraAgentPage :is(#baContextPanel, #baPlan, #baDaemonPanel, #baConnectorStatus, #baRpNotice, #baRpHint)[hidden] {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+}
+#bloraAgentPage :is(#baChatOptions, #baAttachments, #baImageSize, #baRpEditor, #baRpShellBar)[hidden] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+}
+#bloraAgentPage :is(#baRpFiles, #baRpTerminal, #baRpChat)[hidden] {
+  opacity: 0;
+  transform: translateY(6px);
 }
 @starting-style {
-  #bloraAgentPage .ba-body.ba-rp-drawer #baRightPanel:not([hidden]) {
+  #bloraAgentPage :is(#baContextPanel, #baPlan, #baDaemonPanel, #baConnectorStatus, #baRpNotice, #baRpHint):not([hidden]) {
     opacity: 0;
-    transform: translateX(28px);
+    transform: translateY(-8px) scale(0.97);
   }
+  #bloraAgentPage :is(#baChatOptions, #baAttachments, #baImageSize, #baRpEditor, #baRpShellBar):not([hidden]) {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  #bloraAgentPage :is(#baRpFiles, #baRpTerminal, #baRpChat):not([hidden]) {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+#bloraAgentPage #baComposer :is(#baSend, #baStop),
+#bloraAgentPage #baRightToggle {
+  transition: opacity 180ms ease, transform 240ms var(--chat-spring), background-color 180ms ease, display 180ms allow-discrete;
+}
+#bloraAgentPage #baComposer :is(#baSend, #baStop)[hidden],
+#bloraAgentPage #baRightToggle[hidden] {
+  display: none;
+  opacity: 0;
+  transform: scale(0.6);
+}
+@starting-style {
+  #bloraAgentPage #baComposer :is(#baSend, #baStop):not([hidden]),
+  #bloraAgentPage #baRightToggle:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+#bloraAgentPage .ba-body {
+  transition: grid-template-columns 280ms var(--chat-ease-out);
+}
+#bloraAgentPage #baRightPanel {
+  transition: opacity 220ms ease, transform 280ms var(--chat-ease-out), display 220ms allow-discrete;
+}
+#bloraAgentPage #baRightPanel[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateX(24px);
+}
+@starting-style {
+  #bloraAgentPage #baRightPanel:not([hidden]) {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+#bloraAgentPage .ba-card,
+#bloraAgentPage .ba-attachment {
+  animation: ba-bubble-in-assistant 260ms var(--chat-spring) both;
+}
+#bloraAgentPage #baThread details {
+  interpolate-size: allow-keywords;
+}
+#bloraAgentPage #baThread details::details-content {
+  transition: block-size 240ms var(--chat-ease-out), opacity 200ms ease, content-visibility 240ms allow-discrete;
+  block-size: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+#bloraAgentPage #baThread details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
 }
 
 @media (max-width: 800px) {
