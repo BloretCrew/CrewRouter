@@ -16,6 +16,113 @@
     return BLORA_STAR_SPINNER[step < count ? step : period - step];
   }
 
+  const BA_LOADER_INTERVAL = 300;
+  const BA_LOADER_SHAPES = (() => {
+    const starD = (n, outer = 44, inner = 18, start = -90) => {
+      const pts = [];
+      for (let i = 0; i < n * 2; i += 1) {
+        const r = i % 2 === 0 ? outer : inner;
+        const a = (start + i * 180 / n) * Math.PI / 180;
+        pts.push(`${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`);
+      }
+      return `M${pts.join(' L')} Z`;
+    };
+    const polyD = (n, r = 40, start = -90) => {
+      const pts = [];
+      for (let i = 0; i < n; i += 1) {
+        const a = (start + i * 360 / n) * Math.PI / 180;
+        pts.push(`${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`);
+      }
+      return `M${pts.join(' L')} Z`;
+    };
+    const burstD = (count, innerR, outerR) => {
+      const parts = [];
+      for (let i = 0; i < count; i += 1) {
+        const a = i * (360 / count) * Math.PI / 180;
+        parts.push(`M${(50 + innerR * Math.cos(a)).toFixed(2)} ${(50 + innerR * Math.sin(a)).toFixed(2)} L${(50 + outerR * Math.cos(a)).toFixed(2)} ${(50 + outerR * Math.sin(a)).toFixed(2)}`);
+      }
+      return parts.join(' ');
+    };
+    const circleD = (r) => `M50 ${50 - r} a${r} ${r} 0 1 0 0.01 0 Z`;
+    const hexagramD = () => {
+      const up = [];
+      const dn = [];
+      for (let i = 0; i < 3; i += 1) {
+        const a1 = (-90 + i * 120) * Math.PI / 180;
+        up.push(`${(50 + 42 * Math.cos(a1)).toFixed(2)} ${(50 + 42 * Math.sin(a1)).toFixed(2)}`);
+        const a2 = (30 + i * 120) * Math.PI / 180;
+        dn.push(`${(50 + 42 * Math.cos(a2)).toFixed(2)} ${(50 + 42 * Math.sin(a2)).toFixed(2)}`);
+      }
+      return `M${up.join(' L')} Z M${dn.join(' L')} Z`;
+    };
+    const gearD = (teeth, outerR, innerR) => {
+      const total = teeth * 4;
+      const pts = [];
+      for (let i = 0; i < total; i += 1) {
+        const m = i % 4;
+        const r = m === 0 || m === 1 ? outerR : innerR;
+        const a = (i * 360 / total) * Math.PI / 180;
+        pts.push(`${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`);
+      }
+      return `M${pts.join(' L')} Z`;
+    };
+    const map = {
+      star4: { d: starD(4, 45, 14), mode: 'stroke', sw: 5 },
+      star5: { d: starD(5, 45, 18), mode: 'stroke', sw: 5 },
+      star6: { d: starD(6, 44, 20), mode: 'stroke', sw: 5 },
+      star7: { d: starD(7, 44, 21), mode: 'stroke', sw: 4.5 },
+      star8: { d: starD(8, 44, 22), mode: 'stroke', sw: 4.5 },
+      star9: { d: starD(9, 44, 24), mode: 'stroke', sw: 4 },
+      star10: { d: starD(10, 44, 26), mode: 'stroke', sw: 4 },
+      star12: { d: starD(12, 44, 30), mode: 'stroke', sw: 3.5 },
+      star15: { d: starD(15, 44, 34), mode: 'stroke', sw: 3 },
+      star3f: { d: starD(3, 45, 20), mode: 'fill' },
+      star4f: { d: starD(4, 45, 14), mode: 'fill' },
+      star5f: { d: starD(5, 45, 18), mode: 'fill' },
+      star6f: { d: starD(6, 44, 20), mode: 'fill' },
+      star8f: { d: starD(8, 44, 22), mode: 'fill' },
+      star10f: { d: starD(10, 44, 26), mode: 'fill' },
+      star12f: { d: starD(12, 44, 30), mode: 'fill' },
+      sharp3: { d: starD(3, 47, 10), mode: 'stroke', sw: 4.5 },
+      sharp5: { d: starD(5, 47, 12), mode: 'stroke', sw: 4.5 },
+      sharp8: { d: starD(8, 47, 15), mode: 'stroke', sw: 4 },
+      fat5: { d: starD(5, 40, 28), mode: 'stroke', sw: 5 },
+      fat8: { d: starD(8, 40, 30), mode: 'stroke', sw: 5 },
+      cross: { d: 'M50 6 L57 43 L94 50 L57 57 L50 94 L43 57 L6 50 L43 43 Z', mode: 'fill' },
+      sparkle: { d: 'M50 6 Q54 46 94 50 Q54 54 50 94 Q46 54 6 50 Q46 46 50 6 Z', mode: 'fill' },
+      hexagram: { d: hexagramD(), mode: 'stroke', sw: 4.5 },
+      david: { d: hexagramD(), mode: 'fill' },
+      burst4: { d: burstD(4, 12, 42), mode: 'stroke', sw: 6 },
+      burst6: { d: burstD(6, 14, 42), mode: 'stroke', sw: 5 },
+      burst8: { d: burstD(8, 15, 41), mode: 'stroke', sw: 5.5 },
+      burst12: { d: burstD(12, 20, 42), mode: 'stroke', sw: 3.5 },
+      burst16: { d: burstD(16, 22, 42), mode: 'stroke', sw: 3 },
+      tri: { d: polyD(3, 42), mode: 'stroke', sw: 5 },
+      sq: { d: polyD(4, 40, -45), mode: 'stroke', sw: 5 },
+      penta: { d: polyD(5, 42), mode: 'stroke', sw: 5 },
+      hexa: { d: polyD(6, 42), mode: 'stroke', sw: 5 },
+      octa: { d: polyD(8, 42), mode: 'stroke', sw: 5 },
+      deca: { d: polyD(10, 42), mode: 'stroke', sw: 5 },
+      dot: { d: circleD(28), mode: 'fill' },
+      circle: { d: circleD(38), mode: 'stroke', sw: 5 },
+      ring: { d: circleD(36), mode: 'stroke', sw: 5.5, dash: [18, 12] },
+      ringdot: { d: `${circleD(38)} ${circleD(12)}`, mode: 'fill', fillRule: 'evenodd' },
+      gear6: { d: gearD(6, 42, 34), mode: 'fill' },
+      gear8: { d: gearD(8, 42, 34), mode: 'fill' },
+      gear12: { d: gearD(12, 42, 36), mode: 'stroke', sw: 3.5 },
+    };
+    const ids = ['star4', 'star5', 'star6', 'star7', 'star8', 'star9', 'star10', 'star12', 'star15', 'star3f', 'star4f', 'star5f', 'star6f', 'star8f', 'star10f', 'star12f', 'sharp3', 'sharp5', 'sharp8', 'fat5', 'fat8', 'cross', 'sparkle', 'hexagram', 'david', 'burst4', 'burst6', 'burst8', 'burst12', 'burst16', 'tri', 'sq', 'penta', 'hexa', 'octa', 'deca', 'dot', 'circle', 'ring', 'ringdot', 'gear6', 'gear8', 'gear12'];
+    return ids.map(id => {
+      const s = map[id];
+      if (s.mode === 'fill') {
+        const fr = s.fillRule === 'evenodd' ? ' fill-rule="evenodd"' : '';
+        return `<path d="${s.d}" fill="currentColor" stroke="none"${fr}/>`;
+      }
+      const dash = s.dash ? ` stroke-dasharray="${s.dash.join(' ')}"` : '';
+      return `<path d="${s.d}" fill="none" stroke="currentColor" stroke-width="${s.sw || 5}" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
+    });
+  })();
+
   const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
   const motion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -227,6 +334,70 @@
     _pendingRefresh: null,
     daemonCloseTimer: null,
 
+    setLoading(active, label) {
+      const loader = document.getElementById('baLoader');
+      const icon = document.getElementById('baLoaderIcon');
+      const textEl = document.getElementById('baLoaderText');
+      if (!loader) return;
+      if (textEl && label) textEl.textContent = label;
+      loader.hidden = !active;
+      if (this._loaderRaf) {
+        cancelAnimationFrame(this._loaderRaf);
+        this._loaderRaf = null;
+      }
+      if (!active || !icon || !BA_LOADER_SHAPES.length) return;
+      let idx = 0;
+      let phase = 0;
+      let lastNow = 0;
+      icon.innerHTML = BA_LOADER_SHAPES[0];
+      if (!motion()) {
+        icon.style.transform = 'scale(1)';
+        icon.style.opacity = '1';
+        return;
+      }
+      const easeOutBack = (t) => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * ((t - 1) ** 3) + c1 * ((t - 1) ** 2);
+      };
+      const tick = (now) => {
+        if (loader.hidden || !loader.isConnected) {
+          this._loaderRaf = null;
+          return;
+        }
+        if (!lastNow) lastNow = now;
+        const dt = Math.min(64, now - lastNow);
+        lastNow = now;
+        phase += dt / BA_LOADER_INTERVAL;
+        while (phase >= 1) {
+          phase -= 1;
+          idx = (idx + 1) % BA_LOADER_SHAPES.length;
+          icon.innerHTML = BA_LOADER_SHAPES[idx];
+        }
+        const local = phase * BA_LOADER_INTERVAL;
+        const enterEnd = BA_LOADER_INTERVAL * 0.473;
+        const holdEnd = enterEnd + BA_LOADER_INTERVAL * 0.255;
+        let scale;
+        let op;
+        if (local < enterEnd) {
+          const p = local / enterEnd;
+          scale = easeOutBack(p);
+          op = Math.min(1, p * 3);
+        } else if (local < holdEnd) {
+          scale = 1;
+          op = 1;
+        } else {
+          const e = (local - holdEnd) / (BA_LOADER_INTERVAL - holdEnd);
+          scale = 1 - e * e * e;
+          op = 1 - e * e;
+        }
+        icon.style.transform = `scale(${scale.toFixed(4)})`;
+        icon.style.opacity = op.toFixed(3);
+        this._loaderRaf = requestAnimationFrame(tick);
+      };
+      this._loaderRaf = requestAnimationFrame(tick);
+    },
+
     async open(mode) {
       this.admin = window.app?.user?.isAdmin === true;
       const requested = mode === 'imagine' || mode === 'manage' || mode === 'chat' ? mode : 'chat';
@@ -237,20 +408,25 @@
       this.bind();
       this.renderModeSwitch();
       this.applyModeChrome();
-      await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
-      this.restoreRunLocation();
+      this.setLoading(true, t('正在加载…'));
       try {
-        const savedMode = localStorage.getItem('baAgentMode');
-        if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
-      } catch (_) {}
-      this.applyModeChrome();
-      await this.loadWorkspaces();
-      this.renderAgentMode();
-      await this.loadHistory();
-      if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
-      else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
-      else if (this.mode === 'manage' && this.activeId) await this.loadThread(this.activeId);
-      else this.renderThread();
+        await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
+        this.restoreRunLocation();
+        try {
+          const savedMode = localStorage.getItem('baAgentMode');
+          if (['code', 'work', 'agent'].includes(savedMode)) this.agentMode = savedMode;
+        } catch (_) {}
+        this.applyModeChrome();
+        await this.loadWorkspaces();
+        this.renderAgentMode();
+        await this.loadHistory();
+        if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
+        else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
+        else if (this.mode === 'manage' && this.activeId) await this.loadThread(this.activeId);
+        else this.renderThread();
+      } finally {
+        this.setLoading(false);
+      }
     },
 
     bind() {
@@ -1956,6 +2132,7 @@
     async bindLocalSession(sessionId) {
       const connector = this.connectorById(this.connectorId);
       if (!connector) return;
+      this.setLoading(true, t('正在连接会话…'));
       try {
         const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions/bind`, {
           method: 'POST', credentials: 'same-origin',
@@ -1967,23 +2144,30 @@
         await this.loadLocalThread(data.id);
       } catch (error) {
         this.appendError(error.message || t('绑定本机会话失败'));
+      } finally {
+        this.setLoading(false);
       }
     },
 
     async loadConversation(id) {
-      const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
-      if (!response.ok) return;
-      const data = await response.json();
-      await this.fadeThreadOut();
-      this.activeId = data.id;
-      this.messages = Array.isArray(data.messages) ? data.messages : [];
-      if (data.model) {
-        this.setModel(data.model);
+      this.setLoading(true, t('正在加载对话…'));
+      try {
+        const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
+        if (!response.ok) return;
+        const data = await response.json();
+        await this.fadeThreadOut();
+        this.activeId = data.id;
+        this.messages = Array.isArray(data.messages) ? data.messages : [];
+        if (data.model) {
+          this.setModel(data.model);
+        }
+        const system = document.getElementById('baSystem');
+        if (system && data.system_prompt) system.value = data.system_prompt;
+        this.renderThread();
+        this.loadHistory();
+      } finally {
+        this.setLoading(false);
       }
-      const system = document.getElementById('baSystem');
-      if (system && data.system_prompt) system.value = data.system_prompt;
-      this.renderThread();
-      this.loadHistory();
     },
 
     showImage(id) {
@@ -1999,28 +2183,33 @@
     },
 
     async loadThread(id) {
-      const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
-      if (response.status === 404) return this.showUnavailable();
-      if (!response.ok) return;
-      const data = await response.json();
-      await this.fadeThreadOut();
-      this.activeId = data.id;
-      this.messages = Array.isArray(data.messages) ? data.messages : [];
-      this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
-        approval_id: data.approval.id,
-        id: data.approval.tool_call_id,
-        name: data.approval.tool_name,
-        arguments: data.approval.arguments || {},
-        preview: data.approval.preview || null
-      } : null;
-      this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
-      this.draftAttachments = [];
-      this.renderAttachments();
-      if (data.model_id) {
-        this.setModel(data.model_id);
+      this.setLoading(true, t('正在加载对话…'));
+      try {
+        const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
+        if (response.status === 404) return this.showUnavailable();
+        if (!response.ok) return;
+        const data = await response.json();
+        await this.fadeThreadOut();
+        this.activeId = data.id;
+        this.messages = Array.isArray(data.messages) ? data.messages : [];
+        this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
+          approval_id: data.approval.id,
+          id: data.approval.tool_call_id,
+          name: data.approval.tool_name,
+          arguments: data.approval.arguments || {},
+          preview: data.approval.preview || null
+        } : null;
+        this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
+        this.draftAttachments = [];
+        this.renderAttachments();
+        if (data.model_id) {
+          this.setModel(data.model_id);
+        }
+        this.renderThread();
+        this.loadHistory();
+      } finally {
+        this.setLoading(false);
       }
-      this.renderThread();
-      this.loadHistory();
     },
 
     async loadLocalThread(id) {
@@ -2028,14 +2217,16 @@
       this.stopLocalEvents();
       this.localSession = null;
       this.syncRightPanel();
-      const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
-      if (version !== this.localContextVersion) return;
-      if (!response.ok) return this.appendError(t('本机会话加载失败'));
-      const data = await response.json();
-      if (version !== this.localContextVersion) return;
-      if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
-      await this.fadeThreadOut();
-      if (version !== this.localContextVersion) return;
+      this.setLoading(true, t('正在加载会话…'));
+      try {
+        const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
+        if (version !== this.localContextVersion) return;
+        if (!response.ok) return this.appendError(t('本机会话加载失败'));
+        const data = await response.json();
+        if (version !== this.localContextVersion) return;
+        if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
+        await this.fadeThreadOut();
+        if (version !== this.localContextVersion) return;
       this.activeId = data.id;
       this.localThreadId = data.id;
       this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
@@ -2086,6 +2277,9 @@
         await this.refreshLocalPending();
       }
       this.loadHistory();
+      } finally {
+        if (version === this.localContextVersion) this.setLoading(false);
+      }
     },
 
     async startNew() {
