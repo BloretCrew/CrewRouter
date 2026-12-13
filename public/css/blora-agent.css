@@ -1948,6 +1948,8 @@
   position: fixed;
   inset: 12% auto auto 50%;
   margin: 0;
+}
+#bloraAgentPage #baDetails:not(:popover-open) {
   opacity: 0;
   transform: translateX(-50%) translateY(-8px) scale(0.96);
 }
