@@ -1417,10 +1417,10 @@
 @media (max-width: 640px) {
   .lg-page.blora-agent-page .ba-history {
     z-index: 120;
-    inset-block-start: 56px;
-    block-size: calc(100dvh - 56px);
+    inset-block-start: env(safe-area-inset-top, 0px);
+    block-size: calc(100dvh - env(safe-area-inset-top, 0px));
   }
-  .lg-page.blora-agent-page .ba-overlay { z-index: 119; inset-block-start: 56px; }
+  .lg-page.blora-agent-page .ba-overlay { z-index: 119; inset-block-start: env(safe-area-inset-top, 0px); }
 }
 
 /* ---------- Manage 附件与倍率审批 ---------- */
@@ -2309,7 +2309,7 @@
 #bloraAgentPage #baHistoryList { gap: 0; flex: 1; }
 #bloraAgentPage .ba-history__filter { padding-inline: 0 !important; }
 #bloraAgentPage #baHistoryTitle { color: var(--chat-ink); }
-#bloraAgentPage #baHistoryBack, #bloraAgentPage #baHistoryToggle { display: none; }
+#bloraAgentPage #baHistoryBack, #bloraAgentPage #baHistoryClose, #bloraAgentPage #baHistoryToggle { display: none; }
 #bloraAgentPage #baRightToggle { font-size: 20px; }
 #baRightToggle span[data-i18n] { display: none; }
 #bloraAgentPage #baDetails:popover-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
@@ -2360,7 +2360,8 @@
   }
   #bloraAgentPage #baHistoryToggle { display: grid; inset: 10px auto auto 14px; }
   #bloraAgentPage #baHistory { width: 100%; max-width: 100%; box-sizing: border-box; padding: 14px 16px; border-right: 0; }
-  #bloraAgentPage #baHistoryBack {
+  #bloraAgentPage #baHistoryBack,
+  #bloraAgentPage #baHistoryClose {
     display: grid;
     place-items: center;
     border: 0;
@@ -2372,6 +2373,10 @@
     -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear, blur(24px) saturate(160%)));
     backdrop-filter: var(--lens, var(--g-fallback-clear, blur(24px) saturate(160%)));
     box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 16%)), var(--shadow-float, 0 4px 14px rgb(0 0 0 / 18%));
+  }
+  #bloraAgentPage #baHistoryClose {
+    display: none;
+    margin-left: auto;
   }
   #bloraAgentPage .ba-history__bar { flex-wrap: wrap; }
   #bloraAgentPage #baHistoryTitle { order: 3; flex-basis: 100%; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 8px; }
@@ -2433,13 +2438,14 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
 #bloraAgentPage #baHistorySearch .blora-search { min-height: 38px; border-radius: 999px; }
 #bloraAgentPage .ba-activity, #bloraAgentPage .ba-tool { max-width: 100%; }
 @media (max-width: 640px) {
-  body:has(#bloraAgentPage.active) .mobile-topbar::before { inset: 0; }
-  .blora-page .main-content:has(> #bloraAgentPage.active) { padding: calc(56px + env(safe-area-inset-top, 0px)) 0 0; }
+  body:has(#bloraAgentPage.active) .mobile-topbar { display: none !important; }
+  .blora-page .main-content:has(> #bloraAgentPage.active) { padding: env(safe-area-inset-top, 0px) 0 0; }
   .blora-page #bloraAgentPage.active { min-height: 0; padding-bottom: 0; }
-  #bloraAgentPage #baDetails:popover-open { inset: max(12%, calc(56px + env(safe-area-inset-top, 0px) + 84px)) auto auto 50%; }
+  #bloraAgentPage #baDetails:popover-open { inset: max(12%, calc(env(safe-area-inset-top, 0px) + 84px)) auto auto 50%; }
   #bloraAgentPage.active { height: 100%; min-height: 0; }
   #bloraAgentPage .ba-body { border-radius: 0; }
-  #bloraAgentPage #baHistory { inset-block-start: calc(56px + env(safe-area-inset-top, 0px)); block-size: calc(100dvh - 56px - env(safe-area-inset-top, 0px)); padding-bottom: max(16px,env(safe-area-inset-bottom)); }
+  #bloraAgentPage #baHistory { inset-block-start: env(safe-area-inset-top, 0px); block-size: calc(100dvh - env(safe-area-inset-top, 0px)); padding-bottom: max(16px,env(safe-area-inset-bottom)); }
+  #bloraAgentPage #baHistoryClose { display: grid; }
   #bloraAgentPage #baNew { bottom: max(16px,env(safe-area-inset-bottom)); }
 }
 
@@ -2465,7 +2471,7 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
 
 /* ---------- 动效：气泡、弹层与按压反馈 ---------- */
 #bloraAgentPage .chat-row, #bloraAgentPage .chat-identity, #bloraAgentPage #baNew,
-#bloraAgentPage #chat-tools button, #bloraAgentPage :is(#baSend,#baStop), #bloraAgentPage #baHistoryBack {
+#bloraAgentPage #chat-tools button, #bloraAgentPage :is(#baSend,#baStop), #bloraAgentPage #baHistoryBack, #bloraAgentPage #baHistoryClose {
   transition: transform 0.2s var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1)), background 0.18s ease, opacity 0.2s ease;
 }
 #bloraAgentPage .chat-identity:active { transform: translateX(-50%) scale(0.96); }

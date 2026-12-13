@@ -461,7 +461,13 @@
         if (event.target.closest('[data-daemon-close]')) this.hideDaemonPanel();
       });
       document.getElementById('baNew')?.addEventListener('click', () => { this.toggleHistory(false); this.startNew(); });
-      document.getElementById('baHistoryBack')?.addEventListener('click', () => this.toggleHistory(false));
+      document.getElementById('baHistoryBack')?.addEventListener('click', () => {
+        this.toggleHistory(false);
+        if (window.innerWidth <= 640) {
+          document.getElementById('mobileBackBtn')?.click();
+        }
+      });
+      document.getElementById('baHistoryClose')?.addEventListener('click', () => this.toggleHistory(false));
       document.getElementById('baPickModel')?.addEventListener('click', () => this.openModelLibrary());
       const details = document.getElementById('baDetails');
       details?.addEventListener('beforetoggle', event => {
