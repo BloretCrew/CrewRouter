@@ -255,6 +255,36 @@
     $('Filename').textContent = file ? `${dirty() ? '* ' : ''}${file.path}${$('Contents').readOnly ? t('（只读）') : ''}` : '';
     $('Save').disabled = !dirty();
   }
+  function fileIconInfo(entry) {
+    if (entry.directory) return { icon: 'folder-16-regular', kind: 'folder' };
+    const name = String(entry.name || '').toLowerCase();
+    const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '';
+    if (name.startsWith('.env') || ['lock', 'pem', 'key', 'crt', 'cer'].includes(ext) || name.endsWith('-lock.json') || name.endsWith('.lock')) {
+      return { icon: 'lock-closed-16-regular', kind: 'lock' };
+    }
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp', 'avif'].includes(ext)) {
+      return { icon: 'image-16-regular', kind: 'image' };
+    }
+    if (['html', 'htm'].includes(ext)) {
+      return { icon: 'globe-16-regular', kind: 'web' };
+    }
+    if (['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'go', 'rs', 'java', 'c', 'cc', 'cpp', 'h', 'hpp', 'cs', 'rb', 'php', 'sh', 'bash', 'zsh', 'css', 'scss', 'less', 'vue', 'svelte'].includes(ext)) {
+      return { icon: 'code-20-regular', kind: 'code' };
+    }
+    if (['json', 'yaml', 'yml', 'toml', 'ini', 'conf', 'config', 'xml'].includes(ext) || name === 'dockerfile' || name.startsWith('.')) {
+      return { icon: 'settings-16-regular', kind: 'config' };
+    }
+    if (['sql', 'db', 'sqlite', 'sqlite3', 'csv', 'tsv'].includes(ext)) {
+      return { icon: 'database-20-regular', kind: 'data' };
+    }
+    if (['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'].includes(ext)) {
+      return { icon: 'archive-20-regular', kind: 'archive' };
+    }
+    if (['md', 'mdx', 'txt', 'log', 'pdf', 'doc', 'docx', 'rst'].includes(ext)) {
+      return { icon: 'document-text-16-regular', kind: 'doc' };
+    }
+    return { icon: 'document-16-regular', kind: 'file' };
+  }
   async function list(v, path) {
     const { entries } = await api(v, `${v.base}/files?path=${enc(path)}`);
     directory = path;
@@ -264,10 +294,36 @@
     entries.sort((a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name));
     for (const entry of entries) {
       const child = path ? `${path}/${entry.name}` : entry.name;
-      $('Entries').append(row(entry.directory ? `▸ ${entry.name}/` : entry.name,
-        () => entry.directory ? task(current => list(current, child)) : openFile(child)));
+      const meta = fileIconInfo(entry);
+      const button = row('', () => entry.directory ? task(current => list(current, child)) : openFile(child));
+      button.className = 'ba-rp-entry';
+      button.dataset.kind = meta.kind;
+      button.title = entry.name;
+      const iconEl = document.createElement('span');
+      iconEl.className = 'ba-rp-entry__icon';
+      iconEl.setAttribute('data-fluent-icon', meta.icon);
+      iconEl.setAttribute('data-fluent-size', '16');
+      iconEl.setAttribute('aria-hidden', 'true');
+      const nameEl = document.createElement('span');
+      nameEl.className = 'ba-rp-entry__name';
+      nameEl.textContent = entry.name;
+      button.append(iconEl, nameEl);
+      if (entry.directory) {
+        const chev = document.createElement('span');
+        chev.className = 'ba-rp-entry__chev';
+        chev.setAttribute('data-fluent-icon', 'chevron-right-16-regular');
+        chev.setAttribute('data-fluent-size', '16');
+        chev.setAttribute('aria-hidden', 'true');
+        button.append(chev);
+      }
+      $('Entries').append(button);
     }
-    if (!entries.length) $('Entries').textContent = t('空目录');
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'ba-rp-empty';
+      empty.textContent = t('空目录');
+      $('Entries').append(empty);
+    }
   }
   async function openFile(path) {
     const origin = session;

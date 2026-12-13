@@ -2245,10 +2245,44 @@
   gap: 2px;
 }
 #bloraAgentPage #baRightPanel :is(#baRpEntries, #baRpProcesses) button {
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 10px;
   font-size: 13px;
   border: 0;
+}
+#bloraAgentPage #baRightPanel .ba-rp-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#bloraAgentPage #baRightPanel .ba-rp-entry__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--chat-muted);
+}
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="folder"] .ba-rp-entry__icon { color: #4ea8ff; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="code"] .ba-rp-entry__icon { color: #f5b841; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="config"] .ba-rp-entry__icon { color: #a78bfa; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="web"] .ba-rp-entry__icon { color: #38bdf8; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="image"] .ba-rp-entry__icon { color: #f472b6; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="data"] .ba-rp-entry__icon { color: #34d399; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="lock"] .ba-rp-entry__icon { color: #fb923c; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="archive"] .ba-rp-entry__icon { color: #c084fc; }
+#bloraAgentPage #baRightPanel .ba-rp-entry[data-kind="doc"] .ba-rp-entry__icon { color: #60a5fa; }
+#bloraAgentPage #baRightPanel .ba-rp-entry__name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#bloraAgentPage #baRightPanel .ba-rp-entry__chev {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--chat-muted);
+  opacity: .65;
 }
 #bloraAgentPage #baRightPanel #baRpContents {
   margin: 4px 10px 10px;
