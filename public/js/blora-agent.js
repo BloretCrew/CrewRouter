@@ -2170,13 +2170,20 @@
       }
       this._planSignature = signature;
       const done = steps.filter(step => step.status === 'done').length;
+      const openAttr = this._planCollapsed ? '' : ' open';
       host.hidden = false;
-      setHTML(host, `<div class="ba-plan__head"><strong>${t('任务清单')}</strong><span class="ba-plan__progress">${done} / ${steps.length}</span></div>`
-        + `<ol class="ba-plan__steps">${steps.map(step => {
+      setHTML(host, `<details class="ba-plan__details"${openAttr}>`
+        + `<summary class="ba-plan__head"><span data-fluent-icon="clipboard-task-list-ltr-20-regular" data-fluent-size="16" aria-hidden="true"></span><strong>${t('任务清单')}</strong><span class="ba-plan__progress">${done} / ${steps.length}</span><span class="ba-plan__chevron" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></summary>`
+        + `<div class="ba-plan__body"><ol class="ba-plan__steps">${steps.map(step => {
           const status = allowed.has(step.status) ? step.status : 'pending';
           return `<li class="ba-plan__step" data-status="${status}"><span class="ba-plan__mark" aria-hidden="true">${marks[status]}</span><span class="ba-plan__title">${Dom.escapeHtml(String(step.title || ''))}</span></li>`;
         }).join('')}</ol>`
-        + (plan.note ? `<p class="ba-plan__note">${Dom.escapeHtml(String(plan.note))}</p>` : ''));
+        + (plan.note ? `<p class="ba-plan__note">${Dom.escapeHtml(String(plan.note))}</p>` : '')
+        + `</div></details>`);
+      const details = host.querySelector('.ba-plan__details');
+      details?.addEventListener('toggle', () => {
+        this._planCollapsed = !details.open;
+      });
     },
 
     renderThread(force = false) {
