@@ -93,7 +93,7 @@
   <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=share-ask-7">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=share-ask-8">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1139,7 +1139,7 @@
         <div id="baContextPanel" class="ba-context-panel" role="dialog" aria-label="会话设置" data-i18n-aria-label="会话设置" hidden>
           <div class="ba-context-panel__head">
             <strong data-i18n="会话设置">会话设置</strong>
-            <button type="button" class="blora-button" data-variant="ghost" data-size="icon" data-ba-context-close aria-label="关闭" data-i18n-aria-label="关闭"><span aria-hidden="true">×</span></button>
+            <button type="button" class="blora-button" data-variant="ghost" data-size="icon" data-ba-context-close aria-label="关闭" data-i18n-aria-label="关闭"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
           </div>
           <div class="ba-run-location" id="baRunLocationGroup">
             <span class="ba-run-location__label" data-i18n="运行位置">运行位置</span>
@@ -1241,20 +1241,20 @@
                 <option value="terminal" data-i18n="终端">终端</option>
                 <option value="chat" data-i18n="侧聊">侧聊</option>
               </select>
-              <button id="baRpClose" type="button" aria-label="收起面板" title="Ctrl+I">»</button>
+              <button id="baRpClose" type="button" aria-label="收起面板" title="Ctrl+I"><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="18" aria-hidden="true"></span></button>
             </div>
             <div class="ba-rp-bar">
               <strong id="baRpTitle"></strong>
               <span id="baRpStar" aria-hidden="true" hidden></span>
               <button type="button" id="baRpRefresh" data-i18n="刷新">刷新</button>
-              <button type="button" id="baRpRemove" aria-label="关闭当前标签" title="Ctrl+W">×</button>
+              <button type="button" id="baRpRemove" aria-label="关闭当前标签" title="Ctrl+W"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
             </div>
             <div id="baRpHint" role="status" hidden></div>
             <section id="baRpFiles" role="tabpanel" aria-labelledby="baRpTab-files" hidden>
-              <div class="ba-rp-bar"><button type="button" id="baRpUp" aria-label="上一级">↑</button><bdi id="baRpPath"></bdi></div>
+              <div class="ba-rp-bar"><button type="button" id="baRpUp" aria-label="上一级"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="16" aria-hidden="true"></span></button><bdi id="baRpPath"></bdi></div>
               <div id="baRpEntries"></div>
               <div id="baRpEditor" hidden>
-                <div class="ba-rp-bar"><bdi id="baRpFilename"></bdi><button type="button" id="baRpSave" data-i18n="保存">保存</button><button type="button" id="baRpDismiss" aria-label="关闭文件">×</button></div>
+                <div class="ba-rp-bar"><bdi id="baRpFilename"></bdi><button type="button" id="baRpSave" data-i18n="保存">保存</button><button type="button" id="baRpDismiss" aria-label="关闭文件"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button></div>
                 <textarea id="baRpContents" aria-label="文件内容" wrap="off" spellcheck="false"></textarea>
               </div>
             </section>
@@ -2662,7 +2662,7 @@
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>
-  <script src="/js/ba-right-panel.js?v=agent-pty-1" defer></script>
+  <script src="/js/ba-right-panel.js?v=agent-pty-2" defer></script>
   <script src="/js/blora-agent.js?v=share-ask-3" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
