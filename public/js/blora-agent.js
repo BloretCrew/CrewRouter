@@ -90,7 +90,7 @@
       let inPlace = false;
       if (row && row._source !== source && message?.role === 'assistant'
         && row.classList.contains('ba-bubble--assistant')) {
-        inPlace = this.updateStreamingBubble(row, message, live);
+        inPlace = page.updateStreamingBubble(row, message, live);
         if (inPlace) row._source = source;
       }
       if (!inPlace && (!row || row._source !== source)) {
@@ -2240,6 +2240,18 @@
           if (Number.isFinite(right) && (!Number.isFinite(left) || right < left)) previous.connector_sequence = right;
           continue;
         }
+        if (source.role === 'assistant' && !source.tool_calls && (source.content || '').trim() !== '') {
+          const norm = source.content.trim();
+          let dup = false;
+          for (let k = messages.length - 1; k >= 0; k -= 1) {
+            if (messages[k].role === 'user') break;
+            if (messages[k].role === 'assistant' && !messages[k].tool_calls && (messages[k].content || '').trim() === norm) {
+              dup = true;
+              break;
+            }
+          }
+          if (dup) continue;
+        }
         messages.push({ ...source, _sourceIndex: i });
       }
       for (let index = 0; index < messages.length - 1; index += 1) {
@@ -3348,6 +3360,17 @@
       }
     },
 
+    hasDuplicateRecentAssistant(text) {
+      const norm = String(text || '').trim();
+      if (!norm) return false;
+      for (let i = this.messages.length - 1; i >= 0; i -= 1) {
+        const msg = this.messages[i];
+        if (msg?.role === 'user') break;
+        if (msg?.role === 'assistant' && !msg.tool_calls && (msg.content || '').trim() === norm) return true;
+      }
+      return false;
+    },
+
     async stopCurrentRun() {
       if (this.runLocation !== 'local') {
         this.abort?.abort();
@@ -3709,7 +3732,9 @@
           this.localAssistant = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant') last.content = this.localAssistant;
-          else this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
+          else if (!this.hasDuplicateRecentAssistant(this.localAssistant)) {
+            this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
+          }
           this.renderThread();
         } else if (canonical.type === 'assistant.reasoning' && typeof canonical.payload?.text === 'string') {
           const text = canonical.payload.text;

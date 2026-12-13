@@ -6,6 +6,7 @@ const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { suspensionState } = require('./policy/suspension');
 const {
+  MAX_CONNECTOR_FRAME_BYTES,
   CONNECTOR_PROTOCOL_VERSION,
   CONNECTOR_METHODS,
   CONNECTOR_RELAY_METHODS,
@@ -79,7 +80,7 @@ class ConnectorHub {
   attach(httpServer) {
     if (!httpServer || this.wss) return;
     this.httpServer = httpServer;
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CONNECTOR_FRAME_BYTES });
     httpServer.on('upgrade', this._onUpgrade);
     this.heartbeatTimer = setInterval(() => this._heartbeat(), HEARTBEAT_MS);
     this.heartbeatTimer.unref?.();
@@ -117,6 +118,7 @@ class ConnectorHub {
       lastActivity: Date.now(),
       pending: new Map(),
       subscriptions: new Map(),
+      terminals: new Map(),
       messageChain: Promise.resolve(),
       closed: false,
       alive: true,
@@ -124,6 +126,7 @@ class ConnectorHub {
     this.connections.set(connector.id, connection);
     if (existing && existing.ws !== ws) {
       existing.closed = true;
+      for (const terminal of existing.terminals?.values() || []) terminal.finish('offline');
       try { existing.ws.close(1000, 'replaced by a newer connector connection'); } catch (_) {}
     }
 
@@ -194,7 +197,12 @@ class ConnectorHub {
   _send(connection, frame) {
     if (!connection || connection.closed) return false;
     if (connection.ws.readyState !== WebSocket.OPEN) return false;
-    try { connection.ws.send(JSON.stringify(frame)); return true; } catch (_) { return false; }
+    try {
+      const data = typeof frame === 'string' ? frame : JSON.stringify(frame);
+      if (Buffer.byteLength(data) > MAX_CONNECTOR_FRAME_BYTES) return false;
+      connection.ws.send(data);
+      return true;
+    } catch (_) { return false; }
   }
 
   _respond(connection, id, ok, value) {
@@ -311,6 +319,9 @@ class ConnectorHub {
       return;
     }
     const payload = message.payload;
+    if (message.event === 'terminal.output' || message.event === 'terminal.exit') {
+      return connection.terminals?.get(payload.sessionId)?.receive(message.event, payload);
+    }
     if (message.event === 'run.event') return this._ingestRunEvent(connection, payload);
     if (message.event === 'run.status') return this._ingestRunStatus(connection, payload);
     if (message.event === 'approval.requested') return this._ingestApproval(connection, payload);
@@ -389,7 +400,8 @@ class ConnectorHub {
       sequence,
       threadId: thread.id,
       requestId: payload.requestId,
-      event: { ...canonical, sequence, type },
+      event: type === 'recap.failed' ? { sequence, type, payload: { cycle: eventPayload.cycle } }
+        : { ...canonical, sequence, type },
     };
     const client = await this.db.connect();
     let appended = null;
@@ -414,7 +426,7 @@ class ConnectorHub {
           WHERE id = $1 FOR UPDATE`, [run.id]);
         if (!lockedRun.rows[0]) { await client.query('ROLLBACK'); return; }
       }
-      await this._persistCanonicalEvent(client, thread.id, type, eventPayload, sequence);
+      await this._persistCanonicalEvent(client, thread.id, type, eventPayload, sequence, payload.runId);
       await client.query(`UPDATE agent_threads SET connector_sequence = $1, updated_at = now() WHERE id = $2`, [sequence, thread.id]);
       if (run) {
         await client.query(`UPDATE agent_connector_runs SET last_sequence = GREATEST(last_sequence, $1), run_id = COALESCE($2, run_id), updated_at = now()
@@ -509,7 +521,7 @@ class ConnectorHub {
     } else if (type === 'recap.failed') {
       this._publish(thread.id, { kind: 'recap.failed', threadId: thread.id,
         runId: payload.runId || null, cycle: Number(eventPayload.cycle) || 0,
-        error: String(eventPayload.error || '') });
+        error: '复核失败，未确认任务完成' });
     } else if (type === 'recap.completed') {
       const recapStatus = String(eventPayload.status || '').toLowerCase();
       const summary = String(eventPayload.summary || '');
@@ -523,7 +535,7 @@ class ConnectorHub {
             ? eventPayload.reasons.filter(item => typeof item === 'string').slice(0, 10)
             : [],
           neededFromUser: String(eventPayload.needed_from_user || '') });
-        if (runId && this._rememberOnce(this.notifiedRecaps, `${thread.id}:${runId}:${recapStatus}`)) {
+        if (runId && this._rememberOnce(this.notifiedRecaps, `${thread.id}:${runId}:${recapStatus}:${sequence}`)) {
           const event = recapStatus === 'impossible'
             ? 'response_stop_failure'
             : recapStatus === 'paused'
@@ -552,7 +564,7 @@ class ConnectorHub {
         ? 'succeeded'
         : type === 'run.failed'
           ? 'failed'
-          : type === 'run.cancelled'
+          : type === 'run.cancelled' || type === 'run.paused'
             ? 'cancelled'
             : type === 'run.started'
               ? 'running'
@@ -579,7 +591,7 @@ class ConnectorHub {
         ? 'succeeded'
         : type === 'run.failed'
           ? 'failed'
-          : type === 'run.cancelled'
+          : type === 'run.cancelled' || type === 'run.paused'
             ? 'cancelled'
             : null;
       if (lifecycleStatus) {
@@ -662,7 +674,19 @@ class ConnectorHub {
     });
   }
 
-  async _persistCanonicalEvent(client, threadId, type, payload, sequence) {
+  async _persistCanonicalEvent(client, threadId, type, payload, sequence, runId = null) {
+    if (['recap.feedback', 'recap.completed', 'recap.failed'].includes(type)) {
+      const status = type === 'recap.failed' ? 'failed' : type === 'recap.feedback' ? 'incomplete' : payload.status;
+      if (!['completed', 'paused', 'impossible', 'incomplete', 'failed'].includes(status)) return;
+      const list = values => Array.isArray(values) ? values.filter(v => typeof v === 'string').slice(0, 20) : [];
+      const meta = { runId, status, cycle: Number(payload.cycle) || 1,
+        reasons: list(payload.reasons), remaining: list(payload.remaining), evidence: list(payload.evidence),
+        neededFromUser: String(payload.needed_from_user || '') };
+      await client.query(`INSERT INTO agent_messages (thread_id, role, content, tool_calls, connector_sequence)
+        VALUES ($1, 'recap', $2, $3::jsonb, $4)`,
+      [threadId, String(payload.summary || ''), JSON.stringify(meta), sequence]);
+      return;
+    }
     if (type === 'user.input' && typeof payload.text === 'string') {
       // Ledger runs already inserted their prompt when the CR route received
       // it; matching content only gains the event cursor. TUI-origin runs have
@@ -685,7 +709,18 @@ class ConnectorHub {
       if (last.rows[0]?.role === 'assistant') {
         await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`, [payload.text, sequence, last.rows[0].id]);
       } else if (payload.text.trim() !== '') {
-        await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
+        const recentAssistant = await client.query(
+          `SELECT id, content FROM agent_messages
+           WHERE thread_id = $1 AND role = 'assistant'
+             AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)
+           ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+          [threadId]
+        );
+        if (recentAssistant.rows[0] && (recentAssistant.rows[0].content || '').trim() === payload.text.trim()) {
+          await client.query(`UPDATE agent_messages SET connector_sequence = $1 WHERE id = $2`, [sequence, recentAssistant.rows[0].id]);
+        } else {
+          await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
+        }
       }
     } else if (type === 'plan.updated') {
       // The latest plan replaces the whole checklist and is not part of the
@@ -824,7 +859,7 @@ class ConnectorHub {
           if (type === 'user.input' && typeof payload.text === 'string') {
             await this._persistHistoryUserInput(client, threadId, payload.text, sequence);
           } else {
-            await this._persistCanonicalEvent(client, threadId, type, payload, sequence);
+            await this._persistCanonicalEvent(client, threadId, type, payload, sequence, event.runId);
           }
           pageCursor = sequence;
           imported += 1;
@@ -864,19 +899,8 @@ class ConnectorHub {
       } else {
         this.unwatchRun(connection.connector.id, thread.id, payload.runId || null).catch(() => {});
       }
-      if (TERMINAL_RUN_STATUSES.has(status)
-        && this._rememberOnce(this.notifiedRunTerminals, `${thread.id}:${payload.runId || payload.requestId}:${status}`)) {
-        const failed = status !== 'succeeded';
-        this._notifyHook({
-          userId: thread.user_id,
-          harness: 'blora_agent',
-          event: failed ? 'response_stop_failure' : 'response_stop',
-          sessionId: thread.daemon_session_id,
-          sessionTitle: thread.title,
-          detail: failed ? {
-            message: status === 'interrupted' ? '运行已中断，需要人工核查' : status === 'cancelled' ? '运行已取消' : '运行失败',
-          } : {},
-        });
+      if (TERMINAL_RUN_STATUSES.has(status)) {
+        this._notifyRunTerminal(thread, status, payload.runId, payload.requestId);
       }
       return;
     }
@@ -977,6 +1001,10 @@ class ConnectorHub {
     return connection?.hello && !connection.closed ? connection.connectorVersion || null : null;
   }
 
+  connectorCapabilities(connectorId) {
+    return this.isOnline(connectorId) ? Array.from(this.connections.get(connectorId).remoteCapabilities || []) : [];
+  }
+
   supportsCapability(connectorId, capability) {
     const connection = this.connections.get(connectorId);
     return !!connection?.hello && !connection.closed
@@ -996,6 +1024,10 @@ class ConnectorHub {
     }
     const id = options.id || `req_${randomUUID()}`;
     if (!isSafeId(id)) throw Object.assign(new Error('Invalid request id'), { code: 'invalid_request', status: 400 });
+    const frame = JSON.stringify({ type: 'request', id, method, params });
+    if (Buffer.byteLength(frame) > MAX_CONNECTOR_FRAME_BYTES) {
+      throw Object.assign(new Error('连接器请求过大'), { code: 'frame_too_large', status: 413 });
+    }
     const timeoutMs = Math.max(1, Math.min(Number(options.timeoutMs) || REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -1019,7 +1051,7 @@ class ConnectorHub {
       }
       timer.unref?.();
       connection.pending.set(id, { resolve, reject, timer, method });
-      if (!this._send(connection, { type: 'request', id, method, params })) {
+      if (!this._send(connection, frame)) {
         clearTimeout(timer);
         connection.pending.delete(id);
         const error = new Error('连接器当前离线');
@@ -1034,6 +1066,7 @@ class ConnectorHub {
     const connection = this.connections.get(connectorId);
     if (!connection) return;
     connection.closed = true;
+    for (const terminal of connection.terminals?.values() || []) terminal.finish('offline');
     try { connection.ws.close(1008, reason); } catch (_) {}
   }
 
@@ -1072,6 +1105,7 @@ class ConnectorHub {
   async _onClose(connection) {
     if (connection.cleanupDone) return;
     connection.cleanupDone = true;
+    for (const terminal of connection.terminals?.values() || []) terminal.finish('offline');
     connection.closed = true;
     for (const pending of connection.pending.values()) {
       clearTimeout(pending.timer);
