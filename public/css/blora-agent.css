@@ -2486,6 +2486,69 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
   #bloraAgentPage #baThread > * { opacity: 0; transform: translateY(10px); }
 }
 
+#bloraAgentPage .ba-bubble-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 176px;
+  max-width: min(240px, 90vw);
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--g-tint-menu-clear, var(--g-tint-menu, color-mix(in srgb, var(--chat-glass) 72%, var(--chat-side))));
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu, blur(36px) saturate(175%)));
+  backdrop-filter: var(--lens, var(--g-fallback-menu, blur(36px) saturate(175%)));
+  box-shadow: var(--g-depth, inset 0 1px 0 rgb(255 255 255 / 18%)), var(--shadow-float, 0 18px 50px rgb(0 0 0 / 38%));
+  color: var(--chat-ink);
+  transform-origin: top left;
+  transition: opacity 0.18s ease, transform 0.24s var(--spring-soft, cubic-bezier(0.22, 1.15, 0.36, 1)), display 0.18s allow-discrete;
+  transition-behavior: allow-discrete;
+}
+#bloraAgentPage .ba-bubble-menu[hidden] {
+  display: none;
+  opacity: 0;
+  transform: scale(0.92);
+}
+@starting-style {
+  #bloraAgentPage .ba-bubble-menu:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+#bloraAgentPage .ba-bubble-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: 500 13.5px/1.3 system-ui;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.16s var(--spring-soft, ease);
+}
+#bloraAgentPage .ba-bubble-menu button:hover {
+  background: var(--lg-chip-hover, var(--chat-line));
+}
+#bloraAgentPage .ba-bubble-menu button:active {
+  transform: scale(0.97);
+}
+#bloraAgentPage .ba-bubble-menu button[data-tone="danger"] {
+  color: #ff453a;
+}
+#bloraAgentPage .ba-bubble-menu button[data-tone="danger"]:hover {
+  background: color-mix(in srgb, #ff453a 15%, transparent);
+}
+#bloraAgentPage .ba-bubble-menu .fluent-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #bloraAgentPage :is(.chat-row,.chat-identity,#baNew,#baSend,#baStop,#chat-tools,#baDetails,#baThread > *) { transition: none !important; }
   @starting-style { #bloraAgentPage :is(#chat-tools:popover-open,#baDetails:popover-open,#baThread > *) { opacity: 0; transform: none; } }

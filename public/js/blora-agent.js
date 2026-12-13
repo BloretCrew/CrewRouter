@@ -306,13 +306,37 @@
       document.getElementById('baContextBtn')?.addEventListener('click', () => this.toggleContextPanel());
       document.querySelector('[data-ba-context-close]')?.addEventListener('click', () => this.toggleContextPanel(false));
       document.addEventListener('click', (event) => {
+        const bubbleMenu = document.getElementById('baBubbleMenu');
+        if (bubbleMenu && !bubbleMenu.hidden && !event.target.closest('#baBubbleMenu')) {
+          this.hideBubbleMenu();
+        }
+        const historyMenu = document.getElementById('baHistoryMenu');
+        if (historyMenu && !historyMenu.hidden && !event.target.closest('#baHistoryMenu')) {
+          this.hideHistoryMenu();
+        }
         const panel = document.getElementById('baContextPanel');
         if (!panel || panel.hidden) return;
         if (event.target.closest('#baContextPanel') || event.target.closest('#baContextBtn')) return;
         this.toggleContextPanel(false);
       });
       document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') this.toggleContextPanel(false);
+        if (event.key === 'Escape') {
+          this.toggleContextPanel(false);
+          this.hideBubbleMenu();
+          this.hideHistoryMenu();
+        }
+      });
+      document.getElementById('baThread')?.addEventListener('contextmenu', (event) => this.openBubbleMenu(event));
+      document.getElementById('baThread')?.addEventListener('scroll', () => this.hideBubbleMenu(), { passive: true });
+      document.getElementById('baBubbleMenu')?.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-bubble-action]');
+        if (btn) this.runBubbleAction(btn.dataset.bubbleAction);
+      });
+      document.getElementById('baHistoryList')?.addEventListener('contextmenu', (event) => this.openHistoryMenu(event));
+      document.getElementById('baHistoryList')?.addEventListener('scroll', () => this.hideHistoryMenu(), { passive: true });
+      document.getElementById('baHistoryMenu')?.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-history-action]');
+        if (btn) this.runHistoryAction(btn.dataset.historyAction);
       });
       document.getElementById('baHistoryToggle')?.addEventListener('click', () => this.toggleHistory(true));
       document.getElementById('baOverlay')?.addEventListener('click', () => this.toggleHistory(false));
@@ -2199,7 +2223,8 @@
       // delta before the thinking that preceded it. Merge split reasoning rows
       // and put that thinking back in front of the answer it belongs to.
       const messages = [];
-      for (const source of this.messages) {
+      for (let i = 0; i < this.messages.length; i += 1) {
+        const source = this.messages[i];
         if (source.role === 'reasoning' && messages[messages.length - 1]?.role === 'reasoning') {
           const previous = messages[messages.length - 1];
           previous.content = `${previous.content || ''}${previous.content ? '\n' : ''}${source.content || ''}`;
@@ -2208,7 +2233,7 @@
           if (Number.isFinite(right) && (!Number.isFinite(left) || right < left)) previous.connector_sequence = right;
           continue;
         }
-        messages.push({ ...source });
+        messages.push({ ...source, _sourceIndex: i });
       }
       for (let index = 0; index < messages.length - 1; index += 1) {
         const answer = messages[index];
@@ -2512,7 +2537,258 @@
         ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(String(message.reasoning))}</pre></details>`
         : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
-      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}">${reasoning}<div class="ba-markdown">${content}</div>${attachments}</div>`;
+      const indexAttr = Number.isFinite(message._sourceIndex) ? ` data-msg-index="${message._sourceIndex}"` : '';
+      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}>${reasoning}<div class="ba-markdown">${content}</div>${attachments}</div>`;
+    },
+
+    positionContextMenu(menu, event) {
+      menu.hidden = false;
+      const rect = menu.getBoundingClientRect();
+      const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - rect.width - 8));
+      const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - rect.height - 8));
+      menu.style.left = `${Math.round(x)}px`;
+      menu.style.top = `${Math.round(y)}px`;
+      menu.style.transformOrigin = `${event.clientX > window.innerWidth - rect.width - 16 ? 'right' : 'left'} ${event.clientY > window.innerHeight - rect.height - 16 ? 'bottom' : 'top'}`;
+    },
+
+    openBubbleMenu(event) {
+      const bubble = event.target.closest('.ba-bubble--user, .ba-bubble--assistant');
+      const menu = document.getElementById('baBubbleMenu');
+      if (!bubble || !menu) return;
+      event.preventDefault();
+      this.hideHistoryMenu();
+      const idx = bubble.dataset.msgIndex !== '' && bubble.dataset.msgIndex !== undefined ? Number(bubble.dataset.msgIndex) : NaN;
+      const message = Number.isFinite(idx) ? this.messages[idx] : null;
+      const selection = window.getSelection?.()?.toString()?.trim() || '';
+      const rawText = message?.content || bubble.querySelector('.ba-markdown')?.innerText || bubble.innerText || '';
+      const role = bubble.classList.contains('ba-bubble--user') ? 'user' : 'assistant';
+      const isCloudChat = this.mode === 'chat' && this.runLocation === 'cloud';
+      this._bubbleContext = { idx, message, role, text: selection || rawText, fullText: rawText };
+
+      const regenBtn = menu.querySelector('[data-bubble-action="regenerate"]');
+      const editBtn = menu.querySelector('[data-bubble-action="edit"]');
+      const delBtn = menu.querySelector('[data-bubble-action="delete"]');
+      const forkBtn = menu.querySelector('[data-bubble-action="fork"]');
+      if (regenBtn) regenBtn.hidden = role !== 'assistant' || this.streaming || !Number.isFinite(idx);
+      if (editBtn) editBtn.hidden = role !== 'user';
+      if (delBtn) delBtn.hidden = !isCloudChat || !this.activeId || !Number.isFinite(idx) || this.streaming;
+      if (forkBtn) forkBtn.hidden = this.mode === 'imagine';
+
+      this.positionContextMenu(menu, event);
+    },
+
+    hideBubbleMenu() {
+      const menu = document.getElementById('baBubbleMenu');
+      if (menu && !menu.hidden) menu.hidden = true;
+    },
+
+    async runBubbleAction(action) {
+      const ctx = this._bubbleContext;
+      this.hideBubbleMenu();
+      if (!ctx) return;
+      const input = document.getElementById('baInput');
+      if (action === 'copy') {
+        try {
+          await navigator.clipboard.writeText(ctx.text || '');
+          window.app?.showToast?.(t('已复制'), 'success');
+        } catch (_) {}
+        return;
+      }
+      if (action === 'quote') {
+        if (!input) return;
+        const snippet = String(ctx.fullText || '').trim().split('\n').slice(0, 6).map(line => `> ${line}`).join('\n');
+        input.value = `${snippet}\n\n${input.value || ''}`.trimStart();
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+        return;
+      }
+      if (action === 'edit') {
+        if (!input) return;
+        input.value = String(ctx.fullText || '');
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+        return;
+      }
+      if (action === 'regenerate') {
+        if (this.streaming || !Number.isFinite(ctx.idx)) return;
+        let promptText = '';
+        for (let i = ctx.idx - 1; i >= 0; i -= 1) {
+          if (this.messages[i]?.role === 'user' && this.messages[i].content) {
+            promptText = this.messages[i].content;
+            break;
+          }
+        }
+        if (!promptText || !input) return;
+        input.value = promptText;
+        input.dispatchEvent(new Event('input'));
+        document.getElementById('baComposer')?.requestSubmit();
+        return;
+      }
+      if (action === 'fork') {
+        if (this.mode === 'chat' && this.runLocation === 'cloud' && this.activeId && Number.isFinite(ctx.idx)) {
+          try {
+            let forkedId = null;
+            if (ctx.idx >= this.messages.length - 1) {
+              const res = await fetch(`/api/conversations/${this.activeId}/fork`, {
+                method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders(),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.id) throw new Error(data.error || t('分支对话失败'));
+              forkedId = data.id;
+            } else {
+              const sliced = this.messages.slice(0, ctx.idx + 1).map(m => ({
+                role: m.role, content: m.content || '', reasoning: m.reasoning || undefined,
+              }));
+              const active = (this.conversations || []).find(c => Number(c.id) === Number(this.activeId));
+              const res = await fetch('/api/conversations', {
+                method: 'POST', credentials: 'same-origin',
+                headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                  title: `${active?.title || t('对话')} (${t('分支')})`,
+                  model: this.selectedModel(),
+                  system_prompt: document.getElementById('baSystem')?.value || '',
+                  temperature: Number(document.getElementById('baTemperature')?.value || 1),
+                  max_tokens: Number(document.getElementById('baMaxTokens')?.value || 4096),
+                  messages: sliced,
+                }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.id) throw new Error(data.error || t('分支对话失败'));
+              forkedId = data.id;
+            }
+            await this.loadConversation(forkedId);
+            window.app?.showToast?.(t('已创建分支对话'), 'success');
+          } catch (error) {
+            this.appendError(error.message || t('分支对话失败'));
+          }
+          return;
+        }
+        await this.startNew();
+        if (input && ctx.fullText) {
+          const snippet = String(ctx.fullText).trim().split('\n').slice(0, 8).map(line => `> ${line}`).join('\n');
+          input.value = `${snippet}\n\n`;
+          input.dispatchEvent(new Event('input'));
+          input.focus();
+        }
+        return;
+      }
+      if (action === 'delete') {
+        if (this.mode !== 'chat' || this.runLocation !== 'cloud' || !this.activeId || !Number.isFinite(ctx.idx)) return;
+        try {
+          const res = await fetch(`/api/conversations/${this.activeId}/messages/${ctx.idx}`, {
+            method: 'DELETE', credentials: 'same-origin', headers: await this.csrfHeaders(),
+          });
+          if (!res.ok) throw new Error(t('删除消息失败'));
+          this.messages.splice(ctx.idx, 1);
+          this.renderThread();
+          this.loadHistory();
+        } catch (error) {
+          this.appendError(error.message || t('删除消息失败'));
+        }
+      }
+    },
+
+    openHistoryMenu(event) {
+      const row = event.target.closest('.chat-row');
+      const menu = document.getElementById('baHistoryMenu');
+      if (!row || !menu) return;
+      event.preventDefault();
+      this.hideBubbleMenu();
+      const id = row.dataset.id ? Number(row.dataset.id) : null;
+      const sessionId = row.dataset.session || '';
+      const title = row.querySelector('strong')?.textContent || '';
+      const isCloudChat = this.mode === 'chat' && this.runLocation === 'cloud' && Number.isFinite(id) && id > 0;
+      this._historyContext = { row, id, sessionId, title };
+
+      const renameBtn = menu.querySelector('[data-history-action="rename"]');
+      const forkBtn = menu.querySelector('[data-history-action="fork"]');
+      const delBtn = menu.querySelector('[data-history-action="delete"]');
+      if (renameBtn) renameBtn.hidden = !isCloudChat;
+      if (forkBtn) forkBtn.hidden = !isCloudChat;
+      if (delBtn) delBtn.hidden = !isCloudChat;
+
+      this.positionContextMenu(menu, event);
+    },
+
+    hideHistoryMenu() {
+      const menu = document.getElementById('baHistoryMenu');
+      if (menu && !menu.hidden) menu.hidden = true;
+    },
+
+    async runHistoryAction(action) {
+      const ctx = this._historyContext;
+      this.hideHistoryMenu();
+      if (!ctx) return;
+      if (action === 'open') {
+        ctx.row?.click();
+        return;
+      }
+      if (action === 'copy') {
+        try {
+          await navigator.clipboard.writeText(ctx.title || '');
+          window.app?.showToast?.(t('已复制'), 'success');
+        } catch (_) {}
+        return;
+      }
+      if (!ctx.id || this.mode !== 'chat' || this.runLocation !== 'cloud') return;
+      if (action === 'rename') {
+        const modal = Dialog.showModal({
+          title: t('重命名对话'),
+          width: 400,
+          content: `<div class="form-group"><input id="baRenameInput" class="blora-input" value="${Dom.escapeHtml(ctx.title)}" maxlength="120" placeholder="${Dom.escapeHtml(t('输入新标题'))}"></div>`,
+          footer: `<button type="button" class="blora-button" data-variant="outline" data-rename-cancel>${t('取消')}</button><button type="button" class="blora-button" data-variant="primary" data-rename-save>${t('保存')}</button>`,
+        });
+        const inputEl = modal.element.querySelector('#baRenameInput');
+        inputEl?.focus();
+        inputEl?.select();
+        modal.element.querySelector('[data-rename-cancel]')?.addEventListener('click', () => modal.close(false));
+        const submitRename = async () => {
+          const title = (inputEl?.value || '').trim();
+          if (!title) return;
+          try {
+            const res = await fetch(`/api/conversations/${ctx.id}`, {
+              method: 'PUT', credentials: 'same-origin',
+              headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ title }),
+            });
+            if (!res.ok) throw new Error(t('重命名失败'));
+            modal.close(true);
+            await this.loadHistory();
+          } catch (error) {
+            this.appendError(error.message || t('重命名失败'));
+          }
+        };
+        modal.element.querySelector('[data-rename-save]')?.addEventListener('click', submitRename);
+        inputEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitRename(); } });
+        return;
+      }
+      if (action === 'fork') {
+        try {
+          const res = await fetch(`/api/conversations/${ctx.id}/fork`, {
+            method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders(),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.id) throw new Error(data.error || t('分支对话失败'));
+          await this.loadConversation(data.id);
+          window.app?.showToast?.(t('已创建分支对话'), 'success');
+        } catch (error) {
+          this.appendError(error.message || t('分支对话失败'));
+        }
+        return;
+      }
+      if (action === 'delete') {
+        if (!await Dialog.confirm(t('删除对话'), `${Dom.escapeHtml(ctx.title)}：${t('删除后将无法恢复。')}`, { danger: true, confirmText: t('删除') })) return;
+        try {
+          const res = await fetch(`/api/conversations/${ctx.id}`, {
+            method: 'DELETE', credentials: 'same-origin', headers: await this.csrfHeaders(),
+          });
+          if (!res.ok) throw new Error(t('删除对话失败'));
+          if (Number(this.activeId) === Number(ctx.id)) await this.startNew();
+          await this.loadHistory();
+        } catch (error) {
+          this.appendError(error.message || t('删除对话失败'));
+        }
+      }
     },
 
     riskLabel(flag) {

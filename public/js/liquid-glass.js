@@ -273,6 +273,7 @@
       NATIVE_POPOVER,
       '#bloraAgentPage #baContextPanel:not([hidden])',
       '#bloraAgentPage #baBubbleMenu:not([hidden])',
+      '#bloraAgentPage #baHistoryMenu:not([hidden])',
       '.blora-dropdown__menu',
       '.blora-select__popup',
       '.library-key-bubble-menu',
