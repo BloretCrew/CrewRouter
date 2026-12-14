@@ -258,17 +258,18 @@ async function saveQuotes(db, source, result) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const previousStatus = await client.query('SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
     if (result.status === 'ok' || result.status === 'no_matches') {
       await client.query('DELETE FROM billing_rate_quotes WHERE source=$1', [source.id]);
     }
     for (const quote of result.quotes) {
       await client.query(`INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())`, [quote.model_id, source.id, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
     }
-    const checkedAt = result.status === 'error' ? 'COALESCE($5,NOW())' : 'NOW()';
-    const parameters = [source.id, result.status, result.error, result.quotes.length];
-    if (result.status === 'error') parameters.push(previousStatus.rows[0]?.last_checked_at ?? null);
-    await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,quote_count) VALUES($1,$2,$3,${checkedAt},$4) ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,last_checked_at=EXCLUDED.last_checked_at,quote_count=EXCLUDED.quote_count`, parameters);
+    const checkedAt = result.status === 'error' ? `COALESCE((SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1),NOW())` : 'NOW()';
+    await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,last_attempt_at,quote_count)
+      SELECT $1::varchar,$2,$3,${checkedAt},NOW(),$4
+      ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,
+        last_checked_at=CASE WHEN EXCLUDED.status='error' THEN billing_rate_source_status.last_checked_at ELSE EXCLUDED.last_checked_at END,
+        last_attempt_at=NOW(),quote_count=EXCLUDED.quote_count`, [source.id, result.status, result.error, result.quotes.length]);
     await client.query('COMMIT');
   } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
   finally { client.release(); }
@@ -298,10 +299,10 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
   for (const source of PRICE_SOURCES) {
     if (onlySources && !onlySources.includes(source.id)) continue;
     if (skipSources.includes(source.id)) continue;
-    const sourceState = await db.query('SELECT status,last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
+    const sourceState = await db.query('SELECT status,last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
     const previous = sourceState.rows[0];
     if (!forceSources.includes(source.id) && previous && previous.status !== 'not_configured'
-        && !shouldRetryPriceSource(previous.status, previous.last_checked_at)) continue;
+        && !shouldRetryPriceSource(previous.status, previous.last_attempt_at || previous.last_checked_at)) continue;
     const result = await fetchSource(source, settings, models);
     await saveQuotes(db, source, result);
     updatedSources.push(source.id);
@@ -660,8 +661,8 @@ async function schedulerTick() {
     const settings = await readSettings();
     const [syncState, dueSources, sourceFailures] = await Promise.all([
       pool.query("SELECT value FROM settings WHERE key='billing_rates_last_price_sync_at'"),
-      pool.query("SELECT 1 FROM billing_rate_source_status WHERE status IN ('ok','no_matches') AND (last_checked_at IS NULL OR last_checked_at <= NOW()-INTERVAL '6 hours') LIMIT 1"),
-      pool.query("SELECT 1 FROM billing_rate_source_status WHERE status='error' AND (last_checked_at IS NULL OR last_checked_at <= NOW()-INTERVAL '15 minutes') LIMIT 1"),
+      pool.query("SELECT 1 FROM billing_rate_source_status WHERE status IN ('ok','no_matches') AND (last_attempt_at IS NULL OR last_attempt_at <= NOW()-INTERVAL '6 hours') LIMIT 1"),
+      pool.query("SELECT 1 FROM billing_rate_source_status WHERE status='error' AND (last_attempt_at IS NULL OR last_attempt_at <= NOW()-INTERVAL '15 minutes') LIMIT 1"),
     ]);
     const lastSync = syncState.rows[0] ? new Date(jsonValue(syncState.rows[0].value)).getTime() : 0;
     if (sourceFailures.rows.length || dueSources.rows.length || !Number.isFinite(lastSync) || Date.now()-lastSync >= PRICE_SYNC_INTERVAL_MS) {

@@ -24,6 +24,7 @@ async function main() {
     `);
     await ensureBillingRatesSchema(pool);
     await ensureBillingRatesSchema(pool);
+    assert.ok((await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name='billing_rate_source_status' AND column_name='last_attempt_at'")).rows.length, 'source schema migration adds latest attempt timestamp');
     await pool.query(`
       INSERT INTO models(id,name,upstream_model_id,image_ratio) VALUES ('m1','Model 1','upstream-1',2);
       INSERT INTO settings(key,value) VALUES ('billing_rates_enabled','false'::jsonb);
@@ -122,6 +123,13 @@ async function main() {
     assert.equal(failedQuoteStatus.rows[0].quotes.find(quote => quote.source === 'official').source_status, 'error', 'retained quote exposes the current failed source status');
     const failedSourcePreview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(failedSourcePreview.source, 'openrouter', 'a failed official source is skipped in favor of a healthy lower-priority quote');
+    const failedSourceTimes = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='official'");
+    const failedAttemptAt = failedSourceTimes.rows[0].last_attempt_at;
+    await saveQuotes(pool, { id: 'official' }, { quotes: [], status: 'error', error: 'retry test' });
+    const retriedSourceTimes = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='official'");
+    assert.equal(retriedSourceTimes.rows[0].last_checked_at.getTime(), failedSourceTimes.rows[0].last_checked_at.getTime(), 'failed attempt preserves last successful check time');
+    assert.ok(retriedSourceTimes.rows[0].last_attempt_at.getTime() >= failedAttemptAt.getTime(), 'failed attempt refreshes retry backoff time');
+    assert.equal(require('../utils/automatic-billing-rates').shouldRetryPriceSource('error', retriedSourceTimes.rows[0].last_attempt_at, Date.now()), false);
     await pool.query("UPDATE billing_rate_source_status SET status='ok' WHERE source='official'");
     const previewSettings = await readSettings(pool);
     const previewFingerprint = await getPreviewInputFingerprint(pool, previewSettings);

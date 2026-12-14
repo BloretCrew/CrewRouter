@@ -88,6 +88,7 @@ test('failed sources retry after fifteen minutes and successful sources refresh 
   assert.equal(shouldRetryPriceSource('ok', new Date(now), now), false);
   assert.equal(shouldRetryPriceSource('ok', new Date(now - 6 * 60 * 60 * 1000), now), true);
   assert.equal(shouldRetryPriceSource('no_matches', new Date(now), now), false);
+  assert.equal(shouldRetryPriceSource('error', new Date(now - 2 * 60 * 1000), now), false, 'retry delay starts from the latest failed attempt');
 });
 
 test('an unconfigured source does not bypass the six-hour scheduler gate after its first check', () => {
@@ -99,7 +100,8 @@ test('an unconfigured source does not bypass the six-hour scheduler gate after i
 test('price source status stores the six-hour quote refresh schedule and short error retry', () => {
   const source = require('node:fs').readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
   assert.ok(source.includes("status IN ('ok','no_matches')") && source.includes("INTERVAL '6 hours'"));
-  assert.match(source, /status='error'.*INTERVAL '15 minutes'/);
+  assert.match(source, /status='error'.*last_attempt_at.*INTERVAL '15 minutes'/);
+  assert.match(source, /previous.last_attempt_at || previous.last_checked_at/);
 });
 
 test('exchange-rate fetch requirements follow currencies in available quotes', () => {
