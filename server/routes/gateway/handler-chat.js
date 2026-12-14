@@ -131,6 +131,7 @@ async function handleChatCompletion(req, res) {
 
   for (let i = 0; i < modelQueue.length; i++) {
     req._upstreamAttemptContext.modelIdentity = null;
+    req._upstreamAttemptContext.quotaModel = null;
     const queueModelId = modelQueue[i];
     const hasMore = i < modelQueue.length - 1;
     const suppressErrorResponse = hasMore;
@@ -149,6 +150,7 @@ async function handleChatCompletion(req, res) {
 
     // 将 model 解析为上游模型 id（别名→原始id）
     const userRequestedModel = queueModelId;
+    req._upstreamAttemptContext.quotaModel = modelConfig;
     model = modelConfig.upstream_model_id || modelConfig.id;
 
     // TestModel 特殊处理：直接返回固定文本，不调用外部 API
@@ -381,10 +383,14 @@ async function handleChatCompletion(req, res) {
     // 倍率计费：按实际成功的模型计费
     const totalTokens = (result.promptTokens || 0) + (result.completionTokens || 0);
     let weightedTokens = 0;
+    let equivalentRequests = 0;
+    let imageTokens = 0;
     let pointsCost = 0;
     if (totalTokens > 0) {
       const calculated = calculateCost(modelConfig, result, req.body);
       weightedTokens = calculated.weightedTokens;
+      equivalentRequests = calculated.equivalentRequests;
+      imageTokens = calculated.imageTokens;
       pointsCost = calculated.pointsCost;
     }
 
@@ -416,7 +422,7 @@ async function handleChatCompletion(req, res) {
            result.cachedTokens || 0, weightedTokens,
            provider?.id || null, 'chat', JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, pointsCost: adjustedPointsCost });
+           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
         recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);

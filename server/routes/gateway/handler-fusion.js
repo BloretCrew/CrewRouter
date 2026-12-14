@@ -62,14 +62,16 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
     );
     signal?.throwIfAborted();
     usageResult = await recordUsageAndDeduct({ pool, signal, writeUsageDetail, quotaAttemptWeights: result.billing[billingAttemptWeights] ?? new Map(),
-      usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
+      usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens, image_tokens, equivalent_requests,
        weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, ${usageMetricPlaceholders(20)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
-       fusionPromptTokens, fusionCompletionTokens,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
+       fusionPromptTokens, fusionCompletionTokens, result.billing.imageTokens || 0, result.billing.equivalentRequests || 0,
        totalWeightedTokens, null, 'fusion',
        JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
        Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, weightedTokens: totalWeightedTokens, pointsCost: adjustedPointsCost });
+       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId,
+      weightedTokens: totalWeightedTokens, equivalentRequests: result.billing.equivalentRequests || 0,
+      imageTokens: result.billing.imageTokens || 0, pointsCost: adjustedPointsCost });
     if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
   } catch (error) {
     signal?.throwIfAborted();

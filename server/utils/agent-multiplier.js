@@ -80,6 +80,7 @@ function normalizeModel(row) {
     providerName: row.provider_name || row.provider || '',
     providerEnabled: row.provider_enabled !== false,
     enabled: row.enabled === true,
+    automaticBillingRatesEnabled: row.automatic_billing_rates_enabled === true,
     currentMultiplier: normalizeModelMultiplier(row.model_multiplier),
     currentCacheMultiplier: normalizeCacheMultiplier(row.cache_multiplier),
     inputPrice: Number(row.input_price_per_1k_tokens || 0),
@@ -105,7 +106,7 @@ async function loadModelsForDraft(db) {
   const result = await db.query(
     `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.provider, m.enabled,
             m.model_multiplier, m.cache_multiplier, m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
-            m.cached_output_price_per_1k_tokens,
+            m.cached_output_price_per_1k_tokens, m.automatic_billing_rates_enabled,
             p.name AS provider_name, p.enabled AS provider_enabled
      FROM models m
      LEFT JOIN providers p ON p.id = m.provider`
@@ -220,6 +221,10 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
       continue;
     }
     const model = resolved.model;
+    if (model.automaticBillingRatesEnabled) {
+      errors.push({ model_ref: refLabel, model_id: model.id, reason: 'automatic_billing_rates_enabled' });
+      continue;
+    }
     if (seenModels.has(model.id)) {
       errors.push({ model_ref: refLabel, model_id: model.id, reason: 'duplicate_model' });
       continue;
@@ -473,9 +478,16 @@ async function applyMultiplierBatch(db, args) {
   const changes = normalized.changes;
   const ids = [...new Set(changes.map(item => item.model_id))].sort();
   const rows = await db.query(
-    'SELECT id, model_multiplier, cache_multiplier FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE',
+    'SELECT id, model_multiplier, cache_multiplier, automatic_billing_rates_enabled FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE',
     [ids]
   );
+  const managed = rows.rows.filter(row => row.automatic_billing_rates_enabled === true);
+  if (managed.length) {
+    const error = new Error('这些模型由自动倍率管理，请先关闭自动倍率后再修改');
+    error.code = 'automatic_billing_rates_enabled';
+    error.details = managed.map(row => row.id);
+    throw error;
+  }
   const byId = new Map(rows.rows.map(row => [row.id, {
     multiplier: normalizeModelMultiplier(row.model_multiplier),
     cacheMultiplier: normalizeCacheMultiplier(row.cache_multiplier)

@@ -29,6 +29,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
              m.reference_cached_output_price_per_1k_tokens,
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
+             brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              m.thinking_model_id, m.non_thinking_model_id,
              p.name AS provider_name, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
@@ -41,6 +42,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       JOIN providers p ON m.provider = p.id
       LEFT JOIN series s ON m.series = s.name
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
+      LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
       WHERE m.id = $1
     `, [modelId]);
 
@@ -71,6 +73,10 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       model_multiplier: row.model_multiplier,
       completion_multiplier: row.completion_multiplier,
       cache_multiplier: row.cache_multiplier,
+      billing_rate_source: row.billing_rate_source || null,
+      billing_rate_target: row.billing_rate_target ?? null,
+      billing_rate_updated_at: row.billing_rate_updated_at || null,
+      billing_rate_details: row.billing_rate_details || null,
       expected_multiplier: row.expected_multiplier,
       cache_hit_rate: row.cache_hit_rate,
       thinking_model_id: row.thinking_model_id,

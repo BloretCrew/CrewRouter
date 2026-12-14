@@ -12,13 +12,24 @@ async function readQuotaTotals(db, client, userId, windows) {
   const values = [userId, longest, ...windows.map(window => window.hours)];
   const cutoff = parameter => `statement_timestamp() - ($${parameter}::double precision * INTERVAL '1 hour')`;
   const totals = windows.map(({ ruleType }, index) => {
-    const aggregate = ruleType === 'requests' ? 'COUNT(*)' : 'SUM(weight)';
+    const aggregate = ruleType === 'requests' ? 'COUNT(*)'
+      : ruleType === 'equivalent_requests' ? 'SUM(equivalent_weight)'
+        : 'SUM(weight)';
     return `COALESCE(${aggregate} FILTER (WHERE created_at >= ${cutoff(index + 3)}), 0) AS total_${index}`;
   }).join(', ');
-  const includeWeight = windows.some(window => window.ruleType === 'tokens');
-  const usage = `SELECT created_at${includeWeight ? ', weighted_tokens AS weight' : ''}
+  const includeTokens = windows.some(window => window.ruleType === 'tokens');
+  const includeEquivalentRequests = windows.some(window => window.ruleType === 'equivalent_requests');
+  const usageColumns = [
+    includeTokens ? 'weighted_tokens AS weight' : null,
+    includeEquivalentRequests ? 'COALESCE(equivalent_requests, 1) AS equivalent_weight' : null,
+  ].filter(Boolean);
+  const reservationColumns = [
+    includeTokens ? 'p.reserved_weight AS weight' : null,
+    includeEquivalentRequests ? '1::double precision AS equivalent_weight' : null,
+  ].filter(Boolean);
+  const usage = `SELECT created_at${usageColumns.length ? `, ${usageColumns.join(', ')}` : ''}
     FROM usage_records WHERE user_id = $1 AND created_at >= ${cutoff(2)}`;
-  const reservations = `SELECT p.created_at${includeWeight ? ', p.reserved_weight AS weight' : ''}
+  const reservations = `SELECT p.created_at${reservationColumns.length ? `, ${reservationColumns.join(', ')}` : ''}
     FROM model_trace_probes p JOIN model_trace_jobs j ON j.id = p.job_id
     WHERE j.user_id = $1 AND p.created_at >= ${cutoff(2)} AND p.status = 'reserved' AND p.quota_covered = TRUE`;
   const queryTotals = source => db.query(`SELECT ${totals} FROM (${source}) quota_usage`, values);
@@ -56,7 +67,7 @@ async function evaluateQuotaRules(userId, raw, client = null) {
     const parsedHours = Number(duration_hours);
     const hours = Number.isFinite(parsedHours) ? parsedHours : 0;
     let windowIndex;
-    if (rule_type === 'requests' || rule_type === 'tokens') {
+    if (rule_type === 'requests' || rule_type === 'equivalent_requests' || rule_type === 'tokens') {
       const key = `${rule_type}:${hours}`;
       if (!windowIndexes.has(key)) {
         windowIndexes.set(key, windows.length);
@@ -69,7 +80,8 @@ async function evaluateQuotaRules(userId, raw, client = null) {
 
   const totals = windows.length ? await readQuotaTotals(client || pool, client, userId, windows) : {};
   return normalized.map(({ rule_type, limit, duration_hours, windowIndex }) => {
-    const used = parseInt(totals[`total_${windowIndex}`], 10) || 0;
+    const parsedUsed = Number(totals[`total_${windowIndex}`]);
+    const used = Number.isFinite(parsedUsed) ? parsedUsed : 0;
     return {
       rule_type,
       limit,

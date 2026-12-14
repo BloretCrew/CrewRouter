@@ -34,7 +34,7 @@ async function sendFusionRequest(baseUrl, provider, body, requestContext, signal
         agent: proxyInfo?.agent,
         requestContext,
         quotaProvider: selectedProvider,
-        quotaModel: selectedProvider._quotaModel,
+        quotaModel: selectedProvider._quotaModel || requestContext?.quotaModel,
         quotaKey: apiKey,
         quotaObserveParsedStream: body.stream === true
       });

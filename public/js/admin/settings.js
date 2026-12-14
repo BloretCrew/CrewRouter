@@ -41,7 +41,6 @@
       if (modelSyncEnabledEl) settings['model_sync_enabled'] = modelSyncEnabledEl.checked;
       const modelSyncIntervalEl = document.getElementById('modelSyncInterval');
       if (modelSyncIntervalEl) settings['model_sync_interval_sec'] = parseInt(modelSyncIntervalEl.value, 10) || 21600;
-
       try {
         const response = await fetch('/api/admin/settings', {
           method: 'PUT',
@@ -63,6 +62,79 @@
         console.error(t('保存设置失败:'), error);
         alert(t('保存失败'));
       }
+    },
+
+    async loadAutomaticBillingRatesSettings() {
+      const response = await fetch('/api/admin/billing-rates');
+      if (!response.ok) return;
+      const data = await response.json();
+      const values = { automaticBillingRatesInterval: data.settings.interval_days, automaticBillingRatesMaxChange: data.settings.max_change_percent, automaticBillingRatesWindow: data.settings.window_days, automaticBillingRatesOfficialUrl: data.settings.official_url, automaticBillingRatesChannelUrl: data.settings.channel_url };
+      for (const [id, value] of Object.entries(values)) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        if (element.type === 'checkbox') element.checked = value === true; else element.value = String(value ?? '');
+      }
+      const status = document.getElementById('automaticBillingRatesStatus');
+      if (status) status.textContent = (data.sources || []).map(source => source.source + ': ' + source.status + ' (' + source.quote_count + ')').join(' · ');
+      if (data.pending_preview) this.renderAutomaticBillingRatesPreview(data.pending_preview);
+      const disable = document.getElementById('disableAutomaticBillingRates');
+      if (disable) disable.hidden = data.settings.enabled !== true;
+    },
+    async createAutomaticBillingRatesPreview() {
+      const status = document.getElementById('automaticBillingRatesStatus');
+      if (status) status.textContent = '正在抓取价格并计算预览…';
+      const response = await fetch('/api/admin/billing-rates/preview', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) { if (status) status.textContent = data.error || '预览生成失败'; return; }
+      this.renderAutomaticBillingRatesPreview(data);
+      if (status) status.textContent = '预览已生成，请检查后确认应用';
+    },
+    async saveAutomaticBillingRatesSettings() {
+      const status = document.getElementById('automaticBillingRatesStatus');
+      const body = {
+        interval_days: Number(document.getElementById('automaticBillingRatesInterval')?.value) || 7,
+        max_change_percent: Number(document.getElementById('automaticBillingRatesMaxChange')?.value) || 10,
+        window_days: Number(document.getElementById('automaticBillingRatesWindow')?.value) || 30,
+        official_url: document.getElementById('automaticBillingRatesOfficialUrl')?.value || '',
+        channel_url: document.getElementById('automaticBillingRatesChannelUrl')?.value || '',
+      };
+      const response = await fetch('/api/admin/billing-rates/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (status) status.textContent = response.ok ? '自动倍率设置已保存' : (data.error || '设置保存失败');
+    },
+    renderAutomaticBillingRatesPreview(preview) {
+      const box = document.getElementById('automaticBillingRatesPreview');
+      if (!box) return;
+      const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+      const rows = (preview.models || []).map(item => {
+        const price = item.status === 'ready'
+          ? escape(item.quote_currency + ' ' + item.input_price_cny_per_million + ' / ' + item.output_price_cny_per_million + ' 元/M Token，汇率 ' + Number(item.exchange_rate).toFixed(6))
+          : escape(item.reason);
+        const multiplier = item.status === 'ready'
+          ? Number(item.current_multiplier).toFixed(4) + ' → ' + Number(item.proposed_multiplier).toFixed(4) + '（目标 ' + Number(item.target_multiplier).toFixed(4) + '）'
+          : '保持当前值';
+        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
+      }).join('');
+      box.innerHTML = '<div><table class="data-table"><thead><tr><th>模型</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div><button type="button" class="btn btn-primary" id="approveAutomaticBillingRates">确认并启用自动倍率</button>';
+      document.getElementById('approveAutomaticBillingRates')?.addEventListener('click', () => this.approveAutomaticBillingRates());
+    },
+    async approveAutomaticBillingRates() {
+      const response = await fetch('/api/admin/billing-rates/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) });
+      const data = await response.json();
+      const status = document.getElementById('automaticBillingRatesStatus');
+      if (status) status.textContent = response.ok ? '倍率已应用，自动更新已启用' : (data.error || '应用失败');
+      if (response.ok) await this.loadAutomaticBillingRatesSettings();
+    },
+    async disableAutomaticBillingRates() {
+      const response = await fetch('/api/admin/billing-rates/disable', { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+      const status = document.getElementById('automaticBillingRatesStatus');
+      if (status) status.textContent = response.ok ? '自动倍率已关闭，价格采集继续运行' : (data.error || '停用失败');
+      if (response.ok) await this.loadAutomaticBillingRatesSettings();
     },
 
     toggleModelSyncSettings() {
@@ -589,6 +661,7 @@
         const modelSyncIntervalEl = document.getElementById('modelSyncInterval');
         if (modelSyncIntervalEl) modelSyncIntervalEl.value = String(settings['model_sync_interval_sec'] || 21600);
         this.toggleModelSyncSettings();
+        await this.loadAutomaticBillingRatesSettings();
 
         // 数据保留配置
         const retentionResponse = await fetch('/api/admin/retention-config');

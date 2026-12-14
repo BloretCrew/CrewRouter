@@ -186,6 +186,7 @@ async function handleAnthropicMessage(req, res) {
 
   for (let i = 0; i < modelQueue.length; i++) {
     req._upstreamAttemptContext.modelIdentity = null;
+    req._upstreamAttemptContext.quotaModel = null;
     const queueModelId = modelQueue[i];
     const hasMore = i < modelQueue.length - 1;
     const suppressErrorResponse = hasMore;
@@ -314,6 +315,7 @@ async function handleAnthropicMessage(req, res) {
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
 
     const routeParameters = modelRouteParameters(req, modelConfig.id, 'anthropic');
+    req._upstreamAttemptContext.quotaModel = modelConfig;
     const liveCallStart = Date.now();
     try {
       const messagesEndpoints = endpointCandidatesFor(provider, 'anthropic')
@@ -414,10 +416,14 @@ async function handleAnthropicMessage(req, res) {
 
     const totalTokens = (result.promptTokens || 0) + (result.completionTokens || 0);
     let weightedTokens = 0;
+    let equivalentRequests = 0;
+    let imageTokens = 0;
     let pointsCost = 0;
     if (totalTokens > 0) {
       const calculated = calculateCost(modelConfig, result, req.body);
       weightedTokens = calculated.weightedTokens;
+      equivalentRequests = calculated.equivalentRequests;
+      imageTokens = calculated.imageTokens;
       pointsCost = calculated.pointsCost;
     }
 
@@ -447,7 +453,7 @@ async function handleAnthropicMessage(req, res) {
            result.cachedTokens || 0, weightedTokens,
            provider?.id || null, 'chat', JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, pointsCost: adjustedPointsCost });
+           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
         recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);

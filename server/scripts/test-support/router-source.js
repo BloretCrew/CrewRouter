@@ -75,7 +75,12 @@ function build(area) {
           continue;
         }
       }
-      const [line, lead] = lines[cursor++];
+      const location = lines?.[cursor++];
+      if (!location) {
+        chunks.push({ line: Number.MAX_SAFE_INTEGER - chunks.length, text: source });
+        continue;
+      }
+      const [line, lead] = location;
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
     }
   }

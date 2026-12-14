@@ -68,7 +68,10 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         billing_mode = EXCLUDED.billing_mode,
         thinking_model_id = EXCLUDED.thinking_model_id,
         non_thinking_model_id = EXCLUDED.non_thinking_model_id,
-        model_multiplier = EXCLUDED.model_multiplier,
+        model_multiplier = CASE
+          WHEN models.automatic_billing_rates_enabled THEN models.model_multiplier
+          ELSE EXCLUDED.model_multiplier
+        END,
         completion_multiplier = EXCLUDED.completion_multiplier,
         cache_multiplier = EXCLUDED.cache_multiplier,
         upstream_model_id = EXCLUDED.upstream_model_id,

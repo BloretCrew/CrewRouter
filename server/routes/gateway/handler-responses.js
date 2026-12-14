@@ -123,6 +123,7 @@ async function handleResponses(req, res) {
 
   for (let i = 0; i < modelQueue.length; i++) {
     req._upstreamAttemptContext.modelIdentity = null;
+    req._upstreamAttemptContext.quotaModel = null;
     const queueModelId = modelQueue[i];
     const hasMore = i < modelQueue.length - 1;
     const cfg = await getModelConfig(queueModelId, req.apiUser.userId);
@@ -133,6 +134,7 @@ async function handleResponses(req, res) {
       return res.status(404).json(lastError.body);
     }
 
+    req._upstreamAttemptContext.quotaModel = cfg;
     const upModel = cfg.upstream_model_id || cfg.id;
     const rateLimitReason = checkModelRateLimit(cfg, upModel);
     if (rateLimitReason) {

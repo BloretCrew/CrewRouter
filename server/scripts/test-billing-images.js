@@ -5,6 +5,65 @@ const assert = require('node:assert/strict');
 const { calculateCost, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { decodeResponse } = require('../protocol/bridge');
+const { normalizeQuote, normalizePerMillion, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, requiredCurrenciesFromQuotes, calculateTargetMultiplier } = require('../utils/automatic-billing-rates');
+
+test('automatic price quotes normalize OpenRouter unit prices and accept explicit zero prices', () => {
+  const quote = normalizeQuote('openrouter', {
+    id: 'provider/model',
+    pricing: { prompt: '0.000003', completion: '0.000015', input_cache_read: '0.0000003' }
+  });
+  assert.equal(quote.input, 3);
+  assert.equal(quote.output, 15);
+  assert.equal(quote.cached_input, 0.3);
+  assert.equal(quote.currency, 'USD');
+  assert.equal(normalizeQuote('openrouter', { id: 'free/model', pricing: { prompt: '0', completion: '0' } }).currency, 'USD');
+  assert.equal(normalizePerMillion(0, 'per_million_tokens'), 0);
+  assert.equal(normalizePerMillion('bad', 'per_million_tokens'), null);
+});
+
+test('models.dev quotes match provider upstream model ids and skip ambiguous matches', () => {
+  const models = [
+    { id: 'local-a', upstream_model_id: 'upstream-a', models_dev_provider_id: 'provider-a' },
+    { id: 'local-b', upstream_model_id: 'ambiguous', models_dev_provider_id: '' },
+  ];
+  const index = {
+    'provider-a': { models: { 'upstream-a': { cost: { input: 1, output: 2 } } } },
+    'provider-b': { models: { ambiguous: { cost: { input: 3, output: 4 } } } },
+    'provider-c': { models: { ambiguous: { cost: { input: 5, output: 6 } } } },
+  };
+  const entries = mapModelsDevModels(models, index);
+  assert.deepEqual(entries.map(({ model }) => model.id), ['local-a']);
+});
+
+test('configured quote payloads accept array, data, and models envelopes with exact model ids', () => {
+  const models = [{ id: 'local', upstream_model_id: 'vendor/model' }];
+  for (const payload of [
+    [{ id: 'vendor/model', input: 1, output: 2 }],
+    { data: [{ id: 'vendor/model', input: 1, output: 2 }] },
+    { models: [{ id: 'vendor/model', input: 1, output: 2 }] },
+  ]) {
+    assert.equal(quoteRowsFromPayload('official', payload, models)[0].model_id, 'local');
+  }
+  assert.equal(quoteRowsFromPayload('official', { items: [{ id: 'vendor/model', input: 1, output: 2 }] }, models).length, 0);
+});
+
+test('empty price source responses only expire saved quotes after two weeks', () => {
+  const now = Date.now();
+  assert.equal(removeStaleQuoteRows(0, new Date(now - 15 * 86400000), now), true);
+  assert.equal(removeStaleQuoteRows(0, new Date(now - 2 * 86400000), now), false);
+  assert.equal(removeStaleQuoteRows(2, new Date(now - 30 * 86400000), now), false);
+});
+
+test('exchange-rate fetch requirements follow currencies in available quotes', () => {
+  assert.deepEqual(requiredCurrenciesFromQuotes([{ currency: 'USD' }, { currency: 'CNY' }, { currency: 'USD' }]), ['USD']);
+  assert.deepEqual(requiredCurrenciesFromQuotes([]), []);
+});
+
+test('target multipliers use upstream cost per million weighted tokens', () => {
+  assert.equal(calculateTargetMultiplier(3, 1500000), 2);
+  assert.equal(calculateTargetMultiplier(0, 1000000), 0);
+  assert.equal(calculateTargetMultiplier(3, 0), null);
+});
 
 test('image_ratio=1 keeps the legacy weighted token formula', () => {
   const result = calculateCost(
@@ -13,6 +72,14 @@ test('image_ratio=1 keeps the legacy weighted token formula', () => {
   );
   assert.equal(result.weightedTokens, 1100);
   assert.equal(result.breakdown.imageTokens, 200);
+});
+
+test('automatic billing rates use upstream image tokens as ordinary input', () => {
+  const result = calculateCost(
+    { model_multiplier: 1, image_ratio: 2, automatic_billing_rates_enabled: true },
+    { promptTokens: 1000, completionTokens: 0, cachedTokens: 0, imageTokens: 200 }
+  );
+  assert.equal(result.weightedTokens, 1000);
 });
 
 test('image_ratio only amplifies the image portion of prompt tokens', () => {
@@ -43,6 +110,17 @@ test('zero model multiplier means unlimited (no points cost)', () => {
   assert.equal(result.weightedTokens, 0);
   assert.equal(result.pointsCost, 0);
   assert.equal(result.breakdown.multiplier, 0);
+});
+
+test('equivalent request weight applies model multiplier and cache discount once', () => {
+  const result = calculateCost(
+    { model_multiplier: 2, cache_multiplier: 0.5 },
+    { promptTokens: 1000000, completionTokens: 0, cachedTokens: 500000, imageTokens: 0 }
+  );
+  assert.equal(result.weightedTokens, 1500000);
+  assert.equal(result.pointsCost, 1.5);
+  assert.equal(result.equivalentRequests, 1.5);
+  assert.equal(result.breakdown.equivalentRequests, 1.5);
 });
 
 test('missing or zero image_ratio falls back to 1.0', () => {

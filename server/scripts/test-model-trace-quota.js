@@ -65,13 +65,14 @@ async function query(sql, values = []) {
     state.onSnapshot?.();
   }
   const row = {};
-  const aggregates = [...sql.matchAll(/(COUNT\(\*\)|SUM\(weight\)) FILTER \(WHERE created_at >= statement_timestamp\(\) - \(\$(\d+)::double precision \* INTERVAL '1 hour'\)\), 0\) AS (total_\d+)/g)];
+  const aggregates = [...sql.matchAll(/(COUNT\(\*\)|SUM\((?:weight|equivalent_weight)\)) FILTER \(WHERE created_at >= statement_timestamp\(\) - \(\$(\d+)::double precision \* INTERVAL '1 hour'\)\), 0\) AS (total_\d+)/g)];
   assert.equal(aggregates.length, windows.length);
   for (const [, aggregate, param, column] of aggregates) {
     const since = Date.now() - values[Number(param) - 1] * 3600000;
-    const tokens = aggregate === 'SUM(weight)';
-    const used = records.filter(item => item.created_at >= since).reduce((sum, item) => sum + (tokens ? item.weighted_tokens : 1), 0);
-    const held = probes.filter(item => item.created_at >= since).reduce((sum, item) => sum + (tokens ? item.reserved_weight : 1), 0);
+    const requests = aggregate === 'COUNT(*)';
+    const equivalent = aggregate === 'SUM(equivalent_weight)';
+    const used = records.filter(item => item.created_at >= since).reduce((sum, item) => sum + (requests ? 1 : equivalent ? (item.equivalent_requests ?? 1) : item.weighted_tokens), 0);
+    const held = probes.filter(item => item.created_at >= since).reduce((sum, item) => sum + (requests ? 1 : equivalent ? 1 : item.reserved_weight), 0);
     row[column] = String(used + held);
   }
   return { rows: [row] };
@@ -168,6 +169,15 @@ async function main() {
   assert.equal(calls.filter(call => call.sql.startsWith('SAVEPOINT')).length, 1);
   assert.equal(await points(), 0, 'available longer token window overrides exhausted short request window');
   assert.equal(await canConsumePoints({ userId: 1, teamId: 2, balance: 0 }), true);
+
+  reset({ rules: [{ rule_type: 'equivalent_requests', rule_value: 2.25, duration_hours: 24 }],
+    records: [{ ...record(), equivalent_requests: 1.5 }, { ...record(), equivalent_requests: 0.25 }] });
+  rules = await checkQuotaRules(1, 2);
+  assert.equal(rules[0].used, 1.75);
+  assert.equal(rules[0].remaining, 0.5);
+  state.rules[0].rule_value = 1.75;
+  rules = await checkQuotaRules(1, 2);
+  assert.equal(rules[0].exceeded, true, 'fractional equivalent request limit boundary is exact');
 
   for (const client of [null, { query }]) {
     reset({ records: [record()], error: Object.assign(new Error('missing table'), { code: '42P01' }) });

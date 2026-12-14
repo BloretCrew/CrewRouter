@@ -529,6 +529,7 @@ async function deductLockedPoints(client, userId, account, requestedPoints, quot
       userId,
       teamId: account.team_id,
       weightedTokens: quota.weightedTokens || 0,
+      equivalentRequests: quota.equivalentRequests || 0,
       pointsCost: requestedPoints,
     }, { client }));
   }
@@ -600,7 +601,7 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, attemp
 
 async function recordUsageAndDeduct({
   pool: dbPool = pool, usageQuery, usageValues, userId,
-  weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, quotaAttemptWeights, oauthActor,
+  weightedTokens = 0, equivalentRequests = 0, imageTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, quotaAttemptWeights, oauthActor,
 }) {
   let client;
   let transactionOpen = false;
@@ -623,7 +624,9 @@ async function recordUsageAndDeduct({
       await client.query(`UPDATE usage_records SET oauth_authorization_id = $1, oauth_client_id = $2 WHERE id = $3`,
         [oauthActor.oauthAuthorizationId, oauthActor.oauthClientId, id]);
     }
-    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { weightedTokens } : null);
+    await client.query('UPDATE usage_records SET equivalent_requests = $1, image_tokens = $2 WHERE id = $3',
+      [equivalentRequests, imageTokens, id]);
+    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { weightedTokens, equivalentRequests } : null);
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
     if (result.pointsToDeduct > 0) {

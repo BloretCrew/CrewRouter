@@ -9,12 +9,13 @@ const apiKeys = require('./api-keys');
 const providers = require('./providers');
 const modelLibrary = require('./model-library');
 const system = require('./system');
+const billingRates = require('./billing-rates');
 const connectors = require('./connectors');
 const security = require('./security');
 const accounts = require('./accounts');
 const agent = require('../../utils/agent-schema');
 
-const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...agent, ...connectors, ...security, ...accounts };
+const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...billingRates, ...agent, ...connectors, ...security, ...accounts };
 
 // 让启动顺序表可以直接引用函数名（同时保持单一来源：各领域文件）。
 const {
@@ -100,12 +101,14 @@ const {
   ensureProviderProxyPool,
   ensureWeightedTokensColumns,
   ensureModelTestResultsTable,
+  ensureBillingRatesSchema,
   ensureModelUptimeDailyTable,
   ensureProviderHeaderFields,
   ensureApiErrorRecordsTable,
   ensureAgentSchema,
   ensureAgentConnectorSchema,
   ensureCloudAgentUserSettings,
+  ensureCloudAgentSchema,
   ensureSudoSecuritySchema,
   ensurePluginsTables,
   migrateUtcWallTimestampsToShanghai,
@@ -204,6 +207,7 @@ const STARTUP_MIGRATIONS = [
     ensureUsageRecordsApiKeyOnDeleteSetNull,
     ensureProviderProxyPool,
     ensureWeightedTokensColumns,
+    ensureBillingRatesSchema,
     ensureModelTestResultsTable,
     ensureModelUptimeDailyTable,
     ensureProviderHeaderFields,

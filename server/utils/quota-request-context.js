@@ -204,7 +204,27 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
     releaseCombinedAbortSignal(signal);
     return dispatch(url, options);
   }
-  const attempt = { id: null, providerId: provider.id, modelConfig: options.quotaModel, metadata: { usage_quality: 'unknown' }, ended: false };
+  const quotaModel = options.quotaModel || options.requestContext?.quotaModel || options.quotaProvider?._quotaModel;
+  const attempt = {
+    id: null,
+    providerId: provider.id,
+    modelConfig: quotaModel ? {
+      id: quotaModel.id,
+      model_multiplier: quotaModel.model_multiplier,
+      cache_multiplier: quotaModel.cache_multiplier,
+      image_ratio: quotaModel.image_ratio,
+      image_token_estimate: quotaModel.image_token_estimate,
+      automatic_billing_rates_enabled: quotaModel.automatic_billing_rates_enabled,
+    } : null,
+    metadata: { usage_quality: 'unknown' },
+    ended: false,
+  };
+  attempt.billingWeight = usage => require('../utils/billing').calculateCost(attempt.modelConfig || {}, {
+    promptTokens: usage.input_tokens || 0,
+    completionTokens: usage.output_tokens || 0,
+    cachedTokens: usage.cache_read_tokens || 0,
+    imageTokens: usage.image_tokens,
+  }).weightedTokens;
   state?.attempts.push(attempt);
   const config = await safely(() => capture().getCaptureConfig?.(), 'read_config');
   attempt.deadline = config?.mode === 'strict' ? STRICT_DEADLINE_MS : ASYNC_DEADLINE_MS;
@@ -270,12 +290,12 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   });
 }
 
-async function linkUsage({ id, points, weightedTokens, attempt, attempts, attemptWeights, req, modelConfig } = {}) {
+async function linkUsage({ id, points, weightedTokens, imageTokens, attempt, attempts, attemptWeights, req, modelConfig } = {}) {
   const state = req?._quotaRequestContext || storage.getStore();
   const latest = state?.attempts[state.attempts.length - 1];
   const targets = attempts ?? (attempt ? [attempt] : [latest?.metadata.status === 'success' ? latest : null]);
   const selected = attemptWeights ? [...attemptWeights.keys()] : targets.filter(Boolean);
-  const allocations = allocateUsage(selected, { id, points, weightedTokens, attemptWeights, modelConfig });
+  const allocations = allocateUsage(selected, { id, points, weightedTokens, imageTokens, attemptWeights, modelConfig });
   const updates = [];
   for (const [index, target] of selected.entries()) {
     const allocation = allocations[index];

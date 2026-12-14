@@ -5,6 +5,7 @@
 const express = require('express');
 
 const router = express.Router();
+const AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID = 721046321;
 
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
@@ -94,6 +95,134 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
   } catch (error) {
     Logger.error('[更新系统设置] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const rates = require('../../utils/automatic-billing-rates');
+    const settings = await rates.readSettings(pool);
+    const statuses = await pool.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
+    const pending = settings.billing_rates_pending_preview || null;
+    res.json({
+      settings: {
+        enabled: settings.billing_rates_enabled === true,
+        interval_days: settings.billing_rates_interval_days,
+        max_change_percent: settings.billing_rates_max_change_percent,
+        window_days: settings.billing_rates_window_days,
+        official_url: settings.billing_rates_official_url || '',
+        channel_url: settings.billing_rates_channel_url || '',
+      },
+      sources: statuses.rows,
+      pending_preview: pending,
+    });
+  } catch (error) {
+    Logger.error('[自动倍率] 状态读取失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const settings = {
+      billing_rates_interval_days: Math.min(30, Math.max(1, Number(body.interval_days) || 7)),
+      billing_rates_max_change_percent: Math.min(50, Math.max(1, Number(body.max_change_percent) || 10)),
+      billing_rates_window_days: Math.min(90, Math.max(1, Number(body.window_days) || 30)),
+      billing_rates_official_url: String(body.official_url || '').trim(),
+      billing_rates_channel_url: String(body.channel_url || '').trim(),
+    };
+    for (const [key, value, maximum] of [
+      ['interval_days', body.interval_days, 30],
+      ['max_change_percent', body.max_change_percent, 50],
+      ['window_days', body.window_days, 90],
+    ]) {
+      if (value == null || value === '') continue;
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 1 || number > maximum) {
+        return res.status(400).json({ error: '自动倍率 ' + key + ' 必须在 1 到 ' + maximum + ' 之间' });
+      }
+    }
+    for (const url of [settings.billing_rates_official_url, settings.billing_rates_channel_url]) {
+      if (!url) continue;
+      const parsed = new URL(url);
+      if (!['https:', 'http:'].includes(parsed.protocol)) return res.status(400).json({ error: '价格源地址必须使用 HTTP 或 HTTPS' });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID]);
+      for (const [key, value] of Object.entries(settings)) {
+        await client.query('INSERT INTO settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()', [key, JSON.stringify(value)]);
+      }
+      if (body.enabled === false) {
+        await client.query('UPDATE models SET automatic_billing_rates_enabled=FALSE');
+        await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_pending_preview','null'::jsonb) ON CONFLICT(key) DO UPDATE SET value='null'::jsonb,updated_at=NOW()");
+        await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_enabled','false'::jsonb) ON CONFLICT(key) DO UPDATE SET value='false'::jsonb,updated_at=NOW()");
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    res.json({ success: true });
+  } catch (error) {
+    Logger.error('[自动倍率] 设置保存失败:', error);
+    res.status(400).json({ error: error.message || '设置保存失败' });
+  }
+});
+
+router.post('/billing-rates/preview', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { validateUrl } = require('../../utils/url-validator');
+    const settings = await require('../../utils/automatic-billing-rates').readSettings(pool);
+    for (const url of [settings.billing_rates_official_url, settings.billing_rates_channel_url].filter(Boolean)) {
+      const checked = await validateUrl(url, { allowPrivate: false });
+      if (!checked.ok) return res.status(400).json({ error: '价格源 URL 校验失败: ' + checked.error });
+    }
+    const preview = await require('../../utils/automatic-billing-rates').buildPreview(pool);
+    res.json(preview);
+  } catch (error) {
+    Logger.error('[自动倍率] 预览生成失败:', error);
+    res.status(500).json({ error: error.message || '预览生成失败' });
+  }
+});
+
+router.post('/billing-rates/approve', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const settings = await require('../../utils/automatic-billing-rates').readSettings(pool);
+    const preview = settings.billing_rates_pending_preview;
+    if (!preview || !Array.isArray(preview.models)) return res.status(409).json({ error: '请先生成倍率预览' });
+    await require('../../utils/automatic-billing-rates').applyPreview(pool, preview, req.body?.approved === true);
+    res.json({ success: true });
+  } catch (error) {
+    Logger.error('[自动倍率] 预览应用失败:', error);
+    res.status(400).json({ error: error.message || '预览应用失败' });
+  }
+});
+
+router.post('/billing-rates/disable', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID]);
+      await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_enabled','false'::jsonb) ON CONFLICT(key) DO UPDATE SET value='false'::jsonb,updated_at=NOW()");
+      await client.query('UPDATE models SET automatic_billing_rates_enabled=FALSE');
+      await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_pending_preview','null'::jsonb) ON CONFLICT(key) DO UPDATE SET value='null'::jsonb,updated_at=NOW()");
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    res.json({ success: true });
+  } catch (error) {
+    Logger.error('[自动倍率] 停用失败:', error);
+    res.status(500).json({ error: '自动倍率停用失败' });
   }
 });
 

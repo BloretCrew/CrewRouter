@@ -28,15 +28,16 @@ async function fixture(cluster) {
     CREATE TABLE models(
       id TEXT PRIMARY KEY, name TEXT, alias TEXT, upstream_model_id TEXT, provider TEXT,
       enabled BOOLEAN, output_kind TEXT, model_multiplier NUMERIC,
+      automatic_billing_rates_enabled BOOLEAN NOT NULL DEFAULT FALSE,
       completion_multiplier NUMERIC, cache_multiplier NUMERIC,
       input_price_per_1k_tokens NUMERIC,
       output_price_per_1k_tokens NUMERIC, cached_output_price_per_1k_tokens NUMERIC
     );
     INSERT INTO models VALUES
-      ('m1','Model One','','up-1','p1',TRUE,'chat',1.0,1.0,1.0,0.002,0.008,0.0002),
-      ('m2','Model Two','alias-two','up-2','p1',TRUE,'chat',2.0,2.0,0.25,0.002,0.008,0.0002),
-      ('m3','Model Three','','up-3','p2',FALSE,'chat',0.5,0.5,0.1,0.01,0.02,0.001),
-      ('m4','Model Four','','up-4','p1',TRUE,'chat',1.0,1.0,1.0,0.002,0.008,0.0002);
+      ('m1','Model One','','up-1','p1',TRUE,'chat',1.0,FALSE,1.0,1.0,0.002,0.008,0.0002),
+      ('m2','Model Two','alias-two','up-2','p1',TRUE,'chat',2.0,FALSE,2.0,0.25,0.002,0.008,0.0002),
+      ('m3','Model Three','','up-3','p2',FALSE,'chat',0.5,FALSE,0.5,0.1,0.01,0.02,0.001),
+      ('m4','Model Four','','up-4','p1',TRUE,'chat',1.0,FALSE,1.0,1.0,0.002,0.008,0.0002);
     CREATE TABLE settings(key TEXT PRIMARY KEY, value JSONB);
     INSERT INTO settings VALUES ('billing_points_currency','"CNY"');
     CREATE TABLE agent_threads(id INTEGER PRIMARY KEY, user_id INTEGER, mode TEXT);

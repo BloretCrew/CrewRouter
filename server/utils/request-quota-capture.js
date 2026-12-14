@@ -10,7 +10,7 @@ const { DEFAULTS: DEFAULT_CAPTURE_CONFIG, normalizeRequestQuotaConfig } = requir
 const KEY_MODES = new Set(['script', 'opencode_go', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor']);
 const TERMINAL = new Set(['success', 'failed', 'cancelled', 'timeout', 'rejected']);
 const ERROR_CLASSES = new Set(['network_error', 'upstream_error', 'protocol_error', 'stream_error', 'rate_limited', 'failed', 'cancelled', 'timeout', 'rejected']);
-const USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens', 'points'];
+const USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens', 'points', 'image_tokens'];
 const USAGE_ASSIGNMENTS = USAGE_FIELDS.map((field, index) => `${field}=COALESCE($${index + 7}::numeric,a.${field})`).join(',');
 const INSTANCE_ID = crypto.randomUUID();
 let heartbeatTimer;
@@ -114,7 +114,7 @@ async function ensureRequestQuotaSchema(db) {
       status TEXT NOT NULL CHECK(status IN ('running','success','failed','cancelled','timeout','rejected')),
       error_class TEXT, usage_record_id BIGINT, input_tokens NUMERIC, output_tokens NUMERIC,
       cache_read_tokens NUMERIC, cache_creation_tokens NUMERIC, total_tokens NUMERIC, weighted_tokens NUMERIC,
-      points NUMERIC, usage_quality TEXT NOT NULL DEFAULT 'unknown' CHECK(usage_quality IN ('actual','estimated','unknown')),
+      points NUMERIC, image_tokens NUMERIC, usage_quality TEXT NOT NULL DEFAULT 'unknown' CHECK(usage_quality IN ('actual','estimated','unknown')),
       capture_status TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_request_attempt_account_time ON request_attempts(account_id,started_at,ended_at);

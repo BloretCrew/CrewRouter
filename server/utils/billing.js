@@ -128,9 +128,14 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
   const nonImageInputTokens = uncachedInputTokens - imageTokens;
 
   // 加权 token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × 缓存倍率 + 输出) × 倍率
+  const imageMultiplier = modelConfig.automatic_billing_rates_enabled === true ? 1.0 : imageRatio;
   const weightedTokens = Math.round(
-    (nonImageInputTokens + imageTokens * imageRatio + cachedInputTokens * cacheMultiplier + completionTokens) * multiplier
+    (nonImageInputTokens + imageTokens * imageMultiplier + cachedInputTokens * cacheMultiplier + completionTokens) * multiplier
   );
+  const cacheWeight = uncachedInputTokens + cachedInputTokens * cacheMultiplier;
+  const equivalentRequests = promptTokens > 0
+    ? multiplier * cacheWeight / promptTokens
+    : 0;
 
   // 1 积分 = 1,000,000 加权 token
   const pointsCost = moneyToApiNumber(moneyToString(Math.max(weightedTokens / PER_MILLION, 0)));
@@ -140,6 +145,7 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
     weightedTokens,
     pointsCost,
     imageTokens,
+    equivalentRequests,
     breakdown: {
       promptTokens,
       completionTokens,
@@ -147,9 +153,10 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
       uncachedInputTokens,
       nonImageInputTokens,
       imageTokens,
-      imageRatio,
+      imageRatio: imageMultiplier,
       weightedTokens,
       pointsCost,
+      equivalentRequests,
       multiplier,
       cacheMultiplier,
       cacheHitRate: promptTokens > 0 ? (cachedInputTokens / promptTokens * 100).toFixed(1) : 0

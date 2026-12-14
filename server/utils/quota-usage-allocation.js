@@ -5,7 +5,9 @@ const { MONEY_FACTOR, moneyMicrosToString, toMoneyMicros } = require('./money');
 
 function attemptWeight(attempt, modelConfig) {
   const usage = attempt.metadata;
-  if (usage.usage_quality !== 'actual') return null;
+  if (usage.usage_quality !== 'actual' && usage.weighted_tokens == null) return null;
+  if (usage.weighted_tokens != null && Number.isFinite(Number(usage.weighted_tokens))) return Number(usage.weighted_tokens);
+  if (typeof attempt.billingWeight === 'function') return attempt.billingWeight(usage);
   return calculateCost(attempt.modelConfig || modelConfig || {}, {
     promptTokens: usage.input_tokens || 0,
     completionTokens: usage.output_tokens || 0,
@@ -31,7 +33,7 @@ function weightedShares(observed, weightedTokens) {
   };
 }
 
-function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, modelConfig }) {
+function allocateUsage(attempts, { id, points, weightedTokens, imageTokens, attemptWeights, modelConfig }) {
   if (!attempts.length) return [];
   if (attempts.length === 1 && !attemptWeights) {
     const [attempt] = attempts;
@@ -39,6 +41,7 @@ function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, m
     const allocation = { usage_record_id: id };
     if (points != null) allocation.points = points;
     if (weight != null) allocation.weighted_tokens = weight;
+    if (imageTokens != null) allocation.image_tokens = imageTokens;
     if (attempt.metadata.usage_quality !== 'actual' && (points != null || weight != null)) {
       allocation.usage_quality = 'estimated';
     }
@@ -46,6 +49,10 @@ function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, m
   }
 
   const observed = attempts.map(attempt => attemptWeights?.get(attempt) ?? attemptWeight(attempt, modelConfig));
+  const imageWeights = attempts.map(attempt => {
+    const value = attempt.metadata.image_tokens;
+    return Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : null;
+  });
   const { estimatedWeight, shares } = weightedShares(observed, weightedTokens);
   const pointMicros = points == null ? null : toMoneyMicros(points);
   const totalShares = shares.reduce((sum, share) => sum + share, 0n);
@@ -57,6 +64,7 @@ function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, m
   let assignedPoints = 0n;
   return observed.map((weight, index) => {
     const allocation = { usage_record_id: id, weighted_tokens: weight ?? estimatedWeight };
+    if (imageTokens != null) allocation.image_tokens = imageWeights[index] ?? 0;
     if (attempts[index].metadata.usage_quality !== 'actual' || splitEvenly) allocation.usage_quality = 'estimated';
     if (pointMicros !== null) {
       cumulativeShares += splitEvenly ? 1n : shares[index];

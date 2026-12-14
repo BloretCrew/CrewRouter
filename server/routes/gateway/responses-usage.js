@@ -25,7 +25,7 @@ async function writeResponsesUsage(req, { modelConfig, model, provider, input, r
   const localModelId = modelConfig.id || model;
   const providerId = provider?.id || null;
   const { userId, teamId, keyId } = req.apiUser;
-  const { weightedTokens, pointsCost } = calculateCost(modelConfig, result, req.body);
+  const { weightedTokens, pointsCost, equivalentRequests, imageTokens } = calculateCost(modelConfig, result, req.body);
   const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
     userId, teamId, model: localModelId, provider: providerId, requestType: 'responses',
   });
@@ -41,7 +41,7 @@ async function writeResponsesUsage(req, { modelConfig, model, provider, input, r
     stringifyUsageJson(redactMediaForStorage(input)), content?.replace(/\u0000/g, '\uFFFD') || null, 0,
     latencyMs, clientIp(req), requestParams ? stringifyUsageJson(requestParams) : null, requestSource, userAgent,
     pluginMeta == null ? null : stringifyUsageJson(pluginMeta), ...modelIdentityValues(req), ...usageMetricValues(metrics)],
-  userId, weightedTokens, pointsCost: adjustedPointsCost, signal });
+  userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost, signal });
   if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
   return { usageResult, userId, localModelId, totalTokens, weightedTokens };
 }

@@ -288,7 +288,7 @@ test('all API transport calls explicitly bind the selected provider and key', ()
   const fusion = fs.readFileSync(require.resolve('../fusion/upstream-transport'), 'utf8');
   const fusionOptions = fusion.match(/proxyPool\.proxyFetch\(url, \{([\s\S]*?)\n\s*\}\);/)?.[1];
   assert.ok(fusionOptions);
-  assert.match(fusionOptions, /quotaProvider: selectedProvider,\s*quotaModel: selectedProvider\._quotaModel,\s*quotaKey: apiKey/);
+  assert.match(fusionOptions, /quotaProvider: selectedProvider,\s*quotaModel: selectedProvider\._quotaModel(?: \|\| requestContext\?\.quotaModel)?,\s*quotaKey: apiKey/);
   for (const file of ['../fusion/model-upstream', '../fusion/synthesis-upstream']) {
     const code = fs.readFileSync(require.resolve(file), 'utf8');
     assert.match(code, /await sendFusionRequest\(/);
@@ -514,21 +514,21 @@ test('Anthropic quota usage counts cache reads and writes once across snapshots 
   const init = options('key', { quotaProvider: { ...provider, format: 'anthropic' } });
   const start = { input_tokens: 2, cache_read_input_tokens: 10, cache_creation_input_tokens: 3, output_tokens: 1 };
   const frames = [
-    { type: 'message_start', message: { usage: { ...start, input_tokens: '2', cache_read_input_tokens: '10' } }, usage: { output_tokens: 2 } },
+    { type: 'message_start', message: { usage: { ...start, input_tokens: '2', cache_read_input_tokens: '10', image_tokens: 6 } }, usage: { output_tokens: 2 } },
     { type: 'message_delta', usage: { output_tokens: '4' } },
     { type: 'message_delta', usage: { cache_creation_input_tokens: 5 } },
     { type: 'message_delta', usage: { input_tokens: -1 } },
   ].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('');
   const stream = await h.quotaFetch('mock', init, async () => new Response(frames));
   for await (const chunk of stream.body) assert.ok(chunk.length);
-  const buffered = await h.quotaFetch('mock', init, async () => Response.json({ usage: start }));
+  const buffered = await h.quotaFetch('mock', init, async () => Response.json({ usage: { ...start, image_tokens: 4 } }));
   await buffered.json();
 
-  const summarize = ({ input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens, weighted_tokens }) =>
-    [input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens, weighted_tokens];
+  const summarize = ({ input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens, weighted_tokens, image_tokens }) =>
+    [input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens, weighted_tokens, image_tokens];
   await h.linkUsage({ id: 78, attempts: [stream.quotaAttempt, buffered.quotaAttempt], weightedTokens: 19 });
   const linked = h.ends.filter(row => row.usage_record_id === 78);
-  assert.deepEqual(linked.map(summarize), [[17, 4, 10, 5, 21, 12], [15, 1, 10, 3, 16, 7]]);
+  assert.deepEqual(linked.map(summarize), [[17, 4, 10, 5, 21, 21, 6], [15, 1, 10, 3, 16, 16, 4]]);
 });
 
 test('Gemini streamed usage preserves an explicit total across cache-only or unchanged snapshots', async () => {
@@ -1175,7 +1175,7 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
   });
   try {
     await db.query(`CREATE TABLE users(id INTEGER PRIMARY KEY,balance NUMERIC(20,6),team_id INTEGER,updated_at TIMESTAMPTZ);
-      CREATE TABLE usage_records(id BIGSERIAL PRIMARY KEY,cost NUMERIC(20,6));
+      CREATE TABLE usage_records(id BIGSERIAL PRIMARY KEY,cost NUMERIC(20,6),equivalent_requests NUMERIC(18,8),image_tokens BIGINT DEFAULT 0);
       CREATE TABLE usage_detail(usage_record_id BIGINT PRIMARY KEY REFERENCES usage_records(id), cost NUMERIC(20,6) CHECK (cost >= 0));
       CREATE TABLE attempts(usage_record_id BIGINT PRIMARY KEY,points NUMERIC(20,6));
       INSERT INTO users(id,balance) VALUES(1,10)`);
@@ -1252,7 +1252,7 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
   await db.query(`CREATE TABLE users(id INTEGER PRIMARY KEY, balance NUMERIC(20,6), team_id INTEGER, updated_at TIMESTAMPTZ);
     CREATE TABLE usage_records(id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
       cost NUMERIC(20,6), created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, model_id TEXT, provider_id TEXT, request_type TEXT,
-      tokens_used INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, cached_tokens INTEGER, weighted_tokens BIGINT, latency_ms INTEGER);
+      tokens_used INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, cached_tokens INTEGER, weighted_tokens BIGINT, equivalent_requests NUMERIC(18,8), image_tokens BIGINT DEFAULT 0, latency_ms INTEGER);
     CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB);
     INSERT INTO teams VALUES(7, '[{"rule_type":"requests","rule_value":2,"duration_hours":24}]');
     INSERT INTO users(id, balance, team_id) VALUES(1, 5, 7)`);
@@ -1281,7 +1281,7 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
   assert.deepEqual(results.map(result => result.pointsToDeduct).sort(), [0, 2]);
   assert.deepEqual((await db.query('SELECT cost FROM usage_records ORDER BY id')).rows.map(row => row.cost), ['0.000000', '2.000000']);
   assert.equal((await db.query('SELECT balance FROM users WHERE id = 1')).rows[0].balance, '3.000000');
-  assert.equal(connections.flat().filter(sql => sql.startsWith('UPDATE usage_records')).length, 1);
+  assert.equal(connections.flat().filter(sql => sql.startsWith('UPDATE usage_records')).length, 3);
   for (const statements of connections) {
     assert.match(statements[1], /^SELECT balance, team_id .* FOR NO KEY UPDATE$/);
     assert.equal(statements[2], args.usageQuery);

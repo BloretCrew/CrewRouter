@@ -58,7 +58,7 @@
       this.form = element('form');
       this.type = element('select', undefined, 'blora-select');
       this.type.name = 'rule_type';
-      [['requests', t('请求次数')], ['tokens', t('Token 数量')]].forEach(([value, label]) => {
+      [['requests', t('请求次数')], ['equivalent_requests', t('等效请求数')], ['tokens', t('Token 数量')]].forEach(([value, label]) => {
         const option = element('option', text(label));
         option.value = value;
         this.type.append(option);
@@ -162,7 +162,9 @@
       if (!this.rules.length) this.list.append(element('p', text(t('暂无限额规则'))));
       this.rules.forEach(rule => {
         const row = element('div', undefined, 'blora-card');
-        const label = rule.rule_type === 'requests' ? text(t('请求次数')) : text(t('Token 数量'));
+        const label = rule.rule_type === 'requests' ? text(t('请求次数'))
+          : rule.rule_type === 'equivalent_requests' ? text(t('等效请求数'))
+            : text(t('Token 数量'));
         row.append(element('p', `${label}：${rule.rule_value} / ${rule.duration_hours} ${text(t('小时'))}`));
         if (rule.description) row.append(element('p', String(rule.description)));
         row.append(button(t('删除规则'), () => this.remove(rule), 'danger'));
@@ -177,7 +179,7 @@
         rule_value: Number(this.value.value),
         duration_hours: Number(this.duration.value)
       };
-      if (!['requests', 'tokens'].includes(payload.rule_type) ||
+      if (!['requests', 'equivalent_requests', 'tokens'].includes(payload.rule_type) ||
           !Number.isFinite(payload.rule_value) || payload.rule_value <= 0 ||
           !Number.isFinite(payload.duration_hours) || payload.duration_hours <= 0) {
         this.status.textContent = text(t('请输入有效的规则类型、限额和时间窗口'));

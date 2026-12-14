@@ -111,7 +111,11 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
         rate_limit_rpm = $11, rate_limit_tpm = $12, icon_url = $13, alias = $14,
         completion_ratio = $15, image_ratio = $16, audio_ratio = $17,
         model_price = $18, billing_mode = $19,
-        model_multiplier = $20, completion_multiplier = $21, cache_multiplier = COALESCE($25::numeric, cache_multiplier), upstream_model_id = $22,
+        model_multiplier = CASE
+          WHEN automatic_billing_rates_enabled THEN model_multiplier
+          ELSE $20
+        END,
+        completion_multiplier = $21, cache_multiplier = COALESCE($25::numeric, cache_multiplier), upstream_model_id = $22,
         thinking_model_id = $23, non_thinking_model_id = $24
       WHERE id = $1
     `, [modelId, name, series || '', description || '', enabled !== false,

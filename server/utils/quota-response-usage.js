@@ -11,12 +11,16 @@ function usageMetadata(usage) {
   const input = usage.prompt_tokens ?? usage.input_tokens;
   const output = usage.completion_tokens ?? usage.output_tokens;
   if (input == null && output == null) return { usage_quality: 'unknown' };
+  const format = usage.image_tokens != null || usage.imageTokens != null
+    || usage.cache_read_input_tokens != null || usage.cache_creation_input_tokens != null
+    ? 'anthropic' : 'openai';
   return {
     input_tokens: input ?? null,
     output_tokens: output ?? null,
     cache_read_tokens: openAICacheRead(usage) ?? null,
     cache_creation_tokens: openAICacheWrite(usage) ?? null,
     total_tokens: usage.total_tokens ?? (Number(input || 0) + Number(output || 0)),
+    image_tokens: usageImageTokens(usage, format),
     usage_quality: 'actual',
   };
 }
@@ -44,7 +48,8 @@ function anthropicQuotaUsage(counts) {
   const { output_tokens, cache_read_input_tokens, cache_creation_input_tokens } = counts;
   const input = anthropicInputTokens(counts);
   if (input > MAX_USAGE_TOKEN_COUNT || (input ?? 0) + (output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT) return null;
-  return { input_tokens: input, output_tokens, cache_read_input_tokens, cache_creation_input_tokens };
+  return { input_tokens: input, output_tokens, cache_read_input_tokens, cache_creation_input_tokens,
+    image_tokens: counts.image_tokens ?? counts.imageTokens };
 }
 
 function createQuotaUsageObserver(format, destination) {
@@ -58,11 +63,13 @@ function createQuotaUsageObserver(format, destination) {
     let usage = directUsage || responseUsage || messageUsage;
     let imageTokens;
     if (usage && anthropicCounts) {
+      const reportedImageTokens = usageImageTokens(directUsage, 'anthropic')
+        ?? usageImageTokens(responseUsage, 'anthropic') ?? usageImageTokens(messageUsage, 'anthropic');
+      if (reportedImageTokens != null) anthropicCounts.image_tokens = reportedImageTokens;
       mergeAnthropicUsageCounts(anthropicCounts, messageUsage);
       mergeAnthropicUsageCounts(anthropicCounts, responseUsage);
       mergeAnthropicUsageCounts(anthropicCounts, directUsage);
-      imageTokens = usageImageTokens(directUsage, 'anthropic') ?? usageImageTokens(responseUsage, 'anthropic')
-        ?? usageImageTokens(messageUsage, 'anthropic');
+      imageTokens = reportedImageTokens;
       usage = anthropicQuotaUsage(anthropicCounts);
     } else if (usage) {
       openAIQuotaCounts ??= {};

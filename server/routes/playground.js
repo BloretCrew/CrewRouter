@@ -436,17 +436,21 @@ router.post('/chat', requireAuth, async (req, res) => {
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
       // 倍率计费
       let weightedTokens = 0;
+      let equivalentRequests = 0;
+      let imageTokens = 0;
       let pointsCost = 0;
       if (totalTokens > 0) {
         const calculated = calculateCost(modelConfig, normalized, req.body);
         weightedTokens = calculated.weightedTokens;
+        equivalentRequests = calculated.equivalentRequests;
+        imageTokens = calculated.imageTokens;
         pointsCost = calculated.pointsCost;
       }
 
       Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseFrameCount=${sseFrameCount}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${upstream.backpressureCount}`);
       Logger.info(`[Playground] 流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
-      await recordPlaygroundUsageIfCompleted({ streamCompleted, clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal]);
+      await recordPlaygroundUsageIfCompleted({ streamCompleted, clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal]);
       lifecycle.signal.throwIfAborted();
       if (res.write('data: [DONE]\n\n') === false) await waitForResponseDrain(res, lifecycle.signal);
       res.end();
@@ -481,10 +485,14 @@ router.post('/chat', requireAuth, async (req, res) => {
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
       // 倍率计费
       let weightedTokens = 0;
+      let equivalentRequests = 0;
+      let imageTokens = 0;
       let pointsCost = 0;
       if (totalTokens > 0) {
         const calculated = calculateCost(modelConfig, normalized, req.body);
         weightedTokens = calculated.weightedTokens;
+        equivalentRequests = calculated.equivalentRequests;
+        imageTokens = calculated.imageTokens;
         pointsCost = calculated.pointsCost;
       }
 
@@ -493,7 +501,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       const finishReason = data.choices?.[0]?.finish_reason || data.stop_reason || null;
       Logger.info(`[Playground] 非流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
-      await recordUsage(userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, responseContent, normalized, reasoningContent, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal);
+      await recordUsage(userId, modelConfig.id, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, responseContent, normalized, reasoningContent, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal);
       lifecycle.signal.throwIfAborted();
       res.json(reply);
       recordModelCall(model, true);
@@ -527,7 +535,7 @@ function playgroundStreamError(message, type) {
   return `data: ${JSON.stringify({ error: { message, type, terminal: true } })}\n\n`;
 }
 
-async function recordUsage(userId, modelId, totalTokens, weightedTokens, pointsCost, messages, response, normalized, reasoningContent, requestParams, finishReason, req, identity, signal) {
+async function recordUsage(userId, modelId, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, response, normalized, reasoningContent, requestParams, finishReason, req, identity, signal) {
   const pluginHooks = require('../plugins/hooks');
   const pluginContext = { userId, modelId, provider: null, requestType: 'playground' };
   const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, pluginContext);
@@ -544,7 +552,7 @@ async function recordUsage(userId, modelId, totalTokens, weightedTokens, pointsC
   const completionTokens = normalized?.completionTokens || 0;
   const metricsSnapshot = getRequestMetrics(req).fallbackSnapshot({ stream: req.body.stream !== false, promptTokens, completionTokens });
   const usageResult = await recordUsageAndDeduct({
-    pool, userId, weightedTokens, pointsCost: adjustedPointsCost, signal,
+    pool, userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost, signal,
     usageQuery: `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens,
       provider_id, request_type, messages, response, cost, reasoning_content, request_params, finish_reason, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
       VALUES ($1, $2::text, $3, $4, $5, $6, (SELECT provider FROM models WHERE id = $2::text), 'playground', $7, $8, 0,

@@ -50,7 +50,7 @@ async function main() {
       CREATE TABLE agent_messages(id SERIAL PRIMARY KEY,thread_id INTEGER REFERENCES agent_threads(id),role TEXT,content TEXT,tool_calls JSONB,tool_call_id TEXT,tool_name TEXT,attachments JSONB);
       CREATE TABLE agent_approvals(id INTEGER PRIMARY KEY,thread_id INTEGER REFERENCES agent_threads(id),user_id INTEGER,tool_call_id TEXT,tool_name TEXT,arguments JSONB,status TEXT,resolved_at TIMESTAMP,preview JSONB);
       INSERT INTO agent_approvals VALUES(1,1,1,'call-fixture','set_model_enabled','{"id":"fixture-model","enabled":false}','pending',NULL);
-      CREATE TABLE usage_records(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,tokens_used BIGINT,weighted_tokens NUMERIC,prompt_tokens BIGINT,completion_tokens BIGINT,cost NUMERIC(18,6),request_type TEXT,provider_id TEXT,request_source TEXT,user_agent TEXT,requested_model TEXT,resolved_model TEXT,response_model TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE usage_records(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,tokens_used BIGINT,weighted_tokens NUMERIC,prompt_tokens BIGINT,completion_tokens BIGINT,image_tokens BIGINT DEFAULT 0,equivalent_requests NUMERIC(18,8),cost NUMERIC(18,6),request_type TEXT,provider_id TEXT,request_source TEXT,user_agent TEXT,requested_model TEXT,resolved_model TEXT,response_model TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE agent_images(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,prompt TEXT,size TEXT,mime TEXT,bytes BYTEA,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
 
     const claim = await claimThread(pool, 1, 1);
@@ -181,11 +181,11 @@ async function main() {
     let captures = 0;
     const billing = load('utils/agent-billing.js', {
       '../models/database': { pool }, '../logger': logger,
-      './billing': { calculateCost: () => ({ weightedTokens: 7000000, pointsCost: 7 }) },
+      './billing': { calculateCost: () => ({ weightedTokens: 7000000, pointsCost: 7, equivalentRequests: 1, imageTokens: 0 }) },
       './request-source': { clientMetaFromReq: () => ({}) }, './balance': balance,
       './quota-request-context': { async linkUsage() { captures++; if (captureFailure) throw new Error('isolated capture failure'); } },
     });
-    const usage = { userId: 1, modelConfig: { id: 'fixture-model' }, requestType: 'imagine',
+    const usage = { userId: 1, modelConfig: { id: 'fixture-model' }, requestType: 'imagine', promptTokens: 7000000,
       identity: { requested_model: 'fixture-requested', resolved_model: 'fixture-resolved', response_model: 'fixture-response' } };
     const persist = client => insertImage(client, { userId: 1, modelId: 'fixture-model', prompt: 'synthetic', size: '1x1', bytes: TEST_IMAGE_PNG });
     const billed = await Promise.allSettled([billing.recordAgentUsage({ ...usage, persist }), billing.recordAgentUsage({ ...usage, persist })]);

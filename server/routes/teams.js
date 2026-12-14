@@ -300,7 +300,7 @@ router.get('/teams/:id/rules', requireAuth, requireAdmin, async (req, res) => {
 
 router.post('/teams/:id/rules', requireAuth, requireAdmin, async (req, res) => {
   const { rule_type, rule_value, duration_hours, description } = req.body;
-  if (!['requests', 'tokens'].includes(rule_type) || !Number.isFinite(Number(rule_value)) || Number(rule_value) <= 0 || !Number.isFinite(Number(duration_hours)) || Number(duration_hours) <= 0) {
+  if (!['requests', 'equivalent_requests', 'tokens'].includes(rule_type) || !Number.isFinite(Number(rule_value)) || Number(rule_value) <= 0 || !Number.isFinite(Number(duration_hours)) || Number(duration_hours) <= 0) {
     return res.status(400).json({ error: '请输入有效的规则类型、限额和时间窗口' });
   }
   try {

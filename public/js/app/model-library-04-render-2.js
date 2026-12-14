@@ -264,6 +264,29 @@ async _expandLibraryProvidersInitial(container) {
         rows.push(row('缓存命中率（30天）', `${Math.round(Number(hitRate) * 1000) / 10}%`));
       }
       rows.push(row('参考价（每百万 Token）', this._formatReferencePrices(model)));
+      if (model.billing_rate_source) {
+        const details = model.billing_rate_details || {};
+        rows.push(row('自动倍率价格来源', model.billing_rate_source));
+        if (details.quote_currency && details.exchange_rate != null) {
+          rows.push(row('来源币种 / 人民币汇率', details.quote_currency + ' / ' + Number(details.exchange_rate).toFixed(6)));
+        }
+        if (details.input_price_cny_per_million != null) rows.push(row('输入价（元/百万 Token）', Number(details.input_price_cny_per_million).toFixed(6)));
+        if (details.output_price_cny_per_million != null) rows.push(row('输出价（元/百万 Token）', Number(details.output_price_cny_per_million).toFixed(6)));
+        if (details.cached_input_price_cny_per_million != null) rows.push(row('缓存价（元/百万 Token）', Number(details.cached_input_price_cny_per_million).toFixed(6)));
+        if (details.image_input_price_cny_per_million != null) {
+          rows.push(row('图片价（元/百万 Token）', Number(details.image_input_price_cny_per_million).toFixed(6) + (details.image_price_fallback ? '（按输入价）' : '')));
+        }
+        if (details.quote_fetched_at) rows.push(row('价格抓取时间', new Date(details.quote_fetched_at).toLocaleString()));
+        if (model.billing_rate_target != null) rows.push(row('目标倍率', window.ModelMultiplier.format(model.billing_rate_target)));
+        if (model.billing_rate_updated_at) {
+          const date = new Date(model.billing_rate_updated_at);
+          rows.push(row('上次自动调整', Number.isNaN(date.getTime()) ? String(model.billing_rate_updated_at) : date.toLocaleString()));
+        }
+        if (details.window_days) rows.push(row('拟合窗口', String(details.window_days) + ' 天'));
+        if (details.upstream_cost_cny != null) rows.push(row('估算上游成本', Number(details.upstream_cost_cny).toFixed(6) + ' 元'));
+        if (details.estimate === 'usage' && details.usage?.weighted_tokens) rows.push(row('窗口加权 Token', Number(details.usage.weighted_tokens).toLocaleString()));
+        if (details.estimate === '50_50_initial') rows.push(row('计算方式', '新模型 50% 输入 / 50% 输出初始估算'));
+      }
       if (showPrices) {
         const rate = window.ModelMultiplier.number(model.model_multiplier);
         const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });

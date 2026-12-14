@@ -27,7 +27,9 @@
           const limit = Number(rule.rule_value) || 0;
           const current = Number(rule.current) || 0;
           const format = value => rule.rule_type === 'tokens' ? this._formatBigNumber(value) : value.toLocaleString();
-          const label = rule.rule_type === 'tokens' ? t('Token 数') : t('请求数');
+        const label = rule.rule_type === 'tokens' ? t('Token 数')
+            : rule.rule_type === 'equivalent_requests' ? t('等效请求数')
+              : t('请求次数');
           return `<div class="limit-card"><span class="limit-label">${escapeHtml(this.formatRuleDuration(Number(rule.duration_hours)))} · ${label}</span><span class="limit-value">${format(current)} / ${format(limit)}</span><blora-progress value="${limit > 0 ? Math.min(100, current / limit * 100) : 0}"></blora-progress>${rule.description ? `<span class="limit-label">${escapeHtml(rule.description)}</span>` : ''}</div>`;
         }).join('') : `<div class="limit-card"><span class="limit-value">${t('不限制')}</span><span class="limit-label">${t('暂无限额规则')}</span></div>`);
         section.style.display = 'block';

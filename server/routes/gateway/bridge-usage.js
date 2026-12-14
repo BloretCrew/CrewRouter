@@ -73,10 +73,14 @@ function sendBridgeError(res, clientDialect, status, message, options = {}) {
 async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, result, requestType, latencyMs, requestBody }) {
   const totalTokens = (result.promptTokens || 0) + (result.completionTokens || 0);
   let weightedTokens = 0;
+  let equivalentRequests = 0;
+  let imageTokens = 0;
   let pointsCost = 0;
   if (totalTokens > 0) {
     const calculated = calculateCost(modelConfig, result, req.body);
     weightedTokens = calculated.weightedTokens;
+    equivalentRequests = calculated.equivalentRequests;
+    imageTokens = calculated.imageTokens;
     pointsCost = calculated.pointsCost;
   }
   if (pointsCost <= 0 && totalTokens <= 0) return;
@@ -109,7 +113,7 @@ async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, res
         result.content || null, 0,
         latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
         pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId,
-      weightedTokens,
+      weightedTokens, equivalentRequests, imageTokens,
       pointsCost: adjustedPointsCost });
     if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
     req._usageRecordId = usageResult.id || null;
@@ -154,6 +158,7 @@ async function runBridgeModelQueue({
 
   for (let i = 0; i < modelQueue.length; i += 1) {
     req._upstreamAttemptContext.modelIdentity = null;
+    req._upstreamAttemptContext.quotaModel = null;
     const queueModelId = modelQueue[i];
     const hasMore = i < modelQueue.length - 1;
     const modelConfig = await getModelConfig(queueModelId, req.apiUser.userId);
@@ -175,6 +180,7 @@ async function runBridgeModelQueue({
       break;
     }
 
+    req._upstreamAttemptContext.quotaModel = modelConfig;
     req.apiUser._inputPrice = modelConfig.input_price_per_1k_tokens || 0;
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
     const liveCallStart = Date.now();

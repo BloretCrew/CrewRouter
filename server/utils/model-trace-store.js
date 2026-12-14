@@ -76,7 +76,7 @@ function createStore({ pool, getKeys }) {
   async function checkFunds(db, user, model, teamId) {
     const estimate = calculateCost(model, { promptTokens: MAX_INPUT_TOKENS, completionTokens: MAX_OUTPUT_TOKENS });
     const rules = await checkQuotaRules(user.id, teamId, db);
-    const covered = rules?.some(rule => ['requests', 'tokens'].includes(rule.rule_type) && rule.duration_hours > 0 && !rule.exceeded) ?? false;
+    const covered = rules?.some(rule => ['requests', 'equivalent_requests', 'tokens'].includes(rule.rule_type) && rule.duration_hours > 0 && !rule.exceeded) ?? false;
     const cost = covered ? 0 : Math.ceil(estimate.pointsCost * 10000) / 10000;
     if (Number(user.balance) < cost) fail('积分不足，无法预留检测预算', 402);
     return { cost, weight: estimate.weightedTokens, covered };
@@ -167,10 +167,12 @@ function createStore({ pool, getKeys }) {
       if (probe.sent && !diagnostic.definite_rejection) {
         const weight = unknown ? Number(probe.reserved_weight) : billing.weightedTokens;
         const tokens = usage ? usage.promptTokens + usage.completionTokens : 0;
+        const equivalentRequests = billing.equivalentRequests ?? (usage ? 0 : 1);
         usageId = (await db.query(`INSERT INTO usage_records(user_id,model_id,provider_id,request_type,request_source,
-          tokens_used,prompt_tokens,completion_tokens,cached_tokens,weighted_tokens,cost,history_hidden)
-          VALUES($1,$2,$3,'model_trace','model_trace',$4,$5,$6,$7,$8,$9,TRUE) RETURNING id`,
-        [job.user_id, job.model_id, job.provider_id, tokens, usage?.promptTokens || 0, usage?.completionTokens || 0, usage?.cachedTokens || 0, weight, cost])).rows[0].id;
+          tokens_used,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,equivalent_requests,cost,history_hidden)
+          VALUES($1,$2,$3,'model_trace','model_trace',$4,$5,$6,$7,$8,$9,$10,$11,TRUE) RETURNING id`,
+        [job.user_id, job.model_id, job.provider_id, tokens, usage?.promptTokens || 0, usage?.completionTokens || 0,
+          usage?.cachedTokens || 0, billing.imageTokens || 0, weight, equivalentRequests, cost])).rows[0].id;
         await db.query(`INSERT INTO quota_data(user_id,model_name,created_at,token_used,weighted_tokens,count,quota)
           VALUES($1,$2,date_trunc('hour',CURRENT_TIMESTAMP),$3,$4,1,$5)
           ON CONFLICT(user_id,model_name,created_at) DO UPDATE SET token_used=quota_data.token_used+EXCLUDED.token_used,

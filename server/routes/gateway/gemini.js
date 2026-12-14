@@ -166,6 +166,7 @@ async function handleGeminiCountTokens(req, res) {
       return googleError.sendGoogleError(res, 400, 'No model selected. Please select a model from the model library first.', { reason: 'INVALID_ARGUMENT' });
     }
     const modelConfig = await getModelConfig(queueModelId, req.apiUser.userId);
+    req._upstreamAttemptContext.quotaModel = modelConfig || null;
     const provider = modelConfig ? await getProviderForRequest(modelConfig.provider) : null;
     if (provider && endpointCandidatesFor(provider, 'gemini').some(endpoint => endpoint.format === 'gemini')) {
       return await proxyGeminiCountTokens(req, res, provider, modelConfig.upstream_model_id || modelConfig.id);
