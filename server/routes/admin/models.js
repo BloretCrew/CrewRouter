@@ -62,7 +62,10 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         icon_url = EXCLUDED.icon_url,
         alias = EXCLUDED.alias,
         completion_ratio = EXCLUDED.completion_ratio,
-        image_ratio = EXCLUDED.image_ratio,
+        image_ratio = CASE
+          WHEN models.automatic_billing_rates_enabled THEN 1.0
+          ELSE EXCLUDED.image_ratio
+        END,
         audio_ratio = EXCLUDED.audio_ratio,
         model_price = EXCLUDED.model_price,
         billing_mode = EXCLUDED.billing_mode,

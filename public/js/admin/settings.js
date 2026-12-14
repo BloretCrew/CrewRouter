@@ -122,7 +122,8 @@
         body: JSON.stringify(body),
       });
       const data = await response.json().catch(() => ({}));
-      if (status) status.textContent = response.ok ? '自动倍率设置已保存' : (data.error || '设置保存失败');
+      if (response.ok) await this.loadAutomaticBillingRatesSettings();
+      if (status) status.textContent = response.ok ? '自动倍率设置已保存，来源状态已刷新' : (data.error || '设置保存失败');
     },
     renderAutomaticBillingRatesPreview(preview) {
       const box = document.getElementById('automaticBillingRatesPreview');

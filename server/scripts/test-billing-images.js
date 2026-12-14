@@ -209,6 +209,30 @@ test('cost fit uses persisted weighted-token totals as the historical billing st
   assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
 });
 
+test('automatic cost fitting classifies image tokens inside cached prompt as cached input', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+        id: 'overlap-model', name: 'Overlap model', model_multiplier: 1, cache_multiplier: 0.5, automatic_billing_rates_enabled: true, automatic_billing_rates_managed: true,
+      }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
+        source: 'official', currency: 'CNY', input_price: 2, output_price: 2, cached_input_price: 1, image_input_price: 10, fetched_at: new Date().toISOString(),
+      }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [{
+        prompt_tokens: 1000, completion_tokens: 0, cached_tokens: 800, image_tokens: 500, weighted_tokens: 600,
+      }] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.equal(preview.usage.cached_tokens, 800);
+  assert.equal(preview.usage.image_tokens, 500);
+  assert.ok(Math.abs(preview.upstream_cost_cny - 0.0028) < 1e-12);
+  assert.ok(Math.abs(preview.target_multiplier - (0.0028 / 600 * 1_000_000)) < 1e-9);
+});
+
 test('automatic target calculation keeps fresh quotes from every source in the preview', async () => {
   const rates = require('../utils/automatic-billing-rates');
   const db = {
@@ -286,6 +310,14 @@ test('automatic billing rates use upstream image tokens as ordinary input', () =
     { promptTokens: 1000, completionTokens: 0, cachedTokens: 0, imageTokens: 200 }
   );
   assert.equal(result.weightedTokens, 1000);
+});
+
+test('automatic multiplier application normalizes image ratio to one', async () => {
+  const source = require('node:fs').readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
+  assert.match(source, /UPDATE models SET model_multiplier=\$2,image_ratio=1,automatic_billing_rates_enabled=TRUE/);
+  const fs = require('node:fs');
+  const modelUpsert = fs.readFileSync(require.resolve('../routes/admin/models'), 'utf8');
+  assert.match(modelUpsert, /image_ratio = CASE[\s\S]*WHEN models.automatic_billing_rates_enabled THEN 1.0[\s\S]*ELSE EXCLUDED.image_ratio/);
 });
 
 test('automatic billing rates do not estimate image tokens when upstream omits image usage', () => {

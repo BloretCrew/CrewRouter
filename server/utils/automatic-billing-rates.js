@@ -196,7 +196,7 @@ async function fetchSourceQuotes(source, settings, models) {
       if (quote) quotes.push({ ...quote, model_id: entry.model.id });
     }
   } else quotes.push(...quoteRowsFromPayload(source.id, entries, models));
-  return { quotes, status: 'ok', error: null };
+  return { quotes, status: quotes.length ? 'ok' : 'no_matches', error: quotes.length ? null : '价格源有数据，但没有报价匹配已启用模型 ID' };
 }
 
 async function getExchangeRates(db = pool, requiredCurrencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD']) {
@@ -232,19 +232,19 @@ async function saveQuotes(db, source, result) {
   try {
     await client.query('BEGIN');
     const previousStatus = await client.query('SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
-    if (result.status === 'ok' && result.quotes.length > 0) {
+    if (result.quotes.length > 0) {
       const modelIds = [...new Set(result.quotes.map(quote => quote.model_id))];
       for (const modelId of modelIds) await client.query('DELETE FROM billing_rate_quotes WHERE source=$1 AND model_id=$2', [source.id, modelId]);
     }
     for (const quote of result.quotes) {
       await client.query(`INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())`, [quote.model_id, source.id, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
     }
-    if (result.status === 'ok' && result.quotes.length === 0 && removeStaleQuoteRows(0, previousStatus.rows[0]?.last_checked_at)) {
+    if (['ok', 'no_matches'].includes(result.status) && result.quotes.length === 0 && removeStaleQuoteRows(0, previousStatus.rows[0]?.last_checked_at)) {
       await client.query('DELETE FROM billing_rate_quotes WHERE source=$1', [source.id]);
     }
-    const checkedAt = result.status === 'ok' ? 'NOW()' : 'COALESCE($5,NOW())';
+    const checkedAt = result.status === 'error' ? 'COALESCE($5,NOW())' : 'NOW()';
     const parameters = [source.id, result.status, result.error, result.quotes.length];
-    if (result.status !== 'ok') parameters.push(previousStatus.rows[0]?.last_checked_at ?? null);
+    if (result.status === 'error') parameters.push(previousStatus.rows[0]?.last_checked_at ?? null);
     await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,quote_count) VALUES($1,$2,$3,${checkedAt},$4) ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,last_checked_at=EXCLUDED.last_checked_at,quote_count=EXCLUDED.quote_count`, parameters);
     await client.query('COMMIT');
   } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
@@ -355,8 +355,10 @@ async function calculateModelTargets(db, settings) {
     const prompt = Number(usage.prompt_tokens) || 0;
     const completion = Number(usage.completion_tokens) || 0;
     const cached = Math.min(Number(usage.cached_tokens) || 0, prompt);
-    const images = Math.min(Number(usage.image_tokens) || 0, Math.max(prompt - cached, 0));
-    const normalInput = Math.max(prompt - cached - images, 0);
+    const images = Math.min(Number(usage.image_tokens) || 0, prompt);
+    const uncachedInput = Math.max(prompt - cached, 0);
+    const uncachedImages = Math.min(images, uncachedInput);
+    const normalInput = Math.max(uncachedInput - uncachedImages, 0);
     const quote = selected.quote;
     const inputPrice = Number(quote.input_price);
     const outputPrice = Number(quote.output_price);
@@ -366,7 +368,7 @@ async function calculateModelTargets(db, settings) {
     const imagePriceCny = (quote.image_input_price == null ? inputPrice : Number(quote.image_input_price)) * selectedRate;
     const imagesHavePrice = quote.image_input_price != null;
     const upstreamCostCny = (
-      normalInput * inputPriceCny + cached * cachedPriceCny + images * imagePriceCny + completion * outputPriceCny
+      normalInput * inputPriceCny + cached * cachedPriceCny + uncachedImages * imagePriceCny + completion * outputPriceCny
     ) / 1_000_000;
     const weightedTokens = Number(usage.weighted_tokens) || 0;
     const targetFromUsage = calculateTargetMultiplier(upstreamCostCny, weightedTokens);
@@ -512,7 +514,7 @@ async function applyPreview(db, preview, approved) {
     }
     for (const item of storedPreview.models) {
       if (item.status !== 'ready') continue;
-      const changed = await client.query('UPDATE models SET model_multiplier=$2,automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND COALESCE(model_multiplier,1)=$3', [item.model_id,item.proposed_multiplier,item.current_multiplier]);
+      const changed = await client.query('UPDATE models SET model_multiplier=$2,image_ratio=1,automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND COALESCE(model_multiplier,1)=$3', [item.model_id,item.proposed_multiplier,item.current_multiplier]);
       if (!changed.rowCount) continue;
       item.applied_multiplier = Number(item.proposed_multiplier);
       const historyDetails = { ...item, quote_error: item.image_tokens_missing ? 'upstream_image_tokens_missing' : null };
