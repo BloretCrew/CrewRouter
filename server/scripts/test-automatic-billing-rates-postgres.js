@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
+const modelLibrarySource = require('node:fs').readFileSync(require.resolve('../routes/user/library/models'), 'utf8');
+const modelDetailsSource = require('node:fs').readFileSync(require.resolve('../routes/user/library/details'), 'utf8');
 const { calculateModelTargets, runScheduledUpdate, readSettings } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
@@ -113,6 +115,17 @@ async function main() {
       FROM models m WHERE m.id='m0'
     `);
     assert.equal(preservedZeroStatus.rows[0].billing_rate_zero_preserved, true);
+    for (const source of [modelLibrarySource, modelDetailsSource]) {
+      assert.match(source, /m.image_ratio/);
+      assert.match(source, /image_ratio: row.image_ratio/);
+      assert.match(source, /billing_rate_zero_preserved: row.billing_rate_zero_preserved/);
+    }
+    const multiplierTooltip = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/js/app/model-library-04-render-2.js'), 'utf8');
+    const tooltipPricing = multiplierTooltip.slice(multiplierTooltip.indexOf('const inputImageRatio'));
+    assert.match(tooltipPricing, /row\('普通输入', price\.format\(rate\)\)/);
+    assert.match(tooltipPricing, /row\('输出', price\.format\(rate\)\)/);
+    assert.match(tooltipPricing, /row\('缓存读取', price\.format\(rate \* cacheMultiplier\)\)/);
+    assert.match(tooltipPricing, /row\('图片输入', price\.format\(rate \* inputImageRatio\)\)/);
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
     let pendingPreview = (await readSettings(isolatedDb)).billing_rates_pending_preview;
     assert.equal(pendingPreview.zero_multiplier_preserved, true);

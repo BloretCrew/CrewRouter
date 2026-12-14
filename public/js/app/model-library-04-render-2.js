@@ -313,9 +313,14 @@ async _expandLibraryProvidersInitial(container) {
       }
       if (showPrices) {
         const rate = window.ModelMultiplier.number(model.model_multiplier);
+        const inputImageRatio = model.automatic_billing_rates_enabled === true
+          ? 1
+          : (Number(model.image_ratio) > 0 ? Number(model.image_ratio) : 1);
         const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
         rows.push(`<span class="ml-card-pricing">${escapeHtml(t('积分 / 百万 Token'))}</span>`,
-          row('输入', price.format(rate)), row('输出', price.format(rate)), row('缓存读取', price.format(rate * cacheMultiplier)));
+          row('普通输入', price.format(rate)), row('输出', price.format(rate)),
+          row('缓存读取', price.format(rate * cacheMultiplier)),
+          row('图片输入', price.format(rate * inputImageRatio)));
       }
       return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom" onclick="event.stopPropagation()"' : 'tabindex="-1"'}>
         ${showPrices ? `<button type="button" class="ml-mult-value">${escapeHtml(text)}</button>` : `<span class="ml-mult-value">${escapeHtml(text)}</span>`}
