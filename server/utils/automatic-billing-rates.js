@@ -329,21 +329,28 @@ async function calculateModelTargets(db, settings) {
       && Date.now() - new Date(quote.fetched_at).getTime() <= 14 * 86400000)
       .map(quote => {
         const sourceStatus = sourceStatuses.get(quote.source) || 'unknown';
+        const exchangeRate = exchangeRates.get(String(quote.currency).toUpperCase());
+        const completePrices = quote.input_price != null && quote.output_price != null
+          && Number.isFinite(Number(quote.input_price)) && Number(quote.input_price) >= 0
+          && Number.isFinite(Number(quote.output_price)) && Number(quote.output_price) >= 0
+          && (quote.cached_input_price == null || (Number.isFinite(Number(quote.cached_input_price)) && Number(quote.cached_input_price) >= 0))
+          && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0));
         return {
-        source: quote.source,
-        source_label: PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source,
-        source_status: sourceStatus,
-        eligible_for_fit: sourceStatus !== 'error' && sourceStatus !== 'not_configured',
-        upstream_model_id: quote.upstream_model_id,
-        currency: quote.currency,
-        unit: quote.unit,
-        input_price: Number(quote.input_price),
-        output_price: Number(quote.output_price),
-        cached_input_price: quote.cached_input_price == null ? null : Number(quote.cached_input_price),
-        image_input_price: quote.image_input_price == null ? null : Number(quote.image_input_price),
-        fetched_at: quote.fetched_at,
-        exchange_rate: exchangeRates.get(quote.currency)?.rate ?? null,
-      };
+          source: quote.source,
+          source_label: PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source,
+          source_status: sourceStatus,
+          eligible_for_fit: sourceStatus !== 'error' && sourceStatus !== 'not_configured'
+            && Number.isFinite(exchangeRate?.rate) && exchangeRate.rate > 0 && completePrices,
+          upstream_model_id: quote.upstream_model_id,
+          currency: quote.currency,
+          unit: quote.unit,
+          input_price: Number(quote.input_price),
+          output_price: Number(quote.output_price),
+          cached_input_price: quote.cached_input_price == null ? null : Number(quote.cached_input_price),
+          image_input_price: quote.image_input_price == null ? null : Number(quote.image_input_price),
+          fetched_at: quote.fetched_at,
+          exchange_rate: exchangeRate?.rate ?? null,
+        };
       });
     if (!selected) {
       previews.push({ model_id: model.id, name: model.name, status: 'missing_price', reason: '没有新鲜且可换算的完整报价', current_multiplier: currentMultiplier, quotes: availableQuotes });

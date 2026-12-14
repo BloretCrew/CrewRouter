@@ -562,9 +562,14 @@ async function deductPoints(userId, points, existingClient = null, quota = null)
   try {
     if (!existingClient) await client.query('BEGIN');
     const account = await lockPointsAccount(client, userId);
-    const result = account
-      ? await deductLockedPoints(client, userId, account, requestedPoints, quota)
-      : { ok: false, code: 'USER_NOT_FOUND', error: '用户不存在' };
+    let result = { ok: false, code: 'USER_NOT_FOUND', error: '用户不存在' };
+    if (account) {
+      const { getTeamQuotaRulesForSettlement, hasAvailableQuota } = require('./points-deduct');
+      const rules = quota && await getTeamQuotaRulesForSettlement(userId, account.team_id, client);
+      const points = !quota || !rules?.length ? requestedPoints
+        : hasAvailableQuota(rules) ? '0' : moneyToString(Math.max(0, (quota.weightedTokens || 0) / 1_000_000));
+      result = await deductLockedPoints(client, userId, account, points, null);
+    }
     if (!existingClient) await client.query(result.ok ? 'COMMIT' : 'ROLLBACK');
     return result;
   } catch (err) {
@@ -616,6 +621,13 @@ async function recordUsageAndDeduct({
     const account = await lockPointsAccount(client, userId);
     signal?.throwIfAborted();
     if (!account) throw new Error('用户不存在');
+    const { getTeamQuotaRulesForSettlement, hasAvailableQuota } = require('./points-deduct');
+    const teamRules = useTeamQuota
+      ? await getTeamQuotaRulesForSettlement(userId, account.team_id, client)
+      : null;
+    const pointsToCharge = !useTeamQuota || !teamRules?.length ? moneyToString(pointsCost)
+      : hasAvailableQuota(teamRules) ? '0' : moneyToString(Math.max(0, weightedTokens / 1_000_000));
+    signal?.throwIfAborted();
     const inserted = await client.query(usageQuery, usageValues);
     signal?.throwIfAborted();
     const id = inserted.rows[0]?.id;
@@ -626,7 +638,7 @@ async function recordUsageAndDeduct({
     }
     await client.query('UPDATE usage_records SET equivalent_requests = $1, image_tokens = $2 WHERE id = $3',
       [equivalentRequests, imageTokens, id]);
-    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { weightedTokens, equivalentRequests } : null);
+    const result = await deductLockedPoints(client, userId, account, pointsToCharge, null);
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
     if (result.pointsToDeduct > 0) {

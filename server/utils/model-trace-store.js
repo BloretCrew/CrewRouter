@@ -75,6 +75,7 @@ function createStore({ pool, getKeys }) {
 
   async function checkFunds(db, user, model, teamId) {
     const estimate = calculateCost(model, { promptTokens: MAX_INPUT_TOKENS, completionTokens: MAX_OUTPUT_TOKENS });
+    if (teamId) await db.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
     const rules = await checkQuotaRules(user.id, teamId, db);
     const covered = rules?.some(rule => ['requests', 'equivalent_requests', 'tokens'].includes(rule.rule_type) && rule.duration_hours > 0 && !rule.exceeded) ?? false;
     const cost = covered ? 0 : Math.ceil(estimate.pointsCost * 10000) / 10000;

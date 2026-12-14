@@ -1073,6 +1073,7 @@ test('finish persistence is asynchronous, once-only and uses authentication set 
 
 function balanceHarness(db, linkUsage, {
   warn = () => {}, calculatePointsToDeduct = async ({ pointsCost }) => pointsCost,
+  checkQuotaRules = async () => null,
 } = {}) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve('../utils/balance'), 'utf8'), {
@@ -1081,7 +1082,13 @@ function balanceHarness(db, linkUsage, {
       if (name === '../models/database') return { pool: { async query() { return { rows: [] }; } } };
       if (name === '../logger') return { info() {}, warn, error() {} };
       if (name === './money') return require('../utils/money');
-      if (name === './points-deduct') return { calculatePointsToDeduct };
+      if (name === './points-deduct') return { calculatePointsToDeduct, checkQuotaRules, hasAvailableQuota: rules =>
+        Array.isArray(rules) && rules.some(rule => !rule.exceeded),
+        getTeamQuotaRulesForSettlement: async (userId, teamId, client) => {
+          if (!teamId) return null;
+          await client.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+          return checkQuotaRules(userId, teamId, client);
+        } };
       if (name === './quota-request-context') return { linkUsage };
       throw new Error(`Unexpected dependency: ${name}`);
     }
@@ -1254,7 +1261,7 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
       cost NUMERIC(20,6), created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, model_id TEXT, provider_id TEXT, request_type TEXT,
       tokens_used INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, cached_tokens INTEGER, weighted_tokens BIGINT, equivalent_requests NUMERIC(18,8), image_tokens BIGINT DEFAULT 0, latency_ms INTEGER);
     CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB);
-    INSERT INTO teams VALUES(7, '[{"rule_type":"requests","rule_value":2,"duration_hours":24}]');
+    INSERT INTO teams VALUES(7, '[{"rule_type":"requests","rule_value":1,"duration_hours":24}]');
     INSERT INTO users(id, balance, team_id) VALUES(1, 5, 7)`);
   const quotaModule = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve('../utils/points-deduct'), 'utf8'), {
@@ -1275,7 +1282,14 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
       query(sql, values) { statements.push(sql); return client.query(sql, values); },
       release() { client.release(); },
     };
-  } }, () => {}, quotaModule.exports);
+  } }, () => {}, { calculatePointsToDeduct: quotaModule.exports.calculatePointsToDeduct,
+    checkQuotaRules: (userId, teamId, client) => quotaModule.exports.checkQuotaRules(userId, teamId, client),
+    hasAvailableQuota: rules => quotaModule.exports.hasAvailableQuota(rules),
+    getTeamQuotaRulesForSettlement: async (userId, teamId, client) => {
+      if (!teamId) return null;
+      await client.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+      return quotaModule.exports.checkQuotaRules(userId, teamId, client);
+    } });
   const args = { usageQuery: 'INSERT INTO usage_records(user_id, cost) VALUES($1, $2) RETURNING id', usageValues: [1, 0], weightedTokens: 2000000 };
   const results = await within(Promise.all([bill(args), bill(args)]));
   assert.deepEqual(results.map(result => result.pointsToDeduct).sort(), [0, 2]);
@@ -1284,11 +1298,18 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
   assert.equal(connections.flat().filter(sql => sql.startsWith('UPDATE usage_records')).length, 3);
   for (const statements of connections) {
     assert.match(statements[1], /^SELECT balance, team_id .* FOR NO KEY UPDATE$/);
-    assert.equal(statements[2], args.usageQuery);
+    assert.equal(statements[2], 'SELECT id FROM teams WHERE id = $1 FOR UPDATE');
+    assert.ok(statements.indexOf(args.usageQuery) > statements.indexOf('RELEASE SAVEPOINT model_trace_quota'));
     assert.equal(statements.filter(sql => sql.startsWith('SELECT balance')).length, 1);
   }
 
   await db.query('DELETE FROM usage_records');
+  await db.query(`UPDATE teams SET quota_rules = '[{"rule_type":"requests","rule_value":0,"duration_hours":24}]' WHERE id=7`);
+  const exhausted = await bill({ ...args, pointsCost: 99 });
+  assert.equal(exhausted.pointsToDeduct, 2, 'exhausted Team rules charge weighted tokens / 1,000,000, independent of a modified pointsCost');
+  await db.query('DELETE FROM usage_records');
+  await db.query(`UPDATE teams SET quota_rules = '[{"rule_type":"requests","rule_value":1,"duration_hours":24}]' WHERE id=7`);
+  await db.query('UPDATE users SET balance=3,team_id=NULL WHERE id=1');
   const modelTest = { exports: {} };
   const reporting = [];
   vm.runInNewContext(fs.readFileSync(require.resolve('../utils/model-test'), 'utf8'), {

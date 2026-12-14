@@ -57,6 +57,18 @@ async function checkQuotaRules(userId, teamId, client = null) {
   return rules.length ? rules : null;
 }
 
+async function hasAvailableTeamQuota(userId, teamId, client = null) {
+  if (!teamId) return false;
+  if (client) await client.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+  return hasAvailableQuota(await checkQuotaRules(userId, teamId, client));
+}
+
+async function getTeamQuotaRulesForSettlement(userId, teamId, client) {
+  if (!teamId) return null;
+  if (client) await client.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+  return checkQuotaRules(userId, teamId, client);
+}
+
 async function evaluateQuotaRules(userId, raw, client = null) {
   const rules = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (rules == null) return [];
@@ -120,4 +132,4 @@ async function calculatePointsToDeduct(
   return moneyToApiNumber(moneyToString(Math.max(0, (weightedTokens || 0) / 1000000)));
 }
 
-module.exports = { checkQuotaRules, evaluateQuotaRules, hasAvailableQuota, canConsumePoints, calculatePointsToDeduct };
+module.exports = { checkQuotaRules, evaluateQuotaRules, hasAvailableQuota, hasAvailableTeamQuota, getTeamQuotaRulesForSettlement, canConsumePoints, calculatePointsToDeduct };

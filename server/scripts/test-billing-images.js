@@ -294,6 +294,26 @@ test('automatic target calculation keeps fresh quotes from every source in the p
   };
   const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
   assert.deepEqual(preview.quotes.map(quote => quote.source), ['official', 'openrouter']);
+  assert.deepEqual(preview.quotes.map(quote => quote.eligible_for_fit), [true, true]);
+});
+
+test('price preview marks incomplete or unconvertible quotes as ineligible', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_managed: false }] };
+      if (sql.includes('FROM billing_rate_source_status')) return { rows: [{ source: 'official', status: 'error' }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [
+        { source: 'official', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+        { source: 'openrouter', currency: 'EUR', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+      ] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.equal(preview.status, 'missing_price');
+  assert.deepEqual(preview.quotes.map(quote => quote.eligible_for_fit), [false, false]);
 });
 
 test('initial preview proposes and applies the target when current multiplier is zero', async () => {
