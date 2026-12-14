@@ -22,6 +22,9 @@ function requestHeaders() {
 async function readPriceFeed(url) {
   const checked = await validateUrl(url, { allowPrivate: false });
   assert.equal(checked.ok, true, checked.error || 'URL 安全校验失败');
+  assert.equal(checked.url.username, '', 'URL 不得包含用户凭据');
+  assert.equal(checked.url.password, '', 'URL 不得包含用户凭据');
+  assert.equal(checked.url.search, '', 'URL 不得包含查询参数，请使用认证请求头');
   const response = await proxyPool.pinnedFetchValidated(checked, {
     signal: AbortSignal.timeout(20000),
     redirect: 'error',
@@ -86,6 +89,17 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(error.message || error);
+  const safeMessage = String(error.message || error).replace(/https?:\/\/[^\s'"]+/g, input => {
+    try {
+      const url = new URL(input);
+      url.username = '';
+      url.password = '';
+      url.search = '';
+      return url.toString();
+    } catch {
+      return '[URL]';
+    }
+  });
+  console.error(safeMessage);
   process.exitCode = 1;
 }).finally(() => pool.end());

@@ -6,11 +6,26 @@ const express = require('express');
 
 const router = express.Router();
 const AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID = 721046321;
+const BILLING_RATE_SECRET_MASK = '********';
+
+function publicBillingRateUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    url.username = '';
+    url.password = '';
+    url.search = '';
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return '';
+  }
+}
 
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { normalizeModelSyncInterval } = require('../../utils/provider-model-sync');
+const { encryptSecret, decryptSecret } = require('../../utils/secret-crypto');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const {
   loadAgentWebConfig,
@@ -18,6 +33,25 @@ const {
   mergeAgentWebConfig,
   searchWeb
 } = require('../../utils/web-search');
+
+async function readBillingRateSecrets() {
+  const result = await pool.query(`SELECT key,value FROM settings WHERE key = ANY($1::text[])`, [[
+    'billing_rates_official_bearer_token', 'billing_rates_channel_bearer_token',
+    'billing_rates_official_api_key', 'billing_rates_channel_api_key',
+  ]]);
+  const values = Object.fromEntries(result.rows.map(row => [row.key, row.value]));
+  const isSet = key => {
+    const value = values[key];
+    if (!value) return false;
+    return Boolean(decryptSecret(value));
+  };
+  return {
+    official_bearer_token_set: isSet('billing_rates_official_bearer_token'),
+    channel_bearer_token_set: isSet('billing_rates_channel_bearer_token'),
+    official_api_key_set: isSet('billing_rates_official_api_key'),
+    channel_api_key_set: isSet('billing_rates_channel_api_key'),
+  };
+}
 
 // 统计上报开关更新后立即失效缓存，避免 60s TTL 延迟
 function invalidateStatsReporter(keys) {
@@ -44,6 +78,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
       }
       if (entries.some(([key]) => key === 'agent_web')) {
         return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
+      }
+      if (entries.some(([key]) => /^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key))) {
+        return res.status(400).json({ error: '价格源认证密钥必须通过自动倍率设置接口加密保存' });
       }
       for (const [key, value] of entries) {
         if (key === 'autoAddNewModelsToFrontier') {
@@ -78,6 +115,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
     }
     if (key === 'agent_web') {
       return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
+    }
+    if (/^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key)) {
+      return res.status(400).json({ error: '价格源认证密钥必须通过自动倍率设置接口加密保存' });
     }
     // model_list 校验：必须保留至少一个非 fusion 模型（除非只配了 fusion）
     if (key === 'model_list' && Array.isArray(value)) {
@@ -114,14 +154,16 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
         WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
       ORDER BY m.name,q.source`);
     const pending = settings.billing_rates_pending_preview || null;
+    const secrets = await readBillingRateSecrets();
     res.json({
       settings: {
         enabled: settings.billing_rates_enabled === true,
         interval_days: settings.billing_rates_interval_days,
         max_change_percent: settings.billing_rates_max_change_percent,
         window_days: settings.billing_rates_window_days,
-        official_url: settings.billing_rates_official_url || '',
-        channel_url: settings.billing_rates_channel_url || '',
+        official_url: publicBillingRateUrl(settings.billing_rates_official_url),
+        channel_url: publicBillingRateUrl(settings.billing_rates_channel_url),
+        ...secrets,
       },
       sources: statuses.rows,
       quotes: quotes.rows,
@@ -143,6 +185,32 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
       billing_rates_official_url: String(body.official_url || '').trim(),
       billing_rates_channel_url: String(body.channel_url || '').trim(),
     };
+    const secretInputs = [
+      ['official_bearer_token', body.official_bearer_token, 'billing_rates_official_bearer_token'],
+      ['channel_bearer_token', body.channel_bearer_token, 'billing_rates_channel_bearer_token'],
+      ['official_api_key', body.official_api_key, 'billing_rates_official_api_key'],
+      ['channel_api_key', body.channel_api_key, 'billing_rates_channel_api_key'],
+    ];
+    for (const [field, input, settingKey] of secretInputs) {
+      const source = field.startsWith('official_') ? 'official' : 'channel';
+      const tokenWasProvided = typeof input === 'string' && input !== '' && input !== BILLING_RATE_SECRET_MASK;
+      if (body['clear_' + source + '_credentials'] === true && !tokenWasProvided) {
+        settings[settingKey] = '';
+        continue;
+      }
+      if (input == null || input === '' || input === BILLING_RATE_SECRET_MASK) continue;
+      if (typeof input !== 'string' || input.length > 4096) {
+        return res.status(400).json({ error: '价格源认证密钥必须是 4096 字符以内的文本' });
+      }
+      settings[settingKey] = encryptSecret(input);
+    }
+    for (const [urlField, url] of [['official_url', settings.billing_rates_official_url], ['channel_url', settings.billing_rates_channel_url]]) {
+      if (!url) continue;
+      const parsed = new URL(url);
+      if (parsed.username || parsed.password || parsed.search) {
+        return res.status(400).json({ error: urlField + ' 不得包含用户信息或查询参数，请将凭据填入认证字段' });
+      }
+    }
     for (const [key, value, maximum] of [
       ['interval_days', body.interval_days, 30],
       ['max_change_percent', body.max_change_percent, 50],
@@ -153,11 +221,6 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
       if (!Number.isFinite(number) || number < 1 || number > maximum) {
         return res.status(400).json({ error: '自动倍率 ' + key + ' 必须在 1 到 ' + maximum + ' 之间' });
       }
-    }
-    for (const url of [settings.billing_rates_official_url, settings.billing_rates_channel_url]) {
-      if (!url) continue;
-      const parsed = new URL(url);
-      if (!['https:', 'http:'].includes(parsed.protocol)) return res.status(400).json({ error: '价格源地址必须使用 HTTP 或 HTTPS' });
     }
     const client = await pool.connect();
     try {

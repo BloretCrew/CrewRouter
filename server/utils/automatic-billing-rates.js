@@ -5,6 +5,7 @@ const proxyPool = require('../proxy-pool');
 const { pool } = require('../models/database');
 const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-lookup');
 const { validateUrl } = require('./url-validator');
+const { decryptSecret } = require('./secret-crypto');
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const PRICE_SOURCES = [
@@ -39,13 +40,29 @@ function jsonValue(value) {
   try { return JSON.parse(value); } catch { return value; }
 }
 
+function redactUrlSecrets(value) {
+  return String(value || '').replace(/https?:\/\/[^\s'"]+/g, input => {
+    try {
+      const url = new URL(input);
+      url.username = '';
+      url.password = '';
+      url.search = '';
+      return url.toString();
+    } catch {
+      return '[URL]';
+    }
+  });
+}
+
 async function isAutomaticBillingRatesEnabled(db = pool) {
   const result = await db.query("SELECT value FROM settings WHERE key='billing_rates_enabled'");
   return result.rows.length > 0 && jsonValue(result.rows[0].value) === true;
 }
 
 async function readSettings(db = pool) {
-  const keys = [...Object.keys(DEFAULTS), 'billing_rates_official_url', 'billing_rates_channel_url', 'billing_rates_pending_preview'];
+  const keys = [...Object.keys(DEFAULTS), 'billing_rates_official_url', 'billing_rates_channel_url',
+    'billing_rates_official_bearer_token', 'billing_rates_channel_bearer_token',
+    'billing_rates_official_api_key', 'billing_rates_channel_api_key', 'billing_rates_pending_preview'];
   const result = await db.query('SELECT key, value FROM settings WHERE key = ANY($1::text[])', [keys]);
   const settings = { ...DEFAULTS };
   for (const row of result.rows) settings[row.key] = jsonValue(row.value);
@@ -186,10 +203,10 @@ function shouldRetryPriceSource(status, lastCheckedAt, now = Date.now()) {
   return true;
 }
 
-async function fetchJson(url, { publicOnly = false } = {}) {
+async function fetchJson(url, { publicOnly = false, headers = {} } = {}) {
   const checked = await validateUrl(url, { allowPrivate: !publicOnly });
   if (!checked.ok) throw new Error(checked.error || '价格源 URL 无效');
-  const response = await proxyPool.pinnedFetchValidated(checked, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { Accept: 'application/json' } });
+  const response = await proxyPool.pinnedFetchValidated(checked, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { Accept: 'application/json', ...headers } });
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
 }
@@ -204,7 +221,18 @@ async function fetchSourceQuotes(source, settings, models) {
       if (!url) return { quotes: [], status: 'not_configured', error: null };
       const parsed = new URL(url);
       if (!['https:', 'http:'].includes(parsed.protocol)) throw new Error('价格源 URL 协议无效');
-      entries = parseJsonPayload(await fetchJson(parsed.toString(), { publicOnly: true }));
+      if (parsed.username || parsed.password || parsed.search) throw new Error('价格源凭据必须配置在认证字段中，URL 不得包含用户信息或查询参数');
+      const prefix = source.id === 'official' ? 'billing_rates_official_' : 'billing_rates_channel_';
+      const bearer = settings[prefix + 'bearer_token'] ? decryptSecret(settings[prefix + 'bearer_token']) : '';
+      const apiKey = settings[prefix + 'api_key'] ? decryptSecret(settings[prefix + 'api_key']) : '';
+      const headers = {};
+      if (bearer) headers.Authorization = 'Bearer ' + bearer;
+      if (apiKey) headers['X-API-Key'] = apiKey;
+      try {
+        entries = parseJsonPayload(await fetchJson(parsed.toString(), { publicOnly: true, headers }));
+      } finally {
+        for (const name of Object.keys(headers)) headers[name] = '';
+      }
       if (!entries.length) throw new Error('价格源未返回可识别的模型数组');
     } else if (source.id === 'openrouter') {
       entries = parseJsonPayload(await fetchJson(OPENROUTER_MODELS_URL));
@@ -215,7 +243,7 @@ async function fetchSourceQuotes(source, settings, models) {
     }
   } catch (err) {
     status = 'error';
-    error = String(err.message || err).slice(0, 500);
+    error = redactUrlSecrets(err.message || err).slice(0, 500);
   }
   if (status !== 'ok') return { quotes: [], status, error };
 

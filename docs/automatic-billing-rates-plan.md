@@ -19,7 +19,7 @@
 
 项目已通过 `server/provider-lookup.js` 和 `server/utils/provider-model-sync.js` 接入 models.dev 价格元数据，可复用其同步与匹配基础。另需增加官方、渠道和 OpenRouter 报价采集，并保留多来源报价记录。供应商模型目录接口只用于模型目录，不默认视作价格来源。渠道价格无法自动获取时提示管理员，并允许 Blora Agent Manager 根据来源资料生成草案，管理员确认后应用。
 models.dev 当前返回的 `model.cost.input`、`output` 与 `cache_read` 按美元/百万 Token 解释；OpenRouter `pricing.prompt`、`completion` 和 `input_cache_read` 按美元/Token 解释，采集时换算为美元/百万 Token。`node server/scripts/test-live-billing-price-contract.js` 直接读取 models.dev 公开接口，并验证 OpenAI GPT-4.1 与 Google Gemini 2.5 Pro 的供应商精确匹配及价格字段，同时验证 OpenRouter GPT-4.1 报价归一化和汇率 API 的 CNY 基准及 USD/EUR 正向换算。测试验证字段结构和有效数值，不绑定公开来源不断变化的具体价格。
-官方与渠道 URL 返回 JSON 数组，或包含 `data` / `models` 数组的对象。每个报价项需提供可与本地模型 ID 或上游模型 ID 精确匹配的 `id`、明确的 `currency`、`input` 和 `output` 价格，可选提供 `cached_input`、`image_input` 与 `unit`。单位支持 `per_token`、`per_1k_tokens`、`per_million_tokens`，省略单位时按 `per_million_tokens` 处理。每个来源对同一模型若重复给出本地 ID 与上游 ID 报价，只采用响应中首次精确匹配的项目，后续重复项目忽略。价格 URL 会显示在管理员设置页面并由状态 API 返回，因此不得将 API Key、Bearer Token 或其他秘密放入 URL 查询参数；需要认证时使用不泄露密钥的受控网络入口。
+官方与渠道 URL 返回 JSON 数组，或包含 `data` / `models` 数组的对象。每个报价项需提供可与本地模型 ID 或上游模型 ID 精确匹配的 `id`、明确的 `currency`、`input` 和 `output` 价格，可选提供 `cached_input`、`image_input` 与 `unit`。单位支持 `per_token`、`per_1k_tokens`、`per_million_tokens`，省略单位时按 `per_million_tokens` 处理。每个来源对同一模型若重复给出本地 ID 与上游 ID 报价，只采用响应中首次精确匹配的项目，后续重复项目忽略。价格 URL 会显示在管理员设置页面并由状态 API 返回，因此不得将 API Key、Bearer Token 或其他秘密放入 URL 查询参数。管理员可为官方价和渠道价分别配置 Bearer Token 与 `X-API-Key`，密钥使用 `secret-crypto` 加密保存在 settings 中，状态 API 只返回是否已配置；重新填写密钥可替换，勾选清除项可删除。
 
 所有价格规范化为每百万 Token，保留原币种、原始单位、来源、上游模型 ID 和抓取时间。外币使用系统获取并保存的 48 小时内最新汇率换算，缺少新鲜汇率时尝试在线刷新。积分币种按人民币口径，确认 1 元等于 1 积分，且 1 积分对应 1,000,000 加权 Token。
 
@@ -116,7 +116,7 @@ Team 限额先于普通余额积分应用。按项目现有语义，Team 额度�
 以下步骤需在目标部署环境中由管理员执行。不要在未检查预览前启用自动倍率。
 
 1. 在“管理设置 → 自动价格与倍率”中填入团队实际可访问的官方价和渠道结算价 JSON URL。价格接口每个模型项至少提供 `id`、`currency`、`input` 和 `output`，`id` 必须精确对应本地模型 ID 或该模型的上游模型 ID。
-2. 保存后确认页面来源状态显示抓取成功及报价数量。若显示未配置、抓取失败或零匹配，先依据状态与错误修正 URL、鉴权或模型 ID，再保存检查。可先运行 `node server/scripts/check-billing-price-source.js official 'https://价格接口地址'` 或把来源参数换成 `channel`，对指定团队源做只读连通性、字段和模型匹配检查。检查命令支持通过 `BILLING_PRICE_SOURCE_BEARER_TOKEN` 或 `BILLING_PRICE_SOURCE_API_KEY` 环境变量传递 Bearer Token 或 `X-API-Key` 请求头，避免把密钥写入命令参数和 URL。生产系统的管理员设置目前只保存 URL，没有独立认证头配置；有认证要求的团队源需先通过不泄露密钥的受控网络入口提供 JSON。若要单独核对 OpenRouter，可使用 `node server/scripts/check-billing-price-source.js openrouter 'https://openrouter.ai/api/v1/models'`。该命令需要目标环境数据库中已配置的模型清单。`node server/scripts/test-live-billing-price-contract.js` 用于验证公开参考源的实时响应结构。
+2. 保存后确认页面来源状态显示抓取成功及报价数量。若显示未配置、抓取失败或零匹配，先依据状态与错误修正 URL、鉴权或模型 ID，再保存检查。可先运行 `node server/scripts/check-billing-price-source.js official 'https://价格接口地址'` 或把来源参数换成 `channel`，对指定团队源做只读连通性、字段和模型匹配检查。检查命令支持通过 `BILLING_PRICE_SOURCE_BEARER_TOKEN` 或 `BILLING_PRICE_SOURCE_API_KEY` 环境变量传递 Bearer Token 或 `X-API-Key` 请求头。管理页面也支持分别配置官方价和渠道价认证密钥，服务端加密保存，状态接口只返回是否已配置；留空保留现有密钥，勾选清除项可删除。旧 URL 若含查询参数需迁移到认证字段，保存后的公开状态 URL 会剥离查询参数。若要单独核对 OpenRouter，可使用 `node server/scripts/check-billing-price-source.js openrouter 'https://openrouter.ai/api/v1/models'`。该命令需要目标环境数据库中已配置的模型清单。`node server/scripts/test-live-billing-price-contract.js` 用于验证公开参考源的实时响应结构。
 3. 检查报价列表的模型、来源、币种、单位、输入/输出价格、汇率和抓取时间。报价需有可用汇率，且来源状态正常、报价不超过 14 天，才会参与拟合。确认高优先级来源报价符合团队实际成本口径。
 4. 点击“抓取报价并生成倍率预览”，逐模型检查来源、输入/输出折算价、用量窗口、当前倍率与建议倍率。确认缺报价、缺汇率或缺用量模型显示无法计算并保持原倍率。
 5. 首次确认应用后检查页面显示倍率已应用，并重新读取模型倍率与自动管理状态。随后在部署数据库检查 `billing_rate_multiplier_history` 中的旧倍率、目标倍率、新倍率、来源、计算明细和时间。

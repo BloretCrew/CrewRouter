@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const { calculateCost, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { decodeResponse } = require('../protocol/bridge');
@@ -81,6 +83,69 @@ test('configured price sources require an explicit currency', () => {
   assert.equal(normalizeQuote('official', { id: 'vendor/model', input: 1, output: 2 }), null);
   assert.equal(normalizeQuote('official', { id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }).currency, 'CNY');
   assert.equal(normalizeQuote('channel', { id: 'vendor/model', currency: 'USD', input: 1, output: 2 }).currency, 'USD');
+});
+
+test('private billing price source sends encrypted credentials in headers and rejects URL secrets', async () => {
+  const source = fs.readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
+  const start = source.indexOf('async function fetchSourceQuotes(');
+  const end = source.indexOf('\nasync function getExchangeRates(', start);
+  assert.ok(start >= 0 && end > start);
+  const capturedHeaders = [];
+  const headerReferences = [];
+  const fetchSourceQuotes = vm.runInNewContext(`(${source.slice(start, end).replace(/^async function fetchSourceQuotes/, 'async function')})`, {
+    URL,
+    decryptSecret: value => value.slice(4),
+    redactUrlSecrets: value => String(value),
+    parseJsonPayload: payload => Array.isArray(payload) ? payload : payload.data || payload.models || [],
+    fetchJson: async (_url, options) => {
+      capturedHeaders.push({ ...options.headers });
+      headerReferences.push(options.headers);
+      return [{ id: 'upstream', currency: 'CNY', input: 1, output: 2 }];
+    },
+    quoteRowsFromPayload: (feed, payload, models) => payload
+      .filter(item => models.some(model => item.id === model.upstream_model_id))
+      .map(item => ({ source: feed, model_id: models[0].id, upstream_model_id: item.id })),
+    PRICE_SOURCES: [], OPENROUTER_MODELS_URL: '', fetchProvidersIndex: async () => ({}),
+    mapModelsDevModels: () => [], normalizeModelsDevQuote: () => null,
+  });
+  const sourceConfig = { id: 'official', setting: 'billing_rates_official_url' };
+  const settings = {
+    billing_rates_official_url: 'https://prices.example/quotes.json',
+    billing_rates_official_bearer_token: 'enc:bearer-secret',
+    billing_rates_official_api_key: 'enc:api-secret',
+  };
+  const matched = await fetchSourceQuotes(sourceConfig, settings, [{ id: 'local', upstream_model_id: 'upstream' }]);
+  assert.equal(matched.status, 'ok');
+  assert.deepEqual(capturedHeaders[0], { Authorization: 'Bearer bearer-secret', 'X-API-Key': 'api-secret' });
+  assert.deepEqual({ ...headerReferences[0] }, { Authorization: '', 'X-API-Key': '' }, 'credential header references are cleared after the request');
+
+  const rejected = await fetchSourceQuotes(sourceConfig, { ...settings, billing_rates_official_url: 'https://prices.example/quotes.json?key=secret' }, []);
+  assert.equal(rejected.status, 'error');
+  assert.match(rejected.error, /URL 不得包含用户信息或查询参数/);
+});
+
+test('automatic billing admin settings expose credential status but never return saved secrets', () => {
+  const route = fs.readFileSync(require.resolve('../routes/admin/settings'), 'utf8');
+  const page = fs.readFileSync(require.resolve('../../public/pages/admin.html'), 'utf8');
+  const ui = fs.readFileSync(require.resolve('../../public/js/admin/settings'), 'utf8');
+  assert.match(route, /encryptSecret\(input\)/);
+  assert.match(route, /official_bearer_token_set/);
+  assert.match(route, /official_api_key_set/);
+  assert.match(route, /channel_bearer_token_set/);
+  assert.match(route, /channel_api_key_set/);
+  assert.match(route, /clear_' \+ source \+ '_credentials/);
+  assert.match(route, /价格源认证密钥必须通过自动倍率设置接口加密保存/);
+  const readRoute = route.slice(route.indexOf("router.get('/billing-rates'"), route.indexOf("router.put('/billing-rates/settings'"));
+  assert.doesNotMatch(readRoute, /official_bearer_token:/);
+  assert.doesNotMatch(readRoute, /channel_api_key:/);
+  for (const id of ['automaticBillingRatesOfficialBearerToken', 'automaticBillingRatesOfficialApiKey', 'automaticBillingRatesChannelBearerToken', 'automaticBillingRatesChannelApiKey', 'automaticBillingRatesClearOfficialCredentials', 'automaticBillingRatesClearChannelCredentials']) {
+    assert.ok(page.includes(`id=\"${id}\"`), `missing settings input ${id}`);
+    assert.ok(ui.includes(id), `settings page does not load/save ${id}`);
+  }
+  assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_official_url\)/);
+  assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_channel_url\)/);
+  assert.ok(ui.includes('clear_official_credentials'));
+  assert.ok(ui.includes('clear_channel_credentials'));
 });
 
 test('empty price source responses only expire saved quotes after two weeks', () => {

@@ -74,6 +74,22 @@
         if (!element) continue;
         if (element.type === 'checkbox') element.checked = value === true; else element.value = String(value ?? '');
       }
+      const credentialFields = [
+        ['automaticBillingRatesOfficialBearerToken', data.settings.official_bearer_token_set],
+        ['automaticBillingRatesChannelBearerToken', data.settings.channel_bearer_token_set],
+        ['automaticBillingRatesOfficialApiKey', data.settings.official_api_key_set],
+        ['automaticBillingRatesChannelApiKey', data.settings.channel_api_key_set],
+      ];
+      for (const [id, configured] of credentialFields) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        element.value = '';
+        element.placeholder = configured ? '已配置，留空保持现有密钥' : '未配置';
+      }
+      for (const id of ['automaticBillingRatesClearOfficialCredentials', 'automaticBillingRatesClearChannelCredentials']) {
+        const element = document.getElementById(id);
+        if (element) element.checked = false;
+      }
       const status = document.getElementById('automaticBillingRatesStatus');
       if (status) status.textContent = (data.sources || []).map(source => {
         const detail = source.error ? '，' + source.error : '';
@@ -86,6 +102,16 @@
         }[source.status] || source.status;
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
       }).join(' · ');
+      const credentialStatus = document.getElementById('automaticBillingRatesCredentialStatus');
+      if (credentialStatus) {
+        const names = [
+          ['official_bearer_token_set', '官方价 Bearer Token'],
+          ['official_api_key_set', '官方价 API Key'],
+          ['channel_bearer_token_set', '渠道价 Bearer Token'],
+          ['channel_api_key_set', '渠道价 API Key'],
+        ];
+        credentialStatus.textContent = names.filter(([key]) => data.settings[key] === true).map(([, name]) => name + '已配置').join(' · ') || '价格源认证密钥未配置';
+      }
       const quotesBox = document.getElementById('automaticBillingRatesQuotes');
       if (quotesBox) {
         const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -125,6 +151,12 @@
         window_days: Number(document.getElementById('automaticBillingRatesWindow')?.value) || 30,
         official_url: document.getElementById('automaticBillingRatesOfficialUrl')?.value || '',
         channel_url: document.getElementById('automaticBillingRatesChannelUrl')?.value || '',
+        official_bearer_token: document.getElementById('automaticBillingRatesOfficialBearerToken')?.value || '',
+        channel_bearer_token: document.getElementById('automaticBillingRatesChannelBearerToken')?.value || '',
+        official_api_key: document.getElementById('automaticBillingRatesOfficialApiKey')?.value || '',
+        channel_api_key: document.getElementById('automaticBillingRatesChannelApiKey')?.value || '',
+        clear_official_credentials: document.getElementById('automaticBillingRatesClearOfficialCredentials')?.checked === true,
+        clear_channel_credentials: document.getElementById('automaticBillingRatesClearChannelCredentials')?.checked === true,
       };
       const response = await fetch('/api/admin/billing-rates/settings', {
         method: 'PUT',
