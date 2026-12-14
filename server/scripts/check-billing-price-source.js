@@ -8,13 +8,24 @@ const { normalizeQuote, quoteRowsFromPayload } = require('../utils/automatic-bil
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
+function requestHeaders() {
+  const headers = { Accept: 'application/json' };
+  if (process.env.BILLING_PRICE_SOURCE_BEARER_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.BILLING_PRICE_SOURCE_BEARER_TOKEN}`;
+  }
+  if (process.env.BILLING_PRICE_SOURCE_API_KEY) {
+    headers['X-API-Key'] = process.env.BILLING_PRICE_SOURCE_API_KEY;
+  }
+  return headers;
+}
+
 async function readPriceFeed(url) {
   const checked = await validateUrl(url, { allowPrivate: false });
   assert.equal(checked.ok, true, checked.error || 'URL 安全校验失败');
   const response = await proxyPool.pinnedFetchValidated(checked, {
     signal: AbortSignal.timeout(20000),
     redirect: 'error',
-    headers: { Accept: 'application/json' },
+    headers: requestHeaders(),
   });
   assert.equal(response.ok, true, `HTTP ${response.status}`);
   const declaredLength = Number(response.headers.get('content-length'));
@@ -39,7 +50,7 @@ async function readPriceFeed(url) {
 
 async function main() {
   const [, , source, url] = process.argv;
-  assert.ok(['official', 'channel', 'openrouter'].includes(source), '用法: node server/scripts/check-billing-price-source.js <official|channel|openrouter> <json-url>');
+  assert.ok(['official', 'channel', 'openrouter'].includes(source), '用法: node server/scripts/check-billing-price-source.js <official|channel|openrouter> <json-url>。可通过 BILLING_PRICE_SOURCE_BEARER_TOKEN 或 BILLING_PRICE_SOURCE_API_KEY 环境变量提供认证');
   assert.ok(url, '必须提供价格源 JSON URL');
   const modelsResult = await pool.query(`SELECT id,upstream_model_id FROM models WHERE enabled=TRUE ORDER BY id`);
   const models = modelsResult.rows;
