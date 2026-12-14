@@ -151,7 +151,11 @@
         const fallback = item.image_price_fallback ? ' · 图片价按普通输入价回退' : '';
         return '<tr><td>' + escape(item.name) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
       }).join('');
-      box.innerHTML = '<div><table class="data-table"><thead><tr><th>模型</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div><button type="button" class="btn btn-primary" id="approveAutomaticBillingRates">确认并启用自动倍率</button>';
+      const reviewNotice = preview.zero_multiplier_preserved
+        ? '<p role="status">零倍率表示该模型不扣积分。自动更新已保留这些模型的零倍率，其他模型仍按计划更新。</p>'
+        : '';
+      const button = preview.scheduled ? '' : '<button type="button" class="btn btn-primary" id="approveAutomaticBillingRates">确认并启用自动倍率</button>';
+      box.innerHTML = reviewNotice + '<div><table class="data-table"><thead><tr><th>模型</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + button;
       document.getElementById('approveAutomaticBillingRates')?.addEventListener('click', () => this.approveAutomaticBillingRates());
     },
     async approveAutomaticBillingRates() {

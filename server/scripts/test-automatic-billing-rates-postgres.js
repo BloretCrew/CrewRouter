@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
-const { calculateModelTargets, runScheduledUpdate } = require('../utils/automatic-billing-rates');
+const { calculateModelTargets, runScheduledUpdate, readSettings } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
 async function main() {
@@ -43,7 +43,7 @@ async function main() {
     const responseDetails = mergeBillingRateQuotes({ input_price_cny_per_million: 2 }, quoteResult.rows[0].quotes);
     assert.equal(responseDetails.input_price_cny_per_million, 2);
     assert.deepEqual(responseDetails.quotes.map(quote => quote.source), ['official','openrouter']);
-    const [preview] = await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+    const preview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(preview.status, 'ready');
     assert.equal(preview.quotes.length, 2);
     assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
@@ -55,6 +55,9 @@ async function main() {
         ('openrouter','ok',NOW(),1),('models_dev','ok',NOW(),0);
       INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
         VALUES ('m1','channel','upstream-1','CNY','per_million_tokens',2,4,NOW());
+      INSERT INTO models(id,name,upstream_model_id,model_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m0','Zero model','upstream-0',0,2,TRUE,TRUE);
+      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES ('m0','official','upstream-0','CNY','per_million_tokens',1,3,NOW());
+      INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type) VALUES ('m0',1000000,0,0,0,1000000,'chat');
       INSERT INTO settings(key,value) VALUES
         ('billing_rates_interval_days','7'::jsonb),
         ('billing_rates_max_change_percent','10'::jsonb),
@@ -79,6 +82,8 @@ async function main() {
         };
       },
     };
+    const zeroCandidate = (await calculateModelTargets(isolatedDb, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm0');
+    assert.equal(zeroCandidate.zero_multiplier_requires_confirmation, true, JSON.stringify(zeroCandidate));
     const fetchSource = async source => {
       fetchedSources.push(source.id);
       if (source.id === 'channel') return { quotes: [], status: 'no_matches', error: 'test source has no matching model' };
@@ -92,9 +97,18 @@ async function main() {
     assert.equal(channelStatus.rows[0].status, 'no_matches');
     assert.equal(channelStatus.rows[0].error, 'test source has no matching model');
     assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='official'")).rows[0].status, 'ok');
+    const zeroManaged = await pool.query("UPDATE models SET automatic_billing_rates_managed=TRUE WHERE id='m0'");
+    assert.equal(zeroManaged.rowCount, 1);
     await pool.query("UPDATE settings SET value=to_jsonb((NOW()-INTERVAL '8 days')::text) WHERE key='billing_rates_last_run_at'");
     const secondRun = await runScheduledUpdate(isolatedDb, { fetchSource: async source => { throw new Error(`Unexpected refresh for ${source.id}`); } });
     assert.deepEqual(secondRun, { updated: 1 });
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m0'")).rows[0].model_multiplier, '0.000000');
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
+    let pendingPreview = (await readSettings(isolatedDb)).billing_rates_pending_preview;
+    assert.equal(pendingPreview.zero_multiplier_preserved, true);
+    assert.deepEqual(pendingPreview.models.map(item => item.model_id), ['m0']);
+    assert.equal((await pool.query("SELECT image_ratio FROM models WHERE id='m0'")).rows[0].image_ratio, '2.0000');
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
     assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows.length, 1);
     console.log('AUTOMATIC_BILLING_RATES_POSTGRES_OK');
   } finally {

@@ -493,7 +493,9 @@ async function applyPreview(db, preview, approved) {
     const storedPreview = jsonValue(currentPreview.rows[0].value);
     if (!storedPreview || !Array.isArray(storedPreview.models)) throw new Error('倍率预览格式无效，请重新生成');
     if (storedPreview.generated_at !== preview.generated_at) throw new Error('倍率预览已更新，请检查最新预览');
-    if (preview.scheduled !== true && storedPreview.scheduled === true) throw new Error('预览已更新，请重新检查后确认');
+    if (preview.scheduled !== true && storedPreview.scheduled === true) {
+      throw new Error('预览已更新，请重新检查后确认');
+    }
     const isScheduled = storedPreview.scheduled === true;
     if (!isScheduled) {
       const ids = storedPreview.models.filter(item => item.status === 'ready').map(item => item.model_id);
@@ -509,13 +511,18 @@ async function applyPreview(db, preview, approved) {
         throw new Error('模型倍率已在预览后修改，请重新生成预览');
       }
     }
-    if (isScheduled && storedPreview.models.some(item => item.status === 'ready' && item.zero_multiplier_requires_confirmation)) {
-      throw new Error('定时倍率更新遇到零倍率模型，需要管理员预览确认');
-    }
-    for (const item of storedPreview.models) {
+    const preservedZeroMultiplier = isScheduled
+      ? storedPreview.models.some(item => item.status === 'ready' && item.zero_multiplier_requires_confirmation)
+      : false;
+    const modelsToApply = isScheduled
+      ? storedPreview.models.filter(item => item.status === 'ready' && !item.zero_multiplier_requires_confirmation)
+      : storedPreview.models;
+    let appliedCount = 0;
+    for (const item of modelsToApply) {
       if (item.status !== 'ready') continue;
       const changed = await client.query('UPDATE models SET model_multiplier=$2,image_ratio=1,automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND COALESCE(model_multiplier,1)=$3', [item.model_id,item.proposed_multiplier,item.current_multiplier]);
       if (!changed.rowCount) continue;
+      appliedCount += changed.rowCount;
       item.applied_multiplier = Number(item.proposed_multiplier);
       const historyDetails = { ...item, quote_error: item.image_tokens_missing ? 'upstream_image_tokens_missing' : null };
       await client.query('INSERT INTO billing_rate_multiplier_history(model_id,old_multiplier,target_multiplier,new_multiplier,source,details,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,NOW())', [item.model_id,item.current_multiplier,item.target_multiplier,item.proposed_multiplier,item.source,JSON.stringify(historyDetails)]);
@@ -525,8 +532,16 @@ async function applyPreview(db, preview, approved) {
       await writeSetting(client, 'billing_rates_pending_preview', null);
     }
     await writeSetting(client,'billing_rates_last_run_at',new Date().toISOString());
-    if (isScheduled) await writeSetting(client, 'billing_rates_pending_preview', null);
+    if (isScheduled) {
+      const pendingModels = preservedZeroMultiplier
+        ? storedPreview.models.filter(item => item.status === 'ready' && item.zero_multiplier_requires_confirmation)
+        : [];
+      await writeSetting(client, 'billing_rates_pending_preview', pendingModels.length
+        ? { ...storedPreview, models: pendingModels, zero_multiplier_preserved: true }
+        : null);
+    }
     await client.query('COMMIT');
+    return { applied: appliedCount };
   } catch(err) { await client.query('ROLLBACK').catch(()=>{}); throw err; }
   finally { client.release(); }
 }
@@ -547,8 +562,8 @@ async function runScheduledUpdate(db = pool, dependencies = {}) {
       const models = await calculateModelTargets(db, settings);
       const preview = { generated_at: createPreviewId(), models, scheduled: true };
       await writeSetting(db, 'billing_rates_pending_preview', preview);
-      await applyPreview(db, preview, true);
-      return { updated:models.filter(item=>item.status==='ready').length };
+      const result = await applyPreview(db, preview, true);
+      return { updated: result.applied };
     } finally { await client.query('SELECT pg_advisory_unlock($1)', [SCHEDULER_LOCK_ID]); }
   } finally { client.release(); }
 }
