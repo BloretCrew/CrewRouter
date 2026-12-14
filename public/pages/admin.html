@@ -1683,21 +1683,12 @@
           </form>
           <section class="chart-card" style="margin-top:20px;">
             <h3>自动价格与倍率</h3>
-            <p>按官方价格、渠道结算价、OpenRouter、models.dev 的优先级读取报价。首次应用前请生成预览并确认。</p>
+            <p>优先读取模型所属供应商的价格目录，再参考 OpenRouter 和 models.dev。首次应用前请生成预览并确认。</p>
             <p style="margin:12px 0;">价格持续同步。自动倍率将在预览确认后启用，之后可通过本页关闭。</p>
             <div class="responsive-grid-2">
               <p>系统标准：每 7 天调整一次，每次最多变化 10%，按近 30 天用量计算。</p>
-              <label>官方价 JSON URL<input id="automaticBillingRatesOfficialUrl" class="input" type="url" placeholder="留空表示未配置"></label>
-              <label>渠道结算价 JSON URL<input id="automaticBillingRatesChannelUrl" class="input" type="url" placeholder="留空表示未配置"></label>
-              <label>官方价认证方式<select id="automaticBillingRatesOfficialAuthType" class="input"><option value="none">无</option><option value="bearer">Bearer Token</option><option value="api_key">API Key</option></select></label>
-              <label>官方价认证密钥<input id="automaticBillingRatesOfficialCredential" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
-              <label>渠道价认证方式<select id="automaticBillingRatesChannelAuthType" class="input"><option value="none">无</option><option value="bearer">Bearer Token</option><option value="api_key">API Key</option></select></label>
-              <label>渠道价认证密钥<input id="automaticBillingRatesChannelCredential" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
-              <label><span><input id="automaticBillingRatesClearOfficialCredential" type="checkbox"> 清除官方价认证密钥</span></label>
-              <label><span><input id="automaticBillingRatesClearChannelCredential" type="checkbox"> 清除渠道价认证密钥</span></label>
             </div>
-            <p>官方价和渠道价接口需返回 JSON 数组，或包含 data/models 数组的对象。每项需含 id（本地模型 ID 或上游模型 ID）、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。认证密钥加密保存在服务端，留空保持原密钥。URL 不要填写查询参数或其中的凭据。</p>
-            <p id="automaticBillingRatesCredentialStatus" role="status">价格源认证密钥未配置</p>
+            <p>供应商价格 JSON 每项需含 id、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。</p>
             <p id="automaticBillingRatesStatus" role="status" style="margin-top:10px;"></p>
             <div id="automaticBillingRatesQuotes" style="overflow:auto;margin-top:12px;"></div>
             <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">保存自动倍率设置</button>
@@ -2264,6 +2255,11 @@
               <label for="providerModelsUrl"><span data-i18n="模型列表 URL（可选）">模型列表 URL（可选）</span></label>
               <input type="text" id="providerModelsUrl" class="input" placeholder="留空自动推断，或填 /v1/models 或完整 URL" data-i18n-placeholder="留空自动推断，或填 /v1/models 或完整 URL">
               <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="覆盖默认的模型列表获取地址，留空则根据 Base URL 自动拼接">覆盖默认的模型列表获取地址，留空则根据 Base URL 自动拼接</span></small>
+            </div>
+            <div class="form-group">
+              <label for="providerBillingRatesUrl">供应商价格目录 JSON URL（可选）</label>
+              <input type="url" id="providerBillingRatesUrl" class="input" placeholder="留空则不从此供应商采集">
+              <small style="color:var(--muted-foreground);margin-top:4px;display:block;">使用此供应商的主 API Key 请求。返回数组或含 data/models 数组的 JSON，模型 ID 需匹配本供应商模型。</small>
             </div>
             <div class="form-group">
               <label for="providerQuotaEnabled"><span data-i18n="额度查询">额度查询</span></label>

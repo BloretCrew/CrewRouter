@@ -6,26 +6,13 @@ const express = require('express');
 
 const router = express.Router();
 const AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID = 721046321;
-const BILLING_RATE_SECRET_MASK = '********';
 
-function publicBillingRateUrl(value) {
-  try {
-    const url = new URL(String(value || ''));
-    url.username = '';
-    url.password = '';
-    url.search = '';
-    url.hash = '';
-    return url.toString();
-  } catch {
-    return '';
-  }
-}
 
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { normalizeModelSyncInterval } = require('../../utils/provider-model-sync');
-const { encryptSecret, decryptSecret } = require('../../utils/secret-crypto');
+
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const {
   loadAgentWebConfig,
@@ -34,24 +21,6 @@ const {
   searchWeb
 } = require('../../utils/web-search');
 
-async function readBillingRateSecrets() {
-  const result = await pool.query(`SELECT key,value FROM settings WHERE key = ANY($1::text[])`, [[
-    'billing_rates_official_bearer_token', 'billing_rates_channel_bearer_token',
-    'billing_rates_official_api_key', 'billing_rates_channel_api_key',
-  ]]);
-  const values = Object.fromEntries(result.rows.map(row => [row.key, row.value]));
-  const isSet = key => {
-    const value = values[key];
-    if (!value) return false;
-    return Boolean(decryptSecret(value));
-  };
-  return {
-    official_bearer_token_set: isSet('billing_rates_official_bearer_token'),
-    channel_bearer_token_set: isSet('billing_rates_channel_bearer_token'),
-    official_api_key_set: isSet('billing_rates_official_api_key'),
-    channel_api_key_set: isSet('billing_rates_channel_api_key'),
-  };
-}
 
 // 统计上报开关更新后立即失效缓存，避免 60s TTL 延迟
 function invalidateStatsReporter(keys) {
@@ -142,28 +111,25 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
   try {
     const rates = require('../../utils/automatic-billing-rates');
     const settings = await rates.readSettings(pool);
-    const statuses = await pool.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
+    const statuses = await pool.query(`SELECT s.source,p.id AS provider_id,p.name AS provider_name,s.status,s.error,s.last_checked_at,s.quote_count FROM billing_rate_source_status s LEFT JOIN providers p ON s.source='p:' || p.id ORDER BY s.source`);
     const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
       q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
-      COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,
+      COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,p.name AS provider_name,q.provider_id,
       (s.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
       x.cny_per_unit AS exchange_rate
       FROM billing_rate_quotes q JOIN models m ON m.id=q.model_id
       LEFT JOIN billing_rate_source_status s ON s.source=q.source
+      LEFT JOIN providers p ON p.id=q.provider_id
       LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
         WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
       ORDER BY m.name,q.source`);
     const pending = settings.billing_rates_pending_preview || null;
-    const secrets = await readBillingRateSecrets();
     res.json({
       settings: {
         enabled: settings.billing_rates_enabled === true,
         interval_days: 7,
         max_change_percent: 10,
         window_days: 30,
-        official_url: publicBillingRateUrl(settings.billing_rates_official_url),
-        channel_url: publicBillingRateUrl(settings.billing_rates_channel_url),
-        ...secrets,
       },
       sources: statuses.rows,
       quotes: quotes.rows,
@@ -178,76 +144,25 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
 router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res) => {
   try {
     const body = req.body || {};
-    const settings = {
-      billing_rates_official_url: String(body.official_url || '').trim(),
-      billing_rates_channel_url: String(body.channel_url || '').trim(),
-    };
-    for (const source of ['official', 'channel']) {
-      const credential = body[source + '_credential'];
-      const authType = body[source + '_auth_type'];
-      const bearerKey = `billing_rates_${source}_bearer_token`;
-      const apiKey = `billing_rates_${source}_api_key`;
-      const legacyBearer = body[source + '_bearer_token'];
-      const legacyApiKey = body[source + '_api_key'];
-      if (credential != null && credential !== '' && credential !== BILLING_RATE_SECRET_MASK) {
-        if (typeof credential !== 'string' || credential.length > 4096) {
-          return res.status(400).json({ error: '价格源认证密钥必须是 4096 字符以内的文本' });
+    if (typeof body.enabled === 'boolean') {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID]);
+        await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_enabled',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()", [JSON.stringify(body.enabled)]);
+        if (body.enabled === false) {
+          await client.query('UPDATE models SET automatic_billing_rates_enabled=FALSE');
+          await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_pending_preview','null'::jsonb) ON CONFLICT(key) DO UPDATE SET value='null'::jsonb,updated_at=NOW()");
         }
-        if (!['bearer', 'api_key'].includes(authType)) {
-          return res.status(400).json({ error: '价格源认证方式必须选择 Bearer Token 或 API Key' });
-        }
-        settings[authType === 'bearer' ? bearerKey : apiKey] = encryptSecret(credential);
-        settings[authType === 'bearer' ? apiKey : bearerKey] = '';
-      } else if (legacyBearer || legacyApiKey) {
-        for (const [legacyValue, settingKey] of [[legacyBearer, bearerKey], [legacyApiKey, apiKey]]) {
-          if (legacyValue == null || legacyValue === '' || legacyValue === BILLING_RATE_SECRET_MASK) continue;
-          if (typeof legacyValue !== 'string' || legacyValue.length > 4096) {
-            return res.status(400).json({ error: '价格源认证密钥必须是 4096 字符以内的文本' });
-          }
-          settings[settingKey] = encryptSecret(legacyValue);
-        }
-      } else if (authType === 'none' || body['clear_' + source + '_credential'] === true) {
-        settings[bearerKey] = '';
-        settings[apiKey] = '';
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
       }
     }
-    for (const [urlField, url] of [['official_url', settings.billing_rates_official_url], ['channel_url', settings.billing_rates_channel_url]]) {
-      if (!url) continue;
-      const parsed = new URL(url);
-      if (!['https:', 'http:'].includes(parsed.protocol)) {
-        return res.status(400).json({ error: '价格源地址必须使用 HTTP 或 HTTPS' });
-      }
-      if (parsed.username || parsed.password || parsed.search) {
-        return res.status(400).json({ error: urlField + ' 不得包含用户信息或查询参数，请将凭据填入认证字段' });
-      }
-    }
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('SELECT pg_advisory_xact_lock($1)', [AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID]);
-      await client.query("SELECT value FROM settings WHERE key='billing_rates_enabled' FOR UPDATE");
-      for (const [key, value] of Object.entries(settings)) {
-        await client.query('INSERT INTO settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()', [key, JSON.stringify(value)]);
-      }
-      if (body.enabled === false) {
-        await client.query('UPDATE models SET automatic_billing_rates_enabled=FALSE');
-        await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_pending_preview','null'::jsonb) ON CONFLICT(key) DO UPDATE SET value='null'::jsonb,updated_at=NOW()");
-        await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_enabled','false'::jsonb) ON CONFLICT(key) DO UPDATE SET value='false'::jsonb,updated_at=NOW()");
-      }
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
-    let sourceRefresh = null;
-    try {
-      sourceRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool);
-    } catch (refreshError) {
-      Logger.warn('[自动倍率] 保存设置后立即刷新来源失败: ' + refreshError.message);
-      sourceRefresh = { error: refreshError.message };
-    }
+    const sourceRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool);
     res.json({ success: true, source_refresh: sourceRefresh });
   } catch (error) {
     Logger.error('[自动倍率] 设置保存失败:', error);
@@ -257,12 +172,7 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
 
 router.post('/billing-rates/preview', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { validateUrl } = require('../../utils/url-validator');
-    const settings = await require('../../utils/automatic-billing-rates').readSettings(pool);
-    for (const url of [settings.billing_rates_official_url, settings.billing_rates_channel_url].filter(Boolean)) {
-      const checked = await validateUrl(url, { allowPrivate: false });
-      if (!checked.ok) return res.status(400).json({ error: '价格源 URL 校验失败: ' + checked.error });
-    }
+    await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool);
     const preview = await require('../../utils/automatic-billing-rates').buildPreview(pool);
     res.json(preview);
   } catch (error) {

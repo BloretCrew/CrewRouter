@@ -68,33 +68,10 @@
       const response = await fetch('/api/admin/billing-rates');
       if (!response.ok) return;
       const data = await response.json();
-      const values = { automaticBillingRatesOfficialUrl: data.settings.official_url, automaticBillingRatesChannelUrl: data.settings.channel_url };
-      for (const [id, value] of Object.entries(values)) {
-        const element = document.getElementById(id);
-        if (!element) continue;
-        if (element.type === 'checkbox') element.checked = value === true; else element.value = String(value ?? '');
-      }
-      for (const [source, label] of [['official', '官方价'], ['channel', '渠道价']]) {
-        const bearerSet = data.settings[source + '_bearer_token_set'] === true;
-        const apiKeySet = data.settings[source + '_api_key_set'] === true;
-        const authType = document.getElementById('automaticBillingRates' + (source === 'official' ? 'Official' : 'Channel') + 'AuthType');
-        if (authType && !(bearerSet && apiKeySet)) authType.value = bearerSet ? 'bearer' : apiKeySet ? 'api_key' : 'none';
-        const credential = document.getElementById('automaticBillingRates' + (source === 'official' ? 'Official' : 'Channel') + 'Credential');
-        if (credential) {
-          credential.value = '';
-          credential.placeholder = bearerSet || apiKeySet ? '已配置，填写新值可替换' : '未配置';
-        }
-        const authTypeLabel = bearerSet && apiKeySet ? 'Bearer Token 与 API Key（旧配置）' : bearerSet ? 'Bearer Token' : apiKeySet ? 'API Key' : '';
-        if (authTypeLabel) data.settings[source + '_auth_label'] = label + ' ' + authTypeLabel;
-      }
-      for (const id of ['automaticBillingRatesClearOfficialCredential', 'automaticBillingRatesClearChannelCredential']) {
-        const element = document.getElementById(id);
-        if (element) element.checked = false;
-      }
       const status = document.getElementById('automaticBillingRatesStatus');
       if (status) status.textContent = (data.sources || []).map(source => {
         const detail = source.error ? '，' + source.error : '';
-        const sourceName = { official: '官方价', channel: '渠道价', openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source;
+        const sourceName = source.provider_id ? (source.provider_name || source.source) : ({ openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source);
         const sourceStatus = {
           ok: '正常',
           no_matches: '未匹配启用模型',
@@ -103,10 +80,6 @@
         }[source.status] || source.status;
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
       }).join(' · ');
-      const credentialStatus = document.getElementById('automaticBillingRatesCredentialStatus');
-      if (credentialStatus) {
-        credentialStatus.textContent = [data.settings.official_auth_label, data.settings.channel_auth_label].filter(Boolean).map(name => name + '已配置').join(' · ') || '价格源认证密钥未配置';
-      }
       const quotesBox = document.getElementById('automaticBillingRatesQuotes');
       if (quotesBox) {
         const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -121,7 +94,7 @@
           const sourceStatus = quote.eligible_for_fit === true
             ? '当前可用于拟合'
             : (quote.source_status === 'ok' ? '报价已超过 14 天有效期' : '当前来源状态 ' + (quote.source_status || 'unknown')) + '，此报价不用于倍率拟合' + (quote.source_error ? '：' + quote.source_error : '');
-          return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
+          return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.provider_name || quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
         }).join('');
         quotesBox.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
       }
@@ -140,16 +113,7 @@
     },
     async saveAutomaticBillingRatesSettings() {
       const status = document.getElementById('automaticBillingRatesStatus');
-      const body = {
-        official_url: document.getElementById('automaticBillingRatesOfficialUrl')?.value || '',
-        channel_url: document.getElementById('automaticBillingRatesChannelUrl')?.value || '',
-        official_auth_type: document.getElementById('automaticBillingRatesOfficialAuthType')?.value || 'none',
-        channel_auth_type: document.getElementById('automaticBillingRatesChannelAuthType')?.value || 'none',
-        official_credential: document.getElementById('automaticBillingRatesOfficialCredential')?.value || '',
-        channel_credential: document.getElementById('automaticBillingRatesChannelCredential')?.value || '',
-        clear_official_credential: document.getElementById('automaticBillingRatesClearOfficialCredential')?.checked === true,
-        clear_channel_credential: document.getElementById('automaticBillingRatesClearChannelCredential')?.checked === true,
-      };
+      const body = {};
       const response = await fetch('/api/admin/billing-rates/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

@@ -98,7 +98,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
   resourceIdFrom: (req) => req.providerAuditId || req.body?.id || null,
   descriptionFrom: (req) => `${req.body?.id ? '更新' : '创建'}供应商「${req.body?.name || '-'}」`,
 }), async (req, res) => {
-  const { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, quota_enabled, quota_mode, notes,
+  const { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, billing_rates_url, quota_enabled, quota_mode, notes,
           key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
           content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
           model_sync_enabled, models_dev_provider_id,
@@ -106,10 +106,21 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
   if (!name || !base_url) {
     return res.status(400).json({ error: '供应商名称和URL不能为空' });
   }
+  if (billing_rates_url != null) {
+    if (typeof billing_rates_url !== 'string' || billing_rates_url.length > 1000) return res.status(400).json({ error: '价格目录 URL 最多 1000 个字符' });
+    if (billing_rates_url.trim()) {
+      let parsed;
+      try { parsed = new URL(billing_rates_url.trim()); } catch { return res.status(400).json({ error: '价格目录 URL 格式无效' }); }
+      if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search) return res.status(400).json({ error: '价格目录 URL 必须使用公共 HTTP(S) 地址，且不能包含用户信息或查询参数' });
+      const checked = await validateUrl(parsed.toString(), { allowPrivate: false });
+      if (!checked.ok) return res.status(400).json({ error: '价格目录 URL 无效: ' + checked.error });
+    }
+  }
   try {
     // 确保 key_mode 列存在（兼容迁移未完成的情况）
     await ensureKeyModeColumn();
     try {
+      await pool.query("ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_rates_url VARCHAR(1000) NOT NULL DEFAULT ''");
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS api_keys JSONB DEFAULT NULL`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS api_key_select_mode VARCHAR(20) DEFAULT 'order'`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS endpoints JSONB DEFAULT '[]'::jsonb`);
@@ -223,8 +234,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
                              key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
                              content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
                              quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints,
-                             model_sync_enabled, models_dev_provider_id)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41)
+                             model_sync_enabled, models_dev_provider_id,billing_rates_url)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41,$44)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         base_url = EXCLUDED.base_url,
@@ -267,6 +278,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         quota_schedule_interval = CASE WHEN $33 THEN EXCLUDED.quota_schedule_interval ELSE providers.quota_schedule_interval END,
         model_sync_enabled = CASE WHEN $42 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
         models_dev_provider_id = CASE WHEN $43 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
+        billing_rates_url = EXCLUDED.billing_rates_url,
         endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
@@ -275,13 +287,22 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_access_key || '', ark_secret_key || '', ark_region || 'cn-north-1', ark_service || 'ark',
         ark_usage_action || (finalQuotaMode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'), ark_usage_params || '{}',
         testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
-        finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided]);
+        finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided, String(billing_rates_url || '').trim()]);
 
     // 注册/更新密钥刷新计划
     keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });
 
+    let billingRatesRefresh = null;
+    if (String(billing_rates_url || '').trim()) {
+      try {
+        billingRatesRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId });
+      } catch (refreshError) {
+        Logger.warn('[供应商价格目录] ' + providerId + ' 刷新失败: ' + refreshError.message);
+        billingRatesRefresh = { error: refreshError.message };
+      }
+    }
     res._logBody = { id: providerId };
-    res.json({ success: true, id: providerId });
+    res.json({ success: true, id: providerId, billing_rates_refresh: billingRatesRefresh });
   } catch (error) {
     Logger.error('[创建/更新供应商] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

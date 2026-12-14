@@ -249,6 +249,7 @@
       document.getElementById('providerBaseUrl').value = provider.base_url;
       document.getElementById('providerApiKey').value = '';
       document.getElementById('providerModelsUrl').value = provider.models_url || '';
+      document.getElementById('providerBillingRatesUrl').value = provider.billing_rates_url || '';
       document.getElementById('providerFormat').value = provider.format;
       document.getElementById('providerEnabled').value = provider.enabled.toString();
       const quotaEl = document.getElementById('providerQuotaEnabled');
@@ -404,6 +405,7 @@
         }
         if (id) body.id = id;
         body.models_url = models_url || '';
+        body.billing_rates_url = document.getElementById('providerBillingRatesUrl')?.value.trim() || '';
 
         // 端点：只有实际改动过才提交，避免覆盖其他会话的并发修改；显式 [] 表示清空附加端点
         const collectedEndpoints = this._collectProviderEndpointsFromForm();
@@ -451,7 +453,15 @@
           if (isCreate) {
             this.showProviderAddedSuccess(providerId, name);
           } else {
-            this.showToast(t('供应商已保存'), 'success');
+            const refresh = data.billing_rates_refresh;
+            const refreshMessage = refresh?.failedSources?.length
+              ? ' · 价格抓取失败'
+              : refresh?.error
+                ? ' · 价格抓取失败'
+                : refresh?.updatedSources?.length
+                  ? ' · 已刷新价格报价'
+                  : '';
+            this.showToast(t('供应商已保存') + refreshMessage, refresh?.error || refresh?.failedSources?.length ? 'warning' : 'success');
           }
         } else {
           const err = await response.json().catch(() => ({}));

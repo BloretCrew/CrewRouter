@@ -85,7 +85,7 @@ test('configured price sources require an explicit currency', () => {
   assert.equal(normalizeQuote('channel', { id: 'vendor/model', currency: 'USD', input: 1, output: 2 }).currency, 'USD');
 });
 
-test('private billing price source sends encrypted credentials in headers and rejects URL secrets', async () => {
+test('provider billing price source uses provider credentials and rejects URL secrets', async () => {
   const source = fs.readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
   const start = source.indexOf('async function fetchSourceQuotes(');
   const end = source.indexOf('\nasync function getExchangeRates(', start);
@@ -94,7 +94,7 @@ test('private billing price source sends encrypted credentials in headers and re
   const headerReferences = [];
   const fetchSourceQuotes = vm.runInNewContext(`(${source.slice(start, end).replace(/^async function fetchSourceQuotes/, 'async function')})`, {
     URL,
-    decryptSecret: value => value.slice(4),
+    normalizeProviderKeyEntries: provider => [{ key: provider.api_key, enabled: true }],
     redactUrlSecrets: value => String(value),
     parseJsonPayload: payload => Array.isArray(payload) ? payload : payload.data || payload.models || [],
     fetchJson: async (_url, options) => {
@@ -108,46 +108,24 @@ test('private billing price source sends encrypted credentials in headers and re
     PRICE_SOURCES: [], OPENROUTER_MODELS_URL: '', fetchProvidersIndex: async () => ({}),
     mapModelsDevModels: () => [], normalizeModelsDevQuote: () => null,
   });
-  const sourceConfig = { id: 'official', setting: 'billing_rates_official_url' };
-  const settings = {
-    billing_rates_official_url: 'https://prices.example/quotes.json',
-    billing_rates_official_bearer_token: 'enc:bearer-secret',
-    billing_rates_official_api_key: 'enc:api-secret',
-  };
-  const matched = await fetchSourceQuotes(sourceConfig, settings, [{ id: 'local', upstream_model_id: 'upstream' }]);
+  const sourceConfig = { id: 'p:provider-one', provider_id: 'provider-one', provider: { billing_rates_url: 'https://prices.example/quotes.json', api_key: 'provider-secret' } };
+  const matched = await fetchSourceQuotes(sourceConfig, {}, [{ id: 'local', provider_id: 'provider-one', upstream_model_id: 'upstream' }]);
   assert.equal(matched.status, 'ok');
-  assert.deepEqual(capturedHeaders[0], { Authorization: 'Bearer bearer-secret', 'X-API-Key': 'api-secret' });
+  assert.deepEqual(capturedHeaders[0], { Authorization: 'Bearer provider-secret', 'X-API-Key': 'provider-secret' });
   assert.deepEqual({ ...headerReferences[0] }, { Authorization: '', 'X-API-Key': '' }, 'credential header references are cleared after the request');
 
-  const rejected = await fetchSourceQuotes(sourceConfig, { ...settings, billing_rates_official_url: 'https://prices.example/quotes.json?key=secret' }, []);
+  const rejected = await fetchSourceQuotes({ ...sourceConfig, provider: { ...sourceConfig.provider, billing_rates_url: 'https://prices.example/quotes.json?key=secret' } }, {}, []);
   assert.equal(rejected.status, 'error');
   assert.match(rejected.error, /URL 不得包含用户信息或查询参数/);
 });
 
-test('automatic billing admin settings expose credential status but never return saved secrets', () => {
+test('billing price catalogs are configured per provider', () => {
   const route = fs.readFileSync(require.resolve('../routes/admin/settings'), 'utf8');
   const page = fs.readFileSync(require.resolve('../../public/pages/admin.html'), 'utf8');
   const ui = fs.readFileSync(require.resolve('../../public/js/admin/settings'), 'utf8');
-  assert.match(route, /encryptSecret\(credential\)/);
-  assert.match(route, /official_bearer_token_set/);
-  assert.match(route, /official_api_key_set/);
-  assert.match(route, /channel_bearer_token_set/);
-  assert.match(route, /channel_api_key_set/);
-  assert.match(route, /clear_' \+ source \+ '_credential/);
-  assert.match(route, /价格源认证密钥必须通过自动倍率设置接口加密保存/);
-  const readRoute = route.slice(route.indexOf("router.get('/billing-rates'"), route.indexOf("router.put('/billing-rates/settings'"));
-  assert.doesNotMatch(readRoute, /official_bearer_token:/);
-  assert.doesNotMatch(readRoute, /channel_api_key:/);
-  for (const id of ['automaticBillingRatesOfficialAuthType', 'automaticBillingRatesOfficialCredential', 'automaticBillingRatesChannelAuthType', 'automaticBillingRatesChannelCredential', 'automaticBillingRatesClearOfficialCredential', 'automaticBillingRatesClearChannelCredential']) {
-    assert.ok(page.includes(`id=\"${id}\"`), `missing settings input ${id}`);
-    assert.ok(ui.includes(id), `settings page does not load/save ${id}`);
-  }
-  assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_official_url\)/);
-  assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_channel_url\)/);
-  assert.ok(ui.includes('official_auth_type'));
-  assert.ok(ui.includes('official_credential'));
-  assert.ok(ui.includes('channel_auth_type'));
-  assert.ok(ui.includes('channel_credential'));
+  assert.ok(page.includes('id=\"providerBillingRatesUrl\"'));
+  assert.match(route, /refreshConfiguredPriceSources/);
+  assert.doesNotMatch(page, /automaticBillingRatesOfficialUrl|automaticBillingRatesChannelUrl/);
 });
 
 test('automatic billing strategy stays fixed at weekly, ten percent, and thirty days', async () => {
@@ -203,20 +181,19 @@ test('exchange-rate fetch requirements follow currencies in available quotes', (
   assert.deepEqual(requiredCurrenciesFromQuotes([]), []);
 });
 
-test('quote selection uses the highest-priority source with an available currency rate', () => {
+test('quote selection prefers a provider quote and falls back to public prices', () => {
   const quotes = [
-    { source: 'official', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
-    { source: 'channel', currency: 'CNY', input_price: 3, output_price: 4, fetched_at: new Date().toISOString() },
+    { source: 'models_dev', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+    { source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 3, output_price: 4, fetched_at: new Date().toISOString() },
   ];
   const selected = selectQuote(quotes, new Map([['CNY', { rate: 1 }]]));
-  assert.equal(selected.source.id, 'channel');
+  assert.equal(selected.source.id, 'p:provider-one');
   assert.equal(selected.rate, 1);
   const usdSelected = selectQuote(quotes, new Map([['CNY', { rate: 1 }], ['USD', { rate: 7.2 }]]));
-  assert.equal(usdSelected.source.id, 'official');
-  assert.equal(usdSelected.rate, 7.2);
-  const failedOfficialFallback = selectQuote(quotes, new Map([['USD', { rate: 7.2 }], ['CNY', { rate: 1 }]]), new Map([['official', 'error'], ['channel', 'ok']]));
-  assert.equal(failedOfficialFallback.source.id, 'channel');
-  const noHealthySources = selectQuote(quotes, new Map([['USD', { rate: 7.2 }], ['CNY', { rate: 1 }]]), new Map([['official', 'error'], ['channel', 'error']]));
+  assert.equal(usdSelected.source.id, 'p:provider-one');
+  const failedProviderFallback = selectQuote(quotes, new Map([['USD', { rate: 7.2 }], ['CNY', { rate: 1 }]]), new Map([['p:provider-one', 'error']]));
+  assert.equal(failedProviderFallback.source.id, 'models_dev');
+  const noHealthySources = selectQuote(quotes, new Map([['USD', { rate: 7.2 }], ['CNY', { rate: 1 }]]), new Map([['p:provider-one', 'error'], ['models_dev', 'error']]));
   assert.equal(noHealthySources, null);
 });
 
@@ -232,8 +209,8 @@ test('cost-fit input query excludes free and zero-weight usage', async () => {
   const db = {
     async query(sql) {
       queries.push(sql);
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_managed: false }] };
-      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 1, automatic_billing_rates_managed: false }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'p:provider-one', provider_id: 'provider-one', upstream_model_id: 'model-1', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 100, completion_tokens: 50, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 }] };
       return { rows: [] };
@@ -250,9 +227,9 @@ test('automatic target calculation applies the selected quote currency exchange 
   const db = {
     async query(sql) {
       queries.push(sql);
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_managed: false }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 1, automatic_billing_rates_managed: false }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [
-        { source: 'official', upstream_model_id: 'model-1', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+        { source: 'p:provider-one', provider_id: 'provider-one', upstream_model_id: 'model-1', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
       ] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [{ currency: 'USD', cny_per_unit: '7.2', fetched_at: new Date().toISOString() }] };
       if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }] };
@@ -271,9 +248,9 @@ test('failed quote sources cannot drive a multiplier from retained stale quotes'
   const rates = require('../utils/automatic-billing-rates');
   const db = {
     async query(sql) {
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 2, automatic_billing_rates_managed: true }] };
-      if (sql.includes('FROM billing_rate_source_status')) return { rows: [{ source: 'official', status: 'error' }] };
-      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 10, output_price: 10, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 2, automatic_billing_rates_managed: true }] };
+      if (sql.includes('FROM billing_rate_source_status')) return { rows: [{ source: 'p:provider-one', provider_id: 'provider-one', status: 'error' }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'p:provider-one', provider_id: 'provider-one', upstream_model_id: 'model-1', currency: 'CNY', input_price: 10, output_price: 10, fetched_at: new Date().toISOString() }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       return { rows: [] };
     },
@@ -289,10 +266,10 @@ test('first automatic application adopts the full target and later updates honor
     const db = {
       async query(sql) {
         if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-          id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: automatic, automatic_billing_rates_managed: automatic, cache_multiplier: 1,
+          id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 1, automatic_billing_rates_enabled: automatic, automatic_billing_rates_managed: automatic, cache_multiplier: 1,
         }] };
         if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
-          source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 3, output_price: 3,
+          source: 'p:provider-one', provider_id: 'provider-one', upstream_model_id: 'model-1', currency: 'CNY', input_price: 3, output_price: 3,
           fetched_at: new Date().toISOString(),
         }] };
         if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
@@ -319,9 +296,9 @@ test('previously managed models keep gradual updates after the automatic feature
   const db = {
     async query(sql) {
       if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-        id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: true, cache_multiplier: 1,
+        id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: true, cache_multiplier: 1,
       }] };
-      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', currency: 'CNY', input_price: 3, output_price: 3, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 3, output_price: 3, fetched_at: new Date().toISOString() }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }] };
       return { rows: [] };
@@ -336,8 +313,8 @@ test('cost fit uses persisted weighted-token totals as the historical billing st
   const rates = require('../utils/automatic-billing-rates');
   const db = {
     async query(sql) {
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'image-model', name: 'Image model', model_multiplier: 1, image_ratio: 2, cache_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: true }] };
-      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', currency: 'CNY', input_price: 2, output_price: 2, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'image-model', name: 'Image model', provider_id: 'provider-one', model_multiplier: 1, image_ratio: 2, cache_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: true }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 2, output_price: 2, fetched_at: new Date().toISOString() }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 500000, weighted_tokens: 1500000 }] };
       return { rows: [] };
@@ -352,10 +329,10 @@ test('automatic cost fitting classifies image tokens inside cached prompt as cac
   const db = {
     async query(sql) {
       if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-        id: 'overlap-model', name: 'Overlap model', model_multiplier: 1, cache_multiplier: 0.5, automatic_billing_rates_enabled: true, automatic_billing_rates_managed: true,
+        id: 'overlap-model', name: 'Overlap model', provider_id: 'provider-one', model_multiplier: 1, cache_multiplier: 0.5, automatic_billing_rates_enabled: true, automatic_billing_rates_managed: true,
       }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
-        source: 'official', currency: 'CNY', input_price: 2, output_price: 2, cached_input_price: 1, image_input_price: 10, fetched_at: new Date().toISOString(),
+        source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 2, output_price: 2, cached_input_price: 1, image_input_price: 10, fetched_at: new Date().toISOString(),
       }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       if (sql.includes('FROM usage_records')) return { rows: [{
@@ -377,10 +354,10 @@ test('automatic target calculation keeps fresh quotes from every source in the p
   const db = {
     async query(sql) {
       if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-        id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: false, cache_multiplier: 1,
+        id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: false, cache_multiplier: 1,
       }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [
-        { source: 'official', upstream_model_id: 'vendor/model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString() },
+        { source: 'p:provider-one', provider_id: 'provider-one', upstream_model_id: 'vendor/model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString() },
         { source: 'openrouter', upstream_model_id: 'vendor/model', currency: 'USD', unit: 'per_token', input_price: 0.000003, output_price: 0.000012, fetched_at: new Date().toISOString() },
       ] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [{ currency: 'USD', cny_per_unit: '7', fetched_at: new Date().toISOString() }] };
@@ -389,7 +366,7 @@ test('automatic target calculation keeps fresh quotes from every source in the p
     },
   };
   const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
-  assert.deepEqual(preview.quotes.map(quote => quote.source), ['official', 'openrouter']);
+  assert.deepEqual(preview.quotes.map(quote => quote.source), ['p:provider-one', 'openrouter']);
   assert.deepEqual(preview.quotes.map(quote => quote.eligible_for_fit), [true, true]);
 });
 
@@ -397,10 +374,10 @@ test('price preview marks incomplete or unconvertible quotes as ineligible', asy
   const rates = require('../utils/automatic-billing-rates');
   const db = {
     async query(sql) {
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_managed: false }] };
-      if (sql.includes('FROM billing_rate_source_status')) return { rows: [{ source: 'official', status: 'error' }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', provider_id: 'provider-one', model_multiplier: 1, automatic_billing_rates_managed: false }] };
+      if (sql.includes('FROM billing_rate_source_status')) return { rows: [{ source: 'p:provider-one', provider_id: 'provider-one', status: 'error' }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [
-        { source: 'official', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+        { source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
         { source: 'openrouter', currency: 'EUR', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
       ] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
@@ -419,10 +396,10 @@ test('initial preview proposes and applies the target when current multiplier is
   const db = {
     async query(sql) {
       if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-        id: 'zero-model', name: 'Zero model', model_multiplier: 0, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: false, cache_multiplier: 1,
+        id: 'zero-model', name: 'Zero model', provider_id: 'provider-one', model_multiplier: 0, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: false, cache_multiplier: 1,
       }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
-        source: 'official', upstream_model_id: 'zero-model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString(),
+        source: 'p:provider-one', provider_id: 'provider-one', upstream_model_id: 'zero-model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString(),
       }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 }] };

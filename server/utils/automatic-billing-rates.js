@@ -5,12 +5,10 @@ const proxyPool = require('../proxy-pool');
 const { pool } = require('../models/database');
 const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-lookup');
 const { validateUrl } = require('./url-validator');
-const { decryptSecret } = require('./secret-crypto');
+const { normalizeProviderKeyEntries } = require('./provider-keys');
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const PRICE_SOURCES = [
-  { id: 'official', setting: 'billing_rates_official_url', label: '厂商官方定价' },
-  { id: 'channel', setting: 'billing_rates_channel_url', label: '团队渠道结算价' },
   { id: 'openrouter', label: 'OpenRouter' },
   { id: 'models_dev', label: 'models.dev' },
 ];
@@ -60,9 +58,7 @@ async function isAutomaticBillingRatesEnabled(db = pool) {
 }
 
 async function readSettings(db = pool) {
-  const keys = ['billing_rates_enabled', 'billing_rates_official_url', 'billing_rates_channel_url',
-    'billing_rates_official_bearer_token', 'billing_rates_channel_bearer_token',
-    'billing_rates_official_api_key', 'billing_rates_channel_api_key', 'billing_rates_pending_preview'];
+  const keys = ['billing_rates_enabled', 'billing_rates_pending_preview'];
   const result = await db.query('SELECT key, value FROM settings WHERE key = ANY($1::text[])', [keys]);
   const settings = { ...DEFAULTS };
   for (const row of result.rows) settings[row.key] = jsonValue(row.value);
@@ -78,12 +74,12 @@ async function writeSetting(db, key, value) {
 }
 
 async function getPreviewInputFingerprint(db, settings) {
-  const quotes = await db.query(`SELECT model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at
+  const quotes = await db.query(`SELECT model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at
       FROM billing_rate_quotes WHERE fetched_at >= NOW()-INTERVAL '14 days' ORDER BY model_id,source,fetched_at DESC,id DESC`);
   const sourceStatuses = await db.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
   const exchangeRates = await db.query(`SELECT DISTINCT ON(currency) currency,cny_per_unit,source,fetched_at FROM billing_rate_exchange_rates
       WHERE fetched_at > NOW()-INTERVAL '48 hours' ORDER BY currency,fetched_at DESC`);
-  const models = await db.query(`SELECT id,model_multiplier,cache_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed
+  const models = await db.query(`SELECT id,provider,model_multiplier,cache_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed
       FROM models WHERE enabled=TRUE ORDER BY id`);
   const usage = await db.query(`SELECT model_id,COALESCE(SUM(prompt_tokens),0)::numeric AS prompt_tokens,
         COALESCE(SUM(completion_tokens),0)::numeric AS completion_tokens,
@@ -216,18 +212,14 @@ async function fetchSourceQuotes(source, settings, models) {
   let status = 'ok';
   let error = null;
   try {
-    if (source.id === 'official' || source.id === 'channel') {
-      const url = String(settings[source.setting] || '').trim();
+    if (source.provider_id) {
+      const url = String(source.provider.billing_rates_url || '').trim();
       if (!url) return { quotes: [], status: 'not_configured', error: null };
       const parsed = new URL(url);
       if (!['https:', 'http:'].includes(parsed.protocol)) throw new Error('价格源 URL 协议无效');
       if (parsed.username || parsed.password || parsed.search) throw new Error('价格源凭据必须配置在认证字段中，URL 不得包含用户信息或查询参数');
-      const prefix = source.id === 'official' ? 'billing_rates_official_' : 'billing_rates_channel_';
-      const bearer = settings[prefix + 'bearer_token'] ? decryptSecret(settings[prefix + 'bearer_token']) : '';
-      const apiKey = settings[prefix + 'api_key'] ? decryptSecret(settings[prefix + 'api_key']) : '';
-      const headers = {};
-      if (bearer) headers.Authorization = 'Bearer ' + bearer;
-      if (apiKey) headers['X-API-Key'] = apiKey;
+      const apiKey = normalizeProviderKeyEntries(source.provider).find(entry => entry.enabled !== false)?.key || '';
+      const headers = apiKey ? { Authorization: 'Bearer ' + apiKey, 'X-API-Key': apiKey } : {};
       try {
         entries = parseJsonPayload(await fetchJson(parsed.toString(), { publicOnly: true, headers }));
       } finally {
@@ -247,13 +239,14 @@ async function fetchSourceQuotes(source, settings, models) {
   }
   if (status !== 'ok') return { quotes: [], status, error };
 
+  const quoteModels = source.provider_id ? models.filter(model => String(model.provider_id) === String(source.provider_id)) : models;
   const quotes = [];
   if (source.id === 'models_dev') {
     for (const entry of entries) {
       const quote = normalizeModelsDevQuote(entry.metadata, entry.model.upstream_model_id || entry.model.id);
       if (quote) quotes.push({ ...quote, model_id: entry.model.id });
     }
-  } else quotes.push(...quoteRowsFromPayload(source.id, entries, models));
+  } else quotes.push(...quoteRowsFromPayload(source.id, entries, quoteModels));
   return { quotes, status: quotes.length ? 'ok' : 'no_matches', error: quotes.length ? null : '价格源有数据，但没有报价匹配已启用模型 ID' };
 }
 
@@ -290,16 +283,13 @@ async function saveQuotes(db, source, result) {
   try {
     await client.query('BEGIN');
     if (result.status === 'ok' || result.status === 'no_matches') {
-      await client.query('DELETE FROM billing_rate_quotes WHERE source=$1', [source.id]);
+      await client.query('DELETE FROM billing_rate_quotes WHERE source=$1 AND provider_id IS NOT DISTINCT FROM $2', [source.id, source.provider_id || null]);
     }
     for (const quote of result.quotes) {
-      await client.query(`INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())`, [quote.model_id, source.id, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
+      await client.query(`INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())`, [quote.model_id, source.id, source.provider_id || null, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
     }
-    const checkedAt = result.status === 'error'
-      ? '(SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1)'
-      : 'NOW()';
     await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,last_attempt_at,quote_count)
-      SELECT $1::varchar,$2,$3,${checkedAt},NOW(),$4
+      VALUES($1::varchar,$2::varchar,$3,CASE WHEN $2::varchar='error' THEN (SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1::varchar) ELSE NOW() END,NOW(),$4)
       ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,
         last_checked_at=CASE WHEN EXCLUDED.status='error' THEN billing_rate_source_status.last_checked_at ELSE EXCLUDED.last_checked_at END,
         last_attempt_at=NOW(),quote_count=EXCLUDED.quote_count`, [source.id, result.status, result.error, result.quotes.length]);
@@ -324,19 +314,23 @@ async function syncPriceQuotes(db = pool, dependencies = {}) {
 
 async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, forceSources = [], skipSources = [], onlySources = null } = {}) {
   const settings = await readSettings(db);
-  const result = await db.query(`SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
+  const result = await db.query(`SELECT m.id,m.name,m.provider AS provider_id,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
   const models = result.rows;
   const quotes = [];
   let refreshHadError = false;
   const updatedSources = [];
-  for (const source of PRICE_SOURCES) {
-    if (onlySources && !onlySources.includes(source.id)) continue;
+  const providersResult = await db.query("SELECT id,name,billing_rates_url,api_key,api_keys,api_key_select_mode FROM providers WHERE enabled=TRUE AND billing_rates_url <> '' ORDER BY id");
+  const providerSources = providersResult.rows.map(provider => ({ id: 'p:' + provider.id, provider_id: provider.id, label: provider.name, provider }));
+  const sources = [...providerSources, ...PRICE_SOURCES];
+  for (const source of sources) {
+    if (onlySources && !onlySources.includes(source.id) && !(source.provider_id && onlySources.includes('provider'))) continue;
     if (skipSources.includes(source.id)) continue;
     const sourceState = await db.query('SELECT status,last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
     const previous = sourceState.rows[0];
     if (!forceSources.includes(source.id) && previous && previous.status !== 'not_configured'
         && !shouldRetryPriceSource(previous.status, previous.last_attempt_at || previous.last_checked_at)) continue;
-    const result = await fetchSource(source, settings, models);
+    const sourceModels = source.provider_id ? models.filter(model => String(model.provider_id) === String(source.provider_id)) : models;
+    const result = await fetchSource(source, settings, sourceModels);
     await saveQuotes(db, source, result);
     updatedSources.push(source.id);
     if (result.status === 'error') refreshHadError = true;
@@ -349,14 +343,10 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
 
 async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
   const settings = await readSettings(db);
-  const forceSources = PRICE_SOURCES
-    .filter(source => ['official', 'channel'].includes(source.id) && String(settings[source.setting] || '').trim())
-    .map(source => source.id);
-  const configuredSources = new Set(forceSources);
-  const skipSources = PRICE_SOURCES.filter(source => ['official', 'channel'].includes(source.id) && !configuredSources.has(source.id))
-    .map(source => source.id);
+  const providers = await db.query("SELECT id FROM providers WHERE enabled=TRUE AND billing_rates_url <> '' AND ($1::text IS NULL OR id=$1) ORDER BY id", [dependencies.providerId || null]);
+  const forceSources = providers.rows.map(row => 'p:' + row.id);
   if (forceSources.length === 0) return { modelCount: 0, updatedSources: [], rates: {}, multipliersUpdated: false, failedSources: [] };
-  const result = await syncPriceQuotes(db, { ...dependencies, forceSources, skipSources, onlySources: ['official', 'channel'] });
+  const result = await syncPriceQuotes(db, { ...dependencies, forceSources, onlySources: ['provider'] });
   if (result.skipped === 'locked') return result;
   const statuses = await db.query(`SELECT source,status,error FROM billing_rate_source_status
       WHERE source = ANY($1::varchar[]) ORDER BY source`, [forceSources]);
@@ -368,15 +358,17 @@ async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
 }
 
 function selectQuote(quotes, rates, sourceStatuses = new Map()) {
-  for (const source of PRICE_SOURCES) {
+  const orderedQuotes = [
+    ...quotes.filter(item => item.provider_id).sort((left, right) => String(left.source).localeCompare(String(right.source))),
+    ...PRICE_SOURCES.flatMap(source => quotes.filter(item => item.source === source.id)),
+  ];
+  for (const quote of orderedQuotes) {
+    const source = { id: quote.source };
     const sourceStatus = sourceStatuses.get(source.id);
     if (sourceStatus === 'error' || sourceStatus === 'not_configured') continue;
-    const quote = quotes.find(item => item.source === source.id
-      && item.fetched_at
-      && Number.isFinite(new Date(item.fetched_at).getTime())
-      && Date.now() >= new Date(item.fetched_at).getTime()
-      && Date.now() - new Date(item.fetched_at).getTime() <= 14 * 86400000);
-    if (!quote) continue;
+    if (!quote.fetched_at || !Number.isFinite(new Date(quote.fetched_at).getTime())
+        || Date.now() < new Date(quote.fetched_at).getTime()
+        || Date.now() - new Date(quote.fetched_at).getTime() > 14 * 86400000) continue;
     const rate = rates.get(quote.currency)?.rate;
     if (Number.isFinite(rate) && rate > 0 && Number.isFinite(Number(quote.input_price)) && Number(quote.input_price) >= 0
         && Number.isFinite(Number(quote.output_price)) && Number(quote.output_price) >= 0
@@ -395,17 +387,16 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
 }
 
 async function calculateModelTargets(db, settings) {
-  const modelsResult = await db.query('SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m WHERE m.enabled=TRUE ORDER BY m.id');
+  const modelsResult = await db.query('SELECT m.id,m.name,m.provider AS provider_id,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m WHERE m.enabled=TRUE ORDER BY m.id');
   const sourceStatusResult = await db.query('SELECT source,status,error,last_checked_at FROM billing_rate_source_status');
   const sourceStatuses = new Map(sourceStatusResult.rows.map(row => [row.source, row.status]));
   const previews = [];
   for (const model of modelsResult.rows) {
     const currentMultiplier = model.model_multiplier == null ? 1 : Number(model.model_multiplier);
-    const quoteRows = await db.query("SELECT DISTINCT ON (source) source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=$1 AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC", [model.id]);
-    const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows
-      .filter(quote => PRICE_SOURCES.some(source => source.id === quote.source))));
+    const quoteRows = await db.query("SELECT DISTINCT ON (source) source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=$1 AND fetched_at >= NOW()-INTERVAL '14 days' AND ((provider_id=$2) OR (provider_id IS NULL AND source = ANY($3::varchar[]))) ORDER BY source,fetched_at DESC", [model.id, model.provider_id, PRICE_SOURCES.map(source => source.id)]);
+    const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows));
     const selected = selectQuote(quoteRows.rows, exchangeRates, sourceStatuses);
-    const availableQuotes = quoteRows.rows.filter(quote => PRICE_SOURCES.some(source => source.id === quote.source)
+    const availableQuotes = quoteRows.rows.filter(quote => (quote.provider_id || PRICE_SOURCES.some(source => source.id === quote.source))
       && quote.fetched_at && Number.isFinite(new Date(quote.fetched_at).getTime())
       && Date.now() >= new Date(quote.fetched_at).getTime()
       && Date.now() - new Date(quote.fetched_at).getTime() <= 14 * 86400000)
@@ -419,7 +410,7 @@ async function calculateModelTargets(db, settings) {
           && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0));
         return {
           source: quote.source,
-          source_label: PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source,
+          source_label: quote.provider_id ? '供应商价格' : (PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source),
           source_status: sourceStatus,
           eligible_for_fit: sourceStatus !== 'error' && sourceStatus !== 'not_configured'
             && Number.isFinite(exchangeRate?.rate) && exchangeRate.rate > 0 && completePrices,
