@@ -7,6 +7,7 @@ const migrationSource = require('node:fs').readFileSync(require.resolve('../db/m
 const modelLibrarySource = require('node:fs').readFileSync(require.resolve('../routes/user/library/models'), 'utf8');
 const modelDetailsSource = require('node:fs').readFileSync(require.resolve('../routes/user/library/details'), 'utf8');
 const { calculateModelTargets, runScheduledUpdate, readSettings } = require('../utils/automatic-billing-rates');
+const { saveQuotes } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
 async function main() {
@@ -94,16 +95,28 @@ async function main() {
     assert.equal(zeroStatus.rows[0].billing_rate_zero_preserved, true);
     const fetchSource = async source => {
       fetchedSources.push(source.id);
-      if (source.id === 'channel') return { quotes: [], status: 'no_matches', error: 'test source has no matching model' };
+      if (source.id === 'channel') return {
+        quotes: [{ model_id: 'm0', upstream_model_id: 'upstream-0', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 4, cached_input: null, image_input: null }],
+        status: 'ok', error: null,
+      };
       if (source.id === 'official') return { quotes: [], status: 'error', error: 'test source unavailable' };
       return { quotes: [], status: 'ok', error: null };
     };
     const scheduled = await runScheduledUpdate(isolatedDb, { fetchSource });
     assert.deepEqual(scheduled, { updated: 1 });
     assert.deepEqual(fetchedSources, ['channel']);
-    const channelStatus = await pool.query("SELECT status,error FROM billing_rate_source_status WHERE source='channel'");
-    assert.equal(channelStatus.rows[0].status, 'no_matches');
-    assert.equal(channelStatus.rows[0].error, 'test source has no matching model');
+    const channelStatus = await pool.query("SELECT status,error,quote_count FROM billing_rate_source_status WHERE source='channel'");
+    assert.equal(channelStatus.rows[0].status, 'ok');
+    assert.equal(channelStatus.rows[0].error, null);
+    assert.equal(channelStatus.rows[0].quote_count, 1);
+    const channelQuotes = await pool.query("SELECT model_id FROM billing_rate_quotes WHERE source='channel' ORDER BY model_id");
+    assert.deepEqual(channelQuotes.rows.map(row => row.model_id), ['m0'], 'a successful partial response replaces the previous source snapshot');
+    await saveQuotes(pool, { id: 'channel' }, {
+      quotes: [{ model_id: 'm1', upstream_model_id: 'upstream-1', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 4, cached_input: null, image_input: null }],
+      status: 'ok', error: null,
+    });
+    const refreshedChannelQuotes = await pool.query("SELECT model_id FROM billing_rate_quotes WHERE source='channel' ORDER BY model_id");
+    assert.deepEqual(refreshedChannelQuotes.rows.map(row => row.model_id), ['m1'], 'models absent from a newer successful snapshot cannot keep stale quotes');
     assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='official'")).rows[0].status, 'ok');
     const zeroManaged = await pool.query("UPDATE models SET automatic_billing_rates_managed=TRUE WHERE id='m0'");
     assert.equal(zeroManaged.rowCount, 1);

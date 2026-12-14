@@ -232,15 +232,11 @@ async function saveQuotes(db, source, result) {
   try {
     await client.query('BEGIN');
     const previousStatus = await client.query('SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
-    if (result.quotes.length > 0) {
-      const modelIds = [...new Set(result.quotes.map(quote => quote.model_id))];
-      for (const modelId of modelIds) await client.query('DELETE FROM billing_rate_quotes WHERE source=$1 AND model_id=$2', [source.id, modelId]);
+    if (result.status === 'ok' || result.status === 'no_matches') {
+      await client.query('DELETE FROM billing_rate_quotes WHERE source=$1', [source.id]);
     }
     for (const quote of result.quotes) {
       await client.query(`INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())`, [quote.model_id, source.id, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
-    }
-    if (['ok', 'no_matches'].includes(result.status) && result.quotes.length === 0 && removeStaleQuoteRows(0, previousStatus.rows[0]?.last_checked_at)) {
-      await client.query('DELETE FROM billing_rate_quotes WHERE source=$1', [source.id]);
     }
     const checkedAt = result.status === 'error' ? 'COALESCE($5,NOW())' : 'NOW()';
     const parameters = [source.id, result.status, result.error, result.quotes.length];
@@ -605,4 +601,4 @@ function startAutomaticBillingRatesScheduler() {
 
 function stopAutomaticBillingRatesScheduler() { if (timer) clearInterval(timer); timer = null; }
 
-module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, syncPriceQuotes, calculateModelTargets, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
+module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, saveQuotes, syncPriceQuotes, calculateModelTargets, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
