@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
-const { calculateModelTargets } = require('../utils/automatic-billing-rates');
+const { calculateModelTargets, runScheduledUpdate } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
 async function main() {
@@ -48,6 +48,38 @@ async function main() {
     assert.equal(preview.quotes.length, 2);
     assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
     assert.equal((await pool.query("SELECT automatic_billing_rates_managed FROM models WHERE id='m1'")).rows[0].automatic_billing_rates_managed, false);
+
+    await pool.query(`
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES
+        ('official','ok',NOW(),1),('channel','not_configured',NULL,0),
+        ('openrouter','ok',NOW(),1),('models_dev','ok',NOW(),0);
+      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
+        VALUES ('m1','channel','upstream-1','CNY','per_million_tokens',2,4,NOW());
+      INSERT INTO settings(key,value) VALUES
+        ('billing_rates_interval_days','7'::jsonb),
+        ('billing_rates_max_change_percent','10'::jsonb),
+        ('billing_rates_window_days','30'::jsonb),
+        ('billing_rates_last_run_at',to_jsonb((NOW()-INTERVAL '8 days')::text))
+      ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value;
+      UPDATE settings SET value='true'::jsonb WHERE key='billing_rates_enabled';
+    `);
+    const scheduled = await runScheduledUpdate({
+      async query(sql, params) {
+        return pool.query(sql, params);
+      },
+      async connect() {
+        const client = await pool.connect();
+        return {
+          async query(sql, params) {
+            if (sql.includes('pg_try_advisory_lock') || sql.includes('pg_advisory_unlock')) return { rows: [{ locked: true }], rowCount: 1 };
+            return client.query(sql, params);
+          },
+          release() { client.release(); },
+        };
+      },
+    });
+    assert.deepEqual(scheduled, { updated: 1 });
+    assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows.length, 1);
     console.log('AUTOMATIC_BILLING_RATES_POSTGRES_OK');
   } finally {
     await pool.end();

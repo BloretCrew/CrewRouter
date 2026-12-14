@@ -148,7 +148,7 @@ function removeStaleQuoteRows(quoteCount, fetchedAt, now = Date.now(), maximumAg
 }
 
 function shouldRetryPriceSource(status, lastCheckedAt, now = Date.now()) {
-  if (status === 'not_configured') return false;
+  if (status === 'not_configured') return true;
   if (status === 'error') {
     const checkedAt = new Date(lastCheckedAt).getTime();
     return !Number.isFinite(checkedAt) || now - checkedAt >= PRICE_SYNC_RETRY_MS;
@@ -242,9 +242,10 @@ async function saveQuotes(db, source, result) {
     if (result.status === 'ok' && result.quotes.length === 0 && removeStaleQuoteRows(0, previousStatus.rows[0]?.last_checked_at)) {
       await client.query('DELETE FROM billing_rate_quotes WHERE source=$1', [source.id]);
     }
-    const checkedAt = result.status === 'ok' ? 'NOW()' : 'COALESCE(billing_rate_source_status.last_checked_at,NOW())';
-    const conflictCheckedAt = result.status === 'ok' ? 'EXCLUDED.last_checked_at' : 'billing_rate_source_status.last_checked_at';
-    await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,quote_count) VALUES($1,$2,$3,${checkedAt},$4) ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,last_checked_at=${conflictCheckedAt},quote_count=EXCLUDED.quote_count`, [source.id, result.status, result.error, result.quotes.length]);
+    const checkedAt = result.status === 'ok' ? 'NOW()' : 'COALESCE($5,NOW())';
+    const parameters = [source.id, result.status, result.error, result.quotes.length];
+    if (result.status !== 'ok') parameters.push(previousStatus.rows[0]?.last_checked_at ?? null);
+    await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,quote_count) VALUES($1,$2,$3,${checkedAt},$4) ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,last_checked_at=EXCLUDED.last_checked_at,quote_count=EXCLUDED.quote_count`, parameters);
     await client.query('COMMIT');
   } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
   finally { client.release(); }
@@ -274,7 +275,8 @@ async function syncPriceQuotesWithLock(db) {
   for (const source of PRICE_SOURCES) {
     const sourceState = await db.query('SELECT status,last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
     const previous = sourceState.rows[0];
-    if (previous && !shouldRetryPriceSource(previous.status, previous.last_checked_at)) continue;
+    if (previous && previous.status !== 'not_configured'
+        && !shouldRetryPriceSource(previous.status, previous.last_checked_at)) continue;
     const result = await fetchSourceQuotes(source, settings, models);
     await saveQuotes(db, source, result);
     updatedSources.push(source.id);
@@ -540,7 +542,6 @@ async function runScheduledUpdate(db = pool) {
     try {
       const syncResult = await syncPriceQuotes(db);
       if (syncResult.skipped === 'locked') return { skipped: 'price_sync_locked' };
-      if (syncResult.updatedSources?.length === 0) return { skipped: 'price_sources_not_due' };
       const models = await calculateModelTargets(db, settings);
       const preview = { generated_at: createPreviewId(), models, scheduled: true };
       await writeSetting(db, 'billing_rates_pending_preview', preview);

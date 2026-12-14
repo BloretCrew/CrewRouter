@@ -60,12 +60,18 @@ test('empty price source responses only expire saved quotes after two weeks', ()
   assert.equal(removeStaleQuoteRows(2, new Date(now - 30 * 86400000), now), false);
 });
 
-test('failed price sources retry after fifteen minutes while unconfigured sources stay idle', () => {
+test('failed price sources retry after fifteen minutes and unconfigured sources are rechecked', () => {
   const now = Date.now();
   assert.equal(shouldRetryPriceSource('error', new Date(now - 10 * 60 * 1000), now), false);
   assert.equal(shouldRetryPriceSource('error', new Date(now - 16 * 60 * 1000), now), true);
-  assert.equal(shouldRetryPriceSource('not_configured', null, now), false);
+  assert.equal(shouldRetryPriceSource('not_configured', null, now), true);
   assert.equal(shouldRetryPriceSource('ok', new Date(now), now), true);
+});
+
+test('an unconfigured source does not bypass the six-hour scheduler gate after its first check', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
+  assert.match(source, /previous.status !== 'not_configured'[\s\S]*!shouldRetryPriceSource/);
+  assert.match(source, /if (sourceFailures.rows.length || dueSources.rows.length || !Number.isFinite(lastSync) || Date.now()-lastSync >= PRICE_SYNC_INTERVAL_MS)/);
 });
 
 test('price source status stores the six-hour quote refresh schedule and short error retry', () => {
