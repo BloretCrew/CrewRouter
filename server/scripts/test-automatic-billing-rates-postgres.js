@@ -6,7 +6,7 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
 const modelLibrarySource = require('node:fs').readFileSync(require.resolve('../routes/user/library/models'), 'utf8');
 const modelDetailsSource = require('node:fs').readFileSync(require.resolve('../routes/user/library/details'), 'utf8');
-const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes } = require('../utils/automatic-billing-rates');
+const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes, applyPreview, getPreviewInputFingerprint } = require('../utils/automatic-billing-rates');
 const { saveQuotes } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
@@ -94,6 +94,23 @@ async function main() {
     const failedSourcePreview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(failedSourcePreview.source, 'openrouter', 'a failed official source is skipped in favor of a healthy lower-priority quote');
     await pool.query("UPDATE billing_rate_source_status SET status='ok' WHERE source='official'");
+    const previewSettings = await readSettings(pool);
+    const previewFingerprint = await getPreviewInputFingerprint(pool, previewSettings);
+    const stalePricePreview = {
+      generated_at: 'stale-price-preview',
+      input_fingerprint: previewFingerprint,
+      models: [{ model_id: 'm1', status: 'ready', current_multiplier: 1, proposed_multiplier: 1.2, target_multiplier: 1.2, source: 'official' }],
+    };
+    await pool.query("INSERT INTO settings(key,value) VALUES ('billing_rates_pending_preview',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(stalePricePreview)]);
+    await pool.query("UPDATE billing_rate_quotes SET input_price=3 WHERE model_id='m1' AND source='official'");
+    await assert.rejects(applyPreview(pool, stalePricePreview, true), /价格、汇率或倍率计算设置已在预览后变化/);
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.000000', 'stale human preview cannot change the model multiplier');
+    await pool.query("UPDATE billing_rate_quotes SET input_price=2 WHERE model_id='m1' AND source='official'");
+    const modelStateFingerprint = await getPreviewInputFingerprint(pool, previewSettings);
+    await pool.query("UPDATE models SET enabled=FALSE WHERE id='m1'");
+    await assert.notEqual(await getPreviewInputFingerprint(pool, previewSettings), modelStateFingerprint, 'model eligibility changes invalidate a preview fingerprint');
+    await pool.query("UPDATE models SET enabled=TRUE WHERE id='m1'");
+    await pool.query("UPDATE billing_rate_quotes SET input_price=2 WHERE model_id='m1' AND source='official'; UPDATE settings SET value='null'::jsonb WHERE key='billing_rates_pending_preview'");
 
     await pool.query(`
       INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES

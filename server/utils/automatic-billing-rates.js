@@ -60,6 +60,33 @@ async function writeSetting(db, key, value) {
   await db.query('INSERT INTO settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()', [key, JSON.stringify(value)]);
 }
 
+async function getPreviewInputFingerprint(db, settings) {
+  const quotes = await db.query(`SELECT model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at
+      FROM billing_rate_quotes WHERE fetched_at >= NOW()-INTERVAL '14 days' ORDER BY model_id,source,fetched_at DESC,id DESC`);
+  const sourceStatuses = await db.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
+  const exchangeRates = await db.query(`SELECT DISTINCT ON(currency) currency,cny_per_unit,source,fetched_at FROM billing_rate_exchange_rates
+      WHERE fetched_at > NOW()-INTERVAL '48 hours' ORDER BY currency,fetched_at DESC`);
+  const models = await db.query(`SELECT id,model_multiplier,cache_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed
+      FROM models WHERE enabled=TRUE ORDER BY id`);
+  const usage = await db.query(`SELECT model_id,COALESCE(SUM(prompt_tokens),0)::numeric AS prompt_tokens,
+        COALESCE(SUM(completion_tokens),0)::numeric AS completion_tokens,
+        COALESCE(SUM(cached_tokens),0)::numeric AS cached_tokens,
+        COALESCE(SUM(image_tokens),0)::numeric AS image_tokens,
+        COALESCE(SUM(weighted_tokens),0)::numeric AS weighted_tokens
+      FROM usage_records WHERE created_at >= NOW()-($1::int*INTERVAL '1 day')
+        AND COALESCE(request_type,'') <> 'model_test' AND COALESCE(weighted_tokens,0) > 0
+      GROUP BY model_id ORDER BY model_id`, [settings.billing_rates_window_days]);
+  const input = {
+    settings: { window_days: settings.billing_rates_window_days, max_change_percent: settings.billing_rates_max_change_percent },
+    quotes: quotes.rows,
+    source_statuses: sourceStatuses.rows,
+    exchange_rates: exchangeRates.rows,
+    models: models.rows,
+    usage: usage.rows,
+  };
+  return require('node:crypto').createHash('sha256').update(JSON.stringify(input)).digest('hex');
+}
+
 function parseJsonPayload(payload) {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
@@ -438,6 +465,15 @@ async function calculateModelTargets(db, settings) {
   return previews;
 }
 
+async function calculateStableModelTargets(db, settings) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await getPreviewInputFingerprint(db, settings);
+    const models = await calculateModelTargets(db, settings);
+    if (await getPreviewInputFingerprint(db, settings) === before) return { models, inputFingerprint: before };
+  }
+  throw new Error('预览计算期间价格、汇率或用量持续变化，请稍后重试');
+}
+
 async function buildPreview(db = pool) {
   const lockClient = await db.connect();
   let priceSyncLocked = false;
@@ -455,10 +491,11 @@ async function buildPreview(db = pool) {
 async function buildPreviewWithPriceSyncLock(db) {
   const settings = await readSettings(db);
   await syncPriceQuotesWithLock(db);
-  const models = await calculateModelTargets(db, settings);
+  const { models, inputFingerprint } = await calculateStableModelTargets(db, settings);
   const preview = {
     generated_at: createPreviewId(),
     settings: { window_days: settings.billing_rates_window_days, max_change_percent: settings.billing_rates_max_change_percent },
+    input_fingerprint: inputFingerprint,
     models,
   };
   const client = await db.connect();
@@ -509,6 +546,13 @@ async function applyPreview(db, preview, approved) {
       throw new Error('预览已更新，请重新检查后确认');
     }
     const isScheduled = storedPreview.scheduled === true;
+    if (storedPreview.input_fingerprint) {
+      const currentSettings = await readSettings(client);
+      const currentFingerprint = await getPreviewInputFingerprint(client, currentSettings);
+      if (currentFingerprint !== storedPreview.input_fingerprint) {
+        throw new Error('价格、汇率或倍率计算设置已在预览后变化，请重新生成预览');
+      }
+    }
     if (!isScheduled) {
       const ids = storedPreview.models.filter(item => item.status === 'ready').map(item => item.model_id);
       const currentModels = await client.query('SELECT id,COALESCE(model_multiplier,1) AS model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed FROM models WHERE id = ANY($1::varchar[]) ORDER BY id FOR UPDATE', [ids]);
@@ -576,8 +620,10 @@ async function runScheduledUpdate(db = pool, dependencies = {}) {
     try {
       const syncResult = await syncPriceQuotes(db, dependencies);
       if (syncResult.skipped === 'locked') return { skipped: 'price_sync_locked' };
-      const models = await calculateModelTargets(db, settings);
-      const preview = { generated_at: createPreviewId(), models, scheduled: true };
+      const { models, inputFingerprint } = await calculateStableModelTargets(db, settings);
+      const preview = { generated_at: createPreviewId(), models, scheduled: true,
+        settings: { window_days: settings.billing_rates_window_days, max_change_percent: settings.billing_rates_max_change_percent },
+        input_fingerprint: inputFingerprint };
       await writeSetting(db, 'billing_rates_pending_preview', preview);
       const result = await applyPreview(db, preview, true);
       return { updated: result.applied };
@@ -617,4 +663,4 @@ function startAutomaticBillingRatesScheduler() {
 
 function stopAutomaticBillingRatesScheduler() { if (timer) clearInterval(timer); timer = null; }
 
-module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, saveQuotes, syncPriceQuotes, calculateModelTargets, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
+module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, saveQuotes, syncPriceQuotes, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
