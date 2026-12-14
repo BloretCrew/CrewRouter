@@ -251,6 +251,7 @@ test('automatic cost fitting classifies image tokens inside cached prompt as cac
   const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
   assert.equal(preview.usage.cached_tokens, 800);
   assert.equal(preview.usage.image_tokens, 500);
+  assert.equal(preview.upstream_cost_cny, 0.0028, 'all cached input uses the cache price, including image/cache overlap');
   assert.ok(Math.abs(preview.upstream_cost_cny - 0.0028) < 1e-12);
   assert.ok(Math.abs(preview.target_multiplier - (0.0028 / 600 * 1_000_000)) < 1e-9);
 });

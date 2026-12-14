@@ -279,6 +279,7 @@ async _expandLibraryProvidersInitial(container) {
         if (details.image_input_price_cny_per_million != null) {
           rows.push(row('图片价（元/百万 Token）', Number(details.image_input_price_cny_per_million).toFixed(6) + (details.image_price_fallback ? '（按输入价）' : '')));
         }
+        rows.push(row('图片与缓存重叠', '按缓存价格计费，避免同一 Token 重复计算'));
         if (details.quote_fetched_at) rows.push(row('价格抓取时间', new Date(details.quote_fetched_at).toLocaleString()));
         if (model.billing_rate_target != null) rows.push(row('目标倍率', window.ModelMultiplier.format(model.billing_rate_target)));
         if (model.billing_rate_updated_at) {
