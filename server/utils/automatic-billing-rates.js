@@ -264,7 +264,9 @@ async function saveQuotes(db, source, result) {
     for (const quote of result.quotes) {
       await client.query(`INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())`, [quote.model_id, source.id, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
     }
-    const checkedAt = result.status === 'error' ? `COALESCE((SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1),NOW())` : 'NOW()';
+    const checkedAt = result.status === 'error'
+      ? '(SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1)'
+      : 'NOW()';
     await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,last_attempt_at,quote_count)
       SELECT $1::varchar,$2,$3,${checkedAt},NOW(),$4
       ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=EXCLUDED.error,
@@ -310,7 +312,6 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
     quotes.push(...result.quotes);
   }
   const rates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quotes));
-  const enabled = await isAutomaticBillingRatesEnabled(db);
   if (!refreshHadError) await writeSetting(db, 'billing_rates_last_price_sync_at', new Date().toISOString());
   return { modelCount: models.length, updatedSources, rates: Object.fromEntries([...rates].map(([currency, value]) => [currency, value.rate])) };
 }

@@ -25,6 +25,10 @@ async function main() {
     await ensureBillingRatesSchema(pool);
     await ensureBillingRatesSchema(pool);
     assert.ok((await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name='billing_rate_source_status' AND column_name='last_attempt_at'")).rows.length, 'source schema migration adds latest attempt timestamp');
+    await saveQuotes(pool, { id: 'first_failure' }, { quotes: [], status: 'error', error: 'first attempt failed' });
+    const firstFailureStatus = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='first_failure'");
+    assert.equal(firstFailureStatus.rows[0].last_checked_at, null, 'first failed attempt does not claim a successful check');
+    assert.ok(firstFailureStatus.rows[0].last_attempt_at instanceof Date, 'first failed attempt records retry time');
     await pool.query(`
       INSERT INTO models(id,name,upstream_model_id,image_ratio) VALUES ('m1','Model 1','upstream-1',2);
       INSERT INTO settings(key,value) VALUES ('billing_rates_enabled','false'::jsonb);
