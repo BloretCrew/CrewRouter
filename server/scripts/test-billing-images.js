@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { calculateCost, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { decodeResponse } = require('../protocol/bridge');
-const { normalizeQuote, normalizePerMillion, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, requiredCurrenciesFromQuotes, calculateTargetMultiplier } = require('../utils/automatic-billing-rates');
+const { normalizeQuote, normalizePerMillion, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier } = require('../utils/automatic-billing-rates');
 
 test('automatic price quotes normalize OpenRouter unit prices and accept explicit zero prices', () => {
   const quote = normalizeQuote('openrouter', {
@@ -38,13 +38,19 @@ test('models.dev quotes match provider upstream model ids and skip ambiguous mat
 test('configured quote payloads accept array, data, and models envelopes with exact model ids', () => {
   const models = [{ id: 'local', upstream_model_id: 'vendor/model' }];
   for (const payload of [
-    [{ id: 'vendor/model', input: 1, output: 2 }],
-    { data: [{ id: 'vendor/model', input: 1, output: 2 }] },
-    { models: [{ id: 'vendor/model', input: 1, output: 2 }] },
+    [{ id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }],
+    { data: [{ id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }] },
+    { models: [{ id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }] },
   ]) {
     assert.equal(quoteRowsFromPayload('official', payload, models)[0].model_id, 'local');
   }
-  assert.equal(quoteRowsFromPayload('official', { items: [{ id: 'vendor/model', input: 1, output: 2 }] }, models).length, 0);
+  assert.equal(quoteRowsFromPayload('official', { items: [{ id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }] }, models).length, 0);
+});
+
+test('configured price sources require an explicit currency', () => {
+  assert.equal(normalizeQuote('official', { id: 'vendor/model', input: 1, output: 2 }), null);
+  assert.equal(normalizeQuote('official', { id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }).currency, 'CNY');
+  assert.equal(normalizeQuote('channel', { id: 'vendor/model', currency: 'USD', input: 1, output: 2 }).currency, 'USD');
 });
 
 test('empty price source responses only expire saved quotes after two weeks', () => {
@@ -59,10 +65,64 @@ test('exchange-rate fetch requirements follow currencies in available quotes', (
   assert.deepEqual(requiredCurrenciesFromQuotes([]), []);
 });
 
+test('quote selection uses the highest-priority source with an available currency rate', () => {
+  const quotes = [
+    { source: 'official', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+    { source: 'channel', currency: 'CNY', input_price: 3, output_price: 4, fetched_at: new Date().toISOString() },
+  ];
+  const selected = selectQuote(quotes, new Map([['CNY', { rate: 1 }]]));
+  assert.equal(selected.source.id, 'channel');
+  assert.equal(selected.rate, 1);
+  const usdSelected = selectQuote(quotes, new Map([['CNY', { rate: 1 }], ['USD', { rate: 7.2 }]]));
+  assert.equal(usdSelected.source.id, 'official');
+  assert.equal(usdSelected.rate, 7.2);
+});
+
 test('target multipliers use upstream cost per million weighted tokens', () => {
   assert.equal(calculateTargetMultiplier(3, 1500000), 2);
   assert.equal(calculateTargetMultiplier(0, 1000000), 0);
   assert.equal(calculateTargetMultiplier(3, 0), null);
+});
+
+test('cost-fit input query excludes free and zero-weight usage', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const queries = [];
+  const db = {
+    async query(sql) {
+      queries.push(sql);
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1 }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 100, completion_tokens: 50, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 }] };
+      return { rows: [] };
+    },
+  };
+  await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  const usageQuery = queries.find(sql => sql.includes('FROM usage_records'));
+  assert.match(usageQuery, /COALESCE\(weighted_tokens,0\) > 0/);
+});
+
+test('automatic target calculation applies the selected quote currency exchange rate', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const queries = [];
+  const db = {
+    async query(sql) {
+      queries.push(sql);
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1 }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [
+        { source: 'official', upstream_model_id: 'model-1', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
+      ] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [{ currency: 'USD', cny_per_unit: '7.2', fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 50 });
+  assert.equal(preview.status, 'ready');
+  assert.equal(preview.exchange_rate, 7.2);
+  assert.equal(preview.input_price_cny_per_million, 7.2);
+  assert.equal(preview.target_multiplier, 7.2);
+  assert(queries.some(sql => sql.includes('FROM billing_rate_exchange_rates')));
 });
 
 test('image_ratio=1 keeps the legacy weighted token formula', () => {

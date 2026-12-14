@@ -133,7 +133,7 @@ async function getUserPersonalTeam(userId) {
 // 辅助：检查用户是否拥有某个模型（created_by 匹配且在个人 Team 中）
 async function checkModelOwnership(userId, modelId, personalProviderManager = false) {
   const modelResult = await pool.query(
-    'SELECT id, created_by FROM models WHERE id = $1',
+    'SELECT id, created_by, automatic_billing_rates_enabled FROM models WHERE id = $1',
     [modelId]
   );
   if (modelResult.rows.length === 0) return { error: '模型不存在', status: 404 };

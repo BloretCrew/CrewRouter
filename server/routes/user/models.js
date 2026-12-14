@@ -59,8 +59,8 @@ router.post('/models', requireAuth, async (req, res) => {
         reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens,
         rate_limit_rpm, rate_limit_tpm, icon_url, alias,
         completion_ratio, image_ratio, audio_ratio, model_price, billing_mode,
-        model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, created_by)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+        model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, thinking_model_id, non_thinking_model_id, created_by, automatic_billing_rates_enabled)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,FALSE)
     `, [modelId, name, provider, series || '', description || '', enabled !== false,
       input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0,
       reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0,
@@ -99,11 +99,12 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
     if (ownership.error) {
       return res.status(ownership.status).json({ error: ownership.error });
     }
+    const changesMultiplier = Object.prototype.hasOwnProperty.call(req.body, 'model_multiplier');
 
     const upstreamModelId = upstream_model_id || modelId;
     const name = alias || upstreamModelId;
 
-    await pool.query(`
+    const updated = await pool.query(`
       UPDATE models SET
         name = $2, series = $3, description = $4, enabled = $5,
         input_price_per_1k_tokens = $6, output_price_per_1k_tokens = $7, cached_output_price_per_1k_tokens = $8,
@@ -117,7 +118,7 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
         END,
         completion_multiplier = $21, cache_multiplier = COALESCE($25::numeric, cache_multiplier), upstream_model_id = $22,
         thinking_model_id = $23, non_thinking_model_id = $24
-      WHERE id = $1
+      WHERE id = $1 AND ($26::boolean=FALSE OR automatic_billing_rates_enabled=FALSE)
     `, [modelId, name, series || '', description || '', enabled !== false,
       input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0,
       reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0,
@@ -128,7 +129,11 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
       upstreamModelId, thinking_model_id || '', non_thinking_model_id || '',
       cache_multiplier === undefined || cache_multiplier === null || cache_multiplier === ''
         ? null
-        : normalizeCacheMultiplier(cache_multiplier)]);
+        : normalizeCacheMultiplier(cache_multiplier),
+      changesMultiplier]);
+    if (!updated.rowCount) {
+      return res.status(409).json({ error: '该模型由自动倍率管理，不能手动修改倍率' });
+    }
 
     Logger.info(`[用户编辑模型] 用户 ${req.authUser.username} 编辑了模型 ${modelId}`);
     res.json({ success: true });
@@ -291,19 +296,23 @@ router.post('/my-team-models/batch-update', requireAuth, async (req, res) => {
       'reference_input_price_per_1k_tokens', 'reference_output_price_per_1k_tokens',
       'rate_limit_rpm', 'rate_limit_tpm', 'icon_url',
       'completion_ratio', 'image_ratio', 'audio_ratio',
-      'model_price', 'billing_mode', 'model_multiplier', 'completion_multiplier',
+      'model_price', 'billing_mode', 'completion_multiplier',
       'upstream_model_id', 'thinking_model_id', 'non_thinking_model_id'];
 
     const setClauses = [];
     const values = [];
-    let paramIdx = 1;
-
     for (const [key, value] of Object.entries(updates)) {
       if (allowedFields.includes(key)) {
-        setClauses.push(`${key} = $${paramIdx}`);
+        const parameterIndex = values.length + 1;
+        setClauses.push(`${key} = $${parameterIndex}`);
         values.push(value);
-        paramIdx++;
       }
+    }
+
+    if (updates.model_multiplier !== undefined) {
+      const multiplierIndex = values.length + 1;
+      setClauses.push(`model_multiplier = $${multiplierIndex}`);
+      values.push(updates.model_multiplier);
     }
 
     if (setClauses.length === 0) {
@@ -314,9 +323,8 @@ router.post('/my-team-models/batch-update', requireAuth, async (req, res) => {
     for (const modelId of modelIds) {
       const ownership = await checkModelOwnership(userId, modelId);
       if (ownership.error) continue;
-
-      const placeholders = values.map((_, i) => `$${paramIdx + i}`);
-      const query = `UPDATE models SET ${setClauses.join(', ')} WHERE id = $${paramIdx}`;
+      const managerGuard = updates.model_multiplier !== undefined ? ' AND automatic_billing_rates_enabled=FALSE' : '';
+      const query = `UPDATE models SET ${setClauses.join(', ')} WHERE id = $${values.length + 1}${managerGuard}`;
       const result = await pool.query(query, [...values, modelId]);
       updated += result.rowCount;
     }

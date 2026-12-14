@@ -75,6 +75,16 @@ async function main() {
     assert.equal(draftProblem(normalized).ok, false);
     ok('write drafts require an expected current multiplier');
 
+    await pool.query("UPDATE models SET automatic_billing_rates_enabled=TRUE WHERE id='m1'");
+    const managedDraft = await normalizeMultiplierBatch(pool, {
+      ...cny,
+      changes: [{ model_ref: 'm1', source_price: 2, price_unit: 'per_1m', expected_current_multiplier: 1 }]
+    }, { requireExpected: true });
+    assert.equal(managedDraft.errors[0].reason, 'automatic_billing_rates_enabled');
+    assert.equal(draftProblem(managedDraft).ok, false);
+    await pool.query("UPDATE models SET automatic_billing_rates_enabled=FALSE WHERE id='m1'");
+    ok('automatic-managed models are rejected during draft validation');
+
     const preview = await normalizeMultiplierBatch(pool, {
       ...cny,
       changes: cny.changes.map(item => ({ ...item, expected_current_multiplier: item.model_ref === 'm1' ? 1 : 2 }))

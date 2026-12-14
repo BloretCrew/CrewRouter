@@ -86,7 +86,7 @@ function normalizeQuote(source, item) {
   if (!item || typeof item !== 'object') return null;
   const modelId = String(item.model_id || item.id || item.model || '').trim();
   const unit = String(item.unit || item.price_unit || 'per_million_tokens').toLowerCase();
-  const currency = String(item.currency || (source === 'openrouter' ? 'USD' : 'CNY')).toUpperCase();
+  const currency = String(item.currency || (source === 'openrouter' ? 'USD' : '')).toUpperCase();
   const raw = item.prices || item.pricing || item;
   const inputRaw = source === 'openrouter' ? raw.prompt : raw.input ?? raw.input_price;
   const outputRaw = source === 'openrouter' ? raw.completion : raw.output ?? raw.output_price;
@@ -248,7 +248,7 @@ async function syncPriceQuotes(db = pool) {
   }
   const rates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quotes));
   const enabled = await isAutomaticBillingRatesEnabled(db);
-  await db.query('UPDATE models SET automatic_billing_rates_enabled=$1', [enabled]);
+  if (!enabled) await db.query('UPDATE models SET automatic_billing_rates_enabled=FALSE WHERE automatic_billing_rates_enabled=TRUE');
   await writeSetting(db, 'billing_rates_last_price_sync_at', new Date().toISOString());
   return { modelCount: models.length, rates: Object.fromEntries([...rates].map(([currency, value]) => [currency, value.rate])) };
 }
@@ -279,18 +279,24 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
 }
 
 async function calculateModelTargets(db, settings) {
-  const exchangeRates = await getExchangeRates(db);
   const modelsResult = await db.query('SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier FROM models m WHERE m.enabled=TRUE ORDER BY m.id');
   const previews = [];
   for (const model of modelsResult.rows) {
     const quoteRows = await db.query('SELECT DISTINCT ON (source) source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=$1 ORDER BY source,fetched_at DESC', [model.id]);
+    const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows
+      .filter(quote => PRICE_SOURCES.some(source => source.id === quote.source))));
     const selected = selectQuote(quoteRows.rows, exchangeRates);
     if (!selected) {
       previews.push({ model_id: model.id, name: model.name, status: 'missing_price', reason: '没有新鲜且可换算的完整报价', current_multiplier: model.model_multiplier == null ? 1 : Number(model.model_multiplier) });
       continue;
     }
+    const selectedRate = selected.rate;
+    if (!Number.isFinite(selectedRate) || selectedRate <= 0) {
+      previews.push({ model_id: model.id, name: model.name, status: 'missing_price', reason: '报价币种缺少有效汇率', current_multiplier: model.model_multiplier == null ? 1 : Number(model.model_multiplier) });
+      continue;
+    }
     const windowDays = settings.billing_rates_window_days;
-    const usageResult = await db.query(`SELECT COALESCE(SUM(prompt_tokens),0)::numeric AS prompt_tokens,COALESCE(SUM(completion_tokens),0)::numeric AS completion_tokens,COALESCE(SUM(cached_tokens),0)::numeric AS cached_tokens,COALESCE(SUM(image_tokens),0)::numeric AS image_tokens,COALESCE(SUM(weighted_tokens),0)::numeric AS weighted_tokens FROM usage_records WHERE model_id=$1 AND created_at >= NOW()-($2::int*INTERVAL '1 day') AND COALESCE(request_type,'') <> 'model_test'`, [model.id, windowDays]);
+    const usageResult = await db.query(`SELECT COALESCE(SUM(prompt_tokens),0)::numeric AS prompt_tokens,COALESCE(SUM(completion_tokens),0)::numeric AS completion_tokens,COALESCE(SUM(cached_tokens),0)::numeric AS cached_tokens,COALESCE(SUM(image_tokens),0)::numeric AS image_tokens,COALESCE(SUM(weighted_tokens),0)::numeric AS weighted_tokens FROM usage_records WHERE model_id=$1 AND created_at >= NOW()-($2::int*INTERVAL '1 day') AND COALESCE(request_type,'') <> 'model_test' AND COALESCE(weighted_tokens,0) > 0`, [model.id, windowDays]);
     const usage = usageResult.rows[0];
     const prompt = Number(usage.prompt_tokens) || 0;
     const completion = Number(usage.completion_tokens) || 0;
@@ -300,10 +306,10 @@ async function calculateModelTargets(db, settings) {
     const quote = selected.quote;
     const inputPrice = Number(quote.input_price);
     const outputPrice = Number(quote.output_price);
-    const inputPriceCny = inputPrice * selected.rate;
-    const outputPriceCny = outputPrice * selected.rate;
-    const cachedPriceCny = (quote.cached_input_price == null ? inputPrice : Number(quote.cached_input_price)) * selected.rate;
-    const imagePriceCny = (quote.image_input_price == null ? inputPrice : Number(quote.image_input_price)) * selected.rate;
+    const inputPriceCny = inputPrice * selectedRate;
+    const outputPriceCny = outputPrice * selectedRate;
+    const cachedPriceCny = (quote.cached_input_price == null ? inputPrice : Number(quote.cached_input_price)) * selectedRate;
+    const imagePriceCny = (quote.image_input_price == null ? inputPrice : Number(quote.image_input_price)) * selectedRate;
     const imagesHavePrice = quote.image_input_price != null;
     const upstreamCostCny = (
       normalInput * inputPriceCny + cached * cachedPriceCny + images * imagePriceCny + completion * outputPriceCny
@@ -334,7 +340,7 @@ async function calculateModelTargets(db, settings) {
       source: selected.source.id,
       source_label: selected.source.label,
       quote_currency: quote.currency,
-      exchange_rate: selected.rate,
+      exchange_rate: selectedRate,
       quote_fetched_at: quote.fetched_at,
       input_price_cny_per_million: inputPriceCny,
       output_price_cny_per_million: outputPriceCny,
@@ -420,8 +426,7 @@ async function applyPreview(db, preview, approved) {
       if (item.zero_multiplier_requires_confirmation) {
         continue;
       }
-      await client.query('UPDATE models SET automatic_billing_rates_enabled=TRUE WHERE id=$1', [item.model_id]);
-      const changed = await client.query('UPDATE models SET model_multiplier=$2 WHERE id=$1 AND COALESCE(model_multiplier,1)=$3', [item.model_id,item.proposed_multiplier,item.current_multiplier]);
+      const changed = await client.query('UPDATE models SET model_multiplier=$2,automatic_billing_rates_enabled=TRUE WHERE id=$1 AND COALESCE(model_multiplier,1)=$3', [item.model_id,item.proposed_multiplier,item.current_multiplier]);
       if (!changed.rowCount) continue;
       await client.query('INSERT INTO billing_rate_multiplier_history(model_id,old_multiplier,target_multiplier,new_multiplier,source,details,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,NOW())', [item.model_id,item.current_multiplier,item.target_multiplier,item.proposed_multiplier,item.source,JSON.stringify(item)]);
     }

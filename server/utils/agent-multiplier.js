@@ -221,15 +221,15 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
       continue;
     }
     const model = resolved.model;
-    if (model.automaticBillingRatesEnabled) {
-      errors.push({ model_ref: refLabel, model_id: model.id, reason: 'automatic_billing_rates_enabled' });
-      continue;
-    }
     if (seenModels.has(model.id)) {
       errors.push({ model_ref: refLabel, model_id: model.id, reason: 'duplicate_model' });
       continue;
     }
     seenModels.add(model.id);
+    if (model.automaticBillingRatesEnabled) {
+      errors.push({ model_ref: refLabel, model_id: model.id, reason: 'automatic_billing_rates_enabled' });
+      continue;
+    }
     const itemBasis = String(item.basis || basis).trim();
     if (!BASIS_VALUES.has(itemBasis)) {
       errors.push({ model_ref: refLabel, reason: 'basis_required' });
@@ -478,7 +478,7 @@ async function applyMultiplierBatch(db, args) {
   const changes = normalized.changes;
   const ids = [...new Set(changes.map(item => item.model_id))].sort();
   const rows = await db.query(
-    'SELECT id, model_multiplier, cache_multiplier, automatic_billing_rates_enabled FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE',
+    'SELECT id, model_multiplier, cache_multiplier, automatic_billing_rates_enabled FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE',
     [ids]
   );
   const managed = rows.rows.filter(row => row.automatic_billing_rates_enabled === true);
@@ -539,7 +539,7 @@ async function applyMultiplierBatch(db, args) {
        SET model_multiplier = v.multiplier,
            cache_multiplier = COALESCE(v.cache_multiplier, m.cache_multiplier)
        FROM (VALUES ${values.join(',')}) AS v(id, multiplier, cache_multiplier)
-       WHERE m.id = v.id`,
+       WHERE m.id = v.id AND m.automatic_billing_rates_enabled=FALSE`,
       params
     );
   }
