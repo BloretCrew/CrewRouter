@@ -15,6 +15,6 @@ assert.match(script, /quoteRowsFromPayload\(source, payload, models\)/);
 assert.match(script, /unmatched_model_ids/);
 assert.match(script, /sample_quotes/);
 assert.match(plan, /check-billing-price-source\.js official/);
-assert.ok(plan.includes('check-billing-price-source.js official') && plan.includes('check-billing-price-source.js official') && plan.includes('或把 `official` 换成 `channel`'), 'the plan must document both supported source types');
+assert.ok(plan.includes('check-billing-price-source.js official') && plan.includes('或把 `official` 换成 `channel`'), 'the plan must document both supported source types');
 
 console.log('BILLING_PRICE_SOURCE_CHECK_SCRIPT_OK');
