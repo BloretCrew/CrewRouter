@@ -1,0 +1,72 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const proxyPool = require('../proxy-pool');
+const { pool } = require('../models/database');
+const { validateUrl } = require('../utils/url-validator');
+const { quoteRowsFromPayload } = require('../utils/automatic-billing-rates');
+
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+
+async function readPriceFeed(url) {
+  const checked = await validateUrl(url, { allowPrivate: false });
+  assert.equal(checked.ok, true, checked.error || 'URL 安全校验失败');
+  const response = await proxyPool.pinnedFetchValidated(checked, {
+    signal: AbortSignal.timeout(20000),
+    redirect: 'error',
+    headers: { Accept: 'application/json' },
+  });
+  assert.equal(response.ok, true, `HTTP ${response.status}`);
+  const declaredLength = Number(response.headers.get('content-length'));
+  assert.ok(!Number.isFinite(declaredLength) || declaredLength <= MAX_RESPONSE_BYTES, '价格响应超过 5 MiB 限制');
+  const reader = response.body?.getReader();
+  assert.ok(reader, '价格源响应没有可读取的 body');
+  const chunks = [];
+  let byteLength = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      byteLength += value.byteLength;
+      assert.ok(byteLength <= MAX_RESPONSE_BYTES, '价格响应超过 5 MiB 限制');
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function main() {
+  const [, , source, url] = process.argv;
+  assert.ok(['official', 'channel'].includes(source), '用法: node server/scripts/check-billing-price-source.js <official|channel> <json-url>');
+  assert.ok(url, '必须提供价格源 JSON URL');
+  const modelsResult = await pool.query(`SELECT id,upstream_model_id FROM models WHERE enabled=TRUE ORDER BY id`);
+  const models = modelsResult.rows;
+  assert.ok(models.length, '数据库中没有已启用模型');
+  const payload = await readPriceFeed(url);
+  const entries = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : null;
+  assert.ok(entries, '响应必须是 JSON 数组或包含 data/models 数组的对象');
+  const quotes = quoteRowsFromPayload(source, payload, models);
+  const matchedModels = new Set(quotes.map(quote => quote.model_id));
+  const unmatchedIds = [...new Set(entries.map(item => String(item?.model_id || item?.id || item?.model || '').trim()).filter(Boolean))]
+    .filter(id => !models.some(model => id === String(model.id) || id === String(model.upstream_model_id)));
+
+  console.log(JSON.stringify({
+    source,
+    enabled_models: models.length,
+    feed_entries: entries.length,
+    valid_quotes: quotes.length,
+    matched_models: matchedModels.size,
+    unmatched_model_ids: unmatchedIds,
+    sample_quotes: quotes.slice(0, 10).map(({ model_id, upstream_model_id, currency, unit, input, output }) => ({
+      model_id, upstream_model_id, currency, unit, input, output,
+    })),
+  }, null, 2));
+  assert.ok(quotes.length, '没有报价通过字段校验并匹配已启用模型');
+}
+
+main().catch(error => {
+  console.error(error.message || error);
+  process.exitCode = 1;
+}).finally(() => pool.end());
