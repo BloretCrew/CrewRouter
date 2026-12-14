@@ -6,7 +6,7 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
 const modelLibrarySource = require('node:fs').readFileSync(require.resolve('../routes/user/library/models'), 'utf8');
 const modelDetailsSource = require('node:fs').readFileSync(require.resolve('../routes/user/library/details'), 'utf8');
-const { calculateModelTargets, runScheduledUpdate, readSettings } = require('../utils/automatic-billing-rates');
+const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes } = require('../utils/automatic-billing-rates');
 const { saveQuotes } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
@@ -34,6 +34,31 @@ async function main() {
       INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type)
         VALUES ('m1',1000000,0,0,500000,1500000,'chat');
     `);
+    await pool.query(`
+      INSERT INTO models(id,name,upstream_model_id,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m_disabled','Disabled rate model','upstream-disabled',1.25,TRUE,TRUE);
+      INSERT INTO settings(key,value) VALUES ('billing_rates_official_url', '"https://prices.example/official.json"'::jsonb);
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES ('official','error',NOW()-INTERVAL '20 minutes',1);
+      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
+        VALUES ('m_disabled','official','upstream-disabled','CNY','per_million_tokens',2,4,NOW()-INTERVAL '8 days');
+    `);
+    const multiplierBeforeDisabledSync = (await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier;
+    const disabledSync = await syncPriceQuotes(pool, { fetchSource: async source => ({
+      quotes: source.id === 'official' ? [{ model_id: 'm_disabled', upstream_model_id: 'upstream-disabled', currency: 'CNY', unit: 'per_million_tokens', input: 3, output: 5 }] : [],
+      status: 'ok', error: null,
+    }) });
+    assert.deepEqual(disabledSync.updatedSources, ['official', 'channel', 'openrouter', 'models_dev']);
+    assert.equal((await pool.query("SELECT input_price FROM billing_rate_quotes WHERE model_id='m_disabled' AND source='official'")).rows[0].input_price, '3.0000000000', 'prices continue syncing while automatic multiplier updates are disabled');
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync, 'disabled price sync does not change model multipliers');
+    assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_multiplier_history WHERE model_id='m_disabled'")).rows[0].count, 0);
+    await pool.query(`
+      DELETE FROM usage_records WHERE model_id='m_disabled';
+      DELETE FROM billing_rate_quotes WHERE model_id='m_disabled';
+      DELETE FROM models WHERE id='m_disabled';
+      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
+        ('m1','official','upstream-1','CNY','per_million_tokens',2,4,NOW()),
+        ('m1','openrouter','upstream-1','USD','per_token',0.000003,0.00001,NOW());
+      UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='official';
+    `);
     const quoteResult = await pool.query(`
       SELECT COALESCE(brq.quotes,'[]'::jsonb) AS quotes FROM models m
       LEFT JOIN LATERAL (
@@ -52,7 +77,7 @@ async function main() {
         AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q
       LEFT JOIN billing_rate_source_status s ON s.source=q.source
     `);
-    assert.deepEqual(quoteStatusQuery.rows[0].quotes.map(quote => quote.source_status), ['unknown','unknown']);
+    assert.deepEqual(quoteStatusQuery.rows[0].quotes.map(quote => quote.source_status), ['ok','ok']);
     const preview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(preview.status, 'ready');
     assert.equal(preview.quotes.length, 2);
