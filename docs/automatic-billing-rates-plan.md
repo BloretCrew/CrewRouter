@@ -116,7 +116,7 @@ Team 限额先于普通余额积分应用。按项目现有语义，Team 额度�
 以下步骤需在目标部署环境中由管理员执行。不要在未检查预览前启用自动倍率。
 
 1. 在“管理设置 → 自动价格与倍率”中填入团队实际可访问的官方价和渠道结算价 JSON URL。价格接口每个模型项至少提供 `id`、`currency`、`input` 和 `output`，`id` 必须精确对应本地模型 ID 或该模型的上游模型 ID。
-2. 保存后确认页面来源状态显示抓取成功及报价数量。若显示未配置、抓取失败或零匹配，先依据状态与错误修正 URL、鉴权或模型 ID，再保存检查。可先运行 `node server/scripts/check-billing-price-source.js official 'https://价格接口地址'` 或把 `official` 换成 `channel`，对指定源做只读连通性、字段和模型匹配检查。该命令需要目标环境数据库中已配置的模型清单。`node server/scripts/test-live-billing-price-contract.js` 用于验证公开参考源的响应结构，不代替团队私有 URL 验收。
+2. 保存后确认页面来源状态显示抓取成功及报价数量。若显示未配置、抓取失败或零匹配，先依据状态与错误修正 URL、鉴权或模型 ID，再保存检查。可先运行 `node server/scripts/check-billing-price-source.js official 'https://价格接口地址'` 或把来源参数换成 `channel`，对指定团队源做只读连通性、字段和模型匹配检查。若要单独核对 OpenRouter，也可使用 `node server/scripts/check-billing-price-source.js openrouter 'https://openrouter.ai/api/v1/models'`。该命令需要目标环境数据库中已配置的模型清单。`node server/scripts/test-live-billing-price-contract.js` 用于验证公开参考源的实时响应结构。
 3. 检查报价列表的模型、来源、币种、单位、输入/输出价格、汇率和抓取时间。报价需有可用汇率，且来源状态正常、报价不超过 14 天，才会参与拟合。确认高优先级来源报价符合团队实际成本口径。
 4. 点击“抓取报价并生成倍率预览”，逐模型检查来源、输入/输出折算价、用量窗口、当前倍率与建议倍率。确认缺报价、缺汇率或缺用量模型显示无法计算并保持原倍率。
 5. 首次确认应用后检查页面显示倍率已应用，并重新读取模型倍率与自动管理状态。随后在部署数据库检查 `billing_rate_multiplier_history` 中的旧倍率、目标倍率、新倍率、来源、计算明细和时间。

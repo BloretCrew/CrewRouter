@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const proxyPool = require('../proxy-pool');
 const { pool } = require('../models/database');
 const { validateUrl } = require('../utils/url-validator');
-const { quoteRowsFromPayload } = require('../utils/automatic-billing-rates');
+const { normalizeQuote, quoteRowsFromPayload } = require('../utils/automatic-billing-rates');
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
@@ -39,7 +39,7 @@ async function readPriceFeed(url) {
 
 async function main() {
   const [, , source, url] = process.argv;
-  assert.ok(['official', 'channel'].includes(source), '用法: node server/scripts/check-billing-price-source.js <official|channel> <json-url>');
+  assert.ok(['official', 'channel', 'openrouter'].includes(source), '用法: node server/scripts/check-billing-price-source.js <official|channel|openrouter> <json-url>');
   assert.ok(url, '必须提供价格源 JSON URL');
   const modelsResult = await pool.query(`SELECT id,upstream_model_id FROM models WHERE enabled=TRUE ORDER BY id`);
   const models = modelsResult.rows;
@@ -47,10 +47,15 @@ async function main() {
   const payload = await readPriceFeed(url);
   const entries = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : null;
   assert.ok(entries, '响应必须是 JSON 数组或包含 data/models 数组的对象');
+  const normalizedEntries = entries.map(item => ({
+    id: String(item?.model_id || item?.id || item?.model || '').trim(),
+    valid_quote: normalizeQuote(source, item) !== null,
+  }));
   const quotes = quoteRowsFromPayload(source, payload, models);
   const matchedModels = new Set(quotes.map(quote => quote.model_id));
-  const unmatchedIds = [...new Set(entries.map(item => String(item?.model_id || item?.id || item?.model || '').trim()).filter(Boolean))]
+  const unmatchedIds = [...new Set(normalizedEntries.map(item => item.id).filter(Boolean))]
     .filter(id => !models.some(model => id === String(model.id) || id === String(model.upstream_model_id)));
+  const invalidQuoteIds = [...new Set(normalizedEntries.filter(item => !item.valid_quote).map(item => item.id).filter(Boolean))];
 
   console.log(JSON.stringify({
     source,
@@ -58,7 +63,10 @@ async function main() {
     feed_entries: entries.length,
     valid_quotes: quotes.length,
     matched_models: matchedModels.size,
-    unmatched_model_ids: unmatchedIds,
+    unmatched_model_id_count: unmatchedIds.length,
+    unmatched_model_ids_sample: unmatchedIds.slice(0, 20),
+    invalid_quote_count: invalidQuoteIds.length,
+    invalid_quote_ids_sample: invalidQuoteIds.slice(0, 20),
     sample_quotes: quotes.slice(0, 10).map(({ model_id, upstream_model_id, currency, unit, input, output }) => ({
       model_id, upstream_model_id, currency, unit, input, output,
     })),
