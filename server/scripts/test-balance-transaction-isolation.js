@@ -26,6 +26,10 @@ function loadBalance(pool, notifications) {
       if (name === '../models/database') return { pool: isolatedPool };
       if (name === '../logger') return { info() {}, warn() {}, error() {} };
       if (name === './money') return money;
+      if (name === './points-deduct') return {
+        getTeamQuotaRulesForSettlement: async () => [],
+        hasAvailableQuota: rules => Array.isArray(rules) && rules.some(rule => !rule.exceeded),
+      };
       if (name === './balance-alert') return { checkBalanceAlert: async () => { notifications.push('alert'); } };
       if (name === '../routes/api') return { invalidateUserApiKeyCache: () => { notifications.push('cache'); } };
       throw new Error(`Unexpected fixture dependency: ${name}`);
@@ -52,7 +56,7 @@ async function main() {
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
       amount NUMERIC(18,6) NOT NULL, fee_rate NUMERIC(10,4) NOT NULL DEFAULT 0,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ); INSERT INTO users(id, balance) VALUES (1, 10)`);
+    ); CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB); INSERT INTO users(id, balance) VALUES (1, 10)`);
     const notifications = [];
     const fixture = loadBalance(pool, notifications);
     await fixture.ready();
