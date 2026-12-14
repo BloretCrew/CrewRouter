@@ -251,6 +251,35 @@ async function main() {
     assert.equal((await pool.query("SELECT image_ratio FROM models WHERE id='m0'")).rows[0].image_ratio, '2.0000');
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
     assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows.length, 1);
+
+    await pool.query(`
+      INSERT INTO models(id,name,upstream_model_id,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed)
+        VALUES ('m_gradual','Gradual model','upstream-gradual',2,TRUE,TRUE);
+      INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type)
+        VALUES ('m_gradual',1000000,0,0,0,200000,'chat');
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count)
+        VALUES ('official','ok',NOW(),NOW(),1) ON CONFLICT(source) DO UPDATE
+        SET status='ok',last_checked_at=NOW(),last_attempt_at=NOW(),quote_count=1;
+      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
+        VALUES ('m_gradual','official','upstream-gradual','CNY','per_million_tokens',2,2,NOW());
+      UPDATE settings SET value='false'::jsonb WHERE key='billing_rates_channel_url';
+      UPDATE settings SET value=to_jsonb((NOW()-INTERVAL '8 days')::text) WHERE key='billing_rates_last_run_at';
+      UPDATE models SET enabled=FALSE WHERE id NOT IN ('m_gradual');
+    `);
+    const stableQuoteFetch = async source => source.id === 'official'
+      ? { quotes: [{ model_id: 'm_gradual', upstream_model_id: 'upstream-gradual', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 2, cached_input: null, image_input: null }], status: 'ok', error: null }
+      : { quotes: [], status: 'ok', error: null };
+    assert.deepEqual(await runScheduledUpdate(isolatedDb, { fetchSource: stableQuoteFetch }), { updated: 1 });
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_gradual'")).rows[0].model_multiplier, '2.200000',
+      'the first scheduled cycle moves a managed multiplier by at most 10% toward a target of 10');
+    assert.deepEqual(await runScheduledUpdate(isolatedDb, { fetchSource: stableQuoteFetch }), { skipped: 'not_due' },
+      'a repeated scheduler tick inside the configured period cannot adjust the multiplier again');
+    await pool.query("UPDATE settings SET value=to_jsonb((NOW()-INTERVAL '8 days')::text) WHERE key='billing_rates_last_run_at'");
+    assert.deepEqual(await runScheduledUpdate(isolatedDb, { fetchSource: stableQuoteFetch }), { updated: 1 });
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_gradual'")).rows[0].model_multiplier, '2.420000',
+      'the second due cycle applies another maximum 10% step toward the unchanged target');
+    assert.deepEqual((await pool.query("SELECT old_multiplier::text,new_multiplier::text FROM billing_rate_multiplier_history WHERE model_id='m_gradual' ORDER BY created_at,id")).rows,
+      [{ old_multiplier: '2.000000', new_multiplier: '2.200000' }, { old_multiplier: '2.200000', new_multiplier: '2.420000' }]);
     console.log('AUTOMATIC_BILLING_RATES_POSTGRES_OK');
   } finally {
     await pool.end();
