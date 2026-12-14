@@ -18,6 +18,7 @@
 为目标倍率计算价格时，按优先级选取第一个具有完整必要字段、模型匹配明确且币种/单位可识别的报价。优先报价不完整时继续寻找下一来源。全部来源均无法提供有效数据时，保持模型当前倍率并提醒管理员。其他来源报价仍保留并展示，方便比较。
 
 项目已通过 `server/provider-lookup.js` 和 `server/utils/provider-model-sync.js` 接入 models.dev 价格元数据，可复用其同步与匹配基础。另需增加官方、渠道和 OpenRouter 报价采集，并保留多来源报价记录。供应商模型目录接口只用于模型目录，不默认视作价格来源。渠道价格无法自动获取时提示管理员，并允许 Blora Agent Manager 根据来源资料生成草案，管理员确认后应用。
+官方与渠道 URL 返回 JSON 数组，或包含 `data` / `models` 数组的对象。每个报价项需提供可与本地模型 ID 或上游模型 ID 精确匹配的 `id`、明确的 `currency`、`input` 和 `output` 价格，可选提供 `cached_input`、`image_input` 与 `unit`。单位支持 `per_token`、`per_1k_tokens`、`per_million_tokens`，省略单位时按 `per_million_tokens` 处理。
 
 所有价格规范化为每百万 Token，保留原币种、原始单位、来源、上游模型 ID 和抓取时间。外币使用系统每日获取并保存的汇率换算。积分币种按人民币口径，确认 1 元等于 1 积分，且 1 积分对应 1,000,000 加权 Token。
 

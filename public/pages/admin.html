@@ -1692,6 +1692,7 @@
               <label>官方价 JSON URL<input id="automaticBillingRatesOfficialUrl" class="input" type="url" placeholder="留空表示未配置"></label>
               <label>渠道结算价 JSON URL<input id="automaticBillingRatesChannelUrl" class="input" type="url" placeholder="留空表示未配置"></label>
             </div>
+            <p>官方价和渠道价接口需返回 JSON 数组，或包含 data/models 数组的对象。每项需含 id（本地模型 ID 或上游模型 ID）、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。</p>
             <p id="automaticBillingRatesStatus" role="status" style="margin-top:10px;"></p>
             <div id="automaticBillingRatesQuotes" style="overflow:auto;margin-top:12px;"></div>
             <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">保存自动倍率设置</button>
