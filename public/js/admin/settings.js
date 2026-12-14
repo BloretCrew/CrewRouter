@@ -75,7 +75,25 @@
         if (element.type === 'checkbox') element.checked = value === true; else element.value = String(value ?? '');
       }
       const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = (data.sources || []).map(source => source.source + ': ' + source.status + ' (' + source.quote_count + ')').join(' · ');
+      if (status) status.textContent = (data.sources || []).map(source => {
+        const detail = source.error ? '，' + source.error : '';
+        return source.source + ': ' + source.status + ' (' + source.quote_count + ')' + detail;
+      }).join(' · ');
+      const quotesBox = document.getElementById('automaticBillingRatesQuotes');
+      if (quotesBox) {
+        const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+        const rows = (data.quotes || []).map(quote => {
+          const rate = quote.exchange_rate == null ? '汇率不可用' : '汇率 ' + Number(quote.exchange_rate).toFixed(6);
+          const prices = [
+            '输入 ' + quote.currency + ' ' + quote.input_price,
+            '输出 ' + quote.currency + ' ' + quote.output_price,
+            quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
+            quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
+          ].filter(Boolean).join(' / ');
+          return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.source) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
+        }).join('');
+        quotesBox.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      }
       if (data.pending_preview) this.renderAutomaticBillingRatesPreview(data.pending_preview);
       const disable = document.getElementById('disableAutomaticBillingRates');
       if (disable) disable.hidden = data.settings.enabled !== true;
@@ -117,7 +135,8 @@
         const multiplier = item.status === 'ready'
           ? Number(item.current_multiplier).toFixed(4) + ' → ' + Number(item.proposed_multiplier).toFixed(4) + '（目标 ' + Number(item.target_multiplier).toFixed(4) + '）'
           : '保持当前值';
-        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
+        const sourceLabel = (item.quotes || []).map(quote => escape(quote.source + ' ' + quote.currency + ' 输入 ' + quote.input_price + ' / 输出 ' + quote.output_price)).join(' · ');
+        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
       }).join('');
       box.innerHTML = '<div><table class="data-table"><thead><tr><th>模型</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div><button type="button" class="btn btn-primary" id="approveAutomaticBillingRates">确认并启用自动倍率</button>';
       document.getElementById('approveAutomaticBillingRates')?.addEventListener('click', () => this.approveAutomaticBillingRates());

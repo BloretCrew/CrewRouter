@@ -1297,16 +1297,22 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
       if (name === '../models/database') return { pool: { async query(sql) {
         if (!sql.includes('SELECT m.id')) return { rows: [] };
         return { rows: [{ id: 'test-model', name: 'Test Model', model_enabled: true, provider_id: 'provider',
-          provider_enabled: true, base_url: 'https://upstream.example', api_key: 'synthetic' }] };
+          provider_enabled: true, base_url: 'https://upstream.example', api_key: 'synthetic',
+          model_multiplier: 1, cache_multiplier: 1, image_ratio: 2, automatic_billing_rates_enabled: true }] };
       } } };
-      if (name === './billing') return { calculateCost: () => ({ weightedTokens: 2000000, pointsCost: 2 }) };
+      if (name === './billing') return { calculateCost: (_model, usage) => {
+        assert.equal(_model.automatic_billing_rates_enabled, true);
+        assert.equal(_model.image_ratio, 2);
+        assert.equal(usage.imageTokens, 0);
+        return { weightedTokens: 2000000, pointsCost: 2 };
+      } };
       if (name === './balance') return { recordUsageAndDeduct: bill };
       if (name === './quota-data') return { recordQuotaData: (...entry) => reporting.push(entry) };
       if (name === '../logger') return { info() {}, warn() {} };
       if (name === './url-validator') return { ...require('../utils/url-validator'), validateUrl: async url => ({ ok: true, url: new URL(url) }) };
       if (name === '../proxy-pool') return {
         getProxyAgent: async () => null,
-        proxyFetch: async () => Response.json({ choices: [{ message: { content: 'test response' } }], usage: { prompt_tokens: 2, completion_tokens: 3 } }),
+        proxyFetch: async () => Response.json({ choices: [{ message: { content: 'test response' } }], usage: { prompt_tokens: 2, completion_tokens: 3, prompt_tokens_details: { image_tokens: 0 } } }),
       };
       return require(name.startsWith('./') ? `../utils/${name.slice(2)}` : name);
     },

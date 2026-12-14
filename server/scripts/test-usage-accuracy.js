@@ -89,6 +89,13 @@ async function main() {
   assert.strictEqual(free, 0);
   ok('quota remaining → deduct 0');
 
+  const quotaResults = await Promise.all([false, true].map(exceeded => calculatePointsToDeduct(
+    { userId: 1, teamId: 9, weightedTokens: 2500000, pointsCost: 99 },
+    { checkQuotaRules: async () => [{ rule_type: 'requests', exceeded }] }
+  )));
+  assert.deepStrictEqual(quotaResults, [0, 2.5]);
+  ok('Team request quota covers cost first, exhausted Team rules charge weighted tokens / 1,000,000');
+
   // 配额全耗尽 → 按加权 token / 1e6
   const paid = await calculatePointsToDeduct(
     { userId: 1, teamId: 9, weightedTokens: 2500000, pointsCost: 99 },

@@ -103,6 +103,13 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
     const rates = require('../../utils/automatic-billing-rates');
     const settings = await rates.readSettings(pool);
     const statuses = await pool.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
+    const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
+      q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
+      x.cny_per_unit AS exchange_rate
+      FROM billing_rate_quotes q JOIN models m ON m.id=q.model_id
+      LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
+        WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
+      ORDER BY m.name,q.source`);
     const pending = settings.billing_rates_pending_preview || null;
     res.json({
       settings: {
@@ -114,6 +121,7 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
         channel_url: settings.billing_rates_channel_url || '',
       },
       sources: statuses.rows,
+      quotes: quotes.rows,
       pending_preview: pending,
     });
   } catch (error) {
@@ -152,6 +160,7 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock($1)', [AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID]);
+      await client.query("SELECT value FROM settings WHERE key='billing_rates_enabled' FOR UPDATE");
       for (const [key, value] of Object.entries(settings)) {
         await client.query('INSERT INTO settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()', [key, JSON.stringify(value)]);
       }
@@ -209,6 +218,7 @@ router.post('/billing-rates/disable', requireAuth, requireAdmin, async (req, res
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock($1)', [AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID]);
+      await client.query("SELECT value FROM settings WHERE key='billing_rates_enabled' FOR UPDATE");
       await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_enabled','false'::jsonb) ON CONFLICT(key) DO UPDATE SET value='false'::jsonb,updated_at=NOW()");
       await client.query('UPDATE models SET automatic_billing_rates_enabled=FALSE');
       await client.query("INSERT INTO settings(key,value) VALUES('billing_rates_pending_preview','null'::jsonb) ON CONFLICT(key) DO UPDATE SET value='null'::jsonb,updated_at=NOW()");

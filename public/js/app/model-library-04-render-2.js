@@ -287,6 +287,20 @@ async _expandLibraryProvidersInitial(container) {
         if (details.estimate === 'usage' && details.usage?.weighted_tokens) rows.push(row('窗口加权 Token', Number(details.usage.weighted_tokens).toLocaleString()));
         if (details.estimate === '50_50_initial') rows.push(row('计算方式', '新模型 50% 输入 / 50% 输出初始估算'));
       }
+      const availableQuotes = model.billing_rate_details?.quotes;
+      if (Array.isArray(availableQuotes) && availableQuotes.length) {
+        for (const quote of availableQuotes) {
+          const label = quote.source_label || quote.source;
+          const prices = [
+            '输入 ' + quote.currency + ' ' + quote.input_price,
+            '输出 ' + quote.currency + ' ' + quote.output_price,
+            quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
+            quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
+          ].filter(Boolean).join(' / ');
+          const fetched = quote.fetched_at ? new Date(quote.fetched_at).toLocaleString() : '时间未知';
+          rows.push(row('来源报价 · ' + label, prices + ' · ' + fetched));
+        }
+      }
       if (showPrices) {
         const rate = window.ModelMultiplier.number(model.model_multiplier);
         const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });

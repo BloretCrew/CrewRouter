@@ -125,6 +125,99 @@ test('automatic target calculation applies the selected quote currency exchange 
   assert(queries.some(sql => sql.includes('FROM billing_rate_exchange_rates')));
 });
 
+test('first automatic application adopts the full target and later updates honor the configured cap', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  async function calculate(automatic) {
+    const db = {
+      async query(sql) {
+        if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+          id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: automatic, cache_multiplier: 1,
+        }] };
+        if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
+          source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 3, output_price: 3,
+          fetched_at: new Date().toISOString(),
+        }] };
+        if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+        if (sql.includes('FROM usage_records')) return { rows: [{
+          prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000,
+        }] };
+        return { rows: [] };
+      },
+    };
+    return (await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 }))[0];
+  }
+  const initial = await calculate(false);
+  assert.equal(initial.target_multiplier, 3);
+  assert.equal(initial.proposed_multiplier, 3);
+  assert.equal(initial.initial_multiplier, true);
+  const scheduled = await calculate(true);
+  assert.equal(scheduled.target_multiplier, 3);
+  assert.equal(scheduled.proposed_multiplier, 1.1);
+  assert.equal(scheduled.initial_multiplier, false);
+});
+
+test('automatic target calculation keeps fresh quotes from every source in the preview', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+        id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: false, cache_multiplier: 1,
+      }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [
+        { source: 'official', upstream_model_id: 'vendor/model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString() },
+        { source: 'openrouter', upstream_model_id: 'vendor/model', currency: 'USD', unit: 'per_token', input_price: 0.000003, output_price: 0.000012, fetched_at: new Date().toISOString() },
+      ] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [{ currency: 'USD', cny_per_unit: '7', fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 }] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.deepEqual(preview.quotes.map(quote => quote.source), ['official', 'openrouter']);
+});
+
+test('initial preview proposes and applies the target when current multiplier is zero', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const statements = [];
+  let storedPreview;
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+        id: 'zero-model', name: 'Zero model', model_multiplier: 0, automatic_billing_rates_enabled: false, cache_multiplier: 1,
+      }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
+        source: 'official', upstream_model_id: 'zero-model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString(),
+      }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 }] };
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          statements.push(sql);
+          if (sql.includes("SELECT value FROM settings WHERE key='billing_rates_enabled'")) return { rows: [{ value: false }] };
+          if (sql.includes("SELECT value FROM settings WHERE key='billing_rates_pending_preview'")) return { rows: [{ value: storedPreview }] };
+          if (sql.includes('SELECT id,COALESCE(model_multiplier,1)')) return { rows: [{ id: 'zero-model', model_multiplier: 0, automatic_billing_rates_enabled: false }] };
+          if (sql.includes('UPDATE models SET model_multiplier=')) {
+            assert.equal(params[1], 3);
+            return { rowCount: 1 };
+          }
+          if (sql.includes("key='billing_rates_pending_preview'")) storedPreview = JSON.parse(params[1]);
+          return { rows: [], rowCount: 1 };
+        },
+        release() {},
+      };
+    },
+  };
+  const models = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.equal(models[0].proposed_multiplier, 3);
+  const preview = { generated_at: 'preview-zero', models };
+  storedPreview = preview;
+  await rates.applyPreview(db, preview, true);
+  assert.ok(statements.some(sql => sql.includes('UPDATE models SET model_multiplier=')));
+});
+
 test('image_ratio=1 keeps the legacy weighted token formula', () => {
   const result = calculateCost(
     { model_multiplier: 1, image_ratio: 1 },
