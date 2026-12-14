@@ -77,7 +77,14 @@
       const status = document.getElementById('automaticBillingRatesStatus');
       if (status) status.textContent = (data.sources || []).map(source => {
         const detail = source.error ? '，' + source.error : '';
-        return source.source + ': ' + source.status + ' (' + source.quote_count + ')' + detail;
+        const sourceName = { official: '官方价', channel: '渠道价', openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source;
+        const sourceStatus = {
+          ok: '正常',
+          no_matches: '未匹配启用模型',
+          not_configured: '未配置',
+          error: '抓取失败',
+        }[source.status] || source.status;
+        return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
       }).join(' · ');
       const quotesBox = document.getElementById('automaticBillingRatesQuotes');
       if (quotesBox) {
@@ -126,7 +133,17 @@
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok) await this.loadAutomaticBillingRatesSettings();
-      if (status) status.textContent = response.ok ? '自动倍率设置已保存，来源状态已刷新' : (data.error || '设置保存失败');
+      const refresh = data.source_refresh;
+      const refreshMessage = refresh?.error
+        ? '，来源立即刷新失败：' + refresh.error
+        : refresh?.skipped === 'locked'
+          ? '，已有价格同步任务运行中，请稍后检查来源状态'
+          : refresh?.failedSources?.length
+            ? '，来源抓取失败：' + refresh.failedSources.map(source => source.source + (source.error ? '（' + source.error + '）' : '')).join('、')
+          : refresh?.updatedSources?.length
+            ? '，已刷新来源：' + refresh.updatedSources.join('、')
+            : '';
+      if (status) status.textContent = response.ok ? '自动倍率设置已保存' + refreshMessage : (data.error || '设置保存失败');
     },
     renderAutomaticBillingRatesPreview(preview) {
       const box = document.getElementById('automaticBillingRatesPreview');
@@ -152,8 +169,8 @@
           const rate = Number(quote.exchange_rate);
           const converted = Number.isFinite(rate) ? '；人民币输入/输出 ' + (Number(quote.input_price) * rate) + ' / ' + (Number(quote.output_price) * rate) + ' 元/百万 Token' : '；人民币汇率不可用';
           const fetched = quote.fetched_at ? '；抓取于 ' + new Date(quote.fetched_at).toLocaleString() : '';
-          const fitStatus = quote.eligible_for_fit === false
-            ? '；当前来源状态 ' + (quote.source_status || 'unknown') + '，此报价不参与拟合'
+          const fitStatus = quote.eligible_for_fit !== true
+            ? '；当前来源状态 ' + (quote.source_status || 'unknown') + '，或缺少完整报价/有效汇率，此报价不参与拟合'
             : '';
           return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched + fitStatus);
         }).join(' · ');

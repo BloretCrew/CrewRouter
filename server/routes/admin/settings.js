@@ -179,7 +179,14 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
     } finally {
       client.release();
     }
-    res.json({ success: true });
+    let sourceRefresh = null;
+    try {
+      sourceRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool);
+    } catch (refreshError) {
+      Logger.warn('[自动倍率] 保存设置后立即刷新来源失败: ' + refreshError.message);
+      sourceRefresh = { error: refreshError.message };
+    }
+    res.json({ success: true, source_refresh: sourceRefresh });
   } catch (error) {
     Logger.error('[自动倍率] 设置保存失败:', error);
     res.status(400).json({ error: error.message || '设置保存失败' });

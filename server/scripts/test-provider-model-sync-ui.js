@@ -37,6 +37,15 @@ test('管理后台包含模型同步控件与读写键', () => {
   console.log('UI_CONTROLS_AND_KEYS_OK');
 });
 
+test('自动倍率来源状态显示中文状态和报价数量', () => {
+  const settingsJs = fs.readFileSync(path.join(ROOT, 'public/js/admin/settings.js'), 'utf8');
+  for (const label of ['官方价', '渠道价', 'OpenRouter', 'models.dev', '正常', '未匹配启用模型', '未配置', '抓取失败']) {
+    assert.ok(settingsJs.includes(label), `自动倍率状态缺少可读标签 ${label}`);
+  }
+  assert.match(settingsJs, /个报价/);
+  assert.match(settingsJs, /已刷新来源：/);
+});
+
 test('合并后的管理后台前端可加载且保存设置写入模型同步键', async () => {
   const source = adminSource();
   const elements = {

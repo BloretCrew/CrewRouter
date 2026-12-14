@@ -6,7 +6,7 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
 const modelLibrarySource = require('node:fs').readFileSync(require.resolve('../routes/user/library/models'), 'utf8');
 const modelDetailsSource = require('node:fs').readFileSync(require.resolve('../routes/user/library/details'), 'utf8');
-const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes, applyPreview, getPreviewInputFingerprint } = require('../utils/automatic-billing-rates');
+const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes, refreshConfiguredPriceSources, applyPreview, getPreviewInputFingerprint } = require('../utils/automatic-billing-rates');
 const { saveQuotes } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
@@ -50,6 +50,31 @@ async function main() {
     assert.equal((await pool.query("SELECT input_price FROM billing_rate_quotes WHERE model_id='m_disabled' AND source='official'")).rows[0].input_price, '3.0000000000', 'prices continue syncing while automatic multiplier updates are disabled');
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync, 'disabled price sync does not change model multipliers');
     assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_multiplier_history WHERE model_id='m_disabled'")).rows[0].count, 0);
+    await pool.query("INSERT INTO settings(key,value) VALUES ('billing_rates_channel_url',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify('')]);
+    await pool.query(`
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES
+        ('official','ok',NOW(),1),('channel','not_configured',NULL,0),('openrouter','ok',NOW(),0),('models_dev','ok',NOW(),0)
+      ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,last_checked_at=EXCLUDED.last_checked_at;
+    `);
+    const forceRefreshedSources = [];
+    const forcedRefresh = await refreshConfiguredPriceSources(pool, { fetchSource: async source => {
+      forceRefreshedSources.push(source.id);
+      return { quotes: [], status: 'ok', error: null };
+    } });
+    assert.deepEqual(forceRefreshedSources, ['official'], 'only sources with a configured URL are force-refreshed');
+    assert.deepEqual(forcedRefresh.updatedSources, ['official']);
+    assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='channel'")).rows[0].status, 'not_configured');
+    assert.equal(forcedRefresh.multipliersUpdated, false);
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync);
+    await pool.query("UPDATE settings SET value=$1::jsonb WHERE key='billing_rates_channel_url'", [JSON.stringify('https://prices.example/official.json')]);
+    const refreshedWithChannel = [];
+    const refreshWithChannelResult = await refreshConfiguredPriceSources(pool, { fetchSource: async source => {
+      refreshedWithChannel.push(source.id);
+      return { quotes: [], status: 'ok', error: null };
+    } });
+    assert.deepEqual(refreshedWithChannel, ['official', 'channel'], 'newly configured channel URL is refreshed immediately');
+    assert.deepEqual(refreshWithChannelResult.updatedSources, ['official', 'channel']);
+    await pool.query("UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='official'");
     await pool.query(`
       DELETE FROM usage_records WHERE model_id='m_disabled';
       DELETE FROM billing_rate_quotes WHERE model_id='m_disabled';

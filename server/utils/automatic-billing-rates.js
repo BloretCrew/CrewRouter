@@ -288,7 +288,7 @@ async function syncPriceQuotes(db = pool, dependencies = {}) {
   }
 }
 
-async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes } = {}) {
+async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, forceSources = [], skipSources = [] } = {}) {
   const settings = await readSettings(db);
   const result = await db.query(`SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
   const models = result.rows;
@@ -296,9 +296,10 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes } =
   let refreshHadError = false;
   const updatedSources = [];
   for (const source of PRICE_SOURCES) {
+    if (skipSources.includes(source.id)) continue;
     const sourceState = await db.query('SELECT status,last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
     const previous = sourceState.rows[0];
-    if (previous && previous.status !== 'not_configured'
+    if (!forceSources.includes(source.id) && previous && previous.status !== 'not_configured'
         && !shouldRetryPriceSource(previous.status, previous.last_checked_at)) continue;
     const result = await fetchSource(source, settings, models);
     await saveQuotes(db, source, result);
@@ -310,6 +311,26 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes } =
   const enabled = await isAutomaticBillingRatesEnabled(db);
   if (!refreshHadError) await writeSetting(db, 'billing_rates_last_price_sync_at', new Date().toISOString());
   return { modelCount: models.length, updatedSources, rates: Object.fromEntries([...rates].map(([currency, value]) => [currency, value.rate])) };
+}
+
+async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
+  const settings = await readSettings(db);
+  const forceSources = PRICE_SOURCES
+    .filter(source => ['official', 'channel'].includes(source.id) && String(settings[source.setting] || '').trim())
+    .map(source => source.id);
+  const configuredSources = new Set(forceSources);
+  const skipSources = PRICE_SOURCES.filter(source => ['official', 'channel'].includes(source.id) && !configuredSources.has(source.id))
+    .map(source => source.id);
+  if (forceSources.length === 0) return { modelCount: 0, updatedSources: [], rates: {}, multipliersUpdated: false, failedSources: [] };
+  const result = await syncPriceQuotes(db, { ...dependencies, forceSources, skipSources });
+  if (result.skipped === 'locked') return result;
+  const statuses = await db.query(`SELECT source,status,error FROM billing_rate_source_status
+      WHERE source = ANY($1::varchar[]) ORDER BY source`, [forceSources]);
+  return {
+    ...result,
+    multipliersUpdated: false,
+    failedSources: statuses.rows.filter(source => source.status === 'error'),
+  };
 }
 
 function selectQuote(quotes, rates, sourceStatuses = new Map()) {
@@ -663,4 +684,4 @@ function startAutomaticBillingRatesScheduler() {
 
 function stopAutomaticBillingRatesScheduler() { if (timer) clearInterval(timer); timer = null; }
 
-module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, saveQuotes, syncPriceQuotes, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
+module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, saveQuotes, syncPriceQuotes, refreshConfiguredPriceSources, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
