@@ -35,6 +35,26 @@ test('models.dev quotes match provider upstream model ids and skip ambiguous mat
   assert.deepEqual(entries.map(({ model }) => model.id), ['local-a']);
 });
 
+test('models.dev pricing metadata normalizes the published USD-per-million cost fields', () => {
+  const { normalizeModelsDevQuote } = require('../utils/automatic-billing-rates');
+  const quote = normalizeModelsDevQuote({
+    model: { cost: { input: 2, output: 8, cache_read: 0.5 } },
+  }, 'gpt-4.1');
+  assert.deepEqual(quote, {
+    source: 'models_dev',
+    model_id: 'gpt-4.1',
+    upstream_model_id: 'gpt-4.1',
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input: 2,
+    output: 8,
+    cached_input: 0.5,
+    image_input: null,
+  });
+  assert.equal(normalizeModelsDevQuote({ model: { cost: { input: 2, output: 8 } } }, 'model').input, 2);
+  assert.equal(normalizeModelsDevQuote({ model: { cost: { input: -1, output: 8 } } }, 'model'), null);
+});
+
 test('configured quote payloads accept array, data, and models envelopes with exact model ids', () => {
   const models = [{ id: 'local', upstream_model_id: 'vendor/model' }];
   for (const payload of [
@@ -350,6 +370,21 @@ test('image token weighting respects cache discount and model multiplier', () =>
   );
   // (600 - 200) + 200*2 + 400*0.1 + 100 = 940; ×1.5 = 1410
   assert.equal(result.weightedTokens, 1410);
+});
+
+test('model library displays per-token prices using billing image and cache multipliers', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/js/app/model-library-04-render-2.js'), 'utf8');
+  const pricing = source.slice(source.indexOf('const inputImageRatio'), source.indexOf('return `<span class=\"blora-tooltip ml-mult-wrap'));
+  assert.ok(pricing.includes('const inputImageRatio = model.automatic_billing_rates_enabled === true'));
+  assert.ok(pricing.includes('Number(model.image_ratio) > 0'));
+  assert.ok(pricing.includes("row('普通输入', price.format(rate))"));
+  assert.ok(pricing.includes("row('输出', price.format(rate))"));
+  assert.ok(pricing.includes("row('缓存读取', price.format(rate * cacheMultiplier))"));
+  assert.ok(pricing.includes("row('图片输入', price.format(rate * inputImageRatio))"));
+  const automatic = calculateCost({ model_multiplier: 2, cache_multiplier: 0.5, image_ratio: 1, automatic_billing_rates_enabled: true }, { promptTokens: 100, completionTokens: 0, cachedTokens: 0, imageTokens: 100 });
+  assert.equal(automatic.weightedTokens, 200);
+  const manual = calculateCost({ model_multiplier: 2, cache_multiplier: 0.5, image_ratio: 3 }, { promptTokens: 100, completionTokens: 0, cachedTokens: 0, imageTokens: 100 });
+  assert.equal(manual.weightedTokens, 600);
 });
 
 test('zero model multiplier means unlimited (no points cost)', () => {
