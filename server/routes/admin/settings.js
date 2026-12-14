@@ -207,6 +207,9 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
     for (const [urlField, url] of [['official_url', settings.billing_rates_official_url], ['channel_url', settings.billing_rates_channel_url]]) {
       if (!url) continue;
       const parsed = new URL(url);
+      if (!['https:', 'http:'].includes(parsed.protocol)) {
+        return res.status(400).json({ error: '价格源地址必须使用 HTTP 或 HTTPS' });
+      }
       if (parsed.username || parsed.password || parsed.search) {
         return res.status(400).json({ error: urlField + ' 不得包含用户信息或查询参数，请将凭据填入认证字段' });
       }
