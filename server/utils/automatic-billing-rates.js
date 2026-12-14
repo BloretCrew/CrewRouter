@@ -288,7 +288,7 @@ async function syncPriceQuotes(db = pool, dependencies = {}) {
   }
 }
 
-async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, forceSources = [], skipSources = [] } = {}) {
+async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, forceSources = [], skipSources = [], onlySources = null } = {}) {
   const settings = await readSettings(db);
   const result = await db.query(`SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
   const models = result.rows;
@@ -296,6 +296,7 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
   let refreshHadError = false;
   const updatedSources = [];
   for (const source of PRICE_SOURCES) {
+    if (onlySources && !onlySources.includes(source.id)) continue;
     if (skipSources.includes(source.id)) continue;
     const sourceState = await db.query('SELECT status,last_checked_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
     const previous = sourceState.rows[0];
@@ -322,7 +323,7 @@ async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
   const skipSources = PRICE_SOURCES.filter(source => ['official', 'channel'].includes(source.id) && !configuredSources.has(source.id))
     .map(source => source.id);
   if (forceSources.length === 0) return { modelCount: 0, updatedSources: [], rates: {}, multipliersUpdated: false, failedSources: [] };
-  const result = await syncPriceQuotes(db, { ...dependencies, forceSources, skipSources });
+  const result = await syncPriceQuotes(db, { ...dependencies, forceSources, skipSources, onlySources: ['official', 'channel'] });
   if (result.skipped === 'locked') return result;
   const statuses = await db.query(`SELECT source,status,error FROM billing_rate_source_status
       WHERE source = ANY($1::varchar[]) ORDER BY source`, [forceSources]);

@@ -63,6 +63,10 @@ async function main() {
     } });
     assert.deepEqual(forceRefreshedSources, ['official'], 'only sources with a configured URL are force-refreshed');
     assert.deepEqual(forcedRefresh.updatedSources, ['official']);
+    assert.deepEqual((await pool.query("SELECT jsonb_object_agg(source,status) AS statuses FROM billing_rate_source_status WHERE source IN ('openrouter','models_dev')")).rows[0].statuses, {
+      models_dev: 'ok',
+      openrouter: 'ok',
+    }, 'saving settings does not refresh public reference sources');
     assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='channel'")).rows[0].status, 'not_configured');
     assert.equal(forcedRefresh.multipliersUpdated, false);
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync);
