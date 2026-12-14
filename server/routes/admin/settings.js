@@ -182,24 +182,34 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
       billing_rates_official_url: String(body.official_url || '').trim(),
       billing_rates_channel_url: String(body.channel_url || '').trim(),
     };
-    const secretInputs = [
-      ['official_bearer_token', body.official_bearer_token, 'billing_rates_official_bearer_token'],
-      ['channel_bearer_token', body.channel_bearer_token, 'billing_rates_channel_bearer_token'],
-      ['official_api_key', body.official_api_key, 'billing_rates_official_api_key'],
-      ['channel_api_key', body.channel_api_key, 'billing_rates_channel_api_key'],
-    ];
-    for (const [field, input, settingKey] of secretInputs) {
-      const source = field.startsWith('official_') ? 'official' : 'channel';
-      const tokenWasProvided = typeof input === 'string' && input !== '' && input !== BILLING_RATE_SECRET_MASK;
-      if (body['clear_' + field] === true && !tokenWasProvided) {
-        settings[settingKey] = '';
-        continue;
+    for (const source of ['official', 'channel']) {
+      const credential = body[source + '_credential'];
+      const authType = body[source + '_auth_type'];
+      const bearerKey = `billing_rates_${source}_bearer_token`;
+      const apiKey = `billing_rates_${source}_api_key`;
+      const legacyBearer = body[source + '_bearer_token'];
+      const legacyApiKey = body[source + '_api_key'];
+      if (credential != null && credential !== '' && credential !== BILLING_RATE_SECRET_MASK) {
+        if (typeof credential !== 'string' || credential.length > 4096) {
+          return res.status(400).json({ error: '价格源认证密钥必须是 4096 字符以内的文本' });
+        }
+        if (!['bearer', 'api_key'].includes(authType)) {
+          return res.status(400).json({ error: '价格源认证方式必须选择 Bearer Token 或 API Key' });
+        }
+        settings[authType === 'bearer' ? bearerKey : apiKey] = encryptSecret(credential);
+        settings[authType === 'bearer' ? apiKey : bearerKey] = '';
+      } else if (legacyBearer || legacyApiKey) {
+        for (const [legacyValue, settingKey] of [[legacyBearer, bearerKey], [legacyApiKey, apiKey]]) {
+          if (legacyValue == null || legacyValue === '' || legacyValue === BILLING_RATE_SECRET_MASK) continue;
+          if (typeof legacyValue !== 'string' || legacyValue.length > 4096) {
+            return res.status(400).json({ error: '价格源认证密钥必须是 4096 字符以内的文本' });
+          }
+          settings[settingKey] = encryptSecret(legacyValue);
+        }
+      } else if (authType === 'none' || body['clear_' + source + '_credential'] === true) {
+        settings[bearerKey] = '';
+        settings[apiKey] = '';
       }
-      if (input == null || input === '' || input === BILLING_RATE_SECRET_MASK) continue;
-      if (typeof input !== 'string' || input.length > 4096) {
-        return res.status(400).json({ error: '价格源认证密钥必须是 4096 字符以内的文本' });
-      }
-      settings[settingKey] = encryptSecret(input);
     }
     for (const [urlField, url] of [['official_url', settings.billing_rates_official_url], ['channel_url', settings.billing_rates_channel_url]]) {
       if (!url) continue;

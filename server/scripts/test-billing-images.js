@@ -128,26 +128,26 @@ test('automatic billing admin settings expose credential status but never return
   const route = fs.readFileSync(require.resolve('../routes/admin/settings'), 'utf8');
   const page = fs.readFileSync(require.resolve('../../public/pages/admin.html'), 'utf8');
   const ui = fs.readFileSync(require.resolve('../../public/js/admin/settings'), 'utf8');
-  assert.match(route, /encryptSecret\(input\)/);
+  assert.match(route, /encryptSecret\(credential\)/);
   assert.match(route, /official_bearer_token_set/);
   assert.match(route, /official_api_key_set/);
   assert.match(route, /channel_bearer_token_set/);
   assert.match(route, /channel_api_key_set/);
-  assert.match(route, /clear_' \+ field/);
+  assert.match(route, /clear_' \+ source \+ '_credential/);
   assert.match(route, /价格源认证密钥必须通过自动倍率设置接口加密保存/);
   const readRoute = route.slice(route.indexOf("router.get('/billing-rates'"), route.indexOf("router.put('/billing-rates/settings'"));
   assert.doesNotMatch(readRoute, /official_bearer_token:/);
   assert.doesNotMatch(readRoute, /channel_api_key:/);
-  for (const id of ['automaticBillingRatesOfficialBearerToken', 'automaticBillingRatesOfficialApiKey', 'automaticBillingRatesChannelBearerToken', 'automaticBillingRatesChannelApiKey', 'automaticBillingRatesClearOfficialBearerToken', 'automaticBillingRatesClearOfficialApiKey', 'automaticBillingRatesClearChannelBearerToken', 'automaticBillingRatesClearChannelApiKey']) {
+  for (const id of ['automaticBillingRatesOfficialAuthType', 'automaticBillingRatesOfficialCredential', 'automaticBillingRatesChannelAuthType', 'automaticBillingRatesChannelCredential', 'automaticBillingRatesClearOfficialCredential', 'automaticBillingRatesClearChannelCredential']) {
     assert.ok(page.includes(`id=\"${id}\"`), `missing settings input ${id}`);
     assert.ok(ui.includes(id), `settings page does not load/save ${id}`);
   }
   assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_official_url\)/);
   assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_channel_url\)/);
-  assert.ok(ui.includes('clear_official_bearer_token'));
-  assert.ok(ui.includes('clear_official_api_key'));
-  assert.ok(ui.includes('clear_channel_bearer_token'));
-  assert.ok(ui.includes('clear_channel_api_key'));
+  assert.ok(ui.includes('official_auth_type'));
+  assert.ok(ui.includes('official_credential'));
+  assert.ok(ui.includes('channel_auth_type'));
+  assert.ok(ui.includes('channel_credential'));
 });
 
 test('automatic billing strategy stays fixed at weekly, ten percent, and thirty days', async () => {

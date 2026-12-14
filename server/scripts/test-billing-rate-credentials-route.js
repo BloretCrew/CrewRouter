@@ -69,17 +69,19 @@ async function request(method, path, body) {
     assert.equal(decryptSecret(settingsStore.get('billing_rates_channel_api_key')), 'new-api-key');
     assert.notEqual(settingsStore.get('billing_rates_official_bearer_token'), 'new-bearer');
 
+    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_auth_type: 'api_key', official_credential: 'replacement-api-key' });
+    assert.equal(result.status, 200);
+    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_api_key')), 'replacement-api-key');
+    assert.equal(settingsStore.get('billing_rates_official_bearer_token'), '');
+
     result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_bearer_token: '', channel_api_key: '' });
     assert.equal(result.status, 200);
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_bearer_token')), 'new-bearer');
+    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_api_key')), 'replacement-api-key');
     assert.equal(decryptSecret(settingsStore.get('billing_rates_channel_api_key')), 'new-api-key');
 
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_bearer_token: 'replacement', clear_official_bearer_token: true });
+    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_auth_type: 'none' });
     assert.equal(result.status, 200);
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_bearer_token')), 'replacement');
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', clear_official_bearer_token: true });
-    assert.equal(result.status, 200);
-    assert.equal(settingsStore.get('billing_rates_official_bearer_token'), '');
+    assert.equal(settingsStore.get('billing_rates_official_api_key'), '');
 
     for (const url of ['https://prices.example/quotes?key=secret', 'ftp://prices.example/quotes', 'https://user:pass@prices.example/quotes']) {
       result = await request('PUT', '/billing-rates/settings', { official_url: url, channel_url: '' });
@@ -89,7 +91,7 @@ async function request(method, path, body) {
     result = await request('GET', '/billing-rates');
     assert.equal(result.status, 200);
     const serialized = JSON.stringify(result.body);
-    for (const secret of ['replacement', 'new-bearer', 'new-api-key', 'aesgcm:']) assert.equal(serialized.includes(secret), false);
+    for (const secret of ['replacement-api-key', 'new-bearer', 'new-api-key', 'aesgcm:']) assert.equal(serialized.includes(secret), false);
     assert.equal(result.body.settings.official_bearer_token_set, false);
     assert.equal(result.body.settings.channel_api_key_set, true);
 

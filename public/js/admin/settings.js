@@ -74,19 +74,20 @@
         if (!element) continue;
         if (element.type === 'checkbox') element.checked = value === true; else element.value = String(value ?? '');
       }
-      const credentialFields = [
-        ['automaticBillingRatesOfficialBearerToken', data.settings.official_bearer_token_set],
-        ['automaticBillingRatesChannelBearerToken', data.settings.channel_bearer_token_set],
-        ['automaticBillingRatesOfficialApiKey', data.settings.official_api_key_set],
-        ['automaticBillingRatesChannelApiKey', data.settings.channel_api_key_set],
-      ];
-      for (const [id, configured] of credentialFields) {
-        const element = document.getElementById(id);
-        if (!element) continue;
-        element.value = '';
-        element.placeholder = configured ? '已配置，留空保持现有密钥' : '未配置';
+      for (const [source, label] of [['official', '官方价'], ['channel', '渠道价']]) {
+        const bearerSet = data.settings[source + '_bearer_token_set'] === true;
+        const apiKeySet = data.settings[source + '_api_key_set'] === true;
+        const authType = document.getElementById('automaticBillingRates' + (source === 'official' ? 'Official' : 'Channel') + 'AuthType');
+        if (authType && !(bearerSet && apiKeySet)) authType.value = bearerSet ? 'bearer' : apiKeySet ? 'api_key' : 'none';
+        const credential = document.getElementById('automaticBillingRates' + (source === 'official' ? 'Official' : 'Channel') + 'Credential');
+        if (credential) {
+          credential.value = '';
+          credential.placeholder = bearerSet || apiKeySet ? '已配置，填写新值可替换' : '未配置';
+        }
+        const authTypeLabel = bearerSet && apiKeySet ? 'Bearer Token 与 API Key（旧配置）' : bearerSet ? 'Bearer Token' : apiKeySet ? 'API Key' : '';
+        if (authTypeLabel) data.settings[source + '_auth_label'] = label + ' ' + authTypeLabel;
       }
-      for (const id of ['automaticBillingRatesClearOfficialBearerToken', 'automaticBillingRatesClearOfficialApiKey', 'automaticBillingRatesClearChannelBearerToken', 'automaticBillingRatesClearChannelApiKey']) {
+      for (const id of ['automaticBillingRatesClearOfficialCredential', 'automaticBillingRatesClearChannelCredential']) {
         const element = document.getElementById(id);
         if (element) element.checked = false;
       }
@@ -104,13 +105,7 @@
       }).join(' · ');
       const credentialStatus = document.getElementById('automaticBillingRatesCredentialStatus');
       if (credentialStatus) {
-        const names = [
-          ['official_bearer_token_set', '官方价 Bearer Token'],
-          ['official_api_key_set', '官方价 API Key'],
-          ['channel_bearer_token_set', '渠道价 Bearer Token'],
-          ['channel_api_key_set', '渠道价 API Key'],
-        ];
-        credentialStatus.textContent = names.filter(([key]) => data.settings[key] === true).map(([, name]) => name + '已配置').join(' · ') || '价格源认证密钥未配置';
+        credentialStatus.textContent = [data.settings.official_auth_label, data.settings.channel_auth_label].filter(Boolean).map(name => name + '已配置').join(' · ') || '价格源认证密钥未配置';
       }
       const quotesBox = document.getElementById('automaticBillingRatesQuotes');
       if (quotesBox) {
@@ -148,14 +143,12 @@
       const body = {
         official_url: document.getElementById('automaticBillingRatesOfficialUrl')?.value || '',
         channel_url: document.getElementById('automaticBillingRatesChannelUrl')?.value || '',
-        official_bearer_token: document.getElementById('automaticBillingRatesOfficialBearerToken')?.value || '',
-        channel_bearer_token: document.getElementById('automaticBillingRatesChannelBearerToken')?.value || '',
-        official_api_key: document.getElementById('automaticBillingRatesOfficialApiKey')?.value || '',
-        channel_api_key: document.getElementById('automaticBillingRatesChannelApiKey')?.value || '',
-        clear_official_bearer_token: document.getElementById('automaticBillingRatesClearOfficialBearerToken')?.checked === true,
-        clear_official_api_key: document.getElementById('automaticBillingRatesClearOfficialApiKey')?.checked === true,
-        clear_channel_bearer_token: document.getElementById('automaticBillingRatesClearChannelBearerToken')?.checked === true,
-        clear_channel_api_key: document.getElementById('automaticBillingRatesClearChannelApiKey')?.checked === true,
+        official_auth_type: document.getElementById('automaticBillingRatesOfficialAuthType')?.value || 'none',
+        channel_auth_type: document.getElementById('automaticBillingRatesChannelAuthType')?.value || 'none',
+        official_credential: document.getElementById('automaticBillingRatesOfficialCredential')?.value || '',
+        channel_credential: document.getElementById('automaticBillingRatesChannelCredential')?.value || '',
+        clear_official_credential: document.getElementById('automaticBillingRatesClearOfficialCredential')?.checked === true,
+        clear_channel_credential: document.getElementById('automaticBillingRatesClearChannelCredential')?.checked === true,
       };
       const response = await fetch('/api/admin/billing-rates/settings', {
         method: 'PUT',

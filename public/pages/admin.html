@@ -1689,14 +1689,12 @@
               <p>系统标准：每 7 天调整一次，每次最多变化 10%，按近 30 天用量计算。</p>
               <label>官方价 JSON URL<input id="automaticBillingRatesOfficialUrl" class="input" type="url" placeholder="留空表示未配置"></label>
               <label>渠道结算价 JSON URL<input id="automaticBillingRatesChannelUrl" class="input" type="url" placeholder="留空表示未配置"></label>
-              <label>官方价 Bearer Token<input id="automaticBillingRatesOfficialBearerToken" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
-              <label>渠道价 Bearer Token<input id="automaticBillingRatesChannelBearerToken" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
-              <label>官方价 API Key<input id="automaticBillingRatesOfficialApiKey" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
-              <label>渠道价 API Key<input id="automaticBillingRatesChannelApiKey" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
-              <label><span><input id="automaticBillingRatesClearOfficialBearerToken" type="checkbox"> 清除官方价 Bearer Token</span></label>
-              <label><span><input id="automaticBillingRatesClearOfficialApiKey" type="checkbox"> 清除官方价 API Key</span></label>
-              <label><span><input id="automaticBillingRatesClearChannelBearerToken" type="checkbox"> 清除渠道价 Bearer Token</span></label>
-              <label><span><input id="automaticBillingRatesClearChannelApiKey" type="checkbox"> 清除渠道价 API Key</span></label>
+              <label>官方价认证方式<select id="automaticBillingRatesOfficialAuthType" class="input"><option value="none">无</option><option value="bearer">Bearer Token</option><option value="api_key">API Key</option></select></label>
+              <label>官方价认证密钥<input id="automaticBillingRatesOfficialCredential" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
+              <label>渠道价认证方式<select id="automaticBillingRatesChannelAuthType" class="input"><option value="none">无</option><option value="bearer">Bearer Token</option><option value="api_key">API Key</option></select></label>
+              <label>渠道价认证密钥<input id="automaticBillingRatesChannelCredential" class="input" type="password" autocomplete="new-password" placeholder="留空保持现有密钥"></label>
+              <label><span><input id="automaticBillingRatesClearOfficialCredential" type="checkbox"> 清除官方价认证密钥</span></label>
+              <label><span><input id="automaticBillingRatesClearChannelCredential" type="checkbox"> 清除渠道价认证密钥</span></label>
             </div>
             <p>官方价和渠道价接口需返回 JSON 数组，或包含 data/models 数组的对象。每项需含 id（本地模型 ID 或上游模型 ID）、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。认证密钥加密保存在服务端，留空保持原密钥。URL 不要填写查询参数或其中的凭据。</p>
             <p id="automaticBillingRatesCredentialStatus" role="status">价格源认证密钥未配置</p>
