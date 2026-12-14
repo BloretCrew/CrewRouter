@@ -105,8 +105,11 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
     const statuses = await pool.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
     const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
       q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
+      COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,
+      (s.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
       x.cny_per_unit AS exchange_rate
       FROM billing_rate_quotes q JOIN models m ON m.id=q.model_id
+      LEFT JOIN billing_rate_source_status s ON s.source=q.source
       LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
         WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
       ORDER BY m.name,q.source`);

@@ -297,6 +297,9 @@ async _expandLibraryProvidersInitial(container) {
       if (Array.isArray(availableQuotes) && availableQuotes.length) {
         for (const quote of availableQuotes) {
           const label = quote.source_label || quote.source;
+          const sourceStatus = quote.source_status && quote.source_status !== 'ok'
+            ? ' · 当前来源状态 ' + quote.source_status + '，仅供排障，不参与倍率拟合' + (quote.source_error ? '：' + quote.source_error : '')
+            : '';
           const prices = [
             '输入 ' + quote.currency + ' ' + quote.input_price,
             '输出 ' + quote.currency + ' ' + quote.output_price,
@@ -309,7 +312,7 @@ async _expandLibraryProvidersInitial(container) {
               .filter(value => value != null).join(' / ')
             + '（同顺序对应输入/输出/缓存/图片，每百万 Token）';
           const fetched = quote.fetched_at ? new Date(quote.fetched_at).toLocaleString() : '时间未知';
-          rows.push(row('来源报价 · ' + label, prices + '（' + (quote.unit || '单位未知') + '）' + converted + ' · ' + fetched));
+          rows.push(row('来源报价 · ' + label, prices + '（' + (quote.unit || '单位未知') + '）' + converted + ' · ' + fetched + sourceStatus));
         }
       }
       if (showPrices) {

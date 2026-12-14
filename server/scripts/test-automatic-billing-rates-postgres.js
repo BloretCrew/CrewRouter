@@ -46,12 +46,26 @@ async function main() {
     const responseDetails = mergeBillingRateQuotes({ input_price_cny_per_million: 2 }, quoteResult.rows[0].quotes);
     assert.equal(responseDetails.input_price_cny_per_million, 2);
     assert.deepEqual(responseDetails.quotes.map(quote => quote.source), ['official','openrouter']);
+    const quoteStatusQuery = await pool.query(`
+      SELECT jsonb_agg(jsonb_build_object('source',q.source,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source) AS quotes
+      FROM (SELECT DISTINCT ON (source) source FROM billing_rate_quotes WHERE model_id='m1'
+        AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q
+      LEFT JOIN billing_rate_source_status s ON s.source=q.source
+    `);
+    assert.deepEqual(quoteStatusQuery.rows[0].quotes.map(quote => quote.source_status), ['unknown','unknown']);
     const preview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(preview.status, 'ready');
     assert.equal(preview.quotes.length, 2);
     assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
     assert.equal((await pool.query("SELECT automatic_billing_rates_managed FROM models WHERE id='m1'")).rows[0].automatic_billing_rates_managed, false);
     await pool.query("INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES ('official','error',NOW(),1) ON CONFLICT(source) DO UPDATE SET status='error',last_checked_at=NOW()");
+    const failedQuoteStatus = await pool.query(`
+      SELECT jsonb_agg(jsonb_build_object('source',q.source,'source_status',COALESCE(s.status,'unknown')) ORDER BY q.source) AS quotes
+      FROM (SELECT DISTINCT ON (source) source FROM billing_rate_quotes WHERE model_id='m1'
+        AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q
+      LEFT JOIN billing_rate_source_status s ON s.source=q.source
+    `);
+    assert.equal(failedQuoteStatus.rows[0].quotes.find(quote => quote.source === 'official').source_status, 'error', 'retained quote exposes the current failed source status');
     const failedSourcePreview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(failedSourcePreview.source, 'openrouter', 'a failed official source is skipped in favor of a healthy lower-priority quote');
     await pool.query("UPDATE billing_rate_source_status SET status='ok' WHERE source='official'");

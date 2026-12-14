@@ -327,9 +327,13 @@ async function calculateModelTargets(db, settings) {
       && quote.fetched_at && Number.isFinite(new Date(quote.fetched_at).getTime())
       && Date.now() >= new Date(quote.fetched_at).getTime()
       && Date.now() - new Date(quote.fetched_at).getTime() <= 14 * 86400000)
-      .map(quote => ({
+      .map(quote => {
+        const sourceStatus = sourceStatuses.get(quote.source) || 'unknown';
+        return {
         source: quote.source,
         source_label: PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source,
+        source_status: sourceStatus,
+        eligible_for_fit: sourceStatus !== 'error' && sourceStatus !== 'not_configured',
         upstream_model_id: quote.upstream_model_id,
         currency: quote.currency,
         unit: quote.unit,
@@ -339,7 +343,8 @@ async function calculateModelTargets(db, settings) {
         image_input_price: quote.image_input_price == null ? null : Number(quote.image_input_price),
         fetched_at: quote.fetched_at,
         exchange_rate: exchangeRates.get(quote.currency)?.rate ?? null,
-      }));
+      };
+      });
     if (!selected) {
       previews.push({ model_id: model.id, name: model.name, status: 'missing_price', reason: '没有新鲜且可换算的完整报价', current_multiplier: currentMultiplier, quotes: availableQuotes });
       continue;

@@ -90,7 +90,10 @@
             quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
             quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
           ].filter(Boolean).join(' / ');
-          return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.source) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
+          const sourceStatus = quote.eligible_for_fit === true
+            ? '当前可用于拟合'
+            : (quote.source_status === 'ok' ? '报价已超过 14 天有效期' : '当前来源状态 ' + (quote.source_status || 'unknown')) + '，此报价不用于倍率拟合' + (quote.source_error ? '：' + quote.source_error : '');
+          return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
         }).join('');
         quotesBox.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
       }
@@ -149,7 +152,10 @@
           const rate = Number(quote.exchange_rate);
           const converted = Number.isFinite(rate) ? '；人民币输入/输出 ' + (Number(quote.input_price) * rate) + ' / ' + (Number(quote.output_price) * rate) + ' 元/百万 Token' : '；人民币汇率不可用';
           const fetched = quote.fetched_at ? '；抓取于 ' + new Date(quote.fetched_at).toLocaleString() : '';
-          return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched);
+          const fitStatus = quote.eligible_for_fit === false
+            ? '；当前来源状态 ' + (quote.source_status || 'unknown') + '，此报价不参与拟合'
+            : '';
+          return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched + fitStatus);
         }).join(' · ');
         const fallback = item.image_price_fallback ? ' · 图片价按普通输入价回退' : '';
         return '<tr><td>' + escape(item.name) + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
