@@ -8,6 +8,7 @@ const {
 const { responsesUsageFromIr } = require('./wire-shapes');
 const { usageImageTokens } = require('../utils/usage-image-tokens');
 const { OPENAI_USAGE_COUNT_KEYS, openAICacheRead, openAICacheWrite } = require('../utils/openai-usage-counts');
+const { repairResponsesInputPairing } = require('./tool-pairing');
 const REQUEST_KEYS = new Set(['model', 'input', 'instructions', 'max_output_tokens', 'temperature', 'top_p', 'stream', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning', 'metadata', 'store', 'text']);
 const RESPONSE_KEYS = new Set(['id', 'object', 'created_at', 'status', 'model', 'output', 'usage', 'error', 'incomplete_details', 'metadata']);
 const EVENT_KEYS = new Set(['type', 'sequence_number', 'response', 'item_id', 'output_index', 'content_index', 'summary_index', 'delta', 'item', 'part', 'arguments', 'arguments_delta', 'refusal', 'text']);
@@ -107,7 +108,10 @@ function decodeTool(tool) {
 }
 function encodeTool(tool) { return withPassthrough({ type: 'function', name: tool.name, description: tool.description, parameters: tool.inputSchema || {} }, tool.passthrough?.responses); }
 function decodeRequest(body) {
-  const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: body.input || '' }];
+  const rawInput = Array.isArray(body.input) ? body.input : [{ role: 'user', content: body.input || '' }];
+  // 上下文压缩后可能出现没有对应 function_call 的 function_call_output，
+  // 上游会因此拒绝整条请求，这里先丢弃孤儿输出。
+  const { input } = repairResponsesInputPairing(rawInput);
   return { kind: 'request', sourceDialect: 'responses', model: body.model, messages: input.flatMap(item => { const m = decodeItem(item); return m ? [m] : []; }), tools: (body.tools || []).map(decodeTool), toolChoice: body.tool_choice, parameters: { maxTokens: body.max_output_tokens, maxTokensField: 'max_output_tokens', temperature: body.temperature, topP: body.top_p, stream: body.stream, reasoning: body.reasoning, responseFormat: body.text?.format, responseSchema: body.text?.format?.schema, responseMimeType: body.text?.format?.type === 'json_schema' ? 'application/json' : undefined }, passthrough: { responses: omitKnown(body, REQUEST_KEYS) } };
 }
 function encodeRequest(ir) {

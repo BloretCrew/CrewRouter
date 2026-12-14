@@ -6,6 +6,7 @@ const Logger = require('../../logger');
 const wireShapes = require('../../protocol/wire-shapes');
 const { mediaPlaceholder } = require('../../protocol/helpers');
 const protocolBridge = require('../../protocol/bridge');
+const { repairToolPairing } = require('../../protocol/tool-pairing');
 
 function buildNativeResponsesBody(body, upstreamModel, forwardReasoning) {
   const request = protocolBridge.decodeRequest('responses', { ...body, model: upstreamModel });
@@ -134,7 +135,18 @@ function convertResponsesInputToMessages(body) {
   }
   flushPendingToolCalls();
 
-  return messages;
+  // 上游要求 tool 消息紧邻在带对应 tool_calls 的 assistant 之后，且每个
+  // tool_call 都要有回应。客户端历史在压缩后可能出现孤儿工具结果或被拆开的
+  // 配对，这里统一修复，避免整条请求被上游以 400 拒绝。
+  const repaired = repairToolPairing(messages);
+  if (repaired.droppedOrphanTools || repaired.repairedPairs || repaired.filledMissingOutputs) {
+    Logger.warn(
+      `[Responses] 修复工具调用配对: 丢弃孤儿结果=${repaired.droppedOrphanTools}` +
+      `, 重新挂接=${repaired.repairedPairs}, 补齐缺失结果=${repaired.filledMissingOutputs}`
+    );
+  }
+
+  return repaired.messages;
 }
 
 // 将 Responses API tools 转换为 Chat Completions tools

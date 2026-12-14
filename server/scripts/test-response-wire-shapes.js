@@ -70,10 +70,11 @@ function sliceFunction(name) {
 }
 
 const context = vm.createContext({
-  Logger: { warn() {}, info() {}, error() {}, stream() {} },
+  Logger: { warn() {}, info() {}, error() {}, stream() {}, debug() {} },
   pluginHooks: { hasSubscribers: () => false },
   ...require('../utils/token-normalize'),
   wireShapes,
+  repairToolPairing: require('../protocol/tool-pairing').repairToolPairing,
   createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
   markActiveToken: () => {},
   getRequestMetrics: () => ({ beginAttempt: () => ({ markFirstByte() {}, markToken() {}, finish() { return {}; } }) })
