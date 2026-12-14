@@ -149,10 +149,10 @@ function removeStaleQuoteRows(quoteCount, fetchedAt, now = Date.now(), maximumAg
 
 function shouldRetryPriceSource(status, lastCheckedAt, now = Date.now()) {
   if (status === 'not_configured') return true;
-  if (status === 'error') {
-    const checkedAt = new Date(lastCheckedAt).getTime();
-    return !Number.isFinite(checkedAt) || now - checkedAt >= PRICE_SYNC_RETRY_MS;
-  }
+  const checkedAt = new Date(lastCheckedAt).getTime();
+  if (!Number.isFinite(checkedAt)) return true;
+  if (status === 'error') return now - checkedAt >= PRICE_SYNC_RETRY_MS;
+  if (status === 'ok' || status === 'no_matches') return now - checkedAt >= PRICE_SYNC_INTERVAL_MS;
   return true;
 }
 
@@ -251,21 +251,21 @@ async function saveQuotes(db, source, result) {
   finally { client.release(); }
 }
 
-async function syncPriceQuotes(db = pool) {
+async function syncPriceQuotes(db = pool, dependencies = {}) {
   const lockClient = await db.connect();
   let locked = false;
   try {
     const lockResult = await lockClient.query('SELECT pg_try_advisory_lock($1) AS locked', [PRICE_SYNC_LOCK_ID]);
     locked = lockResult.rows[0]?.locked === true;
     if (!locked) return { skipped: 'locked' };
-    return await syncPriceQuotesWithLock(db);
+    return await syncPriceQuotesWithLock(db, dependencies);
   } finally {
     if (locked) await lockClient.query('SELECT pg_advisory_unlock($1)', [PRICE_SYNC_LOCK_ID]).catch(() => {});
     lockClient.release();
   }
 }
 
-async function syncPriceQuotesWithLock(db) {
+async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes } = {}) {
   const settings = await readSettings(db);
   const result = await db.query(`SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
   const models = result.rows;
@@ -277,7 +277,7 @@ async function syncPriceQuotesWithLock(db) {
     const previous = sourceState.rows[0];
     if (previous && previous.status !== 'not_configured'
         && !shouldRetryPriceSource(previous.status, previous.last_checked_at)) continue;
-    const result = await fetchSourceQuotes(source, settings, models);
+    const result = await fetchSource(source, settings, models);
     await saveQuotes(db, source, result);
     updatedSources.push(source.id);
     if (result.status === 'error') refreshHadError = true;
@@ -531,7 +531,7 @@ async function applyPreview(db, preview, approved) {
   finally { client.release(); }
 }
 
-async function runScheduledUpdate(db = pool) {
+async function runScheduledUpdate(db = pool, dependencies = {}) {
   const settings = await readSettings(db);
   if (!settings.billing_rates_enabled) return { skipped:'disabled' };
   const last = await db.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'");
@@ -542,7 +542,7 @@ async function runScheduledUpdate(db = pool) {
     const got = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [SCHEDULER_LOCK_ID]);
     if (!got.rows[0]?.locked) return { skipped:'locked' };
     try {
-      const syncResult = await syncPriceQuotes(db);
+      const syncResult = await syncPriceQuotes(db, dependencies);
       if (syncResult.skipped === 'locked') return { skipped: 'price_sync_locked' };
       const models = await calculateModelTargets(db, settings);
       const preview = { generated_at: createPreviewId(), models, scheduled: true };
@@ -560,7 +560,7 @@ async function schedulerTick() {
     const settings = await readSettings();
     const [syncState, dueSources, sourceFailures] = await Promise.all([
       pool.query("SELECT value FROM settings WHERE key='billing_rates_last_price_sync_at'"),
-      pool.query("SELECT 1 FROM billing_rate_source_status WHERE status='ok' AND (last_checked_at IS NULL OR last_checked_at <= NOW()-INTERVAL '6 hours') LIMIT 1"),
+      pool.query("SELECT 1 FROM billing_rate_source_status WHERE status IN ('ok','no_matches') AND (last_checked_at IS NULL OR last_checked_at <= NOW()-INTERVAL '6 hours') LIMIT 1"),
       pool.query("SELECT 1 FROM billing_rate_source_status WHERE status='error' AND (last_checked_at IS NULL OR last_checked_at <= NOW()-INTERVAL '15 minutes') LIMIT 1"),
     ]);
     const lastSync = syncState.rows[0] ? new Date(jsonValue(syncState.rows[0].value)).getTime() : 0;

@@ -63,7 +63,8 @@ async function main() {
       ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value;
       UPDATE settings SET value='true'::jsonb WHERE key='billing_rates_enabled';
     `);
-    const scheduled = await runScheduledUpdate({
+    const fetchedSources = [];
+    const isolatedDb = {
       async query(sql, params) {
         return pool.query(sql, params);
       },
@@ -77,8 +78,23 @@ async function main() {
           release() { client.release(); },
         };
       },
-    });
+    };
+    const fetchSource = async source => {
+      fetchedSources.push(source.id);
+      if (source.id === 'channel') return { quotes: [], status: 'no_matches', error: 'test source has no matching model' };
+      if (source.id === 'official') return { quotes: [], status: 'error', error: 'test source unavailable' };
+      return { quotes: [], status: 'ok', error: null };
+    };
+    const scheduled = await runScheduledUpdate(isolatedDb, { fetchSource });
     assert.deepEqual(scheduled, { updated: 1 });
+    assert.deepEqual(fetchedSources, ['channel']);
+    const channelStatus = await pool.query("SELECT status,error FROM billing_rate_source_status WHERE source='channel'");
+    assert.equal(channelStatus.rows[0].status, 'no_matches');
+    assert.equal(channelStatus.rows[0].error, 'test source has no matching model');
+    assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='official'")).rows[0].status, 'ok');
+    await pool.query("UPDATE settings SET value=to_jsonb((NOW()-INTERVAL '8 days')::text) WHERE key='billing_rates_last_run_at'");
+    const secondRun = await runScheduledUpdate(isolatedDb, { fetchSource: async source => { throw new Error(`Unexpected refresh for ${source.id}`); } });
+    assert.deepEqual(secondRun, { updated: 1 });
     assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows.length, 1);
     console.log('AUTOMATIC_BILLING_RATES_POSTGRES_OK');
   } finally {
