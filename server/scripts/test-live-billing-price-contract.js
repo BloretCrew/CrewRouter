@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const proxyPool = require('../proxy-pool');
 const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-lookup');
 const { normalizeModelsDevQuote } = require('../utils/automatic-billing-rates');
 
@@ -24,7 +25,20 @@ async function main() {
     assert.equal(quote.cached_input, example.cached);
   }
 
-  console.log('LIVE_BILLING_PRICE_CONTRACT_OK');
+  const exchangeResponse = await proxyPool.pinnedFetch(
+    'https://open.er-api.com/v6/latest/CNY',
+    { signal: AbortSignal.timeout(15000), redirect: 'manual' },
+  );
+  assert.equal(exchangeResponse.ok, true, 'the configured exchange-rate endpoint must be reachable');
+  const exchangeData = await exchangeResponse.json();
+  assert.equal(exchangeData.result, 'success');
+  assert.equal(exchangeData.base_code, 'CNY');
+  for (const currency of ['USD', 'EUR']) {
+    const cnyPerUnit = 1 / Number(exchangeData.rates?.[currency]);
+    assert.ok(Number.isFinite(cnyPerUnit) && cnyPerUnit > 0, `${currency} must convert to a positive CNY-per-unit rate`);
+  }
+
+  console.log('LIVE_BILLING_PRICE_AND_EXCHANGE_CONTRACT_OK');
 }
 
 main().catch(error => {

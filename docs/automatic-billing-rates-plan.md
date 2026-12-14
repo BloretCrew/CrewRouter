@@ -18,7 +18,7 @@
 为目标倍率计算价格时，按优先级选取第一个具有完整必要字段、模型匹配明确且币种/单位可识别的报价。优先报价不完整时继续寻找下一来源。全部来源均无法提供有效数据时，保持模型当前倍率并提醒管理员。其他来源报价仍保留并展示，方便比较。
 
 项目已通过 `server/provider-lookup.js` 和 `server/utils/provider-model-sync.js` 接入 models.dev 价格元数据，可复用其同步与匹配基础。另需增加官方、渠道和 OpenRouter 报价采集，并保留多来源报价记录。供应商模型目录接口只用于模型目录，不默认视作价格来源。渠道价格无法自动获取时提示管理员，并允许 Blora Agent Manager 根据来源资料生成草案，管理员确认后应用。
-models.dev 当前返回的 `model.cost.input`、`output` 与 `cache_read` 按美元/百万 Token 解释；OpenRouter `pricing.prompt`、`completion` 和 `input_cache_read` 按美元/Token 解释，采集时换算为美元/百万 Token。`node server/scripts/test-live-billing-price-contract.js` 直接读取 models.dev 公开接口，并验证 OpenAI GPT-4.1 与 Google Gemini 2.5 Pro 的供应商精确匹配及输入、输出、缓存价格字段。
+models.dev 当前返回的 `model.cost.input`、`output` 与 `cache_read` 按美元/百万 Token 解释；OpenRouter `pricing.prompt`、`completion` 和 `input_cache_read` 按美元/Token 解释，采集时换算为美元/百万 Token。`node server/scripts/test-live-billing-price-contract.js` 直接读取 models.dev 公开接口，并验证 OpenAI GPT-4.1 与 Google Gemini 2.5 Pro 的供应商精确匹配及输入、输出、缓存价格字段，同时检查汇率 API 的 CNY 基准和 USD/EUR 正向换算可用性。
 官方与渠道 URL 返回 JSON 数组，或包含 `data` / `models` 数组的对象。每个报价项需提供可与本地模型 ID 或上游模型 ID 精确匹配的 `id`、明确的 `currency`、`input` 和 `output` 价格，可选提供 `cached_input`、`image_input` 与 `unit`。单位支持 `per_token`、`per_1k_tokens`、`per_million_tokens`，省略单位时按 `per_million_tokens` 处理。
 
 所有价格规范化为每百万 Token，保留原币种、原始单位、来源、上游模型 ID 和抓取时间。外币使用系统获取并保存的 48 小时内最新汇率换算，缺少新鲜汇率时尝试在线刷新。积分币种按人民币口径，确认 1 元等于 1 积分，且 1 积分对应 1,000,000 加权 Token。
@@ -104,7 +104,7 @@ Team 限额先于普通余额积分应用。按项目现有语义，Team 额度�
 - 管理端首次预览/确认、倍率设置、来源状态和错误提示已接入，模型倍率气泡展示报价与拟合信息。
 - 计费拆分结果已统一用于积分、Team Token 限额、等效请求数、缓存和图片分类。等效请求数支持小数累计，历史用量不回算。
 - Agent 调价审批继续使用 Blora Agent Manager 现有确认流程。
-- 已验证来源优先级和报价回退、币种及单位转换、30 天实际用量成本入口、新模型初始估算、缓存与图片分类、首次设置/后续限幅、多来源报价预览、首次启用时零倍率模型需管理员确认、已由管理员纳入自动管理的零倍率在后续定时更新中保持为零且通过模型卡片提示、Team 额度优先、余额扣除、等效请求小数累计和多实例报价同步锁。隔离 PostgreSQL 测试验证迁移幂等、报价查询和倍率计算。实时公开接口合约脚本已验证 models.dev GPT-4.1 与 Gemini 2.5 Pro 价格字段。完整部署环境的官方/渠道 URL 实际采集、来源失败重试和倍率计划端到端运行仍需用团队已配置 URL 与部署数据库验收。
+- 已验证来源优先级和报价回退、币种及单位转换、30 天实际用量成本入口、新模型初始估算、缓存与图片分类、首次设置/后续限幅、多来源报价预览、首次启用时零倍率模型需管理员确认、已由管理员纳入自动管理的零倍率在后续定时更新中保持为零且通过模型卡片提示、Team 额度优先、余额扣除、等效请求小数累计和多实例报价同步锁。隔离 PostgreSQL 测试验证迁移幂等、报价查询和倍率计算。实时公开接口合约脚本已验证 models.dev GPT-4.1 与 Gemini 2.5 Pro 价格字段，以及 CNY 基准下的外币汇率响应。完整部署环境的官方/渠道 URL 实际采集、来源失败重试和倍率计划端到端运行仍需用团队已配置 URL 与部署数据库验收。
 - 验收示例：模型倍率 2、本次输入 100 万 Token、缓存命中率 50%、缓存倍率 0.5、输出为 0 时，加权 Token 为 150 万，积分为 1.5，Token 限额累计 150 万，请求数限额累计 1.5 个等效请求。Team 额度有覆盖余量时余额积分扣除为 0，Team 额度耗尽时按加权 Token ÷ 1,000,000 扣 1.5 积分。
 
 ## 明确默认值与待外部配置
