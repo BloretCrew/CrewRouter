@@ -60,16 +60,16 @@ async function isAutomaticBillingRatesEnabled(db = pool) {
 }
 
 async function readSettings(db = pool) {
-  const keys = [...Object.keys(DEFAULTS), 'billing_rates_official_url', 'billing_rates_channel_url',
+  const keys = ['billing_rates_enabled', 'billing_rates_official_url', 'billing_rates_channel_url',
     'billing_rates_official_bearer_token', 'billing_rates_channel_bearer_token',
     'billing_rates_official_api_key', 'billing_rates_channel_api_key', 'billing_rates_pending_preview'];
   const result = await db.query('SELECT key, value FROM settings WHERE key = ANY($1::text[])', [keys]);
   const settings = { ...DEFAULTS };
   for (const row of result.rows) settings[row.key] = jsonValue(row.value);
   settings.billing_rates_enabled = settings.billing_rates_enabled === true;
-  settings.billing_rates_interval_days = Math.min(30, Math.max(1, Number(settings.billing_rates_interval_days) || 7));
-  settings.billing_rates_max_change_percent = Math.min(50, Math.max(1, Number(settings.billing_rates_max_change_percent) || 10));
-  settings.billing_rates_window_days = Math.min(90, Math.max(1, Number(settings.billing_rates_window_days) || 30));
+  settings.billing_rates_interval_days = 7;
+  settings.billing_rates_max_change_percent = 10;
+  settings.billing_rates_window_days = 30;
   return settings;
 }
 

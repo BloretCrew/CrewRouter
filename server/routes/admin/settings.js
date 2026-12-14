@@ -158,9 +158,9 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
     res.json({
       settings: {
         enabled: settings.billing_rates_enabled === true,
-        interval_days: settings.billing_rates_interval_days,
-        max_change_percent: settings.billing_rates_max_change_percent,
-        window_days: settings.billing_rates_window_days,
+        interval_days: 7,
+        max_change_percent: 10,
+        window_days: 30,
         official_url: publicBillingRateUrl(settings.billing_rates_official_url),
         channel_url: publicBillingRateUrl(settings.billing_rates_channel_url),
         ...secrets,
@@ -179,9 +179,6 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
   try {
     const body = req.body || {};
     const settings = {
-      billing_rates_interval_days: Math.min(30, Math.max(1, Number(body.interval_days) || 7)),
-      billing_rates_max_change_percent: Math.min(50, Math.max(1, Number(body.max_change_percent) || 10)),
-      billing_rates_window_days: Math.min(90, Math.max(1, Number(body.window_days) || 30)),
       billing_rates_official_url: String(body.official_url || '').trim(),
       billing_rates_channel_url: String(body.channel_url || '').trim(),
     };
@@ -194,7 +191,7 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
     for (const [field, input, settingKey] of secretInputs) {
       const source = field.startsWith('official_') ? 'official' : 'channel';
       const tokenWasProvided = typeof input === 'string' && input !== '' && input !== BILLING_RATE_SECRET_MASK;
-      if (body['clear_' + source + '_credentials'] === true && !tokenWasProvided) {
+      if (body['clear_' + field] === true && !tokenWasProvided) {
         settings[settingKey] = '';
         continue;
       }
@@ -212,17 +209,6 @@ router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res
       }
       if (parsed.username || parsed.password || parsed.search) {
         return res.status(400).json({ error: urlField + ' 不得包含用户信息或查询参数，请将凭据填入认证字段' });
-      }
-    }
-    for (const [key, value, maximum] of [
-      ['interval_days', body.interval_days, 30],
-      ['max_change_percent', body.max_change_percent, 50],
-      ['window_days', body.window_days, 90],
-    ]) {
-      if (value == null || value === '') continue;
-      const number = Number(value);
-      if (!Number.isFinite(number) || number < 1 || number > maximum) {
-        return res.status(400).json({ error: '自动倍率 ' + key + ' 必须在 1 到 ' + maximum + ' 之间' });
       }
     }
     const client = await pool.connect();

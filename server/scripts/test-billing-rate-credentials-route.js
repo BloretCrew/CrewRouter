@@ -74,10 +74,10 @@ async function request(method, path, body) {
     assert.equal(decryptSecret(settingsStore.get('billing_rates_official_bearer_token')), 'new-bearer');
     assert.equal(decryptSecret(settingsStore.get('billing_rates_channel_api_key')), 'new-api-key');
 
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_bearer_token: 'replacement', clear_official_credentials: true });
+    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_bearer_token: 'replacement', clear_official_bearer_token: true });
     assert.equal(result.status, 200);
     assert.equal(decryptSecret(settingsStore.get('billing_rates_official_bearer_token')), 'replacement');
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', clear_official_credentials: true });
+    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', clear_official_bearer_token: true });
     assert.equal(result.status, 200);
     assert.equal(settingsStore.get('billing_rates_official_bearer_token'), '');
 

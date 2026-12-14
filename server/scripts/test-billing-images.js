@@ -133,19 +133,38 @@ test('automatic billing admin settings expose credential status but never return
   assert.match(route, /official_api_key_set/);
   assert.match(route, /channel_bearer_token_set/);
   assert.match(route, /channel_api_key_set/);
-  assert.match(route, /clear_' \+ source \+ '_credentials/);
+  assert.match(route, /clear_' \+ field/);
   assert.match(route, /价格源认证密钥必须通过自动倍率设置接口加密保存/);
   const readRoute = route.slice(route.indexOf("router.get('/billing-rates'"), route.indexOf("router.put('/billing-rates/settings'"));
   assert.doesNotMatch(readRoute, /official_bearer_token:/);
   assert.doesNotMatch(readRoute, /channel_api_key:/);
-  for (const id of ['automaticBillingRatesOfficialBearerToken', 'automaticBillingRatesOfficialApiKey', 'automaticBillingRatesChannelBearerToken', 'automaticBillingRatesChannelApiKey', 'automaticBillingRatesClearOfficialCredentials', 'automaticBillingRatesClearChannelCredentials']) {
+  for (const id of ['automaticBillingRatesOfficialBearerToken', 'automaticBillingRatesOfficialApiKey', 'automaticBillingRatesChannelBearerToken', 'automaticBillingRatesChannelApiKey', 'automaticBillingRatesClearOfficialBearerToken', 'automaticBillingRatesClearOfficialApiKey', 'automaticBillingRatesClearChannelBearerToken', 'automaticBillingRatesClearChannelApiKey']) {
     assert.ok(page.includes(`id=\"${id}\"`), `missing settings input ${id}`);
     assert.ok(ui.includes(id), `settings page does not load/save ${id}`);
   }
   assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_official_url\)/);
   assert.match(route, /publicBillingRateUrl\(settings\.billing_rates_channel_url\)/);
-  assert.ok(ui.includes('clear_official_credentials'));
-  assert.ok(ui.includes('clear_channel_credentials'));
+  assert.ok(ui.includes('clear_official_bearer_token'));
+  assert.ok(ui.includes('clear_official_api_key'));
+  assert.ok(ui.includes('clear_channel_bearer_token'));
+  assert.ok(ui.includes('clear_channel_api_key'));
+});
+
+test('automatic billing strategy stays fixed at weekly, ten percent, and thirty days', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const settings = await rates.readSettings({
+    async query() {
+      return { rows: [
+        { key: 'billing_rates_enabled', value: true },
+        { key: 'billing_rates_interval_days', value: 1 },
+        { key: 'billing_rates_max_change_percent', value: 50 },
+        { key: 'billing_rates_window_days', value: 90 },
+      ] };
+    },
+  });
+  assert.equal(settings.billing_rates_interval_days, 7);
+  assert.equal(settings.billing_rates_max_change_percent, 10);
+  assert.equal(settings.billing_rates_window_days, 30);
 });
 
 test('empty price source responses only expire saved quotes after two weeks', () => {

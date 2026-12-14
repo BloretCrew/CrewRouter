@@ -68,7 +68,7 @@
       const response = await fetch('/api/admin/billing-rates');
       if (!response.ok) return;
       const data = await response.json();
-      const values = { automaticBillingRatesInterval: data.settings.interval_days, automaticBillingRatesMaxChange: data.settings.max_change_percent, automaticBillingRatesWindow: data.settings.window_days, automaticBillingRatesOfficialUrl: data.settings.official_url, automaticBillingRatesChannelUrl: data.settings.channel_url };
+      const values = { automaticBillingRatesOfficialUrl: data.settings.official_url, automaticBillingRatesChannelUrl: data.settings.channel_url };
       for (const [id, value] of Object.entries(values)) {
         const element = document.getElementById(id);
         if (!element) continue;
@@ -86,7 +86,7 @@
         element.value = '';
         element.placeholder = configured ? '已配置，留空保持现有密钥' : '未配置';
       }
-      for (const id of ['automaticBillingRatesClearOfficialCredentials', 'automaticBillingRatesClearChannelCredentials']) {
+      for (const id of ['automaticBillingRatesClearOfficialBearerToken', 'automaticBillingRatesClearOfficialApiKey', 'automaticBillingRatesClearChannelBearerToken', 'automaticBillingRatesClearChannelApiKey']) {
         const element = document.getElementById(id);
         if (element) element.checked = false;
       }
@@ -146,17 +146,16 @@
     async saveAutomaticBillingRatesSettings() {
       const status = document.getElementById('automaticBillingRatesStatus');
       const body = {
-        interval_days: Number(document.getElementById('automaticBillingRatesInterval')?.value) || 7,
-        max_change_percent: Number(document.getElementById('automaticBillingRatesMaxChange')?.value) || 10,
-        window_days: Number(document.getElementById('automaticBillingRatesWindow')?.value) || 30,
         official_url: document.getElementById('automaticBillingRatesOfficialUrl')?.value || '',
         channel_url: document.getElementById('automaticBillingRatesChannelUrl')?.value || '',
         official_bearer_token: document.getElementById('automaticBillingRatesOfficialBearerToken')?.value || '',
         channel_bearer_token: document.getElementById('automaticBillingRatesChannelBearerToken')?.value || '',
         official_api_key: document.getElementById('automaticBillingRatesOfficialApiKey')?.value || '',
         channel_api_key: document.getElementById('automaticBillingRatesChannelApiKey')?.value || '',
-        clear_official_credentials: document.getElementById('automaticBillingRatesClearOfficialCredentials')?.checked === true,
-        clear_channel_credentials: document.getElementById('automaticBillingRatesClearChannelCredentials')?.checked === true,
+        clear_official_bearer_token: document.getElementById('automaticBillingRatesClearOfficialBearerToken')?.checked === true,
+        clear_official_api_key: document.getElementById('automaticBillingRatesClearOfficialApiKey')?.checked === true,
+        clear_channel_bearer_token: document.getElementById('automaticBillingRatesClearChannelBearerToken')?.checked === true,
+        clear_channel_api_key: document.getElementById('automaticBillingRatesClearChannelApiKey')?.checked === true,
       };
       const response = await fetch('/api/admin/billing-rates/settings', {
         method: 'PUT',
