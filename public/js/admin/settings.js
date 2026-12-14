@@ -130,6 +130,9 @@
       if (!box) return;
       const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
       const rows = (preview.models || []).map(item => {
+        const modelStatus = item.status === 'ready'
+          ? (item.zero_multiplier_requires_confirmation ? '零倍率待人工确认，定时更新保留零值' : '可计算')
+          : (item.reason || item.status || '无法计算');
         const price = item.status === 'ready'
           ? escape(item.quote_currency + ' ' + item.input_price_cny_per_million + ' / ' + item.output_price_cny_per_million + ' 元/M Token，汇率 ' + Number(item.exchange_rate).toFixed(6))
           : escape(item.reason);
@@ -149,13 +152,17 @@
           return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched);
         }).join(' · ');
         const fallback = item.image_price_fallback ? ' · 图片价按普通输入价回退' : '';
-        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
+        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
       }).join('');
       const reviewNotice = preview.zero_multiplier_preserved
         ? '<p role="status">零倍率表示该模型不扣积分。自动更新已保留这些模型的零倍率，其他模型仍按计划更新。</p>'
         : '';
+      const skippedCount = Number(preview.skipped_model_count) || (preview.models || []).filter(item => item.status !== 'ready').length;
+      const skippedNotice = skippedCount
+        ? '<p role="status">' + skippedCount + ' 个模型当前无法计算，已保持原倍率。请根据状态说明补充报价、汇率或可用用量。</p>'
+        : '';
       const button = preview.scheduled ? '' : '<button type="button" class="btn btn-primary" id="approveAutomaticBillingRates">确认并启用自动倍率</button>';
-      box.innerHTML = reviewNotice + '<div><table class="data-table"><thead><tr><th>模型</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + button;
+      box.innerHTML = reviewNotice + skippedNotice + '<div><table class="data-table"><thead><tr><th>模型</th><th>状态</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + button;
       document.getElementById('approveAutomaticBillingRates')?.addEventListener('click', () => this.approveAutomaticBillingRates());
     },
     async approveAutomaticBillingRates() {

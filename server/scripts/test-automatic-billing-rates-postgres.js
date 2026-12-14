@@ -58,6 +58,7 @@ async function main() {
       INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
         VALUES ('m1','channel','upstream-1','CNY','per_million_tokens',2,4,NOW());
       INSERT INTO models(id,name,upstream_model_id,model_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m0','Zero model','upstream-0',0,2,TRUE,TRUE);
+      INSERT INTO models(id,name,upstream_model_id,model_multiplier) VALUES ('m_missing','Missing quote model','upstream-missing',1);
       INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES ('m0','official','upstream-0','CNY','per_million_tokens',1,3,NOW());
       INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type) VALUES ('m0',1000000,0,0,0,1000000,'chat');
       INSERT INTO settings(key,value) VALUES
@@ -129,7 +130,9 @@ async function main() {
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
     let pendingPreview = (await readSettings(isolatedDb)).billing_rates_pending_preview;
     assert.equal(pendingPreview.zero_multiplier_preserved, true);
-    assert.deepEqual(pendingPreview.models.map(item => item.model_id), ['m0']);
+    assert.deepEqual(pendingPreview.models.map(item => item.model_id), ['m0', 'm_missing']);
+    assert.equal(pendingPreview.models.find(item => item.model_id === 'm_missing').status, 'missing_price');
+    assert.equal(pendingPreview.skipped_model_count, 1);
     assert.equal((await pool.query("SELECT image_ratio FROM models WHERE id='m0'")).rows[0].image_ratio, '2.0000');
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
     assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows.length, 1);

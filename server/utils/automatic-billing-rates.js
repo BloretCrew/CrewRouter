@@ -514,6 +514,9 @@ async function applyPreview(db, preview, approved) {
     const preservedZeroMultiplier = isScheduled
       ? storedPreview.models.some(item => item.status === 'ready' && item.zero_multiplier_requires_confirmation)
       : false;
+    const retainedModels = isScheduled
+      ? storedPreview.models.filter(item => item.status !== 'ready' || item.zero_multiplier_requires_confirmation)
+      : [];
     const modelsToApply = isScheduled
       ? storedPreview.models.filter(item => item.status === 'ready' && !item.zero_multiplier_requires_confirmation)
       : storedPreview.models;
@@ -533,11 +536,13 @@ async function applyPreview(db, preview, approved) {
     }
     await writeSetting(client,'billing_rates_last_run_at',new Date().toISOString());
     if (isScheduled) {
-      const pendingModels = preservedZeroMultiplier
-        ? storedPreview.models.filter(item => item.status === 'ready' && item.zero_multiplier_requires_confirmation)
-        : [];
-      await writeSetting(client, 'billing_rates_pending_preview', pendingModels.length
-        ? { ...storedPreview, models: pendingModels, zero_multiplier_preserved: true }
+      await writeSetting(client, 'billing_rates_pending_preview', retainedModels.length
+        ? {
+          ...storedPreview,
+          models: retainedModels,
+          zero_multiplier_preserved: preservedZeroMultiplier,
+          skipped_model_count: retainedModels.filter(item => item.status !== 'ready').length,
+        }
         : null);
     }
     await client.query('COMMIT');
