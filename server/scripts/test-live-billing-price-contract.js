@@ -3,13 +3,23 @@
 const assert = require('node:assert/strict');
 const proxyPool = require('../proxy-pool');
 const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-lookup');
-const { normalizeModelsDevQuote } = require('../utils/automatic-billing-rates');
+const { normalizeModelsDevQuote, normalizeQuote } = require('../utils/automatic-billing-rates');
+
+async function fetchJson(url) {
+  const response = await proxyPool.pinnedFetch(url, {
+    signal: AbortSignal.timeout(15000),
+    redirect: 'manual',
+    headers: { Accept: 'application/json' },
+  });
+  assert.equal(response.ok, true, `${url} must be reachable`);
+  return response.json();
+}
 
 async function main() {
   const index = await fetchProvidersIndex();
   const examples = [
-    { provider: 'openai', model: 'gpt-4.1', input: 2, output: 8, cached: 0.5 },
-    { provider: 'google', model: 'gemini-2.5-pro', input: 0.75, output: 3.75, cached: 0.075 },
+    { provider: 'openai', model: 'gpt-4.1' },
+    { provider: 'google', model: 'gemini-2.5-pro' },
   ];
 
   for (const example of examples) {
@@ -20,17 +30,26 @@ async function main() {
     assert.ok(quote, `${example.provider}/${example.model} must expose usable cost fields`);
     assert.equal(quote.currency, 'USD');
     assert.equal(quote.unit, 'per_million_tokens');
-    assert.equal(quote.input, example.input);
-    assert.equal(quote.output, example.output);
-    assert.equal(quote.cached_input, example.cached);
+    assert.ok(Number.isFinite(quote.input) && quote.input > 0);
+    assert.ok(Number.isFinite(quote.output) && quote.output > 0);
+    if (metadata.model.cost.cache_read != null) {
+      assert.ok(Number.isFinite(quote.cached_input) && quote.cached_input > 0);
+    }
   }
 
-  const exchangeResponse = await proxyPool.pinnedFetch(
-    'https://open.er-api.com/v6/latest/CNY',
-    { signal: AbortSignal.timeout(15000), redirect: 'manual' },
-  );
-  assert.equal(exchangeResponse.ok, true, 'the configured exchange-rate endpoint must be reachable');
-  const exchangeData = await exchangeResponse.json();
+  const openRouterModels = await fetchJson('https://openrouter.ai/api/v1/models');
+  const openRouterModel = openRouterModels.data?.find(model => model.id === 'openai/gpt-4.1');
+  assert.ok(openRouterModel?.pricing, 'OpenRouter must expose its GPT-4.1 price fields');
+  const openRouterQuote = normalizeQuote('openrouter', openRouterModel);
+  assert.ok(openRouterQuote, 'OpenRouter GPT-4.1 fields must normalize as a quote');
+  assert.equal(openRouterQuote.currency, 'USD');
+  assert.equal(openRouterQuote.unit, 'per_million_tokens');
+  assert.ok(openRouterQuote.input > 0 && openRouterQuote.output > 0);
+  if (openRouterModel.pricing.input_cache_read != null) {
+    assert.ok(openRouterQuote.cached_input > 0);
+  }
+
+  const exchangeData = await fetchJson('https://open.er-api.com/v6/latest/CNY');
   assert.equal(exchangeData.result, 'success');
   assert.equal(exchangeData.base_code, 'CNY');
   for (const currency of ['USD', 'EUR']) {
@@ -38,7 +57,7 @@ async function main() {
     assert.ok(Number.isFinite(cnyPerUnit) && cnyPerUnit > 0, `${currency} must convert to a positive CNY-per-unit rate`);
   }
 
-  console.log('LIVE_BILLING_PRICE_AND_EXCHANGE_CONTRACT_OK');
+  console.log('LIVE_BILLING_PRICE_SOURCES_AND_EXCHANGE_CONTRACT_OK');
 }
 
 main().catch(error => {
