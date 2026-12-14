@@ -3,6 +3,19 @@ const { pool } = require('../../../models/database');
 const { requireAuth } = require('../../../middleware/auth');
 const Logger = require('../../../logger');
 
+function mergeBillingRateQuotes(details, quotes) {
+  const parsed = typeof details === 'string' ? (() => { try { return JSON.parse(details); } catch { return null; } })() : details;
+  const availableQuotes = Array.isArray(quotes) ? quotes : [];
+  if (!parsed && availableQuotes.length === 0) return null;
+  return { ...(parsed && typeof parsed === 'object' ? parsed : {}), quotes: availableQuotes.map(quote => ({
+    ...quote,
+    input_price: Number(quote.input_price),
+    output_price: Number(quote.output_price),
+    cached_input_price: quote.cached_input_price == null ? null : Number(quote.cached_input_price),
+    image_input_price: quote.image_input_price == null ? null : Number(quote.image_input_price),
+  })) };
+}
+
 function hasDuplicateIds(ids) {
   return new Set(ids.map(id => String(id))).size !== ids.length;
 }
@@ -110,4 +123,4 @@ async function validateLibraryModelAccess(userId, teamId, providerId, modelId) {
   return result.rows.length > 0;
 }
 
-module.exports = { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess };
+module.exports = { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess, mergeBillingRateQuotes };

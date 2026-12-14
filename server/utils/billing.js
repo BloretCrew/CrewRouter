@@ -122,7 +122,7 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
     : 1.0;
 
   const inputImageTokens = observedTokenCount(tokenUsage.imageTokens)
-    ?? estimateImageTokens(requestBody, modelConfig.image_token_estimate);
+    ?? (modelConfig.automatic_billing_rates_enabled === true ? 0 : estimateImageTokens(requestBody, modelConfig.image_token_estimate));
   // 图片 token 包含在 promptTokens 内，拆分后单独乘 image_ratio，避免重复计费。
   const imageTokens = Math.min(inputImageTokens, uncachedInputTokens);
   const nonImageInputTokens = uncachedInputTokens - imageTokens;

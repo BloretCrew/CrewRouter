@@ -1,9 +1,8 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess } = require('./shared');
+const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess, mergeBillingRateQuotes } = require('./shared');
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
-
 router.get('/model-library', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
@@ -162,6 +161,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
                m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
                m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
                brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
+               COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
                m.thinking_model_id, m.non_thinking_model_id,
                p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
                s.icon_url AS series_icon_url,
@@ -182,6 +182,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
         LEFT JOIN series s ON m.series = s.name
         LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
         LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
+        LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'fetched_at',q.fetched_at) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q) brq ON TRUE
         LEFT JOIN user_model_library_hidden_models umh
           ON umh.user_id = ums.user_id AND umh.team_id = ums.team_id
          AND umh.provider_id = ums.provider_id AND umh.model_id = ums.model_id
@@ -213,7 +214,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
         billing_rate_source: row.billing_rate_source || null,
         billing_rate_target: row.billing_rate_target ?? null,
         billing_rate_updated_at: row.billing_rate_updated_at || null,
-        billing_rate_details: row.billing_rate_details || null,
+        billing_rate_details: mergeBillingRateQuotes(row.billing_rate_details, row.billing_rate_quotes),
         thinking_model_id: row.thinking_model_id,
         non_thinking_model_id: row.non_thinking_model_id,
         upstream_model_id: row.upstream_model_id,
@@ -398,6 +399,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
              brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
+             COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
              m.thinking_model_id, m.non_thinking_model_id,
              p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
@@ -417,6 +419,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       LEFT JOIN series s ON m.series = s.name
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
+      LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'fetched_at',q.fetched_at) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q) brq ON TRUE
       LEFT JOIN user_model_library_hidden_models umh
         ON umh.user_id = $1
        AND umh.team_id = tm.team_id
@@ -457,7 +460,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       billing_rate_source: row.billing_rate_source || null,
       billing_rate_target: row.billing_rate_target ?? null,
       billing_rate_updated_at: row.billing_rate_updated_at || null,
-      billing_rate_details: row.billing_rate_details || null,
+      billing_rate_details: mergeBillingRateQuotes(row.billing_rate_details, row.billing_rate_quotes),
       thinking_model_id: row.thinking_model_id,
       non_thinking_model_id: row.non_thinking_model_id,
       upstream_model_id: row.upstream_model_id,
@@ -598,6 +601,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
              brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
+             COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
              m.thinking_model_id, m.non_thinking_model_id,
              p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
@@ -615,6 +619,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       LEFT JOIN series s ON m.series = s.name
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
+      LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'fetched_at',q.fetched_at) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q) brq ON TRUE
       LEFT JOIN user_model_library_model_orders umo
         ON umo.user_id = $3
        AND umo.team_id = tm.team_id
@@ -660,7 +665,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       billing_rate_source: row.billing_rate_source || null,
       billing_rate_target: row.billing_rate_target ?? null,
       billing_rate_updated_at: row.billing_rate_updated_at || null,
-      billing_rate_details: row.billing_rate_details || null,
+      billing_rate_details: mergeBillingRateQuotes(row.billing_rate_details, row.billing_rate_quotes),
       thinking_model_id: row.thinking_model_id,
       non_thinking_model_id: row.non_thinking_model_id,
       upstream_model_id: row.upstream_model_id,

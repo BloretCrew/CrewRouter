@@ -114,6 +114,9 @@ function buildAdminPolicies() {
         || /^module\.exports\s*=/.test(source)
         || /^const router = express\.Router\(\);?$/.test(source)
         || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
+        || (name === 'shared' && source.startsWith('function mergeBillingRateQuotes('))
+        || (name === 'shared' && /^function mergeBillingRateQuotes\(/.test(source))
+        || (name === 'models' && /^const \{ attachExpectedMultiplier \}/.test(source))
         || isScaffolding(node)) continue;
       const [line, lead] = manifest.files[name][cursor++];
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
@@ -145,6 +148,9 @@ function buildUserLibrary() {
         || /^module\.exports\s*=/.test(source)
         || /^const router = express\.Router\(\);?$/.test(source)
         || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
+        || (name === 'shared' && source.startsWith('function mergeBillingRateQuotes('))
+        || (name === 'models' && source.startsWith('const { attachExpectedMultiplier }'))
+        || (name === 'details' && source.startsWith('const { attachExpectedMultiplier }'))
         || isScaffolding(node)) continue;
       const [line, lead] = manifest.files[name][cursor++];
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });

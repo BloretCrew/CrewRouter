@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { calculateCost, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { decodeResponse } = require('../protocol/bridge');
-const { normalizeQuote, normalizePerMillion, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier } = require('../utils/automatic-billing-rates');
+const { normalizeQuote, normalizePerMillion, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier } = require('../utils/automatic-billing-rates');
 
 test('automatic price quotes normalize OpenRouter unit prices and accept explicit zero prices', () => {
   const quote = normalizeQuote('openrouter', {
@@ -60,6 +60,20 @@ test('empty price source responses only expire saved quotes after two weeks', ()
   assert.equal(removeStaleQuoteRows(2, new Date(now - 30 * 86400000), now), false);
 });
 
+test('failed price sources retry after fifteen minutes while unconfigured sources stay idle', () => {
+  const now = Date.now();
+  assert.equal(shouldRetryPriceSource('error', new Date(now - 10 * 60 * 1000), now), false);
+  assert.equal(shouldRetryPriceSource('error', new Date(now - 16 * 60 * 1000), now), true);
+  assert.equal(shouldRetryPriceSource('not_configured', null, now), false);
+  assert.equal(shouldRetryPriceSource('ok', new Date(now), now), true);
+});
+
+test('price source status stores the six-hour quote refresh schedule and short error retry', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
+  assert.match(source, /status='ok'.*INTERVAL '6 hours'/);
+  assert.match(source, /status='error'.*INTERVAL '15 minutes'/);
+});
+
 test('exchange-rate fetch requirements follow currencies in available quotes', () => {
   assert.deepEqual(requiredCurrenciesFromQuotes([{ currency: 'USD' }, { currency: 'CNY' }, { currency: 'USD' }]), ['USD']);
   assert.deepEqual(requiredCurrenciesFromQuotes([]), []);
@@ -90,7 +104,7 @@ test('cost-fit input query excludes free and zero-weight usage', async () => {
   const db = {
     async query(sql) {
       queries.push(sql);
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1 }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_managed: false }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() }] };
       if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
       if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 100, completion_tokens: 50, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 }] };
@@ -108,7 +122,7 @@ test('automatic target calculation applies the selected quote currency exchange 
   const db = {
     async query(sql) {
       queries.push(sql);
-      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1 }] };
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_managed: false }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [
         { source: 'official', upstream_model_id: 'model-1', currency: 'USD', input_price: 1, output_price: 2, fetched_at: new Date().toISOString() },
       ] };
@@ -131,7 +145,7 @@ test('first automatic application adopts the full target and later updates honor
     const db = {
       async query(sql) {
         if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-          id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: automatic, cache_multiplier: 1,
+          id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: automatic, automatic_billing_rates_managed: automatic, cache_multiplier: 1,
         }] };
         if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
           source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 3, output_price: 3,
@@ -156,12 +170,45 @@ test('first automatic application adopts the full target and later updates honor
   assert.equal(scheduled.initial_multiplier, false);
 });
 
+test('previously managed models keep gradual updates after the automatic feature is disabled', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+        id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: true, cache_multiplier: 1,
+      }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', currency: 'CNY', input_price: 3, output_price: 3, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.equal(preview.initial_multiplier, false);
+  assert.equal(preview.proposed_multiplier, 1.1);
+});
+
+test('cost fit uses persisted weighted-token totals as the historical billing standard', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'image-model', name: 'Image model', model_multiplier: 1, image_ratio: 2, cache_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: true }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', currency: 'CNY', input_price: 2, output_price: 2, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 500000, weighted_tokens: 1500000 }] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
+});
+
 test('automatic target calculation keeps fresh quotes from every source in the preview', async () => {
   const rates = require('../utils/automatic-billing-rates');
   const db = {
     async query(sql) {
       if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-        id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: false, cache_multiplier: 1,
+        id: 'model-1', name: 'Model 1', model_multiplier: 1, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: false, cache_multiplier: 1,
       }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [
         { source: 'official', upstream_model_id: 'vendor/model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString() },
@@ -183,7 +230,7 @@ test('initial preview proposes and applies the target when current multiplier is
   const db = {
     async query(sql) {
       if (sql.includes('SELECT m.id,m.name')) return { rows: [{
-        id: 'zero-model', name: 'Zero model', model_multiplier: 0, automatic_billing_rates_enabled: false, cache_multiplier: 1,
+        id: 'zero-model', name: 'Zero model', model_multiplier: 0, automatic_billing_rates_enabled: false, automatic_billing_rates_managed: false, cache_multiplier: 1,
       }] };
       if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
         source: 'official', upstream_model_id: 'zero-model', currency: 'CNY', unit: 'per_million_tokens', input_price: 2, output_price: 4, fetched_at: new Date().toISOString(),
@@ -233,6 +280,16 @@ test('automatic billing rates use upstream image tokens as ordinary input', () =
     { promptTokens: 1000, completionTokens: 0, cachedTokens: 0, imageTokens: 200 }
   );
   assert.equal(result.weightedTokens, 1000);
+});
+
+test('automatic billing rates do not estimate image tokens when upstream omits image usage', () => {
+  const result = calculateCost(
+    { model_multiplier: 1, image_ratio: 2, automatic_billing_rates_enabled: true },
+    { promptTokens: 1000, completionTokens: 0, cachedTokens: 0 },
+    { messages: [{ content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,abc' } }] }] }
+  );
+  assert.equal(result.weightedTokens, 1000);
+  assert.equal(result.imageTokens, 0);
 });
 
 test('image_ratio only amplifies the image portion of prompt tokens', () => {

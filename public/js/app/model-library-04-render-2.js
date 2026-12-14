@@ -288,6 +288,8 @@ async _expandLibraryProvidersInitial(container) {
         if (details.estimate === '50_50_initial') rows.push(row('计算方式', '新模型 50% 输入 / 50% 输出初始估算'));
       }
       const availableQuotes = model.billing_rate_details?.quotes;
+      const quoteError = model.billing_rate_details?.quote_error;
+      if (quoteError) rows.push(row('图片 Token 未返回', '自动倍率只按上游实际返回的图片 Token 计费，本次未提供'));
       if (Array.isArray(availableQuotes) && availableQuotes.length) {
         for (const quote of availableQuotes) {
           const label = quote.source_label || quote.source;
@@ -297,8 +299,13 @@ async _expandLibraryProvidersInitial(container) {
             quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
             quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
           ].filter(Boolean).join(' / ');
+          const converted = quote.exchange_rate == null ? '' : ' · 折合 ¥'
+            + [quote.input_price, quote.output_price, quote.cached_input_price, quote.image_input_price]
+              .map(value => value == null ? null : new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 6 }).format(Number(value) * Number(quote.exchange_rate)))
+              .filter(value => value != null).join(' / ')
+            + '（同顺序对应输入/输出/缓存/图片，每百万 Token）';
           const fetched = quote.fetched_at ? new Date(quote.fetched_at).toLocaleString() : '时间未知';
-          rows.push(row('来源报价 · ' + label, prices + ' · ' + fetched));
+          rows.push(row('来源报价 · ' + label, prices + '（' + (quote.unit || '单位未知') + '）' + converted + ' · ' + fetched));
         }
       }
       if (showPrices) {
