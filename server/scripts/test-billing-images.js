@@ -67,6 +67,16 @@ test('configured quote payloads accept array, data, and models envelopes with ex
   assert.equal(quoteRowsFromPayload('official', { items: [{ id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }] }, models).length, 0);
 });
 
+test('configured quote payloads ignore duplicate aliases for the same local model', () => {
+  const models = [{ id: 'local', upstream_model_id: 'vendor/model' }];
+  const quotes = quoteRowsFromPayload('channel', [
+    { id: 'vendor/model', currency: 'CNY', input: 2, output: 4 },
+    { id: 'local', currency: 'CNY', input: 3, output: 6 },
+  ], models);
+  assert.equal(quotes.length, 1);
+  assert.equal(quotes[0].input, 2);
+});
+
 test('configured price sources require an explicit currency', () => {
   assert.equal(normalizeQuote('official', { id: 'vendor/model', input: 1, output: 2 }), null);
   assert.equal(normalizeQuote('official', { id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }).currency, 'CNY');

@@ -160,11 +160,14 @@ function mapModelsDevModels(models, index, resolveMetadata = resolveModelMetadat
 
 function quoteRowsFromPayload(source, payload, models) {
   const rows = [];
+  const matchedIds = new Set();
   for (const entry of parseJsonPayload(payload)) {
     const quote = normalizeQuote(source, entry);
     if (!quote) continue;
     const model = models.find(item => quoteMatchesModel(quote.model_id, item));
-    if (model) rows.push({ ...quote, model_id: model.id });
+    if (!model || matchedIds.has(model.id)) continue;
+    matchedIds.add(model.id);
+    rows.push({ ...quote, model_id: model.id });
   }
   return rows;
 }
