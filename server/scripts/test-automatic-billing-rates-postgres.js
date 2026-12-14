@@ -84,6 +84,11 @@ async function main() {
     };
     const zeroCandidate = (await calculateModelTargets(isolatedDb, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm0');
     assert.equal(zeroCandidate.zero_multiplier_requires_confirmation, true, JSON.stringify(zeroCandidate));
+    const zeroStatus = await pool.query(`
+      SELECT (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved
+      FROM models m WHERE m.id='m0'
+    `);
+    assert.equal(zeroStatus.rows[0].billing_rate_zero_preserved, true);
     const fetchSource = async source => {
       fetchedSources.push(source.id);
       if (source.id === 'channel') return { quotes: [], status: 'no_matches', error: 'test source has no matching model' };
@@ -103,6 +108,11 @@ async function main() {
     const secondRun = await runScheduledUpdate(isolatedDb, { fetchSource: async source => { throw new Error(`Unexpected refresh for ${source.id}`); } });
     assert.deepEqual(secondRun, { updated: 1 });
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m0'")).rows[0].model_multiplier, '0.000000');
+    const preservedZeroStatus = await pool.query(`
+      SELECT (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved
+      FROM models m WHERE m.id='m0'
+    `);
+    assert.equal(preservedZeroStatus.rows[0].billing_rate_zero_preserved, true);
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
     let pendingPreview = (await readSettings(isolatedDb)).billing_rates_pending_preview;
     assert.equal(pendingPreview.zero_multiplier_preserved, true);

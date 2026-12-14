@@ -259,6 +259,9 @@ async _expandLibraryProvidersInitial(container) {
         row('计费倍率', window.ModelMultiplier.format(model.model_multiplier)),
         row('缓存命中倍率', window.ModelMultiplier.format(cacheMultiplier))
       ];
+      if (model.billing_rate_zero_preserved) {
+        rows.push(row('自动倍率状态', '当前为零倍率，不扣积分，定时更新会保留零倍率'));
+      }
       const hitRate = model.cache_hit_rate;
       if (hitRate != null && hitRate !== '' && Number.isFinite(Number(hitRate))) {
         rows.push(row('缓存命中率（30天）', `${Math.round(Number(hitRate) * 1000) / 10}%`));
