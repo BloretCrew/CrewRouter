@@ -118,6 +118,10 @@ test('quote selection uses the highest-priority source with an available currenc
   const usdSelected = selectQuote(quotes, new Map([['CNY', { rate: 1 }], ['USD', { rate: 7.2 }]]));
   assert.equal(usdSelected.source.id, 'official');
   assert.equal(usdSelected.rate, 7.2);
+  const failedOfficialFallback = selectQuote(quotes, new Map([['USD', { rate: 7.2 }], ['CNY', { rate: 1 }]]), new Map([['official', 'error'], ['channel', 'ok']]));
+  assert.equal(failedOfficialFallback.source.id, 'channel');
+  const noHealthySources = selectQuote(quotes, new Map([['USD', { rate: 7.2 }], ['CNY', { rate: 1 }]]), new Map([['official', 'error'], ['channel', 'error']]));
+  assert.equal(noHealthySources, null);
 });
 
 test('target multipliers use upstream cost per million weighted tokens', () => {
@@ -165,6 +169,22 @@ test('automatic target calculation applies the selected quote currency exchange 
   assert.equal(preview.input_price_cny_per_million, 7.2);
   assert.equal(preview.target_multiplier, 7.2);
   assert(queries.some(sql => sql.includes('FROM billing_rate_exchange_rates')));
+});
+
+test('failed quote sources cannot drive a multiplier from retained stale quotes', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{ id: 'model-1', name: 'Model 1', model_multiplier: 2, automatic_billing_rates_managed: true }] };
+      if (sql.includes('FROM billing_rate_source_status')) return { rows: [{ source: 'official', status: 'error' }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{ source: 'official', upstream_model_id: 'model-1', currency: 'CNY', input_price: 10, output_price: 10, fetched_at: new Date().toISOString() }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.equal(preview.status, 'missing_price');
+  assert.equal(preview.current_multiplier, 2);
 });
 
 test('first automatic application adopts the full target and later updates honor the configured cap', async () => {

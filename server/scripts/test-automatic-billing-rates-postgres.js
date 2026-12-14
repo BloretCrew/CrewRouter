@@ -51,11 +51,16 @@ async function main() {
     assert.equal(preview.quotes.length, 2);
     assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
     assert.equal((await pool.query("SELECT automatic_billing_rates_managed FROM models WHERE id='m1'")).rows[0].automatic_billing_rates_managed, false);
+    await pool.query("INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES ('official','error',NOW(),1) ON CONFLICT(source) DO UPDATE SET status='error',last_checked_at=NOW()");
+    const failedSourcePreview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
+    assert.equal(failedSourcePreview.source, 'openrouter', 'a failed official source is skipped in favor of a healthy lower-priority quote');
+    await pool.query("UPDATE billing_rate_source_status SET status='ok' WHERE source='official'");
 
     await pool.query(`
       INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES
         ('official','ok',NOW(),1),('channel','not_configured',NULL,0),
-        ('openrouter','ok',NOW(),1),('models_dev','ok',NOW(),0);
+        ('openrouter','ok',NOW(),1),('models_dev','ok',NOW(),0)
+      ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=NULL,last_checked_at=EXCLUDED.last_checked_at,quote_count=EXCLUDED.quote_count;
       INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
         VALUES ('m1','channel','upstream-1','CNY','per_million_tokens',2,4,NOW());
       INSERT INTO models(id,name,upstream_model_id,model_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m0','Zero model','upstream-0',0,2,TRUE,TRUE);

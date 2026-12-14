@@ -285,8 +285,10 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes } =
   return { modelCount: models.length, updatedSources, rates: Object.fromEntries([...rates].map(([currency, value]) => [currency, value.rate])) };
 }
 
-function selectQuote(quotes, rates) {
+function selectQuote(quotes, rates, sourceStatuses = new Map()) {
   for (const source of PRICE_SOURCES) {
+    const sourceStatus = sourceStatuses.get(source.id);
+    if (sourceStatus === 'error' || sourceStatus === 'not_configured') continue;
     const quote = quotes.find(item => item.source === source.id
       && item.fetched_at
       && Number.isFinite(new Date(item.fetched_at).getTime())
@@ -312,13 +314,15 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
 
 async function calculateModelTargets(db, settings) {
   const modelsResult = await db.query('SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m WHERE m.enabled=TRUE ORDER BY m.id');
+  const sourceStatusResult = await db.query('SELECT source,status,error,last_checked_at FROM billing_rate_source_status');
+  const sourceStatuses = new Map(sourceStatusResult.rows.map(row => [row.source, row.status]));
   const previews = [];
   for (const model of modelsResult.rows) {
     const currentMultiplier = model.model_multiplier == null ? 1 : Number(model.model_multiplier);
     const quoteRows = await db.query("SELECT DISTINCT ON (source) source,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=$1 AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC", [model.id]);
     const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows
       .filter(quote => PRICE_SOURCES.some(source => source.id === quote.source))));
-    const selected = selectQuote(quoteRows.rows, exchangeRates);
+    const selected = selectQuote(quoteRows.rows, exchangeRates, sourceStatuses);
     const availableQuotes = quoteRows.rows.filter(quote => PRICE_SOURCES.some(source => source.id === quote.source)
       && quote.fetched_at && Number.isFinite(new Date(quote.fetched_at).getTime())
       && Date.now() >= new Date(quote.fetched_at).getTime()
