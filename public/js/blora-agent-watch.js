@@ -1,12 +1,26 @@
-/* Blora Agent · Apple Watch：时钟与 ＋ 菜单关闭按钮（样式见 blora-agent-watch.css） */
+/* Blora Agent · Apple Watch：时钟、首屏会话入口与 ＋ 菜单关闭按钮 */
 (function () {
   'use strict';
-  const watchQuery = window.matchMedia('(max-width: 260px)');
+  const watchQuery = window.matchMedia('(max-width: 380px)');
+  let clockTimer = null;
+  let historyWasOpen = false;
 
   function tick() {
     const now = new Date();
     const text = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
     document.documentElement.style.setProperty('--w-clock', JSON.stringify(text));
+  }
+
+  function startClock() {
+    tick();
+    if (clockTimer !== null) return;
+    clockTimer = window.setInterval(tick, 15000);
+  }
+
+  function stopClock() {
+    if (clockTimer === null) return;
+    window.clearInterval(clockTimer);
+    clockTimer = null;
   }
 
   function ensureToolsClose() {
@@ -21,16 +35,33 @@
     tools.prepend(close);
   }
 
-  function init() {
-    tick();
-    setInterval(tick, 15000);
-    ensureToolsClose();
-    if (!watchQuery.matches) return;
-    // 手表上默认进入“信息”列表，与 watchOS 信息 App 一致
+  function setWatchHistoryDefault(compact) {
     const history = document.getElementById('baHistory');
-    if (history && !document.getElementById('baThread')?.children.length) history.classList.add('is-open');
+    if (!history) return;
+    if (compact) {
+      if (!history.classList.contains('is-open') && !document.getElementById('baThread')?.children.length) {
+        history.classList.add('is-open');
+      }
+      return;
+    }
+    if (!historyWasOpen && history.classList.contains('is-open')) history.classList.remove('is-open');
+    historyWasOpen = history.classList.contains('is-open');
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  function onViewportChange(event) {
+    if (event.matches) startClock();
+    else stopClock();
+    ensureToolsClose();
+    setWatchHistoryDefault(event.matches);
+  }
+
+  function init() {
+    ensureToolsClose();
+    if (typeof watchQuery.addEventListener === 'function') watchQuery.addEventListener('change', onViewportChange);
+    else if (typeof watchQuery.addListener === 'function') watchQuery.addListener(onViewportChange);
+    onViewportChange(watchQuery);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
