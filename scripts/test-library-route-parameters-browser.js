@@ -126,6 +126,8 @@ async function main() {
     assert.equal(await evaluate('!!document.querySelector("#modelLibraryBindingSummary button[onclick*=openLibraryRouteParametersDialog]")'), false);
     await open();
     await select('[data-route-model]', 'o4-mini');
+    assert.equal(await evaluate('document.querySelectorAll("blora-dialog[open] input[type=range].ml-route-mode-slider").length'), 2);
+    assert.equal(await read('[data-route-mode=\"effort\"]', 'step'), '1');
     assert.equal(await read('[data-route-value-row="effort"]', 'hidden'), true);
     await select('[data-route-mode="effort"]', '1');
     await evaluate('document.querySelector("blora-dialog[open] [data-route-save]").click()');
@@ -135,6 +137,9 @@ async function main() {
     await open();
     await select('[data-route-model]', 'o4-mini');
     await select('[data-route-mode="effort"]', '2');
+    assert.equal(await read('[data-route-value=\"effort\"]', 'max'), '0');
+    assert.equal(await read('[data-route-value=\"effort\"]', 'disabled'), true);
+    assert.equal(await evaluate('!!document.querySelector("blora-dialog[open] [data-route-mode-label=effort] [data-fluent-icon=options-20-regular]")'), true);
     await select('[data-route-value="effort"]', '0');
     await select('[data-route-mode="fast"]', '1');
     assert.equal(await evaluate('document.querySelector("blora-dialog[open] [data-route-current=effort]").textContent'), '指定值');
