@@ -6,7 +6,7 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const migrationSource = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
 const modelLibrarySource = require('node:fs').readFileSync(require.resolve('../routes/user/library/models'), 'utf8');
 const modelDetailsSource = require('node:fs').readFileSync(require.resolve('../routes/user/library/details'), 'utf8');
-const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes, refreshConfiguredPriceSources, applyPreview, getPreviewInputFingerprint } = require('../utils/automatic-billing-rates');
+const { calculateModelTargets, runScheduledUpdate, readSettings, syncPriceQuotes, refreshConfiguredPriceSources, buildPreview, applyPreview, getPreviewInputFingerprint } = require('../utils/automatic-billing-rates');
 const { saveQuotes } = require('../utils/automatic-billing-rates');
 const { mergeBillingRateQuotes } = require('../routes/user/library/shared');
 
@@ -25,6 +25,9 @@ async function main() {
     await ensureBillingRatesSchema(pool);
     await ensureBillingRatesSchema(pool);
     assert.ok((await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name='billing_rate_source_status' AND column_name='last_attempt_at'")).rows.length, 'source schema migration adds latest attempt timestamp');
+    await pool.query("INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES ('official','not_configured',NOW(),0),('channel','not_configured',NOW(),0)");
+    await ensureBillingRatesSchema(pool);
+    assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_source_status WHERE source IN ('official','channel')")).rows[0].count, 0, 'schema migration removes legacy global source rows');
     await saveQuotes(pool, { id: 'first_failure' }, { quotes: [], status: 'error', error: 'first attempt failed' });
     const firstFailureStatus = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='first_failure'");
     assert.equal(firstFailureStatus.rows[0].last_checked_at, null, 'first failed attempt does not claim a successful check');
@@ -37,7 +40,9 @@ async function main() {
       INSERT INTO settings(key,value) VALUES ('billing_rates_enabled','false'::jsonb);
       INSERT INTO billing_rate_exchange_rates(currency,cny_per_unit,source,fetched_at) VALUES ('USD',7,'test',NOW());
       INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
-        ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW()),
+        ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW());
+      UPDATE billing_rate_quotes SET cached_input_price=1 WHERE model_id='m1' AND source='p:p1';
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
         ('m1','openrouter',NULL,'upstream-1','USD','per_token',0.000003,0.00001,NOW());
       INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type)
         VALUES ('m1',1000000,0,0,500000,1500000,'chat');
@@ -92,6 +97,7 @@ async function main() {
       INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
         ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW()),
         ('m1','openrouter',NULL,'upstream-1','USD','per_token',0.000003,0.00001,NOW());
+      UPDATE billing_rate_quotes SET cached_input_price=1 WHERE model_id='m1' AND source='p:p1';
       UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='p:p1';
     `);
     const quoteResult = await pool.query(`
@@ -116,6 +122,7 @@ async function main() {
     const preview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
     assert.equal(preview.status, 'ready');
     assert.equal(preview.quotes.length, 2);
+    assert.equal(preview.proposed_cache_multiplier, 0.5, 'provider cache price drives the proposed cache multiplier');
     assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
     assert.equal((await pool.query("SELECT automatic_billing_rates_managed FROM models WHERE id='m1'")).rows[0].automatic_billing_rates_managed, false);
     await pool.query("INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count) VALUES ('p:p1','error',NOW(),NOW(),1) ON CONFLICT(source) DO UPDATE SET status='error',last_checked_at=NOW(),last_attempt_at=NOW()");
@@ -162,6 +169,7 @@ async function main() {
       UPDATE billing_rate_source_status SET last_attempt_at=NOW()-INTERVAL '7 hours' WHERE source='p:p2';
       INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
         VALUES ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW());
+      UPDATE billing_rate_quotes SET cached_input_price=1 WHERE model_id='m1' AND source='p:p1';
       INSERT INTO models(id,name,upstream_model_id,provider,model_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m0','Zero model','upstream-0','p1',0,2,TRUE,TRUE);
       INSERT INTO models(id,name,upstream_model_id,provider,model_multiplier) VALUES ('m_missing','Missing quote model','upstream-missing','p1',1);
       INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES ('m0','p:p1','p1','upstream-0','CNY','per_million_tokens',1,3,NOW());
@@ -245,6 +253,8 @@ async function main() {
     assert.match(tooltipPricing, /row\('缓存读取', price\.format\(rate \* cacheMultiplier\)\)/);
     assert.match(tooltipPricing, /row\('图片输入', price\.format\(rate \* inputImageRatio\)\)/);
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.333333');
+    const m1AfterPreview = (await pool.query("SELECT cache_multiplier FROM models WHERE id='m1'")).rows[0];
+    assert.equal(Number(m1AfterPreview.cache_multiplier), 0.5, 'applying the preview writes cache_multiplier');
     let pendingPreview = (await readSettings(isolatedDb)).billing_rates_pending_preview;
     assert.equal(pendingPreview.zero_multiplier_preserved, true);
     assert.deepEqual(pendingPreview.models.map(item => item.model_id), ['m0', 'm_missing']);
@@ -281,6 +291,44 @@ async function main() {
       'the second due cycle applies another maximum 10% step toward the unchanged target');
     assert.deepEqual((await pool.query("SELECT old_multiplier::text,new_multiplier::text FROM billing_rate_multiplier_history WHERE model_id='m_gradual' ORDER BY created_at,id")).rows,
       [{ old_multiplier: '2.000000', new_multiplier: '2.200000' }, { old_multiplier: '2.200000', new_multiplier: '2.420000' }]);
+
+    await pool.query(`
+      UPDATE settings SET value='false'::jsonb WHERE key='billing_rates_enabled';
+      UPDATE models SET automatic_billing_rates_enabled=FALSE WHERE id='m_gradual';
+      UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW(),last_attempt_at=NOW()
+        WHERE source IN ('p:p1','openrouter','models_dev');
+    `);
+    assert.equal((await pool.query("SELECT automatic_billing_rates_managed FROM models WHERE id='m_gradual'")).rows[0].automatic_billing_rates_managed, true,
+      'disabling automatic rates keeps the historical managed marker for future gradual changes');
+    const reopenedPreview = await buildPreview(isolatedDb);
+    const reopenedModel = reopenedPreview.models.find(item => item.model_id === 'm_gradual');
+    assert.equal(reopenedModel.status, 'ready');
+    assert.ok(Math.abs(reopenedModel.proposed_multiplier - 2.662) < 1e-9,
+      'manual preview after disabling automatic rates keeps the 10 percent gradual limit');
+    await applyPreview(isolatedDb, reopenedPreview, true);
+    assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_gradual'")).rows[0].model_multiplier, '2.662000',
+      'applying a manual preview while automatic rates are disabled updates the multiplier');
+    assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_enabled'")).rows[0].value, true,
+      'applying a manual preview re-enables automatic rates');
+    assert.equal((await pool.query("SELECT automatic_billing_rates_enabled FROM models WHERE id='m_gradual'")).rows[0].automatic_billing_rates_enabled, true);
+
+    await pool.query(`
+      UPDATE settings SET value='false'::jsonb WHERE key='billing_rates_enabled';
+      UPDATE models SET automatic_billing_rates_enabled=FALSE WHERE id='m_gradual';
+    `);
+    const staleManualPreview = await buildPreview(isolatedDb);
+    await pool.query("UPDATE models SET model_multiplier=2.7 WHERE id='m_gradual'");
+    await assert.rejects(applyPreview(isolatedDb, staleManualPreview, true), /已在预览后/,
+      'a manual preview still becomes stale when the model multiplier changes after preview generation');
+
+    await pool.query("UPDATE providers SET billing_rates_url='' WHERE id='p1'");
+    await pool.query('UPDATE billing_rate_quotes SET input_price=999 WHERE model_id=\'m_gradual\' AND source=\'p:p1\'');
+    await pool.query("UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW(),last_attempt_at=NOW() WHERE source='p:p1'");
+    await syncPriceQuotes(isolatedDb, { fetchSource: async () => { throw new Error('cleared providers must not be fetched'); } });
+    assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_quotes WHERE source='p:p1'")).rows[0].count, 0,
+      'clearing a provider catalog removes its stale quotes');
+    const clearedPreview = (await calculateModelTargets(isolatedDb, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm_gradual');
+    assert.notEqual(clearedPreview.source, 'p:p1', 'a cleared provider source cannot drive a multiplier');
     console.log('AUTOMATIC_BILLING_RATES_POSTGRES_OK');
   } finally {
     await pool.end();

@@ -32,6 +32,15 @@ function invalidateStatsReporter(keys) {
   }
 }
 
+function rejectAutomaticBillingRateControlKey(key) {
+  if (key === 'billing_rates_enabled' || key === 'billing_rates_pending_preview'
+      || key === 'billing_rates_interval_days' || key === 'billing_rates_max_change_percent'
+      || key === 'billing_rates_window_days') {
+    return { error: '自动倍率控制项请通过自动倍率设置或预览确认流程修改' };
+  }
+  return null;
+}
+
 // 更新系统设置（支持单个或批量）
 router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_SETTINGS, {
   resourceType: 'system',
@@ -49,9 +58,11 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
         return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
       }
       if (entries.some(([key]) => /^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key))) {
-        return res.status(400).json({ error: '价格源认证密钥必须通过自动倍率设置接口加密保存' });
+        return res.status(400).json({ error: '全局价格源配置已移除，请在供应商配置中维护价格目录 URL' });
       }
       for (const [key, value] of entries) {
+        const automaticRateError = rejectAutomaticBillingRateControlKey(key);
+        if (automaticRateError) return res.status(400).json(automaticRateError);
         if (key === 'autoAddNewModelsToFrontier') {
           return res.status(400).json({ error: '前沿 Team 自动启用不支持关闭' });
         }
@@ -86,8 +97,10 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
       return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
     }
     if (/^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key)) {
-      return res.status(400).json({ error: '价格源认证密钥必须通过自动倍率设置接口加密保存' });
+      return res.status(400).json({ error: '全局价格源配置已移除，请在供应商配置中维护价格目录 URL' });
     }
+    const automaticRateError = rejectAutomaticBillingRateControlKey(key);
+    if (automaticRateError) return res.status(400).json(automaticRateError);
     // model_list 校验：必须保留至少一个非 fusion 模型（除非只配了 fusion）
     if (key === 'model_list' && Array.isArray(value)) {
       const nonFusionModels = value.filter(m => m !== 'fusion');
@@ -144,6 +157,9 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
 router.put('/billing-rates/settings', requireAuth, requireAdmin, async (req, res) => {
   try {
     const body = req.body || {};
+    if (body.enabled === true) {
+      return res.status(409).json({ error: '请先生成并确认倍率预览，确认后会启用自动倍率' });
+    }
     if (typeof body.enabled === 'boolean') {
       const client = await pool.connect();
       try {

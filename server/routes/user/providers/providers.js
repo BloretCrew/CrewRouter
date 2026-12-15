@@ -437,6 +437,9 @@ router.delete('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVID
       return res.status(403).json({ error: '不支持此操作' });
     }
 
+    // 删除价格来源状态及报价，再删除供应商关联的模型
+    await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
+
     // 删除供应商关联的模型
     await pool.query(
       'DELETE FROM models WHERE provider = $1',

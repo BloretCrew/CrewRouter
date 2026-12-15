@@ -147,6 +147,9 @@
         const multiplier = item.status === 'ready'
           ? Number(item.current_multiplier).toFixed(4) + ' → ' + Number(item.proposed_multiplier).toFixed(4) + '（目标 ' + Number(item.target_multiplier).toFixed(4) + '）'
           : '保持当前值';
+        const cacheMultiplier = item.status === 'ready' && item.proposed_cache_multiplier != null
+          ? '；缓存倍率 ' + Number(item.current_cache_multiplier ?? 1).toFixed(4) + ' → ' + Number(item.proposed_cache_multiplier).toFixed(4)
+          : '';
         const sourceLabel = (item.quotes || []).map(quote => {
           const prices = [
             '输入 ' + quote.currency + ' ' + quote.input_price,
@@ -163,7 +166,7 @@
           return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched + fitStatus);
         }).join(' · ');
         const fallback = item.image_price_fallback ? ' · 图片价按普通输入价回退' : '';
-        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
+        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier + cacheMultiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
       }).join('');
       const reviewNotice = preview.zero_multiplier_preserved
         ? '<p role="status">零倍率表示该模型不扣积分。自动更新已保留这些模型的零倍率，其他模型仍按计划更新。</p>'

@@ -25,7 +25,7 @@ async function readQuotaTotals(db, client, userId, windows) {
   ].filter(Boolean);
   const reservationColumns = [
     includeTokens ? 'p.reserved_weight AS weight' : null,
-    includeEquivalentRequests ? '1::double precision AS equivalent_weight' : null,
+    includeEquivalentRequests ? "COALESCE((j.target->>'model_multiplier')::double precision, 1) AS equivalent_weight" : null,
   ].filter(Boolean);
   const usage = `SELECT created_at${usageColumns.length ? `, ${usageColumns.join(', ')}` : ''}
     FROM usage_records WHERE user_id = $1 AND created_at >= ${cutoff(2)}`;

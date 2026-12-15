@@ -282,6 +282,10 @@ async _expandLibraryProvidersInitial(container) {
         rows.push(row('图片与缓存重叠', '按缓存价格计费，避免同一 Token 重复计算'));
         if (details.quote_fetched_at) rows.push(row('价格抓取时间', new Date(details.quote_fetched_at).toLocaleString()));
         if (model.billing_rate_target != null) rows.push(row('目标倍率', window.ModelMultiplier.format(model.billing_rate_target)));
+        if (details.applied_cache_multiplier != null) {
+          rows.push(row('缓存倍率', window.ModelMultiplier.format(details.current_cache_multiplier ?? cacheMultiplier)
+            + ' → ' + window.ModelMultiplier.format(details.applied_cache_multiplier)));
+        }
         if (model.billing_rate_updated_at) {
           const date = new Date(model.billing_rate_updated_at);
           rows.push(row('上次自动调整', Number.isNaN(date.getTime()) ? String(model.billing_rate_updated_at) : date.toLocaleString()));

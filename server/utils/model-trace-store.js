@@ -168,7 +168,8 @@ function createStore({ pool, getKeys }) {
       if (probe.sent && !diagnostic.definite_rejection) {
         const weight = unknown ? Number(probe.reserved_weight) : billing.weightedTokens;
         const tokens = usage ? usage.promptTokens + usage.completionTokens : 0;
-        const equivalentRequests = billing.equivalentRequests ?? (usage ? 0 : 1);
+        const equivalentRequests = billing.equivalentRequests
+          ?? (unknown ? Number(job.target.model_multiplier ?? 1) : 0);
         usageId = (await db.query(`INSERT INTO usage_records(user_id,model_id,provider_id,request_type,request_source,
           tokens_used,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,equivalent_requests,cost,history_hidden)
           VALUES($1,$2,$3,'model_trace','model_trace',$4,$5,$6,$7,$8,$9,$10,$11,TRUE) RETURNING id`,

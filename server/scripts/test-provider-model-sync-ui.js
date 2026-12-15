@@ -39,9 +39,11 @@ test('管理后台包含模型同步控件与读写键', () => {
 
 test('自动倍率来源状态显示中文状态和报价数量', () => {
   const settingsJs = fs.readFileSync(path.join(ROOT, 'public/js/admin/settings.js'), 'utf8');
-  for (const label of ['官方价', '渠道价', 'OpenRouter', 'models.dev', '正常', '未匹配启用模型', '未配置', '抓取失败']) {
+  for (const label of ['OpenRouter', 'models.dev', '正常', '未匹配启用模型', '未配置', '抓取失败']) {
     assert.ok(settingsJs.includes(label), `自动倍率状态缺少可读标签 ${label}`);
   }
+  assert.ok(settingsJs.includes('source.provider_id') && settingsJs.includes('source.provider_name'), '供应商价格来源应显示供应商名称');
+  assert.doesNotMatch(settingsJs, /官方价|渠道价/);
   assert.match(settingsJs, /个报价/);
   assert.match(settingsJs, /已刷新来源：/);
 });

@@ -28,6 +28,8 @@ async function ensureBillingRatesSchema() {
   await pool.query("ALTER TABLE billing_rate_source_status ALTER COLUMN source TYPE VARCHAR(120)");
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_rate_source_status_source_unique ON billing_rate_source_status(source)");
   await pool.query('UPDATE billing_rate_source_status SET last_attempt_at=COALESCE(last_attempt_at,last_checked_at) WHERE last_attempt_at IS NULL');
+  await pool.query("DELETE FROM billing_rate_source_status WHERE source IN ('official','channel')");
+  await pool.query("DELETE FROM billing_rate_quotes WHERE source IN ('official','channel')");
   await pool.query(`CREATE TABLE IF NOT EXISTS billing_rate_exchange_rates (id BIGSERIAL PRIMARY KEY,currency VARCHAR(3) NOT NULL,cny_per_unit NUMERIC(24,12) NOT NULL,source VARCHAR(100) NOT NULL,fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_billing_rate_exchange_currency_time ON billing_rate_exchange_rates(currency,fetched_at DESC)`);
   await pool.query(`CREATE TABLE IF NOT EXISTS billing_rate_multiplier_history (id BIGSERIAL PRIMARY KEY,model_id VARCHAR(100) NOT NULL REFERENCES models(id) ON DELETE CASCADE,old_multiplier NUMERIC(14,6) NOT NULL,target_multiplier NUMERIC(14,6) NOT NULL,new_multiplier NUMERIC(14,6) NOT NULL,source VARCHAR(32) NOT NULL,details JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);

@@ -349,6 +349,48 @@ test('automatic cost fitting classifies image tokens inside cached prompt as cac
   assert.ok(Math.abs(preview.target_multiplier - (0.0028 / 600 * 1_000_000)) < 1e-9);
 });
 
+test('automatic cache multiplier follows cached input price divided by input price', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const db = {
+    async query(sql) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+        id: 'cache-model', name: 'Cache model', provider_id: 'provider-one', model_multiplier: 1, cache_multiplier: 1, automatic_billing_rates_enabled: true, automatic_billing_rates_managed: true,
+      }] };
+      if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
+        source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 2, output_price: 4, cached_input_price: 1, fetched_at: new Date().toISOString(),
+      }] };
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }] };
+      return { rows: [] };
+    },
+  };
+  const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  assert.equal(preview.current_cache_multiplier, 1);
+  assert.equal(preview.proposed_cache_multiplier, 0.5);
+});
+
+test('automatic cache multiplier clamps above one and stays absent without a cache price', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  for (const [cached, expected] of [[3, 1], [undefined, null]]) {
+    const db = {
+      async query(sql) {
+        if (sql.includes('SELECT m.id,m.name')) return { rows: [{
+          id: 'cache-model', name: 'Cache model', provider_id: 'provider-one', model_multiplier: 1, cache_multiplier: 0.75, automatic_billing_rates_enabled: true, automatic_billing_rates_managed: true,
+        }] };
+        if (sql.includes('FROM billing_rate_quotes')) return { rows: [{
+          source: 'p:provider-one', provider_id: 'provider-one', currency: 'CNY', input_price: 2, output_price: 4,
+          cached_input_price: cached, fetched_at: new Date().toISOString(),
+        }] };
+        if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+        if (sql.includes('FROM usage_records')) return { rows: [{ prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }] };
+        return { rows: [] };
+      },
+    };
+    const [preview] = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+    assert.equal(preview.proposed_cache_multiplier, expected);
+  }
+});
+
 test('automatic target calculation keeps fresh quotes from every source in the preview', async () => {
   const rates = require('../utils/automatic-billing-rates');
   const db = {
@@ -414,6 +456,7 @@ test('initial preview proposes and applies the target when current multiplier is
           if (sql.includes('SELECT id,COALESCE(model_multiplier,1)')) return { rows: [{ id: 'zero-model', model_multiplier: 0, automatic_billing_rates_enabled: false }] };
           if (sql.includes('UPDATE models SET model_multiplier=')) {
             assert.equal(params[1], 3);
+            assert.equal(params[3], null, 'without a cache price the existing cache multiplier is preserved');
             return { rowCount: 1 };
           }
           if (sql.includes("key='billing_rates_pending_preview'")) storedPreview = JSON.parse(params[1]);
@@ -450,7 +493,7 @@ test('automatic billing rates use upstream image tokens as ordinary input', () =
 
 test('automatic multiplier application normalizes image ratio to one', async () => {
   const source = require('node:fs').readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
-  assert.match(source, /UPDATE models SET model_multiplier=\$2,image_ratio=1,automatic_billing_rates_enabled=TRUE/);
+  assert.match(source, /UPDATE models SET model_multiplier=\$2,cache_multiplier=COALESCE\(\$4,cache_multiplier\),image_ratio=1,automatic_billing_rates_enabled=TRUE/);
   const fs = require('node:fs');
   const modelUpsert = fs.readFileSync(require.resolve('../routes/admin/models'), 'utf8');
   assert.match(modelUpsert, /image_ratio = CASE[\s\S]*WHEN models.automatic_billing_rates_enabled THEN 1.0[\s\S]*ELSE EXCLUDED.image_ratio/);

@@ -45,11 +45,11 @@ async function main() {
       CREATE TABLE providers(id TEXT PRIMARY KEY,name TEXT,base_url TEXT,format TEXT,api_key TEXT,api_keys JSONB,key_mode TEXT,
         proxy_pool JSONB,proxy_subscription_url TEXT,proxy_enabled BOOLEAN,proxy_mode TEXT,proxy_url TEXT,proxy_use_system BOOLEAN,
         test_user_agent TEXT,created_by INTEGER,enabled BOOLEAN);
-      CREATE TABLE models(id TEXT PRIMARY KEY,name TEXT,upstream_model_id TEXT,model_multiplier NUMERIC,provider TEXT,enabled BOOLEAN);
+      CREATE TABLE models(id TEXT PRIMARY KEY,name TEXT,upstream_model_id TEXT,model_multiplier NUMERIC,cache_multiplier NUMERIC DEFAULT 1,provider TEXT,enabled BOOLEAN);
       CREATE TABLE team_models(team_id INTEGER,model_id TEXT,enabled BOOLEAN);
       CREATE TABLE usage_records(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,provider_id TEXT,request_type TEXT,
         request_source TEXT,tokens_used INTEGER,prompt_tokens INTEGER,completion_tokens INTEGER,cached_tokens INTEGER,
-        weighted_tokens BIGINT,cost NUMERIC(10,6),history_hidden BOOLEAN,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+        image_tokens BIGINT,weighted_tokens BIGINT,equivalent_requests NUMERIC(18,8),cost NUMERIC(10,6),history_hidden BOOLEAN,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE quota_data(user_id INTEGER,model_name TEXT,created_at TIMESTAMP,token_used INTEGER,weighted_tokens BIGINT,count INTEGER,quota NUMERIC,
         UNIQUE(user_id,model_name,created_at));
       INSERT INTO users VALUES(1,0,FALSE),(2,1,FALSE),(3,1,FALSE);
@@ -57,7 +57,7 @@ async function main() {
       INSERT INTO user_teams VALUES(1,1),(2,2),(3,3);
       INSERT INTO providers(id,name,base_url,format,api_key,key_mode,enabled)
         VALUES('p','Provider','https://mock.invalid','openai','isolated-secret','fixed',TRUE);
-      INSERT INTO models VALUES('m','Model','fixed-model',1,'p',TRUE);
+      INSERT INTO models(id,name,upstream_model_id,model_multiplier,provider,enabled) VALUES('m','Model','fixed-model',1,'p',TRUE);
       INSERT INTO team_models VALUES(1,'m',TRUE),(2,'m',TRUE),(3,'m',TRUE);
       INSERT INTO usage_records(user_id,weighted_tokens) VALUES(1,9999);`);
 

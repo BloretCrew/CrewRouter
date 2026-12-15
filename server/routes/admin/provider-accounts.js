@@ -293,12 +293,18 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });
 
     let billingRatesRefresh = null;
-    if (String(billing_rates_url || '').trim()) {
+    if (String(billing_rates_url || '').trim() && enabled !== false) {
       try {
         billingRatesRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId });
       } catch (refreshError) {
         Logger.warn('[供应商价格目录] ' + providerId + ' 刷新失败: ' + refreshError.message);
         billingRatesRefresh = { error: refreshError.message };
+      }
+    } else {
+      try {
+        await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
+      } catch (clearError) {
+        Logger.warn('[供应商价格目录] ' + providerId + ' 清理旧报价失败: ' + clearError.message);
       }
     }
     res._logBody = { id: providerId };
@@ -340,6 +346,8 @@ router.delete('/providers/:id', requireAuth, requireProviderManager, auditMiddle
 
     // 供应商本身（标签/模型库排序等表多有 ON DELETE CASCADE）
     await client.query('DELETE FROM providers WHERE id = $1', [providerId]);
+
+    await require('../../utils/automatic-billing-rates').clearProviderPriceSource(client, providerId);
 
     await client.query('COMMIT');
 
@@ -461,8 +469,16 @@ router.post('/providers/:id/toggle-enabled', requireAuth, requireProviderManager
 }), async (req, res) => {
   try {
     const { enabled } = req.body;
-    await pool.query('UPDATE providers SET enabled = $1 WHERE id = $2', [!!enabled, req.params.id]);
-    res.json({ success: true, enabled: !!enabled });
+    const nextEnabled = !!enabled;
+    const updated = await pool.query('UPDATE providers SET enabled = $1 WHERE id = $2 RETURNING billing_rates_url', [nextEnabled, req.params.id]);
+    if (!nextEnabled) {
+      await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, req.params.id);
+    } else if (updated.rows[0]?.billing_rates_url) {
+      const refresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId: req.params.id });
+      res.json({ success: true, enabled: nextEnabled, billing_rates_refresh: refresh });
+      return;
+    }
+    res.json({ success: true, enabled: nextEnabled });
   } catch (error) {
     Logger.error('[切换供应商启用状态] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

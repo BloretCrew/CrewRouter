@@ -110,13 +110,23 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
         input_price_per_1k_tokens = $6, output_price_per_1k_tokens = $7, cached_output_price_per_1k_tokens = $8,
         reference_input_price_per_1k_tokens = $9, reference_output_price_per_1k_tokens = $10,
         rate_limit_rpm = $11, rate_limit_tpm = $12, icon_url = $13, alias = $14,
-        completion_ratio = $15, image_ratio = $16, audio_ratio = $17,
+        completion_ratio = $15,
+        image_ratio = CASE
+          WHEN automatic_billing_rates_enabled THEN image_ratio
+          ELSE $16
+        END,
+        audio_ratio = $17,
         model_price = $18, billing_mode = $19,
         model_multiplier = CASE
           WHEN automatic_billing_rates_enabled THEN model_multiplier
           ELSE $20
         END,
-        completion_multiplier = $21, cache_multiplier = COALESCE($25::numeric, cache_multiplier), upstream_model_id = $22,
+        completion_multiplier = $21,
+        cache_multiplier = CASE
+          WHEN automatic_billing_rates_enabled THEN cache_multiplier
+          ELSE COALESCE($25::numeric, cache_multiplier)
+        END,
+        upstream_model_id = $22,
         thinking_model_id = $23, non_thinking_model_id = $24
       WHERE id = $1 AND ($26::boolean=FALSE OR automatic_billing_rates_enabled=FALSE)
     `, [modelId, name, series || '', description || '', enabled !== false,
@@ -304,15 +314,27 @@ router.post('/my-team-models/batch-update', requireAuth, async (req, res) => {
     for (const [key, value] of Object.entries(updates)) {
       if (allowedFields.includes(key)) {
         const parameterIndex = values.length + 1;
-        setClauses.push(`${key} = $${parameterIndex}`);
+        if (key === 'image_ratio') {
+          setClauses.push(`image_ratio = CASE WHEN automatic_billing_rates_enabled THEN image_ratio ELSE $${parameterIndex} END`);
+        } else if (key === 'completion_multiplier') {
+          setClauses.push(`completion_multiplier = CASE WHEN automatic_billing_rates_enabled THEN completion_multiplier ELSE $${parameterIndex} END`);
+        } else {
+          setClauses.push(`${key} = $${parameterIndex}`);
+        }
         values.push(value);
       }
     }
 
     if (updates.model_multiplier !== undefined) {
       const multiplierIndex = values.length + 1;
-      setClauses.push(`model_multiplier = $${multiplierIndex}`);
+      setClauses.push(`model_multiplier = CASE WHEN automatic_billing_rates_enabled THEN model_multiplier ELSE $${multiplierIndex} END`);
       values.push(updates.model_multiplier);
+    }
+
+    if (updates.cache_multiplier !== undefined) {
+      const cacheIndex = values.length + 1;
+      setClauses.push(`cache_multiplier = CASE WHEN automatic_billing_rates_enabled THEN cache_multiplier ELSE $${cacheIndex} END`);
+      values.push(updates.cache_multiplier);
     }
 
     if (setClauses.length === 0) {
@@ -323,8 +345,7 @@ router.post('/my-team-models/batch-update', requireAuth, async (req, res) => {
     for (const modelId of modelIds) {
       const ownership = await checkModelOwnership(userId, modelId);
       if (ownership.error) continue;
-      const managerGuard = updates.model_multiplier !== undefined ? ' AND automatic_billing_rates_enabled=FALSE' : '';
-      const query = `UPDATE models SET ${setClauses.join(', ')} WHERE id = $${values.length + 1}${managerGuard}`;
+      const query = `UPDATE models SET ${setClauses.join(', ')} WHERE id = $${values.length + 1}`;
       const result = await pool.query(query, [...values, modelId]);
       updated += result.rowCount;
     }

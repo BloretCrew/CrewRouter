@@ -273,18 +273,29 @@
           this.showToast(t('请先为当前 API Key 绑定模型'), 'info');
           return;
         }
-        const modes = [
-          ['inherit', t('沿用现有行为')], ['passthrough', t('透传客户端值')], ['fixed', t('指定值')],
+        const fields = [
+          { id: 'effort', label: t('推理强度'), icon: 'brain-20-regular' },
+          { id: 'fast', label: t('加速模式'), icon: 'flash-20-regular' },
         ];
-        const fields = [['effort', t('推理强度')], ['fast', t('加速模式')]];
-        const option = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
+        const modeLabels = [t('沿用现有行为'), t('透传'), t('指定值')];
+        const modeIcons = ['arrow-reset-20-regular', 'arrow-sync-20-regular', 'options-20-regular'];
+        const valueLabel = value => value === 'standard' ? t('标准') : value === 'fast' ? t('快速') : t(value);
+        const modelOptions = models.map(model => `<option value="${escapeHtml(model.id)}">${escapeHtml(model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id)}</option>`).join('');
         const dialog = Dialog.showModal({
           title: escapeHtml(`${t('路由参数')} · ${key.name || 'API Key'}`),
-          width: 'min(480px, 96vw)',
+          width: 'min(560px, 96vw)',
           content: `<div class="ml-route-parameters-form">
-            <label>${escapeHtml(t('模型'))}<select class="blora-input" data-route-model>${models.map(model => option(model.id, model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id)).join('')}</select></label>
-            ${fields.map(([field, label]) => `<label>${escapeHtml(t(label))}<select class="blora-input" data-route-mode="${field}">${modes.map(([mode, text]) => option(mode, t(text))).join('')}</select></label>
-              <label data-route-value-row="${field}" hidden>${escapeHtml(t(label))} · ${escapeHtml(t('指定值'))}<select class="blora-input" data-route-value="${field}"></select></label>`).join('')}
+            <label class="ml-route-model-label"><span data-fluent-icon="box-20-regular" data-fluent-size="20" aria-hidden="true"></span>${escapeHtml(t('模型'))}<select class="blora-input" data-route-model>${modelOptions}</select></label>
+            ${fields.map(({ id, label, icon }) => `<section class="ml-route-parameter-card" data-route-card="${id}">
+              <header class="ml-route-parameter-heading"><span data-fluent-icon="${icon}" data-fluent-size="20" aria-hidden="true"></span><span>${escapeHtml(label)}</span><strong data-route-current="${id}"></strong></header>
+              <input class="ml-route-mode-slider" type="range" min="0" max="2" step="1" value="0" data-route-mode="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('模式'))}">
+              <div class="ml-route-mode-labels">${modeLabels.map((text, index) => `<span data-route-mode-label="${id}" data-mode-index="${index}"><span data-fluent-icon="${modeIcons[index]}" data-fluent-size="16" aria-hidden="true"></span>${escapeHtml(text)}</span>`).join('')}</div>
+              <div class="ml-route-value-row" data-route-value-row="${id}" hidden>
+                <div class="ml-route-value-heading"><span data-fluent-icon="settings-20-regular" data-fluent-size="18" aria-hidden="true"></span><span>${escapeHtml(t('指定值'))}</span><strong data-route-value-label="${id}"></strong></div>
+                <input class="ml-route-value-slider" type="range" min="0" max="0" step="1" value="0" data-route-value="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('指定值'))}">
+                <div class="ml-route-value-labels" data-route-value-labels="${id}"></div>
+              </div>
+            </section>`).join('')}
             <p class="ml-request-binding-error" role="alert" hidden></p>
           </div>`,
           footer: `<button type="button" class="blora-button" data-variant="outline" data-route-close>${escapeHtml(t('取消'))}</button>
@@ -295,40 +306,79 @@
         const save = root.querySelector('[data-route-save]');
         const close = root.querySelector('[data-route-close]');
         const error = root.querySelector('[role="alert"]');
-        const editors = fields.map(([field]) => ({
+        const modes = ['inherit', 'passthrough', 'fixed'];
+        const editors = fields.map(({ id: field }) => ({
           field,
           mode: root.querySelector(`[data-route-mode="${field}"]`),
+          current: root.querySelector(`[data-route-current="${field}"]`),
+          modeLabels: [...root.querySelectorAll(`[data-route-mode-label="${field}"]`)],
           value: root.querySelector(`[data-route-value="${field}"]`),
           valueRow: root.querySelector(`[data-route-value-row="${field}"]`),
+          valueLabel: root.querySelector(`[data-route-value-label="${field}"]`),
+          valueLabels: root.querySelector(`[data-route-value-labels="${field}"]`),
         }));
+        const fillSlider = slider => {
+          const max = Math.max(Number(slider.max), 1);
+          slider.style.setProperty('--blora-slider-fill', `${Number(slider.value) / max * 100}%`);
+        };
         const selectedModel = () => models.find(model => model.id === modelSelect.value);
         const showError = message => {
           error.textContent = message;
           error.hidden = !message;
         };
-        const updateValue = editor => { editor.valueRow.hidden = editor.mode.value !== 'fixed'; };
+        const updateValue = editor => {
+          const modeIndex = Number(editor.mode.value);
+          const mode = modes[modeIndex] || 'inherit';
+          editor.current.textContent = modeLabels[modeIndex] || modeLabels[0];
+          editor.current.setAttribute('data-mode', mode);
+          editor.modeLabels.forEach((label, index) => {
+            label.classList.toggle('is-active', index === modeIndex);
+          });
+          editor.valueRow.hidden = mode !== 'fixed';
+          fillSlider(editor.mode);
+          if (mode === 'fixed') {
+            const values = [...editor.valueLabels.querySelectorAll('[data-value-index]')];
+            const valueIndex = Number(editor.value.value);
+            const active = values[valueIndex];
+            editor.valueLabel.textContent = active?.textContent || '';
+            values.forEach((label, index) => label.classList.toggle('is-active', index === valueIndex));
+            fillSlider(editor.value);
+          }
+        };
         const renderModel = () => {
           const model = selectedModel();
           for (const editor of editors) {
             const values = model.options[editor.field];
             const setting = model.settings[editor.field];
             const canKeepFixed = setting?.mode === 'fixed' && values.includes(setting.value);
-            editor.mode.querySelector('[value="fixed"]').disabled = values.length === 0;
-            editor.mode.value = setting?.mode === 'fixed' && !canKeepFixed ? 'inherit' : setting?.mode || 'inherit';
-            setHTML(editor.value, values.map(value => option(value, value === 'standard' ? t('标准') : value === 'fast' ? t('快速') : value)).join(''));
-            if (canKeepFixed) editor.value.value = setting.value;
+            const mode = setting?.mode === 'fixed' && !canKeepFixed ? 'inherit' : setting?.mode || 'inherit';
+            editor.mode.max = values.length ? '2' : '1';
+            editor.mode.value = String(modes.indexOf(mode));
+            editor.mode.disabled = values.length === 0 && setting?.mode !== 'passthrough';
+            editor.value.max = String(Math.max(values.length - 1, 0));
+            editor.value.disabled = values.length < 2;
+            setHTML(editor.valueLabels, values.map((value, index) => `<span data-value-index="${index}">${escapeHtml(valueLabel(value))}</span>`).join(''));
+            editor.value.value = String(Math.max(values.indexOf(canKeepFixed ? setting.value : values[0]), 0));
             updateValue(editor);
           }
           showError('');
         };
         modelSelect.addEventListener('change', renderModel);
-        for (const editor of editors) editor.mode.addEventListener('change', () => updateValue(editor));
+        for (const editor of editors) {
+          editor.mode.addEventListener('input', () => updateValue(editor));
+          editor.value.addEventListener('input', () => updateValue(editor));
+        }
         close.addEventListener('click', () => dialog.close());
         save.addEventListener('click', async () => {
           const model = selectedModel();
-          const settings = Object.fromEntries(editors.map(({ field, mode, value }) => [field,
-            mode.value === 'fixed' ? { mode: 'fixed', value: value.value } : { mode: mode.value },
-          ]));
+          const settings = Object.fromEntries(editors.map(({ field, mode, value }) => {
+            const selectedMode = modes[Number(mode.value)] || 'inherit';
+            const selectedModel = model.options[field];
+            const selectedValue = selectedModel[Number(value.value)];
+            return [field, selectedMode === 'fixed'
+              ? { mode: 'fixed', value: selectedValue }
+              : { mode: selectedMode }];
+          }));
           save.disabled = true;
           modelSelect.disabled = true;
           showError('');

@@ -105,7 +105,7 @@ async function main() {
     await waitFor('!!document.querySelector("#modelLibraryBindingSummary .binding-key-button")');
   };
   const read = (selector, property) => evaluate('document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + ')[' + JSON.stringify(property) + ']');
-  const select = (selector, value) => evaluate('(function(){ const el = document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + '); el.value = ' + JSON.stringify(value) + '; el.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  const select = (selector, value) => evaluate('(function(){ const el = document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + '); el.value = ' + JSON.stringify(value) + '; el.dispatchEvent(new Event("input", { bubbles: true })); })()');
   try {
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: initialization });
@@ -124,16 +124,19 @@ async function main() {
     await open();
     await select('[data-route-model]', 'o4-mini');
     assert.equal(await read('[data-route-value-row="effort"]', 'hidden'), true);
-    await select('[data-route-mode="effort"]', 'passthrough');
+    await select('[data-route-mode="effort"]', '1');
     await evaluate('document.querySelector("blora-dialog[open] [data-route-save]").click()');
     await waitFor('window.routeParameterWrites.length === 1');
     await waitFor(dialogClosed);
     await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent.includes("推理强度：透传")');
     await open();
     await select('[data-route-model]', 'o4-mini');
-    await select('[data-route-mode="effort"]', 'fixed');
-    await select('[data-route-value="effort"]', 'high');
-    await select('[data-route-mode="fast"]', 'passthrough');
+    await select('[data-route-mode="effort"]', '2');
+    await select('[data-route-value="effort"]', '0');
+    await select('[data-route-mode="fast"]', '1');
+    assert.equal(await evaluate('document.querySelector("blora-dialog[open] [data-route-current=effort]").textContent'), '指定值');
+    assert.equal(await evaluate('document.querySelector("blora-dialog[open] [data-route-value-label=effort]").textContent'), '高');
+    assert.equal(await evaluate('!!document.querySelector("blora-dialog[open] [data-route-card=effort] [data-fluent-icon=\"brain-20-regular\"]")'), true);
     await evaluate('document.querySelector("blora-dialog[open] [data-route-save]").click()');
     await waitFor('window.routeParameterWrites.length === 2');
     assert.deepEqual(await evaluate('window.routeParameterWrites[1]'), {

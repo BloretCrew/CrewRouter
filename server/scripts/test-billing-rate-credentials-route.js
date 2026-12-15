@@ -1,33 +1,45 @@
 'use strict';
 
+// Route regression for automatic billing settings after price sources moved to
+// per-provider catalogs. Old global source/credential keys must stay rejected.
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const express = require('express');
-const { encryptSecret, decryptSecret } = require('../utils/secret-crypto');
 
 const settingsStore = new Map([
   ['billing_rates_enabled', false],
-  ['billing_rates_official_bearer_token', encryptSecret('existing-bearer')],
-  ['billing_rates_channel_api_key', encryptSecret('existing-api-key')],
+  ['billing_rates_official_bearer_token', 'legacy-secret'],
+  ['billing_rates_channel_api_key', 'legacy-secret'],
+  ['billing_rates_pending_preview', { generated_at: 'old-preview', models: [] }],
 ]);
+const statements = [];
+let disableModelCalls = 0;
+const client = {
+  async query(sql, params = []) {
+    statements.push(sql);
+    if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+    if (sql.includes('SELECT value FROM settings')) return { rows: [] };
+    if (sql.includes('INSERT INTO settings')) {
+      if (params.length === 2) settingsStore.set(params[0], JSON.parse(params[1]));
+      else if (sql.includes('billing_rates_enabled')) settingsStore.set('billing_rates_enabled', params.length ? JSON.parse(params[0]) : false);
+      else if (sql.includes('billing_rates_pending_preview')) settingsStore.set('billing_rates_pending_preview', params.length ? JSON.parse(params[0]) : null);
+    }
+    if (sql.includes('UPDATE models SET automatic_billing_rates_enabled=FALSE')) disableModelCalls += 1;
+    return { rows: [] };
+  },
+  release() {},
+};
 const pool = {
   async query(sql, params = []) {
-    if (sql.includes('SELECT key,value FROM settings')) {
+    statements.push(sql);
+    if (/SELECT key,\s*value FROM settings/.test(sql)) {
       return { rows: params[0].filter(key => settingsStore.has(key)).map(key => ({ key, value: settingsStore.get(key) })) };
     }
-    if (sql.includes('SELECT value FROM settings')) return { rows: [] };
+    if (/SELECT value FROM settings/.test(sql)) return { rows: [] };
     if (sql.includes('billing_rate_source_status') || sql.includes('FROM billing_rate_quotes')) return { rows: [] };
     return { rows: [] };
   },
-  async connect() {
-    return {
-      async query(sql, params = []) {
-        if (sql.startsWith('INSERT INTO settings')) settingsStore.set(params[0], JSON.parse(params[1]));
-        return { rows: [] };
-      },
-      release() {},
-    };
-  },
+  async connect() { return client; },
 };
 
 const originalLoad = Module._load;
@@ -41,7 +53,13 @@ Module._load = function(request, parent, isMain) {
     return { ACTIONS: { ADMIN_SETTINGS: 'admin_settings' }, logAction: async () => {}, auditMiddleware: () => (_req, _res, next) => next() };
   }
   if (request === '../../utils/automatic-billing-rates' && parent?.filename.endsWith('/routes/admin/settings.js')) {
-    return { readSettings: async () => ({ billing_rates_enabled: false }), refreshConfiguredPriceSources: async () => ({ refreshed: true }) };
+    return {
+      readSettings: async () => ({
+        billing_rates_enabled: settingsStore.get('billing_rates_enabled') === true,
+        billing_rates_pending_preview: settingsStore.get('billing_rates_pending_preview') || null,
+      }),
+      refreshConfiguredPriceSources: async () => ({ modelCount: 0, updatedSources: [], rates: {}, multipliersUpdated: false, failedSources: [] }),
+    };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -63,42 +81,48 @@ async function request(method, path, body) {
 
 (async () => {
   try {
-    let result = await request('PUT', '/billing-rates/settings', { official_url: 'https://official.example/prices', channel_url: '', official_bearer_token: 'new-bearer', channel_api_key: 'new-api-key' });
+    let result = await request('GET', '/billing-rates');
     assert.equal(result.status, 200);
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_bearer_token')), 'new-bearer');
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_channel_api_key')), 'new-api-key');
-    assert.notEqual(settingsStore.get('billing_rates_official_bearer_token'), 'new-bearer');
+    assert.deepEqual(result.body.settings, {
+      enabled: false, interval_days: 7, max_change_percent: 10, window_days: 30,
+    });
+    assert.deepEqual(result.body.sources, []);
+    assert.deepEqual(result.body.quotes, []);
+    assert.deepEqual(result.body.pending_preview, { generated_at: 'old-preview', models: [] });
+    assert.equal(Object.prototype.hasOwnProperty.call(result.body.settings, 'official_url'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(result.body.settings, 'channel_url'), false);
 
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_auth_type: 'api_key', official_credential: 'replacement-api-key' });
+    result = await request('PUT', '/billing-rates/settings', { enabled: false });
     assert.equal(result.status, 200);
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_api_key')), 'replacement-api-key');
-    assert.equal(settingsStore.get('billing_rates_official_bearer_token'), '');
+    assert.equal(settingsStore.get('billing_rates_enabled'), false);
+    assert.equal(settingsStore.get('billing_rates_pending_preview'), null);
+    assert.ok(disableModelCalls >= 1, 'disabling clears automatic_billing_rates_enabled on models');
+    assert.ok(statements.some(sql => sql.includes('SELECT pg_advisory_xact_lock')));
 
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_bearer_token: '', channel_api_key: '' });
+    result = await request('PUT', '/billing-rates/settings', { enabled: true });
+    assert.equal(result.status, 409);
+    assert.match(result.body.error, /预览/);
+    assert.equal(settingsStore.get('billing_rates_enabled'), false);
+
+    const disableCallsBefore = disableModelCalls;
+    result = await request('POST', '/billing-rates/disable');
     assert.equal(result.status, 200);
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_official_api_key')), 'replacement-api-key');
-    assert.equal(decryptSecret(settingsStore.get('billing_rates_channel_api_key')), 'new-api-key');
+    assert.equal(settingsStore.get('billing_rates_enabled'), false);
+    assert.ok(disableModelCalls > disableCallsBefore);
 
-    result = await request('PUT', '/billing-rates/settings', { official_url: '', channel_url: '', official_auth_type: 'none' });
-    assert.equal(result.status, 200);
-    assert.equal(settingsStore.get('billing_rates_official_api_key'), '');
-
-    for (const url of ['https://prices.example/quotes?key=secret', 'ftp://prices.example/quotes', 'https://user:pass@prices.example/quotes']) {
-      result = await request('PUT', '/billing-rates/settings', { official_url: url, channel_url: '' });
-      assert.equal(result.status, 400, `must reject ${url}`);
-    }
-
-    result = await request('GET', '/billing-rates');
-    assert.equal(result.status, 200);
-    const serialized = JSON.stringify(result.body);
-    for (const secret of ['replacement-api-key', 'new-bearer', 'new-api-key', 'aesgcm:']) assert.equal(serialized.includes(secret), false);
-    assert.equal(result.body.settings.official_bearer_token_set, false);
-    assert.equal(result.body.settings.channel_api_key_set, true);
-
-    for (const body of [{ key: 'billing_rates_official_bearer_token', value: 'plaintext' }, { billing_rates_channel_api_key: 'plaintext' }]) {
+    for (const body of [
+      { key: 'billing_rates_official_bearer_token', value: 'plaintext' },
+      { billing_rates_channel_api_key: 'plaintext' },
+      { key: 'billing_rates_enabled', value: true },
+      { billing_rates_enabled: true },
+      { key: 'billing_rates_interval_days', value: 1 },
+      { key: 'billing_rates_pending_preview', value: { generated_at: 'forged', models: [] } },
+    ]) {
       result = await request('PUT', '/settings', body);
       assert.equal(result.status, 400);
+      assert.match(result.body.error, /价格源|自动倍率/);
     }
+    assert.equal(settingsStore.get('billing_rates_enabled'), false);
     console.log('BILLING_RATE_CREDENTIALS_ROUTE_OK');
   } finally {
     server.close();

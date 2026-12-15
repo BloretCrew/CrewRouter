@@ -2,7 +2,9 @@
 const assert = require('node:assert/strict');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
-const { saveQuotes, selectQuote, refreshConfiguredPriceSources } = require('../utils/automatic-billing-rates');
+const fs = require('node:fs');
+const path = require('node:path');
+const { saveQuotes, selectQuote, refreshConfiguredPriceSources, clearProviderPriceSource } = require('../utils/automatic-billing-rates');
 async function main() {
   const cluster = createIsolatedPostgres('provider-billing-prices');
   const pool = new Pool({ ...cluster.connection, max: 3 });
@@ -32,6 +34,30 @@ async function main() {
     assert.deepEqual(refreshedRows.rows.map(row => [row.provider_id, Number(row.input_price)]), [['provider-a',11],['provider-b',13]]);
     const chosen = selectQuote([{ source: 'models_dev', currency: 'CNY', input_price: 1, output_price: 2, fetched_at: new Date() }, { source: 'p:provider-a', provider_id: 'provider-a', currency: 'CNY', input_price: 7, output_price: 9, fetched_at: new Date() }], new Map([['CNY',{rate:1}]]));
     assert.equal(chosen.quote.source, 'p:provider-a');
+    await clearProviderPriceSource(pool, 'provider-a');
+    assert.equal((await pool.query("SELECT COUNT(*) AS count FROM billing_rate_quotes WHERE source='p:provider-a'")).rows[0].count, '0');
+    assert.equal((await pool.query("SELECT COUNT(*) AS count FROM billing_rate_source_status WHERE source='p:provider-a'")).rows[0].count, '0');
+
+    // Both provider deletion routes must clear source status in addition to cascade-deleted quotes.
+    for (const file of ['routes/admin/provider-accounts.js', 'routes/user/providers/providers.js']) {
+      const source = fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+      const start = source.indexOf("router.delete('/providers/:id',");
+      assert.ok(start >= 0, file);
+      const end = source.indexOf('\n});', start);
+      assert.match(source.slice(start, end), /clearProviderPriceSource\([^\n]*providerId/, file);
+    }
+    const toggleSource = fs.readFileSync(path.resolve(__dirname, '../routes/admin/provider-accounts.js'), 'utf8');
+    const toggleStart = toggleSource.indexOf("router.post('/providers/:id/toggle-enabled',");
+    const toggleEnd = toggleSource.indexOf('\n});', toggleStart);
+    const toggleBlock = toggleSource.slice(toggleStart, toggleEnd);
+    assert.match(toggleBlock, /clearProviderPriceSource\(pool, req\.params\.id\)/);
+    assert.match(toggleBlock, /refreshConfiguredPriceSources\(pool, \{ providerId: req\.params\.id \}\)/);
+
+    // Automatic-model fields must stay protected on all user-facing model mutation paths.
+    const userModelsSource = fs.readFileSync(path.resolve(__dirname, '../routes/user/models.js'), 'utf8');
+    assert.match(userModelsSource, /image_ratio = CASE\s+WHEN automatic_billing_rates_enabled THEN image_ratio\s+ELSE \$16/);
+    assert.match(userModelsSource, /model_multiplier = CASE\s+WHEN automatic_billing_rates_enabled THEN model_multiplier\s+ELSE \$20/);
+    assert.match(userModelsSource, /cache_multiplier = CASE\s+WHEN automatic_billing_rates_enabled THEN cache_multiplier/);
     console.log('PROVIDER_BILLING_PRICE_SOURCES_OK');
   } finally { await pool.end(); }
 }

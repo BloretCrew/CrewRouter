@@ -76,7 +76,10 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
           ELSE EXCLUDED.model_multiplier
         END,
         completion_multiplier = EXCLUDED.completion_multiplier,
-        cache_multiplier = EXCLUDED.cache_multiplier,
+        cache_multiplier = CASE
+          WHEN models.automatic_billing_rates_enabled THEN models.cache_multiplier
+          ELSE EXCLUDED.cache_multiplier
+        END,
         upstream_model_id = EXCLUDED.upstream_model_id,
         forward_reasoning_effort = EXCLUDED.forward_reasoning_effort
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',

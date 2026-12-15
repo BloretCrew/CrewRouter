@@ -72,7 +72,7 @@ async function query(sql, values = []) {
     const requests = aggregate === 'COUNT(*)';
     const equivalent = aggregate === 'SUM(equivalent_weight)';
     const used = records.filter(item => item.created_at >= since).reduce((sum, item) => sum + (requests ? 1 : equivalent ? (item.equivalent_requests ?? 1) : item.weighted_tokens), 0);
-    const held = probes.filter(item => item.created_at >= since).reduce((sum, item) => sum + (requests ? 1 : equivalent ? 1 : item.reserved_weight), 0);
+    const held = probes.filter(item => item.created_at >= since).reduce((sum, item) => sum + (requests ? 1 : equivalent ? Number(item.model_multiplier ?? 1) : item.reserved_weight), 0);
     row[column] = String(used + held);
   }
   return { rows: [row] };
@@ -80,7 +80,7 @@ async function query(sql, values = []) {
 
 const now = new Date();
 const record = (weight = 10) => ({ user_id: 1, created_at: now, weighted_tokens: weight });
-const probe = (overrides = {}) => ({ user_id: 1, created_at: now, status: 'reserved', quota_covered: true, reserved_weight: 20, ...overrides });
+const probe = (overrides = {}) => ({ user_id: 1, created_at: now, status: 'reserved', quota_covered: true, reserved_weight: 20, model_multiplier: 1, ...overrides });
 const points = () => calculatePointsToDeduct({ userId: 1, teamId: 2, weightedTokens: 2000000, pointsCost: 99 });
 
 async function verifyUserQuotaRoutes() {
@@ -171,11 +171,12 @@ async function main() {
   assert.equal(await canConsumePoints({ userId: 1, teamId: 2, balance: 0 }), true);
 
   reset({ rules: [{ rule_type: 'equivalent_requests', rule_value: 2.25, duration_hours: 24 }],
-    records: [{ ...record(), equivalent_requests: 1.5 }, { ...record(), equivalent_requests: 0.25 }] });
+    records: [{ ...record(), equivalent_requests: 1.5 }, { ...record(), equivalent_requests: 0.25 }],
+    probes: [probe({ model_multiplier: 2 })] });
   rules = await checkQuotaRules(1, 2);
-  assert.equal(rules[0].used, 1.75);
-  assert.equal(rules[0].remaining, 0.5);
-  state.rules[0].rule_value = 1.75;
+  assert.equal(rules[0].used, 3.75);
+  assert.equal(rules[0].remaining, 0);
+  state.rules[0].rule_value = 3.75;
   rules = await checkQuotaRules(1, 2);
   assert.equal(rules[0].exceeded, true, 'fractional equivalent request limit boundary is exact');
 
