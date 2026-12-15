@@ -276,6 +276,35 @@ test('all five P1 adapters merge, back up, dry-run without writes, and uninstall
   }
 });
 
+test('Codex install records the exact hook and local event activity for trust diagnostics', async () => {
+  const home = temporary('hook-codex-state');
+  try {
+    fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+    const installed = installHooks('codex', { homeDir: home, cliEntry: CLI_ENTRY, dryRun: false });
+    assert.equal(installed.wrote, true);
+    assert.match(installed.command, /--state-file/);
+    const detected = detectHooks({ homeDir: home }).find(item => item.id === 'codex');
+    assert.equal(detected.managed, true);
+    assert.equal(detected.command_matches, true);
+    assert.equal(detected.last_event_at, null);
+    assert.equal(detected.last_event, null);
+
+    const stateFile = path.join(home, '.codex', 'crewrouter-hook-state.json');
+    const payload = JSON.stringify({ hook_event_name: 'Notification', session_id: 'codex-state-session', cwd: '/repo/codex' });
+    const spoolDir = path.join(home, 'spool');
+    const result = await runCli(['hook', '--harness', 'codex', '--state-file', stateFile], {
+      input: payload,
+      env: { CR_HOOK_SPOOL_DIR: spoolDir },
+    });
+    assert.equal(result.code, 0, result.stderr);
+    const after = detectHooks({ homeDir: home }).find(item => item.id === 'codex');
+    assert.equal(after.last_event, 'notification');
+    assert.match(after.last_event_at, /^\d{4}-\d{2}-\d{2}T/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 function startCaptureServer() {
   const requests = [];
   const server = http.createServer((req, res) => {

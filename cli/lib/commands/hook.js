@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { createContext } = require('../context');
 const { printJson, success } = require('../output');
 const { version } = require('../version');
@@ -46,6 +48,26 @@ function parsePayload(text) {
   }
 }
 
+function updateStateFile(file, harness, event) {
+  if (!file || harness !== 'codex' || !event) return;
+  try {
+    const resolved = path.resolve(file);
+    let state = {};
+    try {
+      const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) state = parsed;
+    } catch (_) { /* first event creates the file */ }
+    fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
+    const temporary = `${resolved}.${process.pid}.${Date.now()}.tmp`;
+    state.last_event_at = new Date().toISOString();
+    state.last_event = event;
+    fs.writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(temporary, resolved);
+  } catch (_) {
+    // State is diagnostic only and must not make a hook fail.
+  }
+}
+
 /**
  * Internal harness hook entrypoint. Always exits 0: a hook must never block or
  * fail the calling agent. Unavailable delivery is retained in the bounded spool.
@@ -67,6 +89,7 @@ async function hookCommand(args = {}, { json = false } = {}) {
       if (json) printJson(success(profileName, { skipped: true, reason: 'unmapped event' }));
       return 0;
     }
+    updateStateFile(args['state-file'], normalized.harness, normalized.event);
     let send;
     try {
       const context = createContext(args);

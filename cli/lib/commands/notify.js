@@ -2,7 +2,7 @@
 
 const { createContext, ensureAuthenticated } = require('../context');
 const { printJson, success } = require('../output');
-const { bold, dim, green, red, table, formatTime } = require('../format');
+const { bold, dim, green, red, yellow, table, formatTime } = require('../format');
 const { readAll } = require('../input');
 const { detectHooks } = require('../hooks/adapters');
 const { spoolStats } = require('../hooks/spool');
@@ -257,6 +257,9 @@ async function statusCommand(args, { json = false } = {}) {
       server_harness: item.server_harness,
       detected: item.detected,
       managed: item.managed,
+      command_matches: item.command_matches,
+      last_event_at: item.last_event_at || null,
+      last_event: item.last_event || null,
       events: item.events,
       config_path: item.config_path,
     })),
@@ -299,6 +302,10 @@ async function statusCommand(args, { json = false } = {}) {
     ]));
   }
   if (local.spool.count > 0) console.log(dim('补发离线事件：cr notify hooks flush'));
+  const codex = local.hooks.find(item => item.id === 'codex');
+  if (codex && codex.managed && !codex.last_event_at) {
+    console.log(yellow('Codex 尚未收到事件：请在 Codex 执行 /hooks 审核并信任，或在单次运行加 --dangerously-bypass-hook-trust。'));
+  }
   return authError ? 3 : 0;
 }
 

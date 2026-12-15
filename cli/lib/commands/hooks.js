@@ -61,6 +61,10 @@ async function hooksCommand(args = {}, { json = false } = {}) {
     } else {
       console.log(dim(`${result.name} 的 Hook 已是最新，无需写入。`));
     }
+    if (result.id === 'codex') {
+      console.log(yellow('Codex 0.174+ 默认只运行已审核的 Hook：首次安装后请在 Codex 执行 /hooks 审核并信任，或在单次运行加 --dangerously-bypass-hook-trust。'));
+      if (result.state_written === false) console.log(yellow('Codex Hook 状态文件未能写入，事件仍会上报，但状态检测不可用。'));
+    }
     return 0;
   }
 

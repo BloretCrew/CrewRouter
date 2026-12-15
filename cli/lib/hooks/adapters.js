@@ -22,9 +22,16 @@ function defaultCliEntry() {
   return path.resolve(__dirname, '../../index.js');
 }
 
-function buildCommand(harnessId, cliEntry) {
+function statePath(harnessId, home) {
+  return path.join(baseDir(harnessId, home), 'crewrouter-hook-state.json');
+}
+
+function buildCommand(harnessId, cliEntry, home) {
   const entry = path.resolve(cliEntry || defaultCliEntry());
-  return `${shellQuote(process.execPath)} ${shellQuote(entry)} hook --harness ${harnessId}`;
+  const state = harnessId === 'codex'
+    ? ` --state-file ${shellQuote(statePath(harnessId, home))}`
+    : '';
+  return `${shellQuote(process.execPath)} ${shellQuote(entry)} hook --harness ${harnessId}${state}`;
 }
 
 function managedCommandRe(harnessId) {
@@ -78,8 +85,26 @@ function adapterFor(id) {
   return adapter;
 }
 
-function managedHook(harnessId, cliEntry) {
-  return { type: 'command', command: buildCommand(harnessId, cliEntry), timeout: TIMEOUT_SECONDS };
+function managedHook(harnessId, cliEntry, home) {
+  return { type: 'command', command: buildCommand(harnessId, cliEntry, home), timeout: TIMEOUT_SECONDS };
+}
+
+function readState(harnessId, home) {
+  try {
+    const value = JSON.parse(fs.readFileSync(statePath(harnessId, home), 'utf8'));
+    return isPlainObject(value) ? value : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeState(harnessId, home, state) {
+  try {
+    atomicWrite(statePath(harnessId, home), `${JSON.stringify(state, null, 2)}\n`);
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 function readJsonFile(file) {
@@ -140,9 +165,10 @@ function planJsonInstall(adapter, { home, cliEntry, dryRun }) {
   const value = JSON.parse(JSON.stringify(current.value));
   if (!isPlainObject(value.hooks)) value.hooks = {};
   const harnessId = adapter.id;
-  const desired = managedHook(harnessId, cliEntry);
+  const desired = managedHook(harnessId, cliEntry, home);
   let preserved = 0;
   for (const event of HOOK_EVENTS) {
+    if (!Array.isArray(value.hooks[event])) value.hooks[event] = [];
     const stripped = stripManagedHooks(value.hooks[event], harnessId);
     preserved += stripped.removed;
     value.hooks[event] = [...stripped.groups, { hooks: [{ ...desired }] }];
@@ -211,12 +237,13 @@ function installHooks(id, options = {}) {
   const adapter = adapterFor(id);
   if (adapter.format === 'plugin') return installPlugin(adapter, { home, cliEntry, dryRun });
   const plan = planJsonInstall(adapter, { home, cliEntry, dryRun });
+  const command = buildCommand(adapter.id, cliEntry, home);
   const result = {
     id: adapter.id,
     name: adapter.name,
     server_harness: adapter.serverHarness,
     config_path: plan.file,
-    command: buildCommand(adapter.id, cliEntry),
+    command,
     events: HOOK_EVENTS.slice(),
     exists: plan.exists,
     changed: plan.changed,
@@ -228,8 +255,20 @@ function installHooks(id, options = {}) {
   if (dryRun || !plan.changed) return result;
   assertWritableTarget(plan.file);
   if (plan.exists) result.backup = backupFile(plan.file);
+  let stateWritten = false;
+  if (adapter.id === 'codex') {
+    let previous = {};
+    try { previous = readState(adapter.id, home); } catch (_) { /* corrupt state is replaced */ }
+    stateWritten = writeState(adapter.id, home, {
+      ...previous,
+      command,
+      installed_at: new Date().toISOString(),
+      event_count: HOOK_EVENTS.length,
+    });
+  }
   atomicWrite(plan.file, plan.text);
   result.wrote = true;
+  if (adapter.id === 'codex') result.state_written = stateWritten;
   return result;
 }
 
@@ -238,6 +277,7 @@ function uninstallHooks(id, options = {}) {
   const { dryRun = true } = options;
   const adapter = adapterFor(id);
   if (adapter.format === 'plugin') return uninstallPlugin(adapter, { home, dryRun });
+  if (adapter.id === 'codex' && options.resetState === true) writeState(adapter.id, home, {});
   const file = adapter.configPath(home);
   const current = readJsonFile(file);
   if (!current.exists) {
@@ -389,10 +429,13 @@ function detectHooks(options = {}) {
       detected: fs.existsSync(path.dirname(file)),
       exists: fs.existsSync(file),
       managed: false,
+      command_matches: false,
       changed: false,
       events: [],
       command: null,
-      command_expected: buildCommand(adapter.id, cliEntry),
+      command_expected: buildCommand(adapter.id, cliEntry, home),
+      last_event_at: null,
+      last_event: null,
     };
     if (!entry.exists) return entry;
     if (adapter.format === 'plugin') {
@@ -404,11 +447,18 @@ function detectHooks(options = {}) {
       return entry;
     }
     try {
+      if (!fs.existsSync(file)) return entry;
       const parsed = readJsonFile(file);
       const managed = countManaged(parsed.value, adapter.id);
       entry.managed = managed.count > 0;
+      entry.command_matches = managed.command ? managed.command === entry.command_expected : false;
       entry.events = managed.events;
       entry.command = managed.command;
+      if (adapter.id === 'codex') {
+        const state = readState(adapter.id, home);
+        entry.last_event_at = state.last_event_at || null;
+        entry.last_event = state.last_event || null;
+      }
     } catch { /* invalid config is reported through exists/managed */ }
     return entry;
   });
