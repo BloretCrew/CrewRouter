@@ -10,12 +10,14 @@ const debugging = process.env.BLORA_CDP_URL || 'http://127.0.0.1:18572';
 function installFixtures() {
   const originalFetch = window.fetch;
   window.routeParameterWrites = [];
+  window.routeParameterSettings = new Map();
   window.fetch = async (input, options) => {
     const match = /^\/api\/user\/api-keys\/(\d+)\/route-parameters$/.exec(String(input));
     if (match && (!options?.method || options.method === 'GET')) {
+      const settings = JSON.parse(window.routeParameterSettings.get(match[1]) || '{}');
       return Response.json({ models: [
-        { id: 'o4-mini', name: 'GPT-5', provider_name: 'OpenAI', options: { effort: ['high'], fast: ['standard', 'fast'] }, settings: {} },
-        { id: 'deepseek-chat', name: 'DeepSeek Chat', provider_name: 'DeepSeek', options: { effort: [], fast: ['standard', 'fast'] }, settings: {} },
+        { id: 'o4-mini', name: 'GPT-5', provider_name: 'OpenAI', options: { effort: ['high'], fast: ['standard', 'fast'] }, settings: settings['o4-mini'] || {} },
+        { id: 'deepseek-chat', name: 'DeepSeek Chat', provider_name: 'DeepSeek', options: { effort: ['medium'], fast: ['standard', 'fast'] }, settings: settings['deepseek-chat'] || {} },
       ] });
     }
     if (match && options?.method === 'PUT') {
@@ -23,12 +25,11 @@ function installFixtures() {
       if (!new Headers(options.headers).has('x-csrf-token')) {
         return Response.json({ error: 'Missing CSRF' }, { status: 403 });
       }
-      const response = await originalFetch(input, options);
-      if (response.ok) {
-        window.routeParameterWrites.push({ id: +match[1], modelId, settings });
-        return Response.json({ success: true, settings });
-      }
-      return response;
+      window.routeParameterWrites.push({ id: +match[1], modelId, settings });
+      const stored = JSON.parse(window.routeParameterSettings.get(match[1]) || '{}');
+      stored[modelId] = settings;
+      window.routeParameterSettings.set(match[1], JSON.stringify(stored));
+      return Response.json({ success: true, settings });
     }
     const response = await originalFetch(input, options);
     if (String(input) !== '/api/user/api-keys' || (options?.method && options.method !== 'GET')) return response;
@@ -89,7 +90,9 @@ async function main() {
   };
   const load = async () => {
     await send('Page.navigate', { url: base + '/console#modelLibrary' });
-    await waitFor('!!document.querySelector("#modelLibraryBindingSummary .binding-model-name")');
+    await waitFor('!!window.app && !!document.getElementById("modelLibraryBindingSummary")');
+    await evaluate('app._loadLibraryKeys()');
+    await waitFor('!!document.querySelector("#modelLibraryBindingSummary .binding-key-button")');
   };
   const read = (selector, property) => evaluate('document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + ')[' + JSON.stringify(property) + ']');
   const select = (selector, value) => evaluate('(function(){ const el = document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + '); el.value = ' + JSON.stringify(value) + '; el.dispatchEvent(new Event("change", { bubbles: true })); })()');
@@ -126,6 +129,12 @@ async function main() {
     assert.deepEqual(await evaluate('window.routeParameterWrites[1]'), {
       id: keyId, modelId: 'o4-mini', settings: { effort: { mode: 'fixed', value: 'high' }, fast: { mode: 'passthrough' } },
     });
+    await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：高 · 加速模式：透传"');
+    const boundModelId = await evaluate('app._getSelectedLibraryKey().current_model_id');
+    await evaluate('window.routeParameterSettings.set(String(app._librarySelectedKeyId), JSON.stringify({ "o4-mini": { effort: { mode: "fixed", value: "high" }, fast: { mode: "passthrough" } }, "deepseek-chat": { effort: { mode: "fixed", value: "medium" }, fast: { mode: "passthrough" } } }))');
+    await evaluate('app._getSelectedLibraryKey().current_model_id = "deepseek-chat"; app._getSelectedLibraryKey().current_model_name = "DeepSeek Chat"; app._updateLibraryBindingBar()');
+    await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：中 · 加速模式：透传"');
+    await evaluate('app._getSelectedLibraryKey().current_model_id = ' + JSON.stringify(boundModelId) + '; app._getSelectedLibraryKey().current_model_name = "GPT-5"; app._updateLibraryBindingBar()');
     await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：高 · 加速模式：透传"');
     await evaluate('document.querySelector("#libraryKeyChips .ml-key-choice:not(.is-selected):not(.ml-key-expand)").click()');
     assert.notEqual(await evaluate('app._getSelectedLibraryKey().id'), keyId);

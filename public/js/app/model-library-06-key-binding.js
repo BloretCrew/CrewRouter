@@ -194,9 +194,7 @@
       const uptimeHtml = modelId
         ? `<div class="binding-uptime">${this._renderLibraryUptime(String(modelId), modelName, null)}</div>`
         : '';
-      if (modelId && !key.route_parameter_settings?.[String(modelId)]) {
-        this._loadLibraryRouteParameterSummary(key, modelId);
-      }
+      if (modelId) this._loadLibraryRouteParameterSummary(key, modelId);
 
       setHTML(summary, `
         <div class="binding-active">
@@ -245,6 +243,7 @@
       const keyId = String(key.id);
       const targetModelId = String(modelId);
       const url = `/api/user/api-keys/${key.id}/route-parameters`;
+      if (key.route_parameter_settings?.[targetModelId]) return;
       try {
         const response = await fetch(url, { credentials: 'same-origin' });
         const data = await response.json();
