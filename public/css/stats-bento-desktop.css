@@ -157,17 +157,19 @@
     position: relative;
   }
 
-  /* ---------- Top Status Pill Bar ---------- */
+  /* ---------- Top Status Pill Bar（仅桌面端显示，默认隐藏） ---------- */
+}
+
+.cr-library-pills-host {
+  display: none;
+}
+
+@media (min-width: 641px) {
   .cr-library-pills-host {
-    display: none;
+    display: block;
+    margin-block-end: 14px;
   }
 
-  @media (min-width: 641px) {
-    .cr-library-pills-host {
-      display: block;
-      margin-block-end: 14px;
-    }
-  }
 
   .cr-health-pills {
     display: flex;

@@ -73,7 +73,7 @@
   }
 
   async function getStatus(scope = DEFAULT_SCOPE) {
-    const { response, data } = await request('/api/security/sudo');
+    const { response, data } = await request(`/api/security/sudo?scope=${encodeURIComponent(scope)}`);
     if (!response.ok) return { active: false };
     return data.sudo || { active: false };
   }

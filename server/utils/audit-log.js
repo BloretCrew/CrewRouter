@@ -85,6 +85,7 @@ const ACTIONS = {
   CONNECTOR_PAIR: 'connector.pair',
   CONNECTOR_REVOKE: 'connector.revoke',
   CONNECTOR_ROTATE: 'connector.rotate',
+  CONNECTOR_TERMINAL: 'connector.terminal',
 
   // 管理员
   ADMIN_USER_UPDATE: 'admin.user_update',

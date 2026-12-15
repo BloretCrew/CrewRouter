@@ -149,6 +149,8 @@
       const modelName = key.current_model_name
         || (currentMatchesKey ? this._libraryCurrentModel.name : '')
         || '';
+      const modelId = key.current_model_id || '';
+      const routeParameterSummary = modelId ? this._getLibraryRouteParameterSummary(key, modelId) : '';
 
       const harnessList = Array.isArray(key.harness_models) ? key.harness_models : [];
       const harnessChips = harnessList.length
@@ -189,10 +191,12 @@
         || (currentMatchesKey ? (this._libraryCurrentModel.provider_name || '') : '')
         || '';
       const speedMeta = this._renderBindingSpeedMeta(key);
-      const modelId = key.current_model_id || '';
       const uptimeHtml = modelId
         ? `<div class="binding-uptime">${this._renderLibraryUptime(String(modelId), modelName, null)}</div>`
         : '';
+      if (modelId && !key.route_parameter_settings?.[String(modelId)]) {
+        this._loadLibraryRouteParameterSummary(key, modelId);
+      }
 
       setHTML(summary, `
         <div class="binding-active">
@@ -201,10 +205,9 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('供应商'), providerName ? renderProviderNameTag(providerName) : '')}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
-            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${speedMeta}</span>`)}
+            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${speedMeta}</span>`)}
           </div>
           ${uptimeHtml}
-          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.openLibraryRouteParametersDialog()">${escapeHtml(t('路由参数'))}</button>
           ${keySwitchRow}
           ${harnessChips}
         </div>`);
@@ -215,6 +218,46 @@
       }
       this._renderLibraryStickyKeyBtn();
       window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+    },
+
+    _getLibraryRouteParameterSummary(key, modelId) {
+      const settings = key?.route_parameter_settings?.[String(modelId)] || {};
+      const entries = [
+        ['effort', t('推理强度')],
+        ['fast', t('加速模式')],
+      ];
+      return entries.flatMap(([field, label]) => {
+        const setting = settings[field];
+        if (!setting || setting.mode === 'inherit') return [];
+        const value = setting.mode === 'passthrough'
+          ? t('透传')
+          : setting.value === 'high' ? t('高')
+            : setting.value === 'medium' ? t('中')
+              : setting.value === 'low' ? t('低')
+                : setting.value === 'fast' ? t('快速')
+                  : setting.value === 'standard' ? t('标准') : setting.value;
+        return value ? [`${label}：${value}`] : [];
+      }).join(' · ');
+    },
+
+    async _loadLibraryRouteParameterSummary(key, modelId) {
+      if (!key || !modelId) return;
+      const keyId = String(key.id);
+      const targetModelId = String(modelId);
+      const url = `/api/user/api-keys/${key.id}/route-parameters`;
+      try {
+        const response = await fetch(url, { credentials: 'same-origin' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || t('加载失败'));
+        if (String(this._getSelectedLibraryKey()?.id) !== keyId
+          || String(this._getSelectedLibraryKey()?.current_model_id || '') !== targetModelId) return;
+        const model = (data.models || []).find(item => String(item.id) === targetModelId);
+        key.route_parameter_settings ||= {};
+        key.route_parameter_settings[targetModelId] = model?.settings || {};
+        this._updateLibraryBindingBar();
+      } catch (error) {
+        console.warn(t('[模型库] 加载路由参数摘要失败:'), error);
+      }
     },
 
     async openLibraryRouteParametersDialog() {
@@ -298,7 +341,10 @@
             });
             const saved = await result.json();
             if (!result.ok) throw new Error(saved.error || t('保存失败'));
+            key.route_parameter_settings ||= {};
+            key.route_parameter_settings[String(model.id)] = saved.settings || {};
             dialog.close();
+            this._updateLibraryBindingBar();
             this.showToast(t('路由参数已保存'), 'success');
           } catch (err) {
             showError(err.message || t('保存失败'));

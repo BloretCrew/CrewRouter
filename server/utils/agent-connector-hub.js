@@ -142,7 +142,10 @@ class ConnectorHub {
       });
     });
     ws.on('pong', () => { connection.alive = true; connection.lastActivity = Date.now(); });
-    ws.on('close', () => void this._onClose(connection));
+    ws.on('close', (code, reason) => {
+      Logger.info(`[连接器] 连接关闭 connector=${connector.id} code=${code} reason=${String(reason || '').slice(0, 200)}`);
+      void this._onClose(connection);
+    });
     ws.on('error', (error) => Logger.warn(`[连接器] WebSocket 错误 connector=${connector.id}: ${error.message}`));
     const helloTimeout = setTimeout(() => {
       if (!connection.hello && this.connections.get(connector.id) === connection) {
@@ -249,6 +252,7 @@ class ConnectorHub {
       connection.pending.delete(message.id);
       const error = new Error(String(message.error?.message || 'Connector request failed'));
       error.code = isSafeId(message.error?.code) ? message.error.code : 'request_failed';
+      Logger.warn(`[连接器] 请求失败 connector=${connection.connector.id} method=${pending.method || '?'} code=${error.code}: ${error.message}`);
       pending.reject(error);
       return;
     }
@@ -291,6 +295,7 @@ class ConnectorHub {
       connection.connectorVersion = typeof params.connector?.version === 'string'
         ? params.connector.version.slice(0, 40)
         : null;
+      Logger.info(`[连接器] 握手完成 connector=${connection.connector.id} version=${connection.connectorVersion || '?'} capabilities=${params.capabilities.join(',')}`);
       if (typeof params.limits?.maxPromptBytes === 'number' && Number.isSafeInteger(params.limits.maxPromptBytes)) {
         connection.maxPromptBytes = Math.max(1, Math.min(params.limits.maxPromptBytes, 1024 * 1024));
       }
@@ -709,18 +714,7 @@ class ConnectorHub {
       if (last.rows[0]?.role === 'assistant') {
         await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`, [payload.text, sequence, last.rows[0].id]);
       } else if (payload.text.trim() !== '') {
-        const recentAssistant = await client.query(
-          `SELECT id, content FROM agent_messages
-           WHERE thread_id = $1 AND role = 'assistant'
-             AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)
-           ORDER BY id DESC LIMIT 1 FOR UPDATE`,
-          [threadId]
-        );
-        if (recentAssistant.rows[0] && (recentAssistant.rows[0].content || '').trim() === payload.text.trim()) {
-          await client.query(`UPDATE agent_messages SET connector_sequence = $1 WHERE id = $2`, [sequence, recentAssistant.rows[0].id]);
-        } else {
-          await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
-        }
+        await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
       }
     } else if (type === 'plan.updated') {
       // The latest plan replaces the whole checklist and is not part of the

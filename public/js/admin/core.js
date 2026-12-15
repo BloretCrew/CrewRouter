@@ -289,6 +289,16 @@
         saveUserBtn.addEventListener('click', () => this.saveUser());
       }
 
+      // 云端 Worker 操作按钮
+      const provisionCloudAgentBtn = document.getElementById('editUserCloudAgentProvision');
+      if (provisionCloudAgentBtn) {
+        provisionCloudAgentBtn.addEventListener('click', () => this.provisionCloudAgent());
+      }
+      const teardownCloudAgentBtn = document.getElementById('editUserCloudAgentTeardown');
+      if (teardownCloudAgentBtn) {
+        teardownCloudAgentBtn.addEventListener('click', () => this.teardownCloudAgent());
+      }
+
       // 保存模型按钮
       const saveModelBtn = document.getElementById('saveModelBtn');
       if (saveModelBtn) {

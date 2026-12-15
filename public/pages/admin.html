@@ -1265,9 +1265,12 @@
               <p style="font-size:13px;color:var(--muted-foreground);margin:0;"><span data-i18n="查看近期 API 调用失败记录，便于排查上游故障与用户问题">查看近期 API 调用失败记录，便于排查上游故障与用户问题</span></p>
             </div>
             <div class="section-actions">
+              <button type="button" id="errorSourceApiBtn" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.showErrorSource('api')"><span data-i18n="API 错误">API 错误</span></button>
+              <button type="button" id="errorSourceAgentBtn" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.showErrorSource('agent')"><span data-i18n="Agent 会话上报">Agent 会话上报</span></button>
               <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.loadErrorLogs()"><span data-i18n="刷新">刷新</span></button>
             </div>
           </div>
+          <div id="errorSourceApiPane">
           <div class="admin-filter-bar cr-log-filters" style="margin-bottom:16px;">
             <div class="m-search-row">
               <input type="search" id="errorLogUserFilter" class="blora-input input" placeholder="用户 ID 或用户名..." data-i18n-placeholder="用户 ID 或用户名...">
@@ -1298,6 +1301,16 @@
             <button type="button" id="errorLogPrevBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.loadErrorLogs(adminApp.errorLogPage - 1)" disabled><span data-i18n="上一页">上一页</span></button>
             <span id="errorLogPageInfo" style="padding:8px 12px;color:var(--muted-foreground);"></span>
             <button type="button" id="errorLogNextBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.loadErrorLogs(adminApp.errorLogPage + 1)"><span data-i18n="下一页">下一页</span></button>
+          </div>
+          <div id="errorSourceAgentPane" hidden>
+            <div id="agentReportsList" class="models-table">
+              <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+            </div>
+            <div style="display:flex;justify-content:center;gap:8px;margin-top:16px;">
+              <button type="button" id="agentReportsPrevBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.loadAgentErrorReports(adminApp.agentReportsPage - 1)" disabled><span data-i18n="上一页">上一页</span></button>
+              <span id="agentReportsPageInfo" style="padding:8px 12px;color:var(--muted-foreground);"></span>
+              <button type="button" id="agentReportsNextBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.loadAgentErrorReports(adminApp.agentReportsPage + 1)"><span data-i18n="下一页">下一页</span></button>
+            </div>
           </div>
         </div>
       </div>
@@ -1960,6 +1973,14 @@
           <label for="editUserCloudAgentQuotaMb"><span data-i18n="工作区配额（MB）">工作区配额（MB）</span></label>
           <input type="number" id="editUserCloudAgentQuotaMb" class="input" min="0" max="65536" value="512">
           <small style="color:var(--muted-foreground);margin-top:4px;display:block;" data-i18n="该用户云端 Worker 持久工作区的最大磁盘用量。">该用户云端 Worker 持久工作区的最大磁盘用量。</small>
+        </div>
+      </div>
+      <div class="form-group" style="grid-column:1 / -1;">
+        <span data-i18n="云端 Worker 状态">云端 Worker 状态</span>
+        <small id="editUserCloudAgentStatus" style="color:var(--muted-foreground);margin-top:4px;display:block;" aria-live="polite"></small>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" id="editUserCloudAgentProvision" class="blora-button" data-variant="secondary" data-size="sm"><span data-i18n="立即开通 / 重建 Worker">立即开通 / 重建 Worker</span></button>
+          <button type="button" id="editUserCloudAgentTeardown" class="blora-button" data-variant="outline" data-size="sm"><span data-i18n="停止 Worker">停止 Worker</span></button>
         </div>
       </div>
     </div>
@@ -2964,8 +2985,8 @@
   <script src="/js/admin-policies-members.js?v=refactor-20261129" defer></script>
   <script src="/js/admin-policies-exceptions.js?v=refactor-20261129" defer></script>
   <script src="/js/admin-policies-notify.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/core.js?v=cr-liquid-43" defer></script>
-  <script src="/js/admin/users.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/core.js?v=cloud-agent-1" defer></script>
+  <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/models-01-editor.js?v=cache-standard-20261212" defer></script>
   <script src="/js/admin/models-02-batch.js?v=cache-standard-20261212" defer></script>

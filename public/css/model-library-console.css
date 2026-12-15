@@ -73,6 +73,7 @@
 .ml-route-parameters-form label { display: grid; gap: 6px; font-size: 0.875rem; }
 .ml-route-parameters-form [hidden] { display: none; }
 .ml-route-parameters-form select { width: 100%; min-width: 0; }
+#modelLibraryPage .ml-route-parameter-summary { color: var(--lg-fg-secondary); font-size: 0.75rem; font-weight: 400; line-height: 1.4; }
 .lg-scope .ml-request-binding-form-heading { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 500; }
 .lg-scope .ml-request-binding-form label { display: grid; gap: 6px; color: var(--lg-fg-secondary); font-size: 12.5px; }
 .lg-scope .ml-request-binding-form :is(blora-select, input.blora-input, datalist) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }

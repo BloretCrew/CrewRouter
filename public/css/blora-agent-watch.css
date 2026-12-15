@@ -1,0 +1,603 @@
+/* =========================================================================
+   Blora Agent · Apple Watch（watchOS 信息 App 1:1 复刻）
+   参考：temp/images/apple-watch-imessages（374px 宽截图，1vw = 3.74px）
+   仅在手表视口（≤ 260px）生效，不影响手机 / 桌面。
+   ========================================================================= */
+@media (max-width: 260px) {
+  body:has(#bloraAgentPage.active) {
+    --w-bg: #000;
+    --w-fill: #262628;
+    --w-fill-hi: #2f2f31;
+    --w-blue: #3e8ff0;
+    --w-title: #4a9cf3;
+    --w-gray: #8d8d92;
+    --w-text: #fff;
+    --w-btn: 17.1vw;           /* 64px 圆形按钮 */
+    --w-edge: 7vw;             /* 26px 左右边距 */
+    --w-font: 6.95vw;          /* 26px 正文 */
+    --w-small: 5.9vw;          /* 22px 次要文字 */
+    background: #000 !important;
+    color: #fff;
+    font-family: -apple-system, "SF Pro Text", "SF Compact Text", "PingFang SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* ---------- 隐藏控制台外壳 ---------- */
+  body:has(#bloraAgentPage.active) .sidebar,
+  body:has(#bloraAgentPage.active) #mobileBottomTabBar,
+  body:has(#bloraAgentPage.active) .main-content > :not(#bloraAgentPage):not(:has(#bloraAgentPage)) { display: none !important; }
+  body:has(#bloraAgentPage.active) .app-container,
+  body:has(#bloraAgentPage.active) .main-content {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100vw !important;
+    min-height: 0 !important;
+    background: #000 !important;
+  }
+
+  #bloraAgentPage.blora-agent-page.page.active {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #000 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    overflow: hidden !important;
+  }
+  #bloraAgentPage .ba-body {
+    display: block !important;
+    height: 100% !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    background: #000 !important;
+  }
+  #bloraAgentPage .ba-main {
+    position: relative;
+    display: flex !important;
+    flex-direction: column;
+    height: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #000 !important;
+    box-shadow: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: none;
+  }
+  #bloraAgentPage .ba-main::-webkit-scrollbar { display: none; }
+  #bloraAgentPage :is(.ba-options, #baChatOptions, #baRightToggle, #baRightPanel, #baRightResizer,
+    .ba-connector-status, .ba-daemon, #baImageSize, #baRpNotice, .ba-overlay) { display: none !important; }
+
+  /* ---------- 顶栏：返回 · 时间/名称 · 头像 ---------- */
+  #bloraAgentPage .chat-heading {
+    position: sticky !important;
+    top: 0;
+    z-index: 5;
+    display: grid !important;
+    grid-template-columns: var(--w-btn) 1fr var(--w-btn);
+    align-items: start;
+    gap: 0;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 8vw var(--w-edge) 2.7vw !important;
+    border: 0 !important;
+    background: linear-gradient(#000 0, #000 60%, rgba(0,0,0,0)) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  #bloraAgentPage .chat-heading::before {          /* 时间 */
+    content: var(--w-clock, "");
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    margin-top: -0.6vw;
+    font: 600 7vw/1 -apple-system, "SF Compact Rounded", "SF Pro Rounded", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    color: #fff;
+  }
+  #bloraAgentPage .chat-heading .chat-identity {
+    display: contents !important;
+    position: static !important;
+    transform: none !important;
+  }
+  #bloraAgentPage .chat-heading #baChatName::after { display: none !important; }
+  #bloraAgentPage .chat-heading #baChatName {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    justify-self: center;
+    max-width: 100%;
+    margin-top: 9.6vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 600 7vw/1.05 -apple-system, "PingFang SC", system-ui, sans-serif;
+    color: var(--w-title) !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    pointer-events: none;
+  }
+  #bloraAgentPage .chat-heading .chat-avatar {
+    grid-column: 3;
+    grid-row: 1;
+    display: block !important;
+    width: var(--w-btn) !important;
+    height: var(--w-btn) !important;
+    margin: 0 !important;
+    border-radius: 50% !important;
+    background: radial-gradient(circle at 40% 35%, #c9f3a8, #8fd36b 70%) !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  /* 圆形玻璃按钮（返回 / 加号 / 关闭 / 新建） */
+  #bloraAgentPage :is(#baHistoryToggle, #baHistoryBack, #baNew, .chat-plus, .w-tools-close) {
+    display: inline-grid !important;
+    place-items: center;
+    width: var(--w-btn) !important;
+    height: var(--w-btn) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: var(--w-fill) !important;
+    box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.22), inset 0 -0.5px 0 rgba(255,255,255,0.06) !important;
+    color: #fff !important;
+    font-size: 0 !important;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #bloraAgentPage :is(#baHistoryToggle, #baHistoryBack, #baNew, .chat-plus, .w-tools-close):active { transform: scale(0.92); background: var(--w-fill-hi) !important; }
+  #bloraAgentPage :is(#baHistoryToggle, #baHistoryBack, #baNew, .chat-plus, .w-tools-close) > * { display: none !important; }
+  #bloraAgentPage #baHistoryToggle { grid-column: 1; grid-row: 1; position: static !important; inset: auto !important; }
+  #bloraAgentPage :is(#baHistoryBack, #baNew, .chat-plus) { position: static !important; inset: auto !important; transform: none; }
+  #bloraAgentPage :is(#baHistoryToggle, #baHistoryBack, #baNew, .chat-plus, .w-tools-close)::after {
+    content: "" !important;
+    display: block !important;
+    width: calc(var(--w-btn) * 0.5) !important;
+    height: calc(var(--w-btn) * 0.5) !important;
+    background: #fff !important;
+    -webkit-mask: var(--w-icon) center / contain no-repeat;
+    mask: var(--w-icon) center / contain no-repeat;
+  }
+  #bloraAgentPage :is(#baHistoryToggle, #baHistoryBack)::after {
+    --w-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M19.5 7 10.5 16l9 9' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  #bloraAgentPage .chat-plus::after {
+    --w-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 6.5v19M6.5 16h19' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  #bloraAgentPage .w-tools-close::after {
+    --w-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='m8.5 8.5 15 15m0-15-15 15' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  #bloraAgentPage #baNew::after {
+    --w-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M15 6.5H10a3.5 3.5 0 0 0-3.5 3.5v12a3.5 3.5 0 0 0 3.5 3.5h12a3.5 3.5 0 0 0 3.5-3.5v-5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='m14 18 .8-3.6L24.3 5a2 2 0 0 1 2.8 2.8l-9.5 9.4z' fill='%23000'/%3E%3C/svg%3E");
+  }
+
+  /* ---------- 消息气泡 ---------- */
+  #bloraAgentPage .ba-thread {
+    flex: 0 0 auto;
+    display: flex !important;
+    flex-direction: column;
+    gap: 2.4vw !important;
+    padding: 0 6.4vw 0 5.9vw !important;
+    margin: 0 !important;
+    background: #000 !important;
+    overflow: visible !important;
+    max-width: none !important;
+    font-size: var(--w-font);
+  }
+  #bloraAgentPage .ba-thread > * { max-width: 100% !important; }
+  #bloraAgentPage #baThread .ba-bubble {
+    position: relative !important;
+    width: auto !important;
+    max-width: 82% !important;
+    margin: 0 !important;
+    padding: 2.9vw 4.8vw 3.2vw !important;
+    border: 0 !important;
+    border-radius: 8.3vw !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    font: 400 var(--w-font)/1.3 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    letter-spacing: 0.01em;
+    color: #fff !important;
+    overflow: visible !important;
+    word-break: break-word;
+  }
+  #bloraAgentPage .ba-bubble--assistant {
+    align-self: flex-start !important;
+    background: var(--w-fill) !important;
+    margin-bottom: 1.6vw !important;
+  }
+  #bloraAgentPage .ba-bubble--user {
+    align-self: flex-end !important;
+    background: var(--w-blue) !important;
+    margin-bottom: 1.6vw !important;
+  }
+  #bloraAgentPage .ba-bubble--assistant + .ba-bubble--assistant,
+  #bloraAgentPage .ba-bubble--user + .ba-bubble--user { margin-top: -1.2vw !important; }
+  /* iMessage 尾巴（覆盖桌面版头像伪元素） */
+  #bloraAgentPage #baThread .ba-bubble::before,
+  #bloraAgentPage #baThread .ba-bubble::after {
+    content: "" !important;
+    position: absolute !important;
+    top: auto !important;
+    bottom: 0 !important;
+    display: block !important;
+    height: 5.6vw !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    z-index: 0;
+  }
+  #bloraAgentPage #baThread .ba-bubble--assistant::before {
+    left: -1.9vw !important; right: auto !important;
+    width: 5.6vw !important;
+    background: var(--w-fill) !important;
+    border-radius: 0 0 4.3vw 0 / 0 0 3.7vw 0 !important;
+  }
+  #bloraAgentPage #baThread .ba-bubble--assistant::after {
+    left: -7vw !important; right: auto !important;
+    width: 7vw !important;
+    background: #000 !important;
+    border-radius: 0 0 2.7vw 0 !important;
+  }
+  #bloraAgentPage #baThread .ba-bubble--user::before {
+    right: -1.9vw !important; left: auto !important;
+    width: 5.6vw !important;
+    background: var(--w-blue) !important;
+    border-radius: 0 0 0 4.3vw / 0 0 0 3.7vw !important;
+  }
+  #bloraAgentPage #baThread .ba-bubble--user::after {
+    right: -7vw !important; left: auto !important;
+    width: 7vw !important;
+    background: #000 !important;
+    border-radius: 0 0 0 2.7vw !important;
+  }
+  #bloraAgentPage #baThread .ba-bubble--assistant:has(+ .ba-bubble--assistant)::before,
+  #bloraAgentPage #baThread .ba-bubble--assistant:has(+ .ba-bubble--assistant)::after,
+  #bloraAgentPage #baThread .ba-bubble--user:has(+ .ba-bubble--user)::before,
+  #bloraAgentPage #baThread .ba-bubble--user:has(+ .ba-bubble--user)::after { display: none !important; }
+  #bloraAgentPage #baThread .ba-bubble > * { position: relative; z-index: 1; }
+  /* 发送者名称（截图中气泡上方的灰色名字） */
+  #bloraAgentPage #baThread .ba-bubble--assistant:not(.ba-bubble--assistant + .ba-bubble--assistant) { margin-top: 8.6vw !important; }
+  #bloraAgentPage #baThread .ba-bubble--assistant:not(.ba-bubble--assistant + .ba-bubble--assistant) .ba-markdown::before {
+    position: absolute !important;
+    top: -9.4vw !important;
+    left: -2.4vw !important;
+    font: 400 var(--w-small)/1.3 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    color: var(--w-gray) !important;
+  }
+  #bloraAgentPage .ba-bubble .ba-markdown { font: inherit !important; color: inherit !important; overflow: visible !important; contain: none !important; }
+  #bloraAgentPage .ba-bubble .ba-markdown > :first-child { margin-top: 0 !important; }
+  #bloraAgentPage .ba-bubble .ba-markdown > :last-child { margin-bottom: 0 !important; }
+  #bloraAgentPage .ba-bubble .ba-markdown :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 0.5em !important; font-size: inherit !important; }
+  #bloraAgentPage .ba-bubble .ba-markdown :is(h1,h2,h3,h4,h5,h6) { margin: 0 0 .3em !important; font-size: 1em !important; font-weight: 600 !important; }
+  #bloraAgentPage .ba-bubble .ba-markdown :is(pre, code) { font-size: 0.8em !important; background: rgba(255,255,255,0.08) !important; border-radius: 2vw; white-space: pre-wrap; }
+  #bloraAgentPage .ba-bubble .ba-markdown a { color: inherit !important; text-decoration: underline; }
+  #bloraAgentPage .ba-bubble--user .ba-markdown a { color: #fff !important; }
+  #bloraAgentPage :is(.ba-thinking, .ba-tool, .ba-activity, .ba-card, .ba-notice, .ba-question, .ba-plan, .ba-work-status) {
+    font-size: var(--w-small) !important;
+    color: var(--w-gray) !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  #bloraAgentPage .ba-work-status { margin: 0 5.9vw 2vw !important; padding: 0 !important; }
+  #bloraAgentPage .ba-plan { margin: 0 4vw 2vw !important; }
+  #bloraAgentPage .ba-thread blora-empty { color: var(--w-gray); font-size: var(--w-small); }
+
+  /* ---------- 输入栏：＋ · iMessage 胶囊 ---------- */
+  #bloraAgentPage .ba-composer {
+    position: sticky !important;
+    bottom: 0;
+    z-index: 4;
+    display: grid !important;
+    grid-template-columns: var(--w-btn) 1fr;
+    align-items: center;
+    column-gap: 3.2vw;
+    margin: 0 !important;
+    padding: 2.6vw 4.8vw 4.8vw var(--w-edge) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: linear-gradient(rgba(0,0,0,0), #000 22%) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    max-width: none !important;
+  }
+  #bloraAgentPage .ba-composer::before, #bloraAgentPage .ba-composer::after { display: none !important; }
+  #bloraAgentPage .ba-composer .ba-attachments { grid-column: 1 / -1; grid-row: 1; margin-bottom: 2vw; }
+  #bloraAgentPage .ba-composer .chat-plus { grid-column: 1; grid-row: 2; }
+  #bloraAgentPage .ba-composer #baInput {
+    grid-column: 2;
+    grid-row: 2;
+    box-sizing: border-box;
+    width: 100% !important;
+    height: 18.7vw !important;           /* 70px */
+    min-height: 18.7vw !important;
+    max-height: 18.7vw !important;
+    margin: 0 !important;
+    padding: 5.3vw 6.4vw 0 !important;
+    border: 0 !important;
+    border-radius: 9.4vw !important;
+    background: var(--w-fill) !important;
+    box-shadow: inset 0 0.6px 0 rgba(255,255,255,0.2), inset 0 -0.5px 0 rgba(255,255,255,0.05) !important;
+    font: 400 var(--w-font)/1.2 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    color: #fff !important;
+    resize: none !important;
+    overflow: hidden !important;
+    white-space: nowrap;
+    outline: none !important;
+    caret-color: var(--w-blue);
+  }
+  #bloraAgentPage .ba-composer #baInput::placeholder { color: var(--w-gray) !important; opacity: 1; }
+  #bloraAgentPage .ba-composer :is(#baSend, #baStop) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    width: 13.4vw !important;
+    height: 13.4vw !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin-right: 2.7vw !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: var(--w-blue) !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    font-size: 0 !important;
+    display: inline-grid !important;
+    place-items: center;
+  }
+  #bloraAgentPage .ba-composer #baStop { background: #ff453a !important; }
+  #bloraAgentPage .ba-composer :is(#baSend, #baStop) > [data-i18n] { display: none !important; }
+  #bloraAgentPage .ba-composer :is(#baSend, #baStop) > :not([data-i18n]) { display: grid !important; place-items: center; width: 55%; height: 55%; }
+  #bloraAgentPage .ba-composer :is(#baSend, #baStop) svg { width: 100%; height: 100%; }
+  #bloraAgentPage .ba-composer #baStop[hidden] { display: none !important; }
+  #bloraAgentPage .ba-composer:has(#baInput:placeholder-shown):not(:has(.ba-attachments:not([hidden]))) #baSend { display: none !important; }
+  #bloraAgentPage .ba-composer:not(:has(#baStop[hidden])) #baSend { display: none !important; }
+  #bloraAgentPage .ba-composer:has(#baInput:not(:placeholder-shown)) #baInput { padding-right: 18vw !important; text-overflow: ellipsis; }
+
+  /* ---------- ＋ 菜单（全屏列表） ---------- */
+  #bloraAgentPage #chat-tools:popover-open,
+  #bloraAgentPage #chat-tools {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 8vw var(--w-edge) 6vw !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #000 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    overflow-y: auto !important;
+    scrollbar-width: none;
+    transform: none !important;
+    box-sizing: border-box;
+  }
+  #bloraAgentPage #chat-tools:popover-open { display: flex !important; flex-direction: column; gap: 6.4vw !important; opacity: 1 !important; }
+  #bloraAgentPage #chat-tools::backdrop { background: #000 !important; }
+  #bloraAgentPage #chat-tools::before {             /* 右上角时间 */
+    content: var(--w-clock, "");
+    position: absolute;
+    top: 8.2vw;
+    right: 7.2vw;
+    font: 600 7vw/1 -apple-system, "SF Compact Rounded", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+  }
+  #bloraAgentPage #chat-tools .w-tools-close { margin-bottom: -2.1vw !important; flex: none; }
+  #bloraAgentPage #chat-tools #baPhotoActions { display: contents !important; }
+  #bloraAgentPage #chat-tools button:not([hidden]):not(.w-tools-close),
+  #bloraAgentPage #chat-tools label:not([hidden]) {
+    display: flex !important;
+    align-items: center;
+    gap: 4.8vw !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    flex: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font: 400 8vw/1 -apple-system, "PingFang SC", system-ui, sans-serif !important;  /* 30px */
+    color: #fff !important;
+    text-align: left;
+  }
+  #bloraAgentPage #chat-tools button:not(.w-tools-close):active { opacity: .6; transform: none; }
+  #bloraAgentPage #chat-tools i {
+    flex: none;
+    display: grid !important;
+    place-items: center;
+    width: var(--w-btn) !important;
+    height: var(--w-btn) !important;
+    margin: 0 !important;
+    border-radius: 50% !important;
+    color: #fff !important;
+    box-shadow: none !important;
+  }
+  #bloraAgentPage #chat-tools i svg,
+  #bloraAgentPage #chat-tools i .fluent-icon { width: 46% !important; height: 46% !important; }
+  #bloraAgentPage #chat-tools [data-pick=camera] i { background: #f0634d !important; }
+  #bloraAgentPage #chat-tools [data-pick=photo] i { background: linear-gradient(140deg, #f3ccff, #b9a6f7 45%, #8fb4f5) !important; }
+  #bloraAgentPage #chat-tools #baAttachBtn i { background: #3fc85e !important; }
+  #bloraAgentPage #chat-tools #baLinkBtn i { background: #2f8af5 !important; }
+  #bloraAgentPage #chat-tools #baPickModel i { background: #c9a53a !important; color: #111 !important; }
+  #bloraAgentPage #chat-tools > button:last-child i { background: #8e8e93 !important; }
+
+  /* ---------- 会话列表（“信息”首页） ---------- */
+  #bloraAgentPage .ba-history {
+    position: fixed !important;
+    z-index: 40 !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #000 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    transform: translateX(-100%) !important;
+    transition: transform 280ms cubic-bezier(.2,.8,.2,1) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: none;
+    display: block !important;
+  }
+  #bloraAgentPage .ba-history.is-open { transform: none !important; }
+  #bloraAgentPage .ba-history::-webkit-scrollbar { display: none; }
+  #bloraAgentPage .ba-history__bar {
+    position: sticky !important;
+    top: 0;
+    z-index: 3;
+    display: grid !important;
+    grid-template-columns: var(--w-btn) 1fr var(--w-btn);
+    align-items: start;
+    gap: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 8vw var(--w-edge) 3vw !important;
+    border: 0 !important;
+    background: linear-gradient(#000 0, rgba(0,0,0,.85) 70%, rgba(0,0,0,0)) !important;
+  }
+  #bloraAgentPage .ba-history__bar::before {
+    content: var(--w-clock, "");
+    grid-column: 2; grid-row: 1;
+    justify-self: center;
+    margin-top: -0.6vw;
+    font: 600 7vw/1 -apple-system, "SF Compact Rounded", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+  }
+  #bloraAgentPage #baHistoryBack { grid-column: 1; grid-row: 1; }
+  #bloraAgentPage #baHistoryClose { display: none !important; }
+  #bloraAgentPage #baNew { grid-column: 3; grid-row: 1; }
+  #bloraAgentPage #baHistoryTitle {
+    grid-column: 2; grid-row: 1;
+    justify-self: center;
+    margin-top: 9.6vw;
+    font: 600 7vw/1.05 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    color: var(--w-title) !important;
+    white-space: nowrap;
+  }
+  #bloraAgentPage .ba-history__filter { display: none !important; }
+  #bloraAgentPage .ba-history__list {
+    display: flex !important;
+    flex-direction: column;
+    gap: 2.9vw !important;
+    padding: 0 1.3vw 8vw !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  #bloraAgentPage .ba-history__item {
+    position: relative;
+    display: grid !important;
+    grid-template-columns: 22vw 1fr;
+    grid-template-rows: auto auto auto;
+    column-gap: 3.7vw;
+    row-gap: 0;
+    align-items: center;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 5.6vw 5.6vw 6.4vw !important;
+    border: 0 !important;
+    border-radius: 7.5vw !important;
+    background: var(--w-fill) !important;
+    box-shadow: none !important;
+    text-align: left;
+    color: #fff !important;
+    box-sizing: border-box;
+  }
+  #bloraAgentPage .ba-history__item:active { background: var(--w-fill-hi) !important; transform: scale(.97); }
+  #bloraAgentPage .ba-history__item::before {      /* 头像 */
+    content: attr(data-initial) !important;
+    grid-column: 1; grid-row: 1 / span 2;
+    position: static !important;
+    display: grid !important;
+    place-items: center;
+    width: 22vw !important;
+    height: 22vw !important;
+    border-radius: 50% !important;
+    background: linear-gradient(180deg, #a5abb7, #858b97) !important;
+    font: 600 9.6vw/1 -apple-system, "PingFang SC", system-ui, sans-serif;
+    color: #fff;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  #bloraAgentPage .ba-history__item::after { display: none !important; }
+  #bloraAgentPage .ba-history__item strong {
+    grid-column: 2; grid-row: 1;
+    align-self: end;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 600 var(--w-small)/1.3 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    color: #fff !important;
+  }
+  #bloraAgentPage .ba-history__item time {
+    grid-column: 2; grid-row: 2;
+    align-self: start;
+    position: static !important;
+    font: 400 var(--w-small)/1.3 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    color: var(--w-gray) !important;
+  }
+  #bloraAgentPage .ba-history__item small {
+    grid-column: 1 / -1; grid-row: 3;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 4vw;
+    font: 400 var(--w-small)/1.35 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    color: var(--w-gray) !important;
+    white-space: normal !important;
+  }
+  #bloraAgentPage .ba-history__item time::after,
+  #bloraAgentPage .ba-history__item time::before { display: none !important; }
+  #bloraAgentPage .ba-history__item[data-status="running"] time::after {
+    display: inline !important;
+    content: " ·  ···";
+    color: var(--w-blue);
+  }
+  #bloraAgentPage .ba-history__item.is-active { outline: none !important; }
+
+  /* 弹出菜单 / 弹层在手表上铺满 */
+  #bloraAgentPage :is(.ba-bubble-menu):not([hidden]) {
+    left: 4vw !important; right: 4vw !important;
+    width: auto !important;
+    border-radius: 7vw !important;
+    background: #1c1c1e !important;
+    font-size: var(--w-font) !important;
+  }
+}

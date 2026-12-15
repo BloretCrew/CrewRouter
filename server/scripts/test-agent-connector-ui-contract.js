@@ -50,6 +50,11 @@ assert.match(agentCss, /\.ba-question-nav\s*\{[^}]*display:\s*flex/, 'question p
 assert.match(agentSource, /message\.reasoning\s*\? `<details class="ba-thinking-detail"/, 'cloud reasoning must collapse');
 assert.match(agentSource, /保存对话失败/, 'conversation save failures must be surfaced');
 
+// daemon 会回显 CR 已经乐观推送的提示：必须去重，否则一条消息会显示两次。
+assert.match(agentSource, /pendingUserEchoes/, 'agent page must track pending user echoes');
+assert.match(agentSource, /this\.pendingUserEchoes\.push\(text\)/, 'sending must register the pending echo');
+assert.match(agentSource, /this\.pendingUserEchoes\.splice\(echoIndex, 1\)/, 'the daemon echo must consume the pending echo');
+
 // The BA checklist arrives as plan.updated events; CR stores the latest one
 // on the thread and renders it above the transcript.
 assert.match(agentCss, /\.ba-plan\s*\{[^}]*flex:\s*0 0 auto/, 'plan card must stay above the transcript');

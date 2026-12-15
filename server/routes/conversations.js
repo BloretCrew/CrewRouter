@@ -77,8 +77,13 @@ function respondError(res, error, fallback) {
 
 router.get('/', requireAuth, async (req, res) => {
   try {
+    // The list shows the last message of each conversation, so the client does
+    // not have to open every thread to fill in a preview line.
     const result = await pool.query(
-      `SELECT id, title, model, created_at, updated_at FROM conversations WHERE user_id = $1 ORDER BY updated_at DESC`,
+      `SELECT c.id, c.title, c.model, c.created_at, c.updated_at,
+              (SELECT m.content FROM conversation_messages m
+                WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS preview
+         FROM conversations c WHERE c.user_id = $1 ORDER BY c.updated_at DESC`,
       [req.authUser.id]
     );
     res.json(result.rows);

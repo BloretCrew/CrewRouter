@@ -14,6 +14,7 @@ const { normalizeEmail, isUniqueViolation } = require('../../utils/user-identity
 const { MONEY_FACTOR, addMoney, compareMoney, moneyMicrosToString, moneyToString, toMoneyMicros } = require('../../utils/money');
 
 const { USER_BALANCE_DB_UNIT, requireTeamAdminEdition } = require('./shared');
+const cloudWorkers = require('../../utils/cloud-agent-workers');
 
 function ceilDivide(numerator, denominator) {
   return (numerator + denominator - 1n) / denominator;
@@ -208,7 +209,10 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
           return res.status(400).json({ error: 'Team 不存在' });
         }
       }
-      const target = await client.query('SELECT id, is_admin FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      const target = await client.query(
+        'SELECT id, is_admin, cloud_agent_enabled, cloud_agent_mode, cloud_agent_workspace_quota_mb FROM users WHERE id = $1 FOR UPDATE',
+        [userId]
+      );
       if (target.rows.length === 0) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: '用户不存在' });
@@ -274,8 +278,8 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
       sets.push(`team_id = $${idx++}`);
       params.push(team_id === null || team_id === '' ? null : Number(team_id));
     }
-    // 云端 Agent 授权：只是允许管理员为该用户绑定云端 Worker；授权本身不保证
-    // Worker 已存在，也不授予用户任何本机权限。
+    // 云端 Agent 授权：开启后由系统自动为该用户创建专属云端 Worker；关闭时
+    // 停止并回收其 Worker。授权本身不授予用户任何本机权限。
     if (cloudAgentEnabled !== undefined) {
       if (typeof cloudAgentEnabled !== 'boolean') {
         return res.status(400).json({ error: 'cloudAgentEnabled 必须是布尔值' });
@@ -318,6 +322,20 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
     }
     await client.query('COMMIT');
     require('../api').invalidateUserApiKeyCache(Number(userId));
+
+    // 云端 Worker 生命周期与授权状态同步：开启即创建专属 Worker，关闭即回收。
+    if (cloudAgentEnabled !== undefined) {
+      const wasEnabled = target.rows[0].cloud_agent_enabled === true;
+      const mode = cloudAgentMode || target.rows[0].cloud_agent_mode || 'light';
+      const quotaMb = cloudAgentWorkspaceQuotaMb ?? target.rows[0].cloud_agent_workspace_quota_mb ?? 512;
+      if (cloudAgentEnabled && !wasEnabled) {
+        cloudWorkers.provisionCloudWorker(Number(userId), { mode, quotaMb })
+          .catch(error => Logger.error(`[云端 Worker] 开通异常 user=${userId}: ${error.message}`));
+      } else if (!cloudAgentEnabled && wasEnabled) {
+        cloudWorkers.teardownCloudWorker(Number(userId))
+          .catch(error => Logger.error(`[云端 Worker] 回收异常 user=${userId}: ${error.message}`));
+      }
+    }
     res.json({ success: true });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
@@ -329,6 +347,58 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
     if (isUniqueViolation(error)) return res.status(409).json({ error: '邮箱或用户标识已被其他用户使用' });
     Logger.error('[更新用户状态] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 云端 Worker 状态：管理员在用户设置里查看该用户的 Worker 是否就绪
+router.get('/users/:id/cloud-agent', requireAuth, requireAdmin, async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isSafeInteger(userId) || userId < 1) return fail(res, 400, 'invalid_user', '用户标识无效');
+  try {
+    const status = await cloudWorkers.cloudWorkerStatus(userId);
+    return res.json({ status: status || null, enabled: !!status && status.status !== 'disabled' });
+  } catch (error) {
+    Logger.error('[云端 Worker 状态] 错误:', error);
+    return res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 立即开通/重建云端 Worker：授权已开启但 Worker 未就绪时使用
+router.post('/users/:id/cloud-agent/provision', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_USER_UPDATE, {
+  resourceType: 'user',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `开通用户 #${req.params.id} 的云端 Worker`,
+}), async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isSafeInteger(userId) || userId < 1) return fail(res, 400, 'invalid_user', '用户标识无效');
+  const user = await pool.query('SELECT id, cloud_agent_enabled, cloud_agent_mode, cloud_agent_workspace_quota_mb FROM users WHERE id = $1', [userId]);
+  if (!user.rows[0]) return fail(res, 404, 'user_not_found', '用户不存在');
+  if (user.rows[0].cloud_agent_enabled !== true) {
+    return fail(res, 409, 'cloud_agent_disabled', '请先为该用户开通云端 Agent 授权');
+  }
+  const mode = req.body?.mode === 'sandbox' ? 'sandbox' : (user.rows[0].cloud_agent_mode || 'light');
+  const quotaMb = Number.isInteger(Number(req.body?.quotaMb))
+    ? Number(req.body.quotaMb)
+    : (user.rows[0].cloud_agent_workspace_quota_mb ?? 512);
+  const result = await cloudWorkers.provisionCloudWorker(userId, { mode, quotaMb });
+  if (!result.ok) return fail(res, 502, 'cloud_agent_provision_failed', result.error || '云端 Worker 开通失败');
+  return res.json({ success: true, ...result });
+});
+
+// 回收云端 Worker：停止容器并吊销该用户的连接器与模型 Key
+router.post('/users/:id/cloud-agent/teardown', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_USER_UPDATE, {
+  resourceType: 'user',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `回收用户 #${req.params.id} 的云端 Worker`,
+}), async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isSafeInteger(userId) || userId < 1) return fail(res, 400, 'invalid_user', '用户标识无效');
+  try {
+    const result = await cloudWorkers.teardownCloudWorker(userId);
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    Logger.error('[云端 Worker 回收] 错误:', error);
+    return res.status(500).json({ error: '服务器错误' });
   }
 });
 

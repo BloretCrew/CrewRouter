@@ -292,13 +292,84 @@
 
       this.loadTeamsForUserSelect(user.team_id);
       this.loadUserCodeBalances(user.id);
+      this.loadCloudAgentStatus(user.id);
       this.showModal('editUserModal');
+    },
+
+    async loadCloudAgentStatus(userId) {
+      const statusEl = document.getElementById('editUserCloudAgentStatus');
+      if (statusEl) statusEl.textContent = t('正在读取云端 Worker 状态...');
+      try {
+        const response = await fetch(`/api/admin/users/${userId}/cloud-agent`, { credentials: 'same-origin' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t('读取失败'));
+        const status = data.status;
+        if (!status || status.status === 'disabled') {
+          if (statusEl) statusEl.textContent = t('尚未创建云端 Worker（保存授权后会自动开通）');
+          return;
+        }
+        const labels = {
+          pending: t('待创建'),
+          provisioning: t('开通中'),
+          ready: t('已就绪'),
+          failed: t('开通失败'),
+          disabled: t('已停止'),
+        };
+        const label = labels[status.status] || status.status;
+        const detail = status.error ? `：${status.error}` : '';
+        if (statusEl) statusEl.textContent = `${t('云端 Worker')}${label}${detail}`;
+      } catch (error) {
+        if (statusEl) statusEl.textContent = error.message || t('读取失败');
+      }
+    },
+
+    async provisionCloudAgent() {
+      const userId = document.getElementById('editUserId').value;
+      const mode = document.getElementById('editUserCloudAgentMode')?.value === 'sandbox' ? 'sandbox' : 'light';
+      const quotaMb = parseInt(document.getElementById('editUserCloudAgentQuotaMb')?.value, 10) || 512;
+      const statusEl = document.getElementById('editUserCloudAgentStatus');
+      if (statusEl) statusEl.textContent = t('正在开通云端 Worker...');
+      try {
+        const response = await fetch(`/api/admin/users/${userId}/cloud-agent/provision`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode, quotaMb }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t('开通失败'));
+        if (statusEl) statusEl.textContent = t('云端 Worker 已开通');
+        this.loadCloudAgentStatus(userId);
+      } catch (error) {
+        if (statusEl) statusEl.textContent = error.message || t('开通失败');
+      }
+    },
+
+    async teardownCloudAgent() {
+      const userId = document.getElementById('editUserId').value;
+      const statusEl = document.getElementById('editUserCloudAgentStatus');
+      if (statusEl) statusEl.textContent = t('正在停止云端 Worker...');
+      try {
+        const response = await fetch(`/api/admin/users/${userId}/cloud-agent/teardown`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t('回收失败'));
+        if (statusEl) statusEl.textContent = t('云端 Worker 已停止');
+        this.loadCloudAgentStatus(userId);
+      } catch (error) {
+        if (statusEl) statusEl.textContent = error.message || t('回收失败');
+      }
     },
 
     _setCloudAgentFields({ enabled, mode, quotaMb }) {
       const enabledSelect = document.getElementById('editUserCloudAgent');
       const fields = document.getElementById('editUserCloudAgentFields');
       if (enabledSelect) {
+        // blora-select 需要显式回填当前值，否则弹窗会残留上一次的选项。
+        enabledSelect.value = enabled ? 'true' : 'false';
         if (!enabledSelect.dataset.cloudAgentBound) {
           enabledSelect.dataset.cloudAgentBound = '1';
           enabledSelect.addEventListener('blora-change', (event) => this._toggleCloudAgentFields(event));

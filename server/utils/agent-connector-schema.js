@@ -72,6 +72,9 @@ async function ensureAgentConnectorSchema(db = pool) {
   await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS connector_sequence INTEGER NOT NULL DEFAULT 0`);
   await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS permission_mode VARCHAR(32) NOT NULL DEFAULT ''`);
   await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS plan JSONB`);
+  await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'main' CHECK (kind IN ('main', 'side'))`);
+  await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS parent_thread_id INTEGER REFERENCES agent_threads(id) ON DELETE CASCADE`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_threads_parent_kind ON agent_threads (user_id, kind, parent_thread_id, updated_at DESC) WHERE mode = 'local'`);
   await db.query(`DROP INDEX IF EXISTS idx_agent_threads_connector_session`);
   await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_threads_user_connector_session ON agent_threads (user_id, connector_id, daemon_session_id) WHERE connector_id IS NOT NULL AND daemon_session_id IS NOT NULL`);
 }

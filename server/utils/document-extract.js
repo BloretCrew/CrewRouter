@@ -15,6 +15,13 @@ const TEXT_MIMES = new Set([
   'text/plain', 'text/markdown', 'text/csv', 'application/json',
   'application/yaml', 'application/x-yaml', 'text/yaml'
 ]);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.mov', '.m4v', '.mkv']);
+const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.ogg', '.m4a', '.flac']);
+
+function extensionOf(name) {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot) : '';
+}
 
 class ExtractError extends Error {
   constructor(code, message, status = 400) {
@@ -165,6 +172,12 @@ async function extractDocumentText({ bytes, filename = '', mime = '' } = {}) {
   }
   const lowerName = String(filename || '').toLowerCase();
   const lowerMime = String(mime || '').toLowerCase();
+  // 视频/音频不提取正文，只作为可预览的附件记录（bytes 存库，content 端点可回放）。
+  if (lowerMime.startsWith('video/') || VIDEO_EXTENSIONS.has(extensionOf(lowerName))
+    || lowerMime.startsWith('audio/') || AUDIO_EXTENSIONS.has(extensionOf(lowerName))) {
+    const kind = lowerMime.startsWith('audio/') || AUDIO_EXTENSIONS.has(extensionOf(lowerName)) ? 'audio' : 'video';
+    return { ok: true, kind, mime: lowerMime || (kind === 'video' ? 'video/mp4' : 'audio/mpeg'), text: '', truncated: false, warnings: [], meta: {} };
+  }
   if (lowerName.endsWith('.doc') || lowerName.endsWith('.xls')) {
     return { ok: false, code: 'legacy_office_unsupported', error: '旧版 .doc/.xls 不支持，请另存为 .docx/.xlsx' };
   }

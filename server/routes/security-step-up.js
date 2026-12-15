@@ -61,7 +61,7 @@ router.get('/step-up/methods', requireAuth, async (req, res) => {
     const user = await loadSecurityUser(userIdOf(req));
     if (!user) return res.status(401).json({ error: '请先登录', code: 'login_required' });
     const scope = String(req.query.scope || SCOPE_CONNECTOR_MANAGE);
-    return res.json({ scope, ...describeMethods(user), sudo: getSudoState(req, user) });
+    return res.json({ scope, ...describeMethods(user), sudo: getSudoState(req, user, Date.now(), scope) });
   } catch (error) {
     return res.status(500).json({ error: '读取二次验证方式失败' });
   }
@@ -92,7 +92,7 @@ router.post('/step-up', requireAuth, async (req, res) => {
       ? await verifyPasskeyFactor(req, user, passkey, challenge)
       : await verifyTotpFactor(user, totp, scope);
     if (!result.ok) return fail(res, result);
-    const sudo = grantSudo(req, user, result.method);
+    const sudo = grantSudo(req, user, result.method, scope);
     await saveSession(req);
     audit(req, ACTIONS.SECURITY_SUDO_GRANT, '完成二次验证并获得 sudo 授权', {
       method: result.method,
@@ -110,7 +110,7 @@ router.get('/sudo', requireAuth, async (req, res) => {
   try {
     const user = await loadSecurityUser(userIdOf(req));
     if (!user) return res.status(401).json({ error: '请先登录', code: 'login_required' });
-    return res.json({ sudo: getSudoState(req, user) });
+    return res.json({ sudo: getSudoState(req, user, Date.now(), String(req.query.scope || SCOPE_CONNECTOR_MANAGE)) });
   } catch (error) {
     return res.status(500).json({ error: '读取 sudo 状态失败' });
   }

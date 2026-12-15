@@ -375,7 +375,7 @@ router.get('/pairings/:pairingId', requireAuth, async (req, res) => {
 router.get('/', requireAuth, async (req, res) => {
   const userId = userIdOf(req);
   const result = await pool.query(
-    `SELECT id, name, status, source, token_prefix, last_seen_at, created_at
+    `SELECT id, name, status, token_prefix, last_seen_at, created_at
      FROM agent_connectors WHERE user_id = $1 ORDER BY created_at DESC`, [userId]
   );
   const rotations = await pool.query(
@@ -391,15 +391,13 @@ router.get('/', requireAuth, async (req, res) => {
       id: row.id,
       name: row.name,
       status: row.status,
-      source: row.source || null,
-      isCloudSandbox: row.source === 'cloud-worker',
       tokenPrefix: row.token_prefix,
       lastSeenAt: row.last_seen_at,
       createdAt: row.created_at,
       online: row.status === 'active' && hub.isOnline(row.id),
       version: row.status === 'active' ? hub.connectorVersion(row.id) : null,
-      supportsRecap: row.status === 'active' && hub.supportsCapability(row.id, 'runs.recap'),
       capabilities: row.status === 'active' ? hub.connectorCapabilities(row.id).filter(cap => cap !== 'terminal.pty' || terminalEnabled()) : [],
+      supportsRecap: row.status === 'active' && hub.supportsCapability(row.id, 'runs.recap'),
       supportsModelPin: row.status === 'active' && hub.supportsCapability(row.id, 'runs.model'),
       rotationPending: Boolean(rotation),
       rotationPairingId: rotation?.id || null,
@@ -414,7 +412,6 @@ router.post('/:id/revoke', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
   const userId = userIdOf(req);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector) return fail(res, 404, 'connector_not_found', '连接器不存在');
-  if (connector.source === 'cloud-worker') return fail(res, 403, 'cloud_sandbox_managed', '云端沙箱暂不支持移除或操作');
   if (connector.status === 'revoked') {
     await denyPendingApprovals(connector.id, userId, OFFLINE_APPROVAL_TIMEOUT_MS);
     await hub.disconnect(connector.id, 'connector revoked');
@@ -453,7 +450,6 @@ router.post('/:id/rotate', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
   const userId = userIdOf(req);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
-  if (connector.source === 'cloud-worker') return fail(res, 403, 'cloud_sandbox_managed', '云端沙箱暂不支持移除或操作');
   const name = normalizeConnectorName(req.body?.name) || connector.name;
   const code = pairingCode();
   const expiresAt = new Date(Date.now() + 10 * 60_000);
@@ -713,7 +709,6 @@ router.post('/:id/sessions/bind', requireAuth, async (req, res) => {
   const userId = userIdOf(req);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
-  if (connector.source === 'cloud-worker') return fail(res, 403, 'cloud_sandbox_managed', '云端沙箱暂不支持移除或操作');
   const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
   if (!isSafeId(sessionId)) return fail(res, 400, 'invalid_session', '会话标识无效');
   let opened;
@@ -775,7 +770,6 @@ router.post('/:id/workspaces', requireAuth, async (req, res) => {
   if (!rateLimit(req, res, 'connector-workspace', 30, 60_000)) return;
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
-  if (connector.source === 'cloud-worker') return fail(res, 403, 'cloud_sandbox_managed', '云端沙箱暂不支持移除或操作');
   const path = typeof req.body?.path === 'string' ? req.body.path.trim() : '';
   if (!path || Buffer.byteLength(path, 'utf8') > 4096) return fail(res, 400, 'invalid_path', '项目路径无效');
   try {
@@ -869,6 +863,11 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   const permission = connectorPermission(req.body?.permission);
   if (permission === null) return fail(res, 400, 'invalid_permission', '运行权限无效');
   const effectivePermission = permission || thread.permission_mode || '';
+  // 新版 daemon 要求 bypass 权限每次运行都带显式确认（44c23b4 收紧一次性授权）。
+  const confirmed = req.body?.confirmed === true;
+  if (effectivePermission === 'bypassPermissions' && !confirmed) {
+    return fail(res, 400, 'confirmation_required', '全自动权限需要每次运行前确认');
+  }
   const connector = await ownedConnector(userId, thread.connector_id);
   if (!connector || connector.status !== 'active') return fail(res, 409, 'connector_offline', '连接器不可用');
   const lastRun = await pool.query(`SELECT status, reviewed_at FROM agent_connector_runs
@@ -944,14 +943,6 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   } finally { client.release(); }
 
   if (needsInterruptedReview) return fail(res, 409, 'interrupted_review_required', '中断运行需要人工核查后继续');
-  if (created) {
-    hub.publish(thread.id, {
-      kind: 'run.event',
-      threadId: thread.id,
-      requestId,
-      event: { type: 'user.input', payload: { text: prompt } },
-    });
-  }
   if (!created && !shouldForward) return res.status(202).json({ requestId, status: run.status, runId: run.run_id || null });
   if (TERMINAL_RUN_STATUSES.has(run.status)) return res.status(202).json({ requestId, status: run.status, runId: run.run_id || null });
   try {
@@ -962,6 +953,7 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
       ...(model ? { model } : {}),
       ...(recap !== undefined ? { recap } : {}),
       ...(effectivePermission ? { permission: effectivePermission } : {}),
+      ...(confirmed ? { confirmed: true } : {}),
     });
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });
     const updated = await pool.query(`UPDATE agent_connector_runs
@@ -1175,6 +1167,50 @@ router.post('/threads/:threadId/mode', requireAuth, async (req, res) => {
       sessionId: thread.daemon_session_id,
       mode,
     }));
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
+// 运行中发送：经会话收件箱排队（steer 注入当前任务 / follow_up 任务后独立执行）。
+router.post('/threads/:threadId/inputs', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  if (!rateLimit(req, res, 'connector-input', 60, 60_000)) return;
+  const thread = await ownedThread(userId, req.params.threadId);
+  if (!thread || !thread.connector_id || !thread.daemon_session_id) return fail(res, 404, 'thread_not_found', '会话不存在');
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text || Buffer.byteLength(text, 'utf8') > 256 * 1024) return fail(res, 400, 'invalid_request', '消息无效');
+  const mode = req.body?.mode === 'follow_up' ? 'follow_up' : 'steer';
+  const clientMessageId = typeof req.body?.clientMessageId === 'string' && isSafeId(req.body.clientMessageId)
+    ? req.body.clientMessageId : `cr-${randomUUID()}`;
+  const connector = await ownedConnector(userId, thread.connector_id);
+  if (!connector || connector.status !== 'active') return fail(res, 409, 'connector_offline', '连接器不可用');
+  if (!hub.isOnline(connector.id)) return fail(res, 409, 'connector_offline', '连接器当前离线');
+  try {
+    const result = await hub.request(connector.id, 'inputs.submit', {
+      sessionId: thread.daemon_session_id,
+      mode,
+      text,
+      clientMessageId,
+    });
+    return res.json({ id: result?.id ?? null, mode: result?.mode || mode, status: result?.status || 'pending', clientMessageId });
+  } catch (error) {
+    if (error?.code === 'unsupported_capability') {
+      return fail(res, 409, 'unsupported_capability', '当前连接器版本过旧，不支持运行中排队，请升级本机 Blora');
+    }
+    return connectorErrorResponse(res, error);
+  }
+});
+
+router.get('/threads/:threadId/inputs', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  const thread = await ownedThread(userId, req.params.threadId);
+  if (!thread || !thread.connector_id || !thread.daemon_session_id) return fail(res, 404, 'thread_not_found', '会话不存在');
+  const connector = await ownedConnector(userId, thread.connector_id);
+  if (!connector || connector.status !== 'active' || !hub.isOnline(connector.id)) {
+    return res.json({ inputs: [] });
+  }
+  try {
+    const result = await hub.request(connector.id, 'inputs.list', { sessionId: thread.daemon_session_id });
+    return res.json({ inputs: Array.isArray(result?.inputs) ? result.inputs : [] });
   } catch (error) { return connectorErrorResponse(res, error); }
 });
 

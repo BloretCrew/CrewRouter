@@ -8,18 +8,17 @@
 
 ## 价格来源与选择
 
-来源优先级固定为：
+来源优先级固定为：当前模型所属供应商的价格目录优先，其次为公开参考价格。供应商目录之间不设全局优先级，因为每个模型只对应其所属供应商。
 
-1. 模型厂商官方定价。
-2. 团队实际渠道结算价。
-3. OpenRouter 模型目录价格。
-4. models.dev 参考价格。
+1. 当前模型所属供应商配置的价格目录。目录地址在供应商配置中维护，请求使用该供应商 API Key。
+2. OpenRouter 模型目录价格。
+3. models.dev 参考价格。
 
 为目标倍率计算价格时，按优先级选取第一个具有完整必要字段、模型匹配明确且币种/单位可识别的报价。优先报价不完整时继续寻找下一来源。全部来源均无法提供有效数据时，保持模型当前倍率并提醒管理员。其他来源报价仍保留并展示，方便比较。
 
-项目已通过 `server/provider-lookup.js` 和 `server/utils/provider-model-sync.js` 接入 models.dev 价格元数据，可复用其同步与匹配基础。另需增加官方、渠道和 OpenRouter 报价采集，并保留多来源报价记录。供应商模型目录接口只用于模型目录，不默认视作价格来源。渠道价格无法自动获取时提示管理员，并允许 Blora Agent Manager 根据来源资料生成草案，管理员确认后应用。
-models.dev 当前返回的 `model.cost.input`、`output` 与 `cache_read` 按美元/百万 Token 解释；OpenRouter `pricing.prompt`、`completion` 和 `input_cache_read` 按美元/Token 解释，采集时换算为美元/百万 Token。`node server/scripts/test-live-billing-price-contract.js` 直接读取 models.dev 公开接口，并验证 OpenAI GPT-4.1 与 Google Gemini 2.5 Pro 的供应商精确匹配及价格字段，同时验证 OpenRouter GPT-4.1 报价归一化和汇率 API 的 CNY 基准及 USD/EUR 正向换算。测试验证字段结构和有效数值，不绑定公开来源不断变化的具体价格。
-官方与渠道 URL 返回 JSON 数组，或包含 `data` / `models` 数组的对象。每个报价项需提供可与本地模型 ID 或上游模型 ID 精确匹配的 `id`、明确的 `currency`、`input` 和 `output` 价格，可选提供 `cached_input`、`image_input` 与 `unit`。单位支持 `per_token`、`per_1k_tokens`、`per_million_tokens`，省略单位时按 `per_million_tokens` 处理。每个来源对同一模型若重复给出本地 ID 与上游 ID 报价，只采用响应中首次精确匹配的项目，后续重复项目忽略。价格 URL 会显示在管理员设置页面并由状态 API 返回，因此不得将 API Key、Bearer Token 或其他秘密放入 URL 查询参数。管理员可为官方价和渠道价分别配置 Bearer Token 与 `X-API-Key`，密钥使用 `secret-crypto` 加密保存在 settings 中，状态 API 只返回是否已配置；重新填写密钥可替换，勾选清除项可删除。
+系统从供应商配置中读取价格目录 URL，并只将报价匹配到该供应商名下的已启用模型。OpenRouter 与 models.dev 作为后备参考源。供应商价格目录应返回 JSON 数组，或包含 `data` / `models` 数组的对象。每项提供可与本地模型 ID 或上游模型 ID 精确匹配的 `id`、明确的 `currency`、`input` 和 `output` 价格，可选提供 `cached_input`、`image_input` 与 `unit`。单位支持 `per_token`、`per_1k_tokens`、`per_million_tokens`，省略单位时按 `per_million_tokens` 处理。同一模型重复给出本地 ID 与上游 ID 时采用首次精确匹配项。供应商目录请求使用对应供应商的 API Key，价格 URL 不得包含用户信息或查询参数。管理员在供应商配置页维护目录 URL，系统不提供全局官方价或渠道价 URL 配置。
+
+models.dev 当前返回的 `model.cost.input`、`output` 与 `cache_read` 按美元/百万 Token 解释；OpenRouter `pricing.prompt`、`completion` 和 `input_cache_read` 按美元/Token 解释，采集时换算为美元/百万 Token。`node server/scripts/test-live-billing-price-contract.js` 用于验证公开参考源的响应结构和有效价格字段，不绑定公开来源不断变化的具体价格。
 
 所有价格规范化为每百万 Token，保留原币种、原始单位、来源、上游模型 ID 和抓取时间。外币使用系统获取并保存的 48 小时内最新汇率换算，缺少新鲜汇率时尝试在线刷新。积分币种按人民币口径，确认 1 元等于 1 积分，且 1 积分对应 1,000,000 加权 Token。
 

@@ -40,9 +40,9 @@ function imageUsageTokens(usage) {
   const promptTokens = Number(usage?.prompt_tokens || usage?.input_tokens || 0);
   const completionTokens = Number(usage?.completion_tokens || usage?.output_tokens || 0);
   if (promptTokens + completionTokens > 0) {
-    return { promptTokens, completionTokens };
+    return { promptTokens, completionTokens, imageTokens: usage?.image_tokens ?? usage?.imageTokens ?? null };
   }
-  return { promptTokens: 0, completionTokens: 1000 };
+  return { promptTokens: 0, completionTokens: 1000, imageTokens: null };
 }
 
 function decodeImagePayload(payload) {

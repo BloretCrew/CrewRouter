@@ -98,6 +98,21 @@ async function ensureAgentSchema(db = pool) {
   await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_attachments_thread ON agent_attachments (thread_id, id)`);
   await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_attachments_user ON agent_attachments (user_id, created_at DESC)`);
   await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_attachments_hash ON agent_attachments (user_id, sha256)`);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS agent_error_reports (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      thread_id INTEGER REFERENCES agent_threads(id) ON DELETE SET NULL,
+      tool_name VARCHAR(120) NOT NULL DEFAULT '',
+      tool_call_id VARCHAR(120) NOT NULL DEFAULT '',
+      error_message TEXT NOT NULL DEFAULT '',
+      transcript JSONB NOT NULL DEFAULT '[]'::jsonb,
+      message_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_error_reports_created ON agent_error_reports (created_at DESC)`);
 }
 
 module.exports = { ensureAgentSchema };

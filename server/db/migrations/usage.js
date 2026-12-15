@@ -326,6 +326,8 @@ async function ensureWeightedTokensColumns() {
       await pool.query(`ALTER TABLE usage_records ADD COLUMN weighted_tokens BIGINT DEFAULT 0`);
       Logger.info('[迁移] 已为 usage_records 表添加 weighted_tokens 字段');
     }
+    await pool.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS image_tokens BIGINT DEFAULT 0`);
+    await pool.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS equivalent_requests NUMERIC(18,8)`);
 
     // 2. 为 quota_data 添加 weighted_tokens 列
     const quotaCols = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'quota_data'`);

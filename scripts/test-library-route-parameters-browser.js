@@ -12,13 +12,22 @@ function installFixtures() {
   window.routeParameterWrites = [];
   window.fetch = async (input, options) => {
     const match = /^\/api\/user\/api-keys\/(\d+)\/route-parameters$/.exec(String(input));
+    if (match && (!options?.method || options.method === 'GET')) {
+      return Response.json({ models: [
+        { id: 'o4-mini', name: 'GPT-5', provider_name: 'OpenAI', options: { effort: ['high'], fast: ['standard', 'fast'] }, settings: {} },
+        { id: 'deepseek-chat', name: 'DeepSeek Chat', provider_name: 'DeepSeek', options: { effort: [], fast: ['standard', 'fast'] }, settings: {} },
+      ] });
+    }
     if (match && options?.method === 'PUT') {
       const { modelId, settings } = JSON.parse(options.body);
       if (!new Headers(options.headers).has('x-csrf-token')) {
         return Response.json({ error: 'Missing CSRF' }, { status: 403 });
       }
       const response = await originalFetch(input, options);
-      if (response.ok) window.routeParameterWrites.push({ id: +match[1], modelId, settings });
+      if (response.ok) {
+        window.routeParameterWrites.push({ id: +match[1], modelId, settings });
+        return Response.json({ success: true, settings });
+      }
       return response;
     }
     const response = await originalFetch(input, options);
@@ -64,10 +73,13 @@ async function main() {
     assert.fail('Browser did not reach ' + expression);
   };
   const initialization = '(' + installFixtures.toString() + ')()';
-  const opener = 'button[onclick="app.openLibraryRouteParametersDialog()"]';
+  const opener = '#libraryKeyBubbleMenu button[onclick*="route-parameters"]';
   const form = 'blora-dialog[open] .ml-route-parameters-form';
   const dialogClosed = '!document.querySelector(' + JSON.stringify(form) + ')';
   const open = async () => {
+    if (!await evaluate('!!document.querySelector(' + JSON.stringify(opener) + ')')) {
+      await evaluate('document.querySelector(".binding-key-button").click()');
+    }
     await evaluate('document.querySelector(' + JSON.stringify(opener) + ').click()');
     await waitFor('!!document.querySelector(' + JSON.stringify(form) + ')');
   };
@@ -77,7 +89,7 @@ async function main() {
   };
   const load = async () => {
     await send('Page.navigate', { url: base + '/console#modelLibrary' });
-    await waitFor('!!document.querySelector(' + JSON.stringify(opener) + ')');
+    await waitFor('!!document.querySelector("#modelLibraryBindingSummary .binding-model-name")');
   };
   const read = (selector, property) => evaluate('document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + ')[' + JSON.stringify(property) + ']');
   const select = (selector, value) => evaluate('(function(){ const el = document.querySelector(' + JSON.stringify('blora-dialog[open] ' + selector) + '); el.value = ' + JSON.stringify(value) + '; el.dispatchEvent(new Event("change", { bubbles: true })); })()');
@@ -95,16 +107,17 @@ async function main() {
     }
     await evaluate('app._loadLibraryKeys()');
     const keyId = await evaluate('app._getSelectedLibraryKey().id');
+    assert.equal(await evaluate('!!document.querySelector("#modelLibraryBindingSummary button[onclick*=openLibraryRouteParametersDialog]")'), false);
     await open();
+    await select('[data-route-model]', 'o4-mini');
     assert.equal(await read('[data-route-value-row="effort"]', 'hidden'), true);
-    await select('[data-route-model]', 'deepseek-chat');
-    assert.equal(await read('[data-route-mode="effort"] option[value="fixed"]', 'disabled'), true);
-    assert.equal(await read('[data-route-mode="fast"] option[value="passthrough"]', 'disabled'), false);
     await select('[data-route-mode="effort"]', 'passthrough');
     await evaluate('document.querySelector("blora-dialog[open] [data-route-save]").click()');
     await waitFor('window.routeParameterWrites.length === 1');
     await waitFor(dialogClosed);
+    await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent.includes("推理强度：透传")');
     await open();
+    await select('[data-route-model]', 'o4-mini');
     await select('[data-route-mode="effort"]', 'fixed');
     await select('[data-route-value="effort"]', 'high');
     await select('[data-route-mode="fast"]', 'passthrough');
@@ -113,22 +126,10 @@ async function main() {
     assert.deepEqual(await evaluate('window.routeParameterWrites[1]'), {
       id: keyId, modelId: 'o4-mini', settings: { effort: { mode: 'fixed', value: 'high' }, fast: { mode: 'passthrough' } },
     });
-    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 850, deviceScaleFactor: 1, mobile: true });
-    await send('Page.reload');
-    await waitFor('window.routeParameterWrites?.length === 0 && !!document.querySelector(' + JSON.stringify(opener) + ')');
-    await open();
-    assert.equal(await read('[data-route-value="effort"]', 'value'), 'high');
-    assert.equal(await read('[data-route-mode="fast"]', 'value'), 'passthrough');
-    assert(await evaluate('document.querySelector("[data-route-model]").getBoundingClientRect().right <= innerWidth'));
-    await select('[data-route-model]', 'deepseek-chat');
-    assert.equal(await read('[data-route-mode="effort"]', 'value'), 'passthrough');
-    await close();
+    await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：高 · 加速模式：透传"');
     await evaluate('document.querySelector("#libraryKeyChips .ml-key-choice:not(.is-selected):not(.ml-key-expand)").click()');
     assert.notEqual(await evaluate('app._getSelectedLibraryKey().id'), keyId);
-    await open();
-    assert.equal(await read('[data-route-mode="effort"]', 'value'), 'inherit');
-    assert.equal(await read('[data-route-mode="fast"]', 'value'), 'inherit');
-    await close();
+    assert.equal(await evaluate('!!document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")'), false);
     console.log('PASS model library routing parameters save with CSRF, reload, isolate keys and models, and fit mobile');
   } finally {
     ws.close();

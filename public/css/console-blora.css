@@ -429,6 +429,17 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cr-fade-in,
-  .cr-fade-out { animation: none !important; }
+  /* 减少动态效果时保留纯透明度反馈，不产生位移。 */
+  .cr-fade-in { animation: cr-fade-in-reduced 80ms linear both !important; }
+  .cr-fade-out { animation: cr-fade-out-reduced 60ms linear both !important; }
+}
+
+@keyframes cr-fade-in-reduced {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}
+
+@keyframes cr-fade-out-reduced {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }

@@ -10,6 +10,7 @@ const { getWebAuthnConfig, normalizePasskeys } = PassKey;
 const { consumeRateLimit, parseTotpSecret } = require('./agent-connector-security');
 
 const SCOPE_CONNECTOR_MANAGE = 'connector.manage';
+const SCOPE_CONNECTOR_TERMINAL = 'connector.terminal';
 const DEFAULT_SUDO_TTL_MINUTES = 30;
 const MIN_SUDO_TTL_MINUTES = 5;
 const MAX_SUDO_TTL_MINUTES = 60;
@@ -96,9 +97,13 @@ function clearSudo(req) {
   if (req.session?.sudo) delete req.session.sudo;
 }
 
-function getSudoState(req, user, now = Date.now()) {
+function getSudoState(req, user, now = Date.now(), scope) {
   const sudo = req.session?.sudo;
   if (!sudo) return { active: false };
+  // Login/management grants cannot authorize a shell, or vice versa.
+  if (scope && (scope === SCOPE_CONNECTOR_TERMINAL) !== (sudo.scope === SCOPE_CONNECTOR_TERMINAL)) {
+    return { active: false };
+  }
   if (!user || Number(sudo.userId) !== Number(user.id)) {
     clearSudo(req);
     return { active: false, reason: 'user_mismatch' };
@@ -122,11 +127,12 @@ function getSudoState(req, user, now = Date.now()) {
   };
 }
 
-function grantSudo(req, user, method) {
+function grantSudo(req, user, method, scope) {
   if (!req.session) throw Object.assign(new Error('缺少会话'), { status: 401 });
   const now = Date.now();
   req.session.sudo = {
     userId: Number(user.id),
+    ...(scope === SCOPE_CONNECTOR_TERMINAL ? { scope } : {}),
     grantedAt: now,
     expiresAt: now + sudoTtlMs(),
     method,
@@ -259,7 +265,7 @@ async function ensureSudo(req, scope, { legacyTotp, db = pool } = {}) {
   const user = await loadSecurityUser(userId, db);
   if (!user) return { ok: false, status: 401, code: 'login_required', error: '请先登录' };
 
-  const state = getSudoState(req, user);
+  const state = getSudoState(req, user, Date.now(), scope);
   if (state.active) {
     audit(req, 'use', '使用 sudo 授权执行敏感操作', { scope, method: state.method });
     return { ok: true, via: 'sudo', method: state.method, sudo: state };
@@ -294,6 +300,7 @@ async function verifyTotpForUser(userId, code, scope) {
 
 module.exports = {
   SCOPE_CONNECTOR_MANAGE,
+  SCOPE_CONNECTOR_TERMINAL,
   sudoTtlMs,
   describeMethods,
   loadSecurityUser,

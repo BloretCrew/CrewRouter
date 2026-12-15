@@ -223,5 +223,182 @@
         modal.classList.remove('active');
       }
     },
+
+    showErrorSource(source) {
+      const apiPane = document.getElementById('errorSourceApiPane');
+      const agentPane = document.getElementById('errorSourceAgentPane');
+      const apiBtn = document.getElementById('errorSourceApiBtn');
+      const agentBtn = document.getElementById('errorSourceAgentBtn');
+      if (!apiPane || !agentPane) return;
+      this._errorSource = source === 'agent' ? 'agent' : 'api';
+      const isAgent = this._errorSource === 'agent';
+      apiPane.hidden = isAgent;
+      agentPane.hidden = !isAgent;
+      if (apiBtn) apiBtn.dataset.variant = isAgent ? 'ghost' : 'primary';
+      if (agentBtn) agentBtn.dataset.variant = isAgent ? 'primary' : 'ghost';
+      if (isAgent) this.loadAgentErrorReports(this.agentReportsPage || 1);
+    },
+
+    async loadAgentErrorReports(page = 1) {
+      this.agentReportsPage = Math.max(page, 1);
+      const seq = this._agentReportsLoadSeq = (this._agentReportsLoadSeq || 0) + 1;
+      const listEl = document.getElementById('agentReportsList');
+      if (listEl) setHTML(listEl, pageLoadingHtml(t('加载上报记录...'), { compact: true }));
+      try {
+        const response = await fetch(`/api/admin/agent-error-reports?page=${this.agentReportsPage}&limit=50`);
+        if (!response.ok) throw new Error(t('加载失败'));
+        const data = await response.json();
+        if (seq !== this._agentReportsLoadSeq) return;
+        this._agentReportsCache = data.reports || [];
+        const totalPages = Math.ceil(data.total / (data.limit || 50)) || 1;
+        const countEl = document.getElementById('agentReportsCount');
+        const pageInfoEl = document.getElementById('agentReportsPageInfo');
+        const prevBtn = document.getElementById('agentReportsPrevBtn');
+        const nextBtn = document.getElementById('agentReportsNextBtn');
+        if (pageInfoEl) pageInfoEl.textContent = `${t('共')}${data.total}${t('条记录')} · ${t('第')}${data.page} / ${totalPages}${t('页')}`;
+        if (prevBtn) prevBtn.disabled = data.page <= 1;
+        if (nextBtn) nextBtn.disabled = data.page >= totalPages;
+
+        if (!this._agentReportsCache.length) {
+          setHTML(listEl, '<p style="text-align:center;color:var(--muted-foreground);padding:40px;">' + t('暂无上报记录') + '</p>');
+          return;
+        }
+
+        setHTML(listEl, `
+          <table>
+            <thead>
+              <tr>
+                <th>${t('时间')}</th>
+                <th>${t('用户')}</th>
+                <th>${t('失败工具')}</th>
+                <th>${t('报错信息')}</th>
+                <th>${t('会话')}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${this._agentReportsCache.map((report, idx) => {
+                const msg = (report.error_message || '').replace(/\s+/g, ' ').trim();
+                const shortMsg = msg.length > 70 ? msg.slice(0, 70) + '…' : msg;
+                const transcriptCount = Array.isArray(report.transcript) ? report.transcript.length : (report.message_count || 0);
+                return `
+                <tr style="cursor:pointer;" onclick="adminApp.showAgentReportDetail(${idx})">
+                  <td style="white-space:nowrap;">${CRTime.formatTime(report.created_at)}</td>
+                  <td>${escapeHtml(report.username || String(report.user_id || '-'))}</td>
+                  <td style="font-size:12px;">${escapeHtml(report.tool_name || '-')}</td>
+                  <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(msg)}">${escapeHtml(shortMsg || '-')}</td>
+                  <td style="white-space:nowrap;">${transcriptCount} ${t('条消息')}</td>
+                  <td><button class="blora-button" onclick="event.stopPropagation();adminApp.showAgentReportDetail(${idx})" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        `);
+      } catch (error) {
+        if (seq !== this._agentReportsLoadSeq) return;
+        setHTML(listEl, `<p style="text-align:center;color:var(--destructive);padding:40px;">${escapeHtml(error.message || t('加载失败'))}</p>`);
+      }
+    },
+
+    agentReportPlainText(report) {
+      const lines = [
+        `${t('时间')}: ${CRTime.formatTime(report.created_at)}`,
+        `${t('用户')}: ${report.username || report.user_id || '-'}`,
+        `${t('会话 ID')}: ${report.thread_id || '-'}`,
+        `${t('失败工具')}: ${report.tool_name || '-'}`,
+        `${t('报错信息')}:`,
+        report.error_message || '-',
+        '',
+        `--- ${t('完整会话')} ---`
+      ];
+      const transcript = Array.isArray(report.transcript) ? report.transcript : [];
+      const roleLabel = { user: t('用户'), assistant: t('助手'), tool: t('工具'), system: t('系统'), reasoning: t('思考') };
+      for (const entry of transcript) {
+        const label = roleLabel[entry.role] || entry.role || '-';
+        lines.push('');
+        lines.push(`[${label}]${entry.tool_name ? ` ${entry.tool_name}` : ''}`);
+        if (entry.tool_calls) {
+          const meta = entry.tool_calls;
+          if (meta.status) lines.push(`${t('状态')}: ${meta.status}`);
+          if (meta.error) lines.push(`${t('报错')}: ${meta.error}`);
+          if (meta.arguments) lines.push(`${t('参数')}: ${meta.arguments}`);
+        }
+        lines.push(String(entry.content || ''));
+      }
+      return lines.join('\n');
+    },
+
+    async copyAgentReportText(idx) {
+      const report = this._agentReportsCache[idx];
+      if (!report) return;
+      const button = document.getElementById('agentReportCopyBtn');
+      try {
+        await navigator.clipboard.writeText(this.agentReportPlainText(report));
+        if (button) button.textContent = t('已复制');
+      } catch (_) {
+        const area = document.createElement('textarea');
+        area.value = this.agentReportPlainText(report);
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); if (button) button.textContent = t('已复制'); } catch (_) { /* ignore */ }
+        area.remove();
+      }
+      setTimeout(() => { if (button) button.textContent = t('复制全部'); }, 2000);
+    },
+
+    showAgentReportDetail(idx) {
+      const report = this._agentReportsCache[idx];
+      if (!report) return;
+
+      const transcript = Array.isArray(report.transcript) ? report.transcript : [];
+      const roleLabel = { user: t('用户'), assistant: t('助手'), tool: t('工具'), system: t('系统'), reasoning: t('思考') };
+      const statusTone = (status) => status === 'failed' ? 'var(--destructive)' : status === 'succeeded' ? 'var(--status-success, #259566)' : 'var(--muted-foreground)';
+      const transcriptHtml = transcript.length ? transcript.map((entry) => {
+        const label = roleLabel[entry.role] || entry.role || '-';
+        const tone = entry.role === 'tool' && entry.tool_calls?.status ? statusTone(entry.tool_calls.status) : 'var(--muted-foreground)';
+        const metaBits = [];
+        if (entry.tool_calls?.status) metaBits.push(`<span style="color:${tone};font-weight:600;">${escapeHtml(entry.tool_calls.status)}</span>`);
+        if (entry.tool_name) metaBits.push(escapeHtml(entry.tool_name));
+        return `<div style="margin-bottom:10px;">
+          <div style="font-size:12px;color:var(--muted-foreground);margin-bottom:2px;">${escapeHtml(label)}${metaBits.length ? ' · ' + metaBits.join(' · ') : ''}</div>
+          <pre class="error-detail-pre" style="white-space:pre-wrap;word-break:break-word;max-height:280px;overflow:auto;">${escapeHtml(String(entry.content || ''))}${entry.tool_calls?.error ? `\n${t('报错')}: ${escapeHtml(String(entry.tool_calls.error))}` : ''}</pre>
+        </div>`;
+      }).join('') : `<p class="error-detail-empty">${t('没有会话内容')}</p>`;
+
+      const rows = [
+        [t('时间'), CRTime.formatTime(report.created_at)],
+        [t('用户'), escapeHtml(report.username || (report.user_id != null ? `ID: ${report.user_id}` : '-'))],
+        [t('会话 ID'), report.thread_id != null ? String(report.thread_id) : '-'],
+        [t('失败工具'), escapeHtml(report.tool_name || '-')],
+        [t('调用 ID'), escapeHtml(report.tool_call_id || '-')],
+        [t('会话消息数'), String(Array.isArray(report.transcript) ? report.transcript.length : (report.message_count || 0))]
+      ];
+
+      const content = document.getElementById('errorDetailContent');
+      const pageRows = [
+        { id: 'overview', title: t('基本信息'), content: rows.map(([label, value]) => `
+          <div class="error-detail-row"><span class="error-detail-label">${label}</span><span class="error-detail-value">${value}</span></div>`).join('') },
+        { id: 'error', title: t('报错信息'), content: report.error_message ? `<pre class="error-detail-pre error-detail-pre--message">${escapeHtml(report.error_message)}</pre>` : `<p class="error-detail-empty">${t('没有报错信息')}</p>` },
+        { id: 'transcript', title: t('完整会话'), content: `<div style="margin-bottom:10px;text-align:right;"><button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="agentReportCopyBtn" onclick="event.stopPropagation();adminApp.copyAgentReportText(${idx})">${t('复制全部')}</button></div>${transcriptHtml}` }
+      ];
+      this._errorDetailPage = 0;
+      setHTML(content, `
+        <nav class="error-detail-tabs" role="tablist" aria-label="${t('错误详情分页')}">
+          ${pageRows.map((page, index) => `<button type="button" class="blora-button" data-variant="${index === 0 ? 'primary' : 'ghost'}" role="tab" aria-selected="${index === 0}" aria-controls="errorDetailPage-${page.id}" onclick="adminApp.setErrorDetailPage(${index})">${escapeHtml(page.title)}</button>`).join('')}
+        </nav>
+        <div class="error-detail-page-status" id="errorDetailPageStatus" aria-live="polite">1 / ${pageRows.length}</div>
+        ${pageRows.map((page, index) => `<section id="errorDetailPage-${page.id}" class="error-detail-page" role="tabpanel" ${index === 0 ? '' : 'hidden'}>${page.content}</section>`).join('')}
+        <nav class="error-detail-pagination" aria-label="${t('错误详情分页操作')}">
+          <button type="button" class="blora-button" data-variant="outline" id="errorDetailPrevious" onclick="adminApp.setErrorDetailPage(adminApp._errorDetailPage - 1)" disabled>${t('上一页')}</button>
+          <span id="errorDetailPageCounter">1 / ${pageRows.length}</span>
+          <button type="button" class="blora-button" data-variant="outline" id="errorDetailNext" onclick="adminApp.setErrorDetailPage(adminApp._errorDetailPage + 1)">${t('下一页')}</button>
+        </nav>`);
+      this._errorDetailPages = pageRows.map(page => page.id);
+
+      const modal = document.getElementById('errorDetailModal');
+      if (modal) {
+        this.showModal('errorDetailModal');
+      }
+    },
   });
 })(window.__CR_ADMIN_PARTS = window.__CR_ADMIN_PARTS || {});

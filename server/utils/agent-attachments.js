@@ -10,7 +10,8 @@ const { extractDocumentText } = require('./document-extract');
 const MAX_FILES = 5;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_DOC_BYTES = 8 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 48 * 1024 * 1024;
 const MAX_FILES_PER_THREAD = 50;
 const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 const MAX_FORM_BYTES = MAX_TOTAL_BYTES + 256 * 1024;
@@ -73,7 +74,7 @@ async function readAgentUploads(req, { signal, tempRoot = os.tmpdir(), timeoutMs
     throw new AttachmentError('请使用 multipart 表单上传附件', 415, 'invalid_content_type');
   }
   if (Number(req.headers['content-length']) > MAX_FORM_BYTES) {
-    throw new AttachmentError('附件总量超过 20 MiB', 413, 'upload_too_large');
+    throw new AttachmentError('附件总量超过 48 MiB', 413, 'upload_too_large');
   }
   const deadline = deadlineSignal(signal, timeoutMs, '附件上传超时');
   let directory;
@@ -85,7 +86,7 @@ async function readAgentUploads(req, { signal, tempRoot = os.tmpdir(), timeoutMs
     const form = new IncomingForm({
       uploadDir: directory,
       enabledPlugins: [multipart],
-      maxFileSize: MAX_DOC_BYTES,
+      maxFileSize: MAX_MEDIA_BYTES,
       maxTotalFileSize: MAX_TOTAL_BYTES,
       maxFiles: MAX_FILES,
       maxFields: 2,
@@ -93,7 +94,7 @@ async function readAgentUploads(req, { signal, tempRoot = os.tmpdir(), timeoutMs
     });
     form.on('progress', received => {
       if (received > MAX_FORM_BYTES) {
-        deadline.abort(new AttachmentError('附件总量超过 20 MiB', 413, 'upload_too_large'));
+        deadline.abort(new AttachmentError('附件总量超过 48 MiB', 413, 'upload_too_large'));
       }
     });
     deadline.signal.addEventListener('abort', onAbort, { once: true });
@@ -120,7 +121,7 @@ async function readAgentUploads(req, { signal, tempRoot = os.tmpdir(), timeoutMs
     return { files: result, threadId: fieldValue('thread_id') };
   } catch (error) {
     if (deadline.signal.aborted) throw deadline.signal.reason;
-    if (error.httpCode === 413) throw new AttachmentError('附件总量超过 20 MiB', 413, 'upload_too_large');
+    if (error.httpCode === 413) throw new AttachmentError('附件总量超过 48 MiB', 413, 'upload_too_large');
     if (error.httpCode === 400) throw new AttachmentError('附件上传请求无效', 400, 'invalid_upload');
     if (error instanceof AttachmentError) throw error;
     throw new AttachmentError(error.message || '附件上传失败', 400, 'upload_failed');
@@ -216,6 +217,9 @@ async function processUploads(db, { files, userId, threadId = null }) {
       if (extracted.kind === 'image' && file.data.length > MAX_IMAGE_BYTES) {
         throw new AttachmentError(`图片「${file.filename}」超过 4 MiB`, 413, 'image_too_large');
       }
+      if ((extracted.kind === 'video' || extracted.kind === 'audio') && file.data.length > MAX_MEDIA_BYTES) {
+        throw new AttachmentError(`「${file.filename}」超过 16 MiB`, 413, 'media_too_large');
+      }
       if (threadId && existingCount >= MAX_FILES_PER_THREAD) {
         throw new AttachmentError(`每个对话最多 ${MAX_FILES_PER_THREAD} 个附件`, 400, 'thread_attachment_limit');
       }
@@ -226,7 +230,7 @@ async function processUploads(db, { files, userId, threadId = null }) {
         kind: extracted.kind,
         filename: file.filename,
         mime: extracted.mime,
-        bytes: extracted.kind === 'image' ? file.data : null,
+        bytes: extracted.kind === 'image' || extracted.kind === 'video' || extracted.kind === 'audio' ? file.data : null,
         byteSize: file.data.length,
         sourceBytes: file.data,
         extractedText: extracted.text || '',
@@ -307,8 +311,8 @@ async function deleteAttachment(db, { id, userId, threadId = null }) {
 async function getAttachmentContent(db, { id, userId }) {
   const result = await db.query(
     `SELECT id, kind, mime, bytes FROM agent_attachments
-     WHERE id = $1 AND user_id = $2 AND kind = 'image'`,
-    [id, userId]
+     WHERE id = $1 AND user_id = $2 AND kind = ANY($3::varchar[])`,
+    [id, userId, ['image', 'video', 'audio']]
   );
   return result.rows[0] || null;
 }

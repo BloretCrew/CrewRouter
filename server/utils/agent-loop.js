@@ -53,7 +53,8 @@ function extractUsage(body) {
   const usage = body?.usage || {};
   return {
     prompt_tokens: Number(usage.prompt_tokens || usage.input_tokens || 0),
-    completion_tokens: Number(usage.completion_tokens || usage.output_tokens || 0)
+    completion_tokens: Number(usage.completion_tokens || usage.output_tokens || 0),
+    image_tokens: usage.image_tokens ?? usage.imageTokens ?? null
   };
 }
 
