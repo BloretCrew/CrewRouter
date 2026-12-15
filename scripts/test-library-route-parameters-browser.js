@@ -31,6 +31,16 @@ function installFixtures() {
       window.routeParameterSettings.set(match[1], JSON.stringify(stored));
       return Response.json({ success: true, settings });
     }
+    const bindingMatch = /^\/api\/user\/api-keys\/(\d+)\/request-model-bindings$/.exec(String(input));
+    if (bindingMatch && (!options?.method || options.method === 'GET')) {
+      return Response.json({ models: [
+        { id: 'o4-mini', name: 'GPT-5' },
+        { id: 'deepseek-chat', name: 'DeepSeek Chat' },
+      ], available_harnesses: [], bindings: [] });
+    }
+    if (bindingMatch && options?.method === 'PUT') {
+      return Response.json({ bindings: [] });
+    }
     const response = await originalFetch(input, options);
     if (String(input) !== '/api/user/api-keys' || (options?.method && options.method !== 'GET')) return response;
     const keys = await response.json();
@@ -130,11 +140,18 @@ async function main() {
       id: keyId, modelId: 'o4-mini', settings: { effort: { mode: 'fixed', value: 'high' }, fast: { mode: 'passthrough' } },
     });
     await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：高 · 加速模式：透传"');
+    await evaluate('app._openLibraryKeyBubble(app._librarySelectedKeyId, document.querySelector(".binding-key-button"))');
+    await evaluate('app.onLibraryKeyBubbleRequestModelBindings()');
+    await waitFor('!!document.querySelector("blora-dialog[open] .ml-request-bindings")');
+    assert.equal(await evaluate('document.querySelector("blora-dialog[open] .ml-request-bindings").querySelectorAll("[role=listitem]").length'), 0);
+    await evaluate('document.querySelector("blora-dialog[open] #mlRequestBindingCancel").click()');
+    await waitFor('!document.querySelector("blora-dialog[open] .ml-request-bindings")');
     const boundModelId = await evaluate('app._getSelectedLibraryKey().current_model_id');
-    await evaluate('window.routeParameterSettings.set(String(app._librarySelectedKeyId), JSON.stringify({ "o4-mini": { effort: { mode: "fixed", value: "high" }, fast: { mode: "passthrough" } }, "deepseek-chat": { effort: { mode: "fixed", value: "medium" }, fast: { mode: "passthrough" } } }))');
-    await evaluate('app._getSelectedLibraryKey().current_model_id = "deepseek-chat"; app._getSelectedLibraryKey().current_model_name = "DeepSeek Chat"; app._updateLibraryBindingBar()');
+    await evaluate('window.routeParameterSettings.set(String(app._librarySelectedKeyId), JSON.stringify({ "o4-mini": { effort: { mode: "fixed", value: "high" }, fast: { mode: "passthrough" } }, "deepseek-chat": { effort: { mode: "fixed", value: "medium" }, fast: { mode: "passthrough" } } })); app._libraryCurrentModel = { id: "deepseek-chat", name: "DeepSeek Chat", provider_name: "DeepSeek" }');
+    await evaluate('app.applyModelToKey(app._librarySelectedKeyId, "deepseek-chat")');
     await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：中 · 加速模式：透传"');
-    await evaluate('app._getSelectedLibraryKey().current_model_id = ' + JSON.stringify(boundModelId) + '; app._getSelectedLibraryKey().current_model_name = "GPT-5"; app._updateLibraryBindingBar()');
+    await evaluate('app._libraryCurrentModel = { id: "o4-mini", name: "GPT-5", provider_name: "OpenAI" }');
+    await evaluate('app.applyModelToKey(app._librarySelectedKeyId, ' + JSON.stringify(boundModelId) + ')');
     await waitFor('document.querySelector("#modelLibraryBindingSummary .ml-route-parameter-summary")?.textContent === "推理强度：高 · 加速模式：透传"');
     await evaluate('document.querySelector("#libraryKeyChips .ml-key-choice:not(.is-selected):not(.ml-key-expand)").click()');
     assert.notEqual(await evaluate('app._getSelectedLibraryKey().id'), keyId);
