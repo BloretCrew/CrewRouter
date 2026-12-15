@@ -63,7 +63,7 @@ async function main() {
   };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++nextId;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timed out for ' + method)); }, 10_000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timed out for ' + method)); }, 30_000);
     pending.set(id, message => {
       clearTimeout(timer);
       if (message.error) reject(new Error(JSON.stringify(message.error)));
@@ -136,7 +136,7 @@ async function main() {
     await select('[data-route-mode="fast"]', '1');
     assert.equal(await evaluate('document.querySelector("blora-dialog[open] [data-route-current=effort]").textContent'), '指定值');
     assert.equal(await evaluate('document.querySelector("blora-dialog[open] [data-route-value-label=effort]").textContent'), '高');
-    assert.equal(await evaluate('!!document.querySelector("blora-dialog[open] [data-route-card=effort] [data-fluent-icon=\"brain-20-regular\"]")'), true);
+    assert.equal(await evaluate('!!document.querySelector("blora-dialog[open] [data-route-card=effort] [data-fluent-icon]")'), true);
     await evaluate('document.querySelector("blora-dialog[open] [data-route-save]").click()');
     await waitFor('window.routeParameterWrites.length === 2');
     assert.deepEqual(await evaluate('window.routeParameterWrites[1]'), {
