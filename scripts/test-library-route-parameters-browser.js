@@ -84,6 +84,8 @@ async function main() {
     assert.fail('Browser did not reach ' + expression);
   };
   const initialization = '(' + installFixtures.toString() + ')()';
+  // The isolated page wrapper omits app/testing.js, which normally provides this renderer.
+  const restoreBindingSpeedMeta = `if (window.app && !app._renderBindingSpeedMeta) app._renderBindingSpeedMeta = () => '';`;
   const opener = '#libraryKeyBubbleMenu button[onclick*="route-parameters"]';
   const form = 'blora-dialog[open] .ml-route-parameters-form';
   const dialogClosed = '!document.querySelector(' + JSON.stringify(form) + ')';
@@ -101,6 +103,7 @@ async function main() {
   const load = async () => {
     await send('Page.navigate', { url: base + '/console#modelLibrary' });
     await waitFor('!!window.app && !!document.getElementById("modelLibraryBindingSummary")');
+    await evaluate(restoreBindingSpeedMeta);
     await evaluate('app._loadLibraryKeys()');
     await waitFor('!!document.querySelector("#modelLibraryBindingSummary .binding-key-button")');
   };
