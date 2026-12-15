@@ -52,6 +52,15 @@ async function main() {
     const toggleBlock = toggleSource.slice(toggleStart, toggleEnd);
     assert.match(toggleBlock, /clearProviderPriceSource\(pool, req\.params\.id\)/);
     assert.match(toggleBlock, /refreshConfiguredPriceSources\(pool, \{ providerId: req\.params\.id \}\)/);
+    const userProvidersSource = fs.readFileSync(path.resolve(__dirname, '../routes/user/providers/providers.js'), 'utf8');
+    assert.match(userProvidersSource, /if \(colNames\.includes\('billing_rates_url'\)\)[\s\S]*?insertCols\.push\('billing_rates_url'\)/);
+    assert(userProvidersSource.includes("updates.push(`billing_rates_url = $${paramIndex++}`)"));
+    assert.match(userProvidersSource, /refreshConfiguredPriceSources\(pool, \{ providerId \}\)/);
+    assert.match(userProvidersSource, /billing_rates_url: row\.billing_rates_url \|\| ''/);
+    const form = fs.readFileSync(path.resolve(__dirname, '../../public/pages/console.html'), 'utf8');
+    const script = fs.readFileSync(path.resolve(__dirname, '../../public/js/app/my-upstream.js'), 'utf8');
+    assert.match(form, /id="editProviderBillingRatesUrl"/);
+    assert.match(script, /billing_rates_url = document\.getElementById\('editProviderBillingRatesUrl'\)\.value\.trim\(\)/);
 
     // Automatic-model fields must stay protected on all user-facing model mutation paths.
     const userModelsSource = fs.readFileSync(path.resolve(__dirname, '../routes/user/models.js'), 'utf8');

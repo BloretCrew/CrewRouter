@@ -350,10 +350,10 @@ router.delete('/providers/:id', requireAuth, requireProviderManager, auditMiddle
       [providerId]
     );
 
+    await require('../../utils/automatic-billing-rates').clearProviderPriceSource(client, providerId);
+
     // 供应商本身（标签/模型库排序等表多有 ON DELETE CASCADE）
     await client.query('DELETE FROM providers WHERE id = $1', [providerId]);
-
-    await require('../../utils/automatic-billing-rates').clearProviderPriceSource(client, providerId);
 
     await client.query('COMMIT');
 

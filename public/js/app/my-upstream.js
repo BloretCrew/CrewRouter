@@ -340,6 +340,7 @@
         document.getElementById('editProviderApiKey').value = '';
         document.getElementById('editProviderFormat').value = provider.format || 'openai';
         document.getElementById('editProviderModelsUrl').value = provider.models_url || '';
+        document.getElementById('editProviderBillingRatesUrl').value = provider.billing_rates_url || '';
         document.getElementById('editProviderTestUserAgent').value = provider.test_user_agent || '';
         document.getElementById('editProviderForwardHeaders').checked = provider.forward_headers !== false;
         this.setEditProviderPage(0);
@@ -386,6 +387,7 @@
       const notes = document.getElementById('editProviderNotes').value.trim();
       const enabled = document.getElementById('editProviderEnabled').checked;
       const models_url = document.getElementById('editProviderModelsUrl').value.trim();
+      const billing_rates_url = document.getElementById('editProviderBillingRatesUrl').value.trim();
       const test_user_agent = document.getElementById('editProviderTestUserAgent').value.trim();
       const forward_headers = document.getElementById('editProviderForwardHeaders').checked;
 
@@ -401,7 +403,7 @@
       }
 
       try {
-        const body = { name, base_url: baseUrl, format, notes, enabled, models_url, test_user_agent, forward_headers };
+        const body = { name, base_url: baseUrl, format, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers };
         if (apiKey) body.api_key = apiKey;
         if (Array.isArray(this._editProviderEndpoints)) {
           body.endpoints = this._collectEditProviderEndpoints();

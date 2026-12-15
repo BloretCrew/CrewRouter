@@ -1473,6 +1473,8 @@
   "模型与额度": "Models & quota",
   "模型列表 URL、额度查询、备注": "Model list URL, quota query, notes",
   "模型列表 URL（可选）": "Model list URL (optional)",
+  "价格目录 URL（可选）": "Price catalog URL (optional)",
+  "返回模型 id、currency、input 和 output 的 JSON。使用此供应商 API Key 请求": "Returns JSON with model id, currency, input, and output. Requests use this provider's API key.",
   "覆盖默认的模型列表获取地址，留空则根据 Base URL 自动拼接": "Overrides the default model list endpoint; blank = derived from base URL",
   "额度查询": "Quota query",
   "启用（用户可查看此供应商额度）": "Enabled (users can see this provider's quota)",

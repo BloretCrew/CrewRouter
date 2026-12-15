@@ -314,7 +314,8 @@ async _expandLibraryProvidersInitial(container) {
             + [quote.input_price, quote.output_price, quote.cached_input_price, quote.image_input_price]
               .map(value => value == null ? null : new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 6 }).format(Number(value) * Number(quote.exchange_rate)))
               .filter(value => value != null).join(' / ')
-            + '（同顺序对应输入/输出/缓存/图片，每百万 Token）';
+            + '（同顺序对应输入/输出/缓存/图片，每百万 Token）'
+            + (quote.exchange_rate_fetched_at ? ' · 汇率时间 ' + new Date(quote.exchange_rate_fetched_at).toLocaleString() : '');
           const fetched = quote.fetched_at ? new Date(quote.fetched_at).toLocaleString() : '时间未知';
           rows.push(row('来源报价 · ' + label, prices + '（' + (quote.unit || '单位未知') + '）' + converted + ' · ' + fetched + sourceStatus));
         }

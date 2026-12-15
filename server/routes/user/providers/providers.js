@@ -5,8 +5,12 @@ const { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersI
 
 router.get('/providers', requireAuth, async (req, res) => {
   try {
+    const billingRatesCol = await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'providers' AND column_name = 'billing_rates_url'"
+    );
+    const billingRatesSelect = billingRatesCol.rows.length ? 'billing_rates_url' : "'' AS billing_rates_url";
     const result = await pool.query(
-      `SELECT id, name, format, created_by
+      `SELECT id, name, format, created_by, ${billingRatesSelect}
          FROM providers
         WHERE ($2::boolean OR enabled = TRUE)
           AND ($2::boolean OR created_by IS NULL OR created_by = $1)
@@ -54,10 +58,20 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
   resourceIdFrom: (req, res) => res._logBody?.id,
   descriptionFrom: (req) => `创建供应商「${req.body?.name || '-'}」`,
 }), async (req, res) => {
-  const { name, base_url, api_key, format, models_url, notes } = req.body;
+  const { name, base_url, api_key, format, models_url, billing_rates_url, notes } = req.body;
   if (format != null && !['openai', 'anthropic', 'responses', 'gemini'].includes(format)) return res.status(400).json({ error: 'API 格式无效' });
   if (api_key != null && typeof api_key !== 'string') return res.status(400).json({ error: 'API Key 格式无效' });
   if (notes != null && typeof notes !== 'string') return res.status(400).json({ error: '备注格式无效' });
+  if (billing_rates_url != null) {
+    if (typeof billing_rates_url !== 'string' || billing_rates_url.length > 1000) return res.status(400).json({ error: '价格目录 URL 最多 1000 个字符' });
+    if (billing_rates_url.trim()) {
+      let parsed;
+      try { parsed = new URL(billing_rates_url.trim()); } catch { return res.status(400).json({ error: '价格目录 URL 格式无效' }); }
+      if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search) return res.status(400).json({ error: '价格目录 URL 必须使用公共 HTTP(S) 地址，且不能包含用户信息或查询参数' });
+      const checked = await validateUrl(parsed.toString(), { allowPrivate: false });
+      if (!checked.ok) return res.status(400).json({ error: '价格目录 URL 无效: ' + checked.error });
+    }
+  }
 
   if (typeof name !== 'string' || !name.trim() || typeof base_url !== 'string' || !base_url.trim()) {
     return res.status(400).json({ error: '请填写供应商名称和 Base URL' });
@@ -85,6 +99,10 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
     if (colNames.includes('models_url')) {
       insertCols.push('models_url');
       insertValues.push(models_url || '');
+    }
+    if (colNames.includes('billing_rates_url')) {
+      insertCols.push('billing_rates_url');
+      insertValues.push(String(billing_rates_url || '').trim());
     }
     if (colNames.includes('notes')) {
       insertCols.push('notes');
@@ -170,7 +188,16 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
       Logger.warn(`[用户添加供应商] 获取模型列表失败:`, modelErr.message);
     }
 
-    res.json({ success: true, provider_id: providerId });
+    let billingRatesRefresh = null;
+    if (String(billing_rates_url || '').trim()) {
+      try {
+        billingRatesRefresh = await require('../../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId });
+      } catch (refreshError) {
+        Logger.warn('[用户添加供应商] 价格目录刷新失败: ' + refreshError.message);
+        billingRatesRefresh = { error: refreshError.message };
+      }
+    }
+    res.json({ success: true, provider_id: providerId, ...(billingRatesRefresh ? { billing_rates_refresh: billingRatesRefresh } : {}) });
   } catch (error) {
     Logger.error('[用户添加供应商] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -184,17 +211,21 @@ router.get('/my-providers', requireAuth, async (req, res) => {
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'providers' AND column_name = 'created_by'"
     );
     const hasCreatedBy = colCheck.rows.length > 0;
+    const billingRatesCol = await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'providers' AND column_name = 'billing_rates_url'"
+    );
+    const billingRatesSelect = billingRatesCol.rows.length ? 'p.billing_rates_url' : "'' AS billing_rates_url";
 
     let result;
     if (req.personalProviderManager) {
       result = await pool.query(
-        `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, p.test_user_agent, p.forward_headers, p.created_at,
+      `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, ${billingRatesSelect}, p.test_user_agent, p.forward_headers, p.created_at,
                 (SELECT COUNT(*)::int FROM models m WHERE m.provider = p.id) AS model_count
            FROM providers p ORDER BY p.created_at DESC`
       );
     } else if (hasCreatedBy) {
       result = await pool.query(
-        `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, p.test_user_agent, p.forward_headers, p.created_at,
+        `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, ${billingRatesSelect}, p.test_user_agent, p.forward_headers, p.created_at,
                 (SELECT COUNT(*)::int FROM models m WHERE m.provider = p.id) AS model_count
            FROM providers p
           WHERE p.created_by = $1
@@ -215,6 +246,7 @@ router.get('/my-providers', requireAuth, async (req, res) => {
     const hasEndpointsColumn = endpointCol.rows.length > 0;
     res.json(result.rows.map(row => ({
       ...row,
+      billing_rates_url: row.billing_rates_url || '',
       endpoints: hasEndpointsColumn
         ? normalizeProviderEndpoints(row).filter(e => !e.primary)
           .map(({ url, format, enabled, label }) => ({ url, format, enabled, label }))
@@ -297,13 +329,23 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
   descriptionFrom: (req) => `更新供应商 #${req.params.id}`,
 }), async (req, res) => {
   const providerId = req.params.id;
-  const { name, base_url, api_key, format, notes, enabled, models_url, test_user_agent, forward_headers } = req.body;
+  const { name, base_url, api_key, format, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers } = req.body;
   if (name != null && (typeof name !== 'string' || !name.trim())) return res.status(400).json({ error: '供应商名称不能为空' });
   if (base_url != null && (typeof base_url !== 'string' || !base_url.trim())) return res.status(400).json({ error: 'Base URL 不能为空' });
   if (format != null && !['openai', 'anthropic', 'responses', 'gemini'].includes(format)) return res.status(400).json({ error: 'API 格式无效' });
   if (enabled != null && typeof enabled !== 'boolean') return res.status(400).json({ error: '启用状态无效' });
   if (notes != null && typeof notes !== 'string') return res.status(400).json({ error: '备注格式无效' });
   if (models_url != null && (typeof models_url !== 'string' || (models_url && !models_url.startsWith('/') && !/^https?:\/\//i.test(models_url)))) return res.status(400).json({ error: '模型列表 URL 格式无效' });
+  if (billing_rates_url != null) {
+    if (typeof billing_rates_url !== 'string' || billing_rates_url.length > 1000) return res.status(400).json({ error: '价格目录 URL 最多 1000 个字符' });
+    if (billing_rates_url.trim()) {
+      let parsed;
+      try { parsed = new URL(billing_rates_url.trim()); } catch { return res.status(400).json({ error: '价格目录 URL 格式无效' }); }
+      if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search) return res.status(400).json({ error: '价格目录 URL 必须使用公共 HTTP(S) 地址，且不能包含用户信息或查询参数' });
+      const checked = await validateUrl(parsed.toString(), { allowPrivate: false });
+      if (!checked.ok) return res.status(400).json({ error: '价格目录 URL 无效: ' + checked.error });
+    }
+  }
   if (test_user_agent != null && (typeof test_user_agent !== 'string' || test_user_agent.length > 500)) return res.status(400).json({ error: '测试 User-Agent 格式无效' });
   if (forward_headers != null && typeof forward_headers !== 'boolean') return res.status(400).json({ error: '请求头转发设置无效' });
 
@@ -327,6 +369,14 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
     } else {
       return res.status(403).json({ error: '不支持此操作' });
     }
+    const billingRatesColumn = await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name='providers' AND column_name='billing_rates_url'"
+    );
+    const existingProvider = await pool.query(
+      `SELECT enabled,${billingRatesColumn.rows.length ? 'billing_rates_url' : "'' AS billing_rates_url"} FROM providers WHERE id=$1`,
+      [providerId]
+    );
+    const previousProvider = existingProvider.rows[0] || {};
 
     // 更新供应商
     const updates = [];
@@ -348,6 +398,10 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
     if (models_url != null) {
       updates.push(`models_url = $${paramIndex++}`);
       values.push(models_url.trim());
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body, 'billing_rates_url')) {
+      updates.push(`billing_rates_url = $${paramIndex++}`);
+      values.push(String(billing_rates_url || '').trim());
     }
     if (test_user_agent != null) {
       updates.push(`test_user_agent = $${paramIndex++}`);
@@ -401,12 +455,16 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
       `UPDATE providers SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING billing_rates_url`,
       values
     );
+    const finalBillingRatesUrl = String(updated.rows[0]?.billing_rates_url || '').trim();
+    const finalEnabled = enabled == null ? previousProvider.enabled !== false : enabled;
 
     let billingRatesRefresh = null;
-    if (enabled === false) {
+    if (enabled === false
+        || (Object.prototype.hasOwnProperty.call(req.body, 'billing_rates_url') && !finalBillingRatesUrl)) {
       const billingRates = require('../../../utils/automatic-billing-rates');
       await billingRates.clearProviderPriceSource(pool, providerId);
-    } else if (enabled === true && String(updated.rows[0]?.billing_rates_url || '').trim()) {
+    } else if (Object.prototype.hasOwnProperty.call(req.body, 'billing_rates_url')
+        || (enabled === true && previousProvider.enabled === false)) {
       try {
         const billingRates = require('../../../utils/automatic-billing-rates');
         billingRatesRefresh = await billingRates.refreshConfiguredPriceSources(pool, { providerId });

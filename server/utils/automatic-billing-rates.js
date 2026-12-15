@@ -7,7 +7,7 @@ const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-looku
 const { validateUrl } = require('./url-validator');
 const { normalizeProviderKeyEntries } = require('./provider-keys');
 const { normalizeCacheMultiplier } = require('./billing');
-const CURRENCY_CODES = new Set(Intl.supportedValuesOf('currency'));
+const CURRENCY_CODES = new Set('AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD GBP GEL GHS GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'.split(' '));
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const PRICE_SOURCES = [
@@ -416,7 +416,7 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
 }
 
 async function calculateModelTargets(db, settings) {
-  const modelsResult = await db.query('SELECT m.id,m.name,m.provider AS provider_id,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m WHERE m.enabled=TRUE ORDER BY m.id');
+  const modelsResult = await db.query("SELECT m.id,m.name,m.provider AS provider_id,COALESCE(p.name,'') AS provider_name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
   const sourceStatusResult = await db.query('SELECT source,status,error,last_checked_at FROM billing_rate_source_status');
   const sourceStatuses = new Map(sourceStatusResult.rows.map(row => [row.source, row.status]));
   const previews = [];
