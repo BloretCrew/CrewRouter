@@ -83,11 +83,16 @@
 .ml-route-mode-labels, .ml-route-value-labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; color: var(--lg-fg-secondary); font-size: 0.72rem; }
 .ml-route-mode-labels > span, .ml-route-value-labels > span { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 5px 4px; border-radius: var(--lg-radius-pill); text-align: center; }
 .ml-route-mode-labels > span.is-active, .ml-route-value-labels > span.is-active { color: var(--lg-accent); background: var(--lg-accent-tint); font-weight: 600; }
+.ml-route-mode-labels > span.is-disabled { opacity: .42; cursor: not-allowed; }
 .ml-route-value-row { display: grid; gap: 8px; padding-block-start: 10px; border-block-start: 1px solid var(--lg-divider); }
 .ml-route-value-heading { display: flex; align-items: center; gap: 6px; color: var(--lg-fg-secondary); font-size: 0.78rem; }
 .ml-route-value-heading > [data-fluent-icon] { color: var(--lg-accent); }
 .ml-route-value-heading strong { margin-inline-start: auto; color: var(--lg-fg); }
 .ml-route-value-labels { grid-template-columns: repeat(var(--route-value-count, 3), minmax(0, 1fr)); }
+@media (max-width: 560px) {
+  .ml-route-mode-labels, .ml-route-value-labels { font-size: 0.68rem; gap: 3px; }
+  .ml-route-mode-labels > span, .ml-route-value-labels > span { padding-inline: 2px; }
+}
 #modelLibraryPage .ml-route-parameter-summary { color: var(--lg-fg-secondary); font-size: 0.75rem; font-weight: 400; line-height: 1.4; }
 .lg-scope .ml-request-binding-form-heading { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 500; }
 .lg-scope .ml-request-binding-form label { display: grid; gap: 6px; color: var(--lg-fg-secondary); font-size: 12.5px; }

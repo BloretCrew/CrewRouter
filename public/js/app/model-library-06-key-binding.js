@@ -331,8 +331,10 @@
           const mode = modes[modeIndex] || 'inherit';
           editor.current.textContent = modeLabels[modeIndex] || modeLabels[0];
           editor.current.setAttribute('data-mode', mode);
+            const hasValues = editor.valueLabels.children.length > 0;
           editor.modeLabels.forEach((label, index) => {
             label.classList.toggle('is-active', index === modeIndex);
+              label.classList.toggle('is-disabled', index === 2 && !hasValues);
           });
           editor.valueRow.hidden = mode !== 'fixed';
           fillSlider(editor.mode);
@@ -352,12 +354,13 @@
             const setting = model.settings[editor.field];
             const canKeepFixed = setting?.mode === 'fixed' && values.includes(setting.value);
             const mode = setting?.mode === 'fixed' && !canKeepFixed ? 'inherit' : setting?.mode || 'inherit';
-            editor.mode.max = values.length ? '2' : '1';
+            editor.mode.max = '2';
             editor.mode.value = String(modes.indexOf(mode));
-            editor.mode.disabled = values.length === 0 && setting?.mode !== 'passthrough';
+            if (!values.length && setting?.mode === 'fixed') editor.mode.value = '0';
             editor.value.max = String(Math.max(values.length - 1, 0));
             editor.value.disabled = values.length < 2;
             setHTML(editor.valueLabels, values.map((value, index) => `<span data-value-index="${index}">${escapeHtml(valueLabel(value))}</span>`).join(''));
+            editor.valueLabels.style.setProperty('--route-value-count', String(Math.max(values.length, 1)));
             editor.value.value = String(Math.max(values.indexOf(canKeepFixed ? setting.value : values[0]), 0));
             updateValue(editor);
           }
