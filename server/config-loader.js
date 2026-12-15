@@ -85,6 +85,12 @@ const DEFAULTS = {
     fourth_cache_breakpoint: false,
     masterKey: '',
   },
+  benchmarkRankings: {
+    artificialAnalysisApiKey: '',
+    artificialAnalysisBaseUrl: 'https://artificialanalysis.ai',
+    lmarenaDataset: 'lmarena-ai/leaderboard-dataset',
+    lmarenaConfigs: ['webdev'],
+  },
 };
 
 // 读取 config.json（如果存在）
@@ -119,6 +125,12 @@ const ENV_MAP = {
   CR_PROVIDER_KEY_ENCRYPTION_KEY: 'providerKeyEncryptionKey',
   CRW_MASTER_KEY:          'gateway.masterKey',
   CR_MASTER_KEY:           'gateway.masterKey',
+
+  // 外部模型榜单同步
+  CR_ARTIFICIAL_ANALYSIS_API_KEY: 'benchmarkRankings.artificialAnalysisApiKey',
+  ARTIFICIAL_ANALYSIS_API_KEY:    'benchmarkRankings.artificialAnalysisApiKey',
+  CR_ARTIFICIAL_ANALYSIS_BASE_URL: 'benchmarkRankings.artificialAnalysisBaseUrl',
+  CR_LMARENA_CONFIGS:              'benchmarkRankings.lmarenaConfigs',
 
   // database
   CR_DB_HOST:            'database.host',

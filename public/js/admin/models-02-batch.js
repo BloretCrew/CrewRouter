@@ -9,6 +9,11 @@
       document.getElementById('modelAlias').value = model.alias || '';
       document.getElementById('modelSeries').value = model.series || '';
       document.getElementById('modelDescription').value = model.description || '';
+      const benchmarkEl = document.getElementById('modelBenchmarkRankings');
+      if (benchmarkEl) {
+        const rankings = Array.isArray(model.benchmark_rankings) ? model.benchmark_rankings : [];
+        benchmarkEl.value = rankings.length ? JSON.stringify(rankings, null, 2) : '';
+      }
       document.getElementById('modelRateLimitRpm').value = model.rate_limit_rpm || 0;
       document.getElementById('modelRateLimitTpm').value = model.rate_limit_tpm || 0;
       document.getElementById('modelMultiplier').value = model.model_multiplier != null && model.model_multiplier !== '' ? model.model_multiplier : 1.0;
@@ -90,6 +95,20 @@
       const provider = document.getElementById('modelProvider').value;
       const series = document.getElementById('modelSeries').value;
       const description = document.getElementById('modelDescription').value;
+      let benchmark_rankings = [];
+      const benchmarkText = (document.getElementById('modelBenchmarkRankings')?.value || '').trim();
+      if (benchmarkText) {
+        if (!window.BenchmarkRankings) {
+          alert(t('榜单脚本未加载'));
+          return;
+        }
+        try {
+          benchmark_rankings = window.BenchmarkRankings.parse(benchmarkText);
+        } catch (error) {
+          alert(error.message || t('榜单数据格式无效'));
+          return;
+        }
+      }
       const rate_limit_rpm = parseInt(document.getElementById('modelRateLimitRpm').value);
       const rate_limit_tpm = parseInt(document.getElementById('modelRateLimitTpm').value);
       const multiplierInput = parseFloat(document.getElementById('modelMultiplier').value);
@@ -111,7 +130,7 @@
         const response = await fetch('/api/admin/models', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, upstream_model_id, alias, provider, series, description, input_price_per_1k_tokens: 1.0, output_price_per_1k_tokens: 1.0, rate_limit_rpm, rate_limit_tpm, enabled, model_multiplier, cache_multiplier, thinking_model_id, non_thinking_model_id, forward_reasoning_effort, test_user_agent })
+          body: JSON.stringify({ id, upstream_model_id, alias, provider, series, description, benchmark_rankings, input_price_per_1k_tokens: 1.0, output_price_per_1k_tokens: 1.0, rate_limit_rpm, rate_limit_tpm, enabled, model_multiplier, cache_multiplier, thinking_model_id, non_thinking_model_id, forward_reasoning_effort, test_user_agent })
         });
 
         if (response.ok) {
@@ -127,6 +146,75 @@
       } catch (error) {
         console.error(t('保存模型失败:'), error);
         alert(t('保存失败'));
+      }
+    },
+
+    async syncModelBenchmarks(button = null) {
+      if (button) button.disabled = true;
+      try {
+        const response = await fetch('/api/admin/model-benchmarks/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sources: ['artificial_analysis', 'arena'] })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = Array.isArray(result.results) ? result.results.map(item => `${item.source}: ${item.error}`).join('；') : '';
+          throw new Error(detail || result.error || t('榜单同步失败'));
+        }
+        const results = Array.isArray(result.results) ? result.results : [];
+        const succeeded = results.filter(item => item.ok);
+        const failed = results.filter(item => !item.ok);
+        const summary = succeeded.map(item => `${item.source}: ${item.synced}`).join('；');
+        const failureSummary = failed.map(item => `${item.source}: ${item.error || t('未知错误')}`).join('；');
+        const message = `${t('榜单同步完成')} ${summary}${failureSummary ? `；${t('同步失败')} ${failureSummary}` : ''}`.trim();
+        this.showToast?.(message, failed.length ? 'warning' : 'success');
+        this._invalidateAdminProviderModelsCache();
+        this.loadModels();
+      } catch (error) {
+        this.showToast?.(error.message || t('榜单同步失败'), 'error');
+      } finally {
+        if (button) button.disabled = false;
+      }
+    },
+
+    showModelBenchmarkImport() {
+      const modal = document.getElementById('modelBenchmarkImportModal');
+      if (!modal) return;
+      const input = document.getElementById('modelBenchmarkImportJson');
+      if (input) input.value = '';
+      this.showModal('modelBenchmarkImportModal');
+    },
+
+    async importModelBenchmarks() {
+      const input = document.getElementById('modelBenchmarkImportJson');
+      const raw = (input?.value || '').trim();
+      if (!raw) {
+        this.showToast?.(t('请粘贴榜单 JSON'), 'error');
+        return;
+      }
+      let rankings;
+      try {
+        rankings = JSON.parse(raw);
+        if (!Array.isArray(rankings)) throw new Error(t('榜单数据必须是数组'));
+      } catch (error) {
+        this.showToast?.(error.message || t('榜单数据格式无效'), 'error');
+        return;
+      }
+      try {
+        const response = await fetch('/api/admin/model-benchmarks/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rankings })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || t('榜单导入失败'));
+        this.closeModals();
+        this.showToast?.(`${t('榜单导入完成')} ${result.imported || 0}`, 'success');
+        this._invalidateAdminProviderModelsCache();
+        this.loadModels();
+      } catch (error) {
+        this.showToast?.(error.message || t('榜单导入失败'), 'error');
       }
     },
 

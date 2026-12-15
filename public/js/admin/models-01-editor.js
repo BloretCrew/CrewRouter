@@ -278,6 +278,8 @@
       document.getElementById('upstreamModelId').disabled = false;
       document.getElementById('modelAlias').value = '';
       document.getElementById('modelDescription').value = '';
+      const benchmarkEl = document.getElementById('modelBenchmarkRankings');
+      if (benchmarkEl) benchmarkEl.value = '';
       document.getElementById('modelRateLimitRpm').value = '0';
       document.getElementById('modelRateLimitTpm').value = '0';
       document.getElementById('modelMultiplier').value = '1.0';

@@ -3,6 +3,8 @@ const express = require('express');
 const router = express.Router();
 const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess, mergeBillingRateQuotes } = require('./shared');
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
+const { normalizeExternalRankings, attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
+
 router.get('/model-library', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
@@ -163,7 +165,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
                (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved,
                brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
                COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
-               m.thinking_model_id, m.non_thinking_model_id,
+               m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
                p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
                s.icon_url AS series_icon_url,
                COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
@@ -237,9 +239,11 @@ router.get('/model-library', requireAuth, async (req, res) => {
         test_tokens_per_second: row.test_tokens_per_second,
         test_total_tokens: row.test_total_tokens,
         test_error: row.test_error,
-        test_tested_at: row.test_tested_at
+        test_tested_at: row.test_tested_at,
+        benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
       }));
       await attachExpectedMultiplier(pool, starredModels);
+      await attachBenchmarkRankings(pool, starredModels);
     } catch (e) {
       Logger.warn(`[获取模型库星标] 跳过: ${e.message}`);
     }
@@ -404,7 +408,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
              (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved,
              brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
-             m.thinking_model_id, m.non_thinking_model_id,
+             m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
              p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
@@ -486,10 +490,12 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       test_tokens_per_second: row.test_tokens_per_second,
       test_total_tokens: row.test_total_tokens,
       test_error: row.test_error,
-      test_tested_at: row.test_tested_at
+      test_tested_at: row.test_tested_at,
+      benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
     }));
 
     await attachExpectedMultiplier(pool, models);
+    await attachBenchmarkRankings(pool, models);
 
     res.json({
       models,
@@ -609,7 +615,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
              (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved,
              brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
-             m.thinking_model_id, m.non_thinking_model_id,
+             m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
              p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
@@ -688,10 +694,12 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       test_tokens_per_second: row.test_tokens_per_second,
       test_total_tokens: row.test_total_tokens,
       test_error: row.test_error,
-      test_tested_at: row.test_tested_at
+      test_tested_at: row.test_tested_at,
+      benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
     }));
 
     await attachExpectedMultiplier(pool, models);
+    await attachBenchmarkRankings(pool, models);
 
     res.json({
       team_id: teamId,

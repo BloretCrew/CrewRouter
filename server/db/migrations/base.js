@@ -253,6 +253,17 @@ async function ensureModelsSeriesColumn() {
   }
 }
 
+// ========== 自动迁移：为 models 添加榜单数据 ==========
+async function ensureModelsBenchmarkRankingsColumn() {
+  try {
+    await pool.query("ALTER TABLE models ADD COLUMN IF NOT EXISTS benchmark_rankings JSONB NOT NULL DEFAULT '[]'::jsonb");
+    Logger.info('[迁移] models.benchmark_rankings 列已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] models.benchmark_rankings 列添加跳过: ${err.message}`);
+    throw err;
+  }
+}
+
 // ========== 自动迁移：创建 series 表（系列图标管理） ==========
 async function ensureSeriesTable() {
   try {
@@ -1054,4 +1065,5 @@ async function ensurePolicyPlatformSchema() {
   await require('../../utils/policy/schema').ensurePolicySchema(pool);
 }
 
-module.exports = { ensureInstanceSettingsTable, ensurePolicyPlatformSchema, ensureRedemptionCodesTable, ensureBalanceAndRedemptionUseTable, ensureUserCodeBalancesTable, ensureConversationsTable, ensureProvidersGrpColumn, ensureProvidersModelsUrlColumn, ensureModelsSeriesColumn, ensureSeriesTable, ensureModelsAliasColumn, ensureModelsPricingFields, ensureModelsThinkingFields, ensureModelsForwardReasoningEffort, ensureModelsCacheMultiplierColumn, ensureModelsUpstreamIdColumn, ensureAuthModeTables, ensureAuthEnhancements, ensureEmailVerification, ensureNotificationSettings, ensurePopupNotices, ensureHookNotifyRules, ensureBalanceAlertSettings, ensureProductsTable, ensureSessionSummariesTable, ensureQuotaDataTable, ensureUserGroupsTables, ensureReservedResources, ensureModelCreatedBy, ensureTeamsTables };
+module.exports = {
+  ensureModelsBenchmarkRankingsColumn, ensureInstanceSettingsTable, ensurePolicyPlatformSchema, ensureRedemptionCodesTable, ensureBalanceAndRedemptionUseTable, ensureUserCodeBalancesTable, ensureConversationsTable, ensureProvidersGrpColumn, ensureProvidersModelsUrlColumn, ensureModelsSeriesColumn, ensureSeriesTable, ensureModelsAliasColumn, ensureModelsPricingFields, ensureModelsThinkingFields, ensureModelsForwardReasoningEffort, ensureModelsCacheMultiplierColumn, ensureModelsUpstreamIdColumn, ensureAuthModeTables, ensureAuthEnhancements, ensureEmailVerification, ensureNotificationSettings, ensurePopupNotices, ensureHookNotifyRules, ensureBalanceAlertSettings, ensureProductsTable, ensureSessionSummariesTable, ensureQuotaDataTable, ensureUserGroupsTables, ensureReservedResources, ensureModelCreatedBy, ensureTeamsTables };

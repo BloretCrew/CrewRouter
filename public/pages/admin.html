@@ -467,6 +467,8 @@
               <span class="model-library-header-hint"><span data-i18n="按供应商分组浏览，点击卡片可多选后批量操作">按供应商分组浏览，点击卡片可多选后批量操作</span></span>
             </div>
             <div class="model-library-header-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <button type="button" class="blora-button" onclick="adminApp.syncModelBenchmarks(this)" data-variant="secondary" data-size="sm" title="同步 Artificial Analysis 与 Arena 榜单" data-i18n-title="同步外部榜单"><span data-i18n="同步外部榜单">同步外部榜单</span></button>
+              <button type="button" class="blora-button" onclick="adminApp.showModelBenchmarkImport()" data-variant="secondary" data-size="sm" title="导入榜单 JSON" data-i18n-title="导入榜单"><span data-i18n="导入榜单">导入榜单</span></button>
               <div id="batchActionsGroup" class="admin-action-dropdown" style="display:none;">
                 <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.toggleBatchDropdown(event)"><span data-i18n="批量操作">
                   批量操作 </span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="margin-left:4px;" aria-hidden="true"></span>
@@ -2025,6 +2027,11 @@
           <label for="modelDescription"><span data-i18n="描述">描述</span></label>
           <textarea id="modelDescription" class="textarea" rows="3"></textarea>
         </div>
+        <div class="form-group">
+          <label for="modelBenchmarkRankings"><span data-i18n="模型榜单数据（JSON）">模型榜单数据（JSON）</span></label>
+          <textarea id="modelBenchmarkRankings" class="textarea" rows="6" placeholder='[{"source":"artificial_analysis","category":"Intelligence Index","score":32,"rank":88,"url":"https://artificialanalysis.ai/leaderboards/models"}]' data-i18n-placeholder="模型榜单数据 JSON"></textarea>
+          <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="可手动填写模型榜单数组，留空则使用外部同步数据；来源支持 artificial_analysis、arena">可手动填写模型榜单数组，留空则使用外部同步数据；来源支持 artificial_analysis、arena</span></small>
+        </div>
 
         <div style="border-top:1px solid var(--border);margin:16px 0;padding-top:16px;">
           <div style="font-weight:600;margin-bottom:12px;color:var(--foreground);"><span data-i18n="倍率设置">倍率设置</span></div>
@@ -2107,6 +2114,27 @@
       </div>
       <div class="modal-footer">
         <button type="button" id="saveModelBtn" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="保存">保存</span></button>
+      </div>
+    </div>
+  </blora-dialog>
+
+  <!-- 导入模型榜单模态框 -->
+  <blora-dialog id="modelBenchmarkImportModal" class="lg-scope" role="dialog" aria-modal="true">
+    <div class="modal-content modal-content-lg">
+      <div class="modal-header">
+        <h3><span data-i18n="导入模型榜单">导入模型榜单</span></h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="modelBenchmarkImportJson"><span data-i18n="榜单 JSON">榜单 JSON</span></label>
+          <textarea id="modelBenchmarkImportJson" class="textarea" rows="12" placeholder='[{"model_id":"claude-opus-5.5","model_name":"Claude Opus 5.5 (Max)","source":"arena","category":"AI WebDev","score":1817.67,"rank":2,"config":"Max"}]' data-i18n-placeholder="粘贴榜单 JSON 数组"></textarea>
+          <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="导入会替换相同来源与榜单分类的同步数据">导入会替换相同来源与榜单分类的同步数据</span></small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
+        <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.importModelBenchmarks()"><span data-i18n="导入">导入</span></button>
       </div>
     </div>
   </blora-dialog>
@@ -2989,8 +3017,9 @@
   <script src="/js/admin/core.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=cache-standard-20261212" defer></script>
-  <script src="/js/admin/models-02-batch.js?v=cache-standard-20261212" defer></script>
+  <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261215" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=model-benchmarks-20261215" defer></script>
+  <script src="/js/admin/models-02-batch.js?v=model-benchmarks-20261215" defer></script>
   <script src="/js/admin/models-03-sticky-series.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-01-form-keys.js?v=refactor-20261129" defer></script>

@@ -14,8 +14,67 @@ const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const { normalizeTestUserAgent } = require('../../utils/model-test');
 const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('../../utils/billing');
+const { normalizeExternalRankings } = require('../../utils/benchmark-rankings');
+const { syncExternalBenchmarks, importExternalBenchmarks } = require('../../utils/benchmark-ranking-sync');
 
 const { addModelsToFrontierTeams, purgeModelsCompletely } = require('./shared');
+
+// 同步外部模型榜单（Artificial Analysis / Arena）
+router.post('/model-benchmarks/sync', requireAuth, requireAdmin, async (req, res) => {
+  const requested = req.body?.sources;
+  const sources = Array.isArray(requested) && requested.length ? requested : ['artificial_analysis', 'arena'];
+  if (sources.some(source => !['artificial_analysis', 'arena'].includes(source))) {
+    return res.status(400).json({ error: '不支持的榜单来源' });
+  }
+  try {
+    const results = await syncExternalBenchmarks(pool, sources);
+    const succeeded = results.filter(item => item.ok).length;
+    const failed = results.filter(item => !item.ok);
+    if (!succeeded) {
+      return res.status(failed[0]?.status || 502).json({ error: failed[0]?.error || '榜单同步失败', results });
+    }
+    res.json({ success: true, results, failed: failed.length });
+  } catch (error) {
+    Logger.error('[同步模型榜单] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.get('/model-benchmarks', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const source = typeof req.query.source === 'string' ? req.query.source.trim() : '';
+    const params = [];
+    let where = '';
+    if (source) {
+      params.push(source);
+      where = 'WHERE source = $1';
+    }
+    const result = await pool.query(
+      `SELECT id, model_id, model_name, source, source_label, category, score_label, score, rank, config, updated_at, url, fetched_at
+       FROM model_benchmark_rankings ${where}
+       ORDER BY source, category, rank NULLS LAST, model_name
+       LIMIT 1000`,
+      params
+    );
+    res.json({ items: result.rows });
+  } catch (error) {
+    Logger.error('[获取模型榜单] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 导入自定义模型榜单 JSON
+router.post('/model-benchmarks/import', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const payload = req.body?.rankings ?? req.body?.data ?? req.body;
+    const result = await importExternalBenchmarks(pool, payload);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    Logger.error('[导入模型榜单] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
 
 // 创建/更新模型
 router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTIONS.ADMIN_MODEL_CREATE, {
@@ -25,7 +84,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
 }), async (req, res) => {
   const { id, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
     completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, thinking_model_id, non_thinking_model_id,
-    model_multiplier, completion_multiplier, cache_multiplier, forward_reasoning_effort } = req.body;
+    model_multiplier, completion_multiplier, cache_multiplier, forward_reasoning_effort, benchmark_rankings } = req.body;
   if (!provider) {
     return res.status(400).json({ error: '提供商不能为空' });
   }
@@ -43,8 +102,8 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
     await (client || pool).query(`
       INSERT INTO models (id, name, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
         completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, thinking_model_id, non_thinking_model_id,
-        model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, forward_reasoning_effort)
-      VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, TRUE), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+        model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, forward_reasoning_effort, benchmark_rankings)
+      VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, TRUE), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29::jsonb)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         provider = EXCLUDED.provider,
@@ -81,10 +140,11 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
           ELSE EXCLUDED.cache_multiplier
         END,
         upstream_model_id = EXCLUDED.upstream_model_id,
-        forward_reasoning_effort = EXCLUDED.forward_reasoning_effort
+        forward_reasoning_effort = EXCLUDED.forward_reasoning_effort,
+        benchmark_rankings = EXCLUDED.benchmark_rankings
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', thinking_model_id || '', non_thinking_model_id || '',
-      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true]);
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true, JSON.stringify(normalizeExternalRankings(benchmark_rankings))]);
 
     if (enabled === false) {
       const keyIds = await clearDisabledModelBindings(client, [modelId]);

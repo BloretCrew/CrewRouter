@@ -176,4 +176,34 @@ async function ensureModelUptimeDailyTable() {
   }
 }
 
-module.exports = { ensureModelResolutionIndexes, ensureUserModelLibraryOrderTables, ensureUserModelLibraryHiddenTables, ensureUserModelLibraryStarredTables, ensureModelTestResultsTable, ensureModelUptimeDailyTable };
+// ========== 自动迁移：模型榜单记录 ==========
+async function ensureModelBenchmarkRankingsTable() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS model_benchmark_rankings (
+        id BIGSERIAL PRIMARY KEY,
+        model_id VARCHAR(255) NOT NULL,
+        model_name VARCHAR(255) NOT NULL DEFAULT '',
+        source VARCHAR(64) NOT NULL,
+        category VARCHAR(100) NOT NULL,
+        score_label VARCHAR(80) NOT NULL DEFAULT '分数',
+        score NUMERIC(14,4),
+        rank INTEGER,
+        config VARCHAR(120) NOT NULL DEFAULT '',
+        updated_at VARCHAR(64) NOT NULL DEFAULT '',
+        url VARCHAR(500) NOT NULL DEFAULT '',
+        source_label VARCHAR(100) NOT NULL DEFAULT '',
+        fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(source, category, model_id, config)
+      )
+    `);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_model_benchmark_rankings_match ON model_benchmark_rankings(model_id)`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_model_benchmark_rankings_source ON model_benchmark_rankings(source, category)`);
+    Logger.info('[迁移] 模型榜单记录表已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] 模型榜单记录表创建跳过: ${err.message}`);
+    throw err;
+  }
+}
+
+module.exports = { ensureModelResolutionIndexes, ensureUserModelLibraryOrderTables, ensureUserModelLibraryHiddenTables, ensureUserModelLibraryStarredTables, ensureModelTestResultsTable, ensureModelUptimeDailyTable, ensureModelBenchmarkRankingsTable };
