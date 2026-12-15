@@ -83,6 +83,9 @@ test('configured price sources require an explicit currency', () => {
   assert.equal(normalizeQuote('official', { id: 'vendor/model', input: 1, output: 2 }), null);
   assert.equal(normalizeQuote('official', { id: 'vendor/model', currency: 'CNY', input: 1, output: 2 }).currency, 'CNY');
   assert.equal(normalizeQuote('channel', { id: 'vendor/model', currency: 'USD', input: 1, output: 2 }).currency, 'USD');
+  assert.equal(normalizeQuote('provider', { id: 'vendor/model', currency: 'SGD', input: 1, output: 2 }).currency, 'SGD');
+  assert.equal(normalizeQuote('provider', { id: 'vendor/model', currency: 'XXX', input: 1, output: 2 }), null);
+  assert.equal(normalizeQuote('provider', { id: 'vendor/model', currency: 'ZZZ', input: 1, output: 2 }), null);
 });
 
 test('provider billing price source uses provider credentials and rejects URL secrets', async () => {

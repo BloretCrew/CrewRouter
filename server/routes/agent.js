@@ -731,6 +731,16 @@ router.post('/manage/approvals/:id', requireAuth, requireAdmin, async (req, res)
     if (!applied) return res.status(404).json({ error: '审批不存在或已处理' });
     committedApproval = { id: approval.id, status: decision === 'allow' ? 'approved' : 'denied' };
     const output = applied.output;
+    if (decision === 'allow' && approval.tool_name === 'set_provider_enabled' && output && !output.error && output.enabled) {
+      try {
+        const provider = await pool.query('SELECT billing_rates_url FROM providers WHERE id=$1 AND enabled=TRUE', [output.id]);
+        if (provider.rows[0]?.billing_rates_url) {
+          await require('../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId: output.id });
+        }
+      } catch (refreshError) {
+        logAgentError('provider price refresh after approval', refreshError);
+      }
+    }
     if (decision === 'allow' && output && !output.error) {
       const isMultiplierBatch = approval.tool_name === 'batch_set_model_multipliers';
       const action = isMultiplierBatch ? ACTIONS.ADMIN_MODEL_BATCH

@@ -103,15 +103,19 @@ async function main() {
     const quoteResult = await pool.query(`
       SELECT COALESCE(brq.quotes,'[]'::jsonb) AS quotes FROM models m
       LEFT JOIN LATERAL (
-        SELECT jsonb_agg(jsonb_build_object('source',q.source,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'fetched_at',q.fetched_at) ORDER BY q.source) AS quotes
-        FROM (SELECT DISTINCT ON(source) source,currency,unit,input_price,output_price,fetched_at FROM billing_rate_quotes
+        SELECT jsonb_agg(jsonb_build_object('source',q.source,'provider_id',q.provider_id,'source_label',p.name,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'exchange_rate',er.cny_per_unit,'fetched_at',q.fetched_at) ORDER BY q.source) AS quotes
+        FROM (SELECT DISTINCT ON(source) source,provider_id,currency,unit,input_price,output_price,fetched_at FROM billing_rate_quotes
           WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q
+        LEFT JOIN providers p ON p.id=q.provider_id
+        LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) er ON TRUE
       ) brq ON TRUE WHERE m.id='m1'
     `);
     assert.deepEqual(quoteResult.rows[0].quotes.map(quote => quote.source), ['openrouter','p:p1']);
     const responseDetails = mergeBillingRateQuotes({ input_price_cny_per_million: 2 }, quoteResult.rows[0].quotes);
     assert.equal(responseDetails.input_price_cny_per_million, 2);
     assert.deepEqual(responseDetails.quotes.map(quote => quote.source), ['openrouter','p:p1']);
+    assert.equal(responseDetails.quotes.find(quote => quote.source === 'p:p1').source_label, 'Provider 1');
+    assert.equal(responseDetails.quotes.find(quote => quote.source === 'openrouter').exchange_rate, 7);
     const quoteStatusQuery = await pool.query(`
       SELECT jsonb_agg(jsonb_build_object('source',q.source,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source) AS quotes
       FROM (SELECT DISTINCT ON (source) source FROM billing_rate_quotes WHERE model_id='m1'

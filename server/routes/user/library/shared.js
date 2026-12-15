@@ -9,10 +9,12 @@ function mergeBillingRateQuotes(details, quotes) {
   if (!parsed && availableQuotes.length === 0) return null;
   return { ...(parsed && typeof parsed === 'object' ? parsed : {}), quotes: availableQuotes.map(quote => ({
     ...quote,
+    source_label: quote.source_label || quote.source,
     input_price: Number(quote.input_price),
     output_price: Number(quote.output_price),
     cached_input_price: quote.cached_input_price == null ? null : Number(quote.cached_input_price),
     image_input_price: quote.image_input_price == null ? null : Number(quote.image_input_price),
+    exchange_rate: quote.exchange_rate == null ? null : Number(quote.exchange_rate),
   })) };
 }
 

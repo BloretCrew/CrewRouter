@@ -33,9 +33,7 @@ function invalidateStatsReporter(keys) {
 }
 
 function rejectAutomaticBillingRateControlKey(key) {
-  if (key === 'billing_rates_enabled' || key === 'billing_rates_pending_preview'
-      || key === 'billing_rates_interval_days' || key === 'billing_rates_max_change_percent'
-      || key === 'billing_rates_window_days') {
+  if (/^billing_rates_/.test(key)) {
     return { error: '自动倍率控制项请通过自动倍率设置或预览确认流程修改' };
   }
   return null;

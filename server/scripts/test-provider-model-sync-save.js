@@ -28,6 +28,7 @@ test('供应商保存按显式传入覆盖模型同步字段，列表查询返�
         quota_schedule_enabled boolean, quota_schedule_interval integer, quota_script text,
         cpa_management_url text, cpa_management_key text, endpoints jsonb,
         model_sync_enabled boolean DEFAULT FALSE, models_dev_provider_id varchar(200) DEFAULT '',
+        billing_rates_url varchar(1000) NOT NULL DEFAULT '',
         model_sync_last_checked_at timestamptz, model_sync_last_ok boolean,
         model_sync_last_result jsonb, model_sync_last_error text,
         created_by integer
@@ -64,6 +65,7 @@ test('供应商保存按显式传入覆盖模型同步字段，列表查询返�
       },
       ensureKeyModeColumn: async () => {},
       keyRefresher: { registerProvider() {} },
+      URL, validateUrl: async () => ({ ok: true }),
     });
     const call = body => new Promise((resolve, reject) => {
       const res = {
@@ -74,23 +76,30 @@ test('供应商保存按显式传入覆盖模型同步字段，列表查询返�
       run({ body, params: {} }, res).catch(reject);
     });
     const read = async id => (await pool.query(
-      'SELECT model_sync_enabled, models_dev_provider_id, model_sync_last_ok FROM providers WHERE id=$1', [id]
+      'SELECT model_sync_enabled, models_dev_provider_id, model_sync_last_ok, billing_rates_url FROM providers WHERE id=$1', [id]
     )).rows[0];
 
     const base = { id: 'p-save', name: '保存测试', base_url: 'https://example.test/v1', api_key: 'sk-test', format: 'openai' };
     let result = await call({ ...base, model_sync_enabled: true, models_dev_provider_id: '  anthropic  ' });
     assert.equal(result.statusCode, 200, JSON.stringify(result.body));
-    assert.deepEqual(await read('p-save'), { model_sync_enabled: true, models_dev_provider_id: 'anthropic', model_sync_last_ok: null });
+    assert.deepEqual(await read('p-save'), { model_sync_enabled: true, models_dev_provider_id: 'anthropic', model_sync_last_ok: null, billing_rates_url: '' });
+
+    result = await call({ ...base, billing_rates_url: 'https://prices.example/catalog.json' });
+    assert.equal(result.statusCode, 200, JSON.stringify(result.body));
+    assert.equal((await read('p-save')).billing_rates_url, 'https://prices.example/catalog.json');
 
     // 未显式传入：保留旧值
     result = await call({ ...base, name: '改名' });
     assert.equal(result.statusCode, 200, JSON.stringify(result.body));
-    assert.deepEqual(await read('p-save'), { model_sync_enabled: true, models_dev_provider_id: 'anthropic', model_sync_last_ok: null });
+    assert.deepEqual(await read('p-save'), { model_sync_enabled: true, models_dev_provider_id: 'anthropic', model_sync_last_ok: null, billing_rates_url: 'https://prices.example/catalog.json' });
 
     // 显式传入 false/空串：按传入值覆盖
     result = await call({ ...base, model_sync_enabled: false, models_dev_provider_id: '' });
     assert.equal(result.statusCode, 200, JSON.stringify(result.body));
-    assert.deepEqual(await read('p-save'), { model_sync_enabled: false, models_dev_provider_id: '', model_sync_last_ok: null });
+    assert.deepEqual(await read('p-save'), { model_sync_enabled: false, models_dev_provider_id: '', model_sync_last_ok: null, billing_rates_url: 'https://prices.example/catalog.json' });
+    result = await call({ ...base, billing_rates_url: '' });
+    assert.equal(result.statusCode, 200, JSON.stringify(result.body));
+    assert.equal((await read('p-save')).billing_rates_url, '');
 
     // 列表查询（p.*）必须带出新字段
     const listRow = (await pool.query('SELECT p.* FROM providers p WHERE p.id=$1', ['p-save'])).rows[0];

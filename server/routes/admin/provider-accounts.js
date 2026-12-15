@@ -213,11 +213,16 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const storage = keyEntries ? toStorageFields(keyEntries) : null;
 
     // 无新 Key 时保留原值
+    const billingRatesUrlProvided = Object.prototype.hasOwnProperty.call(req.body, 'billing_rates_url');
     let existing = null;
-    if (!storage && id) {
-      const er = await pool.query('SELECT api_key, api_keys FROM providers WHERE id = $1', [id]);
+    if (id && (!storage || !billingRatesUrlProvided)) {
+      const er = await pool.query('SELECT api_key, api_keys, enabled, billing_rates_url FROM providers WHERE id = $1', [id]);
       existing = er.rows[0] || null;
     }
+    const finalBillingRatesUrl = billingRatesUrlProvided
+      ? String(billing_rates_url || '').trim()
+      : String(existing?.billing_rates_url || '').trim();
+    const finalEnabled = enabled !== false;
     const encryptedStorage = storage && {
       api_key: encryptSecret(storage.api_key),
       api_keys: storage.api_keys?.map((entry) => ({ ...entry, key: encryptSecret(entry.key) })) || null
@@ -278,7 +283,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         quota_schedule_interval = CASE WHEN $33 THEN EXCLUDED.quota_schedule_interval ELSE providers.quota_schedule_interval END,
         model_sync_enabled = CASE WHEN $42 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
         models_dev_provider_id = CASE WHEN $43 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
-        billing_rates_url = EXCLUDED.billing_rates_url,
+        billing_rates_url = CASE WHEN $45 THEN EXCLUDED.billing_rates_url ELSE providers.billing_rates_url END,
         endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
@@ -287,24 +292,25 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_access_key || '', ark_secret_key || '', ark_region || 'cn-north-1', ark_service || 'ark',
         ark_usage_action || (finalQuotaMode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'), ark_usage_params || '{}',
         testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
-        finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided, String(billing_rates_url || '').trim()]);
+        finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided,
+        finalBillingRatesUrl, billingRatesUrlProvided]);
 
     // 注册/更新密钥刷新计划
     keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });
 
     let billingRatesRefresh = null;
-    if (String(billing_rates_url || '').trim() && enabled !== false) {
+    if (!finalEnabled || !finalBillingRatesUrl) {
+      try {
+        await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
+      } catch (clearError) {
+        Logger.warn('[供应商价格目录] ' + providerId + ' 清理旧报价失败: ' + clearError.message);
+      }
+    } else if (billingRatesUrlProvided || (existing?.enabled === false && finalEnabled)) {
       try {
         billingRatesRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId });
       } catch (refreshError) {
         Logger.warn('[供应商价格目录] ' + providerId + ' 刷新失败: ' + refreshError.message);
         billingRatesRefresh = { error: refreshError.message };
-      }
-    } else {
-      try {
-        await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
-      } catch (clearError) {
-        Logger.warn('[供应商价格目录] ' + providerId + ' 清理旧报价失败: ' + clearError.message);
       }
     }
     res._logBody = { id: providerId };
@@ -472,11 +478,19 @@ router.post('/providers/:id/toggle-enabled', requireAuth, requireProviderManager
     const nextEnabled = !!enabled;
     const updated = await pool.query('UPDATE providers SET enabled = $1 WHERE id = $2 RETURNING billing_rates_url', [nextEnabled, req.params.id]);
     if (!nextEnabled) {
-      await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, req.params.id);
+      try {
+        await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, req.params.id);
+      } catch (clearError) {
+        Logger.warn('[切换供应商启用状态] 价格报价清理失败: ' + clearError.message);
+      }
     } else if (updated.rows[0]?.billing_rates_url) {
-      const refresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId: req.params.id });
-      res.json({ success: true, enabled: nextEnabled, billing_rates_refresh: refresh });
-      return;
+      try {
+        const refresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId: req.params.id });
+        res.json({ success: true, enabled: nextEnabled, billing_rates_refresh: refresh });
+        return;
+      } catch (refreshError) {
+        Logger.warn('[切换供应商启用状态] 价格目录刷新失败: ' + refreshError.message);
+      }
     }
     res.json({ success: true, enabled: nextEnabled });
   } catch (error) {

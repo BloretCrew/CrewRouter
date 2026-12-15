@@ -7,6 +7,7 @@ const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-looku
 const { validateUrl } = require('./url-validator');
 const { normalizeProviderKeyEntries } = require('./provider-keys');
 const { normalizeCacheMultiplier } = require('./billing');
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf('currency'));
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const PRICE_SOURCES = [
@@ -158,7 +159,7 @@ function normalizeQuote(source, item) {
   const cachedInput = cachedRaw == null ? null : (source === 'openrouter' ? normalizePerMillion(cachedRaw, 'per_token') : normalizePerMillion(cachedRaw, unit));
   const imageInput = imageRaw == null ? null : normalizePerMillion(imageRaw, unit);
   if ((cachedRaw != null && cachedInput == null) || (imageRaw != null && imageInput == null)) return null;
-  if (!modelId || input == null || output == null || !['CNY', 'USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD'].includes(currency)) return null;
+  if (!modelId || input == null || output == null || !CURRENCY_CODES.has(currency)) return null;
   return { source, model_id: modelId, upstream_model_id: String(item.model_id || item.id || item.model || '').trim(), currency, unit, input, output, cached_input: cachedInput, image_input: imageInput };
 }
 
@@ -340,7 +341,7 @@ async function syncPriceQuotes(db = pool, dependencies = {}) {
 
 async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, forceSources = [], skipSources = [], onlySources = null } = {}) {
   const settings = await readSettings(db);
-  const result = await db.query(`SELECT m.id,m.name,m.provider AS provider_id,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
+  const result = await db.query(`SELECT m.id,m.name,m.provider AS provider_id,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.name,'') AS provider_name,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
   const models = result.rows;
   const quotes = [];
   let refreshHadError = false;
@@ -439,7 +440,7 @@ async function calculateModelTargets(db, settings) {
           && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0));
         return {
           source: quote.source,
-          source_label: quote.provider_id ? '供应商价格' : (PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source),
+          source_label: quote.provider_id ? (model.provider_name || '供应商价格') : (PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source),
           source_status: sourceStatus,
           eligible_for_fit: sourceStatus !== 'error' && sourceStatus !== 'not_configured'
             && Number.isFinite(exchangeRate?.rate) && exchangeRate.rate > 0 && completePrices,

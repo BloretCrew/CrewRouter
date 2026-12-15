@@ -397,12 +397,26 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
     }
 
     values.push(providerId);
-    await pool.query(
-      `UPDATE providers SET ${updates.join(', ')} WHERE id = $${paramIndex}`,
+    const updated = await pool.query(
+      `UPDATE providers SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING billing_rates_url`,
       values
     );
 
-    res.json({ success: true });
+    let billingRatesRefresh = null;
+    if (enabled === false) {
+      const billingRates = require('../../../utils/automatic-billing-rates');
+      await billingRates.clearProviderPriceSource(pool, providerId);
+    } else if (enabled === true && String(updated.rows[0]?.billing_rates_url || '').trim()) {
+      try {
+        const billingRates = require('../../../utils/automatic-billing-rates');
+        billingRatesRefresh = await billingRates.refreshConfiguredPriceSources(pool, { providerId });
+      } catch (refreshError) {
+        Logger.warn('[用户编辑供应商] 价格目录刷新失败: ' + refreshError.message);
+        billingRatesRefresh = { error: refreshError.message };
+      }
+    }
+
+    res.json({ success: true, ...(billingRatesRefresh ? { billing_rates_refresh: billingRatesRefresh } : {}) });
   } catch (error) {
     Logger.error('[用户编辑供应商] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -438,7 +452,7 @@ router.delete('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVID
     }
 
     // 删除价格来源状态及报价，再删除供应商关联的模型
-    await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
+    await require('../../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
 
     // 删除供应商关联的模型
     await pool.query(

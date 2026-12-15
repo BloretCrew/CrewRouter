@@ -750,6 +750,9 @@ async function executeTool(db, call, ctx = {}) {
       [id, args.enabled]
     );
     if (!result.rows[0]) return { error: '供应商不存在' };
+    if (!args.enabled) {
+      await require('./automatic-billing-rates').clearProviderPriceSource(db, id);
+    }
     return { id: result.rows[0].id, enabled: result.rows[0].enabled === true };
   }
   if (name === 'batch_set_model_multipliers') {
