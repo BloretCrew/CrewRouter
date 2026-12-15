@@ -79,7 +79,7 @@
 .ml-route-parameter-heading { display: flex; align-items: center; gap: 8px; color: var(--lg-fg); font-size: 0.9rem; font-weight: 600; }
 .ml-route-parameter-heading > [data-fluent-icon] { color: var(--lg-accent); }
 .ml-route-parameter-heading strong { margin-inline-start: auto; color: var(--lg-accent); font-size: 0.78rem; font-weight: 600; }
-.ml-route-mode-slider, .ml-route-value-slider { inline-size: 100%; min-inline-size: 0; accent-color: var(--lg-accent); cursor: pointer; }
+.ml-route-mode-slider, .ml-route-value-slider { inline-size: 100%; min-inline-size: 0; margin-block: 4px 2px; accent-color: var(--lg-accent); cursor: pointer; }
 .ml-route-mode-labels, .ml-route-value-labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; color: var(--lg-fg-secondary); font-size: 0.72rem; }
 .ml-route-mode-labels > span, .ml-route-value-labels > span { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 5px 4px; border-radius: var(--lg-radius-pill); text-align: center; }
 .ml-route-mode-labels > span.is-active, .ml-route-value-labels > span.is-active { color: var(--lg-accent); background: var(--lg-accent-tint); font-weight: 600; }

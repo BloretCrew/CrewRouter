@@ -279,7 +279,11 @@
         ];
         const modeLabels = [t('沿用现有行为'), t('透传'), t('指定值')];
         const modeIcons = ['arrow-reset-20-regular', 'arrow-sync-20-regular', 'options-20-regular'];
-        const valueLabel = value => value === 'standard' ? t('标准') : value === 'fast' ? t('快速') : t(value);
+        const valueLabel = value => value === 'standard' ? t('标准')
+          : value === 'fast' ? t('快速')
+            : value === 'low' ? t('低')
+              : value === 'medium' ? t('中')
+                : value === 'high' ? t('高') : t(value);
         const modelOptions = models.map(model => `<option value="${escapeHtml(model.id)}">${escapeHtml(model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id)}</option>`).join('');
         const dialog = Dialog.showModal({
           title: escapeHtml(`${t('路由参数')} · ${key.name || 'API Key'}`),
@@ -288,11 +292,11 @@
             <label class="ml-route-model-label"><span data-fluent-icon="box-20-regular" data-fluent-size="20" aria-hidden="true"></span>${escapeHtml(t('模型'))}<select class="blora-input" data-route-model>${modelOptions}</select></label>
             ${fields.map(({ id, label, icon }) => `<section class="ml-route-parameter-card" data-route-card="${id}">
               <header class="ml-route-parameter-heading"><span data-fluent-icon="${icon}" data-fluent-size="20" aria-hidden="true"></span><span>${escapeHtml(label)}</span><strong data-route-current="${id}"></strong></header>
-              <input class="ml-route-mode-slider" type="range" min="0" max="2" step="1" value="0" data-route-mode="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('模式'))}">
+              <input class="blora-slider__input ml-route-mode-slider" type="range" min="0" max="2" step="1" value="0" data-route-mode="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('模式'))}">
               <div class="ml-route-mode-labels">${modeLabels.map((text, index) => `<span data-route-mode-label="${id}" data-mode-index="${index}"><span data-fluent-icon="${modeIcons[index]}" data-fluent-size="16" aria-hidden="true"></span>${escapeHtml(text)}</span>`).join('')}</div>
               <div class="ml-route-value-row" data-route-value-row="${id}" hidden>
                 <div class="ml-route-value-heading"><span data-fluent-icon="settings-20-regular" data-fluent-size="18" aria-hidden="true"></span><span>${escapeHtml(t('指定值'))}</span><strong data-route-value-label="${id}"></strong></div>
-                <input class="ml-route-value-slider" type="range" min="0" max="0" step="1" value="0" data-route-value="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('指定值'))}">
+                <input class="blora-slider__input ml-route-value-slider" type="range" min="0" max="0" step="1" value="0" data-route-value="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('指定值'))}">
                 <div class="ml-route-value-labels" data-route-value-labels="${id}"></div>
               </div>
             </section>`).join('')}
@@ -331,10 +335,10 @@
           const mode = modes[modeIndex] || 'inherit';
           editor.current.textContent = modeLabels[modeIndex] || modeLabels[0];
           editor.current.setAttribute('data-mode', mode);
-            const hasValues = editor.valueLabels.children.length > 0;
+          const hasValues = editor.valueLabels.children.length > 0;
           editor.modeLabels.forEach((label, index) => {
             label.classList.toggle('is-active', index === modeIndex);
-              label.classList.toggle('is-disabled', index === 2 && !hasValues);
+            label.classList.toggle('is-disabled', index === 2 && !hasValues);
           });
           editor.valueRow.hidden = mode !== 'fixed';
           fillSlider(editor.mode);
