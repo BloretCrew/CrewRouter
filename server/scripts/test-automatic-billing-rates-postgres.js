@@ -18,7 +18,7 @@ async function main() {
     await cluster.assertIsolation(pool);
     await pool.query(`
       CREATE TABLE models (id varchar(100) PRIMARY KEY, name text, upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric(14,6) DEFAULT 1, cache_multiplier numeric(8,4) DEFAULT 1, image_ratio numeric(8,4) DEFAULT 1);
-      CREATE TABLE providers (id text PRIMARY KEY, models_dev_provider_id text);
+      CREATE TABLE providers (id text PRIMARY KEY, name text, enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text DEFAULT 'order', models_dev_provider_id text);
       CREATE TABLE settings (key text PRIMARY KEY, value jsonb, updated_at timestamptz DEFAULT now());
       CREATE TABLE usage_records (model_id varchar(100), prompt_tokens bigint, completion_tokens bigint, cached_tokens bigint, image_tokens bigint, weighted_tokens bigint, request_type text, created_at timestamptz DEFAULT now());
     `);
@@ -30,68 +30,69 @@ async function main() {
     assert.equal(firstFailureStatus.rows[0].last_checked_at, null, 'first failed attempt does not claim a successful check');
     assert.ok(firstFailureStatus.rows[0].last_attempt_at instanceof Date, 'first failed attempt records retry time');
     await pool.query(`
-      INSERT INTO models(id,name,upstream_model_id,image_ratio) VALUES ('m1','Model 1','upstream-1',2);
+      INSERT INTO providers(id,name,billing_rates_url,api_key,models_dev_provider_id) VALUES
+        ('p1','Provider 1','https://prices.example/p1.json','test-key',''),
+        ('p2','Provider 2','','','');
+      INSERT INTO models(id,name,upstream_model_id,provider,image_ratio) VALUES ('m1','Model 1','upstream-1','p1',2);
       INSERT INTO settings(key,value) VALUES ('billing_rates_enabled','false'::jsonb);
       INSERT INTO billing_rate_exchange_rates(currency,cny_per_unit,source,fetched_at) VALUES ('USD',7,'test',NOW());
-      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
-        ('m1','official','upstream-1','CNY','per_million_tokens',2,4,NOW()),
-        ('m1','openrouter','upstream-1','USD','per_token',0.000003,0.00001,NOW());
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
+        ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW()),
+        ('m1','openrouter',NULL,'upstream-1','USD','per_token',0.000003,0.00001,NOW());
       INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type)
         VALUES ('m1',1000000,0,0,500000,1500000,'chat');
     `);
     await pool.query(`
-      INSERT INTO models(id,name,upstream_model_id,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m_disabled','Disabled rate model','upstream-disabled',1.25,TRUE,TRUE);
-      INSERT INTO settings(key,value) VALUES ('billing_rates_official_url', '"https://prices.example/official.json"'::jsonb);
-      INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES ('official','error',NOW()-INTERVAL '20 minutes',1);
-      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
-        VALUES ('m_disabled','official','upstream-disabled','CNY','per_million_tokens',2,4,NOW()-INTERVAL '8 days');
+      INSERT INTO models(id,name,upstream_model_id,provider,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m_disabled','Disabled rate model','upstream-disabled','p1',1.25,TRUE,TRUE);
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count) VALUES ('p:p1','error',NOW()-INTERVAL '20 minutes',NOW()-INTERVAL '20 minutes',1);
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
+        VALUES ('m_disabled','p:p1','p1','upstream-disabled','CNY','per_million_tokens',2,4,NOW()-INTERVAL '8 days');
     `);
     const multiplierBeforeDisabledSync = (await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier;
     const disabledSync = await syncPriceQuotes(pool, { fetchSource: async source => ({
-      quotes: source.id === 'official' ? [{ model_id: 'm_disabled', upstream_model_id: 'upstream-disabled', currency: 'CNY', unit: 'per_million_tokens', input: 3, output: 5 }] : [],
+      quotes: source.id === 'p:p1' ? [{ model_id: 'm_disabled', upstream_model_id: 'upstream-disabled', currency: 'CNY', unit: 'per_million_tokens', input: 3, output: 5 }] : [],
       status: 'ok', error: null,
     }) });
-    assert.deepEqual(disabledSync.updatedSources, ['official', 'channel', 'openrouter', 'models_dev']);
-    assert.equal((await pool.query("SELECT input_price FROM billing_rate_quotes WHERE model_id='m_disabled' AND source='official'")).rows[0].input_price, '3.0000000000', 'prices continue syncing while automatic multiplier updates are disabled');
+    assert.deepEqual(disabledSync.updatedSources, ['p:p1', 'openrouter', 'models_dev']);
+    assert.equal((await pool.query("SELECT input_price FROM billing_rate_quotes WHERE model_id='m_disabled' AND source='p:p1'")).rows[0].input_price, '3.0000000000', 'prices continue syncing while automatic multiplier updates are disabled');
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync, 'disabled price sync does not change model multipliers');
     assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_multiplier_history WHERE model_id='m_disabled'")).rows[0].count, 0);
-    await pool.query("INSERT INTO settings(key,value) VALUES ('billing_rates_channel_url',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify('')]);
     await pool.query(`
-      INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES
-        ('official','ok',NOW(),1),('channel','not_configured',NULL,0),('openrouter','ok',NOW(),0),('models_dev','ok',NOW(),0)
-      ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,last_checked_at=EXCLUDED.last_checked_at;
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count) VALUES
+        ('p:p1','ok',NOW(),NOW(),1),('p:p2','not_configured',NULL,NULL,0),('openrouter','ok',NOW(),NOW(),0),('models_dev','ok',NOW(),NOW(),0)
+      ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,last_checked_at=EXCLUDED.last_checked_at,last_attempt_at=EXCLUDED.last_attempt_at;
     `);
     const forceRefreshedSources = [];
     const forcedRefresh = await refreshConfiguredPriceSources(pool, { fetchSource: async source => {
       forceRefreshedSources.push(source.id);
       return { quotes: [], status: 'ok', error: null };
     } });
-    assert.deepEqual(forceRefreshedSources, ['official'], 'only sources with a configured URL are force-refreshed');
-    assert.deepEqual(forcedRefresh.updatedSources, ['official']);
+    assert.deepEqual(forceRefreshedSources, ['p:p1'], 'only providers with a configured URL are force-refreshed');
+    assert.deepEqual(forcedRefresh.updatedSources, ['p:p1']);
     assert.deepEqual((await pool.query("SELECT jsonb_object_agg(source,status) AS statuses FROM billing_rate_source_status WHERE source IN ('openrouter','models_dev')")).rows[0].statuses, {
       models_dev: 'ok',
       openrouter: 'ok',
     }, 'saving settings does not refresh public reference sources');
-    assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='channel'")).rows[0].status, 'not_configured');
+    assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='p:p2'")).rows[0].status, 'not_configured');
     assert.equal(forcedRefresh.multipliersUpdated, false);
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync);
-    await pool.query("UPDATE settings SET value=$1::jsonb WHERE key='billing_rates_channel_url'", [JSON.stringify('https://prices.example/official.json')]);
-    const refreshedWithChannel = [];
-    const refreshWithChannelResult = await refreshConfiguredPriceSources(pool, { fetchSource: async source => {
-      refreshedWithChannel.push(source.id);
+    await pool.query("UPDATE providers SET billing_rates_url=$1 WHERE id='p2'", ['https://prices.example/p2.json']);
+    const refreshedWithProvider = [];
+    const refreshWithProviderResult = await refreshConfiguredPriceSources(pool, { fetchSource: async source => {
+      refreshedWithProvider.push(source.id);
       return { quotes: [], status: 'ok', error: null };
     } });
-    assert.deepEqual(refreshedWithChannel, ['official', 'channel'], 'newly configured channel URL is refreshed immediately');
-    assert.deepEqual(refreshWithChannelResult.updatedSources, ['official', 'channel']);
-    await pool.query("UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='official'");
+    assert.deepEqual(refreshedWithProvider, ['p:p1', 'p:p2'], 'newly configured provider URL is refreshed immediately');
+    assert.deepEqual(refreshWithProviderResult.updatedSources, ['p:p1', 'p:p2']);
+    await pool.query("UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='p:p1'");
     await pool.query(`
       DELETE FROM usage_records WHERE model_id='m_disabled';
       DELETE FROM billing_rate_quotes WHERE model_id='m_disabled';
       DELETE FROM models WHERE id='m_disabled';
-      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
-        ('m1','official','upstream-1','CNY','per_million_tokens',2,4,NOW()),
-        ('m1','openrouter','upstream-1','USD','per_token',0.000003,0.00001,NOW());
-      UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='official';
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES
+        ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW()),
+        ('m1','openrouter',NULL,'upstream-1','USD','per_token',0.000003,0.00001,NOW());
+      UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW() WHERE source='p:p1';
     `);
     const quoteResult = await pool.query(`
       SELECT COALESCE(brq.quotes,'[]'::jsonb) AS quotes FROM models m
@@ -101,10 +102,10 @@ async function main() {
           WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q
       ) brq ON TRUE WHERE m.id='m1'
     `);
-    assert.deepEqual(quoteResult.rows[0].quotes.map(quote => quote.source), ['official','openrouter']);
+    assert.deepEqual(quoteResult.rows[0].quotes.map(quote => quote.source), ['openrouter','p:p1']);
     const responseDetails = mergeBillingRateQuotes({ input_price_cny_per_million: 2 }, quoteResult.rows[0].quotes);
     assert.equal(responseDetails.input_price_cny_per_million, 2);
-    assert.deepEqual(responseDetails.quotes.map(quote => quote.source), ['official','openrouter']);
+    assert.deepEqual(responseDetails.quotes.map(quote => quote.source), ['openrouter','p:p1']);
     const quoteStatusQuery = await pool.query(`
       SELECT jsonb_agg(jsonb_build_object('source',q.source,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source) AS quotes
       FROM (SELECT DISTINCT ON (source) source FROM billing_rate_quotes WHERE model_id='m1'
@@ -117,52 +118,53 @@ async function main() {
     assert.equal(preview.quotes.length, 2);
     assert.ok(Math.abs(preview.target_multiplier - 4 / 3) < Number.EPSILON * 2);
     assert.equal((await pool.query("SELECT automatic_billing_rates_managed FROM models WHERE id='m1'")).rows[0].automatic_billing_rates_managed, false);
-    await pool.query("INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES ('official','error',NOW(),1) ON CONFLICT(source) DO UPDATE SET status='error',last_checked_at=NOW()");
+    await pool.query("INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count) VALUES ('p:p1','error',NOW(),NOW(),1) ON CONFLICT(source) DO UPDATE SET status='error',last_checked_at=NOW(),last_attempt_at=NOW()");
     const failedQuoteStatus = await pool.query(`
       SELECT jsonb_agg(jsonb_build_object('source',q.source,'source_status',COALESCE(s.status,'unknown')) ORDER BY q.source) AS quotes
       FROM (SELECT DISTINCT ON (source) source FROM billing_rate_quotes WHERE model_id='m1'
         AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q
       LEFT JOIN billing_rate_source_status s ON s.source=q.source
     `);
-    assert.equal(failedQuoteStatus.rows[0].quotes.find(quote => quote.source === 'official').source_status, 'error', 'retained quote exposes the current failed source status');
+    assert.equal(failedQuoteStatus.rows[0].quotes.find(quote => quote.source === 'p:p1').source_status, 'error', 'retained quote exposes the current failed source status');
     const failedSourcePreview = (await calculateModelTargets(pool, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm1');
-    assert.equal(failedSourcePreview.source, 'openrouter', 'a failed official source is skipped in favor of a healthy lower-priority quote');
-    const failedSourceTimes = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='official'");
+    assert.equal(failedSourcePreview.source, 'openrouter', 'a failed provider source is skipped in favor of a healthy lower-priority quote');
+    const failedSourceTimes = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='p:p1'");
     const failedAttemptAt = failedSourceTimes.rows[0].last_attempt_at;
-    await saveQuotes(pool, { id: 'official' }, { quotes: [], status: 'error', error: 'retry test' });
-    const retriedSourceTimes = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='official'");
+    await saveQuotes(pool, { id: 'p:p1', provider_id: 'p1' }, { quotes: [], status: 'error', error: 'retry test' });
+    const retriedSourceTimes = await pool.query("SELECT last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source='p:p1'");
     assert.equal(retriedSourceTimes.rows[0].last_checked_at.getTime(), failedSourceTimes.rows[0].last_checked_at.getTime(), 'failed attempt preserves last successful check time');
     assert.ok(retriedSourceTimes.rows[0].last_attempt_at.getTime() >= failedAttemptAt.getTime(), 'failed attempt refreshes retry backoff time');
     assert.equal(require('../utils/automatic-billing-rates').shouldRetryPriceSource('error', retriedSourceTimes.rows[0].last_attempt_at, Date.now()), false);
-    await pool.query("UPDATE billing_rate_source_status SET status='ok' WHERE source='official'");
+    await pool.query("UPDATE billing_rate_source_status SET status='ok' WHERE source='p:p1'");
     const previewSettings = await readSettings(pool);
     const previewFingerprint = await getPreviewInputFingerprint(pool, previewSettings);
     const stalePricePreview = {
       generated_at: 'stale-price-preview',
       input_fingerprint: previewFingerprint,
-      models: [{ model_id: 'm1', status: 'ready', current_multiplier: 1, proposed_multiplier: 1.2, target_multiplier: 1.2, source: 'official' }],
+      models: [{ model_id: 'm1', status: 'ready', current_multiplier: 1, proposed_multiplier: 1.2, target_multiplier: 1.2, source: 'p:p1' }],
     };
     await pool.query("INSERT INTO settings(key,value) VALUES ('billing_rates_pending_preview',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(stalePricePreview)]);
-    await pool.query("UPDATE billing_rate_quotes SET input_price=3 WHERE model_id='m1' AND source='official'");
+    await pool.query("UPDATE billing_rate_quotes SET input_price=3 WHERE model_id='m1' AND source='p:p1'");
     await assert.rejects(applyPreview(pool, stalePricePreview, true), /价格、汇率或倍率计算设置已在预览后变化/);
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m1'")).rows[0].model_multiplier, '1.000000', 'stale human preview cannot change the model multiplier');
-    await pool.query("UPDATE billing_rate_quotes SET input_price=2 WHERE model_id='m1' AND source='official'");
+    await pool.query("UPDATE billing_rate_quotes SET input_price=2 WHERE model_id='m1' AND source='p:p1'");
     const modelStateFingerprint = await getPreviewInputFingerprint(pool, previewSettings);
     await pool.query("UPDATE models SET enabled=FALSE WHERE id='m1'");
     await assert.notEqual(await getPreviewInputFingerprint(pool, previewSettings), modelStateFingerprint, 'model eligibility changes invalidate a preview fingerprint');
     await pool.query("UPDATE models SET enabled=TRUE WHERE id='m1'");
-    await pool.query("UPDATE billing_rate_quotes SET input_price=2 WHERE model_id='m1' AND source='official'; UPDATE settings SET value='null'::jsonb WHERE key='billing_rates_pending_preview'");
+    await pool.query("UPDATE billing_rate_quotes SET input_price=2 WHERE model_id='m1' AND source='p:p1'; UPDATE settings SET value='null'::jsonb WHERE key='billing_rates_pending_preview'");
 
     await pool.query(`
-      INSERT INTO billing_rate_source_status(source,status,last_checked_at,quote_count) VALUES
-        ('official','ok',NOW(),1),('channel','not_configured',NULL,0),
-        ('openrouter','ok',NOW(),1),('models_dev','ok',NOW(),0)
+      INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count) VALUES
+        ('p:p1','ok',NOW(),NOW(),1),('p:p2','ok',NOW(),NOW(),1),
+        ('openrouter','ok',NOW(),NOW(),1),('models_dev','ok',NOW(),NOW(),0)
       ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status,error=NULL,last_checked_at=EXCLUDED.last_checked_at,quote_count=EXCLUDED.quote_count;
-      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
-        VALUES ('m1','channel','upstream-1','CNY','per_million_tokens',2,4,NOW());
-      INSERT INTO models(id,name,upstream_model_id,model_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m0','Zero model','upstream-0',0,2,TRUE,TRUE);
-      INSERT INTO models(id,name,upstream_model_id,model_multiplier) VALUES ('m_missing','Missing quote model','upstream-missing',1);
-      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES ('m0','official','upstream-0','CNY','per_million_tokens',1,3,NOW());
+      UPDATE billing_rate_source_status SET last_attempt_at=NOW()-INTERVAL '7 hours' WHERE source='p:p2';
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
+        VALUES ('m1','p:p1','p1','upstream-1','CNY','per_million_tokens',2,4,NOW());
+      INSERT INTO models(id,name,upstream_model_id,provider,model_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES ('m0','Zero model','upstream-0','p1',0,2,TRUE,TRUE);
+      INSERT INTO models(id,name,upstream_model_id,provider,model_multiplier) VALUES ('m_missing','Missing quote model','upstream-missing','p1',1);
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at) VALUES ('m0','p:p1','p1','upstream-0','CNY','per_million_tokens',1,3,NOW());
       INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type) VALUES ('m0',1000000,0,0,0,1000000,'chat');
       INSERT INTO settings(key,value) VALUES
         ('billing_rates_interval_days','7'::jsonb),
@@ -197,29 +199,29 @@ async function main() {
     assert.equal(zeroStatus.rows[0].billing_rate_zero_preserved, true);
     const fetchSource = async source => {
       fetchedSources.push(source.id);
-      if (source.id === 'channel') return {
+      if (source.id === 'p:p2') return {
         quotes: [{ model_id: 'm0', upstream_model_id: 'upstream-0', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 4, cached_input: null, image_input: null }],
         status: 'ok', error: null,
       };
-      if (source.id === 'official') return { quotes: [], status: 'error', error: 'test source unavailable' };
+      if (source.id === 'p:p1') return { quotes: [], status: 'error', error: 'test source unavailable' };
       return { quotes: [], status: 'ok', error: null };
     };
     const scheduled = await runScheduledUpdate(isolatedDb, { fetchSource });
     assert.deepEqual(scheduled, { updated: 1 });
-    assert.deepEqual(fetchedSources, ['channel']);
-    const channelStatus = await pool.query("SELECT status,error,quote_count FROM billing_rate_source_status WHERE source='channel'");
-    assert.equal(channelStatus.rows[0].status, 'ok');
-    assert.equal(channelStatus.rows[0].error, null);
-    assert.equal(channelStatus.rows[0].quote_count, 1);
-    const channelQuotes = await pool.query("SELECT model_id FROM billing_rate_quotes WHERE source='channel' ORDER BY model_id");
-    assert.deepEqual(channelQuotes.rows.map(row => row.model_id), ['m0'], 'a successful partial response replaces the previous source snapshot');
-    await saveQuotes(pool, { id: 'channel' }, {
+    assert.deepEqual(fetchedSources, ['p:p2']);
+    const providerStatus = await pool.query("SELECT status,error,quote_count FROM billing_rate_source_status WHERE source='p:p2'");
+    assert.equal(providerStatus.rows[0].status, 'ok');
+    assert.equal(providerStatus.rows[0].error, null);
+    assert.equal(providerStatus.rows[0].quote_count, 1);
+    const providerQuotes = await pool.query("SELECT model_id FROM billing_rate_quotes WHERE source='p:p2' ORDER BY model_id");
+    assert.deepEqual(providerQuotes.rows.map(row => row.model_id), ['m0'], 'a successful partial response replaces the previous source snapshot');
+    await saveQuotes(pool, { id: 'p:p2', provider_id: 'p2' }, {
       quotes: [{ model_id: 'm1', upstream_model_id: 'upstream-1', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 4, cached_input: null, image_input: null }],
       status: 'ok', error: null,
     });
-    const refreshedChannelQuotes = await pool.query("SELECT model_id FROM billing_rate_quotes WHERE source='channel' ORDER BY model_id");
-    assert.deepEqual(refreshedChannelQuotes.rows.map(row => row.model_id), ['m1'], 'models absent from a newer successful snapshot cannot keep stale quotes');
-    assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='official'")).rows[0].status, 'ok');
+    const refreshedProviderQuotes = await pool.query("SELECT model_id FROM billing_rate_quotes WHERE source='p:p2' ORDER BY model_id");
+    assert.deepEqual(refreshedProviderQuotes.rows.map(row => row.model_id), ['m1'], 'models absent from a newer successful snapshot cannot keep stale quotes');
+    assert.equal((await pool.query("SELECT status FROM billing_rate_source_status WHERE source='p:p1'")).rows[0].status, 'ok');
     const zeroManaged = await pool.query("UPDATE models SET automatic_billing_rates_managed=TRUE WHERE id='m0'");
     assert.equal(zeroManaged.rowCount, 1);
     await pool.query("UPDATE settings SET value=to_jsonb((NOW()-INTERVAL '8 days')::text) WHERE key='billing_rates_last_run_at'");
@@ -253,20 +255,19 @@ async function main() {
     assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows.length, 1);
 
     await pool.query(`
-      INSERT INTO models(id,name,upstream_model_id,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed)
-        VALUES ('m_gradual','Gradual model','upstream-gradual',2,TRUE,TRUE);
+      INSERT INTO models(id,name,upstream_model_id,provider,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed)
+        VALUES ('m_gradual','Gradual model','upstream-gradual','p1',2,TRUE,TRUE);
       INSERT INTO usage_records(model_id,prompt_tokens,completion_tokens,cached_tokens,image_tokens,weighted_tokens,request_type)
         VALUES ('m_gradual',1000000,0,0,0,200000,'chat');
       INSERT INTO billing_rate_source_status(source,status,last_checked_at,last_attempt_at,quote_count)
-        VALUES ('official','ok',NOW(),NOW(),1) ON CONFLICT(source) DO UPDATE
+        VALUES ('p:p1','ok',NOW(),NOW(),1) ON CONFLICT(source) DO UPDATE
         SET status='ok',last_checked_at=NOW(),last_attempt_at=NOW(),quote_count=1;
-      INSERT INTO billing_rate_quotes(model_id,source,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
-        VALUES ('m_gradual','official','upstream-gradual','CNY','per_million_tokens',2,2,NOW());
-      UPDATE settings SET value='false'::jsonb WHERE key='billing_rates_channel_url';
+      INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,fetched_at)
+        VALUES ('m_gradual','p:p1','p1','upstream-gradual','CNY','per_million_tokens',2,2,NOW());
       UPDATE settings SET value=to_jsonb((NOW()-INTERVAL '8 days')::text) WHERE key='billing_rates_last_run_at';
       UPDATE models SET enabled=FALSE WHERE id NOT IN ('m_gradual');
     `);
-    const stableQuoteFetch = async source => source.id === 'official'
+    const stableQuoteFetch = async source => source.id === 'p:p1'
       ? { quotes: [{ model_id: 'm_gradual', upstream_model_id: 'upstream-gradual', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 2, cached_input: null, image_input: null }], status: 'ok', error: null }
       : { quotes: [], status: 'ok', error: null };
     assert.deepEqual(await runScheduledUpdate(isolatedDb, { fetchSource: stableQuoteFetch }), { updated: 1 });
