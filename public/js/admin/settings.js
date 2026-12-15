@@ -65,11 +65,24 @@
     },
 
     async loadAutomaticBillingRatesSettings() {
-      const response = await fetch('/api/admin/billing-rates');
-      if (!response.ok) return;
-      const data = await response.json();
       const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = (data.sources || []).map(source => {
+      const setStatus = text => {
+        if (status) status.textContent = text;
+      };
+      try {
+        const response = await fetch('/api/admin/billing-rates', { credentials: 'same-origin', cache: 'no-store' });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          setStatus(data?.error || '自动倍率状态读取失败，其他设置不受影响');
+          return;
+        }
+        if (!data || typeof data !== 'object' || !data.settings || typeof data.settings !== 'object') {
+          setStatus('自动倍率状态数据格式异常，其他设置不受影响');
+          return;
+        }
+        const sources = Array.isArray(data.sources) ? data.sources : [];
+        const quotes = Array.isArray(data.quotes) ? data.quotes : [];
+        setStatus(sources.map(source => {
         const detail = source.error ? '，' + source.error : '';
         const sourceName = source.provider_id ? (source.provider_name || source.source) : ({ openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source);
         const sourceStatus = {
@@ -79,11 +92,11 @@
           error: '抓取失败',
         }[source.status] || source.status;
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
-      }).join(' · ');
-      const quotesBox = document.getElementById('automaticBillingRatesQuotes');
-      if (quotesBox) {
-        const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-        const rows = (data.quotes || []).map(quote => {
+        }).join(' · '));
+        const quotesBox = document.getElementById('automaticBillingRatesQuotes');
+        if (quotesBox) {
+          const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+          const rows = quotes.map(quote => {
           const rate = quote.exchange_rate == null ? '汇率不可用' : '汇率 ' + Number(quote.exchange_rate).toFixed(6);
           const prices = [
             '输入 ' + quote.currency + ' ' + quote.input_price,
@@ -95,12 +108,16 @@
             ? '当前可用于拟合'
             : (quote.source_status === 'ok' ? '报价已超过 14 天有效期' : '当前来源状态 ' + (quote.source_status || 'unknown')) + '，此报价不用于倍率拟合' + (quote.source_error ? '：' + quote.source_error : '');
           return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.provider_name || quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
-        }).join('');
-        quotesBox.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
+          }).join('');
+          quotesBox.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
+        }
+        if (data.pending_preview) this.renderAutomaticBillingRatesPreview(data.pending_preview);
+        const disable = document.getElementById('disableAutomaticBillingRates');
+        if (disable) disable.hidden = data.settings.enabled !== true;
+      } catch (error) {
+        console.error(t('加载自动倍率状态失败:'), error);
+        setStatus('自动倍率状态加载失败，其他设置不受影响');
       }
-      if (data.pending_preview) this.renderAutomaticBillingRatesPreview(data.pending_preview);
-      const disable = document.getElementById('disableAutomaticBillingRates');
-      if (disable) disable.hidden = data.settings.enabled !== true;
     },
     async createAutomaticBillingRatesPreview() {
       const status = document.getElementById('automaticBillingRatesStatus');

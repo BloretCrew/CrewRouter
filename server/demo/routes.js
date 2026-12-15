@@ -830,6 +830,21 @@ router.put('/settings', (req, res) => {
   res.json({ success: true });
 });
 
+// 自动倍率状态（结构与正式 /api/admin/billing-rates 一致）
+router.get('/billing-rates', (req, res) => {
+  res.json({
+    settings: {
+      enabled: false,
+      interval_days: 7,
+      max_change_percent: 10,
+      window_days: 30,
+    },
+    sources: [],
+    quotes: [],
+    pending_preview: null,
+  });
+});
+
 // 飞书登录配置（演示模式）
 router.get('/feishu-login', (req, res) => {
   res.json(data.feishuLoginConfig());
