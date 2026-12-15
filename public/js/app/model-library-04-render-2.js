@@ -248,49 +248,9 @@ async _expandLibraryProvidersInitial(container) {
     },
 
     _renderModelBenchmarkRankings(model) {
-      const rankings = window.BenchmarkRankings
-        ? window.BenchmarkRankings.normalize(model.benchmark_rankings)
-        : [];
-      if (!rankings.length) return '';
-      const bestByBoard = new Map();
-      for (const item of rankings) {
-        const boardKey = `${item.source}::${item.category}`;
-        const current = bestByBoard.get(boardKey);
-        const itemRank = item.rank == null ? Number.POSITIVE_INFINITY : Number(item.rank);
-        const currentRank = current?.rank == null ? Number.POSITIVE_INFINITY : Number(current.rank);
-        if (!current || itemRank < currentRank) bestByBoard.set(boardKey, item);
-      }
-      const rows = [...bestByBoard.values()].map(item => {
-        const icon = item.source_icon_url
-          ? `<img class="ml-benchmark-icon" src="${escapeHtml(item.source_icon_url)}" alt="" loading="lazy" onerror="this.hidden=true">`
-          : '';
-        const score = item.score == null ? '—' : new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumFractionDigits: 2 }).format(item.score);
-        const rank = item.rank == null ? '—' : `#${Number(item.rank).toLocaleString(document.documentElement.lang || undefined)}`;
-        const details = [
-          ['来源', item.source_label],
-          ['榜单', item.category],
-          ['分数', `${t(item.score_label)} ${score}`],
-          ['排名', rank],
-          ['模型配置', item.config || '—'],
-          ['更新时间', item.updated_at || '—']
-        ].map(([label, value]) => `<span class="ml-benchmark-tip-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`).join('');
-        const sourceLink = item.url
-          ? `<a class="ml-benchmark-source-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(t('查看榜单'))}</a>`
-          : '';
-        return `<div class="ml-benchmark-item" data-benchmark-source="${escapeHtml(item.source)}" data-benchmark-category="${escapeHtml(item.category)}">
-          <span class="ml-benchmark-head">${icon}<span class="ml-benchmark-source">${escapeHtml(item.source_label)}</span></span>
-          <span class="ml-benchmark-line"><span>${escapeHtml(item.category)}</span><span class="ml-benchmark-score">${escapeHtml(t(item.score_label))} ${escapeHtml(score)}</span></span>
-          <span class="ml-benchmark-rank-wrap blora-tooltip" tabindex="0">
-            <span class="ml-benchmark-rank">${escapeHtml(t('排名'))} ${escapeHtml(rank)}</span>
-            <span class="blora-tooltip__bubble ml-benchmark-tip" role="tooltip">
-              <span class="ml-benchmark-tip-title">${escapeHtml(item.source_label)} · ${escapeHtml(item.category)}</span>
-              ${details}
-              ${sourceLink}
-            </span>
-          </span>
-        </div>`;
-      }).join('');
-      return `<div class="ml-model-benchmarks" aria-label="${escapeHtml(t('模型榜单'))}">${rows}</div>`;
+      return window.BenchmarkRankings?.render
+        ? window.BenchmarkRankings.render(model, { t, locale: document.documentElement.lang || undefined })
+        : '';
     },
 
     // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，悬停展开计费明细。

@@ -562,6 +562,7 @@
             </div>
             ${model.alias && model.alias !== displayName ? `<div class="model-library-item-desc">${escapeHtml(model.alias)}</div>` : ''}
             ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
+            ${window.BenchmarkRankings?.render ? window.BenchmarkRankings.render(model, { t, locale: document.documentElement.lang || undefined }) : ''}
             <div class="model-library-item-price">
               <span class="model-price-item">
                 <span class="model-price-label">${t('倍率')}</span>

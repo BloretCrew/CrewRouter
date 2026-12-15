@@ -76,5 +76,55 @@
     return normalize(value);
   }
 
-  window.BenchmarkRankings = { normalize, parse, icons: ICONS };
+  function escape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  }
+
+  function render(model, options = {}) {
+    const rankings = normalize(model?.benchmark_rankings);
+    if (!rankings.length) return '';
+    const translate = typeof options.t === 'function' ? options.t : value => String(value ?? '');
+    const locale = options.locale || (typeof document !== 'undefined' ? document.documentElement?.lang : undefined) || undefined;
+    const displayed = new Map();
+    for (const item of rankings) {
+      const boardKey = `${item.source}::${item.category}`;
+      const current = displayed.get(boardKey);
+      const itemRank = item.rank == null ? Number.POSITIVE_INFINITY : Number(item.rank);
+      const currentRank = current?.rank == null ? Number.POSITIVE_INFINITY : Number(current.rank);
+      if (!current || itemRank < currentRank) displayed.set(boardKey, item);
+    }
+    const rows = [...displayed.values()].map(item => {
+      const icon = item.source_icon_url
+        ? `<img class="ml-benchmark-icon" src="${escape(item.source_icon_url)}" alt="" loading="lazy" onerror="this.hidden=true">`
+        : '';
+      const score = item.score == null ? '—' : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(item.score);
+      const rank = item.rank == null ? '—' : `#${Number(item.rank).toLocaleString(locale)}`;
+      const details = [
+        ['来源', item.source_label],
+        ['榜单', item.category],
+        ['分数', `${translate(item.score_label)} ${score}`],
+        ['排名', rank],
+        ['模型配置', item.config || '—'],
+        ['更新时间', item.updated_at || '—']
+      ].map(([label, value]) => `<span class="ml-benchmark-tip-row"><span>${escape(translate(label))}</span><b>${escape(value)}</b></span>`).join('');
+      const sourceLink = item.url
+        ? `<a class="ml-benchmark-source-link" href="${escape(item.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escape(translate('查看榜单'))}</a>`
+        : '';
+      return `<div class="ml-benchmark-item" data-benchmark-source="${escape(item.source)}" data-benchmark-category="${escape(item.category)}">
+        <span class="ml-benchmark-head">${icon}<span class="ml-benchmark-source">${escape(item.source_label)}</span></span>
+        <span class="ml-benchmark-line"><span>${escape(item.category)}</span><span class="ml-benchmark-score">${escape(translate(item.score_label))} ${escape(score)}</span></span>
+        <span class="ml-benchmark-rank-wrap blora-tooltip" tabindex="0">
+          <span class="ml-benchmark-rank">${escape(translate('排名'))} ${escape(rank)}</span>
+          <span class="blora-tooltip__bubble ml-benchmark-tip" role="tooltip">
+            <span class="ml-benchmark-tip-title">${escape(item.source_label)} · ${escape(item.category)}</span>
+            ${details}
+            ${sourceLink}
+          </span>
+        </span>
+      </div>`;
+    }).join('');
+    return `<div class="ml-model-benchmarks" aria-label="${escape(translate('模型榜单'))}">${rows}</div>`;
+  }
+
+  window.BenchmarkRankings = { normalize, parse, render, icons: ICONS };
 })();

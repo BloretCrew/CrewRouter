@@ -469,6 +469,73 @@
 #adminModelLibraryPage .ml-model-star-btn.starred svg { fill: currentColor; }
 #adminModelLibraryPage .ml-model-item-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 #adminModelLibraryPage .ml-model-test-badge { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#adminModelLibraryPage .ml-model-benchmarks { display: grid; gap: 6px; min-width: 0; }
+#adminModelLibraryPage .ml-benchmark-item {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-item);
+  background: var(--lg-card-bg);
+}
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] {
+  border-color: color-mix(in srgb, #5267f4 34%, var(--lg-divider));
+  background: linear-gradient(135deg, color-mix(in srgb, #5267f4 10%, var(--lg-card-bg)), var(--lg-card-bg) 62%);
+}
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] {
+  border-color: color-mix(in srgb, #f08a24 38%, var(--lg-divider));
+  background: linear-gradient(135deg, color-mix(in srgb, #f08a24 12%, var(--lg-card-bg)), var(--lg-card-bg) 62%);
+}
+#adminModelLibraryPage .ml-benchmark-head,
+#adminModelLibraryPage .ml-benchmark-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+#adminModelLibraryPage .ml-benchmark-head { justify-content: flex-start; }
+#adminModelLibraryPage .ml-benchmark-icon { inline-size: 15px; block-size: 15px; flex: none; border-radius: 3px; object-fit: contain; }
+#adminModelLibraryPage .ml-benchmark-source { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #4054d8; }
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #b8620d; }
+:root.dark #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root[data-theme="dark"] #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #9eabff; }
+:root.dark #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root[data-theme="dark"] #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #ffbc73; }
+#adminModelLibraryPage .ml-benchmark-line { color: var(--lg-fg-secondary); font-size: 11px; }
+#adminModelLibraryPage .ml-benchmark-score { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+#adminModelLibraryPage .ml-benchmark-rank-wrap { position: relative; display: inline-flex; align-self: flex-start; cursor: help; }
+#adminModelLibraryPage .ml-benchmark-rank {
+  border-block-end: 1px dashed currentColor;
+  color: var(--lg-fg);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble { display: none; }
+#adminModelLibraryPage .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+#adminModelLibraryPage .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+#adminModelLibraryPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
+  display: grid;
+  gap: 4px;
+  inline-size: max-content;
+  min-inline-size: min(15rem, calc(100vw - 32px));
+  max-inline-size: min(19rem, calc(100vw - 32px));
+  inset-block: calc(100% + 8px) auto;
+  inset-inline: 0 auto;
+  transform: translateY(0);
+  white-space: normal;
+  z-index: var(--blora-z-dropdown);
+}
+#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
+#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after { display: none; }
+#adminModelLibraryPage .ml-benchmark-tip-title { color: var(--lg-tooltip-fg); font-size: 12px; font-weight: 700; }
+#adminModelLibraryPage .ml-benchmark-tip-row { display: flex; justify-content: space-between; gap: 16px; }
+#adminModelLibraryPage .ml-benchmark-tip-row > span { color: var(--lg-tooltip-fg); opacity: .72; }
+#adminModelLibraryPage .ml-benchmark-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+#adminModelLibraryPage .ml-benchmark-source-link { color: var(--lg-tooltip-fg); font-size: 11px; text-decoration: underline; }
 /* 测速通过：绿色小圆点 + 中性底（Apple 状态指示） */
 #adminModelLibraryPage .ml-model-test-badge.pass::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-green); }
 #adminModelLibraryPage .ml-model-test-badge.fail::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-red); }

@@ -68,7 +68,11 @@ function normalizeRankings(value) {
 }
 
 function normalizeMatchKey(value) {
-  return normalizeText(value, 255).toLowerCase().replace(/^[^/]+\//, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return normalizeText(value, 255).toLowerCase()
+    .replace(/^[^/]+\//, '')
+    .replace(/:(?:free|batch|online)$/i, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 }
 
 function externalRankingKey(entry) {

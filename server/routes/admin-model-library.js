@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../middleware/auth');
 const { requireTeamEdition, loadPersistedEdition } = require('../utils/instance-edition');
+const { attachBenchmarkRankings, normalizeExternalRankings } = require('../utils/benchmark-rankings');
 const Logger = require('../logger');
 const router = express.Router();
 const teamEdition = requireTeamEdition(() => loadPersistedEdition(pool));
@@ -122,6 +123,7 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
     const source = options.view === 'models' ? 'filtered_models' : 'provider_stats';
     const order = options.view === 'models' ? modelSort[options.sort] : providerSort[options.sort];
     const items = await pool.query(`${cte} SELECT * FROM ${source} ORDER BY ${order} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
+    if (options.view === 'models') await attachBenchmarkRankings(pool, items.rows);
     const seriesQuery = buildLibraryQuery({ ...options, series: '' });
     const series = await pool.query(`${seriesQuery.cte} SELECT DISTINCT series FROM filtered_models WHERE COALESCE(series, '') <> '' ORDER BY series`, seriesQuery.params);
     const optionsQuery = buildLibraryQuery({
@@ -131,7 +133,10 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
     const providerOptions = await pool.query(`${optionsQuery.cte} SELECT id, name, format, tags, provider_enabled FROM visible_providers ORDER BY name, id`, optionsQuery.params);
     const stats = { ...counts.rows[0], provider_count: providers.rows.length };
     res.json({ view: options.view, team_id: options.teamId ? Number(options.teamId) : null,
-      items: items.rows, total: options.view === 'models' ? stats.model_count : stats.provider_count,
+      items: options.view === 'models' ? items.rows.map(row => ({
+        ...row,
+        benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
+      })) : items.rows, total: options.view === 'models' ? stats.model_count : stats.provider_count,
       page: options.page, limit: options.limit, stats, providers: providers.rows,
       provider_options: providerOptions.rows,
       series: series.rows.map(row => row.series) });

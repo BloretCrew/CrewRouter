@@ -87,6 +87,9 @@
     const locked = false;
     const switchDisabled = library.busy;
     const name = model.alias || model.name || model.upstream_model_id || id;
+    const benchmarkRankings = window.BenchmarkRankings?.render
+      ? window.BenchmarkRankings.render(model, { t: text, locale: document.documentElement.lang || undefined })
+      : '';
     const testBadge = passed
       ? `<span class="blora-tag ml-model-test-badge pass" data-variant="neutral">${esc(latency != null ? `${latency}ms` : text(testLabel))}${speed != null ? ` · ${esc(speed)} t/s` : ''}</span>`
       : failed
@@ -104,6 +107,7 @@
           ${model.series ? `<span class="blora-tag" data-variant="neutral">${esc(model.series)}</span>` : ''}
         </div>
         ${model.description ? `<div class="model-library-item-desc">${esc(model.description)}</div>` : ''}
+        ${benchmarkRankings}
         <div class="model-library-item-price aml-card-meta">${hasPrice ? `<span class="model-price-item ml-model-price-item">${html('输入价/百万Token')} ${input == null ? '—' : `¥${esc(input)}`} · ${html('输出价/百万Token')} ${output == null ? '—' : `¥${esc(output)}`}</span>` : `<span class="model-price-item ml-model-price-item">${html('价格未设置')}</span>`}${model.model_multiplier != null ? `<span class="model-price-item model-price-value ml-model-price-value">${html('倍率 {multiplier}', { multiplier: multiplierLabel(model.model_multiplier) })}</span>` : ''}</div>
       </div>
       <div class="model-library-item-actions aml-card-actions">
