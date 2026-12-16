@@ -179,6 +179,46 @@ test('price source status stores the six-hour quote refresh schedule and short e
   assert.match(source, /previous.last_attempt_at || previous.last_checked_at/);
 });
 
+test('price source HTTP fetches pin validated public DNS addresses', async () => {
+  const source = fs.readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
+  const start = source.indexOf('async function fetchJson(');
+  const end = source.indexOf('\nasync function fetchSourceQuotes(', start);
+  assert.ok(start >= 0 && end > start, 'fetchJson must remain discoverable');
+  const calls = [];
+  const fetchJson = vm.runInNewContext(`(${source.slice(start, end)})`, {
+    validateUrl: async (url, options) => {
+      calls.push({ kind: 'validate', url, options });
+      return { ok: true, url: new URL(url), addresses: [{ address: '93.184.216.34', family: 4 }] };
+    },
+    proxyPool: {
+      pinnedFetchValidated: async (checked, options) => {
+        calls.push({ kind: 'fetch', checked, options });
+        return { ok: true, status: 200, json: async () => ({ models: [{ id: 'demo' }] }) };
+      },
+    },
+    AbortSignal,
+  });
+  const result = await fetchJson('https://prices.example/catalog.json', { headers: { 'X-Test': '1' } });
+  assert.deepEqual(result, { models: [{ id: 'demo' }] });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {
+    kind: 'validate',
+    url: 'https://prices.example/catalog.json',
+    options: { allowPrivate: false, resolveDNS: true },
+  });
+  assert.equal(calls[1].checked.addresses[0].address, '93.184.216.34');
+  assert.equal(calls[1].options.headers.Accept, 'application/json');
+  assert.equal(calls[1].options.headers['X-Test'], '1');
+});
+
+test('preview snapshot verification does not depend on continuously changing usage totals', () => {
+  const source = fs.readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
+  const start = source.indexOf('async function getPreviewInputFingerprint(');
+  const end = source.indexOf('\nfunction parseJsonPayload(', start);
+  assert.ok(start >= 0 && end > start, 'preview fingerprint must remain discoverable');
+  assert.doesNotMatch(source.slice(start, end), /FROM usage_records/);
+  assert.match(source, /预览计算期间价格、汇率或倍率配置持续变化/);
+});
+
 test('exchange-rate fetch requirements follow currencies in available quotes', () => {
   assert.deepEqual(requiredCurrenciesFromQuotes([{ currency: 'USD' }, { currency: 'CNY' }, { currency: 'USD' }]), ['USD']);
   assert.deepEqual(requiredCurrenciesFromQuotes([]), []);

@@ -7,6 +7,7 @@ const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-looku
 const { validateUrl } = require('./url-validator');
 const { normalizeProviderKeyEntries } = require('./provider-keys');
 const { normalizeCacheMultiplier } = require('./billing');
+const { ensureBillingRatesSchema } = require('../db/migrations/billing-rates');
 const CURRENCY_CODES = new Set('AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD GBP GEL GHS GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'.split(' '));
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
@@ -100,21 +101,14 @@ async function getPreviewInputFingerprint(db, settings) {
       WHERE fetched_at > NOW()-INTERVAL '48 hours' ORDER BY currency,fetched_at DESC`);
   const models = await db.query(`SELECT id,provider,model_multiplier,cache_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed
       FROM models WHERE enabled=TRUE ORDER BY id`);
-  const usage = await db.query(`SELECT model_id,COALESCE(SUM(prompt_tokens),0)::numeric AS prompt_tokens,
-        COALESCE(SUM(completion_tokens),0)::numeric AS completion_tokens,
-        COALESCE(SUM(cached_tokens),0)::numeric AS cached_tokens,
-        COALESCE(SUM(image_tokens),0)::numeric AS image_tokens,
-        COALESCE(SUM(weighted_tokens),0)::numeric AS weighted_tokens
-      FROM usage_records WHERE created_at >= NOW()-($1::int*INTERVAL '1 day')
-        AND COALESCE(request_type,'') <> 'model_test' AND COALESCE(weighted_tokens,0) > 0
-      GROUP BY model_id ORDER BY model_id`, [settings.billing_rates_window_days]);
+  // 线上请求会持续写入 usage_records；用量变化不应让待确认预览失效，
+  // 只有价格、汇率、模型倍率或配置变化才需要重新生成预览。
   const input = {
     settings: { window_days: settings.billing_rates_window_days, max_change_percent: settings.billing_rates_max_change_percent },
     quotes: quotes.rows,
     source_statuses: sourceStatuses.rows,
     exchange_rates: exchangeRates.rows,
     models: models.rows,
-    usage: usage.rows,
   };
   return require('node:crypto').createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
@@ -218,8 +212,8 @@ function shouldRetryPriceSource(status, lastCheckedAt, now = Date.now()) {
   return true;
 }
 
-async function fetchJson(url, { publicOnly = false, headers = {} } = {}) {
-  const checked = await validateUrl(url, { allowPrivate: !publicOnly });
+async function fetchJson(url, { headers = {} } = {}) {
+  const checked = await validateUrl(url, { allowPrivate: false, resolveDNS: true });
   if (!checked.ok) throw new Error(checked.error || '价格源 URL 无效');
   const response = await proxyPool.pinnedFetchValidated(checked, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { Accept: 'application/json', ...headers } });
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -240,7 +234,7 @@ async function fetchSourceQuotes(source, settings, models) {
       const apiKey = normalizeProviderKeyEntries(source.provider).find(entry => entry.enabled !== false)?.key || '';
       const headers = apiKey ? { Authorization: 'Bearer ' + apiKey, 'X-API-Key': apiKey } : {};
       try {
-        entries = parseJsonPayload(await fetchJson(parsed.toString(), { publicOnly: true, headers }));
+        entries = parseJsonPayload(await fetchJson(parsed.toString(), { headers }));
       } finally {
         for (const name of Object.keys(headers)) headers[name] = '';
       }
@@ -341,6 +335,7 @@ async function syncPriceQuotes(db = pool, dependencies = {}) {
 
 async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, forceSources = [], skipSources = [], onlySources = null } = {}) {
   const settings = await readSettings(db);
+  await ensureBillingRatesSchema(db);
   const result = await db.query(`SELECT m.id,m.name,m.provider AS provider_id,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,COALESCE(p.name,'') AS provider_name,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id`);
   const models = result.rows;
   const quotes = [];
@@ -371,7 +366,7 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
 }
 
 async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
-  const settings = await readSettings(db);
+  await ensureBillingRatesSchema(db);
   const providers = await db.query("SELECT id FROM providers WHERE enabled=TRUE AND billing_rates_url <> '' AND ($1::text IS NULL OR id=$1) ORDER BY id", [dependencies.providerId || null]);
   const forceSources = providers.rows.map(row => 'p:' + row.id);
   if (forceSources.length === 0) return { modelCount: 0, updatedSources: [], rates: {}, multipliersUpdated: false, failedSources: [] };
@@ -549,7 +544,7 @@ async function calculateStableModelTargets(db, settings) {
     const models = await calculateModelTargets(db, settings);
     if (await getPreviewInputFingerprint(db, settings) === before) return { models, inputFingerprint: before };
   }
-  throw new Error('预览计算期间价格、汇率或用量持续变化，请稍后重试');
+  throw new Error('预览计算期间价格、汇率或倍率配置持续变化，请稍后重试');
 }
 
 async function buildPreview(db = pool) {
