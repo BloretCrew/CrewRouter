@@ -38,19 +38,15 @@ function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, s
         );
         return { rows: [{ duplicate_turn: duplicate }] };
       }
-      if (sql.includes('AS has_matching_prompt')) {
-        const [userId, harness, sessionId, turnId, eventId] = params;
+      if (sql.includes('AS has_prompt_since_stop')) {
+        const [userId, harness, sessionId, eventId] = params;
         const rows = codexEvents.filter(row =>
           Number(row.user_id) === Number(userId) && row.harness === harness && row.session_id === sessionId
         );
         const prompts = rows.filter(row => row.event === 'prompt_submit');
-        const hasMatchingPrompt = Boolean(turnId) && prompts.some(row => row.turn_id === turnId);
-        const hasTurnScopedPrompt = prompts.some(row => row.turn_id);
         const stops = rows.filter(row => row.event === 'response_stop' && (!eventId || row.event_id !== eventId));
         const hasPromptSinceStop = prompts.some(prompt => !stops.some(stop => Number(stop.seq) > Number(prompt.seq)));
         return { rows: [{
-          has_matching_prompt: hasMatchingPrompt,
-          has_turn_scoped_prompt: hasTurnScopedPrompt,
           has_prompt_since_stop: hasPromptSinceStop,
           has_previous_stop: stops.length > 0,
         }] };
@@ -294,6 +290,26 @@ test('Codex stops from automatic continuation are suppressed until a new prompt 
   }, { db, create: out.create, bark: out.bark });
   assert.equal(activeHook.skipped, true);
   assert.equal(activeHook.reason, 'stop_hook_active');
+});
+
+test('Codex duplicate stops for the same turn id are suppressed', async () => {
+  const events = [
+    { seq: 1, user_id: 7, harness: 'codex', session_id: 'codex-duplicate', event: 'prompt_submit', event_id: 'prompt-1' },
+    { seq: 2, user_id: 7, harness: 'codex', session_id: 'codex-duplicate', event: 'response_stop', event_id: 'stop-1', turn_id: 'turn-1' },
+  ];
+  const db = fakeDb({ codexEvents: events });
+  const out = recorder();
+  events.push({ seq: 3, user_id: 7, harness: 'codex', session_id: 'codex-duplicate', event: 'response_stop', event_id: 'stop-2', turn_id: 'turn-1' });
+  const duplicate = await notifyHookEvent({
+    userId: 7,
+    harness: 'codex',
+    sessionId: 'codex-duplicate',
+    event: 'response_stop',
+    eventId: 'stop-2',
+    detail: { turn_id: 'turn-1', stop_hook_active: false },
+  }, { db, create: out.create, bark: out.bark });
+  assert.equal(duplicate.skipped, true);
+  assert.equal(duplicate.reason, 'duplicate_turn');
 });
 
 test('with no title source the body falls back to the short session id', async () => {

@@ -79,15 +79,9 @@ async function matchesSubscription(db, { userId, harness, event, toolName }) {
   );
 }
 
-function decideCodexStopNotification(state = {}, turnId = '') {
-  const hasMatchingPrompt = state.has_matching_prompt === true;
-  const hasTurnScopedPrompt = state.has_turn_scoped_prompt === true;
-  const hasPromptSinceStop = state.has_prompt_since_stop === true;
-  const hasPreviousStop = state.has_previous_stop === true;
-  if (hasMatchingPrompt) return { notify: true };
-  if (turnId && hasTurnScopedPrompt) return { notify: false, reason: 'codex_continuation' };
-  if (hasPromptSinceStop) return { notify: true };
-  if (!hasPreviousStop) return { notify: true };
+function decideCodexStopNotification(state = {}) {
+  if (state.has_prompt_since_stop === true) return { notify: true };
+  if (state.has_previous_stop !== true) return { notify: true };
   return { notify: false, reason: 'codex_continuation' };
 }
 
@@ -120,25 +114,8 @@ async function shouldNotifyCodexStop(db, event) {
   // history query, so keep the legacy behavior instead of risking suppression.
   if (!sessionId || !eventId) return { notify: true };
 
-  // For legacy payloads without turn ids, only a prompt submitted after the
-  // previous Stop counts as a fresh user turn.
-  const turnId = '';
   const result = await db.query(
     `SELECT
-       EXISTS (
-         SELECT 1 FROM client_events
-           WHERE user_id = $1 AND harness = $2 AND logical_session_id IS NOT NULL
-             AND session_id = $3
-            AND event = 'prompt_submit'
-            AND $4 <> '' AND payload->>'turn_id' = $4
-       ) AS has_matching_prompt,
-       EXISTS (
-         SELECT 1 FROM client_events
-           WHERE user_id = $1 AND harness = $2 AND logical_session_id IS NOT NULL
-             AND session_id = $3
-            AND event = 'prompt_submit'
-            AND COALESCE(payload->>'turn_id', '') <> ''
-       ) AS has_turn_scoped_prompt,
        EXISTS (
          SELECT 1 FROM client_events p
            WHERE p.user_id = $1 AND p.harness = $2 AND p.logical_session_id IS NOT NULL
@@ -149,8 +126,8 @@ async function shouldNotifyCodexStop(db, event) {
                WHERE s.user_id = p.user_id AND s.harness = p.harness
                  AND s.session_id = p.session_id AND s.logical_session_id = p.logical_session_id
                  AND s.event = 'response_stop'
-                 AND s.id > p.id
-                 AND ($5 = '' OR COALESCE(s.payload->>'event_id', '') <> $5)
+                 AND (s.ts > p.ts OR (s.ts = p.ts AND s.id > p.id))
+                 AND ($4 = '' OR COALESCE(s.payload->>'event_id', '') <> $4)
             )
        ) AS has_prompt_since_stop,
        EXISTS (
@@ -158,11 +135,11 @@ async function shouldNotifyCodexStop(db, event) {
            WHERE user_id = $1 AND harness = $2 AND logical_session_id IS NOT NULL
              AND session_id = $3
             AND event = 'response_stop'
-            AND ($5 = '' OR COALESCE(payload->>'event_id', '') <> $5)
+            AND ($4 = '' OR COALESCE(payload->>'event_id', '') <> $4)
        ) AS has_previous_stop`,
-    [event.userId, event.harness, sessionId, turnId, eventId]
+    [event.userId, event.harness, sessionId, eventId]
   );
-  return decideCodexStopNotification(result.rows?.[0], turnId);
+  return decideCodexStopNotification(result.rows?.[0]);
 }
 
 function eventSnapshot(event) {
