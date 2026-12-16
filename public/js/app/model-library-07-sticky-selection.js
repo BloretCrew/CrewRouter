@@ -72,18 +72,42 @@
         const host = summary?.querySelector('[data-request-model-summary]');
         const bindings = Array.isArray(selectedKey.request_model_bindings) ? selectedKey.request_model_bindings : [];
         if (host) {
+          if (String(host.dataset.requestModelScope || '') !== String(selectedKey.id)) {
+            this._updateLibraryBindingBar();
+            return true;
+          }
+          const html = this._renderLibraryRequestModelRows(selectedKey, bindings);
+          const previousHtml = host._crLibraryRequestRowsHtml ?? host.dataset.requestModelRowsHtml;
+          if (html === previousHtml) return true;
+          host.dataset.focusPreserved = document.activeElement && host.contains(document.activeElement) ? '1' : '';
           host.classList.add('is-refreshing');
           await new Promise(resolve => { this._libraryRequestModelRefreshPending = setTimeout(resolve, 160); });
           this._libraryRequestModelRefreshPending = null;
           if (!host.isConnected) return true;
-          setHTML(host, this._renderLibraryRequestModelRows(selectedKey, bindings));
+          const currentKey = this._getSelectedLibraryKey();
+          if (String(currentKey?.id || '') !== String(host.dataset.requestModelScope || '')) return true;
+          const currentHtml = this._renderLibraryRequestModelRows(currentKey, bindings);
+          if (host._crLibraryRequestRowsHtml !== currentHtml) {
+            host._crLibraryRequestRowsHtml = currentHtml;
+            host.dataset.requestModelRowsHtml = currentHtml;
+            const keepToggleFocus = document.activeElement && host.contains(document.activeElement)
+              && document.activeElement.dataset.requestModelToggle !== undefined;
+            setHTML(host, currentHtml);
+            window.FluentIcons?.hydrate?.(host);
+            if (keepToggleFocus) host.querySelector('[data-request-model-toggle]')?.focus({ preventScroll: true });
+          }
           host.classList.remove('is-refreshing');
         } else if (bindings.length && summary?.querySelector('.ml-binding-model-line')) {
           const wrapper = document.createElement('div');
           wrapper.className = 'ml-request-model-summary';
           wrapper.dataset.requestModelSummary = '';
-          setHTML(wrapper, this._renderLibraryRequestModelRows(selectedKey, bindings));
+          wrapper.dataset.requestModelScope = String(selectedKey.id);
+          const html = this._renderLibraryRequestModelRows(selectedKey, bindings);
+          wrapper._crLibraryRequestRowsHtml = html;
+          wrapper.dataset.requestModelRowsHtml = html;
+          setHTML(wrapper, html);
           summary.querySelector('.binding-key-row')?.after(wrapper);
+          window.FluentIcons?.hydrate?.(wrapper);
         } else if (bindings.length) {
           this._updateLibraryBindingBar();
         }
@@ -610,6 +634,7 @@
         const render = () => {
           renderRows();
           fillForm();
+          window.FluentIcons?.hydrate?.(rowsEl);
         };
 
         rowsEl.addEventListener('click', event => {
@@ -674,7 +699,7 @@
                 request_model_name: item.requestModelName,
                 harness: item.harness || null,
                 model_id: item.modelId,
-                name: modelLabel(item.modelId),
+                name: item.name || modelLabel(item.modelId),
                 created_at: item.createdAt || item.created_at || null,
                 last_used_at: item.lastUsedAt || item.last_used_at || null,
               }));

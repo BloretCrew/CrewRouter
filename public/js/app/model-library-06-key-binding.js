@@ -165,8 +165,10 @@
       const routeParameterSummary = modelId ? this._getLibraryRouteParameterSummary(key, modelId) : '';
 
       const requestModelBindings = Array.isArray(key.request_model_bindings) ? key.request_model_bindings : [];
-      const requestModelSummary = requestModelBindings.length
-        ? `<div class="ml-request-model-summary" data-request-model-summary>${this._renderLibraryRequestModelRows(key, requestModelBindings)}</div>`
+      const requestModelRowsHtml = requestModelBindings.length
+        ? this._renderLibraryRequestModelRows(key, requestModelBindings) : '';
+      const requestModelSummary = requestModelRowsHtml
+        ? `<div class="ml-request-model-summary" data-request-model-summary data-request-model-scope="${escapeHtml(String(key.id))}" data-request-model-rows-html="${escapeHtml(requestModelRowsHtml)}">${requestModelRowsHtml}</div>`
         : '';
 
       const harnessList = Array.isArray(key.harness_models) ? key.harness_models : [];
@@ -225,6 +227,7 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${speedMeta}</span>`)}
           </div>
+          ${requestModelSummary}
           ${uptimeHtml}
           ${keySwitchRow}
           ${harnessChips}
@@ -232,12 +235,78 @@
       if (summary._crLibraryBindingHtml !== activeHtml) {
         setHTML(summary, activeHtml);
         summary._crLibraryBindingHtml = activeHtml;
+        const requestSummary = summary.querySelector('[data-request-model-summary]');
+        if (requestSummary) requestSummary._crLibraryRequestRowsHtml = requestSummary.dataset.requestModelRowsHtml;
         this._renderLibraryKeySelector();
       }
       if (modelId) {
         this._loadModelUptimeForIds([String(modelId)]);
       }
+      if (this.currentPage === 'modelLibrary' && !document.hidden && key.request_model_bindings === undefined) {
+        this.refreshLibraryRequestModelState?.().catch(() => {});
+      }
       this._renderLibraryStickyKeyBtn();
+    },
+
+    _libraryRequestBindingKey(binding) {
+      return `${binding?.harness || ''}:${String(binding?.request_model_name || '').toLowerCase()}`;
+    },
+
+    _sortLibraryRequestModelBindings(bindings) {
+      const usedTime = binding => {
+        const value = binding?.last_used_at ? new Date(binding.last_used_at).getTime() : 0;
+        return Number.isFinite(value) ? value : 0;
+      };
+      const createdAt = binding => {
+        const value = binding?.created_at ? new Date(binding.created_at).getTime() : 0;
+        return Number.isFinite(value) ? value : 0;
+      };
+      return [...(bindings || [])].sort((a, b) => {
+        const usedDiff = usedTime(b) - usedTime(a);
+        if (usedDiff !== 0) return usedDiff;
+        const createdDiff = createdAt(b) - createdAt(a);
+        if (createdDiff !== 0) return createdDiff;
+        return String(a.request_model_name || '').localeCompare(String(b.request_model_name || ''));
+      });
+    },
+
+    _isLibraryRequestBindingRecent(binding, now = Date.now()) {
+      const usedAt = binding?.last_used_at ? new Date(binding.last_used_at).getTime() : 0;
+      return Number.isFinite(usedAt) && usedAt > 0 && now - usedAt <= 5 * 60 * 1000;
+    },
+
+    _renderLibraryRequestModelRows(key, bindings, options = {}) {
+      if (!bindings.length) return '';
+      const expanded = options.expanded ?? !!this._libraryRequestMappingsExpanded;
+      const orderedBindings = this._sortLibraryRequestModelBindings(bindings);
+      const visible = expanded ? orderedBindings : orderedBindings.slice(0, 5);
+      const hiddenCount = orderedBindings.length - visible.length;
+      const harnessLabel = id => {
+        if (!id) return t('所有 Harness');
+        return this._usageRequestSourceMeta(id)?.label || String(id);
+      };
+      const modelLabel = item => item.name || item.model_id || '';
+      const rows = visible.map(binding => {
+        const recent = this._isLibraryRequestBindingRecent(binding);
+        const bindingKey = escapeHtml(this._libraryRequestBindingKey(binding));
+        const scope = escapeHtml(harnessLabel(binding.harness));
+        const name = escapeHtml(binding.request_model_name || '');
+        const target = escapeHtml(modelLabel(binding));
+        const title = escapeHtml(binding.last_used_at ? `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)} · ${t('最近命中')} ${CRTime.formatTime(binding.last_used_at)}` : `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)}`);
+        return `<div class="ml-request-model-row${recent ? ' is-recent' : ''}" data-request-model-row="${bindingKey}" data-request-model-recent="${recent}" title="${title}">
+          <span class="ml-request-model-status" aria-label="${recent ? escapeHtml(t('最近 5 分钟内有请求')) : ''}"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span></span>
+          <span class="ml-request-model-arrow"><span>${scope}</span><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${name}</span><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${target}</span></span>
+        </div>`;
+      }).join('');
+      const toggle = orderedBindings.length > 5
+        ? `<button type="button" class="blora-button ml-request-model-toggle" data-variant="ghost" data-size="sm" data-request-model-toggle aria-expanded="${expanded}" onclick="app.toggleLibraryRequestModelMappings()">${escapeHtml(expanded ? t('收起') : t('展开其余 {count} 条（共 {total} 条）', { count: hiddenCount || orderedBindings.length - 5, total: orderedBindings.length }))}</button>`
+        : '';
+      return `${rows}${toggle}`;
+    },
+
+    toggleLibraryRequestModelMappings() {
+      this._libraryRequestMappingsExpanded = !this._libraryRequestMappingsExpanded;
+      this._updateLibraryBindingBar();
     },
 
     _getLibraryRouteParameterSummary(key, modelId) {
