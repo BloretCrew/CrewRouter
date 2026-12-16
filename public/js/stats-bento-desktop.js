@@ -1471,7 +1471,7 @@
       ? Math.round((passedStarred.length / testedStarred.length) * 100)
       : (totalModels > 0 ? Math.min(100, Math.round((seriesList.length / Math.max(seriesList.length, 1)) * 100)) : 0);
 
-    setContainerHtml('userModelLibraryPills', renderPillsHtml(tr('模型库概览'), [
+    const pillsHtml = renderPillsHtml(tr('模型库概览'), [
       {
         id: 'pulse',
         iconOnly: true,
@@ -1519,7 +1519,10 @@
         title: tr('管理 API Key'),
         onClick: "app.navigateTo('apiKeys')"
       }
-    ], 'userModelPills'));
+    ], 'userModelPills');
+    if (host._crModelLibraryPillsHtml === pillsHtml) return;
+    host._crModelLibraryPillsHtml = pillsHtml;
+    setContainerHtml('userModelLibraryPills', pillsHtml);
   }
 
   function renderAdminModelLibraryPills(libCtx) {
