@@ -407,7 +407,14 @@
       }
     },
 
-    _refreshExpandedProviderLists() {
+    _refreshExpandedProviderLists(mode) {
+      if (mode === 'selection') {
+        const currentId = this._libraryCurrentModel?.id;
+        document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]').forEach(item => {
+          item.classList.toggle('selected', currentId != null && String(item.dataset.modelId) === String(currentId));
+        });
+        return;
+      }
       const expanded = document.querySelectorAll('.model-library-provider:not(.collapsed)');
       for (const providerEl of expanded) {
         const teamId = providerEl.getAttribute('data-team-id');

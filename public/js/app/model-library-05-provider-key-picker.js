@@ -9,6 +9,8 @@
         const summary = this._uptimeCache[id];
         if (!summary) continue;
         document.querySelectorAll(`.model-uptime[data-uptime-model="${CSS.escape(String(id))}"], .ml-model-uptime[data-uptime-model="${CSS.escape(String(id))}"]`).forEach(el => {
+          const cacheKey = `${this._uptimeDays}:${JSON.stringify(summary)}`;
+          if (el.dataset && el.dataset.uptimeCacheKey === cacheKey) return;
           const name = el.getAttribute('data-uptime-name') || id;
           const wrap = document.createElement('div');
           const html = el.closest('#modelLibraryPage')
@@ -17,6 +19,7 @@
           setHTML(wrap, html);
           const next = wrap.firstElementChild;
           if (!next) return;
+          next.dataset.uptimeCacheKey = cacheKey;
           const focused = document.activeElement === el;
           el.replaceWith(next);
           if (focused) next.focus({ preventScroll: true });

@@ -115,6 +115,7 @@ _renderModelUptimeSlot(modelId, modelName) {
       if (!ids.length) return;
       this._purgeStaleUptimeCache();
       if (!this._uptimeCache) this._uptimeCache = {};
+      if (!this._uptimeRequests) this._uptimeRequests = new Map();
       const missing = ids.filter(id => !this._uptimeCache[id]);
       if (!missing.length) {
         this._applyUptimeCacheToDom(ids);
@@ -122,21 +123,32 @@ _renderModelUptimeSlot(modelId, modelName) {
       }
       const batchSize = 50;
       for (let i = 0; i < missing.length; i += batchSize) {
-        const batch = missing.slice(i, i + batchSize);
-        try {
-          const res = await fetch(`/api/user/models/uptime?ids=${encodeURIComponent(batch.join(','))}&days=${this._uptimeDays}`);
-          if (!res.ok) continue;
-          const data = await res.json();
-          const items = data.items || {};
-          for (const id of batch) {
-            this._uptimeCache[id] = items[id] || {
-              uptime_pct: null, label: 'No data', total_success: 0, total_fail: 0, spark: []
-            };
-          }
-          this._uptimeCacheFetchedAt = Date.now();
-        } catch (e) {
-          console.warn(t('[uptime] 批量加载失败'), e);
+        const requested = missing.slice(i, i + batchSize);
+        const batch = requested.filter(id => !this._uptimeRequests.has(id));
+        if (!batch.length) {
+          await Promise.all(requested.map(id => this._uptimeRequests.get(id)).filter(Boolean));
+          continue;
         }
+        const request = (async () => {
+          try {
+            const res = await fetch(`/api/user/models/uptime?ids=${encodeURIComponent(batch.join(','))}&days=${this._uptimeDays}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            const items = data.items || {};
+            for (const id of batch) {
+              this._uptimeCache[id] = items[id] || {
+                uptime_pct: null, label: 'No data', total_success: 0, total_fail: 0, spark: []
+              };
+            }
+            this._uptimeCacheFetchedAt = Date.now();
+          } catch (e) {
+            console.warn(t('[uptime] 批量加载失败'), e);
+          } finally {
+            for (const id of batch) this._uptimeRequests.delete(id);
+          }
+        })();
+        for (const id of batch) this._uptimeRequests.set(id, request);
+        await request;
       }
       this._applyUptimeCacheToDom(ids);
     }
