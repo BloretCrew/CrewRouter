@@ -7,7 +7,7 @@ const { permissionHint } = require('./lib/auth');
 const BOOLEAN_FLAGS = new Set([
   'json', 'help', 'yes', 'force', 'follow', 'demo', 'login', 'oauth', 'oauth-low-scope', 'no-color', 'skip-dsh-plugin',
   'enabled', 'disabled', 'enable', 'disable', 'password-stdin', 'api-key-stdin', 'key-stdin',
-  'clear-key', 'version', 'no-pull', 'no-setup', 'mirror', 'fix', 'dry-run',
+  'clear-key', 'version', 'no-pull', 'no-setup', 'mirror', 'fix', 'dry-run', 'background',
 ]);
 
 const VALUE_FLAGS = new Set([

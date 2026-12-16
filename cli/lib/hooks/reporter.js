@@ -86,7 +86,7 @@ async function flushSpool({ spoolDir = hookSpoolDir(), send } = {}) {
       if (!isSuccess(result)) {
         failed += 1;
         error = result?.error || 'send failed';
-        break;
+        return { sent, failed, ...spoolStats(spoolDir), error, statusCode: result?.statusCode ?? null, errorCode: result?.errorCode ?? null };
       }
       removeSpool(entry.file);
       sent += 1;

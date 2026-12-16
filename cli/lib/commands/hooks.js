@@ -6,6 +6,7 @@ const { bold, green, yellow, dim, table } = require('../format');
 const { detectHooks, installHooks, uninstallHooks } = require('../hooks/adapters');
 const { flushSpool, clientSender } = require('../hooks/reporter');
 const { spoolStats } = require('../hooks/spool');
+const { runRetryWorker, scheduleRetryWorker } = require('../hooks/retry');
 
 function resolveDryRun(args) {
   if (args['dry-run'] === true) return true;
@@ -85,11 +86,16 @@ async function hooksCommand(args = {}, { json = false } = {}) {
   }
 
   if (sub === 'flush') {
+    if (args.background === true) {
+      const result = await runRetryWorker({ send: clientSender(context) });
+      return result.ok ? 0 : 1;
+    }
     const result = await flushSpool({ send: clientSender(context) });
     if (json) { printJson(success(profileName, result)); return result.failed > 0 ? 1 : 0; }
     if (result.sent > 0) console.log(green(`已补发 ${result.sent} 条 hook 事件。`));
     if (result.failed > 0) console.log(yellow(`补发失败：${result.error || '未知错误'}（剩余 ${result.count} 条）`));
     else if (result.sent === 0) console.log(dim('没有待补发的 hook 事件。'));
+    if (result.failed > 0) scheduleRetryWorker(context);
     return result.failed > 0 ? 1 : 0;
   }
 

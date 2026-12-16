@@ -7,6 +7,7 @@ const { printJson, success } = require('../output');
 const { version } = require('../version');
 const { normalizeHook } = require('../hooks/events');
 const { reportHook, clientSender } = require('../hooks/reporter');
+const { scheduleRetryWorker } = require('../hooks/retry');
 
 const STDIN_LIMIT = 64 * 1024;
 const STDIN_TIMEOUT_MS = 1000;
@@ -75,6 +76,7 @@ function updateStateFile(file, harness, event) {
 async function hookCommand(args = {}, { json = false } = {}) {
   let profileName = 'hook';
   let result = { ok: false, skipped: true };
+  let context = null;
   try {
     const harness = args.harness || args._[2];
     const payload = parsePayload(await readStdin());
@@ -92,13 +94,14 @@ async function hookCommand(args = {}, { json = false } = {}) {
     updateStateFile(args['state-file'], normalized.harness, normalized.event);
     let send;
     try {
-      const context = createContext(args);
+      context = createContext(args);
       profileName = context.profileName;
       send = clientSender(context);
     } catch {
       send = undefined;
     }
     result = await reportHook(normalized, { send });
+    if (!result.ok && result.spooled) scheduleRetryWorker(context);
   } catch (error) {
     result = { ok: false, error: error.message || 'hook failed' };
   }
