@@ -164,6 +164,11 @@
       const modelId = key.current_model_id || '';
       const routeParameterSummary = modelId ? this._getLibraryRouteParameterSummary(key, modelId) : '';
 
+      const requestModelBindings = Array.isArray(key.request_model_bindings) ? key.request_model_bindings : [];
+      const requestModelSummary = requestModelBindings.length
+        ? `<div class="ml-request-model-summary" data-request-model-summary>${this._renderLibraryRequestModelRows(key, requestModelBindings)}</div>`
+        : '';
+
       const harnessList = Array.isArray(key.harness_models) ? key.harness_models : [];
       const harnessChips = harnessList.length
         ? `<div class="binding-harness-chips">${harnessList.map(h => {
@@ -497,6 +502,19 @@
       if (!this._librarySkipKeySelectorStickyRender) this._renderLibraryStickyKeyBtn();
     },
 
+    _syncLibraryKeyChipsSelection(keyId) {
+      const chips = document.querySelectorAll('#modelLibraryBindingSummary #libraryKeyChips .ml-key-choice[onclick]');
+      if (!chips.length) return;
+      const selectedId = String(keyId ?? '');
+      chips.forEach(button => {
+        const match = (button.getAttribute('onclick') || '').match(/selectLibraryKey\(['"]([^'"]+)/);
+        if (!match) return;
+        const selected = String(match[1]).replace(/\\/g, '') === selectedId;
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+    },
+
     toggleLibraryKeysExpand() {
       this._libraryKeysExpanded = !this._libraryKeysExpanded;
       this._renderLibraryKeySelector();
@@ -596,20 +614,49 @@
       // 首次点击 / 切换 Key：选中并退出 harness 绑定模式
       this.closeLibraryKeyBubble();
       this._librarySelectedKeyId = id;
+      this._libraryKeysSelectionGeneration = id;
       this._libraryBindTarget = 'default';
       this.closeLibraryStickyKeyMenu();
+      this._syncLibraryKeyChipsSelection(id);
 
       // 同步高亮：用该 Key 默认绑定的模型作为「当前模型」展示
       const key = this._getSelectedLibraryKey();
       this._applyLibraryKeyCurrentModel(key);
-      this._refreshExpandedProviderLists('selection');
-      this._librarySkipKeySelectorStickyRender = true;
-      try {
-        this._updateLibraryBindingBar();
-      } finally {
-        this._librarySkipKeySelectorStickyRender = false;
+      const renderSelection = () => {
+        this._refreshExpandedProviderLists('selection');
+        this._syncLibraryKeyChipsSelection(id);
+        this._librarySkipKeySelectorStickyRender = true;
+        try {
+          this._updateLibraryBindingBar();
+        } finally {
+          this._librarySkipKeySelectorStickyRender = false;
+        }
+        window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+      };
+      renderSelection();
+      if (key?.current_model_id && this._libraryRequestModelRefreshTimer && this.currentPage === 'modelLibrary') {
+        const pending = this._refreshSelectedLibraryKeyFromServer?.(id, renderSelection).catch(() => {});
+        if (pending) this._librarySelectedKeyRefreshPromise = pending;
       }
-      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+    },
+
+    async _refreshSelectedLibraryKeyFromServer(keyId, renderSelection) {
+      try {
+        const res = await fetch('/api/user/api-keys', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const allKeys = await res.json();
+        if (!Array.isArray(allKeys) || String(this._librarySelectedKeyId) !== String(keyId)) return;
+        const aiKeys = allKeys.filter(key => this._keyHasAiCapability(key));
+        const keys = aiKeys.filter(key => key.enabled !== false);
+        const liveKey = keys.find(key => String(key.id) === String(keyId));
+        if (!liveKey) return;
+        if (this._libraryKeysSelectionGeneration !== undefined
+          && String(this._libraryKeysSelectionGeneration) !== String(keyId)) return;
+        const currentKey = this._getSelectedLibraryKey();
+        if (currentKey) Object.assign(currentKey, liveKey);
+        this._applyLibraryKeyCurrentModel(liveKey);
+        renderSelection();
+      } catch (_) { /* 保留已选 Key 的本地状态 */ }
     },
 
     _ensureLibraryKeyBubbleEl() {

@@ -409,10 +409,7 @@
 
     _refreshExpandedProviderLists(mode) {
       if (mode === 'selection') {
-        const currentId = this._libraryCurrentModel?.id;
-        document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]').forEach(item => {
-          item.classList.toggle('selected', currentId != null && String(item.dataset.modelId) === String(currentId));
-        });
+        this._syncLibraryModelSelectionDom();
         return;
       }
       const expanded = document.querySelectorAll('.model-library-provider:not(.collapsed)');
@@ -433,6 +430,15 @@
         const next = wrap.firstElementChild;
         if (next) starredEl.replaceWith(next);
       }
+    },
+
+    _syncLibraryModelSelectionDom() {
+      const currentId = this._libraryCurrentModel?.id;
+      const hasCurrent = currentId != null && String(currentId) !== '';
+      document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]').forEach(item => {
+        const isCurrent = hasCurrent && String(item.dataset.modelId) === String(currentId);
+        item.classList.toggle('selected', isCurrent);
+      });
     },
 
     _sortTestModels(list, sortField, direction) {

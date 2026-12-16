@@ -18,6 +18,84 @@
       if (keyId) this.generateClaudeConfig(keyId);
     },
 
+    _startLibraryRequestModelRefresh() {
+      if (this._libraryRequestModelRefreshTimer) return;
+      this._libraryRequestModelRefreshTimer = setInterval(() => {
+        if (document.hidden || this.currentPage !== 'modelLibrary') return;
+        this.refreshLibraryRequestModelState().catch(() => {});
+      }, 15000);
+      if (!this._libraryRequestModelVisibilityBound) {
+        this._libraryRequestModelVisibilityBound = true;
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && this.currentPage === 'modelLibrary') {
+            this.refreshLibraryRequestModelState().catch(() => {});
+          }
+        });
+      }
+    },
+
+    _stopLibraryRequestModelRefresh() {
+      clearInterval(this._libraryRequestModelRefreshTimer);
+      this._libraryRequestModelRefreshTimer = null;
+      if (this._libraryRequestModelRefreshPending) {
+        clearTimeout(this._libraryRequestModelRefreshPending);
+        this._libraryRequestModelRefreshPending = null;
+      }
+      document.querySelector('.ml-request-model-summary.is-refreshing')?.classList.remove('is-refreshing');
+    },
+
+    async refreshLibraryRequestModelState() {
+      if (this._libraryRequestModelRefreshInFlight || document.hidden || this.currentPage !== 'modelLibrary') return;
+      this._libraryRequestModelRefreshInFlight = true;
+      try {
+        const res = await fetch('/api/user/api-keys', { credentials: 'same-origin' });
+        if (!res.ok) return false;
+        const allKeys = await res.json();
+        if (!Array.isArray(allKeys)) return false;
+        const aiKeys = allKeys.filter(key => this._keyHasAiCapability(key));
+        const keys = aiKeys.filter(key => key.enabled !== false);
+        const selectedKey = keys.find(key => String(key.id) === String(this._librarySelectedKeyId));
+        if (!selectedKey || this.currentPage !== 'modelLibrary') return false;
+        let changed = false;
+        for (const liveKey of keys) {
+          const current = (this._libraryKeys || []).find(key => String(key.id) === String(liveKey.id));
+          if (!current) continue;
+          const before = JSON.stringify(Array.isArray(current.request_model_bindings) ? current.request_model_bindings : []);
+          const after = JSON.stringify(Array.isArray(liveKey.request_model_bindings) ? liveKey.request_model_bindings : []);
+          if (before !== after) {
+            current.request_model_bindings = liveKey.request_model_bindings || [];
+            changed = true;
+          }
+        }
+        if (!changed) return true;
+        const summary = document.getElementById('modelLibraryBindingSummary');
+        const host = summary?.querySelector('[data-request-model-summary]');
+        const bindings = Array.isArray(selectedKey.request_model_bindings) ? selectedKey.request_model_bindings : [];
+        if (host) {
+          host.classList.add('is-refreshing');
+          await new Promise(resolve => { this._libraryRequestModelRefreshPending = setTimeout(resolve, 160); });
+          this._libraryRequestModelRefreshPending = null;
+          if (!host.isConnected) return true;
+          setHTML(host, this._renderLibraryRequestModelRows(selectedKey, bindings));
+          host.classList.remove('is-refreshing');
+        } else if (bindings.length && summary?.querySelector('.ml-binding-model-line')) {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'ml-request-model-summary';
+          wrapper.dataset.requestModelSummary = '';
+          setHTML(wrapper, this._renderLibraryRequestModelRows(selectedKey, bindings));
+          summary.querySelector('.binding-key-row')?.after(wrapper);
+        } else if (bindings.length) {
+          this._updateLibraryBindingBar();
+        }
+        return true;
+      } catch (_) {
+        // 保留上一次成功展示的数据，下一周期继续尝试。
+        return false;
+      } finally {
+        this._libraryRequestModelRefreshInFlight = false;
+      }
+    },
+
     enterLibraryHarnessBindMode(harnessId) {
       if (!harnessId || harnessId === 'default') {
         this._libraryBindTarget = 'default';
@@ -76,6 +154,7 @@
         });
       }
       this._renderLibraryStickyKeyBtn();
+      this._startLibraryRequestModelRefresh();
     },
 
     _syncLibraryStickyVisibility(visible) {
@@ -311,6 +390,32 @@
         return this.applyHarnessModelToKey(keyId, bindTarget, modelId);
       }
 
+      const previousModelId = this._libraryCurrentModel?.id ?? null;
+      const previousKeyId = this._librarySelectedKeyId;
+      const keyObj = this._libraryKeys.find(k => k.id === keyId);
+      const previousKeyState = keyObj ? { ...keyObj } : null;
+      let optimisticApplied = false;
+      try {
+        if (String(previousModelId ?? '') !== String(modelId ?? '')) {
+          const info = await this._resolveLibraryModelInfo(modelId);
+          this._libraryCurrentModel = info;
+          this._librarySelectedKeyId = keyId;
+          if (keyObj) {
+            keyObj.current_model_id = info.id || modelId;
+            keyObj.current_model_name = info.name || modelId;
+            keyObj.current_model_provider_name = info.provider_name || '';
+          }
+          optimisticApplied = true;
+          this._refreshExpandedProviderLists('selection');
+          this._librarySkipKeySelectorStickyRender = true;
+          try {
+            this._updateLibraryBindingBar();
+          } finally {
+            this._librarySkipKeySelectorStickyRender = false;
+          }
+          window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+        }
+
       try {
         const res = await fetch(`/api/user/api-keys/${keyId}/models`, {
           method: 'PUT',
@@ -319,44 +424,74 @@
         });
         if (res.ok) {
           const info = await this._resolveLibraryModelInfo(modelId);
-          const previousModelId = this._libraryCurrentModel?.id ?? null;
           this._libraryCurrentModel = info;
 
           // 更新本地 Key 数据的当前模型/供应商，让顶部信息卡片与芯片同步更新
           const modelName = info.name || '';
-          const keyObj = this._libraryKeys.find(k => k.id === keyId);
-          if (keyObj) {
-            keyObj.current_model_name = modelName;
-            keyObj.current_model_id = modelId;
-            keyObj.current_model_provider_name = info.provider_name || '';
-            keyObj.current_model_test_ok = info.test_ok ?? null;
-            keyObj.current_model_test_latency_ms = info.test_latency_ms ?? null;
-            keyObj.current_model_test_tokens_per_second = info.test_tokens_per_second ?? null;
-            keyObj.current_model_test_tested_at = info.test_tested_at ?? null;
+          const savedKey = this._libraryKeys.find(k => k.id === keyId);
+          if (savedKey) {
+            savedKey.current_model_name = modelName;
+            savedKey.current_model_id = modelId;
+            savedKey.current_model_provider_name = info.provider_name || '';
+            savedKey.current_model_test_ok = info.test_ok ?? null;
+            savedKey.current_model_test_latency_ms = info.test_latency_ms ?? null;
+            savedKey.current_model_test_tokens_per_second = info.test_tokens_per_second ?? null;
+            savedKey.current_model_test_tested_at = info.test_tested_at ?? null;
           }
           // 绑定后保持该 Key 为当前选中
           this._librarySelectedKeyId = keyId;
           const changed = String(previousModelId ?? '') !== String(info.id ?? '');
-          if (changed) {
+          if (changed && !optimisticApplied) {
             this._refreshExpandedProviderLists('selection');
           }
-          this._librarySkipKeySelectorStickyRender = true;
-          try {
-            this._updateLibraryBindingBar();
-          } finally {
-            this._librarySkipKeySelectorStickyRender = false;
+          if (!optimisticApplied) {
+            this._librarySkipKeySelectorStickyRender = true;
+            try {
+              this._updateLibraryBindingBar();
+            } finally {
+              this._librarySkipKeySelectorStickyRender = false;
+            }
+            window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
           }
-          window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
           this.showToast(`${t('已绑定：')}${modelName || modelId}`, 'success');
         } else {
           const err = await res.json().catch(() => ({}));
+          this._rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied);
           console.error(t('[模型库] 应用模型失败:'), err);
           this.showToast(err.error || t('设置失败'), 'error');
         }
       } catch (error) {
+        this._rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied);
         console.error(t('[模型库] 设置模型异常:'), error);
         this.showToast(t('设置失败'), 'error');
       }
+      }
+      catch (error) {
+        console.error(t('[模型库] 准备模型绑定异常:'), error);
+        this.showToast(t('设置失败'), 'error');
+      }
+    },
+
+    _rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied) {
+      if (!optimisticApplied) return;
+      const keyObj = this._libraryKeys.find(k => k.id === keyId);
+      if (keyObj && previousKeyState) Object.assign(keyObj, previousKeyState);
+      this._libraryCurrentModel = previousKeyState?.current_model_id
+        ? {
+            id: previousKeyState.current_model_id,
+            name: previousKeyState.current_model_name || previousKeyState.current_model_id,
+            provider_name: previousKeyState.current_model_provider_name || ''
+          }
+        : null;
+      this._librarySelectedKeyId = previousKeyId;
+      this._refreshExpandedProviderLists('selection');
+      this._librarySkipKeySelectorStickyRender = true;
+      try {
+        this._updateLibraryBindingBar();
+      } finally {
+        this._librarySkipKeySelectorStickyRender = false;
+      }
+      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
     },
 
     async openLibraryRequestModelBindingDialog(editRequestModelName = '', editHarness = '') {
@@ -372,7 +507,7 @@
         const modelLabel = id => models.find(item => String(item.id) === String(id))?.name || String(id || '');
         const harnessLabel = id => harnesses.find(item => item.id === id)?.label || String(id || '');
         const draft = (Array.isArray(data.bindings) ? data.bindings : [])
-          .map(item => ({ request_model_name: String(item.request_model_name || ''), harness: item.harness || null, model_id: String(item.model_id || '') }));
+          .map(item => ({ request_model_name: String(item.request_model_name || ''), harness: item.harness || null, model_id: String(item.model_id || ''), created_at: item.created_at || null, last_used_at: item.last_used_at || null }));
         let editIndex = editRequestModelName
           ? draft.findIndex(item => item.request_model_name.toLowerCase() === editRequestModelName.toLowerCase() && (item.harness || '') === (editHarness || ''))
           : -1;
@@ -388,23 +523,23 @@
           title: t('请求模型名映射'),
           width: 'min(620px, 96vw)',
           content: `<div class="ml-request-bindings lg-scope">
-            <p class="ml-request-bindings-hint">${escapeHtml(t('客户端请求的 model 名称命中规则时改走指定模型；Harness 专属规则优先于「所有 Harness」规则。'))}</p>
+            <p class="ml-request-bindings-hint"><span data-fluent-icon="info-20-regular" data-fluent-size="16" aria-hidden="true"></span>${escapeHtml(t('客户端请求的 model 名称命中规则时改走指定模型；Harness 专属规则优先于「所有 Harness」规则。'))}</p>
             <div class="ml-request-bindings-list" id="mlRequestBindingRows" role="list"></div>
             <div class="ml-request-binding-form" id="mlRequestBindingForm">
-              <div class="ml-request-binding-form-heading" id="mlRequestBindingFormHeading">${escapeHtml(t('新增规则'))}</div>
-              <label>${escapeHtml(t('作用范围'))}<blora-select id="mlRequestBindingHarness" aria-label="${escapeHtml(t('作用范围'))}" placeholder="${escapeHtml(t('所有 Harness'))}" value="${allHarnessValue}"><blora-option value="${allHarnessValue}">${escapeHtml(t('所有 Harness'))}</blora-option>${harnessOptions}</blora-select></label>
-              <label>${escapeHtml(t('请求 model 名称'))}<input class="blora-input" type="text" id="mlRequestBindingName" list="mlRequestBindingNames" maxlength="255" placeholder="${t('例如 fast-chat')}" autocomplete="off"><datalist id="mlRequestBindingNames">${nameSuggestions.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist></label>
-              <label>${escapeHtml(t('映射目标模型'))}<blora-select id="mlRequestBindingTarget" aria-label="${escapeHtml(t('映射目标模型'))}" placeholder="${escapeHtml(t('选择目标模型'))}"><blora-option value="">${escapeHtml(t('选择目标模型'))}</blora-option>${modelOptions}</blora-select></label>
+              <div class="ml-request-binding-form-heading" id="mlRequestBindingFormHeading"><span data-fluent-icon="add-20-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-request-form-heading-label">${escapeHtml(t('新增规则'))}</span></div>
+              <label><span class="ml-request-form-label"><span data-fluent-icon="branch-16-regular" data-fluent-size="16" aria-hidden="true"></span>${escapeHtml(t('作用范围'))}</span><blora-select id="mlRequestBindingHarness" aria-label="${escapeHtml(t('作用范围'))}" placeholder="${escapeHtml(t('所有 Harness'))}" value="${allHarnessValue}"><blora-option value="${allHarnessValue}">${escapeHtml(t('所有 Harness'))}</blora-option>${harnessOptions}</blora-select></label>
+              <label><span class="ml-request-form-label"><span data-fluent-icon="code-20-regular" data-fluent-size="16" aria-hidden="true"></span>${escapeHtml(t('请求 model 名称'))}</span><input class="blora-input" type="text" id="mlRequestBindingName" list="mlRequestBindingNames" maxlength="255" placeholder="${t('例如 fast-chat')}" autocomplete="off"><datalist id="mlRequestBindingNames">${nameSuggestions.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist></label>
+              <label><span class="ml-request-form-label"><span data-fluent-icon="box-20-regular" data-fluent-size="16" aria-hidden="true"></span>${escapeHtml(t('映射目标模型'))}</span><blora-select id="mlRequestBindingTarget" aria-label="${escapeHtml(t('映射目标模型'))}" placeholder="${escapeHtml(t('选择目标模型'))}"><blora-option value="">${escapeHtml(t('选择目标模型'))}</blora-option>${modelOptions}</blora-select></label>
               <p class="ml-request-binding-error" id="mlRequestBindingError" role="alert" hidden></p>
               <div class="ml-request-binding-form-actions">
-                <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="mlRequestBindingApply">${escapeHtml(t('添加到列表'))}</button>
-                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="mlRequestBindingReset" hidden>${escapeHtml(t('取消编辑'))}</button>
+                <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="mlRequestBindingApply"><span data-fluent-icon="add-20-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-request-form-apply-label">${escapeHtml(t('添加到列表'))}</span></button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="mlRequestBindingReset" hidden><span data-fluent-icon="dismiss-20-regular" data-fluent-size="16" aria-hidden="true"></span><span>${escapeHtml(t('取消编辑'))}</span></button>
               </div>
             </div>
           </div>`,
           footer: `
-            <button type="button" class="blora-button" data-variant="outline" id="mlRequestBindingCancel">${escapeHtml(t('取消'))}</button>
-            <button type="button" class="blora-button" data-variant="primary" id="mlRequestBindingSave">${escapeHtml(t('保存映射'))}</button>
+            <button type="button" class="blora-button" data-variant="outline" id="mlRequestBindingCancel"><span data-fluent-icon="dismiss-20-regular" data-fluent-size="16" aria-hidden="true"></span><span>${escapeHtml(t('取消'))}</span></button>
+            <button type="button" class="blora-button" data-variant="primary" id="mlRequestBindingSave"><span data-fluent-icon="checkmark-20-regular" data-fluent-size="16" aria-hidden="true"></span><span>${escapeHtml(t('保存映射'))}</span></button>
           `,
         });
         const root = dialog.element;
@@ -430,8 +565,14 @@
           harnessSelect.value = binding?.harness || allHarnessValue;
           nameInput.value = binding?.request_model_name || '';
           targetSelect.value = binding?.model_id || '';
-          formHeading.textContent = binding ? t('编辑规则') : t('新增规则');
-          applyBtn.textContent = binding ? t('更新到列表') : t('添加到列表');
+          formHeading.querySelector('.ml-request-form-heading-label').textContent = binding ? t('编辑规则') : t('新增规则');
+          const headingIcon = document.createElement('span');
+          headingIcon.dataset.fluentIcon = binding ? 'edit-20-regular' : 'add-20-regular';
+          headingIcon.dataset.fluentSize = '16';
+          headingIcon.setAttribute('aria-hidden', 'true');
+          formHeading.replaceChildren(headingIcon, formHeading.querySelector('.ml-request-form-heading-label'));
+          formHeading.classList.toggle('is-editing', !!binding);
+          applyBtn.querySelector('.ml-request-form-apply-label').textContent = binding ? t('更新到列表') : t('添加到列表');
           resetBtn.hidden = !binding;
           showError('');
         };
@@ -440,18 +581,31 @@
             rowsEl.innerHTML = `<div class="ml-request-bindings-empty">${escapeHtml(t('还没有规则。新增后，客户端请求对应 model 名称时会改走映射模型。'))}</div>`;
             return;
           }
-          rowsEl.innerHTML = draft.map((item, index) => `
-            <div class="ml-request-binding-row${index === editIndex ? ' is-editing' : ''}" role="listitem">
+          const sortedDraft = [...draft].sort((a, b) => {
+            const usedA = a.last_used_at ? new Date(a.last_used_at).getTime() : 0;
+            const usedB = b.last_used_at ? new Date(b.last_used_at).getTime() : 0;
+            if (usedA !== usedB) return usedB - usedA;
+            const createdA = a.created_at ? new Date(a.created_at).getTime() : Number.MAX_SAFE_INTEGER;
+            const createdB = b.created_at ? new Date(b.created_at).getTime() : Number.MAX_SAFE_INTEGER;
+            if (createdA !== createdB) return createdB - createdA;
+            return String(a.request_model_name || '').localeCompare(String(b.request_model_name || ''));
+          });
+          rowsEl.innerHTML = sortedDraft.map(item => {
+            const index = draft.indexOf(item);
+            const recent = this._isLibraryRequestBindingRecent(item);
+            return `
+            <div class="ml-request-binding-row${index === editIndex ? ' is-editing' : ''}" role="listitem" data-request-binding-key="${escapeHtml(this._libraryRequestBindingKey(item))}" data-draft-index="${index}">
               <div class="ml-request-binding-main">
-                <span class="ml-request-binding-name">${escapeHtml(item.request_model_name)}</span>
-                <span class="ml-request-binding-scope">${escapeHtml(item.harness ? `${t('仅')} ${harnessLabel(item.harness)}` : t('所有 Harness'))}</span>
-                <span class="ml-request-binding-target" title="${escapeHtml(modelLabel(item.model_id))}">→ ${escapeHtml(modelLabel(item.model_id))}</span>
+                <span class="ml-request-binding-scope"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span>${escapeHtml(item.harness ? harnessLabel(item.harness) : t('所有 Harness'))}</span>
+                <span class="ml-request-binding-flow"><span class="ml-request-binding-name">${escapeHtml(item.request_model_name)}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-target" title="${escapeHtml(modelLabel(item.model_id))}">${escapeHtml(modelLabel(item.model_id))}</span></span>
               </div>
               <div class="ml-request-binding-actions">
-                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-binding-action="edit" data-index="${index}">${escapeHtml(t('编辑'))}</button>
-                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-binding-action="remove" data-index="${index}">${escapeHtml(t('移除'))}</button>
+                ${recent ? `<span class="ml-request-binding-recent" role="img" aria-label="${escapeHtml(t('最近 5 分钟内有请求'))}"></span>` : ''}
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-binding-action="edit" data-index="${index}"><span data-fluent-icon="edit-20-regular" data-fluent-size="14" aria-hidden="true"></span>${escapeHtml(t('编辑'))}</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-binding-action="remove" data-index="${index}"><span data-fluent-icon="delete-20-regular" data-fluent-size="14" aria-hidden="true"></span>${escapeHtml(t('移除'))}</button>
               </div>
-            </div>`).join('');
+            </div>`;
+          }).join('');
         };
         const render = () => {
           renderRows();
@@ -487,7 +641,10 @@
             && item.request_model_name.toLowerCase() === name.toLowerCase()
             && (item.harness || null) === harness);
           if (duplicate !== -1) return showError(t('该作用范围下已存在同名规则，请直接编辑那一条'));
-          const next = { request_model_name: name, harness, model_id: modelId };
+          const previous = editIndex >= 0 ? draft[editIndex] : null;
+          const next = previous
+            ? { ...previous, request_model_name: name, harness, model_id: modelId }
+            : { request_model_name: name, harness, model_id: modelId, created_at: null, last_used_at: null };
           if (editIndex >= 0) draft[editIndex] = next;
           else draft.push(next);
           editIndex = -1;
@@ -518,6 +675,8 @@
                 harness: item.harness || null,
                 model_id: item.modelId,
                 name: modelLabel(item.modelId),
+                created_at: item.createdAt || item.created_at || null,
+                last_used_at: item.lastUsedAt || item.last_used_at || null,
               }));
             }
             this._updateLibraryBindingBar();
