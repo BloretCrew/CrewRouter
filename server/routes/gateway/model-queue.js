@@ -14,6 +14,7 @@ const {
 } = require('../../utils/api-signature');
 
 const { buildApiErrorBody } = require('./errors');
+const { invalidateApiKeyCacheByKeyId } = require('./api-key-cache');
 const Logger = require('../../logger');
 
 /** 解析 Key 的有序模型队列；无记录时回退 currentModelId */
@@ -184,15 +185,17 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   };
 }
 
-async function markRequestModelBindingUsed(apiUser, bindingKey, db = pool) {
+async function markRequestModelBindingUsed(apiUser, bindingKey, db) {
   const apiKeyId = Number(apiUser?.keyId);
   if (!Number.isInteger(apiKeyId) || !bindingKey) return;
   let parsed;
   try { parsed = JSON.parse(bindingKey); } catch { return; }
-  if (!Array.isArray(parsed) || typeof parsed[1] !== 'string' || typeof parsed[0] === 'object') return;
+  if (!Array.isArray(parsed) || typeof parsed[1] !== 'string'
+    || (parsed[0] !== null && typeof parsed[0] === 'object')) return;
   const [harness, requestModelName] = parsed;
   if ((harness !== null && typeof harness !== 'string') || !requestModelName.toLowerCase()) return;
-  await db.query(
+  const targetDb = db && typeof db.query === 'function' ? db : pool;
+  await targetDb.query(
     `UPDATE api_key_request_model_bindings SET last_used_at = CURRENT_TIMESTAMP
       WHERE api_key_id = $1 AND request_model_name = $2 AND harness IS NOT DISTINCT FROM $3`,
     [apiKeyId, requestModelName, harness]
@@ -204,7 +207,7 @@ async function markRequestModelBindingUsed(apiUser, bindingKey, db = pool) {
   }
 }
 
-function recordRequestModelBindingUse(apiUser, resolved, db = pool) {
+function recordRequestModelBindingUse(apiUser, resolved, db) {
   if (!resolved?.requestModelBindingKey) return;
   return markRequestModelBindingUsed(apiUser, resolved.requestModelBindingKey, db)
     .catch(error => Logger.warn('[请求模型名映射] 记录最近命中失败:', error));

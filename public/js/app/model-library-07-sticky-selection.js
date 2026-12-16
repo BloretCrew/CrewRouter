@@ -101,11 +101,10 @@
         if (!this._isCurrentLibraryRequestModelRefresh(generation) || !Array.isArray(allKeys)) return false;
         const aiKeys = allKeys.filter(key => this._keyHasAiCapability(key));
         const keys = aiKeys.filter(key => key.enabled !== false);
-        const selectedKey = keys.find(key => String(key.id) === String(this._librarySelectedKeyId));
-        if (!selectedKey) return false;
         for (const liveKey of keys) {
           const current = (this._libraryKeys || []).find(key => String(key.id) === String(liveKey.id));
           if (!current) continue;
+          if (!Object.prototype.hasOwnProperty.call(liveKey, 'request_model_bindings')) continue;
           const before = JSON.stringify(Array.isArray(current.request_model_bindings) ? current.request_model_bindings : []);
           const after = JSON.stringify(Array.isArray(liveKey.request_model_bindings) ? liveKey.request_model_bindings : []);
           if (before !== after) {
@@ -113,11 +112,16 @@
           }
         }
         if (!this._isCurrentLibraryRequestModelRefresh(generation)) return false;
+        const selectedKey = this._getSelectedLibraryKey();
+        if (!selectedKey) return false;
         const summary = document.getElementById('modelLibraryBindingSummary');
         const host = summary?.querySelector('[data-request-model-summary]');
         const bindings = Array.isArray(selectedKey.request_model_bindings) ? selectedKey.request_model_bindings : [];
         if (!bindings.length) {
-          if (host) host.remove();
+          if (host) {
+            host.remove();
+            if (summary) delete summary._crLibraryBindingHtml;
+          }
           return true;
         }
         const html = this._renderLibraryRequestModelRows(selectedKey, bindings);
@@ -140,7 +144,9 @@
           if (String(currentKey?.id || '') !== String(host.dataset.requestModelScope || '')) return false;
           const currentBindings = Array.isArray(currentKey.request_model_bindings) ? currentKey.request_model_bindings : [];
           const currentHtml = this._renderLibraryRequestModelRows(currentKey, currentBindings);
-          this._applyLibraryRequestModelRows(host, currentHtml);
+          if (this._applyLibraryRequestModelRows(host, currentHtml) && summary) {
+            delete summary._crLibraryBindingHtml;
+          }
         } else if (summary?.querySelector('.ml-binding-model-line')) {
           const wrapper = document.createElement('div');
           wrapper.className = 'ml-request-model-summary';
@@ -151,6 +157,7 @@
           setHTML(wrapper, html);
           summary.querySelector('.binding-key-row')?.after(wrapper);
           window.FluentIcons?.mount?.(wrapper);
+          delete summary._crLibraryBindingHtml;
         } else {
           this._updateLibraryBindingBar();
         }
@@ -658,7 +665,6 @@
           const sortedDraft = this._sortLibraryRequestModelBindings(draft);
           rowsEl.innerHTML = sortedDraft.map(item => {
             const index = draft.indexOf(item);
-            const recent = this._isLibraryRequestBindingRecent(item);
             return `
             <div class="ml-request-binding-row${index === editIndex ? ' is-editing' : ''}" role="listitem" data-request-binding-key="${escapeHtml(this._libraryRequestBindingKey(item))}" data-draft-index="${index}">
               <div class="ml-request-binding-main">
@@ -666,7 +672,7 @@
                 <span class="ml-request-binding-flow"><span class="ml-request-binding-name-cell"><span data-fluent-icon="code-20-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-name">${escapeHtml(item.request_model_name)}</span></span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-target-cell"><span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-target" title="${escapeHtml(modelLabel(item.model_id))}">${escapeHtml(modelLabel(item.model_id))}</span></span></span>
               </div>
               <div class="ml-request-binding-actions">
-                <span class="${recent ? 'ml-request-binding-recent' : 'ml-request-binding-no-recent'}" data-request-binding-recent="${recent}" role="img" aria-label="${recent ? escapeHtml(t('最近 5 分钟内有请求')) : escapeHtml(t('最近 5 分钟内无请求'))}"><span data-fluent-icon="${recent ? 'checkmark-circle-16-regular' : 'clock-16-regular'}" data-fluent-size="14" aria-hidden="true"></span></span>
+                ${this._renderLibraryRequestBindingStatus(item)}
                 <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-binding-action="edit" data-index="${index}"><span data-fluent-icon="edit-20-regular" data-fluent-size="14" aria-hidden="true"></span>${escapeHtml(t('编辑'))}</button>
                 <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-binding-action="remove" data-index="${index}"><span data-fluent-icon="delete-20-regular" data-fluent-size="14" aria-hidden="true"></span>${escapeHtml(t('移除'))}</button>
               </div>
@@ -742,6 +748,7 @@
                 harness: item.harness || null,
                 model_id: item.modelId,
                 name: item.name || modelLabel(item.modelId),
+                provider_name: item.provider_name || item.providerName || '',
                 created_at: item.createdAt || item.created_at || null,
                 last_used_at: item.lastUsedAt || item.last_used_at || null,
               }));

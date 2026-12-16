@@ -175,7 +175,6 @@ async function handleGeminiCountTokens(req, res) {
     if (!modelConfig || !provider) {
       return googleError.sendGoogleError(res, 404, 'Model or provider not configured', { reason: 'NOT_FOUND' });
     }
-    recordRequestModelBindingUse(req.apiUser, resolved);
     const ir = protocolBridge.decodeRequest('gemini', {
       ...(req.body?.generateContentRequest || req.body || {}),
       model: queueModelId

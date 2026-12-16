@@ -75,7 +75,7 @@
 
     _getSelectedLibraryKey() {
       if (!this._librarySelectedKeyId) return null;
-      return (this._libraryKeys || []).find(k => k.id === this._librarySelectedKeyId) || null;
+      return (this._libraryKeys || []).find(k => String(k.id) === String(this._librarySelectedKeyId)) || null;
     },
 
     _updateLibraryBindingBar() {
@@ -237,6 +237,7 @@
         summary._crLibraryBindingHtml = activeHtml;
         const requestSummary = summary.querySelector('[data-request-model-summary]');
         if (requestSummary) requestSummary._crLibraryRequestRowsHtml = requestSummary.dataset.requestModelRowsHtml;
+        window.FluentIcons?.mount?.(summary);
         this._renderLibraryKeySelector();
       }
       if (modelId) {
@@ -253,18 +254,14 @@
     },
 
     _sortLibraryRequestModelBindings(bindings) {
-      const usedTime = binding => {
-        const value = binding?.last_used_at ? new Date(binding.last_used_at).getTime() : 0;
-        return Number.isFinite(value) ? value : 0;
-      };
-      const createdAt = binding => {
-        const value = binding?.created_at ? new Date(binding.created_at).getTime() : 0;
-        return Number.isFinite(value) ? value : 0;
+      const timestamp = value => {
+        const parsed = value ? new Date(value).getTime() : 0;
+        return Number.isFinite(parsed) ? parsed : 0;
       };
       return [...(bindings || [])].sort((a, b) => {
-        const usedDiff = usedTime(b) - usedTime(a);
+        const usedDiff = timestamp(b?.last_used_at) - timestamp(a?.last_used_at);
         if (usedDiff !== 0) return usedDiff;
-        const createdDiff = createdAt(b) - createdAt(a);
+        const createdDiff = timestamp(b?.created_at) - timestamp(a?.created_at);
         if (createdDiff !== 0) return createdDiff;
         return String(a.request_model_name || '').localeCompare(String(b.request_model_name || ''));
       });
@@ -272,7 +269,17 @@
 
     _isLibraryRequestBindingRecent(binding, now = Date.now()) {
       const usedAt = binding?.last_used_at ? new Date(binding.last_used_at).getTime() : 0;
-      return Number.isFinite(usedAt) && usedAt > 0 && now - usedAt <= 5 * 60 * 1000;
+      if (!Number.isFinite(usedAt) || usedAt <= 0) return false;
+      const age = now - usedAt;
+      return age >= 0 && age <= 5 * 60 * 1000;
+    },
+
+    _renderLibraryRequestBindingStatus(binding) {
+      const recent = this._isLibraryRequestBindingRecent(binding);
+      const label = recent ? t('最近 5 分钟内有请求') : t('最近 5 分钟内无请求');
+      const hitTime = binding?.last_used_at ? CRTime.formatTime(binding.last_used_at) : '';
+      const title = hitTime ? `${t('最近命中')} ${hitTime}` : label;
+      return `<span class="ml-request-binding-status${recent ? ' is-recent' : ''}" data-request-binding-recent="${recent}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(title)}"><span data-fluent-icon="${recent ? 'checkmark-circle-16-regular' : 'clock-16-regular'}" data-fluent-size="14" aria-hidden="true"></span></span>`;
     },
 
     _renderLibraryRequestModelRows(key, bindings, options = {}) {
@@ -294,8 +301,8 @@
         const target = escapeHtml(modelLabel(binding));
         const title = escapeHtml(binding.last_used_at ? `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)} · ${t('最近命中')} ${CRTime.formatTime(binding.last_used_at)}` : `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)}`);
         return `<div class="ml-request-model-row${recent ? ' is-recent' : ''}" data-request-model-row="${bindingKey}" data-request-model-recent="${recent}" title="${title}">
-          <span class="ml-request-model-status" aria-label="${recent ? escapeHtml(t('最近 5 分钟内有请求')) : ''}"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span></span>
-          <span class="ml-request-model-arrow"><span>${scope}</span><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${name}</span><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${target}</span></span>
+          ${this._renderLibraryRequestBindingStatus(binding)}
+          <span class="ml-request-model-arrow"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${scope}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span data-fluent-icon="code-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${name}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${target}</span></span>
         </div>`;
       }).join('');
       const toggle = orderedBindings.length > 5

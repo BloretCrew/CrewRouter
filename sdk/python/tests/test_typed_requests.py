@@ -38,7 +38,11 @@ from crewrouter import (
     ApiKeyModelsResponse,
     ApiKeyModelsUpdateResponse,
     ApiKeyHarnessModelsResponse,
+    ApiKeyRequestModelBindingInput,
+    ApiKeyRequestModelBindingSaved,
+    ApiKeyRequestModelBindingsPut,
     ApiKeyRequestModelBindingsResponse,
+    ApiKeyRequestModelBindingsUpdateResponse,
     RequestModelBinding,
     RequestModelBindingTarget,
     ApiKeyAvailableModel,
@@ -194,9 +198,13 @@ class TypedRequestTests(unittest.TestCase):
         key_models: ApiKeyModelsResponse = {"models": [available_model], "queue": [queue_item]}
         key_models_updated: ApiKeyModelsUpdateResponse = {"success": True, "modelIds": ["m1"], "current_model_id": "m1"}
         harness_models: ApiKeyHarnessModelsResponse = {"harness_models": [{"harness": "codex", "model_id": "m1", "name": "Model", "provider_name": "Provider", "label": "Codex"}], "available_harnesses": [{"id": "codex", "label": "Codex"}]}
-        binding: RequestModelBinding = {"request_model_name": "fast", "harness": None, "model_id": "m1", "name": "Model", "provider_name": "Provider"}
+        binding: RequestModelBinding = {"request_model_name": "fast", "harness": None, "model_id": "m1", "name": "Model", "provider_name": "Provider", "created_at": "2026-01-01T00:00:00Z", "last_used_at": None}
         target: RequestModelBindingTarget = {"id": "m1", "name": "Model", "alias": None, "upstream_model_id": "upstream-m1"}
         request_bindings: ApiKeyRequestModelBindingsResponse = {"bindings": [binding], "models": [target], "available_harnesses": [{"id": "codex", "label": "Codex"}]}
+        binding_input: ApiKeyRequestModelBindingInput = {"request_model_name": "fast", "harness": "codex", "model_id": "m1"}
+        bindings_put: ApiKeyRequestModelBindingsPut = {"bindings": [binding_input]}
+        binding_saved: ApiKeyRequestModelBindingSaved = {"requestModelName": "fast", "request_model_name": "fast", "harness": "codex", "modelId": "m1", "model_id": "m1", "name": "Model", "provider_name": "Provider", "providerName": "Provider", "created_at": "2026-01-01T00:00:00Z", "createdAt": "2026-01-01T00:00:00Z", "last_used_at": None, "lastUsedAt": None}
+        bindings_update: ApiKeyRequestModelBindingsUpdateResponse = {"success": True, "bindings": [binding_saved]}
         claude_config: ApiKeyClaudeConfig = {"env": {"ANTHROPIC_BASE_URL": "https://router.example", "ANTHROPIC_AUTH_TOKEN": "sk-test-only", "ANTHROPIC_MODEL": "claude-fable-5", "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-fable-5", "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-fable-5", "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-fable-5"}, "model": "claude-fable-5", "effortLevel": "high"}
         fusion: ApiKeyFusionConfig = {"panel_models": ["m1"], "judge_model_id": "", "outer_model_id": "", "fusion_enabled": True, "fusion_synthesis_prompt_enabled": True}
         fusion_put: ApiKeyFusionConfigPut = {"panel_models": ["m1"]}
@@ -262,6 +270,13 @@ class TypedRequestTests(unittest.TestCase):
         self.assertEqual(harness_models["available_harnesses"][0]["id"], "codex")
         self.assertIsNone(request_bindings["bindings"][0]["harness"])
         self.assertEqual(request_bindings["models"][0]["upstream_model_id"], "upstream-m1")
+        self.assertEqual(request_bindings["bindings"][0]["created_at"], "2026-01-01T00:00:00Z")
+        self.assertIsNone(request_bindings["bindings"][0]["last_used_at"])
+        self.assertEqual(bindings_put["bindings"][0]["request_model_name"], "fast")
+        self.assertEqual(binding_saved["request_model_name"], "fast")
+        self.assertEqual(binding_saved["provider_name"], "Provider")
+        self.assertIsNone(binding_saved["last_used_at"])
+        self.assertTrue(bindings_update["success"])
         code_balance: UserCodeBalanceItem = {
             "amount": "2.5", "fee_rate": "0.1", "code": "redeem-1",
             "code_amount": "3", "net_amount": "2.2727",

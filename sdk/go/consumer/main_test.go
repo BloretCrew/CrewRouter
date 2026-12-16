@@ -296,11 +296,18 @@ func TestManagementResponseTypesDecode(t *testing.T) {
 	}
 
 	var requestBindings crewrouter.ApiKeyRequestModelBindingsResponse
-	if err := json.Unmarshal([]byte(`{"bindings":[{"request_model_name":"fast","harness":null,"model_id":"m1","name":"Model","provider_name":"Provider"}],"models":[{"id":"m1","name":"Model","alias":null,"upstream_model_id":"upstream-m1"}],"available_harnesses":[{"id":"codex","label":"Codex"}]}`), &requestBindings); err != nil {
+	if err := json.Unmarshal([]byte(`{"bindings":[{"request_model_name":"fast","harness":null,"model_id":"m1","name":"Model","provider_name":"Provider","created_at":"2026-01-01T00:00:00Z","last_used_at":null}],"models":[{"id":"m1","name":"Model","alias":null,"upstream_model_id":"upstream-m1"}],"available_harnesses":[{"id":"codex","label":"Codex"}]}`), &requestBindings); err != nil {
 		t.Fatalf("decode request model bindings: %v", err)
 	}
-	if len(requestBindings.Bindings) != 1 || requestBindings.Bindings[0].Harness != nil || requestBindings.Models[0].UpstreamModelID == nil {
+	if len(requestBindings.Bindings) != 1 || requestBindings.Bindings[0].Harness != nil || requestBindings.Models[0].UpstreamModelID == nil || requestBindings.Bindings[0].CreatedAt == nil || requestBindings.Bindings[0].LastUsedAt != nil {
 		t.Fatalf("unexpected request model bindings payload: %#v", requestBindings)
+	}
+	var requestBindingsSaved crewrouter.ApiKeyRequestModelBindingsUpdateResponse
+	if err := json.Unmarshal([]byte(`{"success":true,"bindings":[{"requestModelName":"fast","request_model_name":"fast","harness":"codex","modelId":"m1","model_id":"m1","name":"Model","provider_name":"Provider","providerName":"Provider","created_at":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","last_used_at":null,"lastUsedAt":null}]}`), &requestBindingsSaved); err != nil {
+		t.Fatalf("decode saved request model bindings: %v", err)
+	}
+	if !requestBindingsSaved.Success || len(requestBindingsSaved.Bindings) != 1 || requestBindingsSaved.Bindings[0].RequestModelNameSnake != "fast" || requestBindingsSaved.Bindings[0].ProviderName != "Provider" || requestBindingsSaved.Bindings[0].CreatedAt == nil || requestBindingsSaved.Bindings[0].LastUsedAt != nil {
+		t.Fatalf("unexpected saved request model bindings payload: %#v", requestBindingsSaved)
 	}
 
 	var products []crewrouter.UserProduct

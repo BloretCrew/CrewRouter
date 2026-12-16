@@ -157,6 +157,8 @@ export interface RequestModelBinding {
   model_id: string;
   name: string;
   provider_name: string;
+  created_at: string | null;
+  last_used_at: string | null;
 }
 
 export interface RequestModelBindingTarget {
@@ -176,6 +178,15 @@ export interface ApiKeyRequestModelBindingInput {
   request_model_name: string;
   harness?: string | null;
   model_id: string;
+  requestModelName?: string;
+  modelId?: string;
+  name?: string | null;
+  provider_name?: string | null;
+  providerName?: string | null;
+  created_at?: string | null;
+  last_used_at?: string | null;
+  createdAt?: string | null;
+  lastUsedAt?: string | null;
 }
 
 export interface ApiKeyRequestModelBindingsPut {
@@ -184,8 +195,17 @@ export interface ApiKeyRequestModelBindingsPut {
 
 export interface ApiKeyRequestModelBindingSaved {
   requestModelName: string;
+  request_model_name: string;
   harness: string | null;
   modelId: string;
+  model_id: string;
+  name: string;
+  provider_name: string;
+  providerName: string;
+  created_at: string | null;
+  createdAt: string | null;
+  last_used_at: string | null;
+  lastUsedAt: string | null;
 }
 
 export interface ApiKeyRequestModelBindingsUpdateResponse {

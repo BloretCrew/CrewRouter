@@ -58,16 +58,38 @@
 
 /* ---------- API Key 请求名映射：弹窗挂在 body 下，用 .lg-scope 承载令牌与控件皮肤 ---------- */
 .lg-scope .ml-request-bindings { display: grid; gap: 14px; }
-.lg-scope .ml-request-bindings-hint { margin: 0; color: var(--lg-fg-secondary); font-size: 12.5px; line-height: 1.5; }
+.lg-scope .ml-request-bindings-hint { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--lg-fg-secondary); font-size: 12.5px; line-height: 1.5; }
+.lg-scope .ml-request-bindings-hint > [data-fluent-icon] { flex: 0 0 auto; margin-block-start: 2px; color: var(--lg-accent); }
 .lg-scope .ml-request-bindings-list { display: grid; gap: 6px; max-block-size: min(34vh, 260px); overflow: auto; }
+.ml-request-model-summary { display: grid; gap: 4px; margin-block-start: 6px; transition: opacity .16s ease; }
+.ml-request-model-summary.is-refreshing { opacity: .45; }
+.ml-request-model-row { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; color: var(--lg-fg-secondary); font-size: 0.75rem; line-height: 1.4; }
+.ml-request-binding-status { display: inline-flex; flex: 0 0 auto; align-items: center; color: var(--lg-fg-secondary); opacity: .72; }
+.ml-request-binding-status.is-recent { color: #22c55e; opacity: 1; }
+.ml-request-model-arrow { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; min-inline-size: 0; }
+.ml-request-model-arrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-request-model-arrow > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-fg-secondary); }
+.ml-request-model-arrow > [data-fluent-icon="code-20-regular"], .ml-request-model-arrow > [data-fluent-icon="box-20-regular"] { color: var(--lg-accent); }
+.ml-request-model-toggle { margin-block-start: 2px; }
 .lg-scope .ml-request-bindings-empty { padding: 10px 12px; border-radius: var(--lg-radius-item); background: var(--lg-group-bg); color: var(--lg-fg-secondary); font-size: 12.5px; line-height: 1.5; }
-.lg-scope .ml-request-binding-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--lg-radius-item); background: var(--lg-group-bg); color: var(--lg-fg); font-size: 12.5px; }
+.lg-scope .ml-request-binding-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-item); background: var(--lg-group-bg); color: var(--lg-fg); font-size: 12.5px; }
 .lg-scope .ml-request-binding-row.is-editing { border-color: color-mix(in srgb, var(--lg-accent) 40%, transparent); background: var(--lg-accent-tint); }
-.lg-scope .ml-request-binding-main { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: baseline; gap: 2px 8px; min-inline-size: 0; }
+.lg-scope .ml-request-binding-main { display: grid; gap: 5px; min-inline-size: 0; }
 .lg-scope .ml-request-binding-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.lg-scope .ml-request-binding-scope { justify-self: end; color: var(--lg-fg-secondary); font-size: 11px; }
-.lg-scope .ml-request-binding-target { grid-column: 1 / -1; overflow: hidden; color: var(--lg-fg-secondary); text-overflow: ellipsis; white-space: nowrap; }
-.lg-scope .ml-request-binding-actions { display: flex; flex: 0 0 auto; gap: 2px; }
+.lg-scope .ml-request-binding-scope { display: inline-flex; align-items: center; gap: 4px; color: var(--lg-fg-secondary); font-size: 11px; }
+.lg-scope .ml-request-binding-scope > [data-fluent-icon] { color: var(--lg-accent); }
+.lg-scope .ml-request-binding-flow { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; min-inline-size: 0; }
+.lg-scope .ml-request-binding-flow > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-fg-secondary); }
+.lg-scope .ml-request-binding-flow > [data-fluent-icon="code-20-regular"], .lg-scope .ml-request-binding-flow > [data-fluent-icon="box-20-regular"] { color: var(--lg-accent); }
+.lg-scope .ml-request-binding-name-cell, .lg-scope .ml-request-binding-target-cell { display: inline-flex; align-items: center; gap: 4px; min-inline-size: 0; }
+.lg-scope .ml-request-binding-name-cell > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-accent); }
+.lg-scope .ml-request-binding-target-cell > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-accent); }
+.lg-scope .ml-request-binding-target { min-inline-size: 0; overflow: hidden; color: var(--lg-fg-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-request-binding-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; }
+.lg-scope .ml-request-binding-actions .ml-request-binding-status { margin-inline-end: 4px; }
+.lg-scope .ml-request-binding-actions .blora-button { display: inline-flex; align-items: center; gap: 4px; }
+blora-dialog.lg-scope > [slot="title"] { display: inline-flex; align-items: center; gap: 8px; }
+blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-accent); }
 .lg-scope .ml-request-binding-form { display: grid; gap: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--lg-divider); }
 .ml-route-parameters-form { display: grid; gap: 14px; }
 .ml-route-model-label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; color: var(--lg-fg-secondary); font-size: 0.875rem; }
@@ -94,17 +116,22 @@
   .ml-route-mode-labels > span, .ml-route-value-labels > span { padding-inline: 2px; }
 }
 #modelLibraryPage .ml-route-parameter-summary { color: var(--lg-fg-secondary); font-size: 0.75rem; font-weight: 400; line-height: 1.4; }
-.lg-scope .ml-request-binding-form-heading { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 500; }
+.lg-scope .ml-request-binding-form-heading { display: inline-flex; align-items: center; gap: 6px; color: var(--lg-fg-secondary); font-size: 12px; font-weight: 500; }
+.lg-scope .ml-request-binding-form-heading > [data-fluent-icon] { color: var(--lg-accent); }
+.lg-scope .ml-request-form-label { display: inline-flex; align-items: center; gap: 5px; }
+.lg-scope .ml-request-form-label > [data-fluent-icon] { color: var(--lg-accent); }
 .lg-scope .ml-request-binding-form label { display: grid; gap: 6px; color: var(--lg-fg-secondary); font-size: 12.5px; }
 .lg-scope .ml-request-binding-form :is(blora-select, input.blora-input, datalist) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
 .lg-scope .ml-request-binding-form input.blora-input { min-block-size: var(--lg-control-h); padding-inline: 12px; }
 .lg-scope .ml-request-binding-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 组件皮肤给 .blora-button 声明了 display，压过 UA 的 [hidden] 规则，这里补回来 */
 .lg-scope .ml-request-binding-form-actions .blora-button[hidden] { display: none; }
+.lg-scope .ml-request-bindings [data-fluent-icon] { flex: 0 0 auto; }
+.lg-scope .ml-request-bindings .blora-button { display: inline-flex; align-items: center; gap: 4px; }
 .lg-scope .ml-request-binding-error { margin: 0; color: var(--lg-red-ink); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 560px) {
-  .lg-scope .ml-request-binding-row { grid-template-columns: minmax(0, 1fr); }
-  .lg-scope .ml-request-binding-actions { justify-content: flex-end; }
+  .lg-scope .ml-request-binding-row { grid-template-columns: minmax(0, 1fr); min-inline-size: 0; }
+  .lg-scope .ml-request-binding-actions { justify-content: flex-end; min-inline-size: 0; flex-wrap: wrap; }
 }
 
 /* ---------- 2. 绑定卡：本页主焦点，真实玻璃 ---------- */

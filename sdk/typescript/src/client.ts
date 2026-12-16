@@ -39,6 +39,8 @@ import type {
   ApiKeyModelsResponse,
   ApiKeyModelsUpdateResponse,
   ApiKeyHarnessModelsResponse,
+  ApiKeyRequestModelBindingInput,
+  ApiKeyRequestModelBindingSaved,
   ApiKeyRequestModelBindingsResponse,
   ApiKeyRequestModelBindingsPut,
   ApiKeyRequestModelBindingsUpdateResponse,

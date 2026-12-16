@@ -542,6 +542,8 @@ type RequestModelBinding struct {
 	ModelID          string  `json:"model_id"`
 	Name             string  `json:"name"`
 	ProviderName     string  `json:"provider_name"`
+	CreatedAt        *string `json:"created_at"`
+	LastUsedAt       *string `json:"last_used_at"`
 }
 
 // RequestModelBindingTarget is a model available for request-name mapping.
@@ -557,6 +559,49 @@ type ApiKeyRequestModelBindingsResponse struct {
 	Bindings           []RequestModelBinding       `json:"bindings"`
 	Models             []RequestModelBindingTarget `json:"models"`
 	AvailableHarnesses []AvailableHarness          `json:"available_harnesses"`
+}
+
+// ApiKeyRequestModelBindingInput is one mapping accepted by request-model-binding PUT endpoints.
+type ApiKeyRequestModelBindingInput struct {
+	RequestModelName      string  `json:"request_model_name,omitempty"`
+	RequestModelNameCamel string  `json:"requestModelName,omitempty"`
+	Harness               *string `json:"harness,omitempty"`
+	ModelID               string  `json:"model_id,omitempty"`
+	ModelIDCamel          string  `json:"modelId,omitempty"`
+	Name                  *string `json:"name,omitempty"`
+	ProviderName          *string `json:"provider_name,omitempty"`
+	ProviderNameCamel     *string `json:"providerName,omitempty"`
+	CreatedAt             *string `json:"created_at,omitempty"`
+	LastUsedAt            *string `json:"last_used_at,omitempty"`
+	CreatedAtCamel        *string `json:"createdAt,omitempty"`
+	LastUsedAtCamel       *string `json:"lastUsedAt,omitempty"`
+}
+
+// ApiKeyRequestModelBindingsPut is the replacement payload for request-name mappings.
+type ApiKeyRequestModelBindingsPut struct {
+	Bindings []ApiKeyRequestModelBindingInput `json:"bindings"`
+}
+
+// ApiKeyRequestModelBindingSaved is one persisted request-name mapping returned after a save.
+type ApiKeyRequestModelBindingSaved struct {
+	RequestModelName      string  `json:"requestModelName"`
+	RequestModelNameSnake string  `json:"request_model_name"`
+	Harness               *string `json:"harness"`
+	ModelID               string  `json:"modelId"`
+	ModelIDSnake          string  `json:"model_id"`
+	Name                  string  `json:"name"`
+	ProviderName          string  `json:"provider_name"`
+	ProviderNameCamel     string  `json:"providerName"`
+	CreatedAt             *string `json:"created_at"`
+	CreatedAtCamel        *string `json:"createdAt"`
+	LastUsedAt            *string `json:"last_used_at"`
+	LastUsedAtCamel       *string `json:"lastUsedAt"`
+}
+
+// ApiKeyRequestModelBindingsUpdateResponse is returned after replacing request-name mappings.
+type ApiKeyRequestModelBindingsUpdateResponse struct {
+	Success  bool                             `json:"success"`
+	Bindings []ApiKeyRequestModelBindingSaved `json:"bindings"`
 }
 
 // ApiKeyHarnessModelsResponse is returned by GET /api/user/api-keys/:id/harness-models.

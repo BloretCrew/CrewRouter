@@ -99,10 +99,17 @@ router.get('/api-keys/:id/request-model-bindings', (req, res) => {
       const model = data.myTeamModels().find(item => item.id === binding.model_id);
       return {
         request_model_name: binding.request_model_name,
+        requestModelName: binding.request_model_name,
         harness: binding.harness || null,
         model_id: binding.model_id,
+        modelId: binding.model_id,
         name: model?.name || binding.model_id,
-        provider_name: model?.provider_name || ''
+        provider_name: model?.provider_name || '',
+        providerName: model?.provider_name || '',
+        created_at: binding.created_at || null,
+        createdAt: binding.created_at || null,
+        last_used_at: binding.last_used_at || null,
+        lastUsedAt: binding.last_used_at || null,
       };
     }),
     models: demoBindingModels(),
@@ -121,12 +128,40 @@ router.put('/api-keys/:id/request-model-bindings', (req, res) => {
       return res.status(400).json({ error: `模型不存在: ${binding.modelId}` });
     }
   }
-  key.request_model_bindings = parsed.bindings.map(binding => ({
-    request_model_name: binding.requestModelName,
-    harness: binding.harness,
-    model_id: binding.modelId
-  }));
-  res.json({ success: true, bindings: parsed.bindings });
+  const existing = new Map(demoRequestModelBindings(key).map(binding => [
+    `${binding.harness || ''}:${String(binding.request_model_name || '').toLowerCase()}`,
+    binding,
+  ]));
+  key.request_model_bindings = parsed.bindings.map(binding => {
+    const previous = existing.get(`${binding.harness || ''}:${binding.requestModelName}`);
+    return {
+      request_model_name: binding.requestModelName,
+      harness: binding.harness,
+      model_id: binding.modelId,
+      created_at: previous?.created_at || new Date().toISOString(),
+      last_used_at: previous?.last_used_at || null,
+    };
+  });
+  res.json({
+    success: true,
+    bindings: key.request_model_bindings.map(binding => {
+      const model = models.find(item => item.id === binding.model_id);
+      return {
+        request_model_name: binding.request_model_name,
+        requestModelName: binding.request_model_name,
+        harness: binding.harness,
+        model_id: binding.model_id,
+        modelId: binding.model_id,
+        name: model?.name || binding.model_id,
+        provider_name: model?.provider_name || '',
+        providerName: model?.provider_name || '',
+        created_at: binding.created_at,
+        createdAt: binding.created_at,
+        last_used_at: binding.last_used_at,
+        lastUsedAt: binding.last_used_at,
+      };
+    }),
+  });
 });
 
 // 模型库路由参数（演示设置仅保存在内存中）

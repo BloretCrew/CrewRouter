@@ -307,6 +307,8 @@ class RequestModelBinding(TypedDict):
     model_id: str
     name: str
     provider_name: str
+    created_at: Optional[str]
+    last_used_at: Optional[str]
 
 
 class RequestModelBindingTarget(TypedDict, total=False):
@@ -320,6 +322,45 @@ class ApiKeyRequestModelBindingsResponse(TypedDict):
     bindings: list[RequestModelBinding]
     models: list[RequestModelBindingTarget]
     available_harnesses: list[AvailableHarness]
+
+
+class ApiKeyRequestModelBindingInput(TypedDict, total=False):
+    request_model_name: str
+    harness: Optional[str]
+    model_id: str
+    requestModelName: str
+    modelId: str
+    name: Optional[str]
+    provider_name: Optional[str]
+    providerName: Optional[str]
+    created_at: Optional[str]
+    last_used_at: Optional[str]
+    createdAt: Optional[str]
+    lastUsedAt: Optional[str]
+
+
+class ApiKeyRequestModelBindingsPut(TypedDict):
+    bindings: list[ApiKeyRequestModelBindingInput]
+
+
+class ApiKeyRequestModelBindingSaved(TypedDict):
+    requestModelName: str
+    request_model_name: str
+    harness: Optional[str]
+    modelId: str
+    model_id: str
+    name: str
+    provider_name: str
+    providerName: str
+    created_at: Optional[str]
+    createdAt: Optional[str]
+    last_used_at: Optional[str]
+    lastUsedAt: Optional[str]
+
+
+class ApiKeyRequestModelBindingsUpdateResponse(TypedDict):
+    success: bool
+    bindings: list[ApiKeyRequestModelBindingSaved]
 
 
 class ApiKeyListItem(TypedDict, total=False):

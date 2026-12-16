@@ -101,7 +101,19 @@ async function seedSchema(db, legacy = false) {
           { requestModelName: 'NEW', harness: null, modelId: 'a' },
         ] }),
       });
-      assert.equal(response.status, 200, await response.text());
+      const savedResponse = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(savedResponse));
+      assert.equal(savedResponse.bindings[0].requestModelName, 'legacy');
+      assert.equal(savedResponse.bindings[0].request_model_name, 'legacy');
+      assert.equal(savedResponse.bindings[0].modelId, 'b');
+      assert.equal(savedResponse.bindings[0].model_id, 'b');
+      assert.equal(savedResponse.bindings[0].name, 'B');
+      assert.equal(savedResponse.bindings[0].provider_name, 'Provider');
+      assert.equal(savedResponse.bindings[0].providerName, 'Provider');
+      assert.ok(savedResponse.bindings[0].createdAt);
+      assert.equal(savedResponse.bindings[0].created_at, savedResponse.bindings[0].createdAt);
+      assert.equal(savedResponse.bindings[0].lastUsedAt, null);
+      assert.equal(savedResponse.bindings[0].last_used_at, null);
       assert.equal(apiKeyCache.getCachedApiKey('fixture-sentinel'), null);
       const saved = await db.query("SELECT * FROM api_key_request_model_bindings ORDER BY request_model_name, harness DESC NULLS LAST");
       assert.equal(saved.rowCount, 3);
@@ -145,6 +157,8 @@ async function seedSchema(db, legacy = false) {
         const read = await reader.json();
         assert.equal(read.bindings.find(item => item.request_model_name === 'legacy' && item.harness === 'codex').last_used_at, used.toISOString());
         assert.ok(read.bindings.find(item => item.request_model_name === 'new').created_at);
+        assert.equal(read.bindings.find(item => item.request_model_name === 'new').requestModelName, 'new');
+        assert.equal(read.bindings.find(item => item.request_model_name === 'new').provider_name, 'Provider');
       } finally { await new Promise(resolve => memberHandle.close(resolve)); }
     } finally {
       await new Promise(resolve => listener.close(resolve));

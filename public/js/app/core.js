@@ -383,6 +383,7 @@
       this.currentPage = targetPage;
       this._pendingUpstreamTab = upstreamTab;
       if (targetPage !== 'modelLibrary') {
+        this._stopLibraryRequestModelRefresh?.();
         this._syncLibraryStickyVisibility(false);
         this.closeLibraryStickyKeyMenu();
       }
@@ -432,12 +433,14 @@
           if (now - lastLoaded >= CACHE_TTL_MS) {
             this._pageCacheTimes[cacheKey] = now;
             Promise.resolve(loader()).catch(() => {});
+            return { ranLoader: false, fresh: false };
           }
-          return;
+          return { ranLoader: false, fresh: true };
         }
         this._pageCacheTimes[cacheKey] = now;
         try {
           await loader();
+          return { ranLoader: true, fresh: false };
         } catch (err) {
           this._pageCacheTimes[cacheKey] = 0;
           throw err;
@@ -448,10 +451,14 @@
         case 'home':
         case 'dashboard':
         case 'modelLibrary':
-          await runWithLocalCache('modelLibrary', async () => {
+          const modelLibraryCache = await runWithLocalCache('modelLibrary', async () => {
             await this.loadModelLibrary();
             window.ModelTrace?.sync();
           });
+          if (page === 'modelLibrary' && modelLibraryCache.fresh) {
+            this._initLibraryStickyBar?.();
+            if (!document.hidden) this.refreshLibraryRequestModelState?.().catch(() => {});
+          }
           break;
         case 'myUpstream':
         case 'myProviders':

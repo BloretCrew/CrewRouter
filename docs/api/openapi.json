@@ -149,6 +149,18 @@
           },
           "provider_name": {
             "type": "string"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -231,6 +243,12 @@
           "model_id": {
             "type": "string"
           },
+          "requestModelName": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
           "name": {
             "type": [
               "string",
@@ -238,6 +256,36 @@
             ]
           },
           "provider_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastUsedAt": {
             "type": [
               "string",
               "null"
@@ -272,6 +320,9 @@
           "requestModelName": {
             "type": "string"
           },
+          "request_model_name": {
+            "type": "string"
+          },
           "harness": {
             "type": [
               "string",
@@ -280,11 +331,53 @@
           },
           "modelId": {
             "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "requestModelName",
-          "modelId"
+          "request_model_name",
+          "modelId",
+          "model_id",
+          "name",
+          "provider_name",
+          "created_at",
+          "last_used_at"
         ],
         "additionalProperties": true
       },

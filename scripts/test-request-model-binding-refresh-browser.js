@@ -15,6 +15,8 @@ async function main() {
   const cdp = new CDP(target.webSocketDebuggerUrl);
   try {
     await cdp.send('Page.enable');
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
       (() => {
         const fetchLive = window.fetch.bind(window);
@@ -107,7 +109,7 @@ async function main() {
     ` });
     await cdp.send('Page.navigate', { url: `${base}/console#modelLibrary` });
     for (let i = 0; i < 150; i++) {
-      if (await cdp.evaluate(`typeof app !== 'undefined' && !!document.querySelector('.ml-key-choice-model') && app.currentPage === 'modelLibrary' && window.__crBindingRefresh`)) break;
+      if (await cdp.evaluate(`typeof app !== 'undefined' && !!document.querySelector('.ml-key-choice-model') && app.currentPage === 'modelLibrary' && !!window.__crBindingRefresh`)) break;
       await sleep(100);
     }
     assert.equal(await cdp.evaluate("app.currentPage === 'modelLibrary'"), true, 'fixture boot');
@@ -136,7 +138,7 @@ async function main() {
     await sleep(200);
     await cdp.send('Page.navigate', { url: base + '/console#modelLibrary' });
     for (let i = 0; i < 150; i++) {
-      if (await cdp.evaluate("typeof app !== 'undefined' && app.currentPage === 'modelLibrary' && window.__crBindingRefresh")) break;
+      if (await cdp.evaluate("typeof app !== 'undefined' && app.currentPage === 'modelLibrary' && !!window.__crBindingRefresh")) break;
       await sleep(100);
     }
     await sleep(1000);
@@ -157,7 +159,7 @@ async function main() {
     assert.equal(await cdp.evaluate(`${bindingTimers}.length`), 1, 'one binding interval');
     await cdp.send('Page.navigate', { url: `${base}/console#modelLibrary` });
     for (let i = 0; i < 150; i++) {
-      if (await cdp.evaluate(`typeof app !== 'undefined' && app.currentPage === 'modelLibrary' && window.__crBindingRefresh`)) break;
+      if (await cdp.evaluate(`typeof app !== 'undefined' && app.currentPage === 'modelLibrary' && !!document.querySelector('.ml-key-choice-model') && !!window.__crBindingRefresh`)) break;
       await sleep(100);
     }
     assert.equal(await cdp.evaluate("typeof app !== 'undefined' && app.currentPage === 'modelLibrary' && !!window.__crBindingRefresh"), true, 'reloaded app ready');
@@ -170,6 +172,24 @@ async function main() {
     })()`);
     assert.equal(await cdp.evaluate(`${bindingTimers}.length`), 1, 'reenter does not duplicate interval');
     await setKeys(allBindings);
+    // 缺少 request_model_bindings 属性时保留本地映射。
+    const localBeforeMissingField = await cdp.evaluate("app._libraryKeys.find(k => String(k.id) === String(app._librarySelectedKeyId)).request_model_bindings.length");
+    const rowsBeforeMissingField = await cdp.evaluate("document.querySelectorAll('[data-request-model-row]').length");
+    await cdp.evaluate(`(async () => {
+      const previous = window.fetch;
+      const source = await previous('/api/user/api-keys').then(r => r.json());
+      const noBindingsKeys = source.map(({ request_model_bindings, ...rest }) => rest);
+      window.fetch = async (input, options = {}) => {
+        if (String(input) === '/api/user/api-keys' && (!options.method || options.method === 'GET')) {
+          return new Response(JSON.stringify(noBindingsKeys), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return previous(input, options);
+      };
+      await app.refreshLibraryRequestModelState();
+      window.fetch = previous;
+    })()`);
+    assert.equal(await cdp.evaluate("app._libraryKeys.find(k => String(k.id) === String(app._librarySelectedKeyId)).request_model_bindings.length"), localBeforeMissingField, 'missing bindings field keeps local mappings');
+    assert.equal(await cdp.evaluate("document.querySelectorAll('[data-request-model-row]').length"), rowsBeforeMissingField, 'missing bindings field keeps summary rows');
     const firstTimer = await cdp.evaluate(`${bindingTimers}[0][0]`);
     assert.equal(await cdp.evaluate("window.__crBindingRefresh.currentApp === app"), true, 'active app tracked');
     const serial = await cdp.evaluate("++window.__crBindingRefresh.refreshSerial");
@@ -179,13 +199,13 @@ async function main() {
       await sleep(25);
       assert.ok(i < 19, 'fade timeout can be observed');
     }
-    const flashTimeout = await cdp.evaluate("document.querySelector('.ml-request-model-summary').classList.contains('is-refreshing') && [...window.__crBindingRefresh.timeouts.keys()][0]");
+    const flashTimeout = await cdp.evaluate("document.querySelector('.ml-request-model-summary').classList.contains('is-refreshing') && (() => { const now = performance.now(); const hit = [...window.__crBindingRefresh.timeouts.entries()].find(([, timer]) => { const text = String(timer.callback); return text.includes('_libraryRequestModelRefreshPending') || text.includes('settled'); }); return hit ? hit[0] : null; })()");
     assert.equal(flashTimeout != null, true, 'fade begins once live fetch resolves');
     assert.equal(await cdp.evaluate("JSON.stringify(app._libraryKeys.find(k => String(k.id) === app._librarySelectedKeyId).request_model_bindings.map(b => b.request_model_name))"), JSON.stringify(allBindings.map(b => b.request_model_name)), 'live state is updated');
     assert.ok(flashTimeout != null, 'fade starts before updating');
-    await cdp.evaluate(`void window.__crBindingRefresh.settleTimeout(${flashTimeout}); window.__crBindingRefresh.clearing = true;`);
+    await cdp.evaluate(`window.__crBindingRefresh.settleTimeout(${flashTimeout})`);
     for (let i = 0; i < 40; i++) {
-      if (await cdp.evaluate("window.__crBindingRefresh.timeoutResult || document.querySelector('.ml-request-model-summary').classList.contains('is-refreshing') === false")) break;
+      if (await cdp.evaluate("document.querySelector('.ml-request-model-summary').classList.contains('is-refreshing') === false")) break;
       await sleep(25);
     }
     assert.equal(await cdp.evaluate("window.__crBindingRefresh.timeoutStarted"), true, 'fade callback ran');
@@ -205,6 +225,15 @@ async function main() {
         toggle: summary.querySelector('[data-request-model-toggle]')?.textContent,
         refreshing: host.classList.contains('is-refreshing'),
         icon: summary.querySelector('[data-fluent-icon] svg') != null,
+        statuses: rows.map(row => {
+          const status = row.querySelector('[data-request-binding-recent]');
+          return {
+            role: status?.getAttribute('role'),
+            label: status?.getAttribute('aria-label'),
+            title: status?.getAttribute('title'),
+            icon: status?.querySelector('[data-fluent-icon]')?.dataset.fluentIcon,
+          };
+        }),
         selected: app._librarySelectedKeyId,
       };
     })()`);
@@ -212,6 +241,23 @@ async function main() {
     assert.match(summaryState.toggle, /2.*7/);
     assert.equal(summaryState.icon, true);
     assert.equal(summaryState.selected, String(keyId));
+    assert.equal(summaryState.statuses.length, 5);
+    assert.ok(summaryState.statuses.every(status => status.role === 'img' && status.label));
+    assert.equal(summaryState.statuses[0].label, '最近 5 分钟内无请求');
+    assert.match(summaryState.statuses[0].title, /最近命中/);
+    assert.equal(summaryState.statuses[0].icon, 'clock-16-regular');
+    const activeStatus = summaryState.statuses.find(status => status.label === '最近 5 分钟内有请求');
+    assert.ok(activeStatus, 'summary has recent status');
+    assert.equal(activeStatus.icon, 'checkmark-circle-16-regular');
+
+    // 空映射移除摘要后，恢复非空映射时重新挂载；页面隐藏时不立即刷新，恢复时立即刷新。
+    await setKeys([]);
+    await cdp.evaluate('app.refreshLibraryRequestModelState()');
+    assert.equal(await cdp.evaluate("document.querySelector('[data-request-model-summary]') === null"), true, 'empty mappings remove summary host');
+    await setKeys(allBindings);
+    await cdp.evaluate('app.refreshLibraryRequestModelState()');
+    assert.equal(await cdp.evaluate("document.querySelectorAll('[data-request-model-row]').length"), 5, 'restored mappings remount summary');
+    assert.equal(await cdp.evaluate("app._libraryKeys.find(k => String(k.id) === app._librarySelectedKeyId).request_model_bindings.length"), 7, 'restored mappings sync local state');
 
     const unchanged = await cdp.evaluate(`(() => {
       const host = document.querySelector('[data-request-model-summary]');
@@ -233,9 +279,7 @@ async function main() {
 
     await cdp.evaluate(`window.__crBindingRefresh.fireInterval(${firstTimer})`);
     await sleep(50);
-    const flash = await cdp.evaluate("[...window.__crBindingRefresh.timeouts.keys()][0]");
     assert.equal(await cdp.evaluate("document.querySelector('.ml-request-model-summary') !== null"), true);
-    await cdp.evaluate(`window.__crBindingRefresh.fire(${flash})`);
     // 展开状态保留；无变化时不重建节点。
     const nodePreserved = await cdp.evaluate(`(() => {
       const host = document.querySelector('[data-request-model-summary]');
@@ -254,9 +298,16 @@ async function main() {
     await cdp.evaluate("app.navigateTo('dashboard')");
     assert.equal(await cdp.evaluate(`${bindingTimers}.length`), 0, 'leave clears binding polling');
     const afterLeave = await cdp.evaluate("window.__crBindingRefresh.requests.length");
+    await cdp.evaluate("app.navigateTo('modelLibrary')");
+    await sleep(400);
+    assert.equal(await cdp.evaluate(`app.currentPage === 'modelLibrary' && (${bindingTimers}.length) === 1`), true, 'rapid re-entry restores binding polling from page cache');
+    assert.equal(await cdp.evaluate("window.__crBindingRefresh.requests.length > " + afterLeave), true, 'rapid re-entry refreshes immediately');
+    await cdp.evaluate("app.navigateTo('dashboard')");
+    assert.equal(await cdp.evaluate(`${bindingTimers}.length`), 0, 're-entry cleanup clears binding polling');
+    const afterSecondLeave = await cdp.evaluate("window.__crBindingRefresh.requests.length");
     await cdp.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
     await sleep(30);
-    assert.equal(await cdp.evaluate("window.__crBindingRefresh.requests.length"), afterLeave, 'leave disables visibility refresh');
+    assert.equal(await cdp.evaluate("window.__crBindingRefresh.requests.length"), afterSecondLeave, 'leave disables visibility refresh');
     console.log('PASS: 15s refresh, ordering/5-minute status, expand, unchanged no-rebuild, hide/resume/failure, leave cleanup');
   } finally {
     await cdp.send('Page.close');

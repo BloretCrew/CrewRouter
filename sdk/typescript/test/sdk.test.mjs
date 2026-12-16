@@ -319,11 +319,16 @@ test('management wrappers preserve their documented response payload shapes', as
       return;
     }
     if (req.url === '/api/user/api-keys/7/request-model-bindings' && req.method === 'PUT') {
-      json(res, 200, { success: true, bindings: [{ requestModelName: 'fast', harness: 'codex', modelId: 'm1' }] });
+      json(res, 200, { success: true, bindings: [{
+        requestModelName: 'fast', request_model_name: 'fast', harness: 'codex',
+        modelId: 'm1', model_id: 'm1', name: 'Model', provider_name: 'Provider', providerName: 'Provider',
+        created_at: '2026-01-01T00:00:00.000Z', createdAt: '2026-01-01T00:00:00.000Z',
+        last_used_at: null, lastUsedAt: null,
+      }] });
       return;
     }
     if (req.url === '/api/user/api-keys/7/request-model-bindings') {
-      json(res, 200, { bindings: [{ request_model_name: 'fast', harness: null, model_id: 'm1', name: 'Model', provider_name: 'Provider' }], models: [{ id: 'm1', name: 'Model', alias: null, upstream_model_id: 'upstream-m1' }], available_harnesses: [{ id: 'codex', label: 'Codex' }] });
+      json(res, 200, { bindings: [{ request_model_name: 'fast', harness: null, model_id: 'm1', name: 'Model', provider_name: 'Provider', created_at: '2026-01-01T00:00:00.000Z', last_used_at: null }], models: [{ id: 'm1', name: 'Model', alias: null, upstream_model_id: 'upstream-m1' }], available_harnesses: [{ id: 'codex', label: 'Codex' }] });
       return;
     }
     if (req.url === '/api/user/api-keys/7/quota-warning') {
@@ -428,9 +433,15 @@ test('management wrappers preserve their documented response payload shapes', as
   assert.equal(fusionSaved.data.success, true);
   assert.equal(harnessModels.data.harness_models[0].harness, 'codex');
   assert.equal(requestModelBindings.data.bindings[0].harness, null);
+  assert.equal(requestModelBindings.data.bindings[0].created_at, '2026-01-01T00:00:00.000Z');
+  assert.equal(requestModelBindings.data.bindings[0].last_used_at, null);
   assert.equal(requestModelBindings.data.models[0].upstream_model_id, 'upstream-m1');
   assert.equal(requestModelBindingsSaved.data.success, true);
   assert.equal(requestModelBindingsSaved.data.bindings[0].requestModelName, 'fast');
+  assert.equal(requestModelBindingsSaved.data.bindings[0].request_model_name, 'fast');
+  assert.equal(requestModelBindingsSaved.data.bindings[0].provider_name, 'Provider');
+  assert.equal(requestModelBindingsSaved.data.bindings[0].created_at, '2026-01-01T00:00:00.000Z');
+  assert.equal(requestModelBindingsSaved.data.bindings[0].last_used_at, null);
   assert.equal(usage.data[0].total_tokens, '12');
   assert.equal(balance.data.refund_balance, 8);
   assert.equal(balance.data.group, null);

@@ -232,8 +232,8 @@ async function ownerUserId(apiUser) {
   return r.rows[0]?.user_id || apiUser.userId;
 }
 
-async function assertOwnerCanUseModel(modelId, ownerId) {
-  const modelCheck = await pool.query(
+async function assertOwnerCanUseModel(modelId, ownerId, db = pool) {
+  const modelCheck = await db.query(
     `SELECT m.id, m.name, p.enabled AS provider_enabled, p.name AS provider_name,
             EXISTS (
               SELECT 1 FROM team_models tm
@@ -279,6 +279,37 @@ async function searchModels(query, ownerId) {
     [q, ownerId, `%${q}%`]
   );
   return result.rows;
+}
+
+async function saveRequestModelBinding(apiKeyId, requestModelName, harness, modelId, db = pool) {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const previousResult = await client.query(
+      `SELECT created_at, last_used_at FROM api_key_request_model_bindings
+        WHERE api_key_id = $1 AND request_model_name = $2 AND harness IS NOT DISTINCT FROM $3`,
+      [apiKeyId, requestModelName, harness]
+    );
+    const previous = previousResult.rows[0] || null;
+    await client.query(
+      `DELETE FROM api_key_request_model_bindings
+        WHERE api_key_id = $1 AND request_model_name = $2 AND harness IS NOT DISTINCT FROM $3`,
+      [apiKeyId, requestModelName, harness]
+    );
+    await client.query(
+      `INSERT INTO api_key_request_model_bindings
+        (api_key_id, request_model_name, harness, model_id, created_at, updated_at, last_used_at)
+       VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP, $6)`,
+      [apiKeyId, requestModelName, harness, modelId, previous?.created_at || null, previous?.last_used_at || null]
+    );
+    await client.query('COMMIT');
+    return previous;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function setModelQueue(apiUser, orderedIds) {
@@ -553,8 +584,7 @@ register({
       UNION ALL SELECT 1 FROM api_keys WHERE id = $1 AND current_model_id = $2
       UNION ALL SELECT 1 FROM api_key_harness_models WHERE api_key_id = $1 AND model_id = $2 LIMIT 1`, [apiUser.keyId, chosen.id]);
     if (!keyBinding.rows.length) return composeReply('映射目标未绑定', '请先将目标模型加入该 Key 的默认队列或 Harness 绑定。', apiUser);
-    await pool.query('DELETE FROM api_key_request_model_bindings WHERE api_key_id = $1 AND request_model_name = $2 AND harness IS NOT DISTINCT FROM $3', [apiUser.keyId, requestModelName, harness]);
-    await pool.query('INSERT INTO api_key_request_model_bindings (api_key_id, request_model_name, harness, model_id, updated_at) VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)', [apiUser.keyId, requestModelName, harness, chosen.id]);
+    await saveRequestModelBinding(apiUser.keyId, requestModelName, harness, chosen.id, pool);
     require('../routes/api').invalidateApiKeyCacheByKeyId(apiUser.keyId);
     await logAction({ userId: apiUser.userId, username: apiUser.username, action: ACTIONS.API_KEY_MODELS,
       resourceType: 'api_key', resourceId: String(apiUser.keyId),
@@ -948,4 +978,5 @@ module.exports = {
   tryHandleCrewRouterCommand,
   sendLocalSuccess,
   COMMANDS,
+  saveRequestModelBinding,
 };

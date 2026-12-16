@@ -321,7 +321,20 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     ]);
     const models = modelRows.rows;
     res.json({
-      bindings: bindings.rows.map(row => ({ request_model_name: row.request_model_name, harness: row.harness, model_id: row.model_id, name: row.name || row.model_id, provider_name: row.provider_name || '', created_at: row.created_at, last_used_at: row.last_used_at })),
+      bindings: bindings.rows.map(row => ({
+        request_model_name: row.request_model_name,
+        requestModelName: row.request_model_name,
+        harness: row.harness,
+        model_id: row.model_id,
+        modelId: row.model_id,
+        name: row.name || row.model_id,
+        provider_name: row.provider_name || '',
+        providerName: row.provider_name || '',
+        created_at: row.created_at,
+        createdAt: row.created_at,
+        last_used_at: row.last_used_at,
+        lastUsedAt: row.last_used_at,
+      })),
       models,
       available_harnesses: HARNESS_SOURCES.map(harness => ({ id: harness, label: sourceLabel(harness) })),
     });
@@ -344,9 +357,14 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
       if (parsed.error) return reply.status(400).json({ error: parsed.error });
       const normalized = parsed.bindings;
       // 先整体校验授权再落库：任一目标模型不可用都返回 4xx，且不产生部分写入。
+      const targets = new Map();
       for (const binding of normalized) {
         const check = await assertOwnerCanUseModel(binding.modelId, access.owner_user_id, db);
         if (check.error) return reply.status(check.status).json({ error: check.error });
+        targets.set(binding.modelId, {
+          name: check.row.name || binding.modelId,
+          providerName: check.row.provider_name || '',
+        });
       }
       const apiKeyId = Number(req.params.id);
       const existingResult = await db.query(
@@ -359,11 +377,6 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
         row,
       ]));
       await db.query('DELETE FROM api_key_request_model_bindings WHERE api_key_id = $1', [apiKeyId]);
-      const targetIds = [...new Set(normalized.map(binding => binding.modelId))];
-      const targetResult = targetIds.length
-        ? await db.query('SELECT id, name FROM models WHERE id = ANY($1::text[])', [targetIds])
-        : { rows: [] };
-      const targetNames = new Map(targetResult.rows.map(row => [row.id, row.name]));
       const savedBindings = [];
       for (const binding of normalized) {
         const previous = existingByKey.get(`${binding.harness || ''}:${binding.requestModelName}`);
@@ -371,9 +384,20 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
           VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP, $6)
           RETURNING request_model_name, harness, model_id, created_at, last_used_at`, [apiKeyId, binding.requestModelName, binding.harness, binding.modelId, previous?.created_at || null, previous?.last_used_at || null]);
         const row = result.rows[0];
+        const target = targets.get(row.model_id);
         savedBindings.push({
-          requestModelName: row.request_model_name, harness: row.harness, modelId: row.model_id,
-          createdAt: row.created_at, lastUsedAt: row.last_used_at, name: targetNames.get(row.model_id) || row.model_id, provider_name: '',
+          requestModelName: row.request_model_name,
+          request_model_name: row.request_model_name,
+          harness: row.harness,
+          modelId: row.model_id,
+          model_id: row.model_id,
+          name: target?.name || row.model_id,
+          provider_name: target?.providerName || '',
+          providerName: target?.providerName || '',
+          createdAt: row.created_at,
+          created_at: row.created_at,
+          lastUsedAt: row.last_used_at,
+          last_used_at: row.last_used_at,
         });
       }
       invalidateAfterCommit(apiKeyId);

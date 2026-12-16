@@ -183,6 +183,7 @@ async function runBridgeModelQueue({
     req._upstreamAttemptContext.quotaModel = modelConfig;
     req.apiUser._inputPrice = modelConfig.input_price_per_1k_tokens || 0;
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
+    recordRequestModelBindingUse(req.apiUser, resolved);
     const liveCallStart = Date.now();
     try {
       const result = await runWithEndpointFallback(

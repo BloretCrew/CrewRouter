@@ -452,6 +452,7 @@ function managementSchemas() {
     RequestModelBinding: object({
       request_model_name: { type: 'string' }, harness: nullableString, model_id: { type: 'string' },
       name: { type: 'string' }, provider_name: { type: 'string' },
+      created_at: nullableString, last_used_at: nullableString,
     }, ['request_model_name', 'model_id', 'name', 'provider_name']),
     RequestModelBindingTarget: object({
       id: { type: 'string' }, name: { type: 'string' }, alias: nullableString, upstream_model_id: nullableString,
@@ -463,7 +464,10 @@ function managementSchemas() {
     }, ['bindings', 'models', 'available_harnesses']),
     ApiKeyRequestModelBinding: object({
       request_model_name: { type: 'string' }, harness: nullableString, model_id: { type: 'string' },
-      name: nullableString, provider_name: nullableString,
+      requestModelName: { type: 'string' }, modelId: { type: 'string' },
+      name: nullableString, provider_name: nullableString, providerName: nullableString,
+      created_at: nullableString, last_used_at: nullableString,
+      createdAt: nullableString, lastUsedAt: nullableString,
     }, ['request_model_name', 'model_id']),
     ApiKeyRequestModelBindingsPut: {
       ...object({
@@ -472,8 +476,13 @@ function managementSchemas() {
       description: 'Complete replacement of the Key request-name mappings. Names are trimmed and lowercased. At most 100 entries; names are at most 255 characters and may not contain control characters or use the reserved fusion prefix. A null harness means every Harness; a harness-scoped rule wins over the general rule with the same name. Every target model must be authorized for the Key owner.',
     },
     ApiKeyRequestModelBindingSaved: object({
-      requestModelName: { type: 'string' }, harness: nullableString, modelId: { type: 'string' },
-    }, ['requestModelName', 'modelId']),
+      requestModelName: { type: 'string' }, request_model_name: { type: 'string' },
+      harness: nullableString,
+      modelId: { type: 'string' }, model_id: { type: 'string' },
+      name: { type: 'string' }, provider_name: { type: 'string' }, providerName: { type: 'string' },
+      created_at: nullableString, createdAt: nullableString,
+      last_used_at: nullableString, lastUsedAt: nullableString,
+    }, ['requestModelName', 'request_model_name', 'modelId', 'model_id', 'name', 'provider_name', 'created_at', 'last_used_at']),
     ApiKeyRequestModelBindingsUpdateResponse: object({
       success: { const: true },
       bindings: { type: 'array', items: { $ref: '#/components/schemas/ApiKeyRequestModelBindingSaved' } },

@@ -5584,5 +5584,8 @@
   "榜单配置加载失败": "Failed to load leaderboard settings",
   "榜单配置保存失败": "Failed to save leaderboard settings",
   "榜单配置已保存": "Leaderboard settings saved",
-  "正在保存…": "Saving…"
+  "正在保存…": "Saving…",
+  "最近命中": "Last hit",
+  "最近 5 分钟内无请求": "No requests in the last 5 minutes",
+  "展开其余 {count} 条（共 {total} 条）": "Show remaining {count} ({total} total)"
 }

@@ -25,7 +25,13 @@ class CDP {
       const id = ++this.id;
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 20000);
       this.pending.set(id, { resolve, reject, timer });
-      this.ws.send(JSON.stringify({ id, method, params }));
+      try {
+        this.ws.send(JSON.stringify({ id, method, params }));
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(error);
+      }
     });
   }
   async evaluate(expression) {
@@ -105,8 +111,9 @@ async function main() {
       })()`);
       await sleep(1000);
 
-      // 从 Key 菜单进入映射弹窗
-      assert.ok(await cdp.click('.ml-key-choice.is-selected'), '打开 Key 菜单');
+      // 从 Key 菜单进入映射弹窗。移动端隐藏 Key 芯片行，通过当前 Key 按钮打开同一菜单。
+      const keyMenuTrigger = width === 390 ? '.binding-key-button' : '.ml-key-choice.is-selected';
+      assert.ok(await cdp.click(keyMenuTrigger), '打开 Key 菜单');
       await check(`app._isLibraryKeyBubbleOpen()`, '工具菜单展开');
       assert.ok(await cdp.click('#libraryKeyBubbleMenu [onclick*="onLibraryKeyBubbleRequestModelBindings()"]'), '点击按请求名映射');
       for (let i = 0; i < 60; i++) {
@@ -115,6 +122,8 @@ async function main() {
       }
       await check(dialogOpen, '映射弹窗打开');
       await check(`document.querySelectorAll('blora-dialog[open] .ml-request-binding-row').length === 2`, '列出现有两条映射');
+      await check(`[...document.querySelectorAll('blora-dialog[open] [data-request-binding-recent]')].every(el => el.getAttribute('role') === 'img' && el.getAttribute('aria-label') && el.querySelector('[data-fluent-icon] svg'))`, '弹窗最近命中状态包含 aria-label 与 Fluent 图标');
+      await check(`[...document.querySelectorAll('blora-dialog[open] [data-request-binding-recent]')].every(el => el.querySelector('[data-fluent-icon]').dataset.fluentIcon === (el.dataset.requestBindingRecent === 'true' ? 'checkmark-circle-16-regular' : 'clock-16-regular'))`, '弹窗最近命中图标按状态区分');
       await check(`document.querySelector('blora-dialog[open] #mlRequestBindingSave').textContent.trim().length > 0 && document.querySelector('blora-dialog[open] #mlRequestBindingCancel')`, '底部按钮真实渲染');
       await check(`getComputedStyle(document.querySelector('blora-dialog[open] #mlRequestBindingReset')).display === 'none'`, '未编辑时不显示取消编辑按钮');
 
@@ -134,7 +143,7 @@ async function main() {
       await check(`document.querySelector('blora-dialog[open]').textContent.includes('reasoning-fast')`, '新规则显示在列表');
 
       // 编辑态显示「取消编辑」，退出后隐藏
-      await cdp.evaluate(`document.querySelector('blora-dialog[open] .ml-request-binding-row:last-child [data-binding-action="edit"]').click()`);
+      await cdp.evaluate(`document.querySelector('blora-dialog[open] .ml-request-binding-row[data-request-binding-key=":reasoning-fast"] [data-binding-action="edit"]').click()`);
       await sleep(300);
       await check(`getComputedStyle(document.querySelector('blora-dialog[open] #mlRequestBindingReset')).display !== 'none' && document.querySelector('blora-dialog[open] #mlRequestBindingReset').textContent.trim().length > 0`, '编辑态显示取消编辑');
       await check(`document.querySelector('blora-dialog[open] #mlRequestBindingName').value === 'reasoning-fast'`, '编辑态回填请求名');
@@ -155,7 +164,7 @@ async function main() {
       await check(`document.querySelectorAll('blora-dialog[open] .ml-request-binding-row').length === ${beforeAdd + 1}`, '重复规则未写入列表');
 
       // 逐行移除
-      await cdp.evaluate(`document.querySelector('blora-dialog[open] .ml-request-binding-row:first-child [data-binding-action="remove"]').click()`);
+      await cdp.evaluate(`document.querySelector('blora-dialog[open] .ml-request-binding-row[data-request-binding-key=":fast-chat"] [data-binding-action="remove"]').click()`);
       await sleep(300);
       await check(`document.querySelectorAll('blora-dialog[open] .ml-request-binding-row').length === ${beforeAdd}`, '移除后列表少一条');
 
@@ -174,7 +183,8 @@ async function main() {
       }
       await sleep(600);
       await check(`!!window.__bindingPut`, '保存触发 PUT');
-      await check(`window.__bindingPut.bindings.some(b => b.request_model_name === 'reasoning-fast') && window.__bindingPut.bindings.length === ${beforeAdd}`, 'PUT 包含新增规则且已移除第一行');
+      const savedBindingKeys = await cdp.evaluate('window.__bindingPut.bindings.map(item => ((item.harness || "*") + ":" + String(item.request_model_name || "").toLowerCase())).sort()');
+      assert.deepEqual(savedBindingKeys, ['*:reasoning-fast', 'codex:fast-chat'], 'PUT 包含新增规则，且通用 fast-chat 规则已移除，保留 Codex 同名规则');
       await check(`!!window.__bindingCsrf`, '写请求带 CSRF 令牌');
       await check(`!document.querySelector('blora-dialog[open] .ml-request-bindings')`, '保存成功后弹窗关闭');
       await check(`document.querySelector('#modelLibraryBindingSummary') && document.querySelector('#modelLibraryBindingSummary').textContent.length > 0`, '绑定摘要已刷新');
