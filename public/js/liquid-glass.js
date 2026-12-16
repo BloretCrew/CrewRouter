@@ -15,6 +15,10 @@
   const transparency = matchMedia('(prefers-reduced-transparency: reduce)');
   const narrow = matchMedia('(max-width: 640px)');
   const coarse = matchMedia('(pointer: coarse)');
+  const watch = matchMedia('(max-width: 380px)');
+  const WATCH_OVERLAYS = '#baDetails:popover-open, #chat-tools:popover-open, #baContextPanel:not([hidden]), .ba-bubble-menu:not([hidden]), .ba-history-menu:not([hidden]), blora-dialog[open], dialog[open], blora-drawer[open], blora-command[open], blora-select[data-open], blora-popover[data-open], blora-dropdown[open], blora-dropdown[data-open]';
+  let compactSuspended = false;
+  let compactRecheckTimer = 0;
   const reduced = () => ROOT.dataset.reduceMotion === 'true' || systemMotion.matches;
   const PALETTES = { ice: '冰蓝', crimson: '绯红', mineral: '青灰', sand: '暖砂', sage: '苔绿', iris: '雾紫', rose: '烟粉' };
   const ICONS = { frost: '磨砂', standard: '彩色', clear: '透明' };
@@ -193,6 +197,12 @@
     }
     if (host) host.dataset.mode = mode;
     applyEffectsState();
+    if (compactSuspended) {
+      clearWallpaperRaster();
+      syncPickers();
+      syncPerformanceControls();
+      return;
+    }
     if (mode !== 'theme' || (!LENS && !perf('panels')) || transparency.matches) clearWallpaperRaster();
     else scheduleWallpaperRaster();
     syncPickers();
@@ -201,6 +211,7 @@
   function refreshAppearance() {
     if (!scope) return;
     applyWallpaper();
+    if (compactSuspended) return;
     if (lensesDisabled()) clearLenses();
     else invalidateLenses();
     scheduleScan();
@@ -381,10 +392,13 @@
   }
 
   function lensesDisabled() {
-    return !scope || !LENS || transparency.matches;
+    return compactSuspended || !scope || !LENS || transparency.matches;
   }
   function profileDisabled(el, profile) {
     if (lensesDisabled()) return true;
+    // Watch UI uses an opaque black canvas without glass panels; skip both
+    // SVG filter generation and ResizeObserver work in this compact layout.
+    if (watch.matches && el.closest?.('#bloraAgentPage') && el.matches('.ba-history, .ba-main')) return true;
     if (profile === 'capsule' && el.matches(':is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar, .ml-filter-shell:not(.is-sticky), .cr-health-pill)') && el.parentElement?.closest(PAGE_PANELS)) return true;
     if ((profile === 'window' || profile === 'capsule' || profile === 'dock' || (profile === 'panel' && el.matches(PERSISTENT_PANELS))) && perf('panels')) return true;
     if ((profile === 'menu' || profile === 'toast' || (profile === 'panel' && !el.matches(PERSISTENT_PANELS))) && perf('overlays')) return true;
@@ -439,10 +453,12 @@
   }
   function clearLenses() {
     scanQueue.clear();
+    pendingScanRoots.clear();
     for (const el of lenses.keys()) unregister(el);
   }
 
   function updateLens(el, skipVisibility = false) {
+    if (compactSuspended) return;
     const lens = lenses.get(el);
     if (!lens) return;
     const { box, profile, filter, url, shadowHost } = lens;
@@ -503,7 +519,7 @@
   }
 
   function register(el, profile) {
-    if (!el || lenses.has(el) || profileDisabled(el, profile)) return;
+    if (compactSuspended || !el || lenses.has(el) || profileDisabled(el, profile)) return;
     if (profile !== 'rim' && !isVisibleGlass(el)) return;
     if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
     const box = lensBox(el);
@@ -521,9 +537,11 @@
   const scanQueue = new Map();
   let scanning = false;
   function registerQueued(el, profile) {
+    if (compactSuspended) return;
     try { register(el, profile); } catch { /* The CSS fallback remains available. */ }
   }
   function pumpScan() {
+    if (compactSuspended) { scanQueue.clear(); scanning = false; return; }
     const start = performance.now();
     for (const [el, profile] of scanQueue) {
       scanQueue.delete(el);
@@ -534,7 +552,7 @@
     else scanning = false;
   }
   function flushScan() {
-    if (!scope) return;
+    if (!scope || compactSuspended) return;
     scanLenses();
     for (const [el, profile] of scanQueue) { scanQueue.delete(el); registerQueued(el, profile); }
     scanDroplets();
@@ -583,6 +601,7 @@
   }
 
   function scanLenses(roots = null) {
+    if (compactSuspended) return;
     let scoped = Array.isArray(roots) ? roots.filter(root => root?.isConnected) : null;
     if (scoped?.length && scoped.every(root => root.matches?.('[data-liquid-surface], .lg-page, .model-library-grid, .model-library-provider'))) scoped = null;
     if (!scoped || !scoped.length) adoptGlassHosts();
@@ -658,6 +677,7 @@
   const lensRefresh = new Set();
   let lensRefreshPending = false;
   function invalidateLenses() {
+    if (compactSuspended) return;
     for (const [el, lens] of lenses) {
       if (profileDisabled(el, lens.profile)) unregister(el);
       else lensRefresh.add(el);
@@ -704,7 +724,7 @@
   }
 
   function updateIndicator(box) {
-    if (!box || !box.isConnected || box.classList.contains('ind-drag')) return;
+    if (compactSuspended || !box || !box.isConnected || box.classList.contains('ind-drag')) return;
     if (readyBoxes.has(box) && !box.querySelector(':scope > .indicator')) { scheduleScan(); return; }
     const sel = box.querySelector(IND_SEL);
     const prev = indGeo.get(box);
@@ -763,7 +783,7 @@
   }
 
   function mountBox(box, vertical, mobile = false) {
-    if (!scope || !box?.offsetWidth || !box.offsetHeight) return;
+    if (compactSuspended || !scope || !box?.offsetWidth || !box.offsetHeight) return;
     let item = readyBoxes.get(box);
     if (item?.indCreated?.parentElement !== box && item?.indCreated) { disposeBox(box, item); item = null; }
     if (!item) {
@@ -805,7 +825,12 @@
     syncRim(box, item);
   }
 
+  function disposeAllBoxes() {
+    for (const [box, item] of readyBoxes) disposeBox(box, item);
+  }
+
   function scanDroplets(roots = null) {
+    if (compactSuspended) return;
     const scoped = Array.isArray(roots) ? roots.filter(root => root?.isConnected) : null;
     const query = selector => {
       if (!scoped) return $$(selector);
@@ -917,10 +942,11 @@
     if (svg) svg.style.removeProperty('display');
   }
   function scheduleWallpaperRaster() {
-    if (!scope || wallpaperFrame || (!LENS && !perf('panels')) || consoleStillLoading()) return;
+    if (compactSuspended || !scope || wallpaperFrame || (!LENS && !perf('panels')) || consoleStillLoading()) return;
     wallpaperFrame = scope.frame(() => { wallpaperFrame = 0; void rasterizeWallpaper(); });
   }
   async function rasterizeWallpaper() {
+    if (compactSuspended) return;
     const host = $('#lg-wallpaper[data-mode="theme"]');
     if (!host || ROOT.dataset.translucency === 'off') return;
     const w = host.clientWidth, h = host.clientHeight;
@@ -1205,11 +1231,12 @@
   const pendingScanRoots = new Set();
   const consoleStillLoading = () => ROOT.dataset.consoleBoot === 'loading' || ROOT.dataset.consoleBoot === 'waiting';
   function scheduleScan(target = null) {
-    if (!scope || consoleStillLoading()) return;
+    if (compactSuspended || !scope || consoleStillLoading()) return;
     if (target instanceof Element) pendingScanRoots.add(target);
     if (scanTimer) return;
     scanTimer = scope.frame(() => {
       scanTimer = 0;
+      if (compactSuspended) { pendingScanRoots.clear(); return; }
       const roots = pendingScanRoots.size ? [...pendingScanRoots] : null;
       pendingScanRoots.clear();
       scanLenses(roots);
@@ -1659,7 +1686,55 @@
     const rootStyles = LENS_STYLE.map(key => [key, ROOT.style.getPropertyValue(key)]);
     const pendingResize = new Set();
     let resizeFrame = 0;
+    const isWatchPageActive = () => watch.matches && !!document.querySelector('#bloraAgentPage.active');
+    const watchOverlayOpen = () => !!document.querySelector(WATCH_OVERLAYS);
+    const needsCompactSuspend = () => isWatchPageActive() && !watchOverlayOpen();
+    function suspendCompactWatch() {
+      if (!scope) return;
+      compactSuspended = true;
+      for (const sheet of sheets) sheet.disabled = true;
+      for (const el of lenses.keys()) unregister(el);
+      scanQueue.clear();
+      pendingScanRoots.clear();
+      lensRefresh.clear();
+      lensRefreshPending = false;
+      scanning = false;
+      clearTimeout(scanTimer); scanTimer = 0;
+      clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
+      disposeAllBoxes();
+      pendingResize.clear(); resizeFrame = 0;
+      finishDrag(false);
+      clearWallpaperRaster();
+      const host = $('#lg-wallpaper');
+      if (host) host.style.setProperty('display', 'none', 'important');
+      document.documentElement.dataset.watchCompact = 'true';
+    }
+    function resumeCompactWatch() {
+      if (!scope || !compactSuspended) return;
+      compactSuspended = false;
+      for (const sheet of sheets) sheet.disabled = false;
+      const host = $('#lg-wallpaper');
+      if (host) host.style.removeProperty('display');
+      document.documentElement.removeAttribute('data-watch-compact');
+      applyWallpaper();
+      scheduleScan();
+      scope.frame(() => { if (scope && !compactSuspended) flushScan(); });
+    }
+    function syncCompactWatch(forceResume = false) {
+      if (!scope) return;
+      const wantSuspend = !forceResume && needsCompactSuspend();
+      if (wantSuspend && !compactSuspended) suspendCompactWatch();
+      else if (!wantSuspend && compactSuspended) resumeCompactWatch();
+    }
+    function scheduleCompactRecheck(delay = 260) {
+      clearTimeout(compactRecheckTimer);
+      compactRecheckTimer = scope.later(() => {
+        compactRecheckTimer = 0;
+        syncCompactWatch();
+      }, delay);
+    }
     resizeObserver = new ResizeObserver(entries => {
+      if (compactSuspended) return;
       for (const entry of entries) {
         const owner = boxOwners.get(entry.target);
         if (owner) pendingResize.add(owner);
@@ -1672,8 +1747,12 @@
         for (const el of batch) updateLens(el);
       });
     });
-    indicatorResize = new ResizeObserver(entries => entries.forEach(e => updateIndicator(e.target)));
+    indicatorResize = new ResizeObserver(entries => {
+      if (compactSuspended) return;
+      entries.forEach(e => updateIndicator(e.target));
+    });
     if (typeof IntersectionObserver !== 'undefined') pageViewport = new IntersectionObserver(entries => {
+      if (compactSuspended) return;
       let needsScan = false;
       for (const entry of entries) {
         const el = entry.target;
@@ -1693,6 +1772,10 @@
     }, { rootMargin: '160px 0px' });
     scope.cleanup(() => {
       finishDrag(false); swallowClick = false;
+      clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
+      compactSuspended = false;
+      for (const sheet of sheets) sheet.disabled = false;
+      ROOT.removeAttribute('data-watch-compact');
       pendingScanRoots.clear();
       clearLenses();
       for (const [box, item] of readyBoxes) disposeBox(box, item);
@@ -1714,6 +1797,24 @@
       for (const [key, val] of rootStyles) { if (val) ROOT.style.setProperty(key, val); else ROOT.style.removeProperty(key); }
       lensRefresh.clear(); scanning = false; lensRefreshPending = false; scanTimer = 0; scope = null;
     });
+    const watchPage = document.getElementById('bloraAgentPage');
+    if (watchPage) {
+      scope.observe(new MutationObserver(() => {
+        syncCompactWatch();
+        if (compactSuspended && !watchOverlayOpen()) scheduleCompactRecheck(260);
+      }), watchPage, { attributes: true, attributeFilter: ['class'] });
+      const watchOverlayObserver = new MutationObserver(() => {
+        if (watchOverlayOpen()) {
+          clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
+          syncCompactWatch(true);
+        } else {
+          scheduleCompactRecheck(260);
+        }
+      });
+      for (const overlay of watchPage.querySelectorAll('#baContextPanel, #baBubbleMenu, #baHistoryMenu, blora-popover')) {
+        scope.observe(watchOverlayObserver, overlay, { attributes: true, attributeFilter: ['hidden', 'data-open'] });
+      }
+    }
     syncTheme();
     mountAnchoredLayers();
     mountAppearanceOptions();
@@ -1721,6 +1822,7 @@
     mountPickers();
     watchContentHosts();
     toastStack();
+    syncCompactWatch();
     flushScan();
 
     scope.listen(document, 'dragstart', e => {
@@ -1762,21 +1864,58 @@
       }
       onTheme();
     });
-    for (const query of [narrow, coarse, transparency]) scope.listen(query, 'change', refreshAppearance);
+    for (const query of [narrow, coarse, transparency, watch]) scope.listen(query, 'change', refreshAppearance);
+    scope.listen(watch, 'change', () => { syncCompactWatch(); if (!compactSuspended) scheduleWallpaperRaster(); });
     [400, 1500].forEach(ms => scope.later(() => { mountPickers(); watchContentHosts(); scheduleScan(); }, ms));
-    scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
-    scope.listen(window, 'popstate', scheduleScan);
-    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); flushScan(); });
+    const syncPage = () => { syncCompactWatch(); };
+    scope.listen(window, 'hashchange', () => { syncPage(); scheduleScan(); mountPickers(); });
+    scope.listen(window, 'popstate', syncPage);
+    scope.listen(window, 'pageshow', syncPage);
+    scope.listen(window, 'crewrouter:page', () => { syncCompactWatch(); scheduleWallpaperRaster(); watchContentHosts(); flushScan(); });
     scope.listen(document, 'crewrouter:glass-content', () => { watchContentHosts(); flushScan(); });
     let resizeWallTimer = 0;
     scope.listen(window, 'resize', () => {
+      syncCompactWatch();
       scheduleScan();
       clearTimeout(resizeWallTimer);
       resizeWallTimer = setTimeout(() => { resizeWallTimer = 0; scheduleWallpaperRaster(); }, 120);
     }, { passive: true });
     scope.cleanup(() => { clearTimeout(resizeWallTimer); resizeWallTimer = 0; });
-    for (const event of ['blora-open', 'blora-close', 'beforetoggle', 'toggle']) scope.listen(document, event, scheduleScan, true);
+    scope.listen(document, 'beforetoggle', (event) => {
+      if (event.newState === 'open') {
+        clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
+        syncCompactWatch(true);
+      } else {
+        scheduleCompactRecheck(260);
+      }
+    }, true);
+    scope.listen(document, 'toggle', (event) => {
+      const target = event.target;
+      if (target?.matches?.('#baDetails, #chat-tools')) {
+        if (target.matches(':popover-open')) syncCompactWatch(true);
+        else scheduleCompactRecheck(260);
+      }
+    }, true);
+    scope.listen(document, 'blora-open', () => {
+      clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
+      syncCompactWatch(true);
+    }, true);
+    scope.listen(document, 'blora-close', () => {
+      scheduleCompactRecheck(260);
+    }, true);
+    scope.listen(document, 'crewrouter:dropdown-state', e => {
+      if (e.detail?.open) {
+        clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
+        syncCompactWatch(true);
+      } else {
+        scheduleCompactRecheck(260);
+      }
+    }, true);
+    scope.listen(document, 'blora-change', () => {
+      if (!compactSuspended) scheduleScan();
+    }, true);
     const scanInteractive = e => {
+      if (compactSuspended) return;
       const tip = e.target.closest?.('.blora-tooltip, blora-tooltip');
       if (tip) {
         const bubble = tip.querySelector('.blora-tooltip__bubble') || tip.shadowRoot?.querySelector('.blora-tooltip__bubble');

@@ -187,16 +187,64 @@
     }
   }
 
+  const watchScrollerQuery = window.matchMedia?.('(max-width: 380px)');
+  let watchLayout = Boolean(watchScrollerQuery?.matches);
+  watchScrollerQuery?.addEventListener?.('change', (event) => { watchLayout = event.matches; });
+  const threadFollowState = new WeakMap();
+
+  function followStateFor(thread) {
+    const main = thread.closest?.('.ba-main');
+    // Watch CSS moves scrolling from the thread to the full main column.
+    const scroller = watchLayout && main ? main : thread;
+    let state = threadFollowState.get(thread);
+    if (state?.scroller === scroller) return state;
+    state = { scroller, follow: true, pinFrame: 0, programmatic: false };
+    threadFollowState.set(thread, state);
+    scroller.addEventListener?.('scroll', () => {
+      if (state.programmatic) {
+        return;
+      }
+      state.follow = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 48;
+    }, { passive: true });
+    return state;
+  }
+
+  function pinToBottom(_thread, state) {
+    if (!state.follow || state.pinFrame || !state.scroller.isConnected) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      state.programmatic = true;
+      state.scroller.scrollTop = 1e9;
+      return;
+    }
+    state.pinFrame = requestAnimationFrame(() => {
+      state.pinFrame = 0;
+      if (!state.follow || !state.scroller.isConnected) return;
+      state.programmatic = true;
+      // Assigning a large value clamps to the maximum scroll position without
+      // forcing a synchronous scrollHeight layout read on every delta.
+      state.scroller.scrollTop = 1e9;
+      requestAnimationFrame(() => { state.programmatic = false; });
+    });
+  }
+
   function updateThread(thread, rows, live) {
-    const follow = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 48;
-    const old = new Map([...thread.children].filter(node => !node.dataset.exiting).map(node => [node._rowKey, node]));
+    const scrollState = followStateFor(thread);
+    const old = new Map();
+    for (let node = thread.firstElementChild; node; node = node.nextElementSibling) {
+      if (!node.dataset.exiting && node._rowKey) old.set(node._rowKey, node);
+    }
     // The third tool wraps the first two in a group without changing their call IDs.
-    const calls = new Map([...thread.querySelectorAll('details[data-call]')]
-      .filter(node => node.dataset.call).map(node => [node.dataset.call, node.open]));
+    let calls = null;
+    if (!live) {
+      calls = new Map();
+      for (const node of thread.querySelectorAll('details[data-call]')) {
+        if (node.dataset.call) calls.set(node.dataset.call, node.open);
+      }
+    }
     let cursor = thread.firstElementChild;
     for (const [key, html, identity, message] of rows) {
       let row = old.get(key);
-      const source = identity || html.replace(/ cr-fade-in"/g, '"');
+      const source = identity || (html.includes(' cr-fade-in') ? html.replace(/ cr-fade-in"/g, '"') : html);
       let inPlace = false;
       if (row && row._source !== source && message?.role === 'assistant'
         && row.classList.contains('ba-bubble--assistant')) {
@@ -216,7 +264,7 @@
           revealText(body, prev);
         } else if (body) body._source = body.innerHTML;
         for (const tool of fresh.querySelectorAll('details[data-call]')) {
-          if (calls.has(tool.dataset.call)) {
+          if (calls?.has(tool.dataset.call)) {
             tool.open = calls.get(tool.dataset.call);
             if (tool.open && !row) fresh.open = true;
           }
@@ -270,18 +318,7 @@
       }
       cursor = next;
     }
-    if (follow) {
-      thread.scrollTop = thread.scrollHeight;
-      if (motion() && thread.querySelector(':is(.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail).cr-fade-in')) {
-        const until = performance.now() + 340;
-        const pinBottom = (now) => {
-          if (!thread.isConnected) return;
-          thread.scrollTop = thread.scrollHeight;
-          if (now < until) requestAnimationFrame(pinBottom);
-        };
-        requestAnimationFrame(pinBottom);
-      }
-    }
+    pinToBottom(thread, scrollState);
   }
 
   const page = {
@@ -417,6 +454,7 @@
       this.syncUserAvatar();
       this.renderModeSwitch();
       this.applyModeChrome();
+      this.syncComposerState();
       this.setLoading(true, t('正在加载…'));
       try {
         await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
@@ -435,6 +473,7 @@
         else this.renderThread();
       } finally {
         this.setLoading(false);
+        this.syncComposerState();
       }
     },
 
@@ -493,6 +532,7 @@
         if (event.target.closest('button') && !event.target.closest('#baModeSwitch')) details.hidePopover();
       });
       document.getElementById('baInput')?.addEventListener('input', ({ target }) => {
+        this.syncComposerState();
         target.style.height = 'auto';
         target.style.height = `${target.scrollHeight + 2}px`;
       });
@@ -1131,6 +1171,7 @@
       this.setStreaming(false);
       this.renderConnectorStatus();
       this.renderAttachments();
+      this.syncComposerState();
       this.renderContextSummary();
     },
 
@@ -1139,6 +1180,17 @@
         try { return await window.app._csrfHeaders(extra); } catch (_) { return extra; }
       }
       return extra;
+    },
+
+    syncComposerState() {
+      const composer = document.getElementById('baComposer');
+      const input = document.getElementById('baInput');
+      const empty = !input || !input.value;
+      if (input) input.dataset.empty = String(empty);
+      if (!composer) return;
+      composer.dataset.empty = String(empty);
+      composer.dataset.hasAttachments = String(Boolean((this.draftAttachments || []).length || this.uploads > 0));
+      composer.dataset.streaming = String(Boolean(this.streaming));
     },
 
     formatBytes(bytes) {
@@ -1150,7 +1202,10 @@
 
     renderAttachments() {
       const host = document.getElementById('baAttachments');
-      if (!host) return;
+      if (!host) {
+        this.syncComposerState();
+        return;
+      }
       const items = this.draftAttachments || [];
       const uploading = this.uploads > 0
         ? `<span class="ba-attachment ba-attachment--uploading"><span class="ba-attachment__meta"><strong>${Dom.escapeHtml(t('上传中...'))}</strong><small>${this.uploads}</small></span></span>`
@@ -1175,6 +1230,7 @@
           + `<small>${Dom.escapeHtml(label)} · ${Dom.escapeHtml(this.formatBytes(item.bytes))}</small></span>`
           + `${remove}</span>`;
       }).join(''));
+      this.syncComposerState();
     },
 
     collectAttachmentIds() {
@@ -2178,12 +2234,25 @@
       this._lastHistoryArgs = { items, titleOf, metaOf };
       const active = items.find(item => !item.unbound && Number(item.id) === Number(this.activeId));
       document.getElementById('baChatName').textContent = active ? titleOf(active) : this.mode === 'chat' ? 'Blora Agent' : this.mode;
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+      const timeFormat = this._historyTimeFormat ||= new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      const dateFormat = this._historyDateFormat ||= new Intl.DateTimeFormat([], { month: 'numeric', day: 'numeric' });
+      const timeCache = this._historyTimeCache ||= new Map();
       const timeOf = item => {
-        const date = new Date(item.updated_at || item.updatedAt || item.created_at);
+        const raw = item.updated_at || item.updatedAt || item.created_at || '';
+        const cacheKey = `${todayKey}|${raw}`;
+        const cached = timeCache.get(cacheKey);
+        if (cached !== undefined) return cached;
+        const date = new Date(raw);
         if (!Number.isFinite(date.getTime())) return '';
-        return date.toDateString() === new Date().toDateString()
-          ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-          : date.toLocaleDateString([], { month: 'numeric', day: 'numeric' });
+        const sameDay = date.getFullYear() === now.getFullYear()
+          && date.getMonth() === now.getMonth()
+          && date.getDate() === now.getDate();
+        const text = sameDay ? timeFormat.format(date) : dateFormat.format(date);
+        if (timeCache.size >= 256) timeCache.delete(timeCache.keys().next().value);
+        timeCache.set(cacheKey, text);
+        return text;
       };
       const searchEl = document.getElementById('baHistorySearch');
       if (searchEl && !searchEl.dataset.baBound) {
@@ -2224,8 +2293,11 @@
         </button>
       `;
       }).join(''));
-      list.querySelectorAll('button[data-id]').forEach(button => {
-        button.addEventListener('click', () => {
+      if (!list._baHistoryClickBound) {
+        list._baHistoryClickBound = true;
+        list.addEventListener('click', (event) => {
+          const button = event.target.closest('button[data-id]');
+          if (!button) return;
           this.toggleHistory(false);
           const sessionId = button.dataset.session;
           if (sessionId) { this.bindLocalSession(sessionId); return; }
@@ -2235,7 +2307,7 @@
           else if (this.mode === 'imagine') this.showImage(id);
           else this.loadThread(id);
         });
-      });
+      }
     },
 
     async bindLocalSession(sessionId) {
@@ -2423,6 +2495,7 @@
       this.renderConnectorStatus();
       this.renderAttachments();
       this.setStreaming(false);
+      this.syncComposerState();
       this.renderThread();
       this.loadHistory();
     },
@@ -2536,6 +2609,9 @@
       const avatar = typeof user.avatar === 'string' ? user.avatar.trim() : '';
       const safeUrl = /^(https?:\/\/|\/)[^\s"'()<>]+$/.test(avatar) ? avatar : '';
       const initial = Array.from(String(user.username || user.display_name || user.email || '我').trim())[0] || '我';
+      const key = `${safeUrl}\n${initial}`;
+      if (root._baAvatarKey === key) return;
+      root._baAvatarKey = key;
       if (safeUrl) {
         root.style.setProperty('--ba-user-avatar', `url("${safeUrl.replace(/"/g, '%22')}") center / cover no-repeat, linear-gradient(150deg, #4ea8ff, #0a84ff)`);
         root.style.setProperty('--ba-user-initial', '""');
@@ -3472,6 +3548,7 @@
       if (this.mode === 'chat' && this.runLocation === 'local' && text.startsWith('/')) {
         input.value = '';
         input.style.height = '';
+        this.syncComposerState();
         await this.runLocalCommand(text);
         return;
       }
@@ -3497,6 +3574,7 @@
       }
       input.value = '';
       input.style.height = '';
+      this.syncComposerState();
       this.localRecap = null;
       // 用户选择「全部允许」即为显式意图，发送时自动携带 confirmed 标记，
       // 不再逐次弹确认框（daemon 侧协议仍要求该标记）。
@@ -3624,7 +3702,7 @@
 
     async queueLocalInput(text, input) {
       const localText = text;
-      if (input) { input.value = ''; input.style.height = ''; }
+      if (input) { input.value = ''; input.style.height = ''; this.syncComposerState(); }
       const node = { role: 'user', content: localText, _queued: true, _new: true };
       this.messages.push(node);
       // daemon 投递时会回显 user.input，先登记去重。
@@ -3645,7 +3723,7 @@
         this.pendingUserEchoes = this.pendingUserEchoes.filter(item => item !== localText);
         this.renderThread();
         this.appendError(error.message || t('排队失败'));
-        if (input) { input.value = localText; }
+        if (input) { input.value = localText; this.syncComposerState(); }
       }
     },
 
@@ -3657,7 +3735,7 @@
       const connector = this.connectorById(this.connectorId);
       if (!connector || !connector.online) return this.appendError(t('所选连接器当前离线'));
       const input = document.getElementById('baInput');
-      if (input) { input.value = ''; input.style.height = ''; }
+      if (input) { input.value = ''; input.style.height = ''; this.syncComposerState(); }
       const { combinedText } = this.buildChatPromptAndImages(rawText, attachments);
       const text = combinedText || rawText || t('（已附加资料）');
       const displayAttachments = (attachments || []).map(item => ({
@@ -3699,7 +3777,7 @@
             if (this.messages[this.messages.length - 1]?.role === 'assistant') this.messages.pop();
             if (this.messages[this.messages.length - 1]?.role === 'user') this.messages.pop();
             this.pendingUserEchoes.pop();
-            if (input) input.value = text;
+            if (input) { input.value = text; this.syncComposerState(); }
             this.renderThread();
             this.setStreaming(false);
             return;
@@ -4482,8 +4560,14 @@
       const textEl = document.getElementById('baWorkStatusText');
       if (!host) return;
       const active = Boolean(this.streaming);
-      host.hidden = !active;
-      if (active && textEl) textEl.textContent = this.computeWorkStatusText();
+      const hidden = String(!active);
+      if (host.dataset.baHidden !== hidden) {
+        host.dataset.baHidden = hidden;
+        host.hidden = !active;
+      }
+      if (!active || !textEl) return;
+      const text = this.computeWorkStatusText();
+      if (textEl.textContent !== text) textEl.textContent = text;
     },
 
     setStreaming(active) {
@@ -4494,6 +4578,7 @@
       if (stop) stop.hidden = !active;
       const star = document.getElementById('baStar');
       if (star) star.hidden = !active;
+      this.syncComposerState();
       this.updateWorkStatus();
       if (this.activeId) {
         const row = document.querySelector(`#baHistoryList .chat-row[data-id="${Number(this.activeId)}"]`);

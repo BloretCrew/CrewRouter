@@ -4,10 +4,22 @@
   const watchQuery = window.matchMedia('(max-width: 380px)');
   let clockTimer = null;
   let historyWasOpen = false;
+  let lastClockText = '';
+  let watchActive = false;
+  let pageObserver = null;
+
+  function syncWatchActive() {
+    const next = watchQuery.matches && !!document.querySelector('#bloraAgentPage.active');
+    if (next === watchActive && document.body?.classList.contains('ba-watch-active') === next) return;
+    watchActive = next;
+    document.body?.classList.toggle('ba-watch-active', next);
+  }
 
   function tick() {
     const now = new Date();
     const text = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (text === lastClockText) return;
+    lastClockText = text;
     document.documentElement.style.setProperty('--w-clock', JSON.stringify(text));
   }
 
@@ -53,12 +65,22 @@
     else stopClock();
     ensureToolsClose();
     setWatchHistoryDefault(event.matches);
+    syncWatchActive();
   }
 
   function init() {
     ensureToolsClose();
     if (typeof watchQuery.addEventListener === 'function') watchQuery.addEventListener('change', onViewportChange);
     else if (typeof watchQuery.addListener === 'function') watchQuery.addListener(onViewportChange);
+    const page = document.getElementById('bloraAgentPage');
+    if (page && window.MutationObserver) {
+      pageObserver = new MutationObserver(syncWatchActive);
+      pageObserver.observe(page, { attributes: true, attributeFilter: ['class'] });
+    }
+    for (const type of ['crewrouter:page', 'hashchange', 'popstate']) {
+      window.addEventListener(type, syncWatchActive, { passive: true });
+    }
+    window.addEventListener('pageshow', syncWatchActive, { passive: true });
     onViewportChange(watchQuery);
   }
 
