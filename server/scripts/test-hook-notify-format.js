@@ -91,6 +91,18 @@ test('session titles come from the summary goal or the first user query', () => 
     sessionTitleFromPrompt('<user_info>OS Version: linux</user_info>\n<user_query>把通知里的会话 ID 换成标题</user_query>'),
     '把通知里的会话 ID 换成标题'
   );
+  assert.equal(
+    sessionTitleFromPrompt('# AGENTS.md instructions for /data/CrewRouter\n\n<INSTRUCTIONS>\n每次完成对话后都进行 Git 提交\n</INSTRUCTIONS>\n<environment_context><cwd>/data/CrewRouter</cwd></environment_context>'),
+    ''
+  );
+  assert.equal(
+    sessionTitleFromPrompt('<codex_internal_context source="runtime">内部上下文</codex_internal_context>'),
+    ''
+  );
+  assert.equal(
+    sessionTitleFromPrompt('<environment_context><cwd>/data/CrewRouter</cwd></environment_context>\n<user_query>只显示真实问题</user_query>'),
+    '只显示真实问题'
+  );
   assert.equal(sessionTitleFromPrompt('普通的一段提问，没有任何包装'), '普通的一段提问，没有任何包装');
   assert.equal(clampTitle('x'.repeat(100)).length, 41);
 });

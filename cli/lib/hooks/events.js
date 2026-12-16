@@ -126,8 +126,9 @@ function redact(value) {
 const DETAIL_SCALARS = [
   'hook_event_name', 'hookEventName', 'notificationType', 'subagentType',
   'source', 'reason', 'message', 'error', 'permission_mode', 'permissionMode',
+  'turn_id', 'stop_hook_active',
 ];
-const DETAIL_KEY_RE = /^(?:hook_event_name|hookEventName|notificationType|subagentType|source|reason|message|error|permission_mode|permissionMode|session_id|sessionId|tool_name|toolName|tool_use_id|toolUseId|cwd|workspaceRoot|ts)$/;
+const DETAIL_KEY_RE = /^(?:hook_event_name|hookEventName|notificationType|subagentType|source|reason|message|error|permission_mode|permissionMode|turn_id|stop_hook_active|session_id|sessionId|tool_name|toolName|tool_use_id|toolUseId|cwd|workspaceRoot|ts)$/;
 
 function safeDetail(detail) {
   if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return {};

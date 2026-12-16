@@ -126,6 +126,18 @@ test('native P1 hook payloads map to canonical events and redact secrets and com
     }
   }
 
+  const codexStop = normalizeHook({
+    hook_event_name: 'Stop',
+    session_id: 'codex-stop-session',
+    turn_id: 'turn-codex-123',
+    stop_hook_active: false,
+    last_assistant_message: 'not reported to the server',
+  }, 'codex', undefined, { now: 1700000000000 });
+  assert.equal(codexStop.event, 'response_stop');
+  assert.equal(codexStop.detail.turn_id, 'turn-codex-123');
+  assert.equal(codexStop.detail.stop_hook_active, false);
+  assert.equal('last_assistant_message' in codexStop.detail, false);
+
   assert.equal(mapHookEvent({ hook_event_name: 'NotARealEvent' }), null);
   assert.equal(mapHookEvent({}, 'session.started'), 'session_start');
   assert.match(redact('Authorization: Bearer sk-secret1234567890'), /\[REDACTED\]/);

@@ -191,6 +191,11 @@ const INJECTED_TITLE_BLOCKS = [
   /<environment_context\b[^>]*>[\s\S]*?<\/environment_context>/gi,
   /<git_status\b[^>]*>[\s\S]*?<\/git_status>/gi,
   /<task-notification\b[^>]*>[\s\S]*?<\/task-notification>/gi,
+  /[ \t]*#[ \t]*AGENTS\.md instructions\b[\s\S]*?<\/INSTRUCTIONS>/gi,
+  /[ \t]*#[ \t]*AGENTS\.md instructions\b[^\n]*/gi,
+  /<INSTRUCTIONS\b[^>]*>[\s\S]*?<\/INSTRUCTIONS>/gi,
+  /<codex_internal_context\b[^>]*>[\s\S]*?<\/codex_internal_context>/gi,
+  /<codex_internal_context\b[^>]*>[\s\S]*$/gi,
 ];
 
 /** Collapse whitespace, strip markup and clamp a title to a notification-friendly line. */
@@ -217,9 +222,9 @@ function sessionTitleFromSummary(summary) {
 function sessionTitleFromPrompt(text) {
   let raw = String(text || '');
   if (!raw.trim()) return '';
+  for (const pattern of INJECTED_TITLE_BLOCKS) raw = raw.replace(pattern, ' ');
   const query = raw.match(/<user_query\b[^>]*>([\s\S]*?)<\/user_query>/i);
   if (query && query[1].trim()) raw = query[1];
-  for (const pattern of INJECTED_TITLE_BLOCKS) raw = raw.replace(pattern, ' ');
   return clampTitle(raw);
 }
 

@@ -79,6 +79,7 @@ function createClientEventsRouter({
     }
 
     let notifyDetail = null;
+    const eventId = strOrNull(body.event_id, 128);
     try {
       await ensureSchema(eventPool);
       // 控制体积：hook 原始输入可能很大（如 Bash 命令全文），截断保护。
@@ -90,7 +91,6 @@ function createClientEventsRouter({
       if (body.hook_version) payload.hook_version = strOrNull(body.hook_version, 32);
       if (body.client_version) payload.client_version = strOrNull(body.client_version, 64);
       if (Number.isFinite(Number(body.latency_ms))) payload.latency_ms = Math.max(0, Math.min(600000, Number(body.latency_ms)));
-      const eventId = strOrNull(body.event_id, 128);
       const userId = req.apiUser?.userId || null;
       const isRemoteTest = body.remote_test === true;
       if (eventId) payload.event_id = eventId;
@@ -110,6 +110,7 @@ function createClientEventsRouter({
     if (req.apiUser?.userId && body.remote_test !== true) {
       notify({
         userId: req.apiUser.userId,
+        eventId,
         harness,
         event,
         sessionId: identity.sessionId,

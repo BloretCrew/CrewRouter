@@ -12,7 +12,7 @@ const { clearSessionTitleCache } = require('../utils/session-title');
 // The title resolver caches per session; tests share one process, so reset it.
 test.beforeEach(() => clearSessionTitleCache());
 
-function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, summary = '', messages = null } = {}) {
+function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, summary = '', messages = null, codexEvents = [] } = {}) {
   const rows = new Map();
   const keyOf = (userId, harness, category) => `${userId}|${harness}|${category}`;
   const db = {
@@ -29,6 +29,31 @@ function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, s
       }
       if (sql.includes('FROM usage_records')) {
         return { rows: messages ? [{ messages }] : [] };
+      }
+      if (sql.includes('AS duplicate_turn')) {
+        const [userId, harness, sessionId, turnId, eventId] = params;
+        const duplicate = codexEvents.some(row =>
+          Number(row.user_id) === Number(userId) && row.harness === harness && row.session_id === sessionId
+            && row.event === 'response_stop' && row.turn_id === turnId && row.event_id !== eventId
+        );
+        return { rows: [{ duplicate_turn: duplicate }] };
+      }
+      if (sql.includes('AS has_matching_prompt')) {
+        const [userId, harness, sessionId, turnId, eventId] = params;
+        const rows = codexEvents.filter(row =>
+          Number(row.user_id) === Number(userId) && row.harness === harness && row.session_id === sessionId
+        );
+        const prompts = rows.filter(row => row.event === 'prompt_submit');
+        const hasMatchingPrompt = Boolean(turnId) && prompts.some(row => row.turn_id === turnId);
+        const hasTurnScopedPrompt = prompts.some(row => row.turn_id);
+        const stops = rows.filter(row => row.event === 'response_stop' && (!eventId || row.event_id !== eventId));
+        const hasPromptSinceStop = prompts.some(prompt => !stops.some(stop => Number(stop.seq) > Number(prompt.seq)));
+        return { rows: [{
+          has_matching_prompt: hasMatchingPrompt,
+          has_turn_scoped_prompt: hasTurnScopedPrompt,
+          has_prompt_since_stop: hasPromptSinceStop,
+          has_previous_stop: stops.length > 0,
+        }] };
       }
       if (sql.includes('INSERT INTO hook_notify_digest')) {
         const [userId, harness, category, snapshot] = params;
@@ -193,6 +218,82 @@ test('the first user query becomes the title when no summary exists', async () =
   assert.equal(out.created[0][2], 'CrewRouter · Grok · 需要你处理');
   assert.match(out.created[0][3], /会话「把通知里的会话 ID 换成标题」/);
   assert.doesNotMatch(out.created[0][3], /session-xyz/);
+});
+
+test('Codex AGENTS instructions are ignored and the next real user query becomes the title', async () => {
+  const db = fakeDb({
+    messages: [
+      { role: 'system', content: 'You are a harness.' },
+      {
+        role: 'user',
+        content: [
+          { type: 'input_text', text: '# AGENTS.md instructions for /data/CrewRouter\n\n<INSTRUCTIONS>\n每次完成对话后都进行 Git 提交\n</INSTRUCTIONS>' },
+          { type: 'input_text', text: '<environment_context><cwd>/data/CrewRouter</cwd></environment_context>' },
+        ],
+      },
+      { role: 'user', content: [{ type: 'input_text', text: '检查通知为什么总是重复' }] },
+    ],
+  });
+  const out = recorder();
+  await notifyHookEvent({
+    userId: 7,
+    harness: 'grok',
+    event: 'notification',
+    sessionId: 'codex-agents-session',
+    detail: { notificationType: 'permission_prompt' },
+  }, { db, create: out.create, bark: out.bark });
+
+  await flushHookNotifyDigest({ db, create: out.create, bark: out.bark });
+  assert.equal(out.created.length, 1);
+  assert.match(out.created[0][3], /会话「检查通知为什么总是重复」/);
+  assert.doesNotMatch(out.created[0][3], /AGENTS\.md/);
+});
+
+test('Codex stops from automatic continuation are suppressed until a new prompt arrives', async () => {
+  const events = [
+    { seq: 1, user_id: 7, harness: 'codex', session_id: 'codex-loop', event: 'prompt_submit', event_id: 'prompt-1' },
+  ];
+  const db = fakeDb({ codexEvents: events });
+  const out = recorder();
+  const base = { userId: 7, harness: 'codex', sessionId: 'codex-loop' };
+
+  events.push({ seq: 2, user_id: 7, harness: 'codex', session_id: 'codex-loop', event: 'response_stop', event_id: 'stop-1', turn_id: 'turn-a' });
+  const firstStop = await notifyHookEvent({
+    ...base,
+    event: 'response_stop',
+    eventId: 'stop-1',
+    detail: { turn_id: 'turn-a', stop_hook_active: false },
+  }, { db, create: out.create, bark: out.bark });
+  assert.equal(firstStop.queued, true);
+
+  events.push({ seq: 3, user_id: 7, harness: 'codex', session_id: 'codex-loop', event: 'response_stop', event_id: 'stop-2', turn_id: 'turn-b' });
+  const continuation = await notifyHookEvent({
+    ...base,
+    event: 'response_stop',
+    eventId: 'stop-2',
+    detail: { turn_id: 'turn-b', stop_hook_active: false },
+  }, { db, create: out.create, bark: out.bark });
+  assert.equal(continuation.skipped, true);
+  assert.equal(continuation.reason, 'codex_continuation');
+
+  events.push({ seq: 4, user_id: 7, harness: 'codex', session_id: 'codex-loop', event: 'prompt_submit', event_id: 'prompt-2', turn_id: 'turn-c' });
+  events.push({ seq: 5, user_id: 7, harness: 'codex', session_id: 'codex-loop', event: 'response_stop', event_id: 'stop-3', turn_id: 'turn-c' });
+  const realTurn = await notifyHookEvent({
+    ...base,
+    event: 'response_stop',
+    eventId: 'stop-3',
+    detail: { turn_id: 'turn-c', stop_hook_active: false },
+  }, { db, create: out.create, bark: out.bark });
+  assert.equal(realTurn.queued, true);
+
+  const activeHook = await notifyHookEvent({
+    ...base,
+    event: 'response_stop',
+    eventId: 'stop-4',
+    detail: { turn_id: 'turn-c', stop_hook_active: true },
+  }, { db, create: out.create, bark: out.bark });
+  assert.equal(activeHook.skipped, true);
+  assert.equal(activeHook.reason, 'stop_hook_active');
 });
 
 test('with no title source the body falls back to the short session id', async () => {
