@@ -14,7 +14,7 @@ async function main() {
   const browser = await import(pathToFileURL(path.join(root, 'fingerprint-core.mjs')).href);
   assert.equal(core.analyzeGlobalOutputs, browser.analyzeGlobalOutputs);
   assert.equal(metadata.source_repository, 'https://github.com/Ikaleio/lm-detector');
-  assert.equal(bank.models.length, 60);
+  assert.equal(bank.models.length, 83);
   assert.ok(Object.isFrozen(bank.models[0]));
   assert.equal(await loadBank(), await loadBank());
   for (const [file, info] of Object.entries(metadata.files)) {
@@ -27,7 +27,7 @@ async function main() {
   const result = core.analyzeGlobalOutputs(outputs, bank);
   assert.deepEqual(result, browser.analyzeGlobalOutputs(outputs, browserBank));
   assert.equal(result.used_outputs, 3);
-  assert.equal(result.results.length, 60);
+  assert.equal(result.results.length, 83);
   assert.equal(result.method, 'shared-detector-v2');
   assert.equal(result.probability_status, 'reference_calibrated');
   assert.ok(Math.abs(result.results.reduce((total, row) => total + row.probability, 0) - 1) < 1e-12);
@@ -56,7 +56,7 @@ async function main() {
     assert.equal(new Set(generated.map(item => item.id)).size, count);
     assert.ok(generated.every(item => item.expected_count >= 292 && item.expected_count <= 332));
   }
-  console.log('PASS lm-detector: 60 candidates, shared browser/server results, calibration, partial/no-model outcomes, resource integrity and input bounds; no model calls');
+  console.log('PASS lm-detector: 83 candidates, shared browser/server results, calibration, partial/no-model outcomes, resource integrity and input bounds; no model calls');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

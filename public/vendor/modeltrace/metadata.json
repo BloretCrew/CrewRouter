@@ -1,27 +1,27 @@
 {
   "schema": "crewrouter-modeltrace-metadata-v1",
   "source_repository": "https://github.com/Ikaleio/lm-detector",
-  "source_commit": "654c8334bb53951aaf04cbd61252d163649e1369",
+  "source_commit": "6140828b5d2831af20851305f1dbd5758d2b041a",
   "algorithm_version": "lm-detector-shared-v2-crewrouter.1",
-  "bank_hash": "19dfbf83960bebe70490a3f8126c0dc049fd6104599d9ceec1303ad29d36713b",
-  "detector_hash": "9117330f225a525d39d75db2616e90657e6b5d9ea1af46770389530de0a418fe",
+  "bank_hash": "ed1fdb7578f565b9311897489eeb5a4154961644db576460d1ed7276bb2432eb",
+  "detector_hash": "37c2117e6c96658a23affeb43fffe65504aef3ee50e29fc33c998e99c2e1fda7",
   "license": "MIT",
   "files": {
     "fingerprint-core.mjs": {
-      "sha256": "50101b7bca26fdeaeaddac320ec5dca1b74e9ccdaa9352581a19cc4b0f0fc999",
-      "bytes": 20415
+      "sha256": "41f781085d56d66022d228c25e6c0077b3c7321c9ba8d16c1b8f5195fb1ed453",
+      "bytes": 21100
     },
     "challenge-browser.mjs": {
-      "sha256": "48066c1737b909635e92f891877481c5a0001dbb5dd63287206c9376d64e6ec6",
-      "bytes": 18804
+      "sha256": "a497e6a6817524feda485c642ab2cd0b042225eb00160455d430553ffc7427ea",
+      "bytes": 42443
     },
     "data/unified_bank.json": {
-      "sha256": "19dfbf83960bebe70490a3f8126c0dc049fd6104599d9ceec1303ad29d36713b",
-      "bytes": 9967
+      "sha256": "ed1fdb7578f565b9311897489eeb5a4154961644db576460d1ed7276bb2432eb",
+      "bytes": 13681
     },
     "data/shared_detector.bin": {
-      "sha256": "9117330f225a525d39d75db2616e90657e6b5d9ea1af46770389530de0a418fe",
-      "bytes": 4385348
+      "sha256": "37c2117e6c96658a23affeb43fffe65504aef3ee50e29fc33c998e99c2e1fda7",
+      "bytes": 6880204
     },
     "LICENSE": {
       "sha256": "238afb57e498990742f84b9ce6167b4e256ac06104a9938ce953bc41c14bea51",

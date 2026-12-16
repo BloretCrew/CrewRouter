@@ -1,4 +1,4 @@
-// ../../tmp/crewrouter-lm-detector/shared/fingerprint-core.js
+// ../../tmp/lm-detector-inspect/shared/fingerprint-core.js
 var VALUE_MIN = 1;
 var VALUE_MAX = 355;
 var DIMENSION = VALUE_MAX - VALUE_MIN + 1;
@@ -19,6 +19,9 @@ function parseNumbers(text) {
   }
   if (current.length) runs.push(current);
   return runs.reduce((best, run) => run.length > best.length ? run : best, []);
+}
+function requestedNumbers(numbers, expectedCount) {
+  return expectedCount > 0 ? numbers.slice(0, expectedCount) : numbers;
 }
 function countNumbers(numbers) {
   const counts = Array(DIMENSION).fill(0);
@@ -63,7 +66,7 @@ function orderedBlockFeature(numbers) {
   return pieces;
 }
 
-// ../../tmp/crewrouter-lm-detector/shared/detector-codec.ts
+// ../../tmp/lm-detector-inspect/shared/detector-codec.ts
 function decodeDetector(data) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const headerLength = view.getUint32(0, true), start = Math.ceil((4 + headerLength) / 4) * 4;
@@ -75,8 +78,8 @@ function decodeDetector(data) {
   return JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + headerLength)), (_, value) => value && typeof value === "object" && "$f32" in value ? Array.from(floats.subarray(value.$f32, value.$f32 + value.n)) : value);
 }
 
-// ../../tmp/crewrouter-lm-detector/shared/positional.ts
-var WEIGHTS = [0.6, 0.15, 0.125, 0.125];
+// ../../tmp/lm-detector-inspect/shared/positional.ts
+var POSITIONAL_WEIGHTS = [0.6, 0.15, 0.125, 0.125];
 var CENTRES = Array.from({ length: 24 }, (_, i) => 1 + i * 354 / 23);
 var LAGS = [1, 2, 3, 5, 8, 13, 21, 34];
 var mean = (values) => values.reduce((sum, x) => sum + x, 0) / values.length;
@@ -140,17 +143,20 @@ function sequenceFeatures(x) {
   }
   return out;
 }
+function positionalFeatures(numbers) {
+  return [hellingerFeature(countNumbers(numbers)), orderedBlockFeature(numbers), positionKernel(numbers), sequenceFeatures(numbers)];
+}
 function positionalDecision(numbers, head) {
-  const parts = [hellingerFeature(countNumbers(numbers)), orderedBlockFeature(numbers), positionKernel(numbers), sequenceFeatures(numbers)];
+  const parts = positionalFeatures(numbers);
   const x = parts.flatMap((block, j) => {
     const p = head.params[j], scaled = block.map((v, i) => (v - p.mean[i]) / p.scale[i]);
     const length = Math.max(Math.sqrt(scaled.reduce((sum, v) => sum + v * v, 0)), 1e-12);
-    return scaled.map((v) => v / length * Math.sqrt(WEIGHTS[j]));
+    return scaled.map((v) => v / length * Math.sqrt(POSITIONAL_WEIGHTS[j]));
   });
   return head.weights.map((row, k) => row.reduce((sum, w, i) => sum + w * x[i], head.bias[k]));
 }
 
-// ../../tmp/crewrouter-lm-detector/shared/shared-detector.ts
+// ../../tmp/lm-detector-inspect/shared/shared-detector.ts
 var dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
 var mean2 = (a) => a.reduce((sum, x) => sum + x, 0) / a.length;
 var norm = (a) => {
@@ -218,7 +224,17 @@ function rankSharedNumbers(numbers, artifact) {
   if (!ranking.every(Number.isFinite)) throw new Error("\u6392\u540D\u8BA1\u7B97\u4EA7\u751F\u65E0\u6548\u6570\u503C\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5");
   return ranking;
 }
-var SEQUENCE_LIMITS = { autocorrelation: -0.23, small_step_share: 0.05 };
+var SEQUENCE_LIMITS = { autocorrelation: -0.23, small_step_share: 0.05, nearby_pair_share: 0.07 };
+function nearbyPairShare(numbers) {
+  let close = 0, pairs = 0;
+  for (let lag = 1; lag <= 3; lag++) {
+    for (let i = lag; i < numbers.length; i++) {
+      if (Math.abs(numbers[i] - numbers[i - lag]) <= 20) close++;
+      pairs++;
+    }
+  }
+  return close / pairs;
+}
 function sequenceShape(numbers) {
   const shapes = numbers.map((n) => {
     const m = mean2(n), variance = mean2(n.map((x) => (x - m) ** 2)), steps = n.slice(1).map((x, i) => x - n[i]);
@@ -231,7 +247,7 @@ function sequenceShape(numbers) {
   return {
     autocorrelation,
     small_step_share,
-    model_like: autocorrelation <= SEQUENCE_LIMITS.autocorrelation && small_step_share <= SEQUENCE_LIMITS.small_step_share
+    model_like: autocorrelation <= SEQUENCE_LIMITS.autocorrelation || small_step_share <= SEQUENCE_LIMITS.small_step_share || median(numbers.map(nearbyPairShare)) <= SEQUENCE_LIMITS.nearby_pair_share
   };
 }
 function analyzeSharedOutputs(outputs, bank, artifact, options = {}) {
@@ -250,7 +266,8 @@ function analyzeSharedOutputs(outputs, bank, artifact, options = {}) {
     };
   });
   const used = diagnostics.filter((d) => d.accepted).length;
-  const accepted = parsed.filter((_, i) => diagnostics[i].accepted);
+  const scored = parsed.map((numbers, i) => requestedNumbers(numbers, outputs[i].expected_count));
+  const accepted = scored.filter((_, i) => diagnostics[i].accepted);
   const sequence = used ? sequenceShape(accepted) : null;
   const common = {
     probability: null,
@@ -325,7 +342,7 @@ function analyzeSharedOutputs(outputs, bank, artifact, options = {}) {
     }
   };
   if (!sequence.model_like) return notModel;
-  const ranking = rankSharedNumbers(parsed, artifact);
+  const ranking = rankSharedNumbers(scored, artifact);
   const probabilities = calibrateRanking(ranking, artifact);
   const order = artifact.model_ids.map((_, i) => i).sort((i, j) => ranking[j] - ranking[i]);
   const results = order.map((i) => ({

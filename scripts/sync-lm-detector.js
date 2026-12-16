@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const esbuild = require('esbuild');
 
-const SOURCE_COMMIT = '654c8334bb53951aaf04cbd61252d163649e1369';
+const SOURCE_COMMIT = '6140828b5d2831af20851305f1dbd5758d2b041a';
 
 async function main() {
   const source = path.resolve(process.argv[2] || '');

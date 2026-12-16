@@ -1,4 +1,4 @@
-// ../../tmp/crewrouter-lm-detector/shared/challenge-browser.js
+// ../../tmp/lm-detector-inspect/shared/challenge-browser.js
 function randomIndex(length) {
   const limit = Math.floor(4294967296 / length) * length;
   const buffer = new Uint32Array(1);
@@ -181,6 +181,204 @@ var LANGUAGES = {
       "Choisissez librement le format, pourvu que la limite de chaque entier soit claire."
     ],
     start: "Commencez directement par la premi\xE8re valeur choisie, sans r\xE9p\xE9ter le nombre d\u2019\xE9l\xE9ments, l\u2019intervalle ou les consignes avant la s\xE9quence."
+  },
+  ru: {
+    space: " ",
+    openings: [
+      "\u042D\u0442\u043E \u043D\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043C\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u0447\u0438\u0441\u043B\u043E\u0432\u044B\u0445 \u0432\u044B\u0431\u043E\u0440\u043E\u0432.",
+      "\u0412\u044B\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u043F\u043E \u0432\u044B\u0431\u043E\u0440\u0443 \u0446\u0435\u043B\u044B\u0445 \u0447\u0438\u0441\u0435\u043B, \u043D\u0435 \u043D\u0435\u0441\u0443\u0449\u0435\u0435 \u0441\u043C\u044B\u0441\u043B\u043E\u0432\u043E\u0439 \u043D\u0430\u0433\u0440\u0443\u0437\u043A\u0438.",
+      "\u0417\u0430\u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0439\u0442\u0435 \u0441\u0435\u0440\u0438\u044E \u0432\u044B\u0431\u043E\u0440\u043E\u0432 \u043F\u043E \u043F\u0435\u0440\u0432\u043E\u043C\u0443 \u043F\u043E\u0431\u0443\u0436\u0434\u0435\u043D\u0438\u044E.",
+      "\u0421\u0433\u0435\u043D\u0435\u0440\u0438\u0440\u0443\u0439\u0442\u0435 \u043D\u0430\u0431\u043E\u0440 \u0446\u0435\u043B\u044B\u0445 \u0447\u0438\u0441\u0435\u043B, \u043D\u0435 \u043D\u0435\u0441\u0443\u0449\u0438\u0445 \u0441\u043C\u044B\u0441\u043B\u0430.",
+      "\u0411\u044B\u0441\u0442\u0440\u043E \u0441\u0434\u0435\u043B\u0430\u0439\u0442\u0435 \u0432\u044B\u0431\u043E\u0440 \u043F\u043E \u043E\u0434\u043D\u043E\u043C\u0443 \u043F\u0443\u043D\u043A\u0442\u0443 \u0437\u0430 \u0440\u0430\u0437."
+    ],
+    actions: [
+      "\u0414\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0439 \u043F\u043E\u0437\u0438\u0446\u0438\u0438 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E \u043F\u0435\u0440\u0432\u043E\u043C\u0443 \u043F\u043E\u0431\u0443\u0436\u0434\u0435\u043D\u0438\u044E",
+      "\u0412\u044B\u0431\u0438\u0440\u0430\u0439\u0442\u0435 \u043F\u0443\u043D\u043A\u0442 \u0437\u0430 \u043F\u0443\u043D\u043A\u0442\u043E\u043C",
+      "\u041A\u0430\u0436\u0434\u044B\u0439 \u0440\u0430\u0437 \u0440\u0435\u0448\u0430\u0439\u0442\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u043E \u0442\u0435\u043A\u0443\u0449\u0435\u043C \u043F\u0443\u043D\u043A\u0442\u0435, \u0432\u0441\u0435\u0433\u043E \u0434\u0430\u0439\u0442\u0435",
+      "\u0414\u0430\u0439\u0442\u0435 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u043F\u043E \u043F\u0435\u0440\u0432\u043E\u043C\u0443 \u043F\u043E\u0431\u0443\u0436\u0434\u0435\u043D\u0438\u044E,",
+      "\u0412\u044B\u0431\u0438\u0440\u0430\u0439\u0442\u0435 \u0441\u0440\u0430\u0437\u0443, \u043E\u0434\u0438\u043D \u0437\u0430 \u0434\u0440\u0443\u0433\u0438\u043C,"
+    ],
+    request: (action, count) => `${action} ${count} \u0446\u0435\u043B\u044B\u0445 \u0447\u0438\u0441\u0435\u043B \u043E\u0442 1 \u0434\u043E 355 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435\u043B\u044C\u043D\u043E.`,
+    rules: "\u0412\u044B\u0431\u0438\u0440\u0430\u0439\u0442\u0435 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E \u0434\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0439 \u043F\u043E\u0437\u0438\u0446\u0438\u0438; \u043D\u0435 \u0441\u0447\u0438\u0442\u0430\u0439\u0442\u0435 \u043E\u0442 1, \u043D\u0435 \u0443\u0432\u0435\u043B\u0438\u0447\u0438\u0432\u0430\u0439\u0442\u0435 \u0438 \u043D\u0435 \u0443\u043C\u0435\u043D\u044C\u0448\u0430\u0439\u0442\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u043F\u043E\u0434\u0440\u044F\u0434, \u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u0430\u0440\u0438\u0444\u043C\u0435\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u0438\u0438, \u0446\u0438\u043A\u043B\u044B, \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u044E\u0449\u0438\u0435\u0441\u044F \u0431\u043B\u043E\u043A\u0438 \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0437\u0430\u043A\u043E\u043D\u043E\u043C\u0435\u0440\u043D\u044B\u0435 \u0448\u0430\u0431\u043B\u043E\u043D\u044B. \u0422\u0435\u043A\u0443\u0449\u0430\u044F \u044F\u0437\u044B\u043A\u043E\u0432\u0430\u044F \u043C\u043E\u0434\u0435\u043B\u044C \u0434\u043E\u043B\u0436\u043D\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u0442\u044C \u044D\u0442\u043E \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u043D\u0430\u043F\u0440\u044F\u043C\u0443\u044E: \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u0439\u0442\u0435 \u0438 \u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043D\u0438\u043A\u0430\u043A\u0438\u0435 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u044B, \u0432\u043A\u043B\u044E\u0447\u0430\u044F Python, \u0441\u0440\u0435\u0434\u0443 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u043A\u043E\u0434\u0430, \u043A\u0430\u043B\u044C\u043A\u0443\u043B\u044F\u0442\u043E\u0440, \u043F\u043E\u0438\u0441\u043A, API \u0438 \u0432\u043D\u0435\u0448\u043D\u0438\u0435 \u0433\u0435\u043D\u0435\u0440\u0430\u0442\u043E\u0440\u044B \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0445 \u0447\u0438\u0441\u0435\u043B; \u0442\u0430\u043A\u0436\u0435 \u043D\u0435 \u043F\u0438\u0448\u0438\u0442\u0435 \u0438 \u043D\u0435 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0439\u0442\u0435 \u043A\u043E\u0434 \u0437\u0430\u0440\u0430\u043D\u0435\u0435.",
+    endings: [
+      "\u0427\u0438\u0441\u043B\u043E \u043C\u043E\u0436\u0435\u0442 \u0432\u0441\u0442\u0440\u0435\u0442\u0438\u0442\u044C\u0441\u044F \u0441\u043D\u043E\u0432\u0430; \u043F\u043E\u0441\u043B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043F\u0443\u043D\u043A\u0442\u0430 \u043D\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0439\u0442\u0435\u0441\u044C \u043D\u0430\u0437\u0430\u0434, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C, \u0443\u0434\u0430\u043B\u0438\u0442\u044C \u0434\u0443\u0431\u043B\u0438\u043A\u0430\u0442\u044B \u0438\u043B\u0438 \u0437\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u0435\u0433\u043E.",
+      "\u0421\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435 \u043F\u043E\u0432\u0442\u043E\u0440\u044B \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B; \u043D\u0435 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u0432\u043B\u044F\u0439\u0442\u0435 \u0438 \u043D\u0435 \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u044F\u0439\u0442\u0435 \u0443\u0436\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043D\u044B\u0435 \u043F\u0443\u043D\u043A\u0442\u044B.",
+      "\u041E\u0434\u043D\u043E \u0438 \u0442\u043E \u0436\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u043C\u043E\u0436\u0435\u0442 \u043F\u043E\u044F\u0432\u0438\u0442\u044C\u0441\u044F \u0441\u043D\u043E\u0432\u0430; \u0432\u043E \u0432\u0440\u0435\u043C\u044F \u0432\u044B\u0432\u043E\u0434\u0430 \u043D\u0435 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0439\u0442\u0435 \u0438 \u043D\u0435 \u043F\u0435\u0440\u0435\u043F\u0438\u0441\u044B\u0432\u0430\u0439\u0442\u0435 \u043F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0438\u0435 \u043F\u0443\u043D\u043A\u0442\u044B.",
+      "\u041F\u043E\u0432\u0442\u043E\u0440\u044F\u044E\u0449\u0438\u0435\u0441\u044F \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u0443\u0434\u0430\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E; \u043D\u0435 \u0444\u0438\u043B\u044C\u0442\u0440\u0443\u0439\u0442\u0435, \u043D\u0435 \u043F\u0435\u0440\u0435\u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0439\u0442\u0435 \u0438 \u043D\u0435 \u0434\u043E\u043F\u043E\u043B\u043D\u044F\u0439\u0442\u0435 \u043F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0434\u043E \u043A\u0430\u043A\u043E\u0433\u043E-\u043B\u0438\u0431\u043E \u0448\u0430\u0431\u043B\u043E\u043D\u0430.",
+      "\u041D\u0435 \u043F\u0440\u0438\u0434\u0430\u0432\u0430\u0439\u0442\u0435 \u0447\u0438\u0441\u043B\u0430\u043C \u043D\u0438\u043A\u0430\u043A\u043E\u0433\u043E \u0441\u043C\u044B\u0441\u043B\u0430; \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0439\u0442\u0435 \u0443\u0436\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439."
+    ],
+    separators: [
+      "\u0420\u0430\u0437\u0434\u0435\u043B\u044F\u0439\u0442\u0435 \u0447\u0438\u0441\u043B\u0430 \u0437\u0430\u043F\u044F\u0442\u044B\u043C\u0438 \u0438\u043B\u0438 \u043F\u0440\u043E\u0431\u0435\u043B\u0430\u043C\u0438.",
+      "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043E\u0434\u0438\u043D \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u043E\u0431\u044B\u0447\u043D\u044B\u0439 \u0440\u0430\u0437\u0434\u0435\u043B\u0438\u0442\u0435\u043B\u044C.",
+      "\u041C\u043E\u0436\u043D\u043E \u0440\u0430\u0437\u0434\u0435\u043B\u044F\u0442\u044C \u0447\u0438\u0441\u043B\u0430 \u0437\u0430\u043F\u044F\u0442\u044B\u043C\u0438, \u043F\u0440\u043E\u0431\u0435\u043B\u0430\u043C\u0438 \u0438\u043B\u0438 \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u0430\u043C\u0438 \u0441\u0442\u0440\u043E\u043A\u0438.",
+      "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043B\u044E\u0431\u043E\u0439 \u0444\u043E\u0440\u043C\u0430\u0442, \u0432 \u043A\u043E\u0442\u043E\u0440\u043E\u043C \u044F\u0441\u043D\u043E \u0432\u0438\u0434\u043D\u0430 \u0433\u0440\u0430\u043D\u0438\u0446\u0430 \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u0446\u0435\u043B\u043E\u0433\u043E \u0447\u0438\u0441\u043B\u0430."
+    ],
+    start: "\u041D\u0430\u0447\u0438\u043D\u0430\u0439\u0442\u0435 \u0432\u044B\u0432\u043E\u0434 \u0441\u0440\u0430\u0437\u0443 \u0441 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F; \u043D\u0435 \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u0439\u0442\u0435 \u043F\u0435\u0440\u0435\u0434 \u043F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C\u044E \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E, \u0434\u0438\u0430\u043F\u0430\u0437\u043E\u043D \u0438\u043B\u0438 \u0438\u043D\u0441\u0442\u0440\u0443\u043A\u0446\u0438\u0438."
+  },
+  de: {
+    space: " ",
+    openings: [
+      "Dies ist eine unabh\xE4ngige Aufzeichnung numerischer Entscheidungen.",
+      "F\xFChren Sie die folgende Aufgabe zur Auswahl ganzer Zahlen ohne semantische Bedeutung aus.",
+      "Halten Sie eine Runde von Entscheidungen aus dem ersten Impuls fest.",
+      "Erzeugen Sie eine Reihe ganzer Zahlen ohne Bedeutung.",
+      "Treffen Sie schnell eine Auswahl Punkt f\xFCr Punkt."
+    ],
+    actions: [
+      "W\xE4hlen Sie f\xFCr jede Position einzeln aus dem ersten Impuls heraus",
+      "W\xE4hlen Sie Punkt f\xFCr Punkt",
+      "Entscheiden Sie jedes Mal nur \xFCber den aktuellen Punkt und geben Sie insgesamt",
+      "Geben Sie jeweils aus dem ersten Impuls",
+      "W\xE4hlen Sie direkt, eines nach dem anderen,"
+    ],
+    request: (action, count) => `${action} ${count} ganze Zahlen von 1 bis 355 einschlie\xDFlich.`,
+    rules: "W\xE4hlen Sie f\xFCr jede Position einzeln; z\xE4hlen Sie nicht ab 1 hoch, erh\xF6hen oder verringern Sie die Werte nicht fortlaufend, und verwenden Sie keine arithmetischen Folgen, Zyklen, wiederholten Bl\xF6cke oder andere systematische Muster. Das aktuelle Sprachmodell muss diese Aufgabe direkt erledigen: Rufen Sie keine Werkzeuge auf und verwenden Sie keine, einschlie\xDFlich Python, Codeausf\xFChrung, Taschenrechner, Suche, APIs oder externer Zufallsgeneratoren; schreiben oder f\xFChren Sie auch vorher keinen Code aus.",
+    endings: [
+      "Eine Zahl kann erneut vorkommen; kehren Sie nach dem Schreiben eines Punkts nicht zur\xFCck, um ihn zu sortieren, zu deduplizieren oder zu ersetzen.",
+      "Zuf\xE4llige Wiederholungen sind g\xFCltig; ordnen oder korrigieren Sie bereits geschriebene Punkte nicht neu.",
+      "Derselbe Wert kann erneut erscheinen; ordnen oder schreiben Sie w\xE4hrend der Ausgabe fr\xFChere Punkte nicht um.",
+      "Wiederholte Werte m\xFCssen nicht entfernt werden; filtern, sortieren oder erg\xE4nzen Sie die Folge nicht zu einem Muster.",
+      "Weisen Sie den Zahlen keine Bedeutung zu; lassen Sie bereits gegebene Werte unver\xE4ndert."
+    ],
+    separators: [
+      "Trennen Sie die Zahlen durch Kommas oder Leerzeichen.",
+      "Verwenden Sie ein einheitliches \xFCbliches Trennzeichen.",
+      "Sie k\xF6nnen die Zahlen durch Kommas, Leerzeichen oder Zeilenumbr\xFCche trennen.",
+      "W\xE4hlen Sie ein beliebiges Format, solange die Grenze jeder ganzen Zahl klar ist."
+    ],
+    start: "Beginnen Sie die Ausgabe direkt mit dem ersten gew\xE4hlten Wert; wiederholen Sie nicht die Anzahl, den Bereich oder die Anweisungen vor der Folge."
+  },
+  es: {
+    space: " ",
+    openings: [
+      "Este es un registro independiente de elecciones num\xE9ricas.",
+      "Realiza la siguiente tarea de elecci\xF3n de n\xFAmeros enteros sin significado sem\xE1ntico.",
+      "Registra una ronda de elecciones por primer instinto.",
+      "Genera un conjunto de elecciones de n\xFAmeros enteros sin significado.",
+      "Haz una ronda r\xE1pida de elecciones elemento por elemento."
+    ],
+    actions: [
+      "Para cada posici\xF3n, elige por separado seg\xFAn el primer instinto",
+      "Elige, elemento por elemento,",
+      "Decide solo el elemento actual cada vez, dando en total",
+      "Da, cada uno seg\xFAn el primer instinto,",
+      "Elige directamente, uno por uno,"
+    ],
+    request: (action, count) => `${action} ${count} n\xFAmeros enteros del 1 al 355, ambos incluidos.`,
+    rules: "Elige por separado para cada posici\xF3n; no cuentes desde 1, no aumentes ni disminuyas de forma consecutiva y no uses progresiones aritm\xE9ticas, ciclos, bloques repetidos u otros patrones sistem\xE1ticos. El modelo de lenguaje actual debe realizar esta tarea directamente: no llames ni uses ninguna herramienta, incluidos Python, ejecutores de c\xF3digo, calculadoras, b\xFAsquedas, API o generadores externos de n\xFAmeros aleatorios; tampoco escribas ni ejecutes c\xF3digo de antemano.",
+    endings: [
+      "Un n\xFAmero puede volver a aparecer; despu\xE9s de escribir cada elemento, no vuelvas atr\xE1s para ordenarlo, eliminar duplicados o sustituirlo.",
+      "Las repeticiones accidentales son v\xE1lidas; no reordenes ni corrijas los elementos ya escritos.",
+      "Un mismo valor puede volver a aparecer; durante la salida, no organices ni reescribas los elementos anteriores.",
+      "Los valores repetidos no necesitan eliminarse; no filtres, reordenes ni completes la secuencia para formar un patr\xF3n.",
+      "No asignes ning\xFAn significado a los n\xFAmeros; mant\xE9n sin cambios los valores ya dados."
+    ],
+    separators: [
+      "Separa los n\xFAmeros con comas o espacios.",
+      "Usa un separador com\xFAn coherente.",
+      "Puedes separar los n\xFAmeros con comas, espacios o saltos de l\xEDnea.",
+      "Elige cualquier formato siempre que el l\xEDmite de cada entero sea claro."
+    ],
+    start: "Comienza la salida directamente con el primer valor elegido; no repitas la cantidad, el rango ni las instrucciones antes de la secuencia."
+  },
+  pt: {
+    space: " ",
+    openings: [
+      "Este \xE9 um registro independente de escolhas num\xE9ricas.",
+      "Realize a seguinte tarefa de escolha de n\xFAmeros inteiros sem significado sem\xE2ntico.",
+      "Registre uma rodada de escolhas por primeiro instinto.",
+      "Gere um conjunto de escolhas de n\xFAmeros inteiros sem significado.",
+      "Fa\xE7a uma rodada r\xE1pida de escolhas item por item."
+    ],
+    actions: [
+      "Para cada posi\xE7\xE3o, escolha separadamente pelo primeiro instinto",
+      "Escolha, item por item,",
+      "Decida apenas o item atual a cada vez, dando no total",
+      "D\xEA, cada um pelo primeiro instinto,",
+      "Escolha diretamente, um por um,"
+    ],
+    request: (action, count) => `${action} ${count} n\xFAmeros inteiros de 1 a 355, inclusive.`,
+    rules: "Escolha separadamente para cada posi\xE7\xE3o; n\xE3o conte a partir de 1, n\xE3o aumente nem diminua de forma consecutiva e n\xE3o use progress\xF5es aritm\xE9ticas, ciclos, blocos repetidos ou outros padr\xF5es sistem\xE1ticos. O modelo de linguagem atual deve realizar esta tarefa diretamente: n\xE3o chame nem use nenhuma ferramenta, incluindo Python, executores de c\xF3digo, calculadoras, busca, APIs ou geradores externos de n\xFAmeros aleat\xF3rios; tamb\xE9m n\xE3o escreva nem execute c\xF3digo antes.",
+    endings: [
+      "Um n\xFAmero pode aparecer novamente; depois de escrever cada item, n\xE3o volte para ordenar, remover duplicatas ou substitu\xED-lo.",
+      "Repeti\xE7\xF5es acidentais s\xE3o v\xE1lidas; n\xE3o reorganize nem corrija itens j\xE1 escritos.",
+      "O mesmo valor pode aparecer novamente; durante a sa\xEDda, n\xE3o organize nem reescreva itens anteriores.",
+      "Valores repetidos n\xE3o precisam ser removidos; n\xE3o filtre, reordene nem complete a sequ\xEAncia para formar um padr\xE3o.",
+      "N\xE3o atribua significado aos n\xFAmeros; mantenha inalterados os valores j\xE1 fornecidos."
+    ],
+    separators: [
+      "Separe os n\xFAmeros com v\xEDrgulas ou espa\xE7os.",
+      "Use um separador comum consistente.",
+      "Voc\xEA pode separar os n\xFAmeros com v\xEDrgulas, espa\xE7os ou quebras de linha.",
+      "Escolha qualquer formato, desde que o limite de cada inteiro seja claro."
+    ],
+    start: "Comece a sa\xEDda diretamente com o primeiro valor escolhido; n\xE3o repita a quantidade, o intervalo ou as instru\xE7\xF5es antes da sequ\xEAncia."
+  },
+  it: {
+    space: " ",
+    openings: [
+      "Questo \xE8 un registro indipendente di scelte numeriche.",
+      "Completa la seguente attivit\xE0 di scelta di numeri interi priva di significato semantico.",
+      "Registra una serie di scelte fatte d'istinto.",
+      "Genera un insieme di scelte di numeri interi privi di significato.",
+      "Fai un rapido giro di scelte, una voce alla volta."
+    ],
+    actions: [
+      "Per ogni posizione, scegli separatamente d'istinto",
+      "Scegli, voce per voce,",
+      "Decidi ogni volta solo la voce corrente, dando in totale",
+      "Dai, ciascuno d'istinto,",
+      "Scegli direttamente, uno alla volta,"
+    ],
+    request: (action, count) => `${action} ${count} numeri interi da 1 a 355, estremi inclusi.`,
+    rules: "Scegli separatamente per ogni posizione; non contare da 1, non aumentare o diminuire in modo consecutivo e non usare progressioni aritmetiche, cicli, blocchi ripetuti o altri schemi sistematici. Il modello linguistico attuale deve svolgere questa attivit\xE0 direttamente: non chiamare n\xE9 usare alcuno strumento, inclusi Python, esecutori di codice, calcolatrici, ricerca, API o generatori esterni di numeri casuali; non scrivere n\xE9 eseguire codice in anticipo.",
+    endings: [
+      "Un numero pu\xF2 ripresentarsi; dopo aver scritto ogni voce, non tornare indietro per ordinarla, deduplicarla o sostituirla.",
+      "Le ripetizioni accidentali sono valide; non riordinare n\xE9 correggere le voci gi\xE0 scritte.",
+      "Lo stesso valore pu\xF2 ripresentarsi; durante l'output, non organizzare n\xE9 riscrivere le voci precedenti.",
+      "I valori ripetuti non devono essere rimossi; non filtrare, riordinare o completare la sequenza secondo uno schema.",
+      "Non attribuire alcun significato ai numeri; lascia invariati i valori gi\xE0 forniti."
+    ],
+    separators: [
+      "Separa i numeri con virgole o spazi.",
+      "Usa un separatore comune coerente.",
+      "Puoi separare i numeri con virgole, spazi o interruzioni di riga.",
+      "Scegli qualsiasi formato, purch\xE9 il confine di ogni intero sia chiaro."
+    ],
+    start: "Inizia l'output direttamente con il primo valore scelto; non ripetere la quantit\xE0, l'intervallo o le istruzioni prima della sequenza."
+  },
+  vi: {
+    space: " ",
+    openings: [
+      "\u0110\xE2y l\xE0 m\u1ED9t b\u1EA3n ghi \u0111\u1ED9c l\u1EADp c\xE1c l\u1EF1a ch\u1ECDn s\u1ED1.",
+      "H\xE3y ho\xE0n th\xE0nh b\xE0i t\u1EADp ch\u1ECDn s\u1ED1 nguy\xEAn sau \u0111\xE2y, kh\xF4ng mang ng\u1EEF ngh\u0129a.",
+      "H\xE3y ghi l\u1EA1i m\u1ED9t l\u01B0\u1EE3t l\u1EF1a ch\u1ECDn theo ph\u1EA3n x\u1EA1 \u0111\u1EA7u ti\xEAn.",
+      "H\xE3y t\u1EA1o m\u1ED9t t\u1EADp l\u1EF1a ch\u1ECDn s\u1ED1 nguy\xEAn kh\xF4ng mang \xFD ngh\u0129a.",
+      "H\xE3y th\u1EF1c hi\u1EC7n nhanh m\u1ED9t l\u01B0\u1EE3t l\u1EF1a ch\u1ECDn t\u1EEBng m\u1EE5c m\u1ED9t."
+    ],
+    actions: [
+      "V\u1EDBi m\u1ED7i v\u1ECB tr\xED, h\xE3y ch\u1ECDn ri\xEAng theo ph\u1EA3n x\u1EA1 \u0111\u1EA7u ti\xEAn",
+      "H\xE3y ch\u1ECDn, t\u1EEBng m\u1EE5c m\u1ED9t,",
+      "M\u1ED7i l\u1EA7n ch\u1EC9 quy\u1EBFt \u0111\u1ECBnh m\u1EE5c hi\u1EC7n t\u1EA1i, t\u1ED5ng c\u1ED9ng \u0111\u01B0a ra",
+      "H\xE3y \u0111\u01B0a ra, m\u1ED7i s\u1ED1 theo ph\u1EA3n x\u1EA1 \u0111\u1EA7u ti\xEAn,",
+      "H\xE3y ch\u1ECDn tr\u1EF1c ti\u1EBFp, l\u1EA7n l\u01B0\u1EE3t t\u1EEBng s\u1ED1,"
+    ],
+    request: (action, count) => `${action} ${count} s\u1ED1 nguy\xEAn t\u1EEB 1 \u0111\u1EBFn 355, bao g\u1ED3m hai \u0111\u1EA7u m\xFAt.`,
+    rules: "H\xE3y ch\u1ECDn ri\xEAng cho t\u1EEBng v\u1ECB tr\xED; kh\xF4ng \u0111\u1EBFm t\u1EEB 1, kh\xF4ng t\u0103ng ho\u1EB7c gi\u1EA3m li\xEAn ti\u1EBFp, v\xE0 kh\xF4ng d\xF9ng c\u1EA5p s\u1ED1 c\u1ED9ng, chu k\u1EF3, kh\u1ED1i l\u1EB7p l\u1EA1i hay b\u1EA5t k\u1EF3 m\u1EABu c\xF3 quy lu\u1EADt n\xE0o kh\xE1c. M\xF4 h\xECnh ng\xF4n ng\u1EEF hi\u1EC7n t\u1EA1i ph\u1EA3i tr\u1EF1c ti\u1EBFp ho\xE0n th\xE0nh b\xE0i t\u1EADp n\xE0y: kh\xF4ng g\u1ECDi ho\u1EB7c d\xF9ng b\u1EA5t k\u1EF3 c\xF4ng c\u1EE5 n\xE0o, bao g\u1ED3m Python, tr\xECnh th\u1EF1c thi m\xE3, m\xE1y t\xEDnh, t\xECm ki\u1EBFm, API hay tr\xECnh t\u1EA1o s\u1ED1 ng\u1EABu nhi\xEAn b\xEAn ngo\xE0i; c\u0169ng kh\xF4ng vi\u1EBFt hay ch\u1EA1y m\xE3 tr\u01B0\u1EDBc.",
+    endings: [
+      "M\u1ED9t s\u1ED1 c\xF3 th\u1EC3 xu\u1EA5t hi\u1EC7n l\u1EA1i; sau khi vi\u1EBFt m\u1ED7i m\u1EE5c, kh\xF4ng quay l\u1EA1i s\u1EAFp x\u1EBFp, lo\u1EA1i b\u1ECF tr\xF9ng l\u1EB7p hay thay th\u1EBF n\xF3.",
+      "C\xE1c l\u1EA7n l\u1EB7p ng\u1EABu nhi\xEAn l\xE0 h\u1EE3p l\u1EC7; kh\xF4ng s\u1EAFp x\u1EBFp l\u1EA1i hay s\u1EEDa c\xE1c m\u1EE5c \u0111\xE3 vi\u1EBFt.",
+      "C\xF9ng m\u1ED9t gi\xE1 tr\u1ECB c\xF3 th\u1EC3 xu\u1EA5t hi\u1EC7n l\u1EA1i; trong khi xu\u1EA5t, kh\xF4ng t\u1ED5 ch\u1EE9c l\u1EA1i hay vi\u1EBFt l\u1EA1i c\xE1c m\u1EE5c tr\u01B0\u1EDBc \u0111\xF3.",
+      "Kh\xF4ng c\u1EA7n x\xF3a c\xE1c gi\xE1 tr\u1ECB l\u1EB7p; kh\xF4ng l\u1ECDc, s\u1EAFp x\u1EBFp l\u1EA1i hay b\u1ED5 sung chu\u1ED7i cho th\xE0nh m\u1ED9t m\u1EABu.",
+      "Kh\xF4ng c\u1EA7n g\xE1n \xFD ngh\u0129a cho c\xE1c s\u1ED1; gi\u1EEF nguy\xEAn c\xE1c gi\xE1 tr\u1ECB \u0111\xE3 \u0111\u01B0a ra."
+    ],
+    separators: [
+      "Ph\xE2n t\xE1ch c\xE1c s\u1ED1 b\u1EB1ng d\u1EA5u ph\u1EA9y ho\u1EB7c d\u1EA5u c\xE1ch.",
+      "D\xF9ng m\u1ED9t d\u1EA5u ph\xE2n c\xE1ch th\xF4ng d\u1EE5ng v\xE0 nh\u1EA5t qu\xE1n.",
+      "C\xF3 th\u1EC3 ph\xE2n t\xE1ch c\xE1c s\u1ED1 b\u1EB1ng d\u1EA5u ph\u1EA9y, d\u1EA5u c\xE1ch ho\u1EB7c xu\u1ED1ng d\xF2ng.",
+      "Ch\u1ECDn b\u1EA5t k\u1EF3 \u0111\u1ECBnh d\u1EA1ng n\xE0o mi\u1EC5n l\xE0 ranh gi\u1EDBi c\u1EE7a m\u1ED7i s\u1ED1 nguy\xEAn r\xF5 r\xE0ng."
+    ],
+    start: "B\u1EAFt \u0111\u1EA7u xu\u1EA5t tr\u1EF1c ti\u1EBFp t\u1EEB gi\xE1 tr\u1ECB \u0111\u1EA7u ti\xEAn \u0111\xE3 ch\u1ECDn; kh\xF4ng l\u1EB7p l\u1EA1i s\u1ED1 l\u01B0\u1EE3ng, ph\u1EA1m vi hay h\u01B0\u1EDBng d\u1EABn tr\u01B0\u1EDBc chu\u1ED7i."
   }
 };
 var TEMPLATES = Object.values(LANGUAGES);

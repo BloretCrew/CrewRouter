@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createHash, webcrypto } = require('node:crypto');
 
-const SOURCE_COMMIT = '654c8334bb53951aaf04cbd61252d163649e1369';
+const SOURCE_COMMIT = '6140828b5d2831af20851305f1dbd5758d2b041a';
 const ALGORITHM_VERSION = 'lm-detector-shared-v2-crewrouter.1';
 const FILES = ['fingerprint-core.mjs', 'challenge-browser.mjs', 'data/unified_bank.json', 'data/shared_detector.bin', 'LICENSE'];
 let assetsPromise;

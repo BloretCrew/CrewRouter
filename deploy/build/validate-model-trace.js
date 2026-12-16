@@ -8,7 +8,7 @@ function validateModelTrace(publicRoot) {
   const root = path.join(publicRoot, 'vendor/modeltrace');
   const metadata = JSON.parse(fs.readFileSync(path.join(root, 'metadata.json'), 'utf8'));
   const files = ['fingerprint-core.mjs', 'challenge-browser.mjs', 'data/unified_bank.json', 'data/shared_detector.bin', 'LICENSE'];
-  if (metadata.schema !== 'crewrouter-modeltrace-metadata-v1' || metadata.source_commit !== '654c8334bb53951aaf04cbd61252d163649e1369' || metadata.algorithm_version !== 'lm-detector-shared-v2-crewrouter.1') throw new Error('Invalid ModelTrace release version');
+  if (metadata.schema !== 'crewrouter-modeltrace-metadata-v1' || metadata.source_commit !== '6140828b5d2831af20851305f1dbd5758d2b041a' || metadata.algorithm_version !== 'lm-detector-shared-v2-crewrouter.1') throw new Error('Invalid ModelTrace release version');
   for (const file of files) {
     const bytes = fs.readFileSync(path.join(root, file));
     const info = metadata.files?.[file];
