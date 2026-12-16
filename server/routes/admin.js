@@ -24,6 +24,7 @@ router.use(require('./admin/settings'));
 router.use(require('./admin/account-settings'));
 router.use(require('./admin/github-login'));
 router.use(require('./admin/agent-web'));
+router.use(require('./admin/benchmark-ranking-settings'));
 router.use(require('./admin/retention'));
 router.use(require('./admin/feishu'));
 router.use(require('./admin/redemption'));

@@ -1657,6 +1657,12 @@
             },
             {
               "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/benchmark-rankings"
+            },
+            {
+              "methods": [
                 "POST"
               ],
               "path": "/api/admin/agent-web/test"
@@ -1716,6 +1722,12 @@
                 "GET"
               ],
               "path": "/api/admin/agent-web"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/benchmark-rankings"
             }
           ]
         },

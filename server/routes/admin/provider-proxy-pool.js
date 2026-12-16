@@ -187,6 +187,13 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
     if (settings.agent_web) {
       settings.agent_web = maskAgentWebConfig(settings.agent_web);
     }
+    if (settings.benchmark_rankings && typeof settings.benchmark_rankings === 'object') {
+      settings.benchmark_rankings = {
+        ...settings.benchmark_rankings,
+        apiKey: settings.benchmark_rankings.apiKey ? MASKED_SECRET : '',
+        hasApiKey: !!settings.benchmark_rankings.apiKey,
+      };
+    }
     res.json(settings);
   } catch (error) {
     Logger.error('[获取系统设置] 错误:', error);

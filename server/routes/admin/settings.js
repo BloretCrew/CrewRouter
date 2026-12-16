@@ -55,6 +55,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
       if (entries.some(([key]) => key === 'agent_web')) {
         return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
       }
+      if (entries.some(([key]) => key === 'benchmark_rankings')) {
+        return res.status(400).json({ error: '请使用 /api/admin/benchmark-rankings 更新榜单同步配置', code: 'use_benchmark_rankings_endpoint' });
+      }
       if (entries.some(([key]) => /^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key))) {
         return res.status(400).json({ error: '全局价格源配置已移除，请在供应商配置中维护价格目录 URL' });
       }
@@ -66,6 +69,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
         }
         if (key === 'agent_web') {
           return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
+        }
+        if (key === 'benchmark_rankings') {
+          return res.status(400).json({ error: '请使用 /api/admin/benchmark-rankings 更新榜单同步配置', code: 'use_benchmark_rankings_endpoint' });
         }
         // model_list 校验：必须保留至少一个非 fusion 模型（除非只配了 fusion）
         if (key === 'model_list' && Array.isArray(value)) {
@@ -93,6 +99,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
     }
     if (key === 'agent_web') {
       return res.status(400).json({ error: '请使用 /api/admin/agent-web 更新 Agent 资料设置', code: 'use_agent_web_endpoint' });
+    }
+    if (key === 'benchmark_rankings') {
+      return res.status(400).json({ error: '请使用 /api/admin/benchmark-rankings 更新榜单同步配置', code: 'use_benchmark_rankings_endpoint' });
     }
     if (/^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key)) {
       return res.status(400).json({ error: '全局价格源配置已移除，请在供应商配置中维护价格目录 URL' });

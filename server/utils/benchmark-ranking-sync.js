@@ -1,6 +1,10 @@
 'use strict';
 
-const config = require('../config-loader');
+const {
+  getBenchmarkRankingConfig,
+  normalizeBaseUrl,
+  normalizeArenaConfigs
+} = require('./benchmark-ranking-config');
 const {
   normalizeExternalRankings,
   parseArtificialAnalysisPayload,
@@ -17,27 +21,10 @@ const ARENA_CONFIG_LABELS = {
 const MAX_ARENA_PAGES = 30;
 const ARTIFICIAL_ANALYSIS_LEADERBOARD_PATH = '/leaderboards/models';
 
-function apiKey() {
-  return String(process.env.ARTIFICIAL_ANALYSIS_API_KEY
-    || process.env.CR_ARTIFICIAL_ANALYSIS_API_KEY
-    || config.benchmarkRankings?.artificialAnalysisApiKey
-    || '').trim();
-}
-
-function artificialAnalysisBaseUrl() {
-  return String(process.env.CR_ARTIFICIAL_ANALYSIS_BASE_URL
-    || config.benchmarkRankings?.artificialAnalysisBaseUrl
-    || 'https://artificialanalysis.ai').replace(/\/+$/, '');
-}
-
 const MAX_ARTIFICIAL_ANALYSIS_PAGES = 20;
 
-function arenaConfigs() {
-  const configured = config.benchmarkRankings?.lmarenaConfigs;
-  const raw = process.env.CR_LMARENA_CONFIGS
-    || (Array.isArray(configured) ? configured.join(',') : configured)
-    || 'webdev';
-  return raw.split(',').map(item => item.trim()).filter(Boolean);
+function arenaConfigsFromValue(value) {
+  return normalizeArenaConfigs(value);
 }
 
 async function connectTransaction(db) {
@@ -161,8 +148,7 @@ function extractInitialModelsFromHtml(html) {
   return null;
 }
 
-async function fetchArtificialAnalysisLeaderboardPage() {
-  const baseUrl = artificialAnalysisBaseUrl();
+async function fetchArtificialAnalysisLeaderboardPage(baseUrl = 'https://artificialanalysis.ai') {
   const html = await fetchText(`${baseUrl}${ARTIFICIAL_ANALYSIS_LEADERBOARD_PATH}`, {
     sourceLabel: 'Artificial Analysis'
   });
@@ -173,10 +159,11 @@ async function fetchArtificialAnalysisLeaderboardPage() {
   return models;
 }
 
-async function fetchArtificialAnalysis() {
-  const key = apiKey();
-  if (!key) return fetchArtificialAnalysisLeaderboardPage().then(models => parseArtificialAnalysisPayload({ models }));
-  const baseUrl = artificialAnalysisBaseUrl();
+async function fetchArtificialAnalysis(options = {}) {
+  const resolved = options.config || await getBenchmarkRankingConfig();
+  const key = String(resolved.apiKey || '').trim();
+  const baseUrl = normalizeBaseUrl(resolved.baseUrl);
+  if (!key) return fetchArtificialAnalysisLeaderboardPage(baseUrl).then(models => parseArtificialAnalysisPayload({ models }));
   const rows = [];
   const seen = new Map();
   let page = 1;
@@ -228,10 +215,11 @@ async function fetchArtificialAnalysis() {
   return records;
 }
 
-async function fetchArena() {
-  const dataset = config.benchmarkRankings?.lmarenaDataset || 'lmarena-ai/leaderboard-dataset';
+async function fetchArena(options = {}) {
+  const resolved = options.config || await getBenchmarkRankingConfig();
+  const dataset = resolved.dataset || 'lmarena-ai/leaderboard-dataset';
   const records = [];
-  for (const arenaConfig of arenaConfigs()) {
+  for (const arenaConfig of resolved.arenaConfigs || ['webdev']) {
     const rows = [];
     let offset = 0;
     let total = Infinity;
@@ -267,11 +255,12 @@ async function fetchArena() {
 
 async function syncExternalBenchmarks(db, sources = ['artificial_analysis', 'arena']) {
   const wanted = new Set(Array.isArray(sources) ? sources : [sources]);
+  const resolvedConfig = await getBenchmarkRankingConfig(db);
   const results = [];
   for (const source of wanted) {
     try {
-      const records = source === 'artificial_analysis' ? await fetchArtificialAnalysis()
-        : source === 'arena' ? await fetchArena()
+      const records = source === 'artificial_analysis' ? await fetchArtificialAnalysis({ config: resolvedConfig })
+        : source === 'arena' ? await fetchArena({ config: resolvedConfig })
           : null;
       if (!records) throw sourceError(`未知榜单来源: ${source}`, 400, 'BENCHMARK_SOURCE_UNKNOWN');
       const transaction = await connectTransaction(db);
@@ -330,7 +319,7 @@ async function importExternalBenchmarks(db, payload) {
 
 module.exports = {
   ARENA_CONFIG_LABELS,
-  arenaConfigs,
+  arenaConfigsFromValue,
   extractInitialModelsFromHtml,
   fetchArtificialAnalysis,
   fetchArtificialAnalysisLeaderboardPage,

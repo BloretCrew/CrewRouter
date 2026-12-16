@@ -106,8 +106,6 @@ test('模型名带推理配置时只匹配对应配置', () => {
 
 test('Artificial Analysis 无 API Key 时回退到公开榜单页', async () => {
   const originalFetch = global.fetch;
-  const originalKey = process.env.ARTIFICIAL_ANALYSIS_API_KEY;
-  delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
   const flight = JSON.stringify([1, JSON.stringify({ children: [{ initialModels: [
     { id: 'a', release: { slug: 'model-a' }, name: 'Model A (Max)', suffix: 'Max', intelligenceIndex: 70 }
   ] }] })]);
@@ -117,19 +115,18 @@ test('Artificial Analysis 无 API Key 时回退到公开榜单页', async () => 
   };
   try {
     const { fetchArtificialAnalysis } = require('../utils/benchmark-ranking-sync');
-    const records = await fetchArtificialAnalysis();
+    const records = await fetchArtificialAnalysis({
+      config: { apiKey: '', baseUrl: 'https://artificialanalysis.ai' }
+    });
     assert.equal(records.length, 1);
     assert.equal(records[0].model_id, 'model-a');
     assert.equal(records[0].rank, 1);
   } finally {
     global.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
-    else process.env.ARTIFICIAL_ANALYSIS_API_KEY = originalKey;
   }
 });
 
 test('Artificial Analysis 分页拉取所有页面并跨页计算排名', async () => {
-  process.env.ARTIFICIAL_ANALYSIS_API_KEY = 'test-key';
   const originalFetch = global.fetch;
   const requestedPages = [];
   global.fetch = async url => {
@@ -155,19 +152,19 @@ test('Artificial Analysis 分页拉取所有页面并跨页计算排名', async 
   };
   try {
     const { fetchArtificialAnalysis } = require('../utils/benchmark-ranking-sync');
-    const records = await fetchArtificialAnalysis();
+    const records = await fetchArtificialAnalysis({
+      config: { apiKey: 'test-key', baseUrl: 'https://artificialanalysis.ai' }
+    });
     assert.deepEqual(requestedPages, [1, 2]);
     assert.equal(records.length, 2);
     assert.equal(records.find(item => item.model_id === 'model-b').rank, 1);
     assert.equal(records.find(item => item.model_id === 'model-a').rank, 2);
   } finally {
     global.fetch = originalFetch;
-    delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
   }
 });
 
 test('Artificial Analysis 根据 total_pages 停止分页，并优先保留有分数的重复模型', async () => {
-  process.env.ARTIFICIAL_ANALYSIS_API_KEY = 'test-key';
   const originalFetch = global.fetch;
   const requestedPages = [];
   global.fetch = async url => {
@@ -193,13 +190,14 @@ test('Artificial Analysis 根据 total_pages 停止分页，并优先保留有�
   };
   try {
     const { fetchArtificialAnalysis } = require('../utils/benchmark-ranking-sync');
-    const records = await fetchArtificialAnalysis();
+    const records = await fetchArtificialAnalysis({
+      config: { apiKey: 'test-key', baseUrl: 'https://artificialanalysis.ai' }
+    });
     assert.deepEqual(requestedPages, [1, 2]);
     assert.equal(records.length, 2);
     assert.equal(records.find(item => item.model_id === 'model-a').score, 50);
   } finally {
     global.fetch = originalFetch;
-    delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
   }
 });
 
@@ -213,7 +211,6 @@ test('外部榜单缺少 model_id 时回退使用 model_name 作为匹配键', (
 });
 
 test('Artificial Analysis 分页保护会阻止无限拉取', async () => {
-  process.env.ARTIFICIAL_ANALYSIS_API_KEY = 'test-key';
   const originalFetch = global.fetch;
   let requestCount = 0;
   global.fetch = async () => {
@@ -230,11 +227,13 @@ test('Artificial Analysis 分页保护会阻止无限拉取', async () => {
   };
   try {
     const { fetchArtificialAnalysis } = require('../utils/benchmark-ranking-sync');
-    await assert.rejects(fetchArtificialAnalysis(), error => error.code === 'BENCHMARK_SOURCE_PAGE_LIMIT');
+    await assert.rejects(
+      fetchArtificialAnalysis({ config: { apiKey: 'test-key', baseUrl: 'https://artificialanalysis.ai' } }),
+      error => error.code === 'BENCHMARK_SOURCE_PAGE_LIMIT'
+    );
     assert.equal(requestCount, 20);
   } finally {
     global.fetch = originalFetch;
-    delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
   }
 });
 
@@ -273,7 +272,9 @@ test('Arena 分页拉取全量数据而不是只读取前 100 条', async () => 
   };
   try {
     const { fetchArena } = require('../utils/benchmark-ranking-sync');
-    const records = await fetchArena();
+    const records = await fetchArena({
+      config: { dataset: 'lmarena-ai/leaderboard-dataset', arenaConfigs: ['webdev'] }
+    });
     assert.deepEqual(requestedOffsets, [0, 2]);
     assert.equal(records.length, 3);
     assert.equal(records.find(item => item.model_id === 'Model C').rank, 3);
@@ -321,4 +322,35 @@ test('榜单持久化会保留同来源同类别的多个模型并替换旧行',
   assert.match(queries[0].sql, /DELETE FROM model_benchmark_rankings/);
   assert.deepEqual(queries[0].params[2], ['arnold', 'bert']);
   assert.equal(queries.filter(item => item.sql.includes('INSERT INTO model_benchmark_rankings')).length, 2);
+});
+
+test('同步外部榜单使用数据库配置而不是环境变量', async () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.ARTIFICIAL_ANALYSIS_API_KEY;
+  process.env.ARTIFICIAL_ANALYSIS_API_KEY = 'env-secret-must-not-be-used';
+  let requestHeaders = null;
+  global.fetch = async (_url, options = {}) => {
+    requestHeaders = options.headers || {};
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [{ id: 'a', slug: 'model-a', name: 'Model A', evaluations: { artificial_analysis_intelligence_index: 70 } }],
+        pagination: { page: 1, total_pages: 1, has_more: false },
+      }),
+    };
+  };
+  try {
+    const { fetchArtificialAnalysis } = require('../utils/benchmark-ranking-sync');
+    const records = await fetchArtificialAnalysis({
+      config: { apiKey: 'db-secret', baseUrl: 'https://artificialanalysis.ai' }
+    });
+    assert.equal(records.length, 1);
+    assert.equal(requestHeaders['x-api-key'], 'db-secret');
+    assert.notEqual(requestHeaders['x-api-key'], process.env.ARTIFICIAL_ANALYSIS_API_KEY);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
+    else process.env.ARTIFICIAL_ANALYSIS_API_KEY = originalKey;
+  }
 });

@@ -777,6 +777,8 @@
 
         // 飞书登录配置
         await this.loadFeishuLoginSettings();
+        // 外部榜单同步配置
+        await window.CrewRouterBenchmarkRankingConfig?.load?.();
         // 自有 OAuth 应用
         await this.loadOAuthClients();
       } catch (error) {

@@ -37,6 +37,27 @@ test('管理后台包含模型同步控件与读写键', () => {
   console.log('UI_CONTROLS_AND_KEYS_OK');
 });
 
+test('管理后台外部榜单同步配置表单完整且高级项默认折叠', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public/pages/admin.html'), 'utf8');
+  for (const id of ['benchmarkRankingsForm', 'benchmarkRankingsApiKey', 'benchmarkRankingsClearKeyRow',
+    'benchmarkRankingsClearApiKey', 'benchmarkRankingsAdvancedOptions', 'benchmarkRankingsBaseUrl',
+    'benchmarkRankingsArenaConfigs', 'benchmarkRankingsDataset', 'benchmarkRankingsSaveBtn',
+    'benchmarkRankingsAdvancedToggle', 'benchmarkRankingsStatus']) {
+    assert.match(html, new RegExp(`id="${id}"`), `缺少控件 ${id}`);
+  }
+  assert.match(html, /id="benchmarkRankingsAdvancedOptions"[^>]*\bhidden\b/, '高级配置默认应隐藏');
+  const apiKeyInput = html.match(/<input\b[^>]*\bid="benchmarkRankingsApiKey"[^>]*>/)?.[0] || '';
+  assert.match(apiKeyInput, /\btype="password"/, 'API Key 必须使用密码输入框');
+  assert.match(html, /src="\/js\/benchmark-ranking-config\.js\?v=[^"]+"[^>]*defer/, '榜单配置脚本必须加载并带版本参数');
+  const source = fs.readFileSync(path.join(ROOT, 'public/js/benchmark-ranking-config.js'), 'utf8');
+  assert.match(source, /api\/admin\/benchmark-rankings/);
+  assert.match(source, /credentials: 'same-origin'/);
+  assert.match(source, /X-CSRF-Token/);
+  assert.match(source, /clearApiKey/);
+  assert.doesNotMatch(source, /localStorage|sessionStorage/);
+  console.log('BENCHMARK_RANKING_SETTINGS_UI_OK');
+});
+
 test('自动倍率来源状态显示中文状态和报价数量', () => {
   const settingsJs = fs.readFileSync(path.join(ROOT, 'public/js/admin/settings.js'), 'utf8');
   for (const label of ['OpenRouter', 'models.dev', '正常', '未匹配启用模型', '未配置', '抓取失败']) {

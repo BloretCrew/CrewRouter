@@ -1715,6 +1715,44 @@
 
         </div>
 
+        <div class="content-section admin-settings-section admin-settings-category-general" id="benchmarkRankingsSettingsSection">
+          <h2><span data-i18n="外部榜单同步">外部榜单同步</span></h2>
+          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。">在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。</span></p>
+          <form id="benchmarkRankingsForm" class="settings-form">
+            <div class="form-group">
+              <label for="benchmarkRankingsApiKey"><span data-i18n="Artificial Analysis API Key">Artificial Analysis API Key</span></label>
+              <input type="password" id="benchmarkRankingsApiKey" class="input" autocomplete="new-password" placeholder="未配置，留空时读取公开榜单" data-i18n-placeholder="未配置，留空时读取公开榜单">
+              <small id="benchmarkRankingsKeyHint" style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥；未配置时自动读取公开榜单">已配置时留空可保留原密钥；未配置时自动读取公开榜单</span></small>
+              <label id="benchmarkRankingsClearKeyRow" for="benchmarkRankingsClearApiKey" style="display:none;align-items:center;gap:8px;cursor:pointer;margin-top:8px;font-size:13px;">
+                <input type="checkbox" id="benchmarkRankingsClearApiKey" style="width:auto;"><span data-i18n="保存时清除已配置的 API Key">保存时清除已配置的 API Key</span>
+              </label>
+            </div>
+            <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。">已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。</span></p>
+            <div id="benchmarkRankingsAdvancedOptions" hidden>
+              <div class="form-group" id="benchmarkRankingsAdvancedGroup">
+                <label for="benchmarkRankingsBaseUrl"><span data-i18n="Artificial Analysis 地址">Artificial Analysis 地址</span></label>
+                <input type="url" id="benchmarkRankingsBaseUrl" class="input" placeholder="https://artificialanalysis.ai" autocomplete="off">
+                <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="默认官方地址，仅支持公网 HTTP/HTTPS 根地址">默认官方地址，仅支持公网 HTTP/HTTPS 根地址</span></small>
+              </div>
+              <div class="form-group" id="benchmarkRankingsArenaConfigsGroup">
+                <label for="benchmarkRankingsArenaConfigs"><span data-i18n="Arena 榜单分类">Arena 榜单分类</span></label>
+                <input type="text" id="benchmarkRankingsArenaConfigs" class="input" placeholder="webdev" autocomplete="off">
+                <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="多个分类用英文逗号分隔，默认 webdev">多个分类用英文逗号分隔，默认 webdev</span></small>
+              </div>
+              <div class="form-group" id="benchmarkRankingsDatasetGroup">
+                <label for="benchmarkRankingsDataset"><span data-i18n="Arena 数据集">Arena 数据集</span></label>
+                <input type="text" id="benchmarkRankingsDataset" class="input" placeholder="lmarena-ai/leaderboard-dataset" autocomplete="off">
+                <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="格式为组织名/数据集名，留空使用默认数据集">格式为组织名/数据集名，留空使用默认数据集</span></small>
+              </div>
+            </div>
+            <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="submit" id="benchmarkRankingsSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存榜单配置">保存榜单配置</span></button>
+              <button type="button" id="benchmarkRankingsAdvancedToggle" class="blora-button" data-variant="outline"><span data-i18n="显示高级设置">显示高级设置</span></button>
+            </div>
+            <p role="status" id="benchmarkRankingsStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
+          </form>
+        </div>
+
         <!-- 飞书登录配置 -->
         <div class="content-section admin-settings-section admin-settings-category-auth">
           <h2><span data-i18n="飞书登录">飞书登录</span></h2>
@@ -3017,9 +3055,9 @@
   <script src="/js/admin/core.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
-  <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261215" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=model-benchmarks-20261215" defer></script>
-  <script src="/js/admin/models-02-batch.js?v=model-benchmarks-20261215" defer></script>
+  <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261216" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=model-benchmarks-20261216" defer></script>
+  <script src="/js/admin/models-02-batch.js?v=model-benchmarks-20261216" defer></script>
   <script src="/js/admin/models-03-sticky-series.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-01-form-keys.js?v=refactor-20261129" defer></script>
@@ -3051,7 +3089,8 @@
   <script src="/js/admin/logs-01-usage-logs.js?v=cr-liquid-27" defer></script>
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/settings.js?v=database-stats-1" defer></script>
+  <script src="/js/admin/settings.js?v=benchmark-config-20261216" defer></script>
+  <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>
   <script src="/js/admin.js?v=refactor-20261129" defer></script>
