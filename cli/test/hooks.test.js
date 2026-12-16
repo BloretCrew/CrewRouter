@@ -12,7 +12,7 @@ const {
   EVENT_TYPES, normalizeHook, mapHookEvent, redact, serverHarnessId,
 } = require('../lib/hooks/events');
 const {
-  reportHook, flushSpool,
+  reportHook, flushSpool, clientSender,
 } = require('../lib/hooks/reporter');
 const {
   enqueueSpool, listSpoolEntries, spoolStats, pruneSpool,
@@ -168,6 +168,40 @@ test('reportHook spools before delivery, stays fail-open, and flush clears succe
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('clientSender retries transient delivery failures without retrying authorization errors', async () => {
+  const responses = [
+    Object.assign(new Error('rate limited'), { statusCode: 429 }),
+    { ok: true },
+  ];
+  let calls = 0;
+  const retried = clientSender({
+    client: {
+      request: async () => {
+        calls += 1;
+        if (responses[calls - 1] instanceof Error) throw responses[calls - 1];
+        return responses[calls - 1];
+      },
+    },
+  }, { sleep: async () => {} });
+  const recovered = await retried({ event: 'tool_use' });
+  assert.equal(recovered.ok, true);
+  assert.equal(calls, 2);
+
+  calls = 0;
+  const unauthorized = clientSender({
+    client: {
+      request: async () => {
+        calls += 1;
+        throw Object.assign(new Error('unauthorized'), { statusCode: 401 });
+      },
+    },
+  }, { sleep: async () => {} });
+  const rejected = await unauthorized({ event: 'tool_use' });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.statusCode, 401);
+  assert.equal(calls, 1);
 });
 
 test('spool is bounded by entry count and size', () => {

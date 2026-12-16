@@ -13,6 +13,9 @@ const {
 } = require('./spool');
 
 const REPORT_TIMEOUT_MS = 1500;
+const REPORT_RETRY_DELAYS_MS = Object.freeze([150, 400]);
+const RETRYABLE_STATUS_CODES = new Set([408, 425, 429, 502, 503, 504]);
+const RETRYABLE_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'EAI_AGAIN']);
 
 function machineId() {
   const raw = String(os.hostname() || 'unknown').toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -25,6 +28,16 @@ function machineName() {
 
 function isSuccess(result) {
   return result === true || result?.ok === true || result?.sent === true;
+}
+
+function isRetryableDelivery(result) {
+  if (!result || isSuccess(result)) return false;
+  if (RETRYABLE_STATUS_CODES.has(Number(result.statusCode))) return true;
+  return RETRYABLE_ERROR_CODES.has(result.errorCode);
+}
+
+function wait(ms, sleep) {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 /**
@@ -87,24 +100,41 @@ async function flushSpool({ spoolDir = hookSpoolDir(), send } = {}) {
 }
 
 /** Build a sender backed by the shipped CLI client (OAuth refresh and timeout included). */
-function clientSender(context, { timeoutMs = REPORT_TIMEOUT_MS, request } = {}) {
+function clientSender(context, {
+  timeoutMs = REPORT_TIMEOUT_MS,
+  request,
+  retryDelaysMs = REPORT_RETRY_DELAYS_MS,
+  sleep = wait,
+} = {}) {
   return async payload => {
-    try {
-      const data = await context.client.request('/api/client-events', {
-        method: 'POST',
-        body: payload,
-        timeoutMs,
-        request,
-      });
-      return { ok: true, data };
-    } catch (error) {
-      return { ok: false, error: error.message || 'send failed', statusCode: error.statusCode || null };
+    let result;
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+      try {
+        const data = await context.client.request('/api/client-events', {
+          method: 'POST',
+          body: payload,
+          timeoutMs,
+          request,
+        });
+        result = { ok: true, data };
+      } catch (error) {
+        result = {
+          ok: false,
+          error: error.message || 'send failed',
+          statusCode: error.statusCode || null,
+          errorCode: error.code || null,
+        };
+      }
+      if (!isRetryableDelivery(result) || attempt === retryDelaysMs.length) return result;
+      await sleep(retryDelaysMs[attempt]);
     }
+    return result;
   };
 }
 
 module.exports = {
   REPORT_TIMEOUT_MS,
+  REPORT_RETRY_DELAYS_MS,
   machineId,
   machineName,
   reportHook,

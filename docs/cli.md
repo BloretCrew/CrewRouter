@@ -165,7 +165,7 @@ cr hooks flush                           # 补发离线 spool
 
 安装会保留用户已有的其他 Hook。JSON 配置写入前会创建 `*.bak.<时间戳>` 备份，文件权限为 `0600`；OpenCode 使用受托管标记的 `plugins/crewrouter.js`。`cr hook` 始终退出 `0`，即使未登录或服务器不可达；事件会留在 `~/.cache/crewrouter/hook-spool/`（目录 `0700`、文件 `0600`，最多 500 条或 5 MiB），之后由 `cr hooks flush` 重试。`CR_HOOK_HOME` 可替换探测的用户主目录，`CR_HOOK_SPOOL_DIR` 可替换 spool 目录。
 
-Codex 0.174+ 的 `~/.codex/hooks.json` 会加载，但非托管 Hook 首次运行前必须由用户在 Codex 的 `/hooks` 审核并信任；安装器不能替用户完成该安全确认。未信任时可用单次 `--dangerously-bypass-hook-trust` 验证，或重新安装到新路径（命令变化会使旧信任记录失效）。`cr hooks status --json` 中 `command_matches` 表示配置与当前安装器命令一致，`last_event_at` 表示本地 Hook 最近一次收到 Codex 事件。
+Codex 0.174+ 的 `~/.codex/hooks.json` 会加载，但非托管 Hook 首次运行前必须由用户在 Codex 的 `/hooks` 审核并信任；安装器不能替用户完成该安全确认。未信任时可用单次 `--dangerously-bypass-hook-trust` 验证，或重新安装到新路径（命令变化会使旧信任记录失效）。`cr hooks status --json` 中 `command_matches` 表示配置与当前安装器命令一致，`last_event_at` 表示本地 Hook 最近一次收到 Codex 事件。事件上报遇到 408、425、429、502、503、504 或常见连接中断错误时会做两次短退避重试，失败后继续保留在 spool 等待补发。
 
 ### DSH 插件自动安装
 
