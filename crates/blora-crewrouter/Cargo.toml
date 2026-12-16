@@ -1,0 +1,26 @@
+[package]
+name = "blora-crewrouter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "CrewRouter client and secure configuration for Blora Agent."
+
+[dependencies]
+blora-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+dirs.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+base64 = "0.22"
+chrono.workspace = true
+fs4.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

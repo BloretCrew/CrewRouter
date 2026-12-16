@@ -1,0 +1,19 @@
+[package]
+name = "blora-model-test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Dev-only deterministic provider used by Blora Agent tests."
+
+# Test support only. Never reference this crate from a shipped binary.
+publish = false
+
+[dependencies]
+blora-model.workspace = true
+blora-types.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

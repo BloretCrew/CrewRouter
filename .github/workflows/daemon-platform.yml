@@ -1,0 +1,119 @@
+name: Daemon platform checks
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/daemon-platform.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - 'contrib/**'
+      - 'docs/architecture/**'
+      - 'docs/decisions/**'
+      - 'docs/operations/**'
+      - 'docs/plans/**'
+      - 'docs/protocols/**'
+      - 'README.md'
+      - 'scripts/**'
+      - 'web/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/daemon-platform.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - 'contrib/**'
+      - 'docs/architecture/**'
+      - 'docs/decisions/**'
+      - 'docs/operations/**'
+      - 'docs/plans/**'
+      - 'docs/protocols/**'
+      - 'README.md'
+      - 'scripts/**'
+      - 'web/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  daemon-platform:
+    name: Daemon-related tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run daemon and client package tests
+        run: cargo test --locked -p blora-cli -p blora-server -p blora-storage -p blora-runtime -p blora-tui
+      - name: Verify cancellable foreground shell by platform
+        run: cargo test --locked -p blora-exec cancellation --lib
+      - name: Verify Windows foreground and background Job Object cleanup
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p blora-exec windows --lib -- --nocapture
+      - name: Validate macOS LaunchAgent plist
+        if: runner.os == 'macOS'
+        run: plutil -lint contrib/macos/org.bloret-crew.blora-daemon.plist
+      - name: Build CLI for PTY integration
+        if: runner.os == 'macOS' || runner.os == 'Linux'
+        run: cargo build --locked -p blora-cli
+      - name: Exercise Unix daemon lifecycle, crash recovery, and restart
+        if: runner.os == 'macOS' || runner.os == 'Linux'
+        run: cargo test --locked -p blora-cli --test daemon_background -- --nocapture
+      - name: Exercise Unix PTY daemon attachment
+        if: runner.os == 'macOS' || runner.os == 'Linux'
+        run: cargo test --locked -p blora-tui --test daemon_attach_pty -- --ignored
+      - name: Smoke-test Unix background daemon CLI lifecycle
+        if: runner.os == 'macOS' || runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          home="$(mktemp -d)"
+          cleanup() {
+            target/debug/blora --home "$home" daemon stop --stop-running >/dev/null 2>&1 || true
+            rm -rf "$home"
+          }
+          trap cleanup EXIT
+          target/debug/blora --home "$home" daemon start --background --bind 127.0.0.1:0
+          target/debug/blora --home "$home" daemon status
+          target/debug/blora --home "$home" daemon stop
+          test ! -e "$home/daemon.json"
+          target/debug/blora --home "$home" session list >/dev/null
+      - name: Verify systemd user unit syntax and security baseline
+        if: runner.os == 'Linux'
+        run: |
+          systemd-analyze verify contrib/systemd/blora-daemon.service
+          systemd-analyze security --offline=yes --no-pager --threshold=40 contrib/systemd/blora-daemon.service
+      - name: Verify Windows daemon owner-only ACL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cargo test --locked -p blora-cli daemon_home_and_control_token_have_protected_current_user_only_acl
+          if ($LASTEXITCODE -ne 0) { throw "Windows owner-only ACL test failed" }
+          cargo build --locked -p blora-cli
+          if ($LASTEXITCODE -ne 0) { throw 'Windows CLI build failed' }
+          $blora = (Resolve-Path 'target/debug/blora.exe').Path
+          $home = Join-Path $env:TEMP "blora-daemon-ci-$([guid]::NewGuid().ToString('N'))"
+          try {
+            & $blora --home $home daemon start --background --bind 127.0.0.1:0
+            if ($LASTEXITCODE -ne 0) { throw 'Windows background daemon did not start' }
+            & $blora --home $home daemon status
+            if ($LASTEXITCODE -ne 0) { throw 'Windows daemon is not reachable after launcher exit' }
+            & $blora --home $home daemon stop
+            if ($LASTEXITCODE -ne 0) { throw 'Windows daemon did not stop' }
+            if (Test-Path (Join-Path $home 'daemon.json')) { throw 'Stale daemon discovery' }
+            if (Test-Path (Join-Path $home 'daemon.control')) { throw 'Stale daemon token' }
+            & $blora --home $home session list
+            if ($LASTEXITCODE -ne 0) { throw 'Windows daemon did not release the home lock' }
+          } finally {
+            if (Test-Path (Join-Path $home 'daemon.json')) {
+              & $blora --home $home daemon stop --stop-running
+            }
+            if (Test-Path $home) { Remove-Item -Recurse -Force $home }
+          }

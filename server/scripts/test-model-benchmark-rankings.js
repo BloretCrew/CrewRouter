@@ -10,6 +10,7 @@ const {
   parseArenaPayload,
   splitModelNameConfig
 } = require('../utils/benchmark-rankings');
+const { extractInitialModelsFromHtml } = require('../utils/benchmark-ranking-sync');
 
 test('榜单数据规范化并保留来源图标', () => {
   const rankings = normalizeExternalRankings([
@@ -66,6 +67,65 @@ test('解析 Artificial Analysis 免费接口数据并按 Intelligence Index 排
   assert.equal(records.find(item => item.model_id === 'model-b').rank, 1);
   assert.equal(records.find(item => item.model_id === 'model-a').rank, 2);
   assert.equal(records.find(item => item.model_id === 'model-b').config, 'Max');
+});
+
+test('解析 Artificial Analysis 公开榜单页数据并按模型配置保留排名', () => {
+  const flight = JSON.stringify([1, JSON.stringify({ children: [{ initialModels: [
+    { id: 'a', release: { slug: 'model-a' }, name: 'Model A (Low)', suffix: 'Low', intelligenceIndex: 50 },
+    { id: 'b', release: { slug: 'model-a' }, name: 'Model A (Max)', suffix: 'Max', intelligenceIndex: 70 },
+    { id: 'c', release: { slug: 'model-b' }, name: 'Model B (Max)', suffix: 'Max, Default Fallback', intelligenceIndex: 60 }
+  ] }] })]);
+  const html = `<script>self.__next_f.push(${flight})</script>`;
+  const models = extractInitialModelsFromHtml(html);
+  assert.equal(models.length, 3);
+  const records = parseArtificialAnalysisPayload({ models });
+  assert.equal(records.length, 3);
+  const max = records.find(item => item.model_name === 'Model A (Max)');
+  const low = records.find(item => item.model_name === 'Model A (Low)');
+  assert.equal(max.score, 70);
+  assert.equal(max.rank, 1);
+  assert.equal(max.config, 'Max');
+  assert.equal(low.rank, 3);
+  assert.equal(records.find(item => item.model_id === 'model-b').config, 'Max');
+});
+
+test('模型名带推理配置时只匹配对应配置', () => {
+  const records = [
+    { model_id: 'gpt-6.3-astra', model_name: 'GPT-6.3 Astra (Low)', source: 'artificial_analysis', category: 'Intelligence Index', score: 43.24, rank: 38, config: 'Low' },
+    { model_id: 'gpt-6.3-astra', model_name: 'GPT-6.3 Astra (Medium)', source: 'artificial_analysis', category: 'Intelligence Index', score: 57.24, rank: 15, config: 'Medium' },
+    { model_id: 'gpt-6.3-astra', model_name: 'GPT-6.3 Astra (Max)', source: 'artificial_analysis', category: 'Intelligence Index', score: 64.03, rank: 2, config: 'Max' }
+  ];
+  const low = resolveRankingsForModel({ name: 'gpt-6.3-astra-low' }, records);
+  assert.equal(low.length, 1);
+  assert.equal(low[0].config, 'Low');
+  assert.equal(low[0].score, 43.24);
+  const generic = resolveRankingsForModel({ name: 'gpt-6.3-astra' }, records);
+  assert.equal(generic.length, 3);
+  assert.equal(generic[0].config, 'Max');
+});
+
+test('Artificial Analysis 无 API Key 时回退到公开榜单页', async () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.ARTIFICIAL_ANALYSIS_API_KEY;
+  delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
+  const flight = JSON.stringify([1, JSON.stringify({ children: [{ initialModels: [
+    { id: 'a', release: { slug: 'model-a' }, name: 'Model A (Max)', suffix: 'Max', intelligenceIndex: 70 }
+  ] }] })]);
+  global.fetch = async url => {
+    assert.match(String(url), /\/leaderboards\/models$/);
+    return { ok: true, status: 200, text: async () => `<script>self.__next_f.push(${flight})</script>` };
+  };
+  try {
+    const { fetchArtificialAnalysis } = require('../utils/benchmark-ranking-sync');
+    const records = await fetchArtificialAnalysis();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].model_id, 'model-a');
+    assert.equal(records[0].rank, 1);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.ARTIFICIAL_ANALYSIS_API_KEY;
+    else process.env.ARTIFICIAL_ANALYSIS_API_KEY = originalKey;
+  }
 });
 
 test('Artificial Analysis 分页拉取所有页面并跨页计算排名', async () => {

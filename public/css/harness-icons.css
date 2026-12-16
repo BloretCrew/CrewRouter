@@ -1,0 +1,26 @@
+.arch-pill .harness-tool-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+
+:is(:root.dark, [data-blora-color-scheme="dark"]) img[src="/icons/harness/antigravity.png"] {
+  content: url("/icons/harness/antigravity-dark.png");
+}
+
+:is(:root.dark, [data-blora-color-scheme="dark"]) img[src="/icons/harness/opencode.png"] {
+  content: url("/icons/harness/opencode-dark.png");
+}
+
+:is(:root.dark, [data-blora-color-scheme="dark"]) img[src="/icons/harness/cursor.png"] {
+  content: url("/icons/harness/cursor-dark.png");
+}
+
+:is(:root.dark, [data-blora-color-scheme="dark"]) img[src="/icons/harness/deepseek.png"] {
+  content: url("/icons/harness/deepseek-dark.png");
+}
+
+:is(:root.dark, [data-blora-color-scheme="dark"]) img[src="/icons/harness/grok.png"] {
+  content: url("/icons/harness/grok-dark.png");
+}

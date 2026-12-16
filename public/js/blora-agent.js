@@ -1239,17 +1239,20 @@
       }
       const total = files.reduce((sum, file) => sum + file.size, 0)
         + (this.draftAttachments || []).reduce((sum, item) => sum + Number(item.bytes || 0), 0);
-      if (total > 20 * 1024 * 1024) {
-        this.appendError(t('附件总大小不能超过 20 MiB'));
+      if (total > 48 * 1024 * 1024) {
+        this.appendError(t('附件总大小不能超过 48 MiB'));
         return;
       }
       for (const file of files) {
-        const image = /^image\//.test(file.type);
-        if (image && file.size > 4 * 1024 * 1024) {
+        if (/^image\//.test(file.type) && file.size > 4 * 1024 * 1024) {
           this.appendError(t('单张图片不能超过 4 MiB'));
           return;
         }
-        if (!image && file.size > 8 * 1024 * 1024) {
+        if (/^(video|audio)\//.test(file.type) && file.size > 16 * 1024 * 1024) {
+          this.appendError(t('单个视频或音频不能超过 16 MiB'));
+          return;
+        }
+        if (!/^(image|video|audio)\//.test(file.type) && file.size > 8 * 1024 * 1024) {
           this.appendError(t('单个文档不能超过 8 MiB'));
           return;
         }
@@ -2914,13 +2917,15 @@
         return ask ? `<div class="ba-tool-wrap">${card}${ask}</div>` : card;
       }
       const role = message.role === 'user' ? 'user' : 'assistant';
+      const queuedTag = role === 'user' && message._queued
+        ? `<span class="ba-queued-tag">${t('已排队 · 将注入当前任务')}</span>` : '';
       const content = role === 'user' ? Dom.escapeHtml(message.content || '').replace(/\n/g, '<br>') : this.renderRich(message.content || '');
       const reasoning = message.reasoning
         ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(String(message.reasoning))}</pre></details>`
         : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
       const indexAttr = Number.isFinite(message._sourceIndex) ? ` data-msg-index="${message._sourceIndex}"` : '';
-      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}>${reasoning}<div class="ba-markdown">${content}</div>${attachments}</div>`;
+      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}>${reasoning}<div class="ba-markdown">${content}</div>${queuedTag}${attachments}</div>`;
     },
 
     positionContextMenu(menu, event) {
@@ -3470,7 +3475,13 @@
         await this.runLocalCommand(text);
         return;
       }
-      if (this.streaming || this.pendingApproval) return;
+      if (this.streaming || this.pendingApproval) {
+        if (this.streaming && !this.pendingApproval && this.mode === 'chat' && this.runLocation === 'local'
+          && text && !text.startsWith('/')) {
+          return this.queueLocalInput(text, input);
+        }
+        return;
+      }
       const attachmentIds = this.mode === 'manage' ? this.collectAttachmentIds() : [];
       const chatAttachments = this.mode === 'chat' ? (this.draftAttachments || []).slice() : [];
       const hasAttachments = attachmentIds.length > 0 || chatAttachments.length > 0;
@@ -3487,6 +3498,8 @@
       input.value = '';
       input.style.height = '';
       this.localRecap = null;
+      // 用户选择「全部允许」即为显式意图，发送时自动携带 confirmed 标记，
+      // 不再逐次弹确认框（daemon 侧协议仍要求该标记）。
       if (this.mode === 'imagine') return this.sendImage(text, model);
       if (this.mode === 'chat' && this.runLocation === 'local') {
         this.draftAttachments = [];
@@ -3607,6 +3620,33 @@
       }
       const combinedText = [text, ...notes].filter(Boolean).join('\n\n');
       return { combinedText, imageUrls };
+    },
+
+    async queueLocalInput(text, input) {
+      const localText = text;
+      if (input) { input.value = ''; input.style.height = ''; }
+      const node = { role: 'user', content: localText, _queued: true, _new: true };
+      this.messages.push(node);
+      // daemon 投递时会回显 user.input，先登记去重。
+      this.pendingUserEchoes.push(localText);
+      this.renderThread();
+      try {
+        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/inputs`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ text: localText, mode: 'steer' })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t('排队失败'));
+      } catch (error) {
+        const index = this.messages.indexOf(node);
+        if (index >= 0) this.messages.splice(index, 1);
+        this.pendingUserEchoes = this.pendingUserEchoes.filter(item => item !== localText);
+        this.renderThread();
+        this.appendError(error.message || t('排队失败'));
+        if (input) { input.value = localText; }
+      }
     },
 
     async sendLocal(rawText, attachments = []) {
@@ -4147,6 +4187,9 @@
               if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
               this._seenUserRequestIds.add(reqId);
             }
+            // 排队消息投递成功：去掉乐观气泡上的「已排队」标记。
+            const queued = [...this.messages].reverse().find(item => item._queued && item.content === text);
+            if (queued) { queued._queued = false; this.renderThread(); }
             return;
           }
           if (reqId) {
@@ -4271,6 +4314,15 @@
       if (reasoning && !thought) return false;
       if (thought) thought.textContent = reasoning;
       const content = String(message.content || '');
+      if (this.streaming && live) {
+        body.classList.add('ba-markdown--streaming');
+        const previous = body.textContent;
+        if (previous !== content) {
+          body.textContent = content;
+          if (motion()) revealText(body, { textContent: previous, _fadeTimes: body._fadeTimes });
+        }
+        return true;
+      }
       body.classList.remove('ba-markdown--streaming');
       const rendered = this.renderRich(content);
       if (body._renderedHtml !== rendered) {

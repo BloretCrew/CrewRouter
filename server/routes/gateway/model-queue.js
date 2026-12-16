@@ -14,7 +14,7 @@ const {
 } = require('../../utils/api-signature');
 
 const { buildApiErrorBody } = require('./errors');
-const { invalidateApiKeyCacheByKeyId } = require('./api-key-cache');
+const Logger = require('../../logger');
 
 /** 解析 Key 的有序模型队列；无记录时回退 currentModelId */
 function resolveModelQueue(apiUser) {
@@ -52,9 +52,10 @@ async function refreshApiUserModelAuthorization(apiUser) {
             (SELECT json_agg(harness_binding) FROM (
                SELECT harness, model_id FROM api_key_harness_models WHERE api_key_id = ak.id
              ) harness_binding) AS harness_bindings,
-            ${includeRequestBindings ? `(SELECT json_agg(request_binding) FROM (
-               SELECT request_model_name, harness, model_id FROM api_key_request_model_bindings WHERE api_key_id = ak.id
-             ) request_binding)` : 'NULL::json'} AS request_bindings
+            ${includeRequestBindings ? `CASE WHEN to_regclass('api_key_request_model_bindings') IS NULL THEN NULL::json ELSE
+               (SELECT json_agg(request_binding) FROM (
+               SELECT request_model_name, harness, model_id, created_at, last_used_at FROM api_key_request_model_bindings WHERE api_key_id = ak.id
+             ) request_binding) END` : 'NULL::json'} AS request_bindings
        FROM api_keys ak JOIN users u ON u.id = ak.user_id
       WHERE ak.id = $1 AND ak.user_id = $2`,
     [apiUser.keyId, apiUser.userId]
@@ -69,18 +70,16 @@ async function refreshApiUserModelAuthorization(apiUser) {
   else if (key.enabled === false) lifecycleError = new ApiKeyLifecycleError(403,
     'API key is disabled. Enable it in your console to resume access.', 'key_disabled');
   else if (key.expires_at != null && (!Number.isFinite(new Date(key.expires_at).getTime())
-      || new Date(key.expires_at).getTime() <= Date.now())) {
-    lifecycleError = new ApiKeyLifecycleError(401, 'API key has expired');
-  }
+    || new Date(key.expires_at).getTime() <= Date.now())) lifecycleError = new ApiKeyLifecycleError(401, 'Invalid API key');
   if (lifecycleError) {
     invalidateApiKeyCacheByKeyId(apiUser.keyId);
     throw lifecycleError;
   }
-  const queue = key.model_queue.map(id => String(id || '').trim()).filter(Boolean);
   const currentModelId = key.current_model_id || null;
+  const queue = (key.model_queue || []).map(id => String(id || '').trim()).filter(Boolean);
   const requestModelBindings = (key.request_bindings || [])
     .filter(row => row.request_model_name && row.model_id)
-    .map(row => ({ requestModelName: String(row.request_model_name).trim().toLowerCase(), harness: row.harness || null, modelId: String(row.model_id).trim() }));
+    .map(row => ({ requestModelName: String(row.request_model_name).trim().toLowerCase(), harness: row.harness || null, modelId: String(row.model_id).trim(), created_at: row.created_at, last_used_at: row.last_used_at }));
   const harnessModels = Object.fromEntries((key.harness_bindings || [])
     .filter(row => row.harness && row.model_id)
     .map(row => [row.harness, row.model_id]));
@@ -163,6 +162,8 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
         harnessOverride: false,
         requestModelOverride: true,
         requestModelName: requestedModel,
+        requestModelBindingKey: modelId ? requestBindingKey : null,
+        requestModelKeyId: apiUser?.keyId ?? null,
         mappingDenied: !modelId || mappingDenied || !(apiUser?.modelAuthorization?.requestModelIds || []).includes(modelId),
       };
     }
@@ -183,6 +184,32 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   };
 }
 
+async function markRequestModelBindingUsed(apiUser, bindingKey, db = pool) {
+  const apiKeyId = Number(apiUser?.keyId);
+  if (!Number.isInteger(apiKeyId) || !bindingKey) return;
+  let parsed;
+  try { parsed = JSON.parse(bindingKey); } catch { return; }
+  if (!Array.isArray(parsed) || typeof parsed[1] !== 'string' || typeof parsed[0] === 'object') return;
+  const [harness, requestModelName] = parsed;
+  if ((harness !== null && typeof harness !== 'string') || !requestModelName.toLowerCase()) return;
+  await db.query(
+    `UPDATE api_key_request_model_bindings SET last_used_at = CURRENT_TIMESTAMP
+      WHERE api_key_id = $1 AND request_model_name = $2 AND harness IS NOT DISTINCT FROM $3`,
+    [apiKeyId, requestModelName, harness]
+  );
+  if (apiUser.requestModelBindings) {
+    const binding = apiUser.requestModelBindings.find(item =>
+      item.requestModelName?.toLowerCase() === requestModelName.toLowerCase() && (item.harness || null) === (harness || null));
+    if (binding) binding.last_used_at = new Date().toISOString();
+  }
+}
+
+function recordRequestModelBindingUse(apiUser, resolved, db = pool) {
+  if (!resolved?.requestModelBindingKey) return;
+  return markRequestModelBindingUsed(apiUser, resolved.requestModelBindingKey, db)
+    .catch(error => Logger.warn('[请求模型名映射] 记录最近命中失败:', error));
+}
+
 const TEST_MODEL_TEXT = '这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！';
 
 const TEST_MODEL_THINKING = '用户想要测试一个模型。这是一个测试模型，它只会返回固定的文本内容。我应该先思考一下如何回复，然后返回预设的文本。这个测试模型主要用于验证系统的流式传输功能是否正常工作，包括思考过程的流式输出和正文的流式输出。思考过程应该先输出，然后再输出正文内容。';
@@ -194,6 +221,8 @@ module.exports = {
   refreshApiUserForRequest,
   ApiKeyLifecycleError,
   resolveModelQueueForRequest,
+  markRequestModelBindingUsed,
+  recordRequestModelBindingUse,
   TEST_MODEL_TEXT,
   TEST_MODEL_THINKING,
 };

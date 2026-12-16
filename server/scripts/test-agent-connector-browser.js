@@ -346,11 +346,13 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
       await click('#statsConsentReject');
       await wait("!document.querySelector('#statsConsentModal[open]')");
     }
+    await click('#baContextBtn');
     await click('#baConnectorManage');
     await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
     assert.equal(await page.js("!!document.querySelector('#baConnectorTotp') || !!document.querySelector('#baStepUpTotp')"), false);
+    if (await page.js("document.querySelector('.ba-connector-pairing').hidden")) await click('[data-add-device]');
     await click('[data-generate-pairing]');
-    await wait("document.querySelector('[data-pairing-result] > code')?.textContent.match(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/) !== null");
+    await wait("document.querySelector('[data-pairing-result] .ba-pairing-result__head code')?.textContent.match(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/) !== null");
     await wait("document.querySelector('[data-pairing-result] pre code')?.textContent.includes('blora-connector pair')");
     const pairingText = await page.js("document.querySelector('[data-pairing-result]').textContent");
     assert.equal(pairingText.includes('blora-connector pair'), true);
@@ -362,8 +364,10 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
 
     // Clearing sudo exposes the step-up UI; a successful TOTP grant retries the action.
     await page.js("fetch('/api/security/sudo',{method:'DELETE',credentials:'same-origin'}).then(r=>r.ok)");
+    await click('#baContextBtn');
     await click('#baConnectorManage');
     await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'false'");
+    if (await page.js("document.querySelector('.ba-connector-pairing').hidden")) await click('[data-add-device]');
     await click('[data-generate-pairing]');
     await wait("!!document.querySelector('#baStepUpTotp')");
     await screenshot('desktop-step-up');
@@ -371,12 +375,14 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await page.type(speakeasy.totp({ secret, encoding: 'base32' }));
     await click('[data-step-up-totp-submit]');
     await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
-    await wait("document.querySelector('[data-pairing-result] > code')?.textContent.match(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/) !== null");
+    await wait("document.querySelector('[data-pairing-result] .ba-pairing-result__head code')?.textContent.match(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/) !== null");
     await click('[data-connector-close]');
 
     // Rotation does not require another factor while sudo is active.
+    await click('#baContextBtn');
     await click('#baConnectorManage');
     await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
+    await click(`[data-connector-id="${connectorId}"] summary`);
     await click(`[data-rotate="${connectorId}"]`);
     await wait("document.querySelector('[data-pairing-result] pre code')?.textContent.includes('--server http://127.0.0.1')").catch(async (error) => {
       const state = await page.js(`({
@@ -567,9 +573,12 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await sendEvent(io, 'run.status', { sessionId: 'ses_browser', runId: 'run_browser_resumed',
       requestId: resumedStart.params.requestId, status: 'cancelled', lastSequence: 2 });
     await wait("document.querySelector('#baStop').hidden");
+    await click('#baContextBtn');
     await click('#baConnectorManage');
     await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
+    await click(`[data-connector-id="${replacement.connectorId}"] summary`);
     await click(`[data-revoke="${replacement.connectorId}"]`);
+    await click('[data-dialog-confirm]');
     await wait("window.BloraAgentPage.connectors.find(item => item.id === " + JSON.stringify(replacement.connectorId) + ")?.status === 'revoked'");
     await screenshot('desktop-revoked');
     await click('[data-connector-close]');

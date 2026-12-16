@@ -152,14 +152,9 @@
     async syncModelBenchmarks(button = null) {
       if (button) button.disabled = true;
       try {
-        const csrfResponse = await fetch('/api/csrf-token', { credentials: 'same-origin' });
-        const csrf = csrfResponse.ok ? await csrfResponse.json().catch(() => ({})) : {};
-        const headers = { 'Content-Type': 'application/json' };
-        if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
         const response = await fetch('/api/admin/model-benchmarks/sync', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers,
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sources: ['artificial_analysis', 'arena'] })
         });
         const result = await response.json().catch(() => ({}));
@@ -207,14 +202,9 @@
         return;
       }
       try {
-        const csrfResponse = await fetch('/api/csrf-token', { credentials: 'same-origin' });
-        const csrf = csrfResponse.ok ? await csrfResponse.json().catch(() => ({})) : {};
-        const headers = { 'Content-Type': 'application/json' };
-        if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
         const response = await fetch('/api/admin/model-benchmarks/import', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers,
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ rankings })
         });
         const result = await response.json().catch(() => ({}));

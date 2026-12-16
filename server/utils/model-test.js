@@ -144,9 +144,9 @@ function applyOpenCodeTestHeaders(headers, testUserAgent) {
   }
 }
 
-async function saveTestResult(modelId, result) {
+async function saveTestResult(modelId, result, database = pool) {
   try {
-    await pool.query(`
+    const saved = await database.query(`
       INSERT INTO model_test_results (model_id, ok, latency_ms, tokens_per_second, total_tokens, error, tested_at)
       VALUES ($1, $2, $3, $4, $5, $6, NOW())
       ON CONFLICT (model_id) DO UPDATE SET
@@ -156,9 +156,13 @@ async function saveTestResult(modelId, result) {
         total_tokens = EXCLUDED.total_tokens,
         error = EXCLUDED.error,
         tested_at = NOW()
-    `, [modelId, result.ok, result.latency_ms || null, result.tokens_per_second || null, result.total_tokens || null, result.error || null]);
+      RETURNING tested_at
+    `, [modelId, result.ok, result.latency_ms ?? null, result.tokens_per_second ?? null, result.total_tokens ?? null, result.error || null]);
+    return saved.rows[0]?.tested_at || null;
   } catch (err) {
     Logger.warn(`[模型测试] 保存测试结果失败: ${err.message}`);
+    if (database !== pool) throw err;
+    return null;
   }
 }
 
@@ -202,7 +206,8 @@ function failResult(modelMeta, error) {
   };
 }
 
-async function testModel(modelId, userId) {
+async function testModel(modelId, userId, options = {}) {
+  const signal = options.signal || AbortSignal.timeout(60000);
   // 先查模型元信息（不限 enabled），失败时也能返回模型名
   const metaResult = await pool.query(
     `SELECT m.id, m.name, m.upstream_model_id, m.enabled AS model_enabled, m.model_multiplier, m.cache_multiplier,
@@ -303,7 +308,7 @@ async function testModel(modelId, userId) {
         method: 'POST',
         headers,
         body: JSON.stringify(testBody),
-        signal: AbortSignal.timeout(30000)
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)])
       });
       lastFetchError = null;
     } catch (e) {
@@ -407,14 +412,14 @@ async function testModel(modelId, userId) {
   return r;
 }
 
-async function testModelsBatch(modelIds, userId) {
+async function testModelsBatch(modelIds, userId, options = {}) {
   const results = [];
   const concurrency = 10;
 
   for (let i = 0; i < modelIds.length; i += concurrency) {
     const batch = modelIds.slice(i, i + concurrency);
     const promises = batch.map(id =>
-      testModel(id, userId).then(r => ({ modelId: id, ...r }))
+      testModel(id, userId, options).then(r => ({ modelId: id, ...r }))
     );
     const settled = await Promise.allSettled(promises);
     for (let j = 0; j < settled.length; j++) {

@@ -64,6 +64,8 @@
     star.hidden = !loading;
     if (typeof page?.mountBloraLoader === 'function') {
       page.mountBloraLoader(star, loading);
+    } else if (loading && typeof page?.bloraStar === 'function') {
+      star.textContent = page.bloraStar(0);
     }
   }
   function stop() {
@@ -409,6 +411,7 @@
       if (!md) {
         md = document.createElement('div');
         md.className = 'ba-markdown';
+        md.parentElement = node;
         node.replaceChildren(md);
       }
       md.innerHTML = page.renderRich(text || '');
@@ -488,13 +491,12 @@
       });
       if (!response.ok) throw new Error();
       if (view !== v) return;
-      hint();
+      if (v.retry) hint();
       await page.readLocalEvents(response, signal, frame => event(v, frame));
-    } catch (_) {
-      if (view === v) hint(t('侧聊连接中断，正在重连…'));
-    }
+    } catch (_) { /* EOF and transport errors resume from the same cursor. */ }
     if (view !== v) return;
-    v.retry = setTimeout(() => stream(v), 2000);
+    hint(t('侧聊连接中断，正在重连…'));
+    v.retry = setTimeout(() => stream(v), 3000);
   }
   function monitor(v) {
     clearTimeout(v.poll);
@@ -503,13 +505,11 @@
       try {
         const run = await api(v, `${v.side}/runs/${enc(id)}/status`);
         if (view !== v || id !== v.requestId) return;
-        if (run.status !== 'running') {
-          status(v, run.status);
-          return;
-        }
+        // A missed terminal control frame has no cursor. Recover the final history.
+        if (run.status !== 'running') return refresh();
       } catch (_) { /* retry while the run is live */ }
       if (view === v && id === v.requestId) monitor(v);
-    }, 4000);
+    }, 5000);
   }
   async function history(v) {
     const threads = await api(v, `/threads?kind=side&parentThreadId=${enc(session.threadId)}`);

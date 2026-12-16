@@ -19,6 +19,7 @@ const SESSION_ONLY = [
   /^\/oauth\/github-actions(?:\/|$)/,
   /^\/oauth\/authorizations(?:\/|$)/,
   /^\/api\/user\/model-trace(?:\/|$)/,
+  /^\/api\/user\/model-tests(?:\/|$)/,
   /^\/api\/connectors(?:\/|$)/,
   // Step-up and sudo grants bind to the browser session, so an API Key can
   // never satisfy them.

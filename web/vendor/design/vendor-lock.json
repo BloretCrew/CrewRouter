@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "license": "Apache-2.0",
+  "license_sha256": "f20bac2c4caad5c0e4ce20953589178a2e4cbe09f0214fbcb9cb3ba14a891a12",
+  "packages": {
+    "core": {
+      "name": "@bloret-crew/blora-design",
+      "version": "2.1.0",
+      "integrity": "sha512-D4xmP9uxioMCC72+sipl7ulFv/G9jOi8c4RVLDmg08BbJmz79SIkkuyvRe8ZCNVHUAYtxyV3L0XCZ1KjVzwIww==",
+      "selected_asset_count": 101
+    },
+    "layout": {
+      "name": "@bloret-crew/blora-design-layout",
+      "version": "2.1.0",
+      "integrity": "sha512-X3/lCgu0llkArq0ZFTdPExpwVNQ7ww+/Va5ZpebhEzE1YL4zFK6WfklGQxr3qM4RIiy8rjfOOPHU9Z4bUBAsNg==",
+      "assets": ["layout.css", "layout.global.js"]
+    },
+    "markdown": {
+      "name": "@bloret-crew/blora-design-markdown",
+      "version": "2.1.0",
+      "integrity": "sha512-+WIEtV3/KyCqX1XPu1GKYzJCYQ6tUTsipeHGkR8ZgouHO4JcoZ36LVLG/7QMYOJoaRdhgYPKfOKcOt9SPYcEVA==",
+      "assets": ["markdown.css", "markdown.global.js"]
+    },
+    "theming": {
+      "name": "@bloret-crew/blora-design-theming",
+      "version": "2.1.0",
+      "integrity": "sha512-2O+T2WZf3fi1rFzRP6N/Zct6lRbX7w8UNGezmGxWPqn8jmY+M7c+vZZ5FEcWG7SwI6XkOo2iVQVFFR6d9AzYFQ==",
+      "assets": ["theming.css", "theming.global.js"]
+    }
+  }
+}

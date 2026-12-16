@@ -5,50 +5,41 @@
   Object.assign(parts, {
     _usageRequestSourceMeta(source) {
       const s = String(source || 'unknown').toLowerCase();
-      // 图标优先使用对应项目或品牌的官方资源。
       const map = {
         grok: {
           label: 'Grok',
-          color: 'var(--chart-2)',
-          icon: 'https://media.x.ai/v1/website/spacexai-symbol-black-transparent-6435cf42.png'
+          color: 'var(--chart-2)'
         },
         codex: {
           label: 'Codex',
-          color: 'var(--success)',
-          icon: 'https://img.bloret.net/img/1781951439833/5dd31c41da3d9ba8d8c63c41ba899d52'
+          color: 'var(--success)'
         },
         claude_code: {
           label: 'Claude Code',
-          color: 'var(--warning)',
-          icon: 'https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1'
+          color: 'var(--warning)'
         },
         opencode: {
           label: 'OpenCode',
-          color: 'var(--info)',
-          icon: 'https://img.bloret.net/img/1781951398735/6d800bec66c4599b4f8e8e42bb9331d6'
+          color: 'var(--info)'
         },
         qwen_code: {
           label: 'Qwen Code',
-          color: 'var(--chart-2)',
-          icon: 'https://img.bloret.net/img/1783300468869/0e65783456053817af53fe8e72836b5d'
+          color: 'var(--chart-2)'
         },
         hermes: {
           label: 'Hermes',
-          color: 'var(--pink)',
-          icon: 'https://raw.githubusercontent.com/NousResearch/hermes-agent/main/assets/icon-master.svg'
+          color: 'var(--pink)'
         },
         openclaw: {
           label: 'OpenClaw',
-          color: 'var(--chart-1)',
-          icon: 'https://img.bloret.net/img/1783300468566/b085d548a9a6683cc47d4dc104e93d7a'
+          color: 'var(--chart-1)'
         },
         deepseek_harness: {
           label: 'DeepSeek Harness',
-          color: 'var(--brand-blue)',
-          icon: 'https://img.bloret.net/img/1786632261665/ef60a8b9b5a3da93259ffb7b024fd80f'
+          color: 'var(--brand-blue)'
         },
-        blora_agent: { label: 'Blora Agent', color: '#7c5cff', icon: '' },
-        unknown: { label: t('未知/其他'), color: 'var(--muted-foreground)', icon: '' }
+        blora_agent: { label: 'Blora Agent', color: '#7c5cff' },
+        unknown: { label: t('未知/其他'), color: 'var(--muted-foreground)' }
       };
       return map[s] || map.unknown;
     },
@@ -73,12 +64,11 @@
     },
 
     _harnessIconHtml(source, size = 14) {
+      const icon = window.harnessIconHtml(source, size);
+      if (icon) return icon;
       const meta = this._usageRequestSourceMeta(source);
-      if (!meta.icon) {
-        return `<span class="library-key-bubble-dot" style="background:${meta.color};width:${Math.max(6, size / 2)}px;height:${Math.max(6, size / 2)}px;"></span>`;
-      }
-      const s = Number(size) || 14;
-      return `<img class="harness-tool-icon" src="${meta.icon}" alt="" width="${s}" height="${s}" loading="lazy" decoding="async">`;
+      const diameter = Math.max(6, size / 2);
+      return `<span class="library-key-bubble-dot" style="background:${meta.color};width:${diameter}px;height:${diameter}px;"></span>`;
     },
 
     _getKeyHarnessBinding(key, harnessId) {
@@ -89,7 +79,8 @@
 
     _usageRequestSourceBadge(source) {
       const meta = this._usageRequestSourceMeta(source);
-      return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, ${meta.color} 15%, transparent);color:${meta.color};">${escapeHtml(meta.label)}</span>`;
+      const icon = window.harnessIconHtml(source);
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, ${meta.color} 15%, transparent);color:${meta.color};">${icon ? icon + ' ' : ''}${escapeHtml(meta.label)}</span>`;
     },
 
     _buildUsageLogFilterParams() {

@@ -1,0 +1,54 @@
+name: SDK conformance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    # Playwright 1.58 does not support the ubuntu26.04 runner image yet.
+    runs-on: ubuntu-24.04
+    env:
+      BLORA_API_KEY: ""
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      GEMINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust format and lint
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy -p blora-sdk -p blora-sdk-protocol -p blora-runtime -p blora-storage -p blora-tools -p blora-exec -p blora-web -p blora-context -p blora-policy --all-targets -- -D warnings
+      - name: Rust workspace tests
+        run: env -u BLORA_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u GEMINI_API_KEY cargo test --workspace
+      - name: Build CLI
+        run: cargo build -p blora-cli
+      - name: Node SDK
+        run: BLORA_BIN="$PWD/target/debug/blora" sh scripts/check-sdk-node.sh
+      - name: Chromium and browser package smoke
+        run: |
+          set -euo pipefail
+          consumer=$(mktemp -d)
+          archive=$(npm pack ./sdks/node --ignore-scripts --pack-destination "$consumer")
+          cd "$consumer"
+          npm install --no-audit --no-fund "./$archive" esbuild@0.25.11 playwright@1.58.2
+          ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+          printf '%s\n' 'export { BrowserAgent } from "@bloret-crew/blora-agent-sdk/browser";' > browser-entry.js
+          ./node_modules/.bin/esbuild browser-entry.js --bundle --platform=browser --format=esm --outfile=browser.js
+          BLORA_BIN="$GITHUB_WORKSPACE/target/debug/blora" BLORA_BROWSER_PLAYWRIGHT="$PWD/node_modules/playwright/index.mjs" \
+            BLORA_BROWSER_BUNDLE="$PWD/browser.js" node --test "$GITHUB_WORKSPACE/sdks/node/test/application-backend.test.js"
+      - name: Python SDK
+        run: BLORA_BIN="$PWD/target/debug/blora" sh scripts/check-sdk-python.sh

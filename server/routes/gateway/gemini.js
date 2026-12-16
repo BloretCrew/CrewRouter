@@ -17,7 +17,7 @@ const { runBridgeModelQueue } = require('./bridge-usage');
 const { collectDiscoverableKeyModels } = require('./handler-chat');
 const { fetchWithModelIdentity } = require('./identity');
 const { discardEndpointErrorForFallback, runWithEndpointFallback } = require('./key-fallback');
-const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, isProxyErrorResult } = require('./upstream');
 
@@ -169,8 +169,13 @@ async function handleGeminiCountTokens(req, res) {
     req._upstreamAttemptContext.quotaModel = modelConfig || null;
     const provider = modelConfig ? await getProviderForRequest(modelConfig.provider) : null;
     if (provider && endpointCandidatesFor(provider, 'gemini').some(endpoint => endpoint.format === 'gemini')) {
+      recordRequestModelBindingUse(req.apiUser, resolved);
       return await proxyGeminiCountTokens(req, res, provider, modelConfig.upstream_model_id || modelConfig.id);
     }
+    if (!modelConfig || !provider) {
+      return googleError.sendGoogleError(res, 404, 'Model or provider not configured', { reason: 'NOT_FOUND' });
+    }
+    recordRequestModelBindingUse(req.apiUser, resolved);
     const ir = protocolBridge.decodeRequest('gemini', {
       ...(req.body?.generateContentRequest || req.body || {}),
       model: queueModelId

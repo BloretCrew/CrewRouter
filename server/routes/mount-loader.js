@@ -20,6 +20,7 @@ const routeModules = {
   './teams': () => require('./teams'),
   './admin-policies': () => require('./admin-policies'),
   './model-trace': () => require('./model-trace'),
+  '../utils/model-test-tasks': () => require('../utils/model-test-tasks'),
   './user': () => require('./user'),
   './user-policies': () => require('./user-policies'),
   './balance-alert': () => require('./balance-alert'),
@@ -51,9 +52,7 @@ function createMountRouterLoader() {
   let pluginRoutes = null;
 
   return (entry) => {
-    if (entry.factory === 'getRouter') {
-      return routeModules['./model-trace']().getRouter();
-    }
+    if (entry.factory === 'getRouter') return routeModules[entry.module]().getRouter();
     if (entry.factory && entry.factory.startsWith('createPluginsRoutes')) {
       if (!pluginRoutes) pluginRoutes = routeModules['./plugins']().createPluginsRoutes();
       return entry.factory.endsWith('adminRouter') ? pluginRoutes.adminRouter : pluginRoutes.publicRouter;

@@ -1,0 +1,29 @@
+[package]
+name = "blora-exec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Local execution backend for Blora Agent."
+
+[dependencies]
+base64.workspace = true
+blora-content.workspace = true
+blora-policy.workspace = true
+blora-types.workspace = true
+globset.workspace = true
+ignore.workspace = true
+image.workspace = true
+regex.workspace = true
+sha2.workspace = true
+walkdir.workspace = true
+[target.'cfg(windows)'.dependencies]
+process-wrap.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

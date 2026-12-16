@@ -684,6 +684,7 @@ let instanceEdition = null;
 let httpServer = null;
 const backgroundHandles = [];
 let modelTraceInitialized = false;
+let modelTestTasksInitialized = false;
 let modelTraceSignalHandlers = null;
 let stopServerPromise = null;
 
@@ -850,6 +851,8 @@ async function startServer(options = {}) {
     if (backgroundTasks) {
       await require('./routes/model-trace').getRouter().initialize();
       modelTraceInitialized = true;
+      await require('./utils/model-test-tasks').getRouter().initialize();
+      modelTestTasksInitialized = true;
       if (handleSignals) {
         const stopEmbeddedServer = () => {
           stopServer().catch((error) => Logger.error(`[嵌入式关闭] 信号停机失败: ${error.message}`));
@@ -1020,6 +1023,10 @@ function stopServer() {
     if (modelTraceInitialized) {
       await require('./routes/model-trace').getRouter().shutdown();
       modelTraceInitialized = false;
+    }
+    if (modelTestTasksInitialized) {
+      await require('./utils/model-test-tasks').getRouter().shutdown();
+      modelTestTasksInitialized = false;
     }
   } catch (_) {
     // model-trace may not have been initialized

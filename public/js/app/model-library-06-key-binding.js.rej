@@ -1,0 +1,252 @@
+diff a/public/js/app/model-library-06-key-binding.js b/public/js/app/model-library-06-key-binding.js	(rejected hunks)
+@@ -62,7 +62,11 @@
+         this._libraryCurrentModel = {
+           id: key.current_model_id,
+           name: key.current_model_name || key.current_model_id,
+-          provider_name: key.current_model_provider_name || ''
++          provider_name: key.current_model_provider_name || '',
++          test_ok: key.current_model_test_ok ?? null,
++          test_latency_ms: key.current_model_test_latency_ms ?? null,
++          test_tokens_per_second: key.current_model_test_tokens_per_second ?? null,
++          test_tested_at: key.current_model_test_tested_at ?? null
+         };
+       } else {
+         this._libraryCurrentModel = null;
+@@ -88,13 +92,17 @@
+       if (!keys.length) {
+         // 区分为「一个 Key 都没有」与「Key 都被关闭」两种空态，引导动作才准确
+         const allClosed = !!this._libraryAllKeysClosed;
+-        setHTML(summary, `
++        const emptyHtml = `
+           <div class="binding-empty">
+             <span class="binding-empty-icon" data-fluent-icon="key-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+             <div class="binding-empty-title">${this._libraryNoAiKeys ? t('暂无具备 AI 功能的 API Key') : allClosed ? t('API Key 都已关闭') : t('还没有 API Key')}</div>
+             <div class="binding-empty-desc">${this._libraryNoAiKeys ? t('请为密钥开放至少一个 AI 接口权限') : t('绑定模型前需要一个可用的 Key')}</div>
+             <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.navigateTo('apiKeys')">${this._libraryNoAiKeys ? t('去配置 AI 权限') : allClosed ? t('去启用 API Key') : t('去创建 API Key')}</button>
+-          </div>`);
++          </div>`;
++        if (summary._crLibraryBindingHtml !== emptyHtml) {
++          setHTML(summary, emptyHtml);
++          summary._crLibraryBindingHtml = emptyHtml;
++        }
+         this._renderLibraryStickyKeyBtn();
+         return;
+       }
+@@ -124,7 +132,7 @@
+       if (isHarnessMode) {
+         const boundName = harnessBinding?.name || '';
+         const iconHtml = this._harnessIconHtml(bindTarget, 16);
+-        setHTML(summary, `
++        const harnessHtml = `
+           <div class="binding-active binding-harness-mode">
+             <div class="binding-mode-banner">
+               ${iconHtml}
+@@ -139,7 +147,11 @@
+               ${item(t('模型'), boundName ? `<span class="binding-model-name">${escapeHtml(boundName)}</span>` : `<span class="binding-model-unset">${t('跟随默认 · 点击下方模型单独绑定')}</span>`)}
+             </div>
+             <div class="binding-hint">${t('点击列表中的模型，仅影响')} ${escapeHtml(harnessMeta.label)}${t('；请求名映射可在当前 Key 菜单中管理。')}</div>
+-          </div>`);
++          </div>`;
++        if (summary._crLibraryBindingHtml !== harnessHtml) {
++          setHTML(summary, harnessHtml);
++          summary._crLibraryBindingHtml = harnessHtml;
++        }
+         this._renderLibraryStickyKeyBtn();
+         return;
+       }
+@@ -168,7 +185,7 @@
+ 
+       // 无绑定模型时显示简洁提示
+       if (!modelName) {
+-        setHTML(summary, `
++        const unboundHtml = `
+           <div class="binding-active">
+             <div class="binding-key-row">
+               ${item(t('Key'), keyValueHtml)}
+@@ -180,10 +197,13 @@
+             ${keySwitchRow}
+             ${harnessChips}
+             <div class="binding-hint">${t('在下方列表中点击一个模型即可绑定 · 再次点击 Key 可打开工具菜单')}</div>
+-          </div>`);
+-        this._renderLibraryKeySelector();
++          </div>`;
++        if (summary._crLibraryBindingHtml !== unboundHtml) {
++          setHTML(summary, unboundHtml);
++          summary._crLibraryBindingHtml = unboundHtml;
++          this._renderLibraryKeySelector();
++        }
+         this._renderLibraryStickyKeyBtn();
+-        window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+         return;
+       }
+ 
+@@ -196,7 +216,7 @@
+         : '';
+       if (modelId) this._loadLibraryRouteParameterSummary(key, modelId);
+ 
+-      setHTML(summary, `
++      const activeHtml = `
+         <div class="binding-active">
+           <div class="binding-key-row">
+             ${item(t('Key'), keyValueHtml)}
+@@ -205,17 +225,84 @@
+             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
+             ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${speedMeta}</span>`)}
+           </div>
++          ${requestModelSummary}
+           ${uptimeHtml}
+           ${keySwitchRow}
+           ${harnessChips}
+-        </div>`);
+-
+-      this._renderLibraryKeySelector();
++        </div>`;
++      if (summary._crLibraryBindingHtml !== activeHtml) {
++        setHTML(summary, activeHtml);
++        summary._crLibraryBindingHtml = activeHtml;
++        this._renderLibraryKeySelector();
++      }
+       if (modelId) {
+         this._loadModelUptimeForIds([String(modelId)]);
+       }
++      if (this.currentPage === 'modelLibrary' && !document.hidden && key.request_model_bindings === undefined) {
++        this.refreshLibraryRequestModelState?.().catch(() => {});
++      }
+       this._renderLibraryStickyKeyBtn();
+-      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
++    },
++
++    _libraryRequestBindingKey(binding) {
++      return `${binding?.harness || ''}:${String(binding?.request_model_name || '').toLowerCase()}`;
++    },
++
++    _sortLibraryRequestModelBindings(bindings) {
++      const usedTime = binding => {
++        const value = binding?.last_used_at ? new Date(binding.last_used_at).getTime() : 0;
++        return Number.isFinite(value) ? value : 0;
++      };
++      const createdAt = binding => {
++        const value = binding?.created_at ? new Date(binding.created_at).getTime() : 0;
++        return Number.isFinite(value) ? value : 0;
++      };
++      return [...(bindings || [])].sort((a, b) => {
++        const usedDiff = usedTime(b) - usedTime(a);
++        if (usedDiff !== 0) return usedDiff;
++        const createdDiff = createdAt(b) - createdAt(a);
++        if (createdDiff !== 0) return createdDiff;
++        return String(a.request_model_name || '').localeCompare(String(b.request_model_name || ''));
++      });
++    },
++
++    _isLibraryRequestBindingRecent(binding, now = Date.now()) {
++      const usedAt = binding?.last_used_at ? new Date(binding.last_used_at).getTime() : 0;
++      return Number.isFinite(usedAt) && usedAt > 0 && now - usedAt <= 5 * 60 * 1000;
++    },
++
++    _renderLibraryRequestModelRows(key, bindings, options = {}) {
++      if (!bindings.length) return '';
++      const expanded = options.expanded ?? !!this._libraryRequestMappingsExpanded;
++      const orderedBindings = this._sortLibraryRequestModelBindings(bindings);
++      const visible = expanded ? orderedBindings : orderedBindings.slice(0, 5);
++      const hiddenCount = orderedBindings.length - visible.length;
++      const harnessLabel = id => {
++        if (!id) return t('所有 Harness');
++        return this._usageRequestSourceMeta(id)?.label || String(id);
++      };
++      const modelLabel = item => item.name || item.model_id || '';
++      const rows = visible.map(binding => {
++        const recent = this._isLibraryRequestBindingRecent(binding);
++        const bindingKey = escapeHtml(this._libraryRequestBindingKey(binding));
++        const scope = escapeHtml(harnessLabel(binding.harness));
++        const name = escapeHtml(binding.request_model_name || '');
++        const target = escapeHtml(modelLabel(binding));
++        const title = escapeHtml(binding.last_used_at ? `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)} · ${t('最近命中')} ${CRTime.formatTime(binding.last_used_at)}` : `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)}`);
++        return `<div class="ml-request-model-row${recent ? ' is-recent' : ''}" data-request-model-row="${bindingKey}" data-request-model-recent="${recent}" title="${title}">
++          <span class="ml-request-model-status" aria-label="${recent ? escapeHtml(t('最近 5 分钟内有请求')) : ''}"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span></span>
++          <span class="ml-request-model-arrow"><span>${scope}</span><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${name}</span><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${target}</span></span>
++        </div>`;
++      }).join('');
++      const toggle = orderedBindings.length > 5
++        ? `<button type="button" class="blora-button ml-request-model-toggle" data-variant="ghost" data-size="sm" data-request-model-toggle aria-expanded="${expanded}" onclick="app.toggleLibraryRequestModelMappings()">${escapeHtml(expanded ? t('收起') : t('展开其余 {count} 条（共 {total} 条）', { count: hiddenCount || orderedBindings.length - 5, total: orderedBindings.length }))}</button>`
++        : '';
++      return `${rows}${toggle}`;
++    },
++
++    toggleLibraryRequestModelMappings() {
++      this._libraryRequestMappingsExpanded = !this._libraryRequestMappingsExpanded;
++      this._updateLibraryBindingBar();
+     },
+ 
+     _getLibraryRouteParameterSummary(key, modelId) {
+@@ -244,6 +331,14 @@
+       const targetModelId = String(modelId);
+       const url = `/api/user/api-keys/${key.id}/route-parameters`;
+       if (key.route_parameter_settings?.[targetModelId]) return;
++      const cacheKey = `${keyId}::${targetModelId}`;
++      const now = Date.now();
++      this._libraryRouteParameterFailedAt ||= {};
++      this._libraryRouteParameterInFlight ||= new Set();
++      const failedAt = this._libraryRouteParameterFailedAt[cacheKey] || 0;
++      if (failedAt && now - failedAt < 60 * 1000) return;
++      if (this._libraryRouteParameterInFlight.has(cacheKey)) return;
++      this._libraryRouteParameterInFlight.add(cacheKey);
+       try {
+         const response = await fetch(url, { credentials: 'same-origin' });
+         const data = await response.json();
+@@ -253,9 +348,13 @@
+         const model = (data.models || []).find(item => String(item.id) === targetModelId);
+         key.route_parameter_settings ||= {};
+         key.route_parameter_settings[targetModelId] = model?.settings || {};
++        delete this._libraryRouteParameterFailedAt[cacheKey];
+         this._updateLibraryBindingBar();
+       } catch (error) {
++        this._libraryRouteParameterFailedAt[cacheKey] = Date.now();
+         console.warn(t('[模型库] 加载路由参数摘要失败:'), error);
++      } finally {
++        this._libraryRouteParameterInFlight.delete(cacheKey);
+       }
+     },
+ 
+@@ -462,9 +561,11 @@
+           return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
+         }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
+       </div>`;
+-      setHTML(chipsContainer, html);
++      if (chipsContainer._crLibraryKeySelectorHtml !== html) {
++        setHTML(chipsContainer, html);
++        chipsContainer._crLibraryKeySelectorHtml = html;
++      }
+       this._renderLibraryStickyKeyBtn();
+-      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+     },
+ 
+     toggleLibraryKeysExpand() {
+@@ -567,23 +668,15 @@
+       this.closeLibraryKeyBubble();
+       this._librarySelectedKeyId = id;
+       this._libraryBindTarget = 'default';
+-      this._renderLibraryKeySelector();
+-      this._updateLibraryBindingBar();
+       this.closeLibraryStickyKeyMenu();
+ 
+       // 同步高亮：用该 Key 默认绑定的模型作为「当前模型」展示
+       const key = this._getSelectedLibraryKey();
+-      if (key?.current_model_id) {
+-        this._libraryCurrentModel = {
+-          id: key.current_model_id,
+-          name: key.current_model_name || key.current_model_id,
+-          provider_name: key.current_model_provider_name || ''
+-        };
+-        this._refreshExpandedProviderLists();
+-      } else {
+-        this._libraryCurrentModel = null;
+-        this._refreshExpandedProviderLists();
+-      }
++      this._applyLibraryKeyCurrentModel(key);
++      this._refreshExpandedProviderLists('selection');
++      this._renderLibraryKeySelector();
++      this._updateLibraryBindingBar();
++      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+     },
+ 
+     _ensureLibraryKeyBubbleEl() {

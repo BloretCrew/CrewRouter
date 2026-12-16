@@ -28,7 +28,7 @@ function stubAuditLog() {
   };
 }
 
-function loadRouter({ pool, hub }) {
+function loadRouter({ pool, hub, requireAuth = (_req, _res, next) => next() }) {
   stubAuditLog();
   let router;
   const module = { exports: {} };
@@ -40,7 +40,7 @@ function loadRouter({ pool, hub }) {
         const express = () => {
           const routes = [];
           const api = { routes };
-          for (const method of ['get', 'post']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
+          for (const method of ['get', 'post', 'put']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
           router = api;
           return api;
         };
@@ -51,7 +51,7 @@ function loadRouter({ pool, hub }) {
         '../models/database': { pool },
         '../logger': { info() {}, warn() {}, error() {} },
         '../config-loader': { app: {} },
-        '../middleware/auth': { requireAuth: (_req, _res, next) => next() },
+        '../middleware/auth': { requireAuth },
         '../utils/audit-log': { ACTIONS: new Proxy({}, { get: (_target, key) => String(key) }), logAction: async () => {} },
         '../utils/agent-connector-hub': { hub },
       };

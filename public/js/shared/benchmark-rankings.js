@@ -11,8 +11,27 @@
       .trim()
       .toLowerCase()
       .replace(/^[^/]+\//, '')
+      .replace(/:(?:free|batch|online)$/i, '')
+      .replace(/^~/, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
+  }
+
+  function knownConfig(value) {
+    const text = String(value || '').trim().toLowerCase().replace(/[_;]+/g, ' ').replace(/\s+/g, ' ');
+    if (!text) return '';
+    if (/^(?:non[ -]?reasoning|nonreasoning)$/.test(text)) return 'Non-reasoning';
+    if (/^(?:xhigh|extra high)$/.test(text)) return 'Xhigh';
+    if (/^(?:reasoning|thinking)$/.test(text)) return 'Reasoning';
+    if (/^(?:low|medium|med|high|max|minimal|persistent)$/.test(text)) {
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+    return '';
+  }
+
+  function displayConfig(value) {
+    const primary = String(value || '').split(',')[0].trim();
+    return knownConfig(primary) || primary;
   }
 
   function normalizeSource(value) {
@@ -43,7 +62,7 @@
         score_label: String(entry.score_label || '分数'),
         score: number('score'),
         rank: number('rank'),
-        config: String(entry.config || '').trim(),
+        config: displayConfig(entry.config),
         updated_at: String(entry.updated_at || ''),
         url: /^https?:\/\//i.test(String(entry.url || '')) ? String(entry.url) : ''
       };
@@ -86,12 +105,19 @@
     const translate = typeof options.t === 'function' ? options.t : value => String(value ?? '');
     const locale = options.locale || (typeof document !== 'undefined' ? document.documentElement?.lang : undefined) || undefined;
     const displayed = new Map();
-    for (const item of rankings) {
-      const boardKey = `${item.source}::${item.category}`;
-      const current = displayed.get(boardKey);
-      const itemRank = item.rank == null ? Number.POSITIVE_INFINITY : Number(item.rank);
-      const currentRank = current?.rank == null ? Number.POSITIVE_INFINITY : Number(current.rank);
-      if (!current || itemRank < currentRank) displayed.set(boardKey, item);
+    const candidates = rankings.filter(item => model?.benchmark_rankings_priority === true);
+    const sourceGroups = new Map();
+    for (const item of candidates.length ? candidates : rankings) {
+      const sourceKey = `${item.source}::${item.category}`;
+      if (!sourceGroups.has(sourceKey)) sourceGroups.set(sourceKey, []);
+      sourceGroups.get(sourceKey).push(item);
+    }
+    for (const [sourceKey, group] of sourceGroups) {
+      const ranked = group.filter(item => item.rank != null);
+      const chosen = ranked.length
+        ? ranked.sort((a, b) => Number(a.rank) - Number(b.rank))[0]
+        : group.slice().sort((a, b) => Number(b.score ?? -Infinity) - Number(a.score ?? -Infinity))[0];
+      if (chosen) displayed.set(sourceKey, chosen);
     }
     const rows = [...displayed.values()].map(item => {
       const icon = item.source_icon_url
@@ -104,7 +130,7 @@
         ['榜单', item.category],
         ['分数', `${translate(item.score_label)} ${score}`],
         ['排名', rank],
-        ['模型配置', item.config || '—'],
+        ...(item.config ? [['模型配置', item.config]] : []),
         ['更新时间', item.updated_at || '—']
       ].map(([label, value]) => `<span class="ml-benchmark-tip-row"><span>${escape(translate(label))}</span><b>${escape(value)}</b></span>`).join('');
       const sourceLink = item.url
@@ -114,7 +140,7 @@
         <span class="ml-benchmark-head">${icon}<span class="ml-benchmark-source">${escape(item.source_label)}</span></span>
         <span class="ml-benchmark-line"><span>${escape(item.category)}</span><span class="ml-benchmark-score">${escape(translate(item.score_label))} ${escape(score)}</span></span>
         <span class="ml-benchmark-rank-wrap blora-tooltip" tabindex="0">
-          <span class="ml-benchmark-rank">${escape(translate('排名'))} ${escape(rank)}</span>
+          <span class="ml-benchmark-rank">${escape(translate('排名'))} ${escape(rank)}${item.config ? ` · ${escape(item.config)}` : ''}</span>
           <span class="blora-tooltip__bubble ml-benchmark-tip" role="tooltip">
             <span class="ml-benchmark-tip-title">${escape(item.source_label)} · ${escape(item.category)}</span>
             ${details}

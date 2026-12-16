@@ -22,6 +22,7 @@ router.use(require('./user/providers'));
 router.use(require('./user/models'));
 router.use(require('./user/usage-logs'));
 router.use(require('./user/model-tests'));
+router.use('/model-tests', require('../utils/model-test-tasks').getRouter());
 router.use(require('./user/key-tags'));
 router.use(require('./user/audit'));
 module.exports = router;

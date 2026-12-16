@@ -1,0 +1,33 @@
+[package]
+name = "blora-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Embeddable Blora Agent SDK facade."
+
+[dependencies]
+blora-content.workspace = true
+blora-events.workspace = true
+blora-exec.workspace = true
+blora-model.workspace = true
+blora-policy.workspace = true
+blora-runtime.workspace = true
+blora-session.workspace = true
+blora-storage.workspace = true
+blora-types.workspace = true
+blora-web.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blora-model.workspace = true
+blora-model-test.workspace = true
+blora-tools.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

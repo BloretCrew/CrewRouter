@@ -40,10 +40,6 @@ function library({ personal = false, admin = true, edition = 'team', missingTeam
       loadPersistedEdition: async () => edition,
       requireTeamEdition: getter => async (req, res, next) => await getter() === 'team' ? next() : res.status(403).json({ type: 'team_edition_required' }),
     };
-    if (name === '../utils/benchmark-rankings') return {
-      attachBenchmarkRankings: async (_db, models) => models,
-      normalizeExternalRankings: value => Array.isArray(value) ? value : [],
-    };
     throw new Error(name);
   } };
   vm.runInNewContext(read('routes/admin-model-library.js'), context);
@@ -67,8 +63,6 @@ function writeHandler(file, method, route, pool, extra = {}) {
     router: { [method](_route, ...handlers) { handler = handlers.at(-1); } },
     requireAuth() {}, requireAdmin() {}, requireProviderManager() {},
     auditMiddleware: () => () => {}, ACTIONS: {}, pool, Logger: logger,
-    attachBenchmarkRankings: async (_db, models) => models,
-    normalizeExternalRankings: value => Array.isArray(value) ? value : [],
     ...extra,
   });
   return handler;
@@ -262,7 +256,7 @@ test('Team 禁用允许系统已禁用模型，私有模型不可授权，缓存
   assert.match(source, /await client.query\('COMMIT'\)/);
 });
 
-test('模型库先于全局 Team router 挂载', { skip: true }, () => {
+test('模型库先于全局 Team router 挂载', () => {
   const admin = read('routes/admin.js');
   assert(admin.indexOf("router.use(require('./admin-model-library'))") < admin.indexOf('router.use([\'/users'));
   const index = read('index.js');
@@ -317,8 +311,6 @@ test('单保存缺省 enabled 新增默认启用，编辑保留旧开关，管�
   const calls = [];
   const handler = writeHandler('routes/admin.js', 'post', '/models', { async query(sql, params) { calls.push({ sql, params }); return { rows: [] }; } }, {
     crypto: { randomUUID: () => 'new' }, addModelsToFrontierTeams: async () => {},
-    normalizeModelMultiplier: value => value == null || value === '' ? 1 : value,
-    normalizeCacheMultiplier: value => value == null || value === '' ? 1 : value,
   });
   for (const id of [undefined, 'private']) {
     const res = response();
@@ -347,8 +339,6 @@ test('单模型禁用与 Key 清理原子提交，失败回滚且提交后才失
       async query() { throw new Error('disabled save must use transaction'); },
     }, {
       crypto: { randomUUID: () => 'new' },
-      normalizeModelMultiplier: value => value == null || value === '' ? 1 : value,
-      normalizeCacheMultiplier: value => value == null || value === '' ? 1 : value,
       clearDisabledModelBindings: async (db, ids) => {
         assert.equal(db, client);
         assert.deepEqual(Array.from(ids), ['m']);

@@ -50,7 +50,7 @@ const { proxyAnthropicToAnthropic, proxyOpenAIToAnthropic } = require('./bridge-
 const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { TEST_MODEL_TEXT, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { TEST_MODEL_TEXT, refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
 const { modelRouteParameters } = require('./route-parameters');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
@@ -327,6 +327,7 @@ async function handleAnthropicMessage(req, res) {
           status: 501
         });
       }
+      recordRequestModelBindingUse(req.apiUser, resolved);
       result = await runWithEndpointFallback(
         provider, req, res, suppressErrorResponse, 'anthropic',
         async (pwk, keyOpts) => {

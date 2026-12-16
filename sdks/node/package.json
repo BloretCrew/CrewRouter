@@ -1,0 +1,82 @@
+{
+  "name": "@bloret-crew/blora-agent-sdk",
+  "version": "27.0.0-beta.5",
+  "description": "Node.js/TypeScript SDK for Blora Agent workers and gateways",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./browser": {
+      "types": "./browser.d.ts",
+      "import": "./browser.js"
+    },
+    "./application-backend": {
+      "types": "./application-backend.d.ts",
+      "node": "./application-backend.js"
+    },
+    "./daemon-application-agent": {
+      "types": "./daemon-application-agent.d.ts",
+      "node": "./daemon-application-agent.js"
+    },
+    "./local": {
+      "types": "./local.d.ts",
+      "import": "./local.js"
+    },
+    "./embedded": {
+      "types": "./embedded.d.ts",
+      "import": "./embedded.js"
+    },
+    "./connector-host": {
+      "types": "./connector-host.d.ts",
+      "node": "./connector-host.js"
+    },
+    "./connector-cli": {
+      "node": "./connector-cli/cli.js"
+    }
+  },
+  "bin": {
+    "blora-connector": "./bin/blora-connector.js"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "application-backend.js",
+    "application-backend.d.ts",
+    "daemon-application-agent.js",
+    "daemon-application-agent.d.ts",
+    "connector-host.js",
+    "connector-host.d.ts",
+    "bin/",
+    "connector-cli/",
+    "browser.js",
+    "browser.d.ts",
+    "local.js",
+    "local.d.ts",
+    "embedded.js",
+    "embedded.d.ts",
+    "worker-platform.js",
+    "worker/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build:worker": "node scripts/build-worker.js",
+    "prepublishOnly": "node scripts/build-worker.js --check",
+    "test": "node --test test/*.test.js",
+    "test:stdio": "node --test test/basic.test.js",
+    "test:browser": "node --test test/browser.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BloretCrew/Blora-Agent.git",
+    "directory": "sdks/node"
+  }
+}

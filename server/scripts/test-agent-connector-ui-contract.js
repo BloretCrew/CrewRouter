@@ -136,4 +136,20 @@ assert.match(agentSource, /fadeRemove\(/, 'resolved cards must fade out');
 assert.match(agentSource, /approval\.resolved/, 'CR must handle approval resolutions from the TUI');
 assert.match(agentSource, /A run started from the local TUI/, 'TUI-origin runs must be adopted');
 
+const panelSource = fs.readFileSync(path.join(root, 'public/js/ba-right-panel.js'), 'utf8');
+for (const id of ['baRightToggle', 'baRightResizer', 'baRightPanel', 'baRpFiles', 'baRpTerminal', 'baRpChat']) {
+  assert.equal(consoleHtml.split(`id="${id}"`).length, 2, `expected one ${id}`);
+}
+assert.match(consoleHtml, /ba-right-panel\.js\?v=[^"]+" defer/);
+assert.match(consoleHtml, /id="baRightPanel"[^>]*hidden/);
+assert.match(agentSource, /this\.runLocation === 'local';\s*window\.BaRightPanel\?\.sync\(this, local && connector\?\.online/);
+assert.match(agentCss, /\.ba-body\.ba-rp-open[^{}]*\{\s*grid-template-columns: 240px minmax\(0, 1fr\) var\(--ba-right-width, 360px\)/);
+assert.match(agentCss, /\.ba-rp-drawer #baRightPanel\s*\{\s*position: fixed/);
+assert.match(panelSource, /page\.mountBloraLoader\(|page\.bloraStar\(/, 'must share the main BA loading animation');
+const { CONNECTOR_RELAY_METHODS } = require('../utils/agent-connector-protocol');
+for (const method of ['files.list', 'files.read', 'files.write', 'processes.list', 'processes.output', 'processes.kill']) {
+  assert.ok(CONNECTOR_RELAY_METHODS.includes(method), `${method} must be relayable`);
+}
+require('./test-agent-right-panel');
+
 console.log('Agent run-location and daemon UI contract: select wiring and daemon relay verified.');

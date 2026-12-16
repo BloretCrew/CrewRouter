@@ -1,0 +1,29 @@
+[package]
+name = "blora-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Built-in coding tools for Blora Agent."
+
+[dependencies]
+base64.workspace = true
+blora-automation.workspace = true
+blora-content.workspace = true
+blora-context.workspace = true
+blora-exec.workspace = true
+blora-imagine.workspace = true
+blora-lsp.workspace = true
+blora-types.workspace = true
+blora-web.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+blora-policy.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

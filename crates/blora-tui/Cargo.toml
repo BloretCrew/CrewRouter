@@ -1,0 +1,57 @@
+[package]
+name = "blora-tui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Terminal interface for Blora Agent."
+
+[dependencies]
+blora-auth.workspace = true
+blora-harness.workspace = true
+blora-events.workspace = true
+blora-exec.workspace = true
+blora-catalog.workspace = true
+blora-crewrouter.workspace = true
+blora-context.workspace = true
+blora-model.workspace = true
+blora-policy.workspace = true
+blora-runtime.workspace = true
+blora-session.workspace = true
+blora-storage.workspace = true
+blora-types.workspace = true
+blora-ui-protocol.workspace = true
+chrono.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+portable-pty = "0.9"
+vt100 = "0.15"
+unicode-width.workspace = true
+tempfile.workspace = true
+syntect = { version = "5.3", default-features = false, features = [
+    "parsing",
+    "default-syntaxes",
+    "default-themes",
+    "html",
+    "plist-load",
+    "dump-load",
+    "dump-create",
+    "regex-fancy",
+] }
+regex.workspace = true
+memchr = "2"
+base64 = "0.22"
+ureq.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["fs", "signal", "process"] }
+
+[dev-dependencies]
+blora-model-test.workspace = true
+
+[lints]
+workspace = true

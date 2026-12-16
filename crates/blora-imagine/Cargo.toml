@@ -1,0 +1,18 @@
+[package]
+name = "blora-imagine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Workspace image generation for Blora Agent Imagine mode."
+
+[dependencies]
+base64.workspace = true
+blora-types.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

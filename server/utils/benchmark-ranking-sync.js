@@ -15,6 +15,7 @@ const ARENA_CONFIG_LABELS = {
   text: 'Text'
 };
 const MAX_ARENA_PAGES = 30;
+const ARTIFICIAL_ANALYSIS_LEADERBOARD_PATH = '/leaderboards/models';
 
 function apiKey() {
   return String(process.env.ARTIFICIAL_ANALYSIS_API_KEY
@@ -92,11 +93,89 @@ async function fetchJson(url, options = {}) {
   }
 }
 
+async function fetchText(url, options = {}) {
+  const { sourceLabel, ...fetchOptions } = options;
+  let response;
+  try {
+    response = await fetch(url, {
+      ...fetchOptions,
+      signal: AbortSignal.timeout(30000),
+      headers: {
+        Accept: 'text/html,application/xhtml+xml',
+        'User-Agent': 'Mozilla/5.0 (compatible; CrewRouterBenchmarkSync/1.0)',
+        ...(fetchOptions.headers || {})
+      }
+    });
+  } catch (error) {
+    const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    throw sourceError(timeout ? '榜单页面请求超时' : '无法连接榜单页面', timeout ? 504 : 502, 'BENCHMARK_SOURCE_UNREACHABLE');
+  }
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw sourceError('榜单页面已达到请求频率限制，请稍后重试', 429, 'BENCHMARK_SOURCE_RATE_LIMITED');
+    }
+    throw sourceError(`${sourceLabel || '榜单页面'}返回 HTTP ${response.status}`, 502, 'BENCHMARK_SOURCE_HTTP_ERROR');
+  }
+  return response.text();
+}
+
+function extractInitialModelsFromHtml(html) {
+  const source = String(html || '');
+  const chunks = source.matchAll(/self\.__next_f\.push\((.*?)\)<\/script>/gs);
+  const candidates = [];
+  for (const chunk of chunks) {
+    let payload;
+    try { payload = JSON.parse(chunk[1]); } catch (_) { continue; }
+    if (typeof payload?.[1] === 'string') candidates.push(payload[1]);
+  }
+  if (!candidates.length) candidates.push(source);
+  for (const flight of candidates) {
+    const marker = flight.indexOf('"initialModels"');
+    if (marker < 0) continue;
+    const start = flight.indexOf('[', marker);
+    if (start < 0) continue;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let index = start; index < flight.length; index += 1) {
+      const char = flight[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+      if (char === '"') inString = true;
+      else if (char === '[') depth += 1;
+      else if (char === ']') {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            const models = JSON.parse(flight.slice(start, index + 1));
+            if (Array.isArray(models)) return models;
+          } catch (_) { break; }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+async function fetchArtificialAnalysisLeaderboardPage() {
+  const baseUrl = artificialAnalysisBaseUrl();
+  const html = await fetchText(`${baseUrl}${ARTIFICIAL_ANALYSIS_LEADERBOARD_PATH}`, {
+    sourceLabel: 'Artificial Analysis'
+  });
+  const models = extractInitialModelsFromHtml(html);
+  if (!models?.length) {
+    throw sourceError('Artificial Analysis 公开榜单页未返回可解析的模型数据', 502, 'BENCHMARK_SOURCE_PARSE_FAILED');
+  }
+  return models;
+}
+
 async function fetchArtificialAnalysis() {
   const key = apiKey();
-  if (!key) {
-    throw sourceError('未配置 ARTIFICIAL_ANALYSIS_API_KEY', 400, 'BENCHMARK_SOURCE_NOT_CONFIGURED');
-  }
+  if (!key) return fetchArtificialAnalysisLeaderboardPage().then(models => parseArtificialAnalysisPayload({ models }));
   const baseUrl = artificialAnalysisBaseUrl();
   const rows = [];
   const seen = new Map();
@@ -252,7 +331,9 @@ async function importExternalBenchmarks(db, payload) {
 module.exports = {
   ARENA_CONFIG_LABELS,
   arenaConfigs,
+  extractInitialModelsFromHtml,
   fetchArtificialAnalysis,
+  fetchArtificialAnalysisLeaderboardPage,
   fetchArena,
   syncExternalBenchmarks,
   importExternalBenchmarks

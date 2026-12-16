@@ -302,7 +302,8 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     const access = await getApiKeyAccess(pool, req.params.id, req.authUser.id);
     if (!access) return res.status(404).json({ error: '密钥不存在' });
     const [bindings, modelRows] = await Promise.all([
-      pool.query(`SELECT b.request_model_name, b.harness, b.model_id, m.name, p.name AS provider_name
+      pool.query(`SELECT b.request_model_name, b.harness, b.model_id, m.name, p.name AS provider_name,
+                 b.created_at, b.last_used_at
         FROM api_key_request_model_bindings b
         LEFT JOIN models m ON m.id = b.model_id
         LEFT JOIN providers p ON p.id = m.provider
@@ -320,7 +321,7 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     ]);
     const models = modelRows.rows;
     res.json({
-      bindings: bindings.rows.map(row => ({ request_model_name: row.request_model_name, harness: row.harness, model_id: row.model_id, name: row.name || row.model_id, provider_name: row.provider_name || '' })),
+      bindings: bindings.rows.map(row => ({ request_model_name: row.request_model_name, harness: row.harness, model_id: row.model_id, name: row.name || row.model_id, provider_name: row.provider_name || '', created_at: row.created_at, last_used_at: row.last_used_at })),
       models,
       available_harnesses: HARNESS_SOURCES.map(harness => ({ id: harness, label: sourceLabel(harness) })),
     });
@@ -348,13 +349,35 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
         if (check.error) return reply.status(check.status).json({ error: check.error });
       }
       const apiKeyId = Number(req.params.id);
+      const existingResult = await db.query(
+        `SELECT request_model_name, harness, created_at, last_used_at
+           FROM api_key_request_model_bindings WHERE api_key_id = $1`,
+        [apiKeyId]
+      );
+      const existingByKey = new Map(existingResult.rows.map(row => [
+        `${row.harness || ''}:${String(row.request_model_name || '').toLowerCase()}`,
+        row,
+      ]));
       await db.query('DELETE FROM api_key_request_model_bindings WHERE api_key_id = $1', [apiKeyId]);
+      const targetIds = [...new Set(normalized.map(binding => binding.modelId))];
+      const targetResult = targetIds.length
+        ? await db.query('SELECT id, name FROM models WHERE id = ANY($1::text[])', [targetIds])
+        : { rows: [] };
+      const targetNames = new Map(targetResult.rows.map(row => [row.id, row.name]));
+      const savedBindings = [];
       for (const binding of normalized) {
-        await db.query(`INSERT INTO api_key_request_model_bindings (api_key_id, request_model_name, harness, model_id, updated_at)
-          VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)`, [apiKeyId, binding.requestModelName, binding.harness, binding.modelId]);
+        const previous = existingByKey.get(`${binding.harness || ''}:${binding.requestModelName}`);
+        const result = await db.query(`INSERT INTO api_key_request_model_bindings (api_key_id, request_model_name, harness, model_id, created_at, updated_at, last_used_at)
+          VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP, $6)
+          RETURNING request_model_name, harness, model_id, created_at, last_used_at`, [apiKeyId, binding.requestModelName, binding.harness, binding.modelId, previous?.created_at || null, previous?.last_used_at || null]);
+        const row = result.rows[0];
+        savedBindings.push({
+          requestModelName: row.request_model_name, harness: row.harness, modelId: row.model_id,
+          createdAt: row.created_at, lastUsedAt: row.last_used_at, name: targetNames.get(row.model_id) || row.model_id, provider_name: '',
+        });
       }
       invalidateAfterCommit(apiKeyId);
-      return reply.json({ success: true, bindings: normalized });
+      return reply.json({ success: true, bindings: savedBindings });
     });
   } catch (error) {
     Logger.error('[更新请求模型名映射] 错误:', error);

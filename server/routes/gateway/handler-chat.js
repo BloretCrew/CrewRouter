@@ -54,7 +54,7 @@ const { adjustBillingCost } = require('./billing-hook');
 const { handleFusionRequest } = require('./handler-fusion');
 const { bridgeRequest, captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { TEST_MODEL_TEXT, TEST_MODEL_THINKING, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { TEST_MODEL_TEXT, TEST_MODEL_THINKING, refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
 const { modelRouteParameters } = require('./route-parameters');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyAnthropic } = require('./proxy-anthropic');
@@ -299,6 +299,7 @@ async function handleChatCompletion(req, res) {
           status: 501
         });
       }
+      recordRequestModelBindingUse(req.apiUser, resolved);
       result = await runWithEndpointFallback(provider, req, res, suppressErrorResponse, 'chat', async (pwk, keyOpts) => {
         providerWithKey = pwk;
         const proxyOpts = { routeParameters, suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };

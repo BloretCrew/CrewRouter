@@ -119,7 +119,8 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         COALESCE(tag_agg.tags, '[]'::jsonb) AS tags,
         COALESCE(queue_agg.model_queue, '[]'::jsonb) AS model_queue,
         COALESCE(harness_agg.harness_models, '[]'::jsonb) AS harness_models,
-        COALESCE(request_model_agg.request_model_bindings, '[]'::jsonb) AS request_model_bindings,
+        CASE WHEN to_regclass('api_key_request_model_bindings') IS NOT NULL
+          THEN COALESCE(request_model_agg.request_model_bindings, '[]'::jsonb) END AS request_model_bindings,
         jsonb_build_object('id', owner.id, 'username', owner.username, 'email', owner.email) AS owner,
         COALESCE(member_agg.members, '[]'::jsonb) AS members,
         COALESCE(member_agg.member_count, 0) AS member_count,
@@ -186,6 +187,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  'model_id', b.model_id,
                  'name', bm.name,
                  'provider_name', bp.name
+                 ,'created_at', b.created_at, 'last_used_at', b.last_used_at
                ) ORDER BY b.request_model_name, b.harness NULLS FIRST) AS request_model_bindings
         FROM api_key_request_model_bindings b
         LEFT JOIN models bm ON bm.id = b.model_id

@@ -60,6 +60,7 @@ async function ensureApiKeyRequestModelBindingsTable() {
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_akrm_harness_unique ON api_key_request_model_bindings(api_key_id, harness, request_model_name) WHERE harness IS NOT NULL`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_akrm_api_key ON api_key_request_model_bindings(api_key_id)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_akrm_model ON api_key_request_model_bindings(model_id)`);
+    await pool.query(`ALTER TABLE api_key_request_model_bindings ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ`);
     Logger.info('[迁移] 表 api_key_request_model_bindings 已就绪');
   } catch (err) {
     Logger.error(`[迁移] API Key 请求模型名绑定迁移跳过: ${err.message}`);

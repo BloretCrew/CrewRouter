@@ -1,0 +1,24 @@
+[package]
+name = "blora-agent-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+description = "Restricted, host-callback-only Blora Agent worker."
+
+[dependencies]
+blora-events.workspace = true
+blora-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# Keep unsafe confined to the Linux kernel interface in sandbox.rs.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

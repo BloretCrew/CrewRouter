@@ -40,7 +40,7 @@ const { convertResponsesInputToMessages, convertTextFormatToResponseFormat, conv
 const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
 const { modelRouteParameters } = require('./route-parameters');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
@@ -175,6 +175,7 @@ async function handleResponses(req, res) {
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
     routeParameters = modelRouteParameters(req, modelConfig.id, 'responses');
     selectedQueueIndex = i;
+    recordRequestModelBindingUse(req.apiUser, resolved);
 
     // 非流式：在此循环内直接尝试上游并支持回退
     if (!stream) {

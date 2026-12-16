@@ -38,6 +38,7 @@ const REAL_MOUNTS = [
   { id: 'teams', mount: '/api/admin', module: './teams', feature: 'management', runtime: 'index' },
   { id: 'admin-policies', mount: '/api/admin', module: './admin-policies', feature: 'management', runtime: 'index' },
   { id: 'model-trace', mount: '/api/user/model-trace', module: './model-trace', feature: 'tools', runtime: 'index', factory: 'getRouter' },
+  { id: 'model-tests', mount: '/api/user/model-tests', module: '../utils/model-test-tasks', feature: 'tools', runtime: 'nested', parent: 'user', factory: 'getRouter' },
   { id: 'user', mount: '/api/user', module: './user', feature: 'management', runtime: 'index' },
   { id: 'user-policies', mount: '/api/user', module: './user-policies', feature: 'management', runtime: 'index' },
   { id: 'balance-alert', mount: '/api/user', module: './balance-alert', feature: 'management', runtime: 'index' },

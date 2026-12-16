@@ -158,9 +158,11 @@ async function sseEvent(readerStream) {
   const decoder = new TextDecoder();
   let buffer = '';
   while (true) {
-    const chunk = await readerStream.read();
-    if (chunk.done) throw new Error('SSE ended before event');
-    buffer += decoder.decode(chunk.value, { stream: true });
+    if (!buffer.includes('\n\n')) {
+      const chunk = await readerStream.read();
+      if (chunk.done) throw new Error('SSE ended before event');
+      buffer += decoder.decode(chunk.value, { stream: true });
+    }
     const boundary = buffer.indexOf('\n\n');
     if (boundary < 0) continue;
     const block = buffer.slice(0, boundary);
@@ -170,6 +172,75 @@ async function sseEvent(readerStream) {
     const data = block.split('\n').find(line => line.startsWith('data: '));
     if (data) return JSON.parse(data.slice(6));
   }
+}
+
+const verifyPty = process.env.BLORA_TEST_PTY === '1';
+
+async function verifyDaemonPanel(binary, root, base, browser, saved, wsUrl, secret) {
+  const workspace = path.join(root, 'workspace');
+  const config = path.join(root, 'daemon-connector.json');
+  fs.mkdirSync(workspace);
+  fs.writeFileSync(config, JSON.stringify({ ...saved, server: base, wsUrl }), { mode: 0o600 });
+  const file = '测试 #1.txt';
+  fs.writeFileSync(path.join(workspace, file), 'before');
+  const daemon = spawn(binary, ['--home', path.join(root, 'home'), '--workspace', workspace,
+    'daemon', 'start', '--bind', '127.0.0.1:0'], {
+    env: { ...process.env, BLORA_CONNECTOR_CONFIG: config, BLORA_CONNECTOR_PTY: verifyPty ? '1' : '0' }, stdio: ['pipe', 'ignore', 'inherit'],
+  });
+  const stopped = new Promise((resolve, reject) => {
+    daemon.once('error', reject);
+    daemon.once('exit', resolve);
+  });
+  const connector = async () => (await browser.get('/api/connectors')).find(item => item.id === saved.connectorId);
+  try {
+    await until(async () => (await connector())?.online, 15000, 'daemon hello');
+    const { capabilities } = await connector();
+    for (const name of ['files.read', 'files.write', 'processes.read', 'processes.kill']) assert.ok(capabilities.includes(name));
+    const create = `/api/connectors/${saved.connectorId}/sessions`;
+    const main = await browser.post(create, { title: 'Workspace' });
+    const threads = '/api/connectors/threads';
+    const prefix = `${threads}/${main.id}`;
+    assert.ok((await browser.get(`${prefix}/files`)).entries.some(entry => entry.name === file));
+    const content = `${prefix}/files/content`;
+    const read = await browser.get(`${content}?path=${encodeURIComponent(file)}`);
+    assert.equal(read.contents, 'before');
+    const update = { path: file, expectedRevision: read.revision, contents: 'after' };
+    assert.ok((await browser.put(content, update)).written);
+    await assert.rejects(browser.put(content, update), e => e.statusCode === 409 && e.code === 'revision_conflict');
+    assert.equal(fs.readFileSync(path.join(workspace, file), 'utf8'), 'after');
+    assert.deepEqual((await browser.get(`${prefix}/processes`)).processes, []);
+    const side = await browser.post(create, { kind: 'side', parentThreadId: main.id, workspaceId: main.workspaceId, mode: 'code' });
+    assert.notEqual(side.daemonSessionId, main.daemonSessionId);
+    assert.equal(side.workspaceId, main.workspaceId);
+    assert.equal((await browser.get(`${threads}?kind=side&parentThreadId=${main.id}`))[0].id, side.id);
+    assert.ok(!(await browser.get(threads)).some(item => item.id === side.id));
+    assert.equal(capabilities.includes('terminal.pty'), verifyPty);
+    if (verifyPty) {
+      const path = `${prefix}/terminal`;
+      const size = { cols: 80, rows: 24 };
+      await assert.rejects(browser.post(`${path}/open`, size), e => e.statusCode === 401);
+      const totp = speakeasy.totp({ secret, encoding: 'base32', time: Math.floor(Date.now() / 1000) + 30 });
+      await browser.post('/api/security/step-up', { scope: 'connector.terminal', totp });
+      const { terminalId } = await browser.post(`${path}/open`, size);
+      const terminal = `${path}/${terminalId}`;
+      const stream = await fetch(`${base}${terminal}/events`, { signal: AbortSignal.timeout(10000),
+        headers: { Origin: base, Cookie: browser.cookieJar.map(item => `${item.name}=${item.value}`).join('; ') } });
+      assert.equal(stream.status, 200);
+      await browser.post(`${terminal}/resize`, { cols: 98, rows: 27 });
+      await browser.post(`${terminal}/input`, { data: 'echo $((1234 + 5678)); exit 0\n' });
+      const output = await stream.text();
+      const frames = output.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)));
+      assert.ok(frames.filter(f => f.kind === 'terminal.output').map(f => Buffer.from(f.data, 'base64').toString()).join('').includes('6912'));
+      assert.equal(frames.at(-1).kind, 'terminal.exit');
+      assert.equal(frames.at(-1).exitCode, 0);
+      console.log('Real PTY: dedicated step-up, open, resize, input, streamed output and exit passed.');
+    }
+  } finally {
+    if (daemon.exitCode === null) daemon.kill('SIGTERM');
+    await stopped;
+  }
+  await until(async () => !(await connector())?.online, 15000, 'daemon disconnected');
+  console.log('Real daemon: handshake, workspace edits, conflicts, processes, side thread and disconnect passed.');
 }
 
 async function main() {
@@ -190,7 +261,7 @@ async function main() {
       app: { sessionSecret: randomBytes(32).toString('hex') },
       loginReport: { enabled: false }, statsReport: { enabled: false } }));
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CR_|CRW_|CREWROUTER_|PG|DATABASE_URL$|ORIGIN$|RP_ID$|OAUTH_ISSUER$)/.test(key)));
-    Object.assign(env, { CR_SKIP_AUTOSTART: '1', CR_CONFIG_PATH: config, CR_EDITION: 'team', CR_DEMO: 'false',
+    Object.assign(env, { CR_CONNECTOR_PTY: verifyPty ? '1' : '0', CR_SKIP_AUTOSTART: '1', CR_CONFIG_PATH: config, CR_EDITION: 'team', CR_DEMO: 'false',
       CR_DB_HOST: cluster.connection.host, CR_DB_PORT: String(cluster.connection.port), CR_DB_NAME: 'postgres',
       CR_DB_USER: 'postgres', CR_DB_PASSWORD: cluster.connection.password,
       CR_APP_PUBLIC_ORIGIN: 'https://crew.example.test', CR_SESSION_SECRET: randomBytes(32).toString('hex'),
@@ -247,6 +318,9 @@ async function main() {
     await assert.rejects(browser.post('/api/connectors/pair', { code: pairing.code, name: 'replay' }), e => e.statusCode === 401);
 
     const wsUrl = `ws://127.0.0.1:${port}/api/connectors/ws`;
+    if (process.env.BLORA_DAEMON_BIN) {
+      return await verifyDaemonPanel(process.env.BLORA_DAEMON_BIN, root, base, browser, saved, wsUrl, secret);
+    }
     await verifyPublishedSdk(wsUrl, saved.connectorId, saved.name, saved.token, browser);
     await assert.rejects(connect(wsUrl, saved.token, '?token=leak'), e => e.statusCode === 401);
     rawWs = await connect(wsUrl, saved.token);
@@ -270,16 +344,30 @@ async function main() {
     assert.equal((await runPromise).status, 'running');
     assert.equal((await pool.query('SELECT model_id, permission_mode FROM agent_threads WHERE id=$1', [thread.id])).rows[0].model_id, 'integration-model');
     assert.equal((await pool.query('SELECT permission_mode FROM agent_threads WHERE id=$1', [thread.id])).rows[0].permission_mode, 'acceptEdits');
-    assert.equal((await browser.get(`/api/connectors/threads/${thread.id}`)).modelId, 'integration-model');
-    assert.equal((await browser.get(`/api/connectors/threads/${thread.id}`)).permissionMode, 'acceptEdits');
+    const detailPromise = browser.get(`/api/connectors/threads/${thread.id}`);
+    const open = await io.request('sessions.open');
+    assert.deepEqual(open.params, { sessionId: 'ses_integration' });
+    io.send({ type: 'response', id: open.id, ok: true, result: { sessionId: 'ses_integration', workspaceId: 'ws_test' } });
+    const history = await io.request('events.history');
+    io.send({ type: 'response', id: history.id, ok: true, result: { events: [], hasMore: false } });
+    const detail = await detailPromise;
+    assert.equal(detail.modelId, 'integration-model');
+    assert.equal(detail.permissionMode, 'acceptEdits');
+    assert.equal(detail.workspaceId, 'ws_test');
+    assert.equal(detail.kind, 'main');
 
-    // While a run is active, the SSE resumable subscription is scoped to its
-    // daemon run id. This prevents unrelated historical events on the session
-    // from being presented as part of the current browser run.
+    // The background run watcher is run-scoped. Thread watchers and browser
+    // SSE subscriptions also follow runs started locally in this session.
+    const runWatch = await io.request('events.subscribe', params => !!params.runId);
+    assert.deepEqual(runWatch.params, { sessionId: 'ses_integration', runId: 'run_integration_1', after: 0 });
+    io.send({ type: 'response', id: runWatch.id, ok: true, result: { subscriptionId: 'sub_run' } });
+    const threadWatch = await io.request('events.subscribe');
+    assert.deepEqual(threadWatch.params, { sessionId: 'ses_integration', after: 0 });
+    io.send({ type: 'response', id: threadWatch.id, ok: true, result: { subscriptionId: 'sub_thread' } });
     const activeSse = await fetch(`${base}/api/connectors/threads/${thread.id}/events?after=0`, { headers: { Cookie: browser.cookieJar.map(item => `${item.name}=${item.value}`).join('; ') } });
     const activeSubscribe = await io.request('events.subscribe');
-    assert.deepEqual(activeSubscribe.params, { sessionId: 'ses_integration', runId: 'run_integration_1', after: 0 });
-    io.send({ type: 'response', id: activeSubscribe.id, ok: true, result: { subscriptionId: 'sub_active', sessionId: 'ses_integration', runId: 'run_integration_1', after: 0 } });
+    assert.deepEqual(activeSubscribe.params, { sessionId: 'ses_integration', after: 0 });
+    io.send({ type: 'response', id: activeSubscribe.id, ok: true, result: { subscriptionId: 'sub_active' } });
     await activeSse.body.cancel();
 
     const pendingPromise = browser.get(`/api/connectors/threads/${thread.id}/pending?runId=run_integration_1`);
@@ -339,7 +427,7 @@ async function main() {
       VALUES ($1,$2,$3,'req_interrupt','run_interrupt','running',$4)`, [thread.id, saved.connectorId, owner.id, 'b'.repeat(64)]);
     rawWs.close();
     await until(async () => !(await browser.get('/api/connectors')).find(item => item.id === saved.connectorId).online);
-    await until(async () => (await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_interrupt'")).rows[0].status === 'interrupted');
+    await until(async () => (await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_interrupt'")).rows[0].status === 'interrupted', 40000, 'disconnect grace period');
     await assert.rejects(browser.post(`/api/connectors/threads/${thread.id}/runs`, { prompt: 'retry', requestId: 'req_after_interrupt' }), e => e.statusCode === 409 && e.code === 'interrupted_review_required');
     assert.equal((await browser.post(`/api/connectors/threads/${thread.id}/runs/req_interrupt/review`, { reviewed: true })).reviewed, true);
 

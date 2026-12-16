@@ -177,6 +177,10 @@ async function main() {
     assert.equal(hub.connectorVersion('conn_hub'), 'x');
     assert.equal(hub.supportsCapability('conn_hub', 'runs.model'), true);
     assert.equal(hub.supportsCapability('conn_hub', 'runs.missing'), false);
+    assert.ok(hub.connectorCapabilities('conn_hub').includes('runs.model'));
+    await assert.rejects(hub.request('conn_hub', 'files.write', {
+      sessionId: 'ses_hub', path: 'notes', contents: '\n'.repeat(1024 * 1024), expectedRevision: 'r1',
+    }), { status: 413, code: 'frame_too_large' });
 
     io.send({ type: 'request', id: 'ping_1', method: 'ping', params: { ts: 1 } });
     assert.deepEqual((await io.response('ping_1')).result.pong, true);
@@ -430,17 +434,23 @@ async function main() {
     const historyRequest = await historyIo.next(frame => frame.type === 'request' && frame.method === 'events.history');
     assert.equal(historyRequest.params.after, 20);
     answer(historyIo, historyRequest, {
-      sessionId: 'ses_hub', lastSequence: 23, nextAfter: 23, hasMore: false,
+      sessionId: 'ses_hub', lastSequence: 24, nextAfter: 24, hasMore: false,
       events: [
         { sequence: 21, type: 'user.input', payload: { text: 'from tui' } },
         { sequence: 22, type: 'assistant.reasoning', payload: { text: 'tui thinking' } },
         { sequence: 23, type: 'assistant.message.completed', payload: { text: 'tui answer' } },
+        { sequence: 24, runId: 'run_history', type: 'recap.completed', payload: {
+          status: 'completed', summary: '历史复核', cycle: 2, evidence: ['test passed'],
+        } },
       ],
     });
     const imported = await importPromise;
-    assert.equal(imported.imported, 3);
-    const importedRows = (await pool.query("SELECT role, content FROM agent_messages WHERE thread_id=1 ORDER BY id DESC LIMIT 3")).rows.reverse();
-    assert.deepEqual(importedRows.map(row => row.role), ['user', 'reasoning', 'assistant']);
+    assert.equal(imported.imported, 4);
+    const importedRows = (await pool.query("SELECT role, content, tool_calls FROM agent_messages WHERE thread_id=1 ORDER BY id DESC LIMIT 4")).rows.reverse();
+    assert.deepEqual(importedRows.map(row => row.role), ['user', 'reasoning', 'assistant', 'recap']);
+    assert.equal(importedRows[3].content, '历史复核');
+    assert.equal(importedRows[3].tool_calls.runId, 'run_history');
+    assert.deepEqual(importedRows[3].tool_calls.evidence, ['test passed']);
     assert.equal(importedRows[0].content, 'from tui');
     assert.equal(importedRows[2].content, 'tui answer');
     // Reconnect reconciliation restores a run that is actually still alive

@@ -1,0 +1,106 @@
+name: Full CLI SDK artifacts
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x64
+            binary: blora
+          - runner: macos-15-intel
+            platform: darwin-x64
+            binary: blora
+          - runner: macos-15
+            platform: darwin-arm64
+            binary: blora
+          - runner: windows-latest
+            platform: win32-x64
+            binary: blora.exe
+    runs-on: ${{ matrix.runner }}
+    env:
+      BLORA_BIN: ''
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.platform == 'darwin-x64' && '10.15' || '11.0' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
+      - uses: actions/setup-node@v4
+        if: inputs.kind == 'node'
+        with:
+          node-version: 22
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
+      - run: python -m pip install build twine
+        if: inputs.kind == 'python'
+      - run: cargo build --release --locked -p blora-cli
+      - run: python scripts/package-sdk-cli.py '${{ inputs.kind }}' '${{ matrix.platform }}' target/release/${{ matrix.binary }} dist
+      - name: Verify npm runtime baseline
+        if: inputs.kind == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.20
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
+      - name: npm clean consumer smoke
+        if: inputs.kind == 'node'
+        run: |
+          npm pack ./sdks/node --ignore-scripts --pack-destination dist
+          mkdir dist/consumer
+          cp scripts/sdk-consumer-smoke.mjs dist/consumer/
+          cd dist/consumer
+          npm install --offline --ignore-scripts --no-audit --no-fund ../*cli-*.tgz ../*sdk-*.tgz
+          node sdk-consumer-smoke.mjs
+      - name: Validate wheel metadata
+        if: inputs.kind == 'python'
+        run: python -m twine check dist/*.whl
+      - uses: actions/setup-python@v5
+        if: inputs.kind == 'python'
+        with:
+          python-version: '3.9'
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
+      - name: Python 3.9 clean consumer smoke
+        if: inputs.kind == 'python'
+        run: |
+          python -m venv consumer-py39
+          if [ "$RUNNER_OS" = Windows ]; then python="$PWD/consumer-py39/Scripts/python.exe"; else python="$PWD/consumer-py39/bin/python"; fi
+          "$python" -m pip install --no-index --no-deps dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$python" "$GITHUB_WORKSPACE/scripts/sdk-consumer-smoke.py"
+      - uses: actions/setup-python@v5
+        if: inputs.kind == 'python'
+        with:
+          python-version: '3.14'
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
+      - name: Python 3.14 clean consumer smoke
+        if: inputs.kind == 'python'
+        run: |
+          python -m venv consumer-py314
+          if [ "$RUNNER_OS" = Windows ]; then python="$PWD/consumer-py314/Scripts/python.exe"; else python="$PWD/consumer-py314/bin/python"; fi
+          "$python" -m pip install --no-index --no-deps dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$python" "$GITHUB_WORKSPACE/scripts/sdk-consumer-smoke.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-${{ inputs.kind }}-cli-${{ matrix.platform }}
+          path: |
+            dist/*cli-*.tgz
+            dist/*.whl
+          if-no-files-found: error

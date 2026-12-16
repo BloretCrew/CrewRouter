@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.1"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      # Clippy is not gated yet: the TUI has ~45 pre-existing lints on the
+      # pinned toolchain. Clean those up first, then add:
+      #   cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        shell: bash
+        run: |
+          # GitHub runs this script with -e; turn it off so a failing test run
+          # still reaches the annotation block below.
+          set +e
+          cargo test --workspace --locked --no-fail-fast 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              grep -E '^(error(\[[A-Za-z0-9]+\])?: |    [a-zA-Z0-9_:]+$|failures:)' test.log | head -30
+              tail -20 test.log
+            } | sed 's/^/::error::/' || true
+          fi
+          exit "$status"
+
+  connector:
+    name: Connector CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the SDK connector CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test sdks/node/test/connector-cli.test.js
+          # Pack the SDK locally so this job never resolves it from npm.
+          sdk_dir=$(mktemp -d)
+          sdk_tarball=$(npm pack ./sdks/node --ignore-scripts --pack-destination "$sdk_dir")
+          tar -tzf "$sdk_dir/$sdk_tarball" | grep -Fx package/bin/blora-connector.js
+          tar -tzf "$sdk_dir/$sdk_tarball" | grep -Fx package/connector-cli/cli.js
+          consumer=$(mktemp -d)
+          npm install --prefix "$consumer" --offline --ignore-scripts --no-audit --no-fund "$sdk_dir/$sdk_tarball"
+          cd "$consumer"
+          version=$(node -p 'require("./node_modules/@bloret-crew/blora-agent-sdk/package.json").version')
+          test "$(./node_modules/.bin/blora-connector --version)" = "$version"
+
+  policy:
+    name: Licenses & sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Advisories are checked separately once the dependency upgrades land.
+      # See docs/operations/security.md for the current list.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny check licenses bans sources

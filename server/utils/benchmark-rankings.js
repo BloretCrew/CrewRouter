@@ -71,8 +71,44 @@ function normalizeMatchKey(value) {
   return normalizeText(value, 255).toLowerCase()
     .replace(/^[^/]+\//, '')
     .replace(/:(?:free|batch|online)$/i, '')
+    .replace(/^~/, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+}
+
+function knownModelConfig(value) {
+  const text = normalizeText(value, 120).toLowerCase().replace(/[_;]+/g, ' ').trim();
+  if (!text) return '';
+  if (/^(?:non[ -]?reasoning|nonreasoning)$/.test(text)) return 'Non-reasoning';
+  if (/^(?:xhigh|extra high)$/.test(text)) return 'Xhigh';
+  if (/^(?:reasoning|thinking)$/.test(text)) return 'Reasoning';
+  if (/^(?:low|medium|med|high|max|minimal|persistent)$/.test(text)) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  return '';
+}
+
+function normalizeModelConfig(value) {
+  const primary = normalizeText(value, 120).split(',')[0].trim();
+  return knownModelConfig(primary) || primary;
+}
+
+function parseConfiguredModelKey(value) {
+  const fullKey = normalizeMatchKey(value);
+  if (!fullKey) return { baseKey: '', config: '' };
+  const match = fullKey.match(/^(.*)-(non-reasoning|nonreasoning|xhigh|reasoning|thinking|minimal|persistent|low|medium|med|high|max)$/i);
+  if (!match) return { baseKey: fullKey, config: '' };
+  return {
+    baseKey: match[1],
+    config: knownModelConfig(match[2])
+  };
+}
+
+function modelMatchVariants(value) {
+  const raw = normalizeMatchKey(value);
+  if (!raw) return [];
+  const parsed = parseConfiguredModelKey(raw);
+  return [{ baseKey: parsed.baseKey, config: parsed.config, rawKey: raw }];
 }
 
 function externalRankingKey(entry) {
@@ -126,18 +162,29 @@ function normalizeExternalRankings(value) {
 
 function resolveRankingsForModel(model, records = []) {
   if (!model) return [];
-  const keys = new Set([
-    normalizeMatchKey(model.upstream_model_id),
-    normalizeMatchKey(model.model_id || model.id),
-    normalizeMatchKey(model.name),
-    normalizeMatchKey(model.alias)
-  ].filter(Boolean));
+  const variants = [
+    model.upstream_model_id,
+    model.model_id || model.id,
+    model.name,
+    model.alias
+  ].flatMap(modelMatchVariants);
+  if (!variants.length) return [];
+  const requestedConfigs = new Set(variants.map(item => normalizeModelConfig(item.config)).filter(Boolean));
+  const explicitVariant = requestedConfigs.size > 0;
   const result = [];
   const seen = new Set();
   for (const record of records || []) {
-    const recordKeys = [record.model_id, record.model_name].map(normalizeMatchKey).filter(Boolean);
-    if (!recordKeys.some(key => keys.has(key))) continue;
-    const key = `${record.source}::${record.category}::${record.config}`;
+    const recordVariants = [record.model_id, record.model_name].flatMap(modelMatchVariants);
+    if (!recordVariants.length) continue;
+    const matching = variants.some(modelVariant => recordVariants.some(recordVariant => (
+      modelVariant.baseKey === recordVariant.baseKey
+      && (!modelVariant.config || !recordVariant.config || modelVariant.config === recordVariant.config)
+    )));
+    if (!matching) continue;
+    const recordConfig = normalizeModelConfig(record.config || recordVariants.find(item => item.config)?.config);
+    if (explicitVariant && recordConfig && !requestedConfigs.has(recordConfig)) continue;
+    const matchPriority = explicitVariant && recordConfig && requestedConfigs.has(recordConfig) ? 2 : 1;
+    const key = `${record.source}::${record.category}::${record.model_id || record.model_name}::${record.config || ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
     result.push({
@@ -148,16 +195,34 @@ function resolveRankingsForModel(model, records = []) {
       score_label: record.score_label,
       score: record.score,
       rank: record.rank,
-      config: record.config,
+      config: recordConfig || record.config,
       updated_at: record.updated_at,
-      url: record.url
+      url: record.url,
+      _matchPriority: matchPriority
     });
   }
-  return result;
+  return result
+    .sort((a, b) => b._matchPriority - a._matchPriority || (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER))
+    .map(({ _matchPriority, ...item }) => item);
 }
 
 async function attachBenchmarkRankings(db, models) {
   if (!Array.isArray(models) || models.length === 0) return models;
+  for (const model of models) {
+    const rawManual = model.benchmark_rankings;
+    const manual = normalizeExternalRankings(rawManual);
+    if (manual.length) {
+      model.benchmark_rankings = manual.map(entry => ({
+        ...entry,
+        source_icon_url: SOURCE_ICONS[entry.source] || '',
+        model_id: entry.model_id || normalizeText(model.upstream_model_id || model.model_id || model.id, 255),
+        model_name: entry.model_name || normalizeText(model.name || model.alias || '', 255)
+      }));
+      model.benchmark_rankings_priority = true;
+    }
+  }
+  const needsExternal = models.some(model => !model.benchmark_rankings_priority);
+  if (!needsExternal) return models;
   let records = [];
   try {
     const result = await db.query('SELECT model_id, model_name, source, source_label, category, score_label, score, rank, config, updated_at, url FROM model_benchmark_rankings ORDER BY source, category, rank NULLS LAST');
@@ -166,14 +231,7 @@ async function attachBenchmarkRankings(db, models) {
     records = [];
   }
   for (const model of models) {
-    const rawManual = model.benchmark_rankings;
-    const manual = normalizeExternalRankings(rawManual);
-    model.benchmark_rankings = manual.length ? manual.map(entry => ({
-      ...entry,
-      source_icon_url: SOURCE_ICONS[entry.source] || '',
-      model_id: entry.model_id || normalizeText(model.upstream_model_id || model.model_id || model.id, 255),
-      model_name: entry.model_name || normalizeText(model.name || model.alias || '', 255)
-    })) : resolveRankingsForModel(model, records);
+    if (!model.benchmark_rankings_priority) model.benchmark_rankings = resolveRankingsForModel(model, records);
   }
   return models;
 }
@@ -197,33 +255,43 @@ function splitModelNameConfig(value) {
 }
 
 function parseArtificialAnalysisPayload(payload) {
-  const rawRows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
-  const rows = [];
-  const seenModels = new Map();
+  const rawRows = Array.isArray(payload?.data)
+    ? payload.data
+    : Array.isArray(payload?.models) ? payload.models
+      : Array.isArray(payload) ? payload : [];
+  const rowsByModelConfig = new Map();
   for (const item of rawRows) {
     if (!item || typeof item !== 'object') continue;
     const name = normalizeText(item.name || item.slug || item.id, 255);
     if (!name) continue;
     const split = splitModelNameConfig(name);
-    const modelId = normalizeText(item.slug || item.id || split.baseName, 255);
+    const modelId = normalizeText(item.release?.slug || item.slug || item.id || split.baseName, 255);
+    const explicitConfig = item.suffix ?? item.evaluations?.reasoning_effort ?? item.config;
+    const config = normalizeModelConfig(explicitConfig) || normalizeModelConfig(split.config);
     const modelKey = normalizeMatchKey(modelId || name);
     if (!modelKey) continue;
-    const score = finiteNumber(item.evaluations?.artificial_analysis_intelligence_index);
-    const existingIndex = seenModels.get(modelKey);
-    if (existingIndex !== undefined) {
-      if (rows[existingIndex].score === null && score !== null) {
-        rows[existingIndex] = { item, name, split, modelId, score };
-      }
+    const score = finiteNumber(item.intelligenceIndex ?? item.evaluations?.artificial_analysis_intelligence_index);
+    const updatedAt = normalizeText(item.updated_at || item.updatedAt || '', 64);
+    const candidate = { item, name, split, modelId, modelKey, config, score, updatedAt };
+    const rowKey = `${modelKey}::${config.toLowerCase()}`;
+    const existing = rowsByModelConfig.get(rowKey);
+    if (!existing) {
+      rowsByModelConfig.set(rowKey, candidate);
       continue;
     }
-    seenModels.set(modelKey, rows.length);
-    rows.push({ item, name, split, modelId, score });
+    const existingScore = existing.score;
+    const existingHasScore = existingScore !== null && Number.isFinite(existingScore);
+    const candidateHasScore = score !== null && Number.isFinite(score);
+    if ((!existingHasScore && candidateHasScore) || (existingHasScore && candidateHasScore && score > existingScore)) {
+      rowsByModelConfig.set(rowKey, candidate);
+    }
   }
+  const rows = [...rowsByModelConfig.values()];
   const scores = rows.map(row => row.score);
   const updatedAt = new Date().toISOString().slice(0, 10);
   const result = [];
   rows.forEach(row => {
-    const { item, name, split, modelId, score } = row;
+    const { item, name, split, modelId, score, config, updatedAt: rowUpdatedAt } = row;
     if (score === null) return;
     result.push({
       model_id: modelId,
@@ -234,8 +302,8 @@ function parseArtificialAnalysisPayload(payload) {
       score_label: '分数',
       score: Number(score.toFixed(6)),
       rank: rankFromScore(score, scores, true),
-      config: split.config,
-      updated_at: normalizeText(item.updated_at || item.updatedAt || updatedAt, 64),
+      config,
+      updated_at: rowUpdatedAt || updatedAt,
       url: 'https://artificialanalysis.ai/leaderboards/models'
     });
   });

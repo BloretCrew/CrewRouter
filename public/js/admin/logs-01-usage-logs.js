@@ -45,7 +45,8 @@
 
     _usageRequestSourceBadge(source) {
       const meta = this._usageRequestSourceMeta(source);
-      return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, ${meta.color} 15%, transparent);color:${meta.color};">${escapeHtml(meta.label)}</span>`;
+      const icon = window.harnessIconHtml(source);
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, ${meta.color} 15%, transparent);color:${meta.color};">${icon ? icon + ' ' : ''}${escapeHtml(meta.label)}</span>`;
     },
 
     _customInstructionsBadge(count) {

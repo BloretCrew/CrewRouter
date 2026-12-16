@@ -1,0 +1,48 @@
+diff a/public/js/app/model-library-07-sticky-selection.js b/public/js/app/model-library-07-sticky-selection.js	(rejected hunks)
+@@ -318,25 +397,27 @@
+           body: JSON.stringify({ modelId })
+         });
+         if (res.ok) {
+-          await this._setCurrentModelLocally(modelId, { toastLabel: null });
++          const info = await this._resolveLibraryModelInfo(modelId);
++          this._libraryCurrentModel = info;
+ 
+           // 更新本地 Key 数据的当前模型/供应商，让顶部信息卡片与芯片同步更新
+-          const current = this._libraryCurrentModel || {};
+-          const modelName = current.name || '';
++          const modelName = info.name || '';
+           const keyObj = this._libraryKeys.find(k => k.id === keyId);
+           if (keyObj) {
+             keyObj.current_model_name = modelName;
+             keyObj.current_model_id = modelId;
+-            keyObj.current_model_provider_name = current.provider_name || '';
+-            keyObj.current_model_test_ok = current.test_ok ?? null;
+-            keyObj.current_model_test_latency_ms = current.test_latency_ms ?? null;
+-            keyObj.current_model_test_tokens_per_second = current.test_tokens_per_second ?? null;
+-            keyObj.current_model_test_tested_at = current.test_tested_at ?? null;
++            keyObj.current_model_provider_name = info.provider_name || '';
++            keyObj.current_model_test_ok = info.test_ok ?? null;
++            keyObj.current_model_test_latency_ms = info.test_latency_ms ?? null;
++            keyObj.current_model_test_tokens_per_second = info.test_tokens_per_second ?? null;
++            keyObj.current_model_test_tested_at = info.test_tested_at ?? null;
+           }
+           // 绑定后保持该 Key 为当前选中
+           this._librarySelectedKeyId = keyId;
++          this._refreshExpandedProviderLists('selection');
+           this._renderLibraryKeySelector();
+           this._updateLibraryBindingBar();
++          window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+           this.showToast(`${t('已绑定：')}${modelName || modelId}`, 'success');
+         } else {
+           const err = await res.json().catch(() => ({}));
+@@ -614,8 +719,9 @@
+     async _setCurrentModelLocally(modelId, options = {}) {
+       const info = await this._resolveLibraryModelInfo(modelId);
+       this._libraryCurrentModel = info;
+-      this._refreshExpandedProviderLists();
++      this._refreshExpandedProviderLists('selection');
+       this._updateLibraryBindingBar();
++      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
+       if (options.toastLabel !== null) {
+         this.showToast(`${t('已绑定：')}${info.name}`, 'success');
+       }

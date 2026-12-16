@@ -53,7 +53,8 @@ function loadAuthRouter() {
   const module = { exports: {} };
   const mocks = {
     express,
-    bcryptjs: require('bcryptjs'),
+    ...Object.fromEntries(['session', 'password', 'config', 'signup-policy', 'provision', 'invite']
+      .map(name => [`../services/account/${name}`, {}])),
     '../models/database': { pool: { query() { throw new Error('logout test must not query the database'); } } },
     '../logger': { info() {}, warn() {}, error() {} },
     '../utils/audit-log': { ACTIONS: new Proxy({}, { get: (_t, key) => String(key) }), logAction: async () => {} },

@@ -1,0 +1,211 @@
+name: SDK package
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish @bloret-crew/blora-agent-sdk (with the blora-connector CLI) and the deprecated connector wrapper after the package checks pass
+        required: true
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/workflows/sdk-package.yml'
+      - 'sdks/node/**'
+      - 'sdks/connector/**'
+      - 'sdks/python/pyproject.toml'
+      - 'scripts/sdk-consumer-smoke.mjs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+  push:
+    tags:
+      - 'sdk-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libc6-dev
+          npm run build:worker
+          test -x worker/linux-${{ matrix.arch }}/blora-agent-worker
+        working-directory: sdks/node
+      - run: |
+          cargo test --locked -p blora-agent-worker
+          cargo build --locked -p blora-cli
+          BLORA_BIN="$PWD/target/debug/blora" BLORA_DAEMON_BIN="$PWD/target/debug/blora" npm --prefix sdks/node test
+        if: matrix.arch == 'x64'
+      - run: node --test test/embedded.test.js
+        if: matrix.arch == 'arm64'
+        working-directory: sdks/node
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-worker-${{ matrix.arch }}
+          path: sdks/node/worker/linux-${{ matrix.arch }}/blora-agent-worker
+          if-no-files-found: error
+
+  package:
+    needs: worker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-worker-x64
+          path: sdks/node/worker/linux-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-worker-arm64
+          path: sdks/node/worker/linux-arm64
+      - run: |
+          chmod 0755 worker/linux-*/blora-agent-worker
+          node scripts/build-worker.js --check
+          npm pack --json > pack.json
+          archive=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("pack.json"))[0].filename)')
+          tar -tzf "$archive" | grep -Fx package/worker/linux-x64/blora-agent-worker
+          tar -tzf "$archive" | grep -Fx package/worker/linux-arm64/blora-agent-worker
+          consumer=$(mktemp -d)
+          npm install --prefix "$consumer" --omit=optional --offline --ignore-scripts --no-audit --no-fund "./$archive"
+          cd "$consumer"
+          node --input-type=module -e '
+            import { openAgent } from "@bloret-crew/blora-agent-sdk";
+            const agent = await openAgent({mode: "embedded", model: "fixture", provider: () => ({text: "ok"})});
+            try {
+              const session = await agent.createSession();
+              const result = await (await session.run("hello")).wait();
+              if (result.finalText !== "ok") throw new Error("unexpected worker result");
+            } finally { await agent.close(); }
+          '
+        working-directory: sdks/node
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blora-agent-sdk
+          path: sdks/node/*.tgz
+          if-no-files-found: error
+
+  connector:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: blora-agent-sdk
+          path: dist
+      - name: Smoke test the SDK connector CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          npm init -y >/dev/null
+          npm install --offline --ignore-scripts --no-audit --no-fund "$GITHUB_WORKSPACE"/dist/*.tgz
+          version=$(node -p 'require("./node_modules/@bloret-crew/blora-agent-sdk/package.json").version')
+          test "$(./node_modules/.bin/blora-connector --version)" = "$version"
+          config_home=$(mktemp -d)
+          cat > "$config_home/connector.json" <<'JSON'
+          {
+            "server": "https://crew.example.com",
+            "wsUrl": "wss://crew.example.com/api/connectors/ws",
+            "connectorId": "conn_smoke",
+            "name": "ci-smoke",
+            "token": "crc_smoke_token_1234567890"
+          }
+          JSON
+          chmod 600 "$config_home/connector.json"
+          BLORA_CONNECTOR_CONFIG="$config_home/connector.json" BLORA_HOME="$config_home/blora" \
+            ./node_modules/.bin/blora-connector status | tee status.txt
+          grep -q "Token 前缀: crc_sm" status.txt
+
+  publish:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish) ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/sdk-v'))
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Verify tag matches package version
+        if: github.event_name == 'push'
+        run: test "${GITHUB_REF_NAME#sdk-v}" = "$(node -p "require('./sdks/node/package.json').version")"
+      - uses: actions/download-artifact@v4
+        with:
+          name: blora-agent-sdk
+          path: dist
+      - name: Use npm with trusted publishing support
+        run: npm install --global npm@11
+      - name: Publish beta
+        run: |
+          status=0
+          output=$(npm publish --tag beta --access public --provenance ./dist/*.tgz 2>&1) || status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            echo "::error::npm publish failed: $(echo "$output" | grep -m1 -Ei 'E[0-9]{3}|error|not authorized|forbidden|trusted|oidc' | cut -c1-400)"
+          fi
+          exit $status
+
+  publish-connector:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish) ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/sdk-v'))
+    # Publish the forwarding wrapper once for this SDK version. The canonical
+    # CLI now ships inside @bloret-crew/blora-agent-sdk.
+    needs: [package, connector, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Verify tag matches connector version
+        if: github.event_name == 'push'
+        run: test "${GITHUB_REF_NAME#sdk-v}" = "$(node -p "require('./sdks/connector/package.json').version")"
+      - name: Pack deprecated connector wrapper
+        run: |
+          mkdir -p dist
+          npm pack ./sdks/connector --pack-destination dist
+      - name: Use npm with trusted publishing support
+        run: npm install --global npm@11
+      - name: Publish connector beta
+        run: |
+          status=0
+          output=$(npm publish --tag beta --access public --provenance ./dist/*connector*.tgz 2>&1) || status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            echo "::error::npm publish failed: $(echo "$output" | grep -m1 -Ei 'E[0-9]{3}|error|not authorized|forbidden|trusted|oidc' | cut -c1-400)"
+          fi
+          exit $status

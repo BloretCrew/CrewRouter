@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Blora Agent" />
+    <title>Blora Agent</title>
+    <link rel="icon" href="/brand/avatar.jpg" type="image/jpeg" />
+    <link rel="apple-touch-icon" href="/brand/avatar.jpg" />
+    <script>
+      (function () {
+        var r = document.documentElement,
+          t = ["coral", "indigo", "graphite", "mono", "circuit", "dusk"],
+          s = "coral",
+          c = "light";
+        try {
+          var saved = localStorage.getItem("blora-theme");
+          if (saved && t.indexOf(saved) !== -1) s = saved;
+          var storedScheme = localStorage.getItem("blora-color-scheme");
+          if (storedScheme === "dark" || storedScheme === "light") c = storedScheme;
+          if (localStorage.getItem("blora-reduce-motion") === "true") {
+            r.setAttribute("data-reduce-motion", "true");
+          }
+        } catch (e) {}
+        r.setAttribute("data-blora-theme", s);
+        r.setAttribute("data-blora-color-scheme", c);
+        r.style.colorScheme = c;
+      })();
+    </script>
+    <link rel="stylesheet" href="/vendor/blora.css" />
+    <link rel="stylesheet" href="/vendor/tokens.dark.css" />
+    <link rel="stylesheet" href="/vendor/tokens.themes.css" />
+    <link rel="stylesheet" href="/vendor/layout.css" />
+    <link rel="stylesheet" href="/vendor/theming.css" />
+    <link rel="stylesheet" href="/vendor/markdown.css" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/liquid.css" />
+    <link rel="stylesheet" href="/mobile.css" />
+  </head>
+  <body class="blora-page blora-scope">
+    <div id="ba-wallpaper" class="ba-wallpaper" aria-hidden="true"></div>
+    <div id="toast-stack" class="ba-toast-stack" aria-live="polite"></div>
+    <section id="view-onboarding" class="ba-onboarding" hidden aria-labelledby="onboarding-title">
+      <div class="ba-onboarding__shell">
+        <div class="ba-onboarding__card">
+          <header class="ba-onboarding__header"><strong>Blora</strong><span id="onboarding-kicker">首次设置</span></header>
+          <ol class="ba-onboarding__steps" aria-label="首次使用步骤">
+            <li data-step="welcome">欢迎</li><li data-step="account">账号</li><li data-step="complete">完成</li>
+          </ol>
+          <h1 id="onboarding-title" tabindex="-1"></h1>
+          <p id="onboarding-description" class="ba-onboarding__lede"></p>
+          <div id="onboarding-account" class="ba-onboarding__account" hidden>
+            <p id="onboarding-account-badge" class="ba-onboarding__muted">待连接</p>
+            <p id="onboarding-account-name"></p>
+            <div id="onboarding-device" hidden>
+              <p>在授权页面输入设备码：</p>
+              <input id="onboarding-code" class="blora-input" readonly aria-label="设备码" />
+              <div class="ba-onboarding__actions">
+                <a id="onboarding-link" class="blora-button" data-variant="secondary" target="_blank" rel="noopener noreferrer">打开授权页面</a>
+                <button id="onboarding-copy" class="blora-button" data-variant="ghost" type="button">复制设备码</button>
+              </div>
+              <p id="onboarding-expiry" class="ba-brand__meta"></p>
+            </div>
+            <button id="onboarding-login" class="blora-button" data-variant="primary" type="button">登录 Bloret PassPort</button>
+            <button id="onboarding-retry" class="blora-button" data-variant="ghost" type="button" hidden>取消本次授权，重新申请</button>
+            <button id="onboarding-check" class="blora-button" data-variant="ghost" type="button">重新检查账号与服务</button>
+          </div>
+          <div id="onboarding-complete" class="ba-onboarding__summary" hidden>
+            <dl><div><dt>账号</dt><dd id="onboarding-summary-account"></dd></div><div><dt>供应商</dt><dd id="onboarding-summary-provider"></dd></div><div><dt>工作区</dt><dd id="onboarding-summary-workspace"></dd></div></dl>
+          </div>
+          <p id="onboarding-status" role="status" aria-live="polite"></p>
+          <div class="ba-onboarding__actions ba-onboarding__navigation">
+            <button id="onboarding-next" class="blora-button" data-variant="primary" type="button">开始设置</button>
+            <button id="onboarding-skip" class="blora-button" data-variant="ghost" type="button" hidden>稍后设置</button>
+            <button id="onboarding-back" class="blora-button" data-variant="ghost" type="button" hidden>上一步</button>
+            <button id="onboarding-cancel" class="blora-button" data-variant="ghost" type="button">返回工作台</button>
+          </div>
+          <p class="ba-brand__meta">可从设置重新打开引导。</p>
+        </div>
+      </div>
+    </section>
+    <blora-sidebar-layout hidden variant="seamless" sticky label="Blora Agent" toggle-label="打开导航">
+      <blora-sidebar-layout-sidebar>
+        <div class="chat-list-head"><button type="button" aria-label="返回聊天" id="list-back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><strong>会话</strong>
+          <button type="button" popovertarget="session-filters" aria-label="筛选会话"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg></button>
+        </div>
+        <button type="button" class="blora-button" data-variant="primary" data-icon="plus" id="new-session">
+          新会话
+        </button>
+        <div class="chat-search">
+          <input class="blora-input" id="session-search" aria-label="搜索会话" placeholder="搜索会话" />
+        </div>
+        <div id="session-filters" popover><label class="ba-session-filter">
+          <input type="checkbox" id="show-child-sessions" />
+          <span>显示子会话</span>
+        </label></div>
+        <nav id="session-nav" aria-label="会话"><div id="session-list"></div></nav>
+        <blora-empty id="session-empty" title="还没有会话" description="点上方新会话开始。"></blora-empty>
+        <nav class="ba-rail" aria-label="工作台">
+          <a class="ba-rail__link" href="#/tasks">任务</a>
+          <a class="ba-rail__link" href="#/approvals">审批</a>
+          <a class="ba-rail__link" href="#/workspace">工作区</a>
+          <a class="ba-rail__link" href="#/timeline">时间线</a>
+          <a class="ba-rail__link" href="#/artifacts">产物</a>
+          <a class="ba-rail__link" href="#/settings">设置</a>
+        </nav>
+        <div class="ba-account">
+          <a class="blora-button" data-variant="ghost" data-size="sm" id="passport-login" href="#/onboarding">PassPort 登录</a>
+          <span class="ba-brand__meta" id="passport-user" hidden></span>
+          <button class="blora-button" data-variant="ghost" data-size="sm" id="passport-logout" hidden>退出</button>
+        </div>
+      </blora-sidebar-layout-sidebar>
+      <blora-sidebar-layout-content>
+        <div class="ba-workspace-frame">
+        <main class="ba-shell">
+          <header class="mobile-topbar" id="mobile-topbar" aria-label="移动端导航栏">
+            <div class="mobile-topbar__left">
+              <button type="button" class="mobile-glass-btn" id="mobile-sessions-btn" aria-label="会话列表" title="会话列表">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h12M4 17h16"/></svg>
+              </button>
+              <button type="button" class="mobile-glass-btn mobile-back-btn" id="mobile-back-btn" aria-label="返回" hidden>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+            </div>
+            <div class="mobile-topbar__title" id="mobile-topbar-title">Blora</div>
+            <div class="mobile-topbar__right">
+              <button type="button" class="mobile-glass-btn" id="mobile-panel-btn" aria-label="右侧面板" title="右侧面板">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+              </button>
+              <button type="button" class="mobile-glass-btn" id="mobile-theme-btn" aria-label="切换明暗" title="切换明暗">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>
+              </button>
+            </div>
+          </header>
+          <div class="mobile-large-title" id="mobile-large-title" aria-hidden="true">Blora</div>
+          <div class="chat-heading">
+            <button type="button" class="chat-identity" popovertarget="session-details"><span class="chat-avatar" aria-hidden="true"><img src="/brand/avatar.jpg" alt="" width="24" height="24" /></span><span id="chat-name">Blora</span></button>
+            <button type="button" id="chat-panel" aria-label="右侧面板"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+          </div>
+          <div class="ba-header-capsules" id="session-details" popover>
+          <nav class="ba-rail ba-rail--sheet" aria-label="工作台">
+            <a class="ba-rail__link" href="#/tasks">任务</a>
+            <a class="ba-rail__link" href="#/approvals">审批</a>
+            <a class="ba-rail__link" href="#/workspace">工作区</a>
+            <a class="ba-rail__link" href="#/timeline">时间线</a>
+            <a class="ba-rail__link" href="#/artifacts">产物</a>
+            <a class="ba-rail__link" href="#/settings">设置</a>
+          </nav>
+          <header class="ba-toolbar liq-glass-bar">
+            <div class="ba-toolbar__identity">
+              <div class="ba-toolbar__top-row">
+                <h1 id="session-title">Blora</h1>
+                <div class="ba-session-pager" id="session-pager" aria-label="会话切换">
+                  <button type="button" id="session-prev" title="上一会话 ([)" aria-label="上一会话">‹</button>
+                  <span class="ba-session-pager__count" id="session-counter">0/0</span>
+                  <button type="button" id="session-next" title="下一会话 (])" aria-label="下一会话">›</button>
+                </div>
+                <button type="button" class="ba-header-pill" id="compaction-badge" hidden title="上下文压缩次数">⟲ 0</button>
+                <button type="button" class="ba-header-pill" id="context-gauge-btn" data-workbench="context" title="上下文用量与统计">
+                  <span class="ba-context-gauge" id="context-gauge" data-level="ok">
+                    <span class="ba-context-gauge__cells" aria-hidden="true"></span>
+                    <span class="ba-context-gauge__pct">0%</span>
+                  </span>
+                </button>
+              </div>
+              <p id="session-breadcrumb" class="ba-toolbar__path ba-toolbar__breadcrumb" hidden></p>
+              <p class="ba-toolbar__path" id="session-path"></p>
+              <p class="ba-toolbar__path" id="session-usage"></p>
+            </div>
+            <div class="ba-toolbar__actions" id="session-actions" hidden>
+              <blora-switch id="auto-approve" name="auto_approve" value="off">跳过权限确认</blora-switch>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-icon="git-branch" id="fork">
+                派生
+              </button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-icon="minimize-2" id="compact">
+                压缩
+              </button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-icon="square" id="cancel-run">
+                停止
+              </button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="archive">归档</button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="resume">恢复</button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="export-session">导出</button>
+              <blora-spinner id="page-loading" label="加载中" hidden></blora-spinner>
+            </div>
+            <button type="button" class="ba-header-pill" id="toggle-right-panel" aria-expanded="false" aria-controls="right-panel" title="切换右侧面板">◧ 面板</button>
+          </header>
+          <nav class="ba-workbench liq-glass-bar" aria-label="会话工作台">
+            <div class="ba-workbench__status">
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="harness" data-status="harness">内核 · 未选择</button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="model" data-status="model">模型 · 未选择</button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="permission" data-status="permission">权限 · 询问</button>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="git" data-status="git">Git · 未选择</button>
+            </div>
+            <details class="ba-workbench__more">
+              <summary class="blora-button" data-variant="ghost" data-size="sm">更多</summary>
+              <div class="ba-workbench__menu liq-glass-menu">
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="session">会话</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="project">项目 / 目录</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="mode">工作模式</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="provider">供应商</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="context">上下文</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="tools">工具</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="tasks">任务</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="memory">记忆</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="plugins">插件</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="diagnostics">诊断</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="settings">设置</button>
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-workbench="help">帮助</button>
+              </div>
+            </details>
+          </nav>
+          </div>
+          <blora-alert id="page-alert" variant="danger" hidden></blora-alert>
+          <section id="view-session" class="ba-session ba-session--empty">
+            <div class="ba-hero" id="session-hero">
+              <p class="ba-hero__kicker">Code · Work · Agent · Imagine</p>
+              <h2 class="ba-hero__title" id="hero-title">工作区已就绪</h2>
+              <p class="ba-hero__lede">在仓库里读、改、跑。会话、工具和审批都留在本地。</p>
+              <div class="ba-chips" id="hero-chips">
+                <button type="button" class="ba-chip" data-prompt="列出当前工作区的文件结构">列出工作区</button>
+                <button type="button" class="ba-chip" data-prompt="总结 git 状态和最近提交">查看 git 状态</button>
+                <button type="button" class="ba-chip" data-prompt="阅读 README 并说明这个项目做什么">阅读 README</button>
+                <button type="button" class="ba-chip" data-prompt="找出可以安全改进的测试缺口">检查测试</button>
+              </div>
+            </div>
+            <div class="ba-thread-wrap ba-content-sheet">
+              <div id="session-plan" hidden></div>
+              <section id="subagents" class="ba-subagents" aria-labelledby="agents-panel-title" hidden>
+                <details class="ba-agents" id="agents-panel">
+                  <summary class="ba-agents__summary">
+                    <span class="ba-agents__heading">
+                      <span id="agents-panel-title">Agents</span>
+                      <span class="blora-tag" data-variant="neutral" id="agents-count">0 运行 · 0/3</span>
+                    </span>
+                    <span class="ba-agents__hint" id="agents-capacity">直接子代理</span>
+                  </summary>
+                  <div class="ba-agents__body">
+                    <p class="ba-agents__note">子代理与父会话共享工作区，同一工作区一次运行一个可写子代理。</p>
+                    <p class="ba-agents__note" id="agents-live" aria-live="polite" aria-atomic="true"></p>
+                    <div class="ba-agents__list" id="agents-list" role="list"></div>
+                  </div>
+                </details>
+              </section>
+              <div id="work-panels" class="ba-work-panels" hidden></div>
+              <div id="session-approvals" class="ba-approvals blora-list" hidden></div>
+              <div id="session-question" class="ba-question" role="group" aria-label="Blora 提问" hidden></div>
+              <section class="ba-thread" id="thread" aria-live="polite">
+                <blora-empty
+                  id="thread-empty"
+                  hidden
+                  title="还没有消息"
+                  description="从下方输入，或点上面的快捷动作。"
+                ></blora-empty>
+              </section>
+              <button type="button" class="blora-button ba-jump" data-variant="secondary" data-size="sm" id="jump-latest" hidden>
+                回到底部
+              </button>
+            </div>
+            <form class="ba-composer liq-glass-bar" id="composer">
+              <div id="slash-menu" class="ba-slash liq-glass-menu" hidden role="listbox" aria-label="斜杠命令"></div>
+              <div id="mentions-menu" class="ba-mentions liq-glass-menu" hidden role="listbox" aria-label="引用文件或会话"></div>
+              <section id="input-queue" hidden aria-label="消息队列" aria-live="polite"></section>
+              <div id="composer-attachments" class="ba-composer__attachments" hidden></div>
+              <canvas
+                id="work-orb"
+                class="ba-work-orb"
+                width="20"
+                height="20"
+                hidden
+                aria-hidden="true"
+              ></canvas>
+              <textarea
+                class="blora-textarea"
+                id="prompt"
+                rows="1"
+                placeholder="发送消息"
+              ></textarea>
+              <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools">+</button>
+              <div id="chat-tools" popover>
+                <button type="button" data-pick="photo"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2a8 8 0 0 1 3.39 15.25c-1.09.5-2.33.44-3.3-.06a2.9 2.9 0 0 1-1.64-2.73q.04-.68.14-1.24.1-.59.14-1.02.03-.44-.08-.73-.09-.3-.45-.57a1 1 0 0 0-.84-.24q-.43.09-1.02.39c-.73.36-1.77.94-2.97.33-1.1-.56-1.43-1.87-1.22-2.92A8 8 0 0 1 10 2m0 1a7 7 0 0 0-6.87 5.66c-.15.78.13 1.54.69 1.83.68.35 1.25.07 2.08-.34.38-.18.83-.4 1.31-.48.52-.07 1.06.03 1.59.43q.58.44.79 1.02c.14.38.16.77.14 1.14s-.1.75-.15 1.12q-.1.55-.13 1.12c-.03.8.42 1.44 1.1 1.8.7.36 1.62.42 2.41.04A7 7 0 0 0 10 3m2.5 10a1 1 0 1 1 0 2 1 1 0 0 1 0-2m2-2.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2m0-3a1 1 0 1 1 0 2 1 1 0 0 1 0-2m-2-2.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2m-3-.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg></i>照片</button>
+                <button type="button" data-pick="camera"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.25C3 7.007 4.007 6 5.25 6h1.4l.94-1.42A1.25 1.25 0 0 1 8.61 4h2.78c.42 0 .81.21 1.02.58L13.35 6h1.4C15.99 6 17 7.007 17 8.25v7.5c0 1.243-1.007 2.25-2.25 2.25H5.25C4.007 18 3 16.993 3 15.75z"/><circle cx="10" cy="11.75" r="3.25"/></svg></i>拍照</button>
+                <input type="file" id="attach-file-input" multiple hidden />
+                <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="attach-file-btn" title="添加附件（或拖拽/粘贴图片）"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M15 3a.5.5 0 0 0 .09-.99H4a.5.5 0 0 0-.09.98L4 3zM9.5 18a.5.5 0 0 0 .5-.41V5.7l3.64 3.65c.17.18.44.2.64.06l.07-.06a.5.5 0 0 0 .06-.63l-.06-.07-4.5-4.5A.5.5 0 0 0 9.6 4h-.1a.5.5 0 0 0-.4.19L4.64 8.65a.5.5 0 0 0 .64.76l.07-.06L9 5.71V17.5c0 .28.22.5.5.5"/></svg></i>文件</button>
+                <label class="ba-perm ba-imagine-only" hidden>
+                  <span>画幅</span>
+                  <select id="imagine-aspect" class="blora-input">
+                    <option value="1:1">1:1</option>
+                    <option value="16:9">16:9</option>
+                    <option value="9:16">9:16</option>
+                    <option value="4:3">4:3</option>
+                    <option value="3:4">3:4</option>
+                  </select>
+                </label>
+                <label class="ba-perm ba-imagine-only" hidden>
+                  <span>张数</span>
+                  <select id="imagine-count" class="blora-input">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                  </select>
+                </label>
+                <label class="ba-perm">
+                  <span>模式</span>
+                  <select id="run-mode" class="blora-input">
+                    <option value="code" title="读改代码、运行测试与 Git">Code · 编码</option>
+                    <option value="work" title="联网调研、读取文档，产出报告与表格">Work · 工作产出</option>
+                    <option value="agent" title="委派与定时执行，自动沉淀技能和记忆">Agent · 自主助理</option>
+                    <option value="imagine">Imagine</option>
+                  </select>
+                </label>
+                <label class="ba-perm">
+                  <span>权限</span>
+                  <select id="permission-mode" class="blora-input">
+                    <option value="default">默认确认</option>
+                    <option value="acceptEdits">自动接受编辑</option>
+                    <option value="auto">自动判断</option>
+                    <optgroup label="特殊模式">
+                      <option value="plan">计划（只读）</option>
+                      <option value="bypassPermissions">跳过权限确认（需确认）</option>
+                    </optgroup>
+                  </select>
+                </label>
+                <button type="button" data-insert="mention"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M13.73 14.44a6.5 6.5 0 1 1 .7-.7l3.42 3.4a.5.5 0 0 1-.63.77l-.07-.06zm-.71-.71A5.5 5.5 0 0 0 15 9.5a5.5 5.5 0 1 0-1.98 4.23"/></svg></i>引用工作区</button>
+                <button type="button" data-insert="slash"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M12.64 1.02a.5.5 0 0 1 .34.62l-5 17a.5.5 0 0 1-.96-.28l5-17a.5.5 0 0 1 .62-.34M5.13 5.17a.5.5 0 0 1 .74.66L2.17 10l3.7 4.17a.5.5 0 0 1-.74.66l-4-4.5a.5.5 0 0 1 0-.66zm9.04-.04a.5.5 0 0 1 .7.04l4 4.5a.5.5 0 0 1 0 .66l-4 4.5a.5.5 0 0 1-.74-.66l3.7-4.17-3.7-4.17a.5.5 0 0 1 .04-.7"/></svg></i>命令</button>
+                <button type="button" data-workbench="model"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.7 6.04a.5.5 0 1 0-.4.92l4.2 1.86v4.68a.5.5 0 0 0 1 0V8.82l4.2-1.86a.5.5 0 1 0-.4-.92L10 7.95zm5.6-3.56a3.5 3.5 0 0 0-2.6 0l-5.76 2.3A1.5 1.5 0 0 0 2 6.18v7.64c0 .62.37 1.17.94 1.4l5.76 2.3a3.5 3.5 0 0 0 2.6 0l5.76-2.3c.57-.23.94-.78.94-1.4V6.18a1.5 1.5 0 0 0-.94-1.4zm-2.23.93a2.5 2.5 0 0 1 1.86 0l5.76 2.3a.5.5 0 0 1 .31.47v7.64a.5.5 0 0 1-.31.47l-5.76 2.3a2.5 2.5 0 0 1-1.86 0l-5.76-2.3a.5.5 0 0 1-.31-.47V6.18c0-.2.12-.4.31-.47z"/></svg></i>模型</button>
+                <button type="button" data-workbench="context"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M18 9.14c-.01.5-.44.86-.94.86H11a1 1 0 0 1-1-1V2.94c0-.5.37-.93.86-.94H11a7 7 0 0 1 7 7.14M11 3v6h6a6 6 0 0 0-6-6M9 4.52a.5.5 0 0 0-.54-.5 7 7 0 1 0 7.52 7.52.5.5 0 0 0-.5-.54H10.5A1.5 1.5 0 0 1 9 9.5zM3 11a6 6 0 0 1 5-5.92V9.5a2.5 2.5 0 0 0 2.5 2.5h4.42A6 6 0 0 1 3 11"/></svg></i>统计</button>
+                <button type="button" popovertarget="session-details"><i aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.25 10a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0m5 0a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0M15 11.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5"/></svg></i>更多</button>
+              </div>
+              <button type="submit" class="blora-button" data-variant="primary" id="send" aria-label="发送"><span class="send-arrow" aria-hidden="true"><svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7.5 13.5a.5.5 0 0 0 1 0V3.8l3.63 4.03a.5.5 0 0 0 .74-.66l-4.5-5a.5.5 0 0 0-.74 0l-4.5 5a.5.5 0 0 0 .74.66L7.5 3.8z"/></svg></span><span id="send-label">发送</span></button>
+              <button type="submit" id="follow-up" hidden title="本轮结束后发送 (Alt+Enter)" aria-keyshortcuts="Alt+Enter">排队</button>
+              <button type="button" id="chat-stop" hidden aria-label="停止运行" title="停止运行"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m-8 7a8 8 0 1 1 16 0 8 8 0 0 1-16 0m5-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z"/></svg>"/></svg></button>
+              <div class="ba-composer__meta-row">
+                <div class="ba-composer__tui-meta">
+                  <button type="button" id="composer-meta-model" data-workbench="model">◈ 默认模型</button>
+                  <button type="button" id="composer-meta-perm" data-workbench="permission">◎ 默认确认</button>
+                  <button type="button" id="composer-meta-provider" data-workbench="provider">Blora</button>
+                </div>
+                <div class="ba-hints-bar" id="hints-bar">
+                  <button type="button" class="ba-hint-btn" data-hint="send">⏎ 发送</button>
+                  <button type="button" class="ba-hint-btn" data-hint="slash">/ 命令</button>
+                  <button type="button" class="ba-hint-btn" data-hint="mention">@ 引用</button>
+                  <button type="button" class="ba-hint-btn" data-hint="prev-session">‹ 上个</button>
+                  <button type="button" class="ba-hint-btn" data-hint="next-session">下个 ›</button>
+                  <button type="button" class="ba-hint-btn" data-hint="new-session">^n 新建</button>
+                </div>
+              </div>
+            </form>
+          </section>
+          <section id="view-tasks" class="ba-content-sheet" hidden>
+            <form class="ba-task-form" id="task-form">
+              <blora-field label="任务标题" name="title" required>
+                <input class="blora-input" id="task-title" maxlength="80" />
+              </blora-field>
+              <blora-field label="提示词" name="prompt" required>
+                <input class="blora-input" id="task-prompt" />
+              </blora-field>
+              <blora-number-input id="task-delay" name="delay" label="延迟秒数" min="0" value="0"></blora-number-input>
+              <blora-field label="Cron（可选）" name="cron">
+                <input class="blora-input" id="task-cron" placeholder="0 * * * *" />
+              </blora-field>
+              <button type="submit" class="blora-button" data-variant="secondary">排队</button>
+            </form>
+            <div id="task-page-list" class="blora-list"></div>
+            <div id="task-list" class="blora-list" hidden></div>
+            <blora-empty id="task-empty" hidden title="没有后台任务" description="用上方表单排队。"></blora-empty>
+            <blora-empty id="task-page-empty" title="没有任务" description="排队一个后台任务，或给会话加 cron。"></blora-empty>
+          </section>
+          <section id="view-approvals" class="ba-content-sheet" hidden>
+            <div id="approval-page-list" class="blora-list"></div>
+            <div id="approval-list" class="blora-list" hidden></div>
+            <blora-empty id="approval-empty" hidden title="没有待审批" description="写入和命令会在这里请求确认。"></blora-empty>
+            <blora-empty id="approval-page-empty" title="没有待审批" description="写入和命令会在这里列出。"></blora-empty>
+          </section>
+          <section id="view-timeline" class="ba-content-sheet" hidden>
+            <div id="timeline-list" class="blora-list"></div>
+            <blora-empty id="timeline-empty" title="没有事件" description="打开会话后再查看回放时间线。"></blora-empty>
+          </section>
+          <section id="view-artifacts" class="ba-content-sheet" hidden>
+            <div id="artifact-list" class="blora-list"></div>
+            <blora-empty id="artifact-empty" title="没有产物" description="压缩上下文后会出现摘要产物。"></blora-empty>
+          </section>
+          <section id="view-workspace" class="ba-content-sheet" hidden>
+            <p class="ba-toolbar__path" id="workspace-path"></p>
+            <h2 class="ba-section__title">Git</h2>
+            <pre class="ba-pre" id="workspace-git"></pre>
+            <h2 class="ba-section__title">文件</h2>
+            <div id="workspace-file-list" class="blora-list"></div>
+            <pre class="ba-pre" id="workspace-files" hidden></pre>
+            <h2 class="ba-section__title">文件内容</h2>
+            <pre class="ba-pre" id="workspace-file"></pre>
+          </section>
+          <section id="view-settings" class="ba-content-sheet" hidden>
+            <div class="ba-settings">
+              <h2 class="ba-section__title">账号与引导</h2>
+              <p id="settings-account" role="status"></p>
+              <div class="ba-settings__actions">
+                <button id="settings-login" type="button" class="blora-button" data-variant="secondary">连接账号</button>
+                <button id="settings-onboarding" type="button" class="blora-button" data-variant="ghost">重新打开首次使用引导</button>
+              </div>
+              <h2 class="ba-section__title">工作台</h2>
+              <label class="ba-settings__row">
+                <span>权限</span>
+                <select id="settings-permission" class="blora-input">
+                  <option value="default">默认确认</option>
+                  <option value="acceptEdits">自动接受编辑</option>
+                  <option value="auto">自动判断</option>
+                  <optgroup label="特殊模式">
+                    <option value="plan">计划（只读）</option>
+                    <option value="bypassPermissions">跳过权限确认（需确认）</option>
+                  </optgroup>
+                </select>
+              </label>
+              <label class="ba-settings__row">
+                <span>工作模式</span>
+                <select id="settings-mode" class="blora-input">
+                  <option value="code">Code · 编码</option>
+                  <option value="work">Work · 工作产出</option>
+                  <option value="agent">Agent · 自主助理</option>
+                  <option value="imagine">Imagine · 图像</option>
+                </select>
+              </label>
+              <label class="ba-settings__row">
+                <span>执行内核</span>
+                <select id="settings-harness" class="blora-input" disabled>
+                  <option value="blora">Blora</option>
+                </select>
+              </label>
+              <p class="ba-toolbar__path" id="settings-workbench-meta"></p>
+              <form id="settings-web-access" class="ba-settings">
+                <h2 class="ba-section__title">工作区联网权限</h2>
+                <p role="status"></p>
+                <fieldset hidden disabled>
+                  <label class="ba-settings__row"><span>联网搜索</span>
+                    <select class="blora-input" name="search">
+                      <option value="inherit">继承策略</option><option value="deny">禁止</option>
+                      <option value="ask">启用 · 先询问</option><option value="allow">启用 · 免询问</option>
+                    </select>
+                  </label>
+                  <label class="ba-settings__row"><span>网页读取</span>
+                    <select class="blora-input" name="fetch">
+                      <option value="inherit">继承策略</option><option value="deny">禁止</option>
+                      <option value="ask">启用 · 先询问</option><option value="allow">启用 · 免询问</option>
+                    </select>
+                  </label>
+                  <label class="ba-settings__row"><span>搜索服务</span>
+                    <select class="blora-input" name="backend">
+                      <option value="auto">自动选择</option><option value="hosted">托管搜索</option>
+                      <option value="searxng">SearXNG</option><option value="tavily">Tavily</option>
+                      <option value="exa">Exa</option><option value="brave">Brave</option>
+                      <option value="anthropic">Anthropic</option><option value="responses">Responses</option>
+                    </select>
+                  </label>
+                  <label class="ba-settings__row"><span>允许后台任务联网</span><input type="checkbox" name="background" /></label>
+                  <label class="ba-settings__row"><span>自动模式下允许向备用服务发送查询</span><input type="checkbox" name="fallback" /></label>
+                  <p>保存后对当前工作区持续生效，不改变 Shell 权限，也不能覆盖宿主禁网策略。</p>
+                  <button type="submit" class="blora-button">保存联网设置</button>
+                </fieldset>
+                <button type="button" class="blora-button" data-variant="secondary" data-action="reload" hidden>重新读取</button>
+              </form>
+              <h2 class="ba-section__title">外观</h2>
+              <blora-field label="主题">
+                <blora-palette-picker></blora-palette-picker>
+              </blora-field>
+              <blora-field label="明暗">
+                <blora-color-scheme-toggle></blora-color-scheme-toggle>
+              </blora-field>
+              <blora-switch id="pref-message-roles" name="message_roles" value="on">显示消息角色</blora-switch>
+              <blora-switch id="pref-hide-tools" name="hide_tools">隐藏工具摘要</blora-switch>
+              <blora-switch id="pref-reduce-motion" name="reduce_motion">减少动效</blora-switch>
+              <h2 class="ba-section__title">模型与运行</h2>
+              <blora-field label="Provider 名称" name="provider">
+                <input class="blora-input" id="pref-provider" placeholder="Blora（登录 PassPort 后默认）" />
+              </blora-field>
+              <blora-field label="模型" name="model">
+                <input class="blora-input" id="pref-model" placeholder="blora" />
+              </blora-field>
+              <blora-switch id="pref-worktree" name="worktree" value="on">在 git worktree 中执行</blora-switch>
+              <blora-field label="Gateway token" name="token">
+                <input class="blora-input" id="pref-token" placeholder="blt_…" />
+              </blora-field>
+              <h2 class="ba-section__title">插件市场</h2>
+              <div id="market-list" class="blora-list"></div>
+              <p class="ba-toolbar__path" id="settings-meta"></p>
+            </div>
+          </section>
+          <section id="mobile-browse-page" class="mobile-browse-page" hidden aria-label="更多功能">
+            <div class="mobile-browse-profile">
+              <div class="mobile-browse-profile__main">
+                <span class="mobile-browse-profile__avatar" id="mobile-browse-avatar">BA</span>
+                <div class="mobile-browse-profile__meta">
+                  <strong id="mobile-browse-user">Blora 本地工作台</strong>
+                  <span class="mobile-browse-profile__sub" id="mobile-browse-sub">未连接 PassPort</span>
+                </div>
+              </div>
+              <button type="button" class="mobile-browse-auth-btn" id="mobile-browse-auth-btn">登录</button>
+            </div>
+            <div class="mobile-browse-groups">
+              <div class="mobile-browse-group">
+                <h2 class="mobile-browse-group__title">工作台</h2>
+                <div class="mobile-browse-group__card">
+                  <button type="button" class="mobile-browse-row" data-browse-view="approvals">
+                    <span class="mobile-browse-row__icon" style="--tile:#ff9f0a">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">审批</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                  <button type="button" class="mobile-browse-row" data-browse-view="timeline">
+                    <span class="mobile-browse-row__icon" style="--tile:#30b0c7">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">时间线</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                  <button type="button" class="mobile-browse-row" data-browse-view="artifacts">
+                    <span class="mobile-browse-row__icon" style="--tile:#34c759">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">产物</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="mobile-browse-group">
+                <h2 class="mobile-browse-group__title">会话与工具</h2>
+                <div class="mobile-browse-group__card">
+                  <button type="button" class="mobile-browse-row" data-browse-action="sessions">
+                    <span class="mobile-browse-row__icon" style="--tile:#0a84ff">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">会话列表</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                  <button type="button" class="mobile-browse-row" data-browse-action="right-panel">
+                    <span class="mobile-browse-row__icon" style="--tile:#5e5ce6">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">右侧面板</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                  <button type="button" class="mobile-browse-row" data-browse-workbench="model">
+                    <span class="mobile-browse-row__icon" style="--tile:#bf5af2">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 7h7l-5.5 4.5 2 7L12 16l-6.5 4.5 2-7L2 9h7z"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">模型与供应商</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="mobile-browse-group">
+                <h2 class="mobile-browse-group__title">系统</h2>
+                <div class="mobile-browse-group__card">
+                  <button type="button" class="mobile-browse-row" data-browse-view="settings">
+                    <span class="mobile-browse-row__icon" style="--tile:#8e8e93">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">设置</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                  <button type="button" class="mobile-browse-row" data-browse-action="onboarding">
+                    <span class="mobile-browse-row__icon" style="--tile:#ff375f">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    </span>
+                    <span class="mobile-browse-row__label">首次使用引导</span>
+                    <span class="mobile-browse-row__chevron" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <nav class="mobile-bottom-tabbar" id="mobile-bottom-tabbar" aria-label="主导航">
+            <div class="mobile-bottom-tabbar__list" role="tablist">
+              <span class="mobile-bottom-tabbar__indicator" aria-hidden="true"></span>
+              <button type="button" class="mobile-bottom-tab is-active" role="tab" aria-selected="true" data-tab-page="session">
+                <span class="mobile-bottom-tab__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span class="mobile-bottom-tab__label">对话</span>
+              </button>
+              <button type="button" class="mobile-bottom-tab" role="tab" aria-selected="false" data-tab-page="tasks">
+                <span class="mobile-bottom-tab__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                </span>
+                <span class="mobile-bottom-tab__label">任务</span>
+              </button>
+              <button type="button" class="mobile-bottom-tab" role="tab" aria-selected="false" data-tab-page="workspace">
+                <span class="mobile-bottom-tab__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span class="mobile-bottom-tab__label">工作区</span>
+              </button>
+              <button type="button" class="mobile-bottom-tab" role="tab" aria-selected="false" data-tab-action="browse">
+                <span class="mobile-bottom-tab__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>
+                </span>
+                <span class="mobile-bottom-tab__label">更多</span>
+              </button>
+            </div>
+          </nav>
+        </main>
+        <div id="right-panel-resizer" class="ba-resizer" hidden role="separator" aria-orientation="vertical" aria-label="调整右侧面板宽度"></div>
+        <aside id="right-panel" class="ba-right-panel liq-glass" hidden aria-label="右侧面板">
+          <div class="ba-right-panel__head">
+            <div class="ba-droplet-track" id="rp-tabs" role="tablist" aria-label="面板视图">
+              <span class="ba-droplet-indicator" aria-hidden="true"></span>
+              <button type="button" class="ba-droplet-tab" role="tab" data-rp-tab="info" aria-selected="true">ⓘ 信息</button>
+              <button type="button" class="ba-droplet-tab" role="tab" data-rp-tab="files" aria-selected="false">▤ 文件</button>
+              <button type="button" class="ba-droplet-tab" role="tab" data-rp-tab="terminal" aria-selected="false">&gt;_ 后台进程</button>
+              <button type="button" class="ba-droplet-tab" role="tab" data-rp-tab="chat" aria-selected="false">◉ 侧聊</button>
+              <button type="button" class="ba-droplet-tab" role="tab" data-rp-tab="agents" aria-selected="false">子代理</button>
+            </div>
+            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" id="close-right-panel" aria-label="关闭面板">✕</button>
+          </div>
+          <div class="ba-right-panel__body">
+            <div id="rp-pane-info" class="ba-rp-pane" role="tabpanel"></div>
+            <div id="rp-pane-files" class="ba-rp-pane" role="tabpanel" hidden></div>
+            <div id="rp-pane-terminal" class="ba-rp-pane" role="tabpanel" hidden></div>
+            <div id="rp-pane-chat" class="ba-rp-pane" role="tabpanel" hidden></div>
+            <div id="rp-pane-agents" class="ba-rp-pane" role="tabpanel" hidden></div>
+          </div>
+        </aside>
+        </div>
+      </blora-sidebar-layout-content>
+    </blora-sidebar-layout>
+    <script src="/vendor/blora.global.js"></script>
+    <script src="/vendor/layout.global.js"></script>
+    <script src="/vendor/theming.global.js"></script>
+    <script src="/vendor/markdown.global.js"></script>
+    <script src="/liquid.js"></script>
+    <script src="/imagine.js"></script>
+    <script src="/dialogs.js"></script>
+    <script src="/commands.js"></script>
+    <script src="/web-access.js"></script>
+    <script src="/app.js"></script>
+    <script src="/workbench.js"></script>
+    <script src="/right-panel.js"></script>
+    <script src="/onboarding.js"></script>
+    <script src="/mobile.js"></script>
+    <script type="module" src="/thinking-orbs-host.js"></script>
+  </body>
+</html>

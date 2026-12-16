@@ -1,0 +1,40 @@
+[Unit]
+Description=Blora local daemon
+Documentation=https://github.com/bloret-crew/blora-agent
+After=default.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+UMask=0077
+WorkingDirectory=%h
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/env blora --home %h/.blora daemon start --bind 127.0.0.1:8787
+Restart=on-failure
+RestartSec=2s
+KillSignal=SIGINT
+TimeoutStopSec=40s
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=true
+RestrictRealtime=true
+MemoryDenyWriteExecute=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,338 @@
+openapi: 3.0.3
+info:
+  title: Blora Agent Local API
+  version: 0.1.0
+  description: Local-first HTTP API served by `blora --web`.
+servers:
+  - url: http://127.0.0.1:8787
+paths:
+  /api/sessions:
+    get:
+      summary: List or search sessions
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        "200": { description: Session list }
+    post:
+      summary: Create a session
+      responses:
+        "200": { description: Created session }
+  /api/sessions/{id}:
+    get:
+      summary: Session projection
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Session }
+  /api/sessions/{id}/run:
+    post:
+      summary: Start a run
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string }
+                permission_mode:
+                  type: string
+                  enum: [default, acceptEdits, plan, bypassPermissions, ask, auto-edit, yolo]
+                  description: Overrides auto_approve when present.
+                auto_approve: { type: boolean, description: Legacy; true means bypassPermissions. }
+                provider: { type: string }
+                model: { type: string }
+                worktree: { type: boolean }
+      responses:
+        "200": { description: Updated session }
+  /api/sessions/{id}/events:
+    get:
+      summary: SSE event stream
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: text/event-stream }
+  /api/sessions/{id}/export:
+    get:
+      summary: Canonical event log as JSON
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Event array }
+  /api/sessions/{id}/cancel:
+    post:
+      summary: Cancel the in-flight run
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Cancelled }
+  /api/agents/{id}/steer:
+    post:
+      summary: Queue a steering message for a running subagent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string }
+      responses:
+        "200": { description: Queued }
+  /api/agents/{id}/resume:
+    post:
+      summary: Resume a terminal subagent in its existing child session
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string }
+                auto_approve: { type: boolean }
+                confirmed: { type: boolean }
+                provider: { type: string }
+                model: { type: string }
+      responses:
+        "200": { description: Resume scheduled }
+  /api/agents/{id}/cancel:
+    post:
+      summary: Cancel one subagent without stopping its parent run
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Cancellation requested }
+  /api/tasks:
+    get:
+      summary: List tasks
+      responses:
+        "200": { description: Tasks }
+    post:
+      summary: Queue a task
+      responses:
+        "200": { description: Created }
+  /api/approvals:
+    get:
+      summary: Pending approvals
+      responses:
+        "200": { description: Approvals }
+  /api/workspace:
+    get:
+      summary: Git and file snapshot
+      responses:
+        "200": { description: Workspace info }
+  /api/workspace/file:
+    get:
+      summary: Read a workspace file
+      parameters:
+        - in: query
+          name: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: File contents }
+  /api/artifacts:
+    get:
+      summary: List artifacts
+      responses:
+        "200": { description: Artifacts }
+  /api/sessions/{id}/goals:
+    get:
+      summary: List session goals
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Goals }
+  /api/sessions/{id}/workflows:
+    get:
+      summary: List session workflows
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Workflows }
+  /api/sessions/{id}/teams:
+    get:
+      summary: List workspace teams
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Teams }
+  /api/teams/{id}/board:
+    get:
+      summary: Team columns and tasks
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Board }
+  /api/sessions/{id}/processes:
+    get:
+      summary: List background jobs launched by this session only
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "Session processes with id, command and status" }
+        "403": { description: Access denied }
+  /api/sessions/{id}/processes/{process_id}/output:
+    get:
+      summary: Read the first 64 KiB of a session job log
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: process_id, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Output with truncation flag and status }
+        "403": { description: Access denied }
+        "404": { description: Unknown process in this session }
+  /api/sessions/{id}/processes/{process_id}/kill:
+    post:
+      summary: Terminate a running background job owned by this session
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: process_id, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Termination message }
+        "400": { description: Process not running }
+        "403": { description: Access denied }
+        "404": { description: Unknown process in this session }
+  /api/processes:
+    get:
+      summary: Tracked background processes
+      responses:
+        "200": { description: Processes }
+  /api/mcp/servers:
+    get:
+      summary: Configured MCP servers
+      parameters:
+        - in: query
+          name: session
+          schema: { type: string }
+      responses:
+        "200": { description: MCP server list and tool count }
+  /api/teams/{id}/tasks/{task}/move:
+    post:
+      summary: Move a team task to another column
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: task
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [column_id]
+              properties:
+                column_id: { type: string }
+      responses:
+        "200": { description: Updated task }
+  /api/processes/{id}/kill:
+    post:
+      summary: Terminate a tracked background process
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Kill result }
+        "400": { description: Unknown or already-exited process }
+  /api/goals/{id}:
+    post:
+      summary: Update goal status or progress
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string }
+                progress: { type: integer }
+                title: { type: string }
+                priority: { type: integer }
+      responses:
+        "200": { description: Goal updated }
+        "400": { description: Goal not found }
+  /api/processes/{id}/output:
+    get:
+      summary: Read a tracked process log
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Process output, capped at 64 KiB }
+        "400": { description: Unknown process }
+  /api/settings:
+    get:
+      summary: Non-secret runtime settings
+      responses:
+        "200": { description: Settings }
+  /vendor/{path}:
+    get:
+      summary: Blora Design assets
+      parameters:
+        - in: path
+          name: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: CSS or JS }
+        "404": { description: Unknown asset }
