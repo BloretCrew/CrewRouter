@@ -209,11 +209,31 @@
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
     if (typeof MutationObserver !== 'undefined') {
-      let scheduled = false;
-      const observer = new MutationObserver(() => {
-        if (scheduled) return;
-        scheduled = true;
-        setTimeout(() => { scheduled = false; enhance(); }, 100);
+      const pending = new Set();
+      let timer = 0;
+      const flush = () => {
+        timer = 0;
+        const roots = [];
+        for (const root of pending) {
+          pending.delete(root);
+          if (!root.isConnected) continue;
+          let covered = false;
+          for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+            if (pending.has(parent)) { covered = true; break; }
+          }
+          if (!covered) roots.push(root);
+        }
+        roots.forEach(root => enhance(root));
+      };
+      const observer = new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches('[data-cr-time]') || node.querySelector('[data-cr-time]')) pending.add(node);
+          }
+        }
+        if (!pending.size || timer) return;
+        timer = setTimeout(flush, 100);
       });
       observer.observe(document.documentElement, { childList: true, subtree: true });
     }
