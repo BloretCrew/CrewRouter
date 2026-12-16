@@ -1417,12 +1417,12 @@
         ${list.map((it) => {
           if (it.iconOnly) {
             return `
-              <button type="button" class="cr-health-pill is-icon-only" ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+              <button type="button" class="cr-health-pill is-icon-only" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
                 <span class="cr-health-pill-icon">${it.icon}</span>
               </button>`;
           }
           return `
-            <button type="button" class="cr-health-pill" ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+            <button type="button" class="cr-health-pill" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
               <span class="cr-health-pill-icon">${it.icon}</span>
               <span class="cr-health-pill-meta">
                 <span class="cr-health-pill-label">${esc(it.label)}</span>
@@ -1471,7 +1471,7 @@
       ? Math.round((passedStarred.length / testedStarred.length) * 100)
       : (totalModels > 0 ? Math.min(100, Math.round((seriesList.length / Math.max(seriesList.length, 1)) * 100)) : 0);
 
-    const pillsHtml = renderPillsHtml(tr('模型库概览'), [
+    const pillItems = [
       {
         id: 'pulse',
         iconOnly: true,
@@ -1519,8 +1519,38 @@
         title: tr('管理 API Key'),
         onClick: "app.navigateTo('apiKeys')"
       }
-    ], 'userModelPills');
+    ];
+    const pillsHtml = renderPillsHtml(tr('模型库概览'), pillItems, 'userModelPills');
     if (host._crModelLibraryPillsHtml === pillsHtml) return;
+    const prefs = loadDesktopPrefs('userModelPills');
+    const visibleItems = prefs.pillOrder
+      .filter((id) => !prefs.hiddenPills.includes(id))
+      .map((id) => pillItems.find((item) => item.id === id))
+      .filter(Boolean);
+    const nav = host.firstElementChild;
+    const buttons = nav ? [...nav.children].filter((child) => child.matches('.cr-health-pill[data-pill-id]')) : [];
+    if (nav && buttons.length === visibleItems.length
+      && buttons.every((button, index) => button.dataset.pillId === visibleItems[index].id)) {
+      buttons.forEach((button, index) => {
+        const item = visibleItems[index];
+        if (button.title !== (item.title || '')) button.title = item.title || '';
+        if (item.onClick && button.getAttribute('onclick') !== item.onClick) {
+          button.setAttribute('onclick', item.onClick);
+        }
+        if (item.iconOnly) return;
+        const label = button.querySelector('.cr-health-pill-label');
+        const val = button.querySelector('.cr-health-pill-val');
+        if (label && label.textContent !== item.label) label.textContent = item.label;
+        if (val && val.textContent !== item.val) val.textContent = item.val;
+        const icon = button.querySelector('.cr-health-pill-icon');
+        if (icon && icon.dataset.crPillIcon !== item.icon) {
+          icon.dataset.crPillIcon = item.icon;
+          setHTML(icon, item.icon);
+        }
+      });
+      host._crModelLibraryPillsHtml = pillsHtml;
+      return;
+    }
     host._crModelLibraryPillsHtml = pillsHtml;
     setContainerHtml('userModelLibraryPills', pillsHtml);
   }
