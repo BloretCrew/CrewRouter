@@ -15,7 +15,7 @@
   const transparency = matchMedia('(prefers-reduced-transparency: reduce)');
   const narrow = matchMedia('(max-width: 640px)');
   const coarse = matchMedia('(pointer: coarse)');
-  const watch = matchMedia('(max-width: 380px)');
+  const watch = matchMedia('(max-width: 380px) and (max-height: 520px)');
   let compactSuspended = false;
   let compactRecheckTimer = 0;
   const reduced = () => ROOT.dataset.reduceMotion === 'true' || systemMotion.matches;
@@ -1409,7 +1409,7 @@
     }
   }
   function watchContentHosts() {
-    if (!scope) return;
+    if (!scope || compactSuspended) return;
     if (!contentObserver) contentObserver = new MutationObserver(records => {
       const added = new Set();
       for (const record of records) {
@@ -1830,8 +1830,22 @@
     // popovers. Keep expensive lens scans and indicator work suspended for the
     // entire active watch page instead of resuming under an overlay.
     const needsCompactSuspend = () => isWatchPageActive();
+    function translateSettings() {
+      if (compactSuspended) return;
+      $$('[data-liquid-label]').forEach(el => {
+        const text = t(el.dataset.liquidLabel);
+        if (el.textContent !== text) el.textContent = text;
+      });
+      $$('[data-liquid-aria]').forEach(el => {
+        const text = t(el.dataset.liquidAria);
+        el.setAttribute('aria-label', text);
+        if (el.matches('blora-switch')) el.querySelector('input')?.setAttribute('aria-label', text);
+      });
+      syncPerformanceControls();
+    }
     function suspendCompactWatch() {
       if (!scope) return;
+      const wasSuspended = compactSuspended;
       compactSuspended = true;
       for (const sheet of sheets) sheet.disabled = true;
       for (const el of lenses.keys()) unregister(el);
@@ -1853,6 +1867,7 @@
       const host = $('#lg-wallpaper');
       if (host) host.style.setProperty('display', 'none', 'important');
       document.documentElement.dataset.watchCompact = 'true';
+      return wasSuspended;
     }
     function resumeCompactWatch() {
       if (!scope || !compactSuspended) return;
@@ -1861,6 +1876,12 @@
       const host = $('#lg-wallpaper');
       if (host) host.style.removeProperty('display');
       document.documentElement.removeAttribute('data-watch-compact');
+      if (!host) mountWallpaper();
+      mountAppearanceOptions();
+      translateSettings();
+      mountPickers();
+      watchContentHosts();
+      toastStack();
       applyWallpaper();
       scheduleScan();
       scope.frame(() => { if (scope && !compactSuspended) flushScan(); });
@@ -1956,13 +1977,15 @@
     }
     syncTheme();
     mountAnchoredLayers();
-    mountAppearanceOptions();
-    mountWallpaper();
-    mountPickers();
-    watchContentHosts();
-    toastStack();
     syncCompactWatch();
-    flushScan();
+    if (!compactSuspended) {
+      mountAppearanceOptions();
+      mountWallpaper();
+      mountPickers();
+      watchContentHosts();
+      toastStack();
+      flushScan();
+    }
 
     scope.listen(document, 'dragstart', e => {
       if (e.target.closest?.(NAV_LINK)) e.preventDefault();
@@ -2004,16 +2027,31 @@
     });
     for (const query of [narrow, coarse, transparency, watch]) scope.listen(query, 'change', refreshAppearance);
     scope.listen(watch, 'change', () => { syncCompactWatch(); if (!compactSuspended) scheduleWallpaperRaster(); });
-    [400, 1500].forEach(ms => scope.later(() => { mountPickers(); watchContentHosts(); scheduleScan(); }, ms));
+    [400, 1500].forEach(ms => scope.later(() => {
+      if (compactSuspended) return;
+      mountPickers(); watchContentHosts(); scheduleScan();
+    }, ms));
     const syncPage = () => { syncCompactWatch(); };
-    scope.listen(window, 'hashchange', () => { syncPage(); scheduleScan(); mountPickers(); });
+    scope.listen(window, 'hashchange', () => {
+      syncPage();
+      if (compactSuspended) return;
+      scheduleScan(); mountPickers();
+    });
     scope.listen(window, 'popstate', syncPage);
     scope.listen(window, 'pageshow', syncPage);
-    scope.listen(window, 'crewrouter:page', () => { syncCompactWatch(); scheduleWallpaperRaster(); watchContentHosts(); requestScan(); });
-    scope.listen(document, 'crewrouter:glass-content', () => { watchContentHosts(); requestScan(); });
+    scope.listen(window, 'crewrouter:page', () => {
+      syncCompactWatch();
+      if (compactSuspended) return;
+      scheduleWallpaperRaster(); watchContentHosts(); requestScan();
+    });
+    scope.listen(document, 'crewrouter:glass-content', () => {
+      if (compactSuspended) return;
+      watchContentHosts(); requestScan();
+    });
     let resizeWallTimer = 0;
     scope.listen(window, 'resize', () => {
       syncCompactWatch();
+      if (compactSuspended) return;
       scheduleScan();
       clearTimeout(resizeWallTimer);
       resizeWallTimer = setTimeout(() => { resizeWallTimer = 0; scheduleWallpaperRaster(); }, 120);
@@ -2066,18 +2104,6 @@
     };
     scope.listen(document, 'focusin', scanInteractive, true);
     scope.listen(document, 'pointerover', scanInteractive, { passive: true });
-    const translateSettings = () => {
-      $$('[data-liquid-label]').forEach(el => {
-        const text = t(el.dataset.liquidLabel);
-        if (el.textContent !== text) el.textContent = text;
-      });
-      $$('[data-liquid-aria]').forEach(el => {
-        const text = t(el.dataset.liquidAria);
-        el.setAttribute('aria-label', text);
-        if (el.matches('blora-switch')) el.querySelector('input')?.setAttribute('aria-label', text);
-      });
-      syncPerformanceControls();
-    };
     scope.listen(document, 'i18n:ready', translateSettings);
     scope.observe(new MutationObserver(translateSettings), ROOT, { attributes: true, attributeFilter: ['lang'] });
     scope.listen(window, 'storage', e => {

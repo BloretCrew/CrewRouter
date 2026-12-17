@@ -17,6 +17,25 @@
   }
 
   const BA_LOADER_INTERVAL = 420;
+  function safeSeriesIconUrl(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return '';
+    if (/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return raw;
+    try {
+      const parsed = new URL(raw, window.location.origin);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function modelSeriesIconHtml(model, escape) {
+    const iconUrl = safeSeriesIconUrl(model?.series_icon_url);
+    return iconUrl
+      ? `<img class="ba-model-series-icon" src="${escape(iconUrl)}" alt="" onerror="this.remove()">`
+      : '';
+  }
+
   const BA_LOADER_SHAPES = (() => {
     const starD = (n, outer = 44, inner = 18, start = -90) => {
       const pts = [];
@@ -187,7 +206,7 @@
     }
   }
 
-  const watchScrollerQuery = window.matchMedia?.('(max-width: 380px)');
+  const watchScrollerQuery = window.matchMedia?.('(max-width: 380px) and (max-height: 520px)');
   let watchLayout = Boolean(watchScrollerQuery?.matches);
   watchScrollerQuery?.addEventListener?.('change', (event) => {
     watchLayout = event.matches;
@@ -195,6 +214,15 @@
     if (thread) thread._baThreadWindow = null;
     window.BloraAgentPage?.renderThread?.(true);
   });
+  const watchPageActive = () => watchScrollerQuery?.matches
+    && !!document.getElementById('bloraAgentPage')?.classList.contains('active');
+  const flushWatchRender = () => {
+    if (document.hidden || !watchPageActive() || !window.BloraAgentPage?._watchRenderDirty) return;
+    requestAnimationFrame(() => {
+      if (!document.hidden && watchPageActive()) window.BloraAgentPage?.renderThread?.(true);
+    });
+  };
+  for (const type of ['crewrouter:page', 'pageshow']) window.addEventListener(type, flushWatchRender, { passive: true });
   const threadFollowState = new WeakMap();
 
   function followStateFor(thread) {
@@ -1522,11 +1550,30 @@
       if (button) {
         const label = model?.name || id || t(this.mode === 'imagine' ? t('还没有图像模型') : t('暂无可用模型'));
         let labelEl = button.querySelector('.ba-model-picker-label');
+        let iconEl = button.querySelector('.ba-model-series-icon');
         if (!labelEl) {
+          iconEl?.remove();
+          iconEl = null;
           setHTML(button, '<span class="ba-model-picker-label"></span>');
           labelEl = button.querySelector('.ba-model-picker-label');
         }
         if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
+        const iconUrl = safeSeriesIconUrl(model?.series_icon_url);
+        if (button._crModelIconUrl !== iconUrl) {
+          if (!iconUrl) {
+            iconEl?.remove();
+          } else if (iconEl) {
+            iconEl.src = iconUrl;
+          } else if (labelEl) {
+            iconEl = document.createElement('img');
+            iconEl.className = 'ba-model-series-icon';
+            iconEl.alt = '';
+            iconEl.addEventListener('error', () => iconEl.remove(), { once: true });
+            iconEl.src = iconUrl;
+            button.insertBefore(iconEl, labelEl);
+          }
+          button._crModelIconUrl = iconUrl;
+        }
         button.disabled = !this.modelsForMode().length;
       }
       this.applyThinkingControls();
@@ -1574,16 +1621,22 @@
       const providers = [...providerSet].sort();
       const teams = [...teamSet].sort();
       const passLabel = t('通过');
+      const iconCache = new Map();
+      const cardIconHtml = (model) => {
+        const raw = String(model?.series_icon_url || '');
+        if (!iconCache.has(raw)) iconCache.set(raw, modelSeriesIconHtml(model, escape));
+        return iconCache.get(raw);
+      };
       const cardHtml = (model, selectedId) => {
         const price = model.input_price_per_1k_tokens != null ? `¥${model.input_price_per_1k_tokens}/1K` : '';
         const okBadge = model.test_ok === true
           ? `<span class="blora-tag" data-variant="success">${model.test_latency_ms != null ? `${model.test_latency_ms}ms` : passLabel}</span>`
           : '';
-        return `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === selectedId}"><strong class="ba-model-title"><span class="ba-model-title-text">${escape(model.name || String(model.id))}</span></strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}${price ? `<small>${escape(price)}</small>` : ''}${okBadge}</button>`;
+        return `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === selectedId}"><strong class="ba-model-title">${cardIconHtml(model)}<span class="ba-model-title-text">${escape(model.name || String(model.id))}</span></strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}${price ? `<small>${escape(price)}</small>` : ''}${okBadge}</button>`;
       };
       const compactViewport = typeof window.matchMedia === 'function'
         && window.matchMedia('(max-width: 430px)').matches;
-      const chunkSize = compactViewport ? 40 : 140;
+      const chunkSize = watchLayout ? 24 : (compactViewport ? 40 : 140);
       let renderToken = 0;
       let loadMoreObserver = null;
       let loadMoreEl = null;
@@ -2473,7 +2526,7 @@
         </button>
       `;
       };
-      const chunkSize = watchLayout ? 40 : 120;
+      const chunkSize = watchLayout ? 24 : 120;
       const initial = filtered.slice(0, chunkSize);
       setHTML(list, initial.map(itemHtml).join(''));
       if (filtered.length > initial.length) {
@@ -2872,10 +2925,21 @@
 
     renderThread(force = false, options = {}) {
       this.syncUserAvatar();
+      if (watchScrollerQuery?.matches && (document.hidden || !watchPageActive())) {
+        this._watchRenderDirty = true;
+        if (this._renderQueued) {
+          this._renderQueued = false;
+          clearTimeout(this._renderTimer);
+          this._renderTimer = null;
+        }
+        return;
+      }
+      this._watchRenderDirty = false;
       if (!force && this.streaming) {
         if (this._renderQueued) return;
         this._renderQueued = true;
-        this._renderTimer = setTimeout(() => { this._renderQueued = false; this._renderTimer = null; this.renderThread(true); }, 40);
+        const delay = watchScrollerQuery?.matches ? 90 : 40;
+        this._renderTimer = setTimeout(() => { this._renderQueued = false; this._renderTimer = null; this.renderThread(true); }, delay);
         return;
       }
       if (this._renderQueued) { this._renderQueued = false; clearTimeout(this._renderTimer); this._renderTimer = null; }
@@ -2946,14 +3010,22 @@
           start: null,
           startKey: null,
           lastKey: null,
-          limitRows: 80,
+          limitRows: watchLayout ? 24 : 80,
           windowRows: 0,
           forceTail: false,
         };
       }
       const state = thread._baThreadWindow;
-      const counts = blocks.map(block => this.blockRowCount(block));
-      const totalRows = counts.reduce((sum, count) => sum + count, 0);
+      const counts = new Array(blocks.length);
+      const blockIndex = new Map();
+      let totalRows = 0;
+      for (let i = 0; i < blocks.length; i += 1) {
+        const count = this.blockRowCount(blocks[i]);
+        counts[i] = count;
+        totalRows += count;
+        const key = this.blockKey(blocks[i]);
+        if (!blockIndex.has(key)) blockIndex.set(key, i);
+      }
       const tailStart = (limit) => {
         let start = blocks.length;
         let visible = 0;
@@ -2969,19 +3041,20 @@
       const follow = followStateFor(thread).follow;
       const initial = state.start == null;
       if (initial || state.forceTail) {
-        state.start = tailStart(Math.max(80, state.limitRows));
+        state.start = tailStart(Math.max(watchLayout ? 24 : 80, state.limitRows));
       } else if (state.startKey) {
-        const matched = blocks.findIndex(block => this.blockKey(block) === state.startKey);
+        const matched = blockIndex.get(state.startKey);
         state.start = matched >= 0 ? matched : Math.min(state.start, blocks.length);
       } else {
         state.start = Math.min(state.start, blocks.length);
       }
       const tailKey = blocks.length ? this.blockKey(blocks[blocks.length - 1]) : null;
       if (state.lastKey !== tailKey) {
-        state.start = tailStart(Math.max(80, state.limitRows));
+        state.start = tailStart(Math.max(watchLayout ? 24 : 80, state.limitRows));
       }
       state.forceTail = false;
-      state.windowRows = counts.slice(state.start).reduce((sum, count) => sum + count, 0);
+      state.windowRows = 0;
+      for (let i = state.start; i < counts.length; i += 1) state.windowRows += counts[i];
       state.startKey = blocks[state.start] ? this.blockKey(blocks[state.start]) : null;
       state.lastKey = tailKey;
       return {
@@ -2994,7 +3067,8 @@
     _loadMoreThreadHistory(thread) {
       const state = thread?._baThreadWindow;
       if (!state || state.start === null || state.start <= 0) return;
-      state.limitRows = Math.max(80, state.limitRows + 40);
+      const minimum = watchLayout ? 24 : 80;
+      state.limitRows = Math.max(minimum, state.limitRows + (watchLayout ? 24 : 40));
       state.forceTail = true;
       state.startKey = null;
       this.renderThread(true, { preserveScroll: true });
@@ -3005,6 +3079,7 @@
       // delta before the thinking that preceded it. Merge split reasoning rows
       // and put that thinking back in front of the answer it belongs to.
       const messages = [];
+      let assistantTexts = new Set();
       for (let i = 0; i < this.messages.length; i += 1) {
         const source = this.messages[i];
         if (source.role === 'reasoning' && messages[messages.length - 1]?.role === 'reasoning') {
@@ -3018,17 +3093,11 @@
         if (source.role === 'assistant' && !source.tool_calls && !(source.content || '').trim() && !(source.reasoning || '').trim()) {
           continue;
         }
+        if (source.role === 'user') assistantTexts.clear();
         if (source.role === 'assistant' && !source.tool_calls && (source.content || '').trim() !== '') {
           const norm = source.content.trim();
-          let dup = false;
-          for (let k = messages.length - 1; k >= 0; k -= 1) {
-            if (messages[k].role === 'user') break;
-            if (messages[k].role === 'assistant' && !messages[k].tool_calls && (messages[k].content || '').trim() === norm) {
-              dup = true;
-              break;
-            }
-          }
-          if (dup) continue;
+          if (assistantTexts.has(norm)) continue;
+          assistantTexts.add(norm);
         }
         const rowIds = this._messageRowIds || (this._messageRowIds = new WeakMap());
         let rowId = rowIds.get(source);
@@ -3077,10 +3146,28 @@
         if (last && last.type === 'activity') last.items.push(message);
         else blocks.push({ type: 'activity', items: [message] });
       }
+      for (const block of blocks) {
+        if (block.type === 'message') {
+          block._rowCount = 1;
+          block._key = `${block.message._rowId}:${block.message.role}`;
+          continue;
+        }
+        const tools = block.items.filter(item => item.role === 'tool');
+        const thoughts = block.items.filter(item => item.role === 'reasoning');
+        block._tools = tools;
+        block._thoughts = thoughts;
+        block._rowCount = tools.length >= 3 || (!tools.length && thoughts.length >= 2)
+          ? 1
+          : block.items.length;
+        if (tools.length >= 3) block._key = `${block.items[0]._rowId}:group`;
+        else if (!tools.length && thoughts.length >= 2) block._key = `${block.items[0]._rowId}:thoughts`;
+        else block._key = block.items.map(item => `${item._rowId}:${item.role}`).join('|');
+      }
       return blocks;
     },
 
     blockRowCount(block) {
+      if (Number.isInteger(block._rowCount)) return block._rowCount;
       if (block.type === 'message') return 1;
       const tools = block.items.filter(item => item.role === 'tool');
       const thoughts = block.items.filter(item => item.role === 'reasoning');
@@ -3089,6 +3176,7 @@
     },
 
     blockKey(block) {
+      if (block._key) return block._key;
       if (block.type === 'message') return `${block.message._rowId}:${block.message.role}`;
       const tools = block.items.filter(item => item.role === 'tool');
       const thoughts = block.items.filter(item => item.role === 'reasoning');
@@ -3100,8 +3188,8 @@
     messageRowsFromBlocks(blocks, start = 0) {
       return blocks.slice(start).flatMap((block) => {
         if (block.type === 'message') return [[this.blockKey(block), this.bubbleHtml(block.message), null, block.message]];
-        const tools = block.items.filter(item => item.role === 'tool');
-        const thoughts = block.items.filter(item => item.role === 'reasoning');
+        const tools = block._tools || (block._tools = block.items.filter(item => item.role === 'tool'));
+        const thoughts = block._thoughts || (block._thoughts = block.items.filter(item => item.role === 'reasoning'));
         if (tools.length >= 3) return [[this.blockKey(block), this.toolSummaryHtml(block.items, tools, thoughts)]];
         if (!tools.length && thoughts.length >= 2) return [[this.blockKey(block), this.thinkingSummaryHtml(thoughts)]];
         return block.items.map(item => [

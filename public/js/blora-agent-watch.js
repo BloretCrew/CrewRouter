@@ -1,9 +1,11 @@
 /* Blora Agent · Apple Watch：时钟、首屏会话入口与 ＋ 菜单关闭按钮 */
 (function () {
   'use strict';
-  const watchQuery = window.matchMedia('(max-width: 380px)');
+  const watchQuery = window.matchMedia('(max-width: 380px) and (max-height: 520px)');
+  if (window.__bloraWatchBound) return;
+  window.__bloraWatchBound = true;
   let clockTimer = null;
-  let historyWasOpen = false;
+  let historyBeforeWatch = null;
   let lastClockText = '';
   let watchActive = false;
   let pageObserver = null;
@@ -22,9 +24,20 @@
 
   function syncWatchActive() {
     const next = watchQuery.matches && !!document.querySelector('#bloraAgentPage.active');
-    if (next === watchActive && document.body?.classList.contains('ba-watch-active') === next) return;
+    if (next === watchActive && document.body?.classList.contains('ba-watch-active') === next) {
+      syncClock();
+      return;
+    }
     watchActive = next;
     document.body?.classList.toggle('ba-watch-active', next);
+    if (document.body) document.body.classList.remove('ba-model-library-active');
+    syncClock();
+    syncHistoryLayout();
+  }
+
+  function syncClock() {
+    if (watchActive && !document.hidden) startClock();
+    else stopClock();
   }
 
   function tick() {
@@ -59,25 +72,25 @@
     tools.prepend(close);
   }
 
-  function setWatchHistoryDefault(compact) {
+  function syncHistoryLayout() {
     const history = document.getElementById('baHistory');
     if (!history) return;
-    if (compact) {
+    if (watchActive) {
+      if (historyBeforeWatch === null) historyBeforeWatch = history.classList.contains('is-open');
       if (!history.classList.contains('is-open') && !document.getElementById('baThread')?.children.length) {
         history.classList.add('is-open');
       }
       return;
     }
-    if (!historyWasOpen && history.classList.contains('is-open')) history.classList.remove('is-open');
-    historyWasOpen = history.classList.contains('is-open');
+    if (historyBeforeWatch !== null) history.classList.toggle('is-open', historyBeforeWatch);
+    historyBeforeWatch = null;
   }
 
-  function onViewportChange(event) {
-    if (event.matches) startClock();
-    else stopClock();
+  function onViewportChange() {
     ensureToolsClose();
-    setWatchHistoryDefault(event.matches);
     syncWatchActive();
+    syncClock();
+    syncHistoryLayout();
   }
 
   function init() {
@@ -94,10 +107,13 @@
     }
     window.addEventListener('pageshow', scheduleSyncWatchActive, { passive: true });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopClock();
-      else if (watchQuery.matches) startClock();
+      syncClock();
+      if (!document.hidden && window.BloraAgentPage?._watchRenderDirty) {
+        window.BloraAgentPage.renderThread?.(true);
+      }
     });
-    onViewportChange(watchQuery);
+    ensureToolsClose();
+    syncWatchActive();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
