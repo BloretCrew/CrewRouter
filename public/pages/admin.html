@@ -81,7 +81,7 @@
   <link rel="stylesheet" href="/css/admin-plugins-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-dialogs-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-45">
-  <link rel="stylesheet" href="/css/admin-model-library-console.css?v=model-series-icons-20261217">
+  <link rel="stylesheet" href="/css/admin-model-library-console.css?v=model-series-icons-20261217b">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/admin-model-library.css?v=stats-quota-42">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
@@ -1737,7 +1737,7 @@
                                 <form id="feishuLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group">
                                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                                      <input type="checkbox" id="feishuEnabled" style="width:auto;"><span data-i18n="启用飞书登录">
+                                      <input type="checkbox" id="feishuEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用飞书登录">
                                       启用飞书登录
                                     </span></label>
                                     <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示飞书入口">关闭后登录页不显示飞书入口</span></small>
@@ -1759,7 +1759,7 @@
                                   <div class="form-group">
                                     <label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label>
                                     <div style="display:flex;gap:8px;align-items:center;">
-                                      <input type="text" id="feishuRedirectUri" class="input" readonly style="font-family:monospace;flex:1;background:var(--muted);">
+                                      <input type="text" id="feishuRedirectUri" class="input" readonly style="font-family:monospace;flex:1;min-width:0;background:var(--muted);color:var(--foreground);">
                                       <button type="button" class="blora-button" id="feishuCopyRedirectBtn" onclick="adminApp.copyFeishuRedirectUri()" data-variant="secondary"><span data-i18n="复制">复制</span></button>
                                     </div>
                                     <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到飞书开放平台应用的重定向 URL 中">请将此地址配置到飞书开放平台应用的重定向 URL 中</span></small>
@@ -1778,7 +1778,7 @@
                                 <form id="claudeLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group">
                                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                                      <input type="checkbox" id="claudeEnabled" style="width:auto;"><span data-i18n="启用 Claude 登录">
+                                      <input type="checkbox" id="claudeEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Claude 登录">
                                       启用 Claude 登录
                                     </span></label>
                                     <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示 Claude 入口">关闭后登录页不显示 Claude 入口</span></small>
@@ -1795,7 +1795,7 @@
                                   <div class="form-group">
                                     <label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label>
                                     <div style="display:flex;gap:8px;align-items:center;">
-                                      <input type="text" id="claudeRedirectUri" class="input" readonly style="font-family:monospace;flex:1;background:var(--muted);">
+                                      <input type="text" id="claudeRedirectUri" class="input" readonly style="font-family:monospace;flex:1;min-width:0;background:var(--muted);color:var(--foreground);">
                                       <button type="button" class="blora-button" id="claudeCopyRedirectBtn" onclick="adminApp.copyClaudeRedirectUri()" data-variant="secondary"><span data-i18n="复制">复制</span></button>
                                     </div>
                                     <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到 Claude Console 应用的 Redirect URI 中">请将此地址配置到 Claude Console 应用的 Redirect URI 中</span></small>
@@ -3250,7 +3250,7 @@
   <script src="/js/admin/logs-01-usage-logs.js?v=cr-liquid-27" defer></script>
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/settings.js?v=settings-sidebar-20261216" defer></script>
+  <script src="/js/admin/settings.js?v=claude-login-20261217" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>
