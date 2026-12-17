@@ -1,0 +1,11 @@
+[Unit]
+Description=Check CrewRouter health every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=crewrouter-watchdog.service
+
+[Install]
+WantedBy=timers.target
