@@ -24,9 +24,9 @@ test('navigation whitelist allows the launcher file before connecting and only t
 });
 
 test('background colour follows the resolved theme', () => {
-  assert.equal(backgroundColorFor('dark', { shouldUseDarkColors: false }), '#17161C');
-  assert.equal(backgroundColorFor('light', { shouldUseDarkColors: true }), '#FAFAF9');
-  assert.equal(backgroundColorFor('system', { shouldUseDarkColors: true }), '#17161C');
+  assert.equal(backgroundColorFor('dark', { shouldUseDarkColors: false }), '#21292A');
+  assert.equal(backgroundColorFor('light', { shouldUseDarkColors: true }), '#DCE6E7');
+  assert.equal(backgroundColorFor('system', { shouldUseDarkColors: true }), '#21292A');
 });
 
 test('main window blocks foreign navigation, denies popups and reports main-frame load failures', async () => {
@@ -50,6 +50,14 @@ test('main window blocks foreign navigation, denies popups and reports main-fram
   win.webContents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://team.example/', true);
   win.webContents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://team.example/frame', false);
   assert.deepEqual(failures, [{ errorCode: -105, errorDescription: 'ERR_NAME_NOT_RESOLVED', url: 'https://team.example/' }]);
+  state.set({ theme: 'light' });
+  assert.equal(win.backgroundColors.at(-1), '#DCE6E7');
+  electron.nativeTheme.shouldUseDarkColors = true;
+  state.set({ theme: 'system' });
+  assert.equal(win.backgroundColors.at(-1), '#21292A');
+  electron.nativeTheme.shouldUseDarkColors = false;
+  electron.nativeTheme.emit('updated');
+  assert.equal(win.backgroundColors.at(-1), '#DCE6E7');
   await window.loadLauncher();
   assert.equal(window.currentUrl(), pathToFileURL(rendererEntry).href);
   win.emit('ready-to-show');

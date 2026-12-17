@@ -68,6 +68,7 @@
 
   function mount(scope, enabled, getDefs) {
     let active = null, swallow = null, lens = null;
+    let releaseDrag = null;
     const resolve = target => {
       if (!(target instanceof Element)) return null;
       const track = target.closest('.blora-switch__track');
@@ -83,6 +84,28 @@
       track.style.removeProperty('--switch-drag-x');
       track.style.removeProperty('--switch-lens');
       active = null;
+      releaseDrag?.();
+      releaseDrag = null;
+    };
+    const move = e => {
+      if (!active || e.pointerId !== active.pointer) return;
+      if (!e.buttons || !enabled() || !active.track.isConnected || active.input.disabled) { cancel(); return; }
+      const dx = e.clientX - active.x;
+      if (!active.dragging && Math.abs(dx) < 4) return;
+      const pos = clamp(active.base + dx, -7, 9);
+      active.dragging = true;
+      active.preview = pos >= 1;
+      active.track.dataset.switchDragging = '';
+      active.track.dataset.switchPreview = active.preview ? 'on' : 'off';
+      active.track.style.setProperty('--switch-drag-x', `${pos}px`);
+    };
+    const beginDragTracking = () => {
+      if (releaseDrag) return;
+      // Only monitor pointer movement while a switch is actually held. A
+      // document-wide non-passive move listener otherwise participates in
+      // every pointer move on every page.
+      document.addEventListener('pointermove', move, { capture: true, passive: false });
+      releaseDrag = () => document.removeEventListener('pointermove', move, true);
     };
     scope.listen(document, 'pointerdown', e => {
       if (e.button !== 0 || e.isPrimary === false || !enabled()) return;
@@ -98,18 +121,7 @@
         lens = defs ? createLens(defs) : null;
       }
       if (lens) track.style.setProperty('--switch-lens', `url(#${lens.id})`);
-    }, true);
-    scope.listen(document, 'pointermove', e => {
-      if (!active || e.pointerId !== active.pointer) return;
-      if (!e.buttons || !enabled() || !active.track.isConnected || active.input.disabled) { cancel(); return; }
-      const dx = e.clientX - active.x;
-      if (!active.dragging && Math.abs(dx) < 4) return;
-      const pos = clamp(active.base + dx, -7, 9);
-      active.dragging = true;
-      active.preview = pos >= 1;
-      active.track.dataset.switchDragging = '';
-      active.track.dataset.switchPreview = active.preview ? 'on' : 'off';
-      active.track.style.setProperty('--switch-drag-x', `${pos}px`);
+      beginDragTracking();
     }, true);
     const finish = e => {
       if (!active || e.pointerId !== active.pointer) return;

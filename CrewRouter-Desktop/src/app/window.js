@@ -19,7 +19,9 @@ function allowedNavigation(target, { state, rendererEntry }) {
 
 function backgroundColorFor(theme, nativeTheme) {
   const dark = theme === 'dark' || (theme !== 'light' && Boolean(nativeTheme?.shouldUseDarkColors));
-  return dark ? '#17161C' : '#FAFAF9';
+  // Match the Liquid mineral wallpaper's base tone so the native window frame
+  // never flashes an unrelated flat canvas while the renderer paints.
+  return dark ? '#21292A' : '#DCE6E7';
 }
 
 function createMainWindow({ electron, state, rendererEntry, preloadPath, env = process.env, logger = console, onLoadFailed, openSafeExternal, interceptNavigation }) {
@@ -38,6 +40,16 @@ function createMainWindow({ electron, state, rendererEntry, preloadPath, env = p
     webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   const contents = win.webContents;
+  const syncBackground = () => {
+    if (win.isDestroyed()) return;
+    win.setBackgroundColor(backgroundColorFor(state.theme, electron.nativeTheme));
+  };
+  state.on('change', syncBackground);
+  electron.nativeTheme?.on?.('updated', syncBackground);
+  win.on('closed', () => {
+    state.off('change', syncBackground);
+    electron.nativeTheme?.removeListener?.('updated', syncBackground);
+  });
   win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
   contents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;

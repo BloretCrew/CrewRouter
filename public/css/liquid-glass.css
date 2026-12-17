@@ -21,13 +21,12 @@
 }
 
 /* BloraPanel palettes.css: colour and wallpaper are independent settings. */
-:root, :root[data-palette="ice"] { --hue: 258; --chroma: .066; }
-:root[data-palette="crimson"] { --hue: 18; --chroma: .064; }
-:root[data-palette="mineral"] { --hue: 200; --chroma: .06; }
-:root[data-palette="sand"] { --hue: 68; --chroma: .056; }
-:root[data-palette="sage"] { --hue: 140; --chroma: .056; }
-:root[data-palette="iris"] { --hue: 292; --chroma: .062; }
-:root[data-palette="rose"] { --hue: 350; --chroma: .058; }
+:root, :root[data-palette="mineral"] { --hue: 200; --chroma: .06; }
+:root[data-palette="ice"] { --hue: 258; --chroma: .13; }
+:root[data-palette="sand"] { --hue: 68; --chroma: .075; }
+:root[data-palette="sage"] { --hue: 140; --chroma: .085; }
+:root[data-palette="iris"] { --hue: 292; --chroma: .1; }
+:root[data-palette="rose"] { --hue: 350; --chroma: .095; }
 
 /* ---------- 1. 令牌：浅色（晶液 liquid.css :root 原值） ---------- */
 :root {
@@ -242,90 +241,6 @@
   --lg-red: var(--danger);     --lg-red-ink: var(--danger);
 }
 
-/* Crimson (绯红) — restrained porcelain-crimson glass & graphite-mist wallpaper */
-:root[data-palette="crimson"] {
-  --lg-palette-accent: oklch(.57 .122 18);
-  --accent: var(--lg-palette-accent);
-  --lg-palette-accent-hi: oklch(.66 .114 14);
-  --accent-hi: var(--lg-palette-accent-hi);
-  --lg-palette-accent-ink: oklch(.51 .118 18);
-  --accent-ink: var(--lg-palette-accent-ink);
-  --lg-palette-accent-soft: oklch(.6 .112 18 / .11);
-  --accent-soft: var(--lg-palette-accent-soft);
-  --lg-palette-on-accent-soft: oklch(.43 .105 18);
-  --on-accent-soft: var(--lg-palette-on-accent-soft);
-
-  --text: oklch(.2 .012 268);
-  --text-2: oklch(.2 .012 268 / .64);
-  --text-3: oklch(.2 .012 268 / .44);
-  --line: oklch(.2 .014 268 / .075);
-  --line-strong: oklch(.2 .014 268 / .13);
-  --hover: oklch(.2 .014 268 / .05);
-  --pressed: oklch(.2 .014 268 / .09);
-  --focus: oklch(.6 .145 18);
-  --g-tint: oklch(.994 .002 18 / .32);
-  --g-tint-unfocused: oklch(.988 .003 18 / .56);
-  --g-tint-stacked: oklch(.962 .004 18 / .88);
-  --g-tint-bar: oklch(.994 .002 18 / .32);
-  --g-tint-menu: oklch(.994 .002 18 / .54);
-  --sheet: oklch(.997 .001 260);
-  --sheet-2: oklch(.97 .004 260 / .76);
-  --field: oklch(.945 .005 260 / .72);
-  --field-hover: oklch(.925 .007 260 / .82);
-  --shadow-win: 0 28px 56px -22px oklch(.26 .018 268 / .30), 0 10px 22px -12px oklch(.26 .015 268 / .20);
-  --shadow-win-stacked: 0 12px 26px -12px oklch(.26 .015 268 / .20);
-  --shadow-win-focus: 0 46px 90px -26px oklch(.24 .022 268 / .40), 0 18px 34px -16px oklch(.24 .018 268 / .24);
-  --shadow-float: 0 22px 44px -16px oklch(.26 .018 268 / .30), 0 6px 14px -6px oklch(.26 .015 268 / .15);
-  --term-bg: oklch(.205 .01 268 / .94);
-
-  --wp-bg: oklch(.946 .003 18);
-  --wp-1: oklch(.902 .006 18);
-  --wp-2: oklch(.842 .016 17);
-  --wp-3: oklch(.735 .022 15);
-  --wp-4: oklch(.56 .016 12);
-  --wp-5: oklch(.885 .018 20);
-  --wp-6: oklch(.912 .004 260);
-}
-
-:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"])[data-palette="crimson"] {
-  --lg-palette-accent: oklch(.67 .112 18);
-  --accent: var(--lg-palette-accent);
-  --lg-palette-accent-hi: oklch(.76 .102 14);
-  --accent-hi: var(--lg-palette-accent-hi);
-  --lg-palette-accent-ink: oklch(.82 .088 18);
-  --accent-ink: var(--lg-palette-accent-ink);
-  --lg-palette-accent-soft: oklch(.72 .105 18 / .17);
-  --accent-soft: var(--lg-palette-accent-soft);
-  --lg-palette-on-accent-soft: oklch(.91 .056 18);
-  --on-accent-soft: var(--lg-palette-on-accent-soft);
-
-  --text: oklch(.97 .003 268);
-  --text-2: oklch(.97 .003 268 / .66);
-  --text-3: oklch(.97 .003 268 / .44);
-  --focus: oklch(.78 .12 18);
-
-  --g-tint: oklch(.195 .006 268 / .44);
-  --g-tint-unfocused: oklch(.195 .006 268 / .64);
-  --g-tint-stacked: oklch(.205 .006 268 / .88);
-  --g-tint-bar: oklch(.215 .006 268 / .52);
-  --g-tint-menu: oklch(.215 .006 268 / .60);
-  --g-tint-clear: oklch(.245 .005 268 / .16);
-
-  --sheet: oklch(.182 .006 268);
-  --sheet-2: oklch(.245 .008 268 / .72);
-  --field: oklch(.295 .008 268 / .64);
-  --field-hover: oklch(.335 .01 268 / .72);
-  --term-bg: oklch(.15 .008 268 / .93);
-
-  --wp-bg: oklch(.235 .004 270);
-  --wp-1: oklch(.29 .006 275);
-  --wp-2: oklch(.345 .008 285);
-  --wp-3: oklch(.398 .013 10);
-  --wp-4: oklch(.448 .018 16);
-  --wp-5: oklch(.358 .01 355);
-  --wp-6: oklch(.298 .005 270);
-}
-
 /* ---------- 2. 壁纸：晶液青灰构图 SVG（liquid.js 插入 #lg-wallpaper） ---------- */
 .lg-wallpaper {
   position: fixed;
@@ -355,6 +270,10 @@ body.blora-page:has(.page.active.lg-page),
 body.blora-page.lg-scope { background: var(--wp-bg); }
 body.blora-page:has(.page.active.lg-page) > .lg-wallpaper,
 body.blora-page.lg-scope > .lg-wallpaper { opacity: 1; }
+/* Desktop and local pages sit directly in the viewport rather than inside a
+ * .blora-page shell; give the shared wallpaper a visible base in both cases. */
+:root[data-skin="liquid"] body.lg-scope { background: var(--wp-bg); }
+:root[data-skin="liquid"] body.lg-scope > .lg-wallpaper { opacity: 1; }
 body.blora-page::before { content: none; }
 
 /* 壁纸选择器：晶液 segmented + 原壁纸缩略图 + 自定义 */

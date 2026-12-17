@@ -7,7 +7,7 @@ const path = require('node:path');
 const source = path.resolve(__dirname, '../../public');
 const target = path.resolve(__dirname, '../src/renderer/theme-assets');
 const files = [
-  'js/theme-runtime.js', 'js/liquid-optics.js', 'js/liquid-switch.js', 'js/liquid-glass.js',
+  'js/liquid-boot.js', 'js/theme-runtime.js', 'js/liquid-optics.js', 'js/liquid-switch.js', 'js/liquid-glass.js',
   'css/liquid-glass.css', 'css/liquid-material.css',
 ];
 for (const relative of files) {

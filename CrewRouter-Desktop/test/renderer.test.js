@@ -20,6 +20,11 @@ function loadI18n() {
   return sandbox.window.CrewRouterDesktopI18n;
 }
 
+test('desktop settings applies theme state consistently without reloading', () => {
+  const settings = fs.readFileSync(path.join(rendererDir, 'settings.js'), 'utf8');
+  for (const token of ['root.classList.toggle', 'root.style.colorScheme', 'root.dataset.theme', 'root.dataset.bloraColorScheme']) assert.ok(settings.includes(token), `settings.js missing ${token}`);
+});
+
 test('launcher resolves the published Blora 2 package and loads vendored CSS only', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
   assert.match(packageJson.version, /^2\./);
@@ -83,4 +88,27 @@ test('launcher styles keep the two-column choice grid responsive and hidden view
   assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(css, /@media \(max-width: 700px\)/);
   assert.match(css, /overflow-wrap: anywhere/);
+});
+
+test('desktop renderer and web share the same Liquid theme sources', () => {
+  const publicRoot = path.resolve(__dirname, '..', '..', 'public');
+  const assetRoot = path.join(rendererDir, 'theme-assets');
+  const files = [
+    'js/liquid-boot.js', 'js/theme-runtime.js', 'js/liquid-optics.js', 'js/liquid-switch.js', 'js/liquid-glass.js',
+    'css/liquid-glass.css', 'css/liquid-material.css',
+  ];
+  for (const relative of files) {
+    assert.equal(
+      fs.readFileSync(path.join(assetRoot, relative), 'utf8'),
+      fs.readFileSync(path.join(publicRoot, relative), 'utf8'),
+      `Desktop theme asset is stale: ${relative}`,
+    );
+  }
+  for (const name of ['index.html', 'settings.html']) {
+    const page = fs.readFileSync(path.join(rendererDir, name), 'utf8');
+    assert.match(page, /theme-assets\/js\/liquid-boot\.js/);
+    assert.ok(page.indexOf('liquid-boot.js') < page.indexOf('theme-assets/css/liquid-glass.css'));
+    assert.ok(page.indexOf('liquid-boot.js') < page.indexOf('rel="stylesheet"'));
+  }
+  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).scripts['prepare:themes'], 'node scripts/prepare-theme-assets.js');
 });

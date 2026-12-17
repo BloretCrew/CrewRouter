@@ -18,7 +18,7 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
       await page.addInitScript(() => {
         if (!sessionStorage.getItem('cr-settings-boot-fixture')) {
           localStorage.setItem('theme', 'light');
-          localStorage.setItem('crewrouter-liquid-appearance', JSON.stringify({ v: 3, palette: 'ice', wallpaper: 'theme', product: 'mineral' }));
+          localStorage.setItem('crewrouter-liquid-appearance', JSON.stringify({ v: 3, palette: 'mineral', wallpaper: 'theme', product: 'mineral' }));
           sessionStorage.setItem('cr-settings-boot-fixture', '1');
         }
       });
@@ -64,27 +64,27 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
             selected: selected.dataset.wallPalette,
             original: getComputedStyle(el.querySelector('.lg-wall-products')).display,
             custom: getComputedStyle(el.querySelector('.lg-wall-custom')).display,
-            template: svg.includes('data-palette="ice"') && svg.includes('M-180-100H1120') && svg.includes('--wp-6'),
+            template: svg.includes('data-palette="mineral"') && svg.includes('M-180-100H1120') && svg.includes('--wp-6'),
             count: el.querySelectorAll('[data-wall-palette]').length,
           };
         });
-        assert.deepEqual(state, { selected: 'ice', original: 'none', custom: 'none', template: true, count: 7 });
+        assert.deepEqual(state, { selected: 'mineral', original: 'none', custom: 'none', template: true, count: 6 });
         // Make sure a preview is a decodable image, not just a dangling CSS URL.
-        assert.equal(await picker.locator('[data-wall-palette="ice"]').evaluate(async el => {
+        assert.equal(await picker.locator('[data-wall-palette="mineral"]').evaluate(async el => {
           const img = new Image(); img.src = el.style.backgroundImage.slice(5, -2); await img.decode();
           return img.naturalWidth === 1800;
         }), true);
-        await picker.locator('[data-wall-palette="crimson"]').click();
-        assert.equal(await page.locator('[data-liquid-option="palette"]').inputValue(), 'crimson');
+        await picker.locator('[data-wall-palette="rose"]').click();
+        assert.equal(await page.locator('[data-liquid-option="palette"]').inputValue(), 'rose');
         await picker.locator('[data-wall="product"]').click();
         await picker.locator('.lg-wall-products').waitFor({ state: 'visible' });
         assert.equal(await picker.locator('[data-product][aria-pressed="true"]').getAttribute('data-product'), 'mineral');
-        assert.equal(await page.locator('[data-liquid-option="palette"]').inputValue(), 'crimson');
+        assert.equal(await page.locator('[data-liquid-option="palette"]').inputValue(), 'rose');
         await picker.locator('[data-wall="custom"]').click();
         await picker.locator('.lg-wall-custom').waitFor({ state: 'visible' });
         assert.equal(await picker.locator('.lg-wall-products').isVisible(), false);
         await picker.locator('[data-wall="theme"]').click();
-        assert.equal(await picker.locator('[data-wall-palette][aria-pressed="true"]').getAttribute('data-wall-palette'), 'crimson');
+        assert.equal(await picker.locator('[data-wall-palette][aria-pressed="true"]').getAttribute('data-wall-palette'), 'rose');
 
         const opener = page.locator('.lg-performance-actions .blora-button');
         await opener.click();

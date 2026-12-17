@@ -45,6 +45,7 @@ if (process.type === 'renderer') {
     })`);
     const click = async (id) => { await execute(`document.getElementById('${id}').click(); void 0`); await pause(); };
     const view = () => execute("document.getElementById('launcher').dataset.view");
+    const liquidAppearance = () => execute("({ theme: document.documentElement.dataset.theme, palette: document.documentElement.dataset.palette, boot: document.documentElement.dataset.translucency, performance: document.documentElement.dataset.liquidPerformance, wallpaper: document.documentElement.dataset.wallpaper, aqua: !!document.querySelector('#lg-wallpaper'), lens: !!document.querySelector('#lg-lens-defs') })");
     const checkIcons = async () => {
       const issues = await execute(`Array.from(document.querySelectorAll('.launcher__profile-icon, .launcher__choice-icon, .button-icon, .launcher__choice-arrow')).flatMap((host) => {
         const svg = host.querySelector('svg');
@@ -148,6 +149,7 @@ if (process.type === 'renderer') {
       }
       await execute("document.getElementById('pref-theme').setAttribute('value','light'); document.getElementById('pref-theme').dispatchEvent(new Event('change')); void 0"); await pause();
       assert.equal(await execute('document.documentElement.dataset.bloraColorScheme'), 'light');
+      assert.deepEqual(await liquidAppearance(), { theme: 'light', palette: 'mineral', boot: 'on', performance: 'false', wallpaper: 'theme', aqua: true, lens: true });
       assert.equal(await execute("document.getElementById('preferences-message').textContent"), '偏好已保存');
       await execute("document.getElementById('pref-language').setAttribute('value','en'); document.getElementById('pref-language').dispatchEvent(new Event('change')); void 0"); await pause();
       assert.equal(await execute('document.documentElement.lang'), 'en');

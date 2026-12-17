@@ -19,7 +19,7 @@
   let compactSuspended = false;
   let compactRecheckTimer = 0;
   const reduced = () => ROOT.dataset.reduceMotion === 'true' || systemMotion.matches;
-  const PALETTES = { ice: '冰蓝', crimson: '绯红', mineral: '青灰', sand: '暖砂', sage: '苔绿', iris: '雾紫', rose: '烟粉' };
+  const PALETTES = { mineral: '青灰', ice: '冰蓝', sand: '暖砂', sage: '苔绿', iris: '雾紫', rose: '烟粉' };
   const ICONS = { frost: '磨砂', standard: '彩色', clear: '透明' };
   const PERFORMANCE = { windowGlass: true, overlayMode: 'tinted', droplet: true, motion: true, shadows: true };
   const PERF_ROWS = [
@@ -31,7 +31,7 @@
   ];
   const desktopLabels = {
     '主题配色': 'Color palette', '入口图标样式': 'Entry icon style', '显示效果': 'Visual effects',
-    '冰蓝': 'Ice Blue', '绯红': 'Crimson', '青灰': 'Blue Gray', '暖砂': 'Warm Sand', '苔绿': 'Moss Green', '雾紫': 'Mist Purple', '烟粉': 'Dusty Pink',
+    '冰蓝': 'Ice Blue', '青灰': 'Mineral', '暖砂': 'Warm Sand', '苔绿': 'Moss Green', '雾紫': 'Mist Purple', '烟粉': 'Dusty Pink',
     '磨砂': 'Frosted', '彩色': 'Color', '透明': 'Clear', '性能优先': 'Performance mode', '细项设置': 'Customize',
     '开启后统一削弱实时模糊与过渡开销，优先保障流畅度。': 'Reduce live blur and transition cost for a smoother interface.',
     '性能优先设置': 'Performance settings', '当前「性能优先」尚未开启；以下选项将在开启时生效。': 'Performance mode is off. These options apply when enabled.',
@@ -93,9 +93,9 @@
     rose: ['1923fad5f421-rose', 'df53c84f18aa-rose-dark'],
   };
   const APPEAR_KEY = 'crewrouter-liquid-appearance';
-  // No original art exists for Crimson; default to Ice on the first switch
-  // to original artwork, but preserve every explicit original-wallpaper choice.
-  const defaultProduct = palette => Object.prototype.hasOwnProperty.call(PRODUCT_WALLS, palette) ? palette : 'ice';
+  // Every supported palette has matching original artwork. Unknown values use
+  // the archive default so legacy or malformed storage cannot break product mode.
+  const defaultProduct = palette => Object.prototype.hasOwnProperty.call(PRODUCT_WALLS, palette) ? palette : 'mineral';
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const filePage = location.protocol === 'file:';
   const appearance = loadAppearance();
@@ -112,7 +112,9 @@
     return {
       wallpaper, custom,
       product: own(PRODUCT_WALLS, saved.product) ? saved.product : null,
-      palette: own(PALETTES, saved.palette) ? saved.palette : 'ice',
+      // Crimson was a pre-archive extra. Fold it into the nearest archive
+      // palette and keep only the six palettes defined by the design contract.
+      palette: saved.palette === 'crimson' ? 'rose' : own(PALETTES, saved.palette) ? saved.palette : 'mineral',
       icons: own(ICONS, saved.icons) ? saved.icons : 'frost',
       // The old motion toggle is now a sub-option, not an independent override.
       performanceMode: saved.performanceMode === true || (saved.v !== 3 && (legacyOff || saved.reduceMotion === true)),
@@ -170,7 +172,7 @@
     const data = {
       'data-palette': appearance.palette,
       'data-icon-mode': `liquid-${appearance.icons}`,
-      'data-reduce-motion': String(perf('motion')),
+      'data-reduce-motion': String(perf('motion') || systemMotion.matches),
       'data-translucency': transparency.matches ? 'off' : 'on',
       'data-liquid-performance': String(appearance.performanceMode),
       ...Object.fromEntries(['panels', 'overlays', 'droplet', 'motion', 'shadows'].map(key => [`data-liquid-perf-${key}`, String(perf(key))])),
@@ -855,7 +857,7 @@
   }
 
   /* Dragging the droplet — copied from liquid.js */
-  let drag = null, swallowClick = false;
+  let drag = null, swallowClick = false, releasePointerMove = null;
   const geometry = el => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
 
   const NAV_LINK = ':is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) a.blora-sidebar-nav__link';
@@ -876,6 +878,13 @@
       vertical: box.classList.contains('sidebar-list') || box.closest('blora-tabs[data-orientation="vertical"]'),
       active: false, v: 0,
     };
+    if (!releasePointerMove) {
+      // Only monitor pointer movement during an actual drag gesture. Keeping
+      // this as a non-passive document listener would otherwise make every
+      // mouse move participate in hit testing.
+      document.addEventListener('pointermove', onPointerMove, { passive: false });
+      releasePointerMove = () => document.removeEventListener('pointermove', onPointerMove);
+    }
   }
   function onPointerMove(e) {
     if (!drag || e.pointerId !== drag.id) return;
@@ -918,6 +927,8 @@
     if (!drag) return;
     const { box, items, active, centres, c, id } = drag;
     drag = null;
+    releasePointerMove?.();
+    releasePointerMove = null;
     if (box.hasPointerCapture?.(id)) box.releasePointerCapture(id);
     if (!active) return;
     box.classList.remove('ind-drag');
@@ -1826,7 +1837,6 @@
       const target = e.target.closest?.('blora-dropdown, blora-select, .blora-popover, .blora-tooltip, [aria-haspopup], .provider-row-actions, .provider-more-menu');
       if (target) scheduleScan(target.closest('.blora-dropdown, blora-select, .blora-popover, .blora-tooltip, .admin-action-dropdown, .expand-dropdown, .provider-row-actions') || target);
     }, true);
-    scope.listen(document, 'pointermove', onPointerMove, { passive: false });
     scope.listen(document, 'pointerup', endDrag);
     scope.listen(document, 'pointercancel', endDrag);
     scope.listen(window, 'blur', () => finishDrag(false));

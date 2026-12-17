@@ -24,6 +24,7 @@ class FakeBrowserWindow extends EventEmitter {
     this.minimized = false;
     this.focused = false;
     this.loadBehavior = null;
+    this.backgroundColors = [options.backgroundColor];
     FakeBrowserWindow.instances.push(this);
   }
   isDestroyed() { return this.destroyed; }
@@ -31,6 +32,7 @@ class FakeBrowserWindow extends EventEmitter {
   isMinimized() { return this.minimized; }
   restore() { this.minimized = false; }
   focus() { this.focused = true; }
+  setBackgroundColor(color) { this.backgroundColors.push(color); }
   async loadFile(file) { this.loads.push({ type: 'file', file }); this.webContents.url = pathToFileURL(file).href; }
   async loadURL(url) {
     this.loads.push({ type: 'url', url });
@@ -76,7 +78,8 @@ function createElectronStub({ userData }) {
   const webRequest = { headerListeners: [], onBeforeSendHeaders(filter, fn) { this.headerListeners.push({ filter, fn }); } };
   const session = { defaultSession: { cookies, webRequest, fetchCalls: [], async fetch(url, options) { this.fetchCalls.push({ url, options }); return { ok: true, json: async () => ({ id: 1 }) }; } } };
   const shell = { opened: [], openedPaths: [], async openExternal(url) { this.opened.push(url); }, async openPath(target) { this.openedPaths.push(target); return ''; } };
-  const nativeTheme = { themeSource: 'system', shouldUseDarkColors: true };
+  const nativeTheme = new EventEmitter();
+  Object.assign(nativeTheme, { themeSource: 'system', shouldUseDarkColors: true });
   const Menu = { template: null, applied: null, setApplicationMenu(menu) { Menu.applied = menu; }, buildFromTemplate(template) { Menu.template = template; return { template }; } };
   return { app, BrowserWindow: FakeBrowserWindow, ipcMain, session, shell, nativeTheme, Menu };
 }

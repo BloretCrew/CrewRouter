@@ -75,7 +75,9 @@ async function main() {
     });
     assert.ok(lightWallpaper.every(value => value > 100), 'resolved light palette, not a black canvas');
     console.log('Loaded desktop console, palette wallpaper and live sidebar lens');
-    assert.deepEqual(await run(() => [document.documentElement.dataset.skin, document.documentElement.dataset.palette, CrewRouterLiquid.appearance.product, document.documentElement.dataset.iconMode]), ['liquid', 'ice', 'rose', 'liquid-frost']);
+    // Palette and product wallpaper are independent. This legacy profile only
+    // chose rose artwork, so the interface starts on the archive default mineral.
+    assert.deepEqual(await run(() => [document.documentElement.dataset.skin, document.documentElement.dataset.palette, CrewRouterLiquid.appearance.product, document.documentElement.dataset.iconMode]), ['liquid', 'mineral', 'rose', 'liquid-frost']);
 
     const optics = await run(() => {
       const { lensParams, filterMarkup } = CrewRouterLiquidOptics;
@@ -89,14 +91,14 @@ async function main() {
 
     const selectInfo = await run(() => {
       const el = document.querySelector('select[data-liquid-option="palette"]');
-      el.value = 'crimson'; el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.value = 'iris'; el.dispatchEvent(new Event('change', { bubbles: true }));
       const icon = document.querySelector('select[data-liquid-option="icons"]');
       icon.value = 'clear'; icon.dispatchEvent(new Event('change', { bubbles: true }));
       return [el.options.length, getComputedStyle(document.documentElement).getPropertyValue('--hue').trim(), document.documentElement.dataset.iconMode, JSON.parse(localStorage.getItem('crewrouter-liquid-appearance')).product];
     });
-    assert.deepEqual(selectInfo, [7, '18', 'liquid-clear', 'rose']);
-    console.log('Aligned Crimson palette and settings');
-    assert.equal(await run(() => getComputedStyle(document.querySelector('.lg-page')).getPropertyValue('--accent').trim()), 'oklch(.57 .122 18)');
+    assert.deepEqual(selectInfo, [6, '292', 'liquid-clear', 'rose']);
+    console.log('Aligned mineral-default palette set and settings');
+    assert.equal(await run(() => getComputedStyle(document.querySelector('.lg-page')).getPropertyValue('--accent').trim()), 'oklch(.58 calc(.1 * 1.3) 292)');
     assert.equal(await run(() => !!document.querySelector('#lgGlassIntensity, #lgReduceEffects, #lgAppearancePreview')), false);
     await run(() => window.themeManager.toggle());
     await until(() => {
@@ -177,10 +179,10 @@ async function main() {
         style: getComputedStyle(document.documentElement).getPropertyValue('--test-skin').trim(), events: window.testSkinEvents,
         activeSheets: [...document.querySelectorAll('link[data-crewrouter-skin="liquid"]')].filter(link => link.media !== 'not all').length };
     });
-    assert.deepEqual(alternate, { ok: true, skin: 'fixture', lens: false, picked: 'fixture', style: '1', events: 1, activeSheets: 0 });
+    assert.deepEqual(alternate, { ok: true, skin: 'fixture', lens: false, palette: 'mineral', picked: 'fixture', style: '1', events: 1, activeSheets: 0 });
     await run(() => CrewRouterThemes.activate('liquid'));
     await until(() => document.querySelector('#theme-fixture .ind-rim')?.style.getPropertyValue('--lens'));
-    assert.deepEqual(await run(() => { document.dispatchEvent(new Event('fixture-event')); return [window.testSkinEvents, document.documentElement.dataset.palette, document.querySelectorAll('#lg-wallpaper, #lg-lens-defs').length]; }), [1, 'crimson', 2]);
+    assert.deepEqual(await run(() => { document.dispatchEvent(new Event('fixture-event')); return [window.testSkinEvents, document.documentElement.dataset.palette, document.querySelectorAll('#lg-wallpaper, #lg-lens-defs').length]; }), [1, 'iris', 2]);
     await run(() => document.querySelector('#theme-fixture').remove());
     await command('Page.navigate', { url: `${base}/admin#adminStats` });
     await until(() => location.pathname === '/admin' && document.documentElement?.dataset.consoleBoot === 'ready' && !!window.Chart);
@@ -200,7 +202,7 @@ async function main() {
     console.log('Checked one-layer trigger and visible glass menu');
     await run(() => { document.querySelector('#usageLogRequestTypeFilter').close(); });
     await command('Page.navigate', { url: `${base}/console` });
-    await until(() => location.pathname === '/console' && document.documentElement?.dataset.palette === 'crimson' && !!window.CrewRouterLiquid);
+    await until(() => location.pathname === '/console' && document.documentElement?.dataset.palette === 'iris' && !!window.CrewRouterLiquid);
     await size(390, true);
     await until(() => !!window.CrewRouterLiquid && innerWidth <= 640 && document.querySelector('.mobile-bottom-tabbar')?.offsetWidth);
     await run(() => CrewRouterLiquid.scan());
