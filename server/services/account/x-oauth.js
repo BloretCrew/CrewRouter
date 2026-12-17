@@ -21,7 +21,8 @@ function authorizeUrl(cfg, { state, challenge, redirectUri = cfg.redirectUri }) 
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', cfg.clientId);
   url.searchParams.set('redirect_uri', redirectUri);
-  url.searchParams.set('scope', 'users.read');
+  // X API v2 的 Users lookup（含 GET /2/users/me）要求同时授予 tweet.read 与 users.read。
+  url.searchParams.set('scope', 'users.read tweet.read');
   url.searchParams.set('state', state);
   url.searchParams.set('code_challenge', challenge);
   url.searchParams.set('code_challenge_method', 'S256');
@@ -35,7 +36,7 @@ async function exchangeCode(cfg, code, codeVerifier, fetchImpl) {
   });
   const headers = { 'content-type': 'application/x-www-form-urlencoded' };
   if (cfg.clientSecret) {
-    headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`;
+    headers.authorization = `Basic ${Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString('base64')}`;
   } else {
     form.set('client_id', cfg.clientId);
   }

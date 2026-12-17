@@ -13,6 +13,7 @@ const { saveSession } = require('../services/account/session');
 const state = require('../services/account/apple-state');
 const oauth = require('../services/account/apple-oauth');
 const federated = require('../services/account/federated-login');
+const { isValidAppleRedirectUri } = require('../utils/oauth-login-config');
 const { requireAuth } = require('../middleware/auth');
 
 async function loadContext() {
@@ -32,8 +33,8 @@ router.get('/', async (req, res) => {
     if (!context.available) return res.status(403).json({ error: '当前实例不支持 Apple 登录', type: 'auth_method_disabled' });
     if (!context.policy.enabled) return res.status(403).json({ error: 'Apple 登录已关闭', type: 'auth_method_disabled' });
     if (!oauth.configured(context.runtimeConfig)) return res.status(503).json({ error: 'Apple 登录未配置', type: 'apple_not_configured' });
-    if (!/^https:\/\//.test(context.runtimeConfig.redirectUri)) {
-      return res.status(400).json({ error: 'Apple 回调地址必须使用 HTTPS', type: 'apple_redirect_invalid' });
+    if (!isValidAppleRedirectUri(context.runtimeConfig.redirectUri)) {
+      return res.status(400).json({ error: 'Apple 回调地址必须使用 HTTPS 域名地址', type: 'apple_redirect_invalid' });
     }
     const nonce = state.createNonce();
     const wantsBind = req.query.bind === '1';
@@ -65,14 +66,15 @@ async function callback(req, res) {
     if (!context.available) return bind ? federated.redirectBind(res, 'apple_method_disabled') : federated.redirectError(res, 'apple_method_disabled');
     if (!context.policy.enabled) return bind ? federated.redirectBind(res, 'apple_disabled') : federated.redirectError(res, 'apple_disabled');
     if (!oauth.configured(context.runtimeConfig)) return bind ? federated.redirectBind(res, 'apple_not_configured') : federated.redirectError(res, 'apple_not_configured');
-    if (!/^https:\/\//.test(context.runtimeConfig.redirectUri)) {
+    if (!isValidAppleRedirectUri(context.runtimeConfig.redirectUri)) {
       return bind ? federated.redirectBind(res, 'apple_redirect_invalid') : federated.redirectError(res, 'apple_redirect_invalid');
     }
     const consumed = state.consumeState(req, { configurationHash: state.configurationHash(context.runtimeConfig), source: 'body' });
     await saveSession(req);
     const idToken = await oauth.exchangeCode(context.runtimeConfig, consumed.code);
     const claims = await oauth.verifyIdToken(idToken, { clientId: context.runtimeConfig.servicesId, nonce: consumed.nonce });
-    const appleUser = oauth.parseUserField(req.body?.user);
+    const rawAppleUser = consumed.appleUser || req.body?.user;
+    const appleUser = oauth.parseUserField(rawAppleUser);
     const email = claims.email || appleUser?.email || null;
     const emailVerified = claims.emailVerified;
     const identity = {

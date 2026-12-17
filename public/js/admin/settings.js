@@ -5,6 +5,18 @@
   const adminSettingsShellStates = new WeakMap();
   const adminSettingsAliases = { popups: 'notifications', events: 'notifications', retention: 'data' };
 
+  function isValidAppleRedirectUri(value) {
+    try {
+      const url = new URL(value);
+      const host = url.hostname.toLowerCase().replace(/\.$/, '');
+      return url.protocol === 'https:' && Boolean(host)
+        && host !== 'localhost'
+        && !host.endsWith('.localhost')
+        && !host.startsWith('[')
+        && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+    } catch { return false; }
+  }
+
   function adminSettingsShellState(shell) {
     let state = adminSettingsShellStates.get(shell);
     if (state && state.navItems.every(item => item.isConnected) && state.panels.every(panel => panel.isConnected)) {
@@ -1174,8 +1186,8 @@
         alert(t('启用登录前必须填写 OAuth 回调地址'));
         return;
       }
-      if (payload.enabled && provider === 'apple' && !/^https:\/\//.test(payload.redirectUri)) {
-        alert(t('Apple 登录回调地址必须使用 HTTPS'));
+      if (payload.enabled && provider === 'apple' && !isValidAppleRedirectUri(payload.redirectUri)) {
+        alert(t('Apple 登录回调地址必须使用 HTTPS 域名地址'));
         return;
       }
       if (payload.enabled && provider === 'apple' && !payload.privateKey && !this._appleHasSecret) {

@@ -98,6 +98,8 @@ function consumeState(req, provider, { configurationHash: configHash, source = '
     publicDevice: pending.publicDevice === true,
     codeVerifier: pending.codeVerifier,
     bindUserId: Number.isSafeInteger(pending.bindUserId) && pending.bindUserId > 0 ? pending.bindUserId : null,
+    // Apple form_post 的 user 字段由浏览器随首次授权直接提交，不能跨重定向保存。
+    appleUser: provider === 'apple' ? (typeof input.user === 'string' ? input.user : '') : undefined,
   };
 }
 

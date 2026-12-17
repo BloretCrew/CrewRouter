@@ -185,6 +185,18 @@ function testStateModules() {
     assert.equal(consumedBind.bindUserId, 44, `${provider} bind intent`);
   }
 
+  const appleFormReq = { session: {}, sessionID: 'session-apple-form-post' };
+  const appleFormState = appleState.issueState(appleFormReq, {
+    configurationHash: configHash, nonce: 'nonce-apple-form-post',
+  });
+  const appleFormUser = JSON.stringify({ name: { firstName: 'Ada', lastName: 'Lovelace' } });
+  const appleFormConsumed = appleState.consumeState({
+    session: appleFormReq.session,
+    sessionID: appleFormReq.sessionID,
+    body: { state: appleFormState, code: 'code', user: appleFormUser },
+  }, { configurationHash: configHash, source: 'body' });
+  assert.equal(appleFormConsumed.appleUser, appleFormUser);
+
   const passportReq = {
     session: {},
     sessionID: 'passport-session',
@@ -279,7 +291,7 @@ function testStateModules() {
       [JSON.stringify({
         servicesId: 'apple-services-id', teamId: 'TEAM1', keyId: 'KEY1',
         privateKey: encryptSecret('apple-private-key'),
-        redirectUri: `https://127.0.0.1:${server.port}/auth/apple/callback`,
+        redirectUri: 'https://app.example.test/auth/apple/callback',
       })]
     );
     await pool.query(

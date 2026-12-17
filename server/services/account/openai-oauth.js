@@ -57,12 +57,14 @@ async function authorizeUrl(cfg, { state, nonce, challenge, redirectUri = cfg.re
 async function exchangeCode(cfg, code, codeVerifier, fetchImpl) {
   const fetch = fetchImpl || globalThis.fetch;
   const doc = await getDiscovery({ fetchImpl });
-  const form = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: cfg.redirectUri, code_verifier: codeVerifier });
-  const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+  const form = new URLSearchParams({
+    grant_type: 'authorization_code', code, redirect_uri: cfg.redirectUri,
+    client_id: cfg.clientId, code_verifier: codeVerifier,
+  });
+  const headers = { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' };
   if (cfg.clientSecret) {
-    headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`;
-  } else {
-    form.set('client_id', cfg.clientId);
+    const encodeFormComponent = value => new URLSearchParams({ value }).toString().slice('value='.length);
+    headers.authorization = `Basic ${Buffer.from(`${encodeFormComponent(cfg.clientId)}:${encodeFormComponent(cfg.clientSecret)}`).toString('base64')}`;
   }
   const response = await fetch(doc.token_endpoint || DEFAULT_TOKEN_ENDPOINT, { method: 'POST', headers, body: form.toString(), signal: AbortSignal.timeout(oidc.REQUEST_TIMEOUT_MS) });
   const body = await response.json().catch(() => null);
@@ -76,6 +78,7 @@ async function verifyIdToken(token, { clientId, nonce, now, fetchImpl }) {
   const doc = await getDiscovery({ fetchImpl, now });
   const result = await oidc.verifyWithJwks(token, doc.jwks_uri || DEFAULT_JWKS_URI, {
     clientId, nonce, now, fetchImpl, issuer: doc.issuer, cacheKey: doc.jwks_uri || DEFAULT_JWKS_URI,
+    requireIat: true, requireSessionId: true,
   });
   if (result.error) throw Object.assign(new Error(`ChatGPT ID Token 校验失败: ${result.error}`), { code: 'openai_id_token_invalid' });
   return result.claims;

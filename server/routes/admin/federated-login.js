@@ -8,7 +8,7 @@ const Logger = require('../../logger');
 const { requireAuth, requireAdmin } = require('../../middleware/auth');
 const { ACTIONS, logAction } = require('../../utils/audit-log');
 const { getAuthProviders, mergeDeep, DEFAULT_AUTH_PROVIDERS } = require('../../services/account/config');
-const { MASKED_SECRET, isValidRedirectUri } = require('../../utils/oauth-login-config');
+const { MASKED_SECRET, isValidRedirectUri, isValidAppleRedirectUri } = require('../../utils/oauth-login-config');
 const google = require('../../utils/google-login-config');
 const apple = require('../../utils/apple-login-config');
 const x = require('../../utils/x-login-config');
@@ -49,15 +49,23 @@ function validate(provider, body, current) {
   for (const field of item.fields) {
     if (body[field.key] !== undefined && typeof body[field.key] !== 'string') return `${field.key} 必须是字符串`;
   }
+  const validRedirect = (value) => provider === 'apple'
+    ? isValidAppleRedirectUri(value)
+    : isValidRedirectUri(value, { httpsOnly: item.httpsRedirect });
+  const invalidRedirectMessage = provider === 'apple'
+    ? `${item.label} 回调地址必须是有效的 HTTPS 域名地址`
+    : item.httpsRedirect
+      ? `${item.label} 回调地址必须是有效的 HTTPS 地址`
+      : `${item.label} 回调地址格式无效`;
   if (typeof body.redirectUri === 'string' && body.redirectUri.trim()
-      && !isValidRedirectUri(body.redirectUri.trim(), { httpsOnly: item.httpsRedirect })) {
-    return item.httpsRedirect ? `${item.label} 回调地址必须是有效的 HTTPS 地址` : `${item.label} 回调地址格式无效`;
+      && !validRedirect(body.redirectUri.trim())) {
+    return invalidRedirectMessage;
   }
   if (body.enabled !== true) return null;
   const candidate = mergeCandidate(provider, current || {}, body);
   if (item.requiredFields.some(key => !candidate[key])) return `启用 ${item.label} 登录前必须填写完整配置`;
-  if (!isValidRedirectUri(candidate.redirectUri, { httpsOnly: item.httpsRedirect })) {
-    return item.httpsRedirect ? `${item.label} 回调地址必须是有效的 HTTPS 地址` : `${item.label} 回调地址格式无效`;
+  if (!validRedirect(candidate.redirectUri)) {
+    return invalidRedirectMessage;
   }
   return null;
 }

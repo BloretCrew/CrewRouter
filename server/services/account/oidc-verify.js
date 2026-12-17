@@ -66,7 +66,10 @@ function verifyIdToken(token, jwks, options = {}) {
   if (!issuers.filter(Boolean).includes(claims.iss)) return { error: 'invalid_claims' };
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!options.clientId || !audience.includes(options.clientId)) return { error: 'invalid_claims' };
+  if (audience.length > 1 && claims.azp !== options.clientId) return { error: 'invalid_claims' };
+  if (claims.azp !== undefined && claims.azp !== options.clientId) return { error: 'invalid_claims' };
   if (!Number.isFinite(claims.exp) || claims.exp + CLOCK_SKEW_SEC <= now) return { error: 'invalid_time' };
+  if (options.requireIat && !Number.isFinite(claims.iat)) return { error: 'invalid_time' };
   if (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat > now + CLOCK_SKEW_SEC)) {
     return { error: 'invalid_time' };
   }
@@ -78,6 +81,10 @@ function verifyIdToken(token, jwks, options = {}) {
   }
   if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255 || !/^[\x21-\x7e]+$/.test(claims.sub)) {
     return { error: 'invalid_subject' };
+  }
+  if (options.requireSessionId && claims.sid !== undefined
+      && (typeof claims.sid !== 'string' || !claims.sid.trim())) {
+    return { error: 'invalid_claims' };
   }
   return {
     claims: {

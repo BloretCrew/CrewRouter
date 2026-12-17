@@ -1,6 +1,7 @@
 'use strict';
 
 // 外部 OAuth/OIDC 登录配置的通用读写：settings 优先，敏感值使用 AES-256-GCM 加密。
+const net = require('node:net');
 const config = require('../config-loader');
 const Logger = require('../logger');
 const { encryptSecret, decryptSecret } = require('./secret-crypto');
@@ -74,6 +75,17 @@ function isValidRedirectUri(value, { httpsOnly = false } = {}) {
   return true;
 }
 
+function isValidAppleRedirectUri(value) {
+  if (!isValidRedirectUri(value, { httpsOnly: true })) return false;
+  const parsed = new URL(value);
+  // Apple Sign in Web 要求回调为 HTTPS 域名地址，不接受 IP 或 localhost。
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  return Boolean(host)
+    && host !== 'localhost'
+    && !host.endsWith('.localhost')
+    && net.isIP(host.replace(/^\[|\]$/g, '')) === 0;
+}
+
 async function saveConfig(db, { settingsKey, current, input, fields }) {
   const next = {};
   for (const field of fields) {
@@ -126,4 +138,5 @@ module.exports = {
   toPublicConfig,
   isConfigured,
   isValidRedirectUri,
+  isValidAppleRedirectUri,
 };
