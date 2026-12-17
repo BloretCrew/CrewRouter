@@ -950,6 +950,12 @@
     scrollbar-width: none !important;
   }
   body.ba-model-library-active .ba-model-library-list::-webkit-scrollbar { display: none !important; }
+  body.ba-model-library-active .ba-model-library-list .ba-model-load-more {
+    grid-column: 1 / -1 !important;
+    inline-size: 100% !important;
+    block-size: 1px !important;
+    pointer-events: none !important;
+  }
   body.ba-model-library-active .ba-model-library-list > [role="status"] {
     grid-column: 1 / -1 !important;
     margin: 8vw 0 !important;
@@ -977,6 +983,8 @@
     box-sizing: border-box !important;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 23vw;
   }
   body.ba-model-library-active .ba-model-library-list .ba-model-card:active {
     background: #343436 !important;
@@ -1178,6 +1186,11 @@
     padding: 0 1.3vw 8vw !important;
     margin: 0 !important;
     overflow: visible !important;
+  }
+  #bloraAgentPage .ba-history__load-more {
+    inline-size: 100%;
+    block-size: 1px;
+    pointer-events: none;
   }
   #bloraAgentPage .ba-history__item {
     position: relative;

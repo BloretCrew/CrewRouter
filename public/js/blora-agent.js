@@ -1560,9 +1560,98 @@
           : '';
         return `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === selectedId}"><strong class="ba-model-title"><span class="ba-model-title-text">${escape(model.name || String(model.id))}</span></strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}${price ? `<small>${escape(price)}</small>` : ''}${okBadge}</button>`;
       };
-      const chunkSize = 140;
-      let pendingChunkTimer = 0;
+      const compactViewport = typeof window.matchMedia === 'function'
+        && window.matchMedia('(max-width: 430px)').matches;
+      const chunkSize = compactViewport ? 40 : 140;
+      const modelSearchIndex = new Map(allModels.map(model => {
+        const provider = model.provider_name || model.provider || '';
+        return [model, `${model.name || ''} ${model.id ?? ''} ${provider} ${model.team_name || ''}`.toLowerCase()];
+      }));
       let renderToken = 0;
+      let loadMoreObserver = null;
+      let loadMoreEl = null;
+      let loadMoreScrollHandler = null;
+
+      const disconnectLoadMore = () => {
+        loadMoreObserver?.disconnect?.();
+        loadMoreObserver = null;
+        if (loadMoreScrollHandler) {
+          list.removeEventListener('scroll', loadMoreScrollHandler);
+          loadMoreScrollHandler = null;
+        }
+        loadMoreEl?.remove?.();
+        loadMoreEl = null;
+      };
+
+      const appendModels = (slice, selectedId) => {
+        const html = slice.map(model => cardHtml(model, selectedId)).join('');
+        if (html) list.insertAdjacentHTML('beforeend', html);
+      };
+
+      const createLoadMore = (getMore, selectedId, token, hasMore) => {
+        disconnectLoadMore();
+        const more = document.createElement('div');
+        more.className = 'ba-model-load-more';
+        more.dataset.loadMore = '';
+        more.setAttribute('aria-hidden', 'true');
+        list.appendChild(more);
+        loadMoreEl = more;
+        let loading = false;
+        const loadNextPage = () => {
+          if (loading || token !== renderToken || !modal.element.isConnected) return;
+          loading = true;
+          const slice = getMore();
+          if (!slice.length) {
+            disconnectLoadMore();
+            return;
+          }
+          more.remove();
+          appendModels(slice, selectedId);
+          if (hasMore()) {
+            list.appendChild(more);
+            if (loadMoreObserver) {
+              loadMoreObserver.unobserve(more);
+              loadMoreObserver.observe(more);
+            }
+          } else {
+            disconnectLoadMore();
+          }
+          loading = false;
+        };
+        if (typeof IntersectionObserver === 'function') {
+          loadMoreObserver = new IntersectionObserver((entries) => {
+            if (entries.some(entry => entry.isIntersecting)) loadNextPage();
+          }, { root: list, rootMargin: '240px 0px 240px 0px' });
+          loadMoreObserver.observe(more);
+        } else {
+          const onScroll = () => {
+            if (!modal.element.isConnected || !loadMoreEl) return;
+            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 240) loadNextPage();
+          };
+          loadMoreScrollHandler = onScroll;
+          list.addEventListener('scroll', onScroll, { passive: true });
+        }
+        return more;
+      };
+
+      const renderVisibleModels = (models, selectedId, token) => {
+        if (!models.length) {
+          disconnectLoadMore();
+          setHTML(list, `<p role="status">${t('暂无可用模型')}</p>`);
+          return false;
+        }
+        const slice = models.slice(0, chunkSize);
+        setHTML(list, slice.map(model => cardHtml(model, selectedId)).join(''));
+        if (slice.length >= models.length) return true;
+        let index = slice.length;
+        createLoadMore(() => {
+          const nextEnd = Math.min(index + chunkSize, models.length);
+          const result = models.slice(index, nextEnd);
+          index = nextEnd;
+          return result;
+        }, selectedId, token, () => index < models.length);
+        return true;
+      };
 
       const render = (state) => {
         const st = state || filterBar?.getState?.() || {};
@@ -1574,7 +1663,7 @@
         const sort = st.sort || 'default';
 
         let models = allModels.filter(model => {
-          if (keyword && !`${model.name || ''} ${model.id} ${model.provider_name || ''} ${model.team_name || ''}`.toLowerCase().includes(keyword)) return false;
+          if (keyword && !(modelSearchIndex.get(model) || '').includes(keyword)) return false;
           if (provider && (model.provider_name || model.provider) !== provider) return false;
           if (team && model.team_name !== team) return false;
           if (freeOnly && ((Number(model.input_price_per_1k_tokens) || 0) > 0 || (Number(model.output_price_per_1k_tokens) || 0) > 0)) return false;
@@ -1586,8 +1675,7 @@
         else if (sort === 'price_asc') models = [...models].sort((a, b) => (Number(a.input_price_per_1k_tokens || 0) - Number(b.input_price_per_1k_tokens || 0)));
         else if (sort === 'price_desc') models = [...models].sort((a, b) => (Number(b.input_price_per_1k_tokens || 0) - Number(a.input_price_per_1k_tokens || 0)));
 
-        clearTimeout(pendingChunkTimer);
-        pendingChunkTimer = 0;
+        disconnectLoadMore();
         list.scrollTop = 0;
         const token = ++renderToken;
         filterBar?.setResultCount(`${models.length} / ${allModels.length} ${t('个模型')}`);
@@ -1596,18 +1684,7 @@
           return;
         }
         const selectedId = this.selectedModel();
-        const end = Math.min(chunkSize, models.length);
-        setHTML(list, models.slice(0, end).map(model => cardHtml(model, selectedId)).join(''));
-        let index = end;
-        if (index >= models.length) return;
-        const appendChunk = () => {
-          if (token !== renderToken || !modal.element.isConnected) return;
-          const nextEnd = Math.min(index + chunkSize, models.length);
-          list.insertAdjacentHTML('beforeend', models.slice(index, nextEnd).map(model => cardHtml(model, selectedId)).join(''));
-          index = nextEnd;
-          if (index < models.length) pendingChunkTimer = window.setTimeout(appendChunk, 0);
-        };
-        pendingChunkTimer = window.setTimeout(appendChunk, 0);
+        renderVisibleModels(models, selectedId, token);
       };
 
       list.addEventListener('click', (event) => {
@@ -1627,6 +1704,7 @@
           compact: true,
           searchLabel: '搜索模型',
           searchPlaceholder: '搜索模型、供应商、Team...',
+          searchDebounceMs: 0,
           defaults: { q: '', provider: '', team: '', free: '', thinking: '', sort: 'default' },
           labels: { provider: '供应商', team: 'Team', free: '价格', thinking: '能力' },
           quickChips: [
@@ -1652,7 +1730,7 @@
 
       modal.promise.finally(() => {
         renderToken += 1;
-        clearTimeout(pendingChunkTimer);
+        disconnectLoadMore();
         filterBar?.destroy?.();
         this.modelLibraryDialog = null;
         document.body.classList.remove('ba-model-library-active');
@@ -1660,7 +1738,7 @@
       });
       document.body.classList.add('ba-model-library-active');
       render();
-      filterHost?.querySelector('[data-ml-filter="q"]')?.focus();
+      if (!compactViewport) filterHost?.querySelector('[data-ml-filter="q"]')?.focus();
     },
 
     async loadThinking() {
@@ -2315,6 +2393,7 @@
     },
 
     renderHistory(items, titleOf, metaOf) {
+      this._disconnectHistoryLoadMore();
       this._lastHistoryArgs = { items, titleOf, metaOf };
       const active = items.find(item => !item.unbound && Number(item.id) === Number(this.activeId));
       document.getElementById('baChatName').textContent = active ? titleOf(active) : this.mode === 'chat' ? 'Blora Agent' : this.mode;
@@ -2368,7 +2447,7 @@
         setHTML(list, `<blora-empty title="${Dom.escapeHtml(kw ? t('无匹配结果') : (this.mode === 'imagine' ? t('还没有图片') : t('还没有对话')))}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
-      setHTML(list, filtered.map(item => {
+      const itemHtml = item => {
         const isRunning = Boolean(item.running || item.status === 'running' || (this.streaming && !item.unbound && Number(item.id) === Number(this.activeId)));
         return `
         <button type="button" data-initial="${Dom.escapeHtml(Array.from(titleOf(item).trim())[0] || 'B')}" class="chat-row ba-history__item${!item.unbound && Number(item.id) === Number(this.activeId) ? ' is-active' : ''}"${isRunning ? ' data-status="running"' : ''} data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
@@ -2376,7 +2455,13 @@
           <small>${Dom.escapeHtml(item.preview || metaOf(item))}</small>
         </button>
       `;
-      }).join(''));
+      };
+      const chunkSize = watchLayout ? 40 : 120;
+      const initial = filtered.slice(0, chunkSize);
+      setHTML(list, initial.map(itemHtml).join(''));
+      if (filtered.length > initial.length) {
+        this._mountHistoryLoadMore(list, filtered, initial.length, chunkSize, itemHtml);
+      }
       if (!list._baHistoryClickBound) {
         list._baHistoryClickBound = true;
         list.addEventListener('click', (event) => {
@@ -2391,6 +2476,59 @@
           else if (this.mode === 'imagine') this.showImage(id);
           else this.loadThread(id);
         });
+      }
+    },
+
+    _disconnectHistoryLoadMore() {
+      this._historyLoadMoreObserver?.disconnect?.();
+      this._historyLoadMoreObserver = null;
+      if (this._historyLoadMoreScroll) {
+        document.getElementById('baHistory')?.removeEventListener('scroll', this._historyLoadMoreScroll);
+        this._historyLoadMoreScroll = null;
+      }
+      this._historyLoadMoreEl?.remove?.();
+      this._historyLoadMoreEl = null;
+    },
+
+    _mountHistoryLoadMore(list, items, start, chunkSize, itemHtml) {
+      const root = document.getElementById('baHistory');
+      if (!root) return;
+      const marker = document.createElement('div');
+      marker.className = 'ba-history__load-more';
+      marker.setAttribute('aria-hidden', 'true');
+      list.appendChild(marker);
+      this._historyLoadMoreEl = marker;
+      let index = start;
+      let loading = false;
+      const appendNext = () => {
+        if (loading || marker !== this._historyLoadMoreEl || !marker.isConnected) return;
+        loading = true;
+        const next = items.slice(index, index + chunkSize);
+        index += next.length;
+        marker.remove();
+        if (next.length) list.insertAdjacentHTML('beforeend', next.map(itemHtml).join(''));
+        if (index < items.length) {
+          list.appendChild(marker);
+          if (this._historyLoadMoreObserver) {
+            this._historyLoadMoreObserver.unobserve(marker);
+            this._historyLoadMoreObserver.observe(marker);
+          }
+        } else {
+          this._disconnectHistoryLoadMore();
+        }
+        loading = false;
+      };
+      if (typeof IntersectionObserver === 'function') {
+        this._historyLoadMoreObserver = new IntersectionObserver(entries => {
+          if (entries.some(entry => entry.isIntersecting && entry.target === marker)) appendNext();
+        }, { root, rootMargin: '240px 0px' });
+        this._historyLoadMoreObserver.observe(marker);
+      } else {
+        const onScroll = () => {
+          if (root.scrollTop + root.clientHeight >= root.scrollHeight - 240) appendNext();
+        };
+        this._historyLoadMoreScroll = onScroll;
+        root.addEventListener('scroll', onScroll, { passive: true });
       }
     },
 
@@ -2778,7 +2916,7 @@
           }
           if (dup) continue;
         }
-        messages.push({ ...source, _sourceIndex: i });
+        messages.push({ ...source, _cacheOwner: source, _sourceIndex: i });
       }
       for (let index = 0; index < messages.length - 1; index += 1) {
         const answer = messages[index];
@@ -3060,6 +3198,19 @@
     },
 
     bubbleHtml(message) {
+      const cacheOwner = message._cacheOwner;
+      const cached = cacheOwner?._baBubbleCache;
+      const cacheable = message.role === 'user' || message.role === 'assistant' || message.role === 'system';
+      if (cacheable && cached
+        && cached.role === message.role
+        && cached.content === message.content
+        && cached.reasoning === message.reasoning
+        && cached.queued === message._queued
+        && cached.new === message._new
+        && cached.attachments === message.attachments) {
+        return cached.html;
+      }
+      const html = (() => {
       if (message.role === 'recap') return this.recapHtml(message);
       if (message.role === 'system') {
         return `<div class="ba-notice${message._new ? ' cr-fade-in' : ''}">${this.renderRich(message.content || '')}</div>`;
@@ -3086,6 +3237,19 @@
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
       const indexAttr = Number.isFinite(message._sourceIndex) ? ` data-msg-index="${message._sourceIndex}"` : '';
       return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}>${reasoning}<div class="ba-markdown">${content}</div>${queuedTag}${attachments}</div>`;
+      })();
+      if (cacheable && cacheOwner) {
+        cacheOwner._baBubbleCache = {
+          role: message.role,
+          content: message.content,
+          reasoning: message.reasoning,
+          queued: message._queued,
+          new: message._new,
+          attachments: message.attachments,
+          html,
+        };
+      }
+      return html;
     },
 
     positionContextMenu(menu, event) {

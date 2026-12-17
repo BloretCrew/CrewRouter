@@ -19,6 +19,7 @@
      * @param {Array} config.advancedFields 次级筛选字段 [{ key, label, allLabel, options?, visible?, getLabel? }]
      * @param {string} [config.searchPlaceholder] 搜索占位符
      * @param {string} [config.searchLabel] 搜索无障碍标签
+     * @param {number} [config.searchDebounceMs] 搜索输入防抖毫秒数
      * @param {boolean} [config.showViewToggle] 是否显示视图切换（providers / models）
      * @param {Function} [config.onChange] (state, meta) => void
      * @param {Function} [config.onViewChange] (view) => void
@@ -40,6 +41,7 @@
       this.view = config.view || 'providers';
       this.resultText = '';
       this._searchTimer = null;
+      this._searchDebounceMs = Math.max(0, Number(config.searchDebounceMs ?? 260) || 0);
       this._observer = null;
       this._sentinel = null;
       this._stickyTop = 12;
@@ -371,10 +373,16 @@
       this.state.q = val;
       this.renderActiveBar();
       clearTimeout(this._searchTimer);
-      this._searchTimer = setTimeout(() => {
+      this._searchTimer = null;
+      const emitChange = () => {
         this.syncToHash();
         this.config.onChange?.(this.getState(), { source: 'search' });
-      }, 260);
+      };
+      if (this._searchDebounceMs > 0) {
+        this._searchTimer = setTimeout(emitChange, this._searchDebounceMs);
+      } else {
+        emitChange();
+      }
     }
 
     _handleKeydown(e) {
