@@ -151,6 +151,8 @@ async function main() {
     const providers = settings.find(row => row.key === 'auth_providers').value;
     assert.equal(providers.password.signup, 'invite');
     assert.equal(providers.github.enabled, false);
+    assert.equal(providers.claude.enabled, false);
+    assert.equal(providers.claude.signup, 'invite');
 
     // 幂等：重复执行不新增身份、成员或审计。
     const before = await counts(pool);

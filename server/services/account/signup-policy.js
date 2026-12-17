@@ -47,11 +47,11 @@ function resolveSignupPolicy(providers, provider) {
   };
 }
 
-// 登录方式是否适用于当前实例。GitHub 与密码仅 Team 版；通行密钥在 Personal/Team。
+// 登录方式是否适用于当前实例。GitHub / Claude 与密码仅 Team 版；通行密钥在 Personal/Team。
 function providerAvailable(provider, { edition, runtime, authMode } = {}) {
   const desktopLocal = runtime === 'desktop-local';
   if (desktopLocal) return provider === 'passport';
-  if (provider === 'github' || provider === 'password') return edition === 'team';
+  if (provider === 'github' || provider === 'claude' || provider === 'password') return edition === 'team';
   if (provider === 'feishu') return edition === 'team' && (!authMode || authMode === 'feishu');
   if (provider === 'passport') return edition === 'personal' || authMode === 'passport' || !authMode;
   if (provider === 'passkey') return edition === 'personal' || edition === 'team';
@@ -72,6 +72,15 @@ function evaluateGithubAccess(policy, { organizations = [], hasInvite = false } 
   return { allowedNewAccount: true, reason: 'allowed' };
 }
 
+function evaluateClaudeAccess(policy, { hasInvite = false } = {}) {
+  if (!policy?.enabled) return { allowedNewAccount: false, reason: 'disabled' };
+  if (policy.effectiveSignup === 'closed') return { allowedNewAccount: false, reason: 'closed' };
+  if (policy.effectiveSignup === 'invite' && !hasInvite) {
+    return { allowedNewAccount: false, reason: 'invite_required' };
+  }
+  return { allowedNewAccount: true, reason: 'allowed' };
+}
+
 module.exports = {
   SIGNUP_MODES,
   COLLISION_MODES,
@@ -79,4 +88,5 @@ module.exports = {
   resolveSignupPolicy,
   providerAvailable,
   evaluateGithubAccess,
+  evaluateClaudeAccess,
 };

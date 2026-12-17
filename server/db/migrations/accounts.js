@@ -305,6 +305,13 @@ const DEFAULT_AUTH_PROVIDERS = {
     base_url: 'https://github.com',
     api_base_url: 'https://api.github.com',
   },
+  claude: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: true,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
 };
 
 const DEFAULT_ACCOUNT_ONBOARDING = {

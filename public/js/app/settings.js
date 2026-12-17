@@ -346,6 +346,17 @@
         github_account_disabled: t('当前账号不可用'),
         github_identity_conflict: t('该 GitHub 账号已绑定其他账号'),
         github_provider_already_bound: t('当前账号已绑定其他 GitHub 账号'),
+        claude_bound: t('Claude 账号已绑定'),
+        claude_method_disabled: t('当前实例不支持 Claude 登录'),
+        claude_disabled: t('Claude 登录已关闭'),
+        claude_not_configured: t('Claude 登录尚未配置'),
+        claude_state_invalid: t('Claude 授权已过期，请重新发起绑定'),
+        claude_authorization_failed: t('Claude 授权未完成，请重新发起绑定'),
+        claude_bind_session_expired: t('登录会话已失效，请重新发起绑定'),
+        claude_email_unverified: t('Claude 未返回已验证的邮箱'),
+        claude_account_disabled: t('当前账号不可用'),
+        claude_identity_conflict: t('该 Claude 账号已绑定其他账号'),
+        claude_provider_already_bound: t('当前账号已绑定其他 Claude 账号'),
         feishu_disabled: t('当前实例不支持飞书登录'),
         feishu_error: t('飞书登录配置不可用'),
         feishu_state_invalid: t('飞书授权已过期，请重新发起绑定'),
@@ -367,7 +378,7 @@
         passport_identity_conflict: t('该 PassPort 账号已绑定其他账号'),
         passport_provider_already_bound: t('当前账号已绑定其他 PassPort 账号'),
       };
-      const success = code === 'github_bound' || code === 'feishu_bound' || code === 'passport_bound';
+      const success = code === 'github_bound' || code === 'claude_bound' || code === 'feishu_bound' || code === 'passport_bound';
       status.textContent = messages[code] || t('绑定失败（{code}）', { code });
       status.style.color = success ? 'var(--success)' : 'var(--destructive)';
     },

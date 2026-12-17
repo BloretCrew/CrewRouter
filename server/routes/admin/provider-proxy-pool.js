@@ -184,6 +184,13 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
         hasAppSecret: !!settings.feishu_login.appSecret,
       };
     }
+    if (settings.claude_login && typeof settings.claude_login === 'object') {
+      settings.claude_login = {
+        ...settings.claude_login,
+        clientSecret: settings.claude_login.clientSecret ? MASKED_SECRET : '',
+        hasClientSecret: !!settings.claude_login.clientSecret,
+      };
+    }
     if (settings.agent_web) {
       settings.agent_web = maskAgentWebConfig(settings.agent_web);
     }

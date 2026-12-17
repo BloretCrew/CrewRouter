@@ -109,6 +109,63 @@
 .auth-oauth .login-oauth-item { min-width: 0; }
 .auth-oauth .blora-button { width: 100%; box-sizing: border-box; }
 
+/* Official Sign in with Claude button (only size may be adjusted). */
+.claude-button {
+  --claude-button-fill: #FFFFFF;
+  --claude-button-fill-hover: #F5F4ED;
+  --claude-button-text: #141413;
+  --claude-button-border: #87867F;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10em / 14);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(40em / 14);
+  padding: calc(8em / 14) calc(12em / 14);
+  border: 1px solid var(--claude-button-border);
+  border-radius: calc(8em / 14);
+  background: var(--claude-button-fill);
+  font: 500 0.875rem/1.4286 ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+.claude-button-dark {
+  --claude-button-fill: #141413;
+  --claude-button-fill-hover: #262624;
+  --claude-button-text: #FAF9F5;
+  --claude-button-border: #73726C;
+}
+.claude-button,
+.claude-button:link,
+.claude-button:visited,
+.claude-button:hover,
+.claude-button:focus,
+.claude-button:active {
+  color: var(--claude-button-text);
+  text-decoration: none;
+}
+.claude-button:hover {
+  background: var(--claude-button-fill-hover);
+}
+.claude-button:focus-visible {
+  outline: 2px solid var(--claude-button-text);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--claude-button-fill);
+}
+.claude-button svg {
+  flex: none;
+  width: calc(20em / 14);
+  height: calc(20em / 14);
+}
+.claude-button path {
+  fill: #D97757;
+  stroke: none;
+}
+
 .auth-simple-link { margin: var(--blora-space-4) 0 0; text-align: center; font-size: var(--blora-text-xs); }
 .auth-simple-link a {
   color: var(--blora-color-text-muted);

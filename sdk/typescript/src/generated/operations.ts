@@ -529,6 +529,50 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": "permission_not_configured",
     "bodyLimit": "2mb"
   },
+  "admin.claudeLogin.list": {
+    "operationId": "admin.claudeLogin.list",
+    "method": "GET",
+    "path": "/api/admin/claude-login",
+    "aliases": [],
+    "permission": "admin.settings.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.claudeLogin.update": {
+    "operationId": "admin.claudeLogin.update",
+    "method": "PUT",
+    "path": "/api/admin/claude-login",
+    "aliases": [],
+    "permission": "admin.settings.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
   "admin.customInstructions.list": {
     "operationId": "admin.customInstructions.list",
     "method": "GET",
@@ -10796,6 +10840,90 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseMediaType": "application/json",
     "responseSchemaStatus": "typed",
     "responseSchemaRef": "#/components/schemas/AuthPasswordMutationResponse",
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "auth.claude.list": {
+    "operationId": "auth.claude.list",
+    "method": "GET",
+    "path": "/auth/claude",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "auth.claude.callback.list": {
+    "operationId": "auth.claude.callback.list",
+    "method": "GET",
+    "path": "/auth/claude/callback",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "auth.claude.status.list": {
+    "operationId": "auth.claude.status.list",
+    "method": "GET",
+    "path": "/auth/claude/status",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "auth.claude.unbind.create": {
+    "operationId": "auth.claude.unbind.create",
+    "method": "POST",
+    "path": "/auth/claude/unbind",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"

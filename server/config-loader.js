@@ -61,6 +61,11 @@ const DEFAULTS = {
     clientSecret: '',
     redirectUri: '',
   },
+  claude: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
   githubActionsOidc: {
     enabled: false,
     userId: null,
@@ -151,6 +156,11 @@ const ENV_MAP = {
   CR_GITHUB_CLIENT_ID:     'github.clientId',
   CR_GITHUB_CLIENT_SECRET: 'github.clientSecret',
   CR_GITHUB_REDIRECT_URI:  'github.redirectUri',
+
+  // claude oauth
+  CR_CLAUDE_CLIENT_ID:     'claude.clientId',
+  CR_CLAUDE_CLIENT_SECRET: 'claude.clientSecret',
+  CR_CLAUDE_REDIRECT_URI:  'claude.redirectUri',
 
   // email
   CR_EMAIL_ADDRESS:      'email.address',

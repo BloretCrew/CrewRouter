@@ -41,7 +41,7 @@ const SECRET_PATTERNS = [
   [/aesgcm:[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+/g, 'aesgcm:***'],
   [/\$2[aby]\$\d{2}\$[./A-Za-z0-9]{20,}/g, '[bcrypt-hash]'],
   [/\$argon2(?:id|i|d)\$[^\s"',}]+/g, '[argon2-hash]'],
-  [/((?:appSecret|clientSecret|client_secret|password_hash|password|totp_secret|access_token|refresh_token|device_code|code_verifier|api_key|key_value|secret)"\s*:\s*")[^"]*"/g, '$1***"'],
+  [/((?:appSecret|clientSecret|claudeSecret|client_secret|password_hash|password|totp_secret|access_token|refresh_token|device_code|code_verifier|api_key|key_value|secret)"\s*:\s*")[^"]*"/g, '$1***"'],
 ];
 
 function redactSecrets(text) {

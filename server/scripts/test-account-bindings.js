@@ -9,6 +9,7 @@ const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { encryptSecret } = require('../utils/secret-crypto');
 const githubState = require('../services/account/github-state');
+const claudeState = require('../services/account/claude-state');
 const passportState = require('../utils/passport-login-state');
 
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -147,6 +148,21 @@ function testStateModules() {
   }, { configurationHash: configHash });
   assert.equal(consumed.bindUserId, 42);
 
+  const claudeReq = { session: {}, sessionID: 'session-claude-bind' };
+  const claudeIssued = claudeState.issueState(claudeReq, {
+    configurationHash: configHash,
+    codeVerifier: 'verifier',
+    nonce: 'nonce-value',
+    bindUserId: 43,
+  });
+  const claudeConsumed = claudeState.consumeState({
+    session: claudeReq.session,
+    sessionID: claudeReq.sessionID,
+    query: { state: claudeIssued, code: 'code', iss: 'https://identity.anthropic.com/users' },
+  }, { configurationHash: configHash });
+  assert.equal(claudeConsumed.bindUserId, 43);
+  assert.equal(claudeConsumed.nonce, 'nonce-value');
+
   const passportReq = {
     session: {},
     sessionID: 'passport-session',
@@ -204,7 +220,7 @@ function testStateModules() {
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('auth_providers', $1::jsonb)
        ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
-      [JSON.stringify({ github: { enabled: true } })]
+      [JSON.stringify({ github: { enabled: true }, claude: { enabled: true } })]
     );
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('github_login', $1::jsonb)
@@ -213,6 +229,15 @@ function testStateModules() {
         clientId: 'github-client-id',
         clientSecret: encryptSecret('github-client-secret'),
         redirectUri: `http://127.0.0.1:${server.port}/auth/github/callback`,
+      })]
+    );
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('claude_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'claude-client-id',
+        clientSecret: encryptSecret('claude-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/claude/callback`,
       })]
     );
     await pool.query(
@@ -237,6 +262,8 @@ function testStateModules() {
     const byProvider = Object.fromEntries(status.body.providers.map(item => [item.provider, item]));
     assert.equal(byProvider.github.available, true);
     assert.equal(byProvider.github.canBind, true);
+    assert.equal(byProvider.claude.available, true);
+    assert.equal(byProvider.claude.canBind, true);
     assert.equal(byProvider.feishu.bound, true);
     assert.equal(byProvider.feishu.canUnbind, true);
     assert.match(byProvider.feishu.detail, /binding-admin@example\.test/);
@@ -272,6 +299,14 @@ function testStateModules() {
     assert.equal(githubBind.status, 302, JSON.stringify(githubBind.body));
     assert.match(githubBind.location, /^https:\/\/github\.com\/login\/oauth\/authorize\?/);
 
+    const claudeBind = await request(server.port, 'GET', '/auth/claude?bind=1', { cookie: prepared.cookie });
+    assert.equal(claudeBind.status, 302, JSON.stringify(claudeBind.body));
+    assert.match(claudeBind.location, /^https:\/\/auth\.claude\.com\/oauth\/authorize\?/);
+    const claudeBindUrl = new URL(claudeBind.location);
+    assert.equal(claudeBindUrl.searchParams.get('iss'), null);
+    assert.ok(claudeBindUrl.searchParams.get('nonce'));
+    assert.equal(claudeBindUrl.searchParams.get('code_challenge_method'), 'S256');
+
     const feishuBind = await request(server.port, 'GET', '/auth/feishu?bind=1', { cookie: prepared.cookie });
     assert.equal(feishuBind.status, 302, JSON.stringify(feishuBind.body));
     assert.match(feishuBind.location, /^https:\/\/open\.feishu\.cn\/open-apis\/authen\/v1\/authorize\?/);
@@ -280,6 +315,8 @@ function testStateModules() {
     const stored = sessions.rows.map(row => row.sess);
     assert.ok(stored.some(sess => sess?.githubLogin?.bindUserId === userId),
       'GitHub state must carry bindUserId');
+    assert.ok(stored.some(sess => sess?.claudeLogin?.bindUserId === userId),
+      'Claude state must carry bindUserId');
     assert.ok(stored.some(sess => sess?.feishuBind?.userId === userId),
       'Feishu state must carry bindUserId');
 

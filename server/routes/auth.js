@@ -87,6 +87,7 @@ router.get('/status', async (req, res) => {
     const runtime = process.env.CR_RUNTIME || 'server';
     const mode = runtime === 'desktop-local' ? 'passport' : await getAuthMode();
     const { isFeishuLoginAvailable } = require('../utils/feishu-config');
+    const { getClaudeLoginConfig } = require('../utils/claude-login-config');
     const config = require('../config-loader');
     const { hasPassportCredentials } = require('../utils/passport-credentials');
     const edition = await loadPersistedEdition(pool) || config.edition || 'personal';
@@ -96,11 +97,13 @@ router.get('/status', async (req, res) => {
     const feishuConfigured = await isFeishuLoginAvailable().catch(() => false);
     const passportConfigured = hasPassportCredentials(config.passport);
     const githubConfigured = Boolean(config.github?.clientId && config.github?.clientSecret && config.github?.redirectUri);
-    const configuredById = { password: true, feishu: feishuConfigured, passport: passportConfigured, github: githubConfigured };
+    const claudeStored = await getClaudeLoginConfig(pool).catch(() => ({}));
+    const claudeConfigured = Boolean(claudeStored.clientId && claudeStored.clientSecret && claudeStored.redirectUri);
+    const configuredById = { password: true, feishu: feishuConfigured, passport: passportConfigured, github: githubConfigured, claude: claudeConfigured };
 
     const providers = {};
     const methods = [];
-    for (const id of ['password', 'feishu', 'passport', 'github']) {
+    for (const id of ['password', 'feishu', 'passport', 'github', 'claude']) {
       const policy = resolveSignupPolicy(providerConfig, id);
       const available = providerAvailable(id, { edition, runtime, authMode: mode });
       const enabled = available && policy.enabled;
@@ -113,6 +116,7 @@ router.get('/status', async (req, res) => {
         usable: enabled && configured,
         signup: policy.effectiveSignup,
         ...(id === 'github' ? { requireVerifiedEmail: policy.requireVerifiedEmail, allowedOrganizations: policy.allowedOrganizations } : {}),
+        ...(id === 'claude' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
       };
     }
     const passkey = {

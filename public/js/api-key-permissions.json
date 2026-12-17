@@ -1647,6 +1647,12 @@
               "methods": [
                 "PUT"
               ],
+              "path": "/api/admin/claude-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
               "path": "/api/admin/account-settings"
             },
             {
@@ -1710,6 +1716,12 @@
                 "GET"
               ],
               "path": "/api/admin/github-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/claude-login"
             },
             {
               "methods": [

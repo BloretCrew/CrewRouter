@@ -13,6 +13,8 @@ const { getAuthProviders } = require('../services/account/config');
 const { resolveSignupPolicy, providerAvailable } = require('../services/account/signup-policy');
 const { getGithubLoginConfig } = require('../utils/github-login-config');
 const githubOauth = require('../services/account/github-oauth');
+const { getClaudeLoginConfig } = require('../utils/claude-login-config');
+const claudeOauth = require('../services/account/claude-oauth');
 const { getFeishuConfig } = require('../utils/feishu-config');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { LEGACY_COLUMNS, listByUser } = require('../services/account/identity');
@@ -20,12 +22,14 @@ const { ACTIONS, logAction } = require('../utils/audit-log');
 
 const PROVIDERS = [
   { provider: 'github', label: 'GitHub' },
+  { provider: 'claude', label: 'Claude' },
   { provider: 'feishu', label: '飞书' },
   { provider: 'passport', label: 'PassPort' },
 ];
 
 const UNBIND_ACTIONS = {
   github: ACTIONS.AUTH_UNBIND_GITHUB,
+  claude: ACTIONS.AUTH_UNBIND_CLAUDE,
   feishu: ACTIONS.AUTH_UNBIND_FEISHU,
   passport: ACTIONS.AUTH_UNBIND_PASSPORT,
 };
@@ -61,6 +65,12 @@ async function providerAvailability(db) {
     && githubPolicy.enabled
     && githubOauth.configured(githubConfig);
 
+  const claudePolicy = resolveSignupPolicy(providers, 'claude');
+  const claudeConfig = claudeOauth.claudeConfig({ claude: await getClaudeLoginConfig(db) });
+  const claude = providerAvailable('claude', { edition, runtime, authMode })
+    && claudePolicy.enabled
+    && claudeOauth.configured(claudeConfig);
+
   const feishuConfig = await getFeishuConfig();
   const feishu = providerAvailable('feishu', { edition, runtime, authMode })
     && methods.includes('feishu')
@@ -73,8 +83,8 @@ async function providerAvailability(db) {
 
   return {
     runtime,
-    available: { github, feishu, passport },
-    canBind: { github, feishu, passport: passport && runtime !== 'desktop-local' },
+    available: { github, claude, feishu, passport },
+    canBind: { github, claude, feishu, passport: passport && runtime !== 'desktop-local' },
   };
 }
 
@@ -146,8 +156,8 @@ router.post('/:provider/unbind', requireAuth, async (req, res) => {
   const userId = requireSession(req, res);
   if (!userId) return;
   const provider = req.params.provider;
-  const legacyColumn = LEGACY_COLUMNS[provider];
-  if (!legacyColumn || !UNBIND_ACTIONS[provider]) {
+  const legacyColumn = LEGACY_COLUMNS[provider] || null;
+  if (!PROVIDERS.some(item => item.provider === provider) || !UNBIND_ACTIONS[provider]) {
     return res.status(404).json({ error: '不支持解绑该账号类型' });
   }
   if (provider === 'passport' && process.env.CR_RUNTIME === 'desktop-local') {
@@ -172,7 +182,7 @@ router.post('/:provider/unbind', requireAuth, async (req, res) => {
       [userId, provider]
     );
 
-    if (!identityResult.rows.length && !user[legacyColumn]) {
+    if (!identityResult.rows.length && !(legacyColumn && user[legacyColumn])) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: '当前账号未绑定该类型' });
     }
@@ -205,10 +215,12 @@ router.post('/:provider/unbind', requireAuth, async (req, res) => {
       'DELETE FROM user_identities WHERE user_id = $1 AND provider = $2',
       [userId, provider]
     );
-    await client.query(
-      `UPDATE users SET ${legacyColumn} = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
-      [userId]
-    );
+    if (legacyColumn) {
+      await client.query(
+        `UPDATE users SET ${legacyColumn} = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+        [userId]
+      );
+    }
     await client.query('COMMIT');
 
     logAction({

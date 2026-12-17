@@ -63,6 +63,8 @@
 | `admin.auditLogs.list` | GET | `/api/admin/audit-logs` | `admin.audit.read` | api_key, session | no |
 | `admin.benchmarkRankings.list` | GET | `/api/admin/benchmark-rankings` | `admin.settings.read` | api_key, session | no |
 | `admin.benchmarkRankings.update` | PUT | `/api/admin/benchmark-rankings` | `admin.settings.write` | api_key, session | no |
+| `admin.claudeLogin.list` | GET | `/api/admin/claude-login` | `admin.settings.read` | api_key, session | no |
+| `admin.claudeLogin.update` | PUT | `/api/admin/claude-login` | `admin.settings.write` | api_key, session | no |
 | `admin.customInstructions.list` | GET | `/api/admin/custom-instructions` | `admin.audit.read` | api_key, session | no |
 | `admin.customInstructions.byFingerprint.get` | GET | `/api/admin/custom-instructions/:fingerprint` | `admin.audit.read` | api_key, session | no |
 | `admin.databaseStats.list` | GET | `/api/admin/database-stats` | `admin.database.read` | api_key, session | no |
@@ -354,6 +356,10 @@
 | `setup.mode.create` | POST | `/api/setup/mode` | — | session | no |
 | `setup.status.list` | GET | `/api/setup/status` | — | session | no |
 | `auth.changePassword.create` | POST | `/auth/change-password` | — | session | no |
+| `auth.claude.list` | GET | `/auth/claude` | — | session | no |
+| `auth.claude.callback.list` | GET | `/auth/claude/callback` | — | session | no |
+| `auth.claude.status.list` | GET | `/auth/claude/status` | — | session | no |
+| `auth.claude.unbind.create` | POST | `/auth/claude/unbind` | — | session | no |
 | `auth.feishu.list` | GET | `/auth/feishu` | — | session | no |
 | `auth.feishu.bind.create` | POST | `/auth/feishu/bind` | — | session | no |
 | `auth.feishu.callback.list` | GET | `/auth/feishu/callback` | — | session | no |

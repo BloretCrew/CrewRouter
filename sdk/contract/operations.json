@@ -910,6 +910,78 @@
       "contractVersion": 1
     },
     {
+      "operationId": "admin.claudeLogin.list",
+      "method": "GET",
+      "path": "/api/admin/claude-login",
+      "aliases": [],
+      "module": "server/routes/admin/claude-login.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.settings.read",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.claudeLogin.update",
+      "method": "PUT",
+      "path": "/api/admin/claude-login",
+      "aliases": [],
+      "module": "server/routes/admin/claude-login.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.settings.write",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
       "operationId": "admin.customInstructions.list",
       "method": "GET",
       "path": "/api/admin/custom-instructions",
@@ -20014,6 +20086,144 @@
           "$ref": "#/components/schemas/AuthPasswordMutationResponse"
         },
         "schemaStatus": "typed"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "auth.claude.list",
+      "method": "GET",
+      "path": "/auth/claude",
+      "aliases": [],
+      "module": "server/routes/claude-auth.js",
+      "mount": "/auth/claude",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "auth.claude.callback.list",
+      "method": "GET",
+      "path": "/auth/claude/callback",
+      "aliases": [],
+      "module": "server/routes/claude-auth.js",
+      "mount": "/auth/claude",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "auth.claude.status.list",
+      "method": "GET",
+      "path": "/auth/claude/status",
+      "aliases": [],
+      "module": "server/routes/claude-auth.js",
+      "mount": "/auth/claude",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "auth.claude.unbind.create",
+      "method": "POST",
+      "path": "/auth/claude/unbind",
+      "aliases": [],
+      "module": "server/routes/claude-auth.js",
+      "mount": "/auth/claude",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
       },
       "limits": {
         "body": "2mb"

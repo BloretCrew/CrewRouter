@@ -609,6 +609,7 @@
           await Promise.allSettled([
             this.loadInvites?.(),
             this.loadFeishuLoginSettings?.(),
+            this.loadClaudeLoginSettings?.(),
             this.loadOAuthClients?.(),
           ]);
         } else if (category === 'agent') {
@@ -1131,6 +1132,8 @@
 
         // 飞书登录配置
         await this.loadFeishuLoginSettings();
+        // Claude 登录配置
+        await this.loadClaudeLoginSettings?.();
         // 外部榜单同步配置
         await window.CrewRouterBenchmarkRankingConfig?.load?.();
         // 自有 OAuth 应用
@@ -1178,6 +1181,90 @@
         this._feishuHasSecret = !!data.hasAppSecret;
       } catch (error) {
         console.error(t('[飞书配置] 加载异常:'), error);
+      }
+    },
+
+    async loadClaudeLoginSettings() {
+      try {
+        const response = await fetch('/api/admin/claude-login');
+        if (!response.ok) return;
+        const data = await response.json();
+        const enabledEl = document.getElementById('claudeEnabled');
+        const clientIdEl = document.getElementById('claudeClientId');
+        const secretEl = document.getElementById('claudeClientSecret');
+        const redirectEl = document.getElementById('claudeRedirectUri');
+        const secretHint = document.getElementById('claudeSecretHint');
+        const sourceEl = document.getElementById('claudeConfigSource');
+        if (enabledEl) enabledEl.checked = data.enabled === true;
+        if (clientIdEl) clientIdEl.value = data.clientId || '';
+        if (secretEl) secretEl.value = '';
+        if (redirectEl) redirectEl.value = data.redirectUri || '';
+        if (secretHint) secretHint.style.display = data.hasClientSecret ? 'block' : 'none';
+        if (sourceEl) {
+          const sourceLabel = data.source === 'config' ? t('配置文件/环境变量（尚未在后台保存）') : t('数据库设置');
+          sourceEl.textContent = `${t('当前配置来源：')}${sourceLabel}`;
+        }
+        this._claudeHasSecret = !!data.hasClientSecret;
+      } catch (error) {
+        console.error(t('[Claude 配置] 加载异常:'), error);
+      }
+    },
+
+    async saveClaudeLoginSettings() {
+      const enabled = document.getElementById('claudeEnabled')?.checked === true;
+      const clientId = (document.getElementById('claudeClientId')?.value || '').trim();
+      const clientSecret = (document.getElementById('claudeClientSecret')?.value || '').trim();
+      const redirectUri = (document.getElementById('claudeRedirectUri')?.value || '').trim();
+      const btn = document.getElementById('claudeSaveBtn');
+      if (enabled && !clientId) {
+        alert(t('启用 Claude 登录时必须填写 Client ID'));
+        return;
+      }
+      if (enabled && !clientSecret && !this._claudeHasSecret) {
+        alert(t('启用 Claude 登录时必须填写 Client Secret'));
+        return;
+      }
+      if (enabled && !redirectUri) {
+        alert(t('启用 Claude 登录时必须填写 OAuth 回调地址'));
+        return;
+      }
+      const payload = { enabled, clientId, clientSecret: clientSecret || undefined, redirectUri };
+      if (btn) { btn.disabled = true; setButtonLoading(btn, t('保存中…')); }
+      try {
+        const response = await fetch('/api/admin/claude-login', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          alert(data.error || t('保存失败'));
+          return;
+        }
+        alert(t('Claude 登录配置已保存'));
+        await this.loadClaudeLoginSettings();
+      } catch (error) {
+        console.error(t('[Claude 配置] 保存异常:'), error);
+        alert(t('保存失败'));
+      } finally {
+        if (btn) { btn.disabled = false; clearButtonLoading(btn, t('保存 Claude 配置')); }
+      }
+    },
+
+    async copyClaudeRedirectUri() {
+      const el = document.getElementById('claudeRedirectUri');
+      const value = el?.value || '';
+      if (!value) {
+        alert(t('回调地址为空'));
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(value);
+        alert(t('回调地址已复制'));
+      } catch (err) {
+        el.select();
+        document.execCommand('copy');
+        alert(t('回调地址已复制'));
       }
     },
 

@@ -28,6 +28,7 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
     '../utils/instance-edition': { metadata, loadPersistedEdition: async () => edition },
     '../utils/auth-mode': { getAuthMode: async () => mode },
     '../utils/feishu-config': { isFeishuLoginAvailable: async () => false },
+    '../utils/claude-login-config': { getClaudeLoginConfig: async () => ({}) },
     '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
     '../utils/policy/login-policy': { evaluateLoginPolicy: async () => ({ allowed: true }) },
     '../utils/policy/login-events': { recordLoginEvent() {} },

@@ -52,6 +52,7 @@
     bindAccount(provider) {
       const targets = {
         github: '/auth/github?bind=1',
+        claude: '/auth/claude?bind=1',
         feishu: '/auth/feishu?bind=1',
         passport: '/auth/passport?bind=1',
       };

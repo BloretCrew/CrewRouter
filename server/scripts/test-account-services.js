@@ -148,6 +148,28 @@ async function main() {
     );
     assert.equal(policy.providerAvailable('github', { edition: 'personal' }), false);
     assert.equal(policy.providerAvailable('github', { edition: 'team' }), true);
+    const claudePolicy = policy.resolveSignupPolicy(defaults, 'claude');
+    assert.equal(claudePolicy.enabled, false);
+    assert.equal(claudePolicy.effectiveSignup, 'invite');
+    assert.equal(claudePolicy.requireVerifiedEmail, true);
+    assert.deepEqual(
+      policy.evaluateClaudeAccess(policy.resolveSignupPolicy({ claude: { enabled: true, signup: 'auto' } }, 'claude')),
+      { allowedNewAccount: true, reason: 'allowed' }
+    );
+    assert.equal(
+      policy.evaluateClaudeAccess(policy.resolveSignupPolicy({ claude: { enabled: true, signup: 'invite' } }, 'claude')).reason,
+      'invite_required'
+    );
+    assert.equal(
+      policy.evaluateClaudeAccess(
+        policy.resolveSignupPolicy({ claude: { enabled: true, signup: 'invite' } }, 'claude'),
+        { hasInvite: true }
+      ).allowedNewAccount,
+      true
+    );
+    assert.equal(policy.providerAvailable('claude', { edition: 'personal' }), false);
+    assert.equal(policy.providerAvailable('claude', { edition: 'team' }), true);
+    assert.equal(policy.providerAvailable('claude', { edition: 'team', runtime: 'desktop-local' }), false);
     assert.equal(policy.providerAvailable('password', { edition: 'personal' }), false);
     assert.equal(policy.providerAvailable('passkey', { edition: 'personal' }), true);
     assert.equal(policy.providerAvailable('passkey', { edition: 'team' }), true);

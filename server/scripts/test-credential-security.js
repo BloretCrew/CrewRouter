@@ -232,6 +232,19 @@ async function main() {
     assert.equal(oauth.githubConfig({ github: githubRead }).clientSecret, 'github-client-secret');
     assert.equal(githubConfig.toPublicGithubConfig(githubRead).clientSecret, githubConfig.MASKED_SECRET);
 
+    const claudeConfig = require('../utils/claude-login-config');
+    const claudeSaved = await claudeConfig.saveClaudeLoginConfig({
+      clientId: 'claude-client', clientSecret: 'claude-client-secret', redirectUri: 'http://localhost/auth/claude/callback',
+    }, pool);
+    const claudeRow = (await pool.query("SELECT value FROM settings WHERE key = 'claude_login'")).rows[0].value;
+    assert.match(claudeRow.clientSecret, /^aesgcm:/);
+    assert.equal(claudeSaved.clientSecret, 'claude-client-secret');
+    const claudeRead = await claudeConfig.getClaudeLoginConfig(pool);
+    assert.equal(claudeRead.clientSecret, 'claude-client-secret');
+    const claudeOauth = require('../services/account/claude-oauth');
+    assert.equal(claudeOauth.claudeConfig({ claude: claudeRead }).clientSecret, 'claude-client-secret');
+    assert.equal(claudeConfig.toPublicClaudeConfig(claudeRead).clientSecret, claudeConfig.MASKED_SECRET);
+
     const { getPassportConfig } = require('../store/passport');
     const sessionSecret = crypto.randomBytes(32).toString('base64url');
     const passportCfg = getPassportConfig({ store: { passport: {
@@ -247,12 +260,12 @@ async function main() {
     console.log = (...args) => captured.push(args.join(' '));
     try {
       Logger.info(`password_hash=${legacyHash} key=${rawDefaultKey} secret=aesgcm:0011:2233:4455 token=${sha256Hex('token')}`);
-      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret"}');
+      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret"}');
     } finally {
       console.log = originalLog;
     }
     const output = captured.join('\n');
-    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|aesgcm:0011/);
+    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|aesgcm:0011/);
     assert.doesNotMatch(output, /\$2[aby]\$10\$/);
     assert.match(output, /sk-\*\*\*/);
     assert.match(output, /aesgcm:\*\*\*/);
