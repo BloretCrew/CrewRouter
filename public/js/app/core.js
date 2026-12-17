@@ -260,6 +260,17 @@
 
       document.querySelectorAll('[data-settings-category]').forEach(item => {
         item.addEventListener('click', () => this.showSettingsCategory(item.dataset.settingsCategory));
+        item.addEventListener('keydown', event => {
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+          const items = [...item.closest('.settings-sidebar').querySelectorAll('[data-settings-category]:not([hidden])')];
+          const index = items.indexOf(item);
+          if (index < 0) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0
+            : event.key === 'End' ? items.length - 1
+              : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          items[next]?.focus();
+        });
       });
       document.getElementById('desktopSettingsCard')?.addEventListener('click', () => this.showSettingsCategory('desktop'));
       document.getElementById('settingsBackButton')?.addEventListener('click', () => this.closeSettingsDetail());

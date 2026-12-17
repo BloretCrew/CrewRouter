@@ -258,6 +258,17 @@
 
       document.querySelectorAll('[data-admin-settings-category]').forEach(item => {
         item.addEventListener('click', () => this.showAdminSettingsCategory(item.dataset.adminSettingsCategory));
+        item.addEventListener('keydown', event => {
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+          const items = [...item.closest('.settings-sidebar').querySelectorAll('[data-admin-settings-category]:not([hidden])')];
+          const index = items.indexOf(item);
+          if (index < 0) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0
+            : event.key === 'End' ? items.length - 1
+              : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          items[next]?.focus();
+        });
       });
       document.getElementById('adminSettingsBackButton')?.addEventListener('click', () => this.closeAdminSettingsDetail());
       document.getElementById('databaseStatsRefreshBtn')?.addEventListener('click', () => {

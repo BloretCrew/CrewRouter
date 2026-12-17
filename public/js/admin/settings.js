@@ -2,6 +2,50 @@
 // Loaded before the entry module; merged onto the shared prototype there.
 (function (parts) {
   'use strict';
+  const adminSettingsShellStates = new WeakMap();
+  const adminSettingsAliases = { popups: 'notifications', events: 'notifications', retention: 'data' };
+
+  function adminSettingsShellState(shell) {
+    let state = adminSettingsShellStates.get(shell);
+    if (state && state.navItems.every(item => item.isConnected) && state.panels.every(panel => panel.isConnected)) {
+      return state;
+    }
+    const navItems = [...shell.querySelectorAll('[data-admin-settings-category]')];
+    const panels = [...shell.querySelectorAll('.settings-panel[data-admin-settings-panel]')];
+    state = {
+      navItems,
+      panels,
+      navByCategory: new Map(navItems.map(item => [item.dataset.adminSettingsCategory, item])),
+      panelByCategory: new Map(panels.map(panel => [panel.dataset.adminSettingsPanel, panel])),
+      titleById: new Map(),
+    };
+    adminSettingsShellStates.set(shell, state);
+    return state;
+  }
+
+  function adminSettingsTitle(state, id) {
+    if (!state.titleById.has(id)) state.titleById.set(id, document.getElementById(id));
+    return state.titleById.get(id);
+  }
+
+  function setAdminSettingsActive(state, activeCategory) {
+    const current = state.navByCategory.get(activeCategory);
+    for (const item of state.navItems) {
+      const active = item === current;
+      if (item.classList.contains('is-active') !== active) item.classList.toggle('is-active', active);
+      if (active) {
+        if (item.getAttribute('aria-current') !== 'page') item.setAttribute('aria-current', 'page');
+      } else if (item.hasAttribute('aria-current')) {
+        item.removeAttribute('aria-current');
+      }
+    }
+    const selectedPanel = activeCategory ? state.panelByCategory.get(activeCategory) : null;
+    for (const panel of state.panels) {
+      const hidden = panel !== selectedPanel;
+      if (panel.hidden !== hidden) panel.hidden = hidden;
+    }
+  }
+
   Object.assign(parts, {
     async saveAdminSettings(e) {
       e.preventDefault();
@@ -223,51 +267,45 @@
     showAdminSettingsOverview(options = {}) {
       const shell = document.querySelector('#adminSettingsPage .settings-shell');
       if (!shell) return;
-      const navItems = [...shell.querySelectorAll('[data-admin-settings-category]')];
-      const panels = [...shell.querySelectorAll('.settings-panel[data-admin-settings-panel]')];
+      const state = adminSettingsShellState(shell);
       if (!this._isCompactAdminSettingsViewport()) {
-        const current = shell.querySelector('.settings-nav-item.is-active:not([hidden])') || navItems[0];
+        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
+          || state.navItems.find(item => !item.hidden);
         if (current) {
-          if (shell.dataset.settingsView !== 'detail' || !current.classList.contains('is-active')) {
+          if (shell.dataset.settingsView !== 'detail') {
             this.showAdminSettingsCategory(current.dataset.adminSettingsCategory, { skipHistory: options.preserveCategory === true });
           }
           return;
         }
       }
       shell.dataset.settingsView = 'list';
+      setAdminSettingsActive(state, null);
       this._activeAdminSettingsCategory = null;
-      panels.forEach(panel => { panel.hidden = true; });
-      navItems.forEach(item => {
-        item.classList.remove('is-active');
-        item.removeAttribute('aria-current');
-      });
-      const title = document.getElementById('adminSettingsDetailTitle');
+      const title = adminSettingsTitle(state, 'adminSettingsDetailTitle');
       if (title) title.textContent = '';
       if (!options.preserveCategory) this._writeAdminSettingsQuery(null);
+      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
     },
 
     closeAdminSettingsDetail(options = {}) {
       const shell = document.querySelector('#adminSettingsPage .settings-shell');
       if (!shell) return;
-      const navItems = [...shell.querySelectorAll('[data-admin-settings-category]')];
+      const state = adminSettingsShellState(shell);
       if (!this._isCompactAdminSettingsViewport()) {
-        const current = shell.querySelector('.settings-nav-item.is-active:not([hidden])')
-          || shell.querySelector('.settings-nav-item:not([hidden])');
+        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
+          || state.navItems.find(item => !item.hidden);
         if (current) {
           this.showAdminSettingsCategory(current.dataset.adminSettingsCategory, { skipHistory: options.keepCategory === true });
           return;
         }
       }
       shell.dataset.settingsView = 'list';
+      setAdminSettingsActive(state, null);
       this._activeAdminSettingsCategory = null;
-      shell.querySelectorAll('.settings-panel[data-admin-settings-panel]').forEach(panel => { panel.hidden = true; });
-      navItems.forEach(item => {
-        item.classList.remove('is-active');
-        item.removeAttribute('aria-current');
-      });
-      const title = document.getElementById('adminSettingsDetailTitle');
+      const title = adminSettingsTitle(state, 'adminSettingsDetailTitle');
       if (title) title.textContent = '';
       if (!options.keepCategory) this._writeAdminSettingsQuery(null);
+      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
     },
 
     isAdminSettingsDetailOpen() {
@@ -281,6 +319,7 @@
 
     _adminSettingsQueryUrl(category) {
       const params = new URLSearchParams(location.search);
+      if ((category || null) === params.get('adminSettings')) return `${location.pathname}${location.search}${location.hash}`;
       if (category) params.set('adminSettings', category);
       else params.delete('adminSettings');
       const query = params.toString();
@@ -297,27 +336,30 @@
     showAdminSettingsCategory(category, options = {}) {
       const shell = document.querySelector('#adminSettingsPage .settings-shell');
       if (!shell || !category) return false;
-      const aliases = { popups: 'notifications', events: 'notifications', retention: 'data' };
-      category = aliases[category] || category;
-      const navItems = [...shell.querySelectorAll('[data-admin-settings-category]')];
-      const panels = [...shell.querySelectorAll('.settings-panel[data-admin-settings-panel]')];
-      const navItem = navItems.find(item => item.dataset.adminSettingsCategory === category);
-      const panel = panels.find(item => item.dataset.adminSettingsPanel === category);
+      category = adminSettingsAliases[category] || category;
+      const state = adminSettingsShellState(shell);
+      const navItem = state.navByCategory.get(category);
+      const panel = state.panelByCategory.get(category);
       if (!panel || !navItem) return false;
+      const previousCategory = this._activeAdminSettingsCategory;
+      setAdminSettingsActive(state, category);
+      if (previousCategory === category && shell.dataset.settingsView === 'detail'
+          && !panel.hidden && navItem.classList.contains('is-active')) {
+        if (!options.skipHistory) this._writeAdminSettingsQuery(category);
+        if (this._adminSettingsCategoryLoaded?.[category]) this._loadAdminSettingsCategory(category, options);
+        window.dispatchEvent(new CustomEvent('crewrouter:admin-settings-category', { detail: { category } }));
+        return true;
+      }
       this._activeAdminSettingsCategory = category;
       shell.dataset.settingsView = 'detail';
-      panels.forEach(item => { item.hidden = item !== panel; });
-      navItems.forEach(item => {
-        const active = item === navItem;
-        item.classList.toggle('is-active', active);
-        if (active) item.setAttribute('aria-current', 'page');
-        else item.removeAttribute('aria-current');
-      });
-      const title = document.getElementById('adminSettingsDetailTitle');
-      if (title) title.textContent = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
+      const title = adminSettingsTitle(state, 'adminSettingsDetailTitle');
+      if (title) {
+        const nextTitle = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
+        if (title.textContent !== nextTitle) title.textContent = nextTitle;
+      }
       if (!options.skipHistory) this._writeAdminSettingsQuery(category);
       this._loadAdminSettingsCategory(category, options);
-      window.CrewRouterLiquid?.scan?.();
+      window.CrewRouterLiquid?.requestScan?.([shell.querySelector('.settings-sidebar'), shell.querySelector('.settings-content')].filter(Boolean), { skipLenses: true, skipDroplets: true });
       window.dispatchEvent(new CustomEvent('crewrouter:admin-settings-category', { detail: { category } }));
       return true;
     },
@@ -411,7 +453,7 @@
           if (category === 'network') this._applyAdminSettingsNetwork(settings);
           if (category === 'privacy') this._applyAdminSettingsPrivacy(settings);
         } else if (category === 'appearance') {
-          window.CrewRouterLiquid?.scan?.();
+          window.CrewRouterLiquid?.requestScan?.(document.querySelector('#adminSettingsPage [data-admin-settings-panel="appearance"]'), { skipLenses: true, skipDroplets: true });
           window.CrewThemes?.refreshPickers?.();
         } else if (category === 'notifications') {
           await this.loadPopupNotices();

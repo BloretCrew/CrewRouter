@@ -60,7 +60,7 @@ test('Harness Hook 区块覆盖五个 P1 harness 且命令可复制', () => {
   assert.match(settingsJs, /copyHarnessHookCommand\(cli\)/);
   assert.match(settingsJs, /\/api\/client-events\/live\?window=86400/);
   assert.match(settingsJs, /refreshHarnessHookStatus\(\)/);
-  assert.match(html, /\/js\/app\/settings\.js\?v=settings-sidebar-20261217/);
+  assert.match(html, /\/js\/app\/settings\.js\?v=settings-perf-20261217/);
 });
 
 test('新增文案在中英文目录中都有条目', () => {

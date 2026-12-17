@@ -2,17 +2,64 @@
 // Loaded before the entry module; merged onto the shared prototype there.
 (function (parts) {
   'use strict';
+  const settingsShellStates = new WeakMap();
+  const settingsAliases = { popups: 'notifications', events: 'notifications', notificationHistory: 'notifications' };
+
+  function settingsShellState(shell) {
+    let state = settingsShellStates.get(shell);
+    if (state && state.navItems.every(item => item.isConnected) && state.panels.every(panel => panel.isConnected)) {
+      return state;
+    }
+    const navItems = [...shell.querySelectorAll('[data-settings-category]')];
+    const panels = [...shell.querySelectorAll('.settings-panel[data-settings-panel]')];
+    state = {
+      navItems,
+      panels,
+      navByCategory: new Map(navItems.map(item => [item.dataset.settingsCategory, item])),
+      panelByCategory: new Map(panels.map(panel => [panel.dataset.settingsPanel, panel])),
+      titleById: new Map(),
+    };
+    settingsShellStates.set(shell, state);
+    return state;
+  }
+
+  function categoryTitleShell(item) {
+    return item.querySelector('strong') || item.querySelector('.settings-nav-label') || item;
+  }
+
+  function setSettingsActive(state, activeCategory) {
+    const current = state.navByCategory.get(activeCategory);
+    for (const item of state.navItems) {
+      const active = item === current;
+      if (item.classList.contains('is-active') !== active) item.classList.toggle('is-active', active);
+      if (active) {
+        if (item.getAttribute('aria-current') !== 'page') item.setAttribute('aria-current', 'page');
+      } else if (item.hasAttribute('aria-current')) {
+        item.removeAttribute('aria-current');
+      }
+    }
+    const selectedPanel = activeCategory ? state.panelByCategory.get(activeCategory) : null;
+    for (const panel of state.panels) {
+      const hidden = panel !== selectedPanel;
+      if (panel.hidden !== hidden) panel.hidden = hidden;
+    }
+  }
+
+  function settingsTitle(state, id) {
+    if (!state.titleById.has(id)) state.titleById.set(id, document.getElementById(id));
+    return state.titleById.get(id);
+  }
+
   Object.assign(parts, {
     showSettingsOverview(options = {}) {
       const shell = document.querySelector('#settingsPage .settings-shell');
       if (!shell) return;
-      const navItems = [...shell.querySelectorAll('[data-settings-category]')];
-      const panels = [...shell.querySelectorAll('.settings-panel[data-settings-panel]')];
+      const state = settingsShellState(shell);
       if (!this._isCompactSettingsViewport()) {
-        const current = shell.querySelector('.settings-nav-item.is-active:not([hidden])')
-          || navItems.find(item => !item.hidden);
+        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
+          || state.navItems.find(item => !item.hidden);
         if (current) {
-          if (shell.dataset.settingsView !== 'detail' || !current.classList.contains('is-active')) {
+          if (shell.dataset.settingsView !== 'detail') {
             this.showSettingsCategory(current.dataset.settingsCategory, { skipHistory: options.preserveCategory === true });
           }
           return;
@@ -20,24 +67,21 @@
       }
       shell.dataset.settingsView = 'list';
       this._settingsExpandCategory = null;
-      panels.forEach(panel => { panel.hidden = true; });
-      navItems.forEach(item => {
-        item.classList.remove('is-active');
-        item.removeAttribute('aria-current');
-      });
+      setSettingsActive(state, null);
       this._activeSettingsCategory = null;
       if (!options.preserveCategory) this._writeSettingsQuery(null);
-      const title = document.getElementById('settingsDetailTitle');
+      const title = settingsTitle(state, 'settingsDetailTitle');
       if (title) title.textContent = '';
+      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
     },
 
     closeSettingsDetail(options = {}) {
       const shell = document.querySelector('#settingsPage .settings-shell');
       if (!shell) return;
-      const navItems = [...shell.querySelectorAll('[data-settings-category]')];
+      const state = settingsShellState(shell);
       if (!this._isCompactSettingsViewport()) {
-        const current = shell.querySelector('.settings-nav-item.is-active:not([hidden])')
-          || shell.querySelector('.settings-nav-item:not([hidden])');
+        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
+          || state.navItems.find(item => !item.hidden);
         if (current) {
           this.showSettingsCategory(current.dataset.settingsCategory, { skipHistory: options.keepCategory === true });
           return;
@@ -45,15 +89,12 @@
       }
       shell.dataset.settingsView = 'list';
       this._settingsExpandCategory = null;
-      shell.querySelectorAll('.settings-panel[data-settings-panel]').forEach(panel => { panel.hidden = true; });
-      navItems.forEach(item => {
-        item.classList.remove('is-active');
-        item.removeAttribute('aria-current');
-      });
-      const title = document.getElementById('settingsDetailTitle');
+      setSettingsActive(state, null);
+      const title = settingsTitle(state, 'settingsDetailTitle');
       if (title) title.textContent = '';
       this._activeSettingsCategory = null;
       if (!options.keepCategory) this._writeSettingsQuery(null);
+      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
     },
 
     isSettingsDetailOpen() {
@@ -68,28 +109,31 @@
     showSettingsCategory(category, options = {}) {
       const shell = document.querySelector('#settingsPage .settings-shell');
       if (!shell || !category) return false;
-      const aliases = { popups: 'notifications', events: 'notifications', notificationHistory: 'notifications' };
-      category = aliases[category] || category;
-      const navItems = [...shell.querySelectorAll('[data-settings-category]')];
-      const panels = [...shell.querySelectorAll('.settings-panel[data-settings-panel]')];
-      const navItem = navItems.find(item => item.dataset.settingsCategory === category);
-      const panel = panels.find(item => item.dataset.settingsPanel === category);
+      category = settingsAliases[category] || category;
+      const state = settingsShellState(shell);
+      const navItem = state.navByCategory.get(category);
+      const panel = state.panelByCategory.get(category);
       if (!panel || !navItem || navItem.hidden) return false;
+      const previousCategory = this._activeSettingsCategory;
+      setSettingsActive(state, category);
+      if (previousCategory === category && shell.dataset.settingsView === 'detail'
+          && !panel.hidden && navItem.classList.contains('is-active')) {
+        if (!options.skipHistory) this._writeSettingsQuery(category);
+        if (this._settingsCategoryLoaded?.[category]) this._loadSettingsCategory(category, options);
+        window.dispatchEvent(new CustomEvent('crewrouter:settings-category', { detail: { category } }));
+        return true;
+      }
       this._activeSettingsCategory = category;
       this._settingsExpandCategory = null;
       shell.dataset.settingsView = 'detail';
-      panels.forEach(item => { item.hidden = item !== panel; });
-      navItems.forEach(item => {
-        const active = item === navItem;
-        item.classList.toggle('is-active', active);
-        if (active) item.setAttribute('aria-current', 'page');
-        else item.removeAttribute('aria-current');
-      });
-      const title = document.getElementById('settingsDetailTitle');
-      if (title) title.textContent = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
+      const title = settingsTitle(state, 'settingsDetailTitle');
+      if (title) {
+        const nextTitle = categoryTitleShell(navItem).textContent?.trim() || '';
+        if (title.textContent !== nextTitle) title.textContent = nextTitle;
+      }
       if (!options.skipHistory) this._writeSettingsQuery(category);
       this._loadSettingsCategory(category, options);
-      window.CrewRouterLiquid?.scan?.();
+      window.CrewRouterLiquid?.requestScan?.([shell.querySelector('.settings-sidebar'), shell.querySelector('.settings-content')].filter(Boolean), { skipLenses: true, skipDroplets: true });
       if (category === 'interface') window.CrewThemes?.refreshPickers?.();
       if (category === 'desktop') this.loadDesktopSettingsEmbed();
       window.dispatchEvent(new CustomEvent('crewrouter:settings-category', { detail: { category } }));
@@ -98,6 +142,7 @@
 
     _settingsQueryUrl(category) {
       const params = new URLSearchParams(location.search);
+      if ((category || null) === params.get('settings')) return `${location.pathname}${location.search}${location.hash}`;
       if (category) params.set('settings', category);
       else params.delete('settings');
       const query = params.toString();
@@ -130,7 +175,7 @@
       }
       if (category === 'interface') {
         this._settingsCategoryLoaded[category] = true;
-        window.CrewRouterLiquid?.scan?.();
+        window.CrewRouterLiquid?.requestScan?.(document.querySelector('#settingsPage [data-settings-panel="interface"]'), { skipLenses: true, skipDroplets: true });
         window.CrewThemes?.refreshPickers?.();
         return;
       }
