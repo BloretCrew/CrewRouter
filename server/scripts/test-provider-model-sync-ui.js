@@ -59,7 +59,10 @@ test('管理后台外部榜单同步配置表单完整且高级项默认折叠',
 });
 
 test('自动倍率来源状态显示中文状态和报价数量', () => {
-  const settingsJs = fs.readFileSync(path.join(ROOT, 'public/js/admin/settings.js'), 'utf8');
+  const settingsJs = [
+    fs.readFileSync(path.join(ROOT, 'public/js/admin/settings.js'), 'utf8'),
+    fs.readFileSync(path.join(ROOT, 'public/js/admin/billing-data.js'), 'utf8'),
+  ].join('\n');
   for (const label of ['OpenRouter', 'models.dev', '正常', '未匹配启用模型', '未配置', '抓取失败']) {
     assert.ok(settingsJs.includes(label), `自动倍率状态缺少可读标签 ${label}`);
   }

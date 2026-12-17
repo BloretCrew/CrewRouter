@@ -72,6 +72,12 @@
 .settings-nav-group {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.settings-nav-list {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
@@ -88,7 +94,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   padding: 8px 10px;
   border: 0;
   border-radius: 10px;
@@ -98,7 +104,7 @@
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 .settings-nav-item:hover {
   background: var(--accent);
@@ -111,6 +117,7 @@
 }
 .settings-nav-item:active {
   background: color-mix(in srgb, var(--accent) 78%, var(--border));
+  transform: scale(0.985);
 }
 .settings-nav-item.is-active,
 .settings-nav-item[aria-current="page"] {
@@ -197,6 +204,23 @@
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+.stats-tab-content :is(.settings-billing-data, .database-stats-tables) {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.stats-tab-content .settings-billing-data :is(table, .data-table) {
+  min-width: 720px;
+}
+.stats-tab-content .settings-billing-data .settings-pagination {
+  position: sticky;
+  left: 0;
+  width: 100%;
+}
+.settings-billing-data .settings-hint,
+.settings-billing-data .settings-error { margin: 12px 0; font-size: 13px; }
+.settings-billing-data .settings-error { color: var(--destructive); }
+.settings-billing-data .settings-hint { color: var(--muted-foreground); }
 .settings-pagination {
   display: flex;
   align-items: center;
@@ -323,8 +347,11 @@
     background: var(--card);
   }
   .settings-nav-group {
-    gap: 0;
+    gap: 4px;
     margin-bottom: 14px;
+  }
+  .settings-nav-list {
+    gap: 0;
     padding: 6px;
     border: 1px solid var(--border);
     border-radius: 16px;
@@ -338,7 +365,7 @@
     padding: 9px 10px;
     border-radius: 10px;
   }
-  .settings-nav-item + .settings-nav-item {
+  .settings-nav-list .settings-nav-item + .settings-nav-item {
     border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
     border-top-left-radius: 0;
     border-top-right-radius: 0;

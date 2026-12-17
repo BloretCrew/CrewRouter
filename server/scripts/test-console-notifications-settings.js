@@ -4,7 +4,7 @@
  * 控制台设置页「通知」分组契约测试。
  *
  * 通知设置（Bark、事件推送、Harness Hook）位于通知分组，
- * 我的通知记录位于独立的 notificationHistory 分组。
+ * 我的通知记录从顶部通知入口以弹窗展示。
  * 这里只做静态契约断言，浏览器行为由 scripts 下的 CDP 测试覆盖。
  */
 
@@ -26,22 +26,28 @@ const en = JSON.parse(read('lang/en.json'));
 test('通知相关设置合并为单一分类入口', () => {
   assert.equal((html.match(/data-settings-category="notifications"/g) || []).length, 1);
   assert.equal((html.match(/data-settings-category="events"/g) || []).length, 0);
+  assert.equal((html.match(/data-settings-category="notificationHistory"/g) || []).length, 0);
   assert.equal((html.match(/settings-category-events/g) || []).length, 0);
-  assert.match(html, /Bark 推送与客户端事件/);
+  assert.match(html, /通知/);
 });
 
-test('通知分组包含 Bark、事件推送、合并推送与 Harness Hook，通知记录独立', () => {
+test('通知分组包含 Bark、事件推送、合并推送与 Harness Hook，通知记录位于弹窗', () => {
   const sections = html.match(/content-section settings-section settings-category-notifications/g) || [];
   assert.equal(sections.length, 3);
   for (const marker of ['id="barkEnabled"', 'id="hookNotifyPushEnabled"', 'id="hookNotifyDigestEnabled"', 'class="harness-hook-list"']) {
     assert.ok(html.includes(marker), `missing ${marker}`);
   }
-  assert.match(html, /data-settings-category="notificationHistory"/);
-  assert.match(html, /data-settings-panel="notificationHistory"/);
-  const historyStart = html.indexOf('data-settings-panel="notificationHistory"');
-  const historyEnd = html.indexOf('</section>', historyStart);
-  assert.ok(historyStart >= 0 && historyEnd > historyStart, 'missing notificationHistory panel');
-  assert.ok(html.slice(historyStart, historyEnd).includes('id="notificationsList"'), 'notification list belongs to notificationHistory');
+  assert.doesNotMatch(html, /data-settings-category="notificationHistory"/);
+  assert.doesNotMatch(html, /data-settings-panel="notificationHistory"/);
+  assert.match(html, /id="notificationsButton"/);
+  assert.match(html, /id="notificationsButtonMobile"/);
+  assert.match(html, /id="notificationsModal"/);
+  const modalStart = html.indexOf('id="notificationsModal"');
+  const modalEnd = html.indexOf('</blora-dialog>', modalStart);
+  assert.ok(modalStart >= 0 && modalEnd > modalStart, 'missing notifications modal');
+  assert.ok(html.slice(modalStart, modalEnd).includes('id="notificationsList"'), 'notification list belongs to notifications modal');
+  assert.match(html, /id="notificationsClearBtn"/);
+  assert.match(html, /data-i18n="查看通知记录"/);
 });
 
 test('Harness Hook 区块覆盖五个 P1 harness 且命令可复制', () => {
@@ -54,7 +60,7 @@ test('Harness Hook 区块覆盖五个 P1 harness 且命令可复制', () => {
   assert.match(settingsJs, /copyHarnessHookCommand\(cli\)/);
   assert.match(settingsJs, /\/api\/client-events\/live\?window=86400/);
   assert.match(settingsJs, /refreshHarnessHookStatus\(\)/);
-  assert.match(html, /\/js\/app\/settings\.js\?v=settings-sidebar-20261216/);
+  assert.match(html, /\/js\/app\/settings\.js\?v=settings-sidebar-20261217/);
 });
 
 test('新增文案在中英文目录中都有条目', () => {
@@ -74,6 +80,8 @@ test('新增文案在中英文目录中都有条目', () => {
     '工具调用（仅计入摘要）',
     '已开启合并推送',
     '已关闭合并推送',
+    '通知记录',
+    '查看通知记录',
   ];
   for (const key of keys) {
     assert.equal(typeof zh[key], 'string', `zh missing: ${key}`);

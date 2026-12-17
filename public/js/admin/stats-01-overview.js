@@ -149,6 +149,7 @@
       if (tabContent) {
         tabContent.style.display = 'block';
       }
+      window.CrewRouterLiquid?.scan?.();
 
       if (tab === 'overview') window.CrewRouterQuotaStats?.refresh('admin');
       if (tab === 'multi') {
@@ -157,6 +158,13 @@
       }
       if (tab === 'messages') {
         this.loadMessageStats();
+      }
+      if (tab === 'billing' && !this._automaticBillingDataLoaded) {
+        this.loadAutomaticBillingData();
+      }
+      if (tab === 'database' && !this._databaseStatsLoaded) {
+        this._databaseStatsLoaded = true;
+        this.loadDatabaseStats();
       }
       if (tab === 'latency') {
         this.loadLatencyStats();
@@ -181,6 +189,15 @@
           this.renderProviderStatsTable();
         }, 50);
       }
+    },
+
+    async openAdminStatsTab(tab = 'overview') {
+      await this.navigateTo('adminStats');
+      if (this.currentPage !== 'adminStats') return;
+      this.closeMobileStatsDetail?.();
+      this.switchStatsTab(tab);
+      window.CrewRouterLiquid?.scan?.();
+      window.scrollTo({ top: 0 });
     },
 
     async loadMessageStats() {

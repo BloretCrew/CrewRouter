@@ -61,14 +61,15 @@ async function main(){
  try{await cdp.send('Page.enable');for(const width of [1440,390]){
  await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});await cdp.send('Page.navigate',{url:`${base}/console#settings`});
  for(let i=0;i<100;i++){if(await cdp.evaluate(`typeof app !== 'undefined'&&!!app.user`))break;await sleep(100);}
- await cdp.evaluate(`app.showSettingsCategory('notificationHistory')`);
- await cdp.evaluate(`(()=>{const original=window.fetch.bind(window);window.__notifications=[{id:1,title:'请求异常',body:'HTTP 502: '+ 'long error '.repeat(20),created_at:new Date().toISOString()},{id:2,title:'请求异常',body:'Read notification',created_at:new Date().toISOString(),read_at:'read'}];window.fetch=async(url,options={})=>{const u=String(url);if(u.startsWith('/api/user/notifications')){if(options.method==='PUT')window.__notifications[0].read_at='read';if(options.method==='DELETE')window.__notifications=u==='/api/user/notifications'?[]:window.__notifications.filter(e=>e.id!==2);return new Response(JSON.stringify(options.method?{}:window.__notifications),{status:200});}return original(url,options);};return app.loadNotifications();})()`);
+ await cdp.evaluate(`(()=>{const original=window.fetch.bind(window);window.__notifications=[{id:1,title:'请求异常',body:'HTTP 502: '+ 'long error '.repeat(20),created_at:new Date().toISOString()},{id:2,title:'请求异常',body:'Read notification',created_at:new Date().toISOString(),read_at:'read'}];window.fetch=async(url,options={})=>{const u=String(url);if(u.startsWith('/api/user/notifications')){if(options.method==='PUT')window.__notifications[0].read_at='read';if(options.method==='DELETE')window.__notifications=u==='/api/user/notifications'?[]:window.__notifications.filter(e=>e.id!==2);return new Response(JSON.stringify(options.method?{}:window.__notifications),{status:200});}return original(url,options);};app.openNotificationsModal();})()`);
+ for(let i=0;i<60;i++){if(await cdp.evaluate(`document.querySelector('#notificationsModal').hasAttribute('open')&&document.querySelectorAll('.notification-card').length===2`))break;await sleep(100);}
+ assert.ok(await cdp.evaluate(`document.querySelector('#notificationsModal').hasAttribute('open')&&!!document.querySelector('#notificationsModal #notificationsList')`),'通知弹窗打开');
  assert.ok(await cdp.click('.notification-card button[onclick="app.markNotificationRead(1)"]'),'标记已读');
  assert.ok(await cdp.evaluate(`document.querySelectorAll('.notification-card.is-unread').length===0`),'已读状态更新');
  assert.ok(await cdp.click('.notification-card button[onclick="app.deleteNotification(2)"]'),'删除通知');
  assert.ok(await cdp.evaluate(`document.querySelectorAll('.notification-card').length===1`),'删除后列表同步');
  assert.ok(await cdp.evaluate(`(()=>{const e=document.querySelector('.notification-card');return e.scrollWidth<=e.clientWidth&&parseFloat(getComputedStyle(e).borderRadius)>0;})()`),'长内容无溢出圆角卡片');
- assert.ok(await cdp.click('#settingsPage button[onclick="app.clearNotifications()"]'),'清空通知');
+ assert.ok(await cdp.click('#notificationsClearBtn'),'清空通知');
  assert.ok(await cdp.evaluate(`document.getElementById('notificationsList').textContent.includes(t('暂无通知'))`),'空状态');
  console.log(`PASS notifications ${width}px`);
  }}finally{cdp.ws.close();await fetch(`${debugging}/json/close/${target.id}`);}

@@ -96,201 +96,12 @@
         }[source.status] || source.status;
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
         }).join(' · '));
-        await this.loadAutomaticBillingRatesQuotes(1);
-        if (data.pending_preview?.model_count > 0) {
-          await this.loadAutomaticBillingRatesPreviewPage(1);
-        } else if (data.pending_preview) {
-          this.renderAutomaticBillingRatesPreview(data.pending_preview);
-        }
         const disable = document.getElementById('disableAutomaticBillingRates');
         if (disable) disable.hidden = data.settings.enabled !== true;
       } catch (error) {
         console.error(t('加载自动倍率状态失败:'), error);
         setStatus('自动倍率状态加载失败，其他设置不受影响');
       }
-    },
-    _escapeBillingText(value) {
-      return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-    },
-    _renderBillingPagination(host, pagination, label, handler) {
-      if (!host) return;
-      const page = Number(pagination?.page) || 1;
-      const totalPages = Math.max(1, Number(pagination?.total_pages) || 0);
-      const total = Number(pagination?.total) || 0;
-      const wrap = document.createElement('div');
-      wrap.className = 'settings-pagination';
-      wrap.setAttribute('aria-label', label + '分页');
-      const prev = document.createElement('button');
-      prev.type = 'button';
-      prev.className = 'blora-button';
-      prev.dataset.variant = 'outline';
-      prev.dataset.size = 'sm';
-      prev.textContent = '上一页';
-      prev.disabled = page <= 1;
-      prev.addEventListener('click', () => handler(page - 1));
-      const info = document.createElement('span');
-      info.className = 'settings-pagination-info';
-      info.textContent = `第 ${page} / ${totalPages} 页 · 共 ${total} 条`;
-      const next = document.createElement('button');
-      next.type = 'button';
-      next.className = 'blora-button';
-      next.dataset.variant = 'outline';
-      next.dataset.size = 'sm';
-      next.textContent = '下一页';
-      next.disabled = page >= totalPages;
-      next.addEventListener('click', () => handler(page + 1));
-      wrap.append(prev, info, next);
-      host.append(wrap);
-    },
-    async loadAutomaticBillingRatesQuotes(page = 1) {
-      const box = document.getElementById('automaticBillingRatesQuotes');
-      if (!box) return;
-      const safePage = Math.max(1, Number(page) || 1);
-      this._automaticBillingRatesQuotePage = safePage;
-      const response = await fetch(`/api/admin/billing-rates?view=quotes&page=${safePage}&page_size=20`, { credentials: 'same-origin', cache: 'no-store' });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data) {
-        box.innerHTML = `<p class="settings-error">${this._escapeBillingText(data?.error || '报价加载失败')}</p>`;
-        return;
-      }
-      const escape = value => this._escapeBillingText(value);
-      const quotes = Array.isArray(data.quotes) ? data.quotes : [];
-      const rows = quotes.map(quote => {
-        const rate = quote.exchange_rate == null ? '汇率不可用' : '汇率 ' + Number(quote.exchange_rate).toFixed(6);
-        const prices = [
-          '输入 ' + quote.currency + ' ' + quote.input_price,
-          '输出 ' + quote.currency + ' ' + quote.output_price,
-          quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
-          quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
-        ].filter(Boolean).join(' / ');
-        const sourceStatus = quote.eligible_for_fit === true
-          ? '当前可用于拟合'
-          : (quote.source_status === 'ok' ? '报价已超过 14 天有效期' : '当前来源状态 ' + (quote.source_status || 'unknown')) + '，此报价不用于倍率拟合' + (quote.source_error ? '：' + quote.source_error : '');
-        return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.provider_name || quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
-      }).join('');
-      box.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
-      this._renderBillingPagination(box, data.pagination, '报价', nextPage => this.loadAutomaticBillingRatesQuotes(nextPage));
-    },
-    async loadAutomaticBillingRatesPreviewPage(page = 1) {
-      const box = document.getElementById('automaticBillingRatesPreview');
-      if (!box) return;
-      const safePage = Math.max(1, Number(page) || 1);
-      this._automaticBillingRatesPreviewPage = safePage;
-      const response = await fetch(`/api/admin/billing-rates?view=preview&page=${safePage}&page_size=20`, { credentials: 'same-origin', cache: 'no-store' });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        box.innerHTML = `<p class="settings-error">${this._escapeBillingText(data?.error || '倍率预览加载失败')}</p>`;
-        return;
-      }
-      this.renderAutomaticBillingRatesPreview(data?.pending_preview || null, data?.pagination || null);
-    },
-    async createAutomaticBillingRatesPreview() {
-      const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = '正在抓取价格并计算预览…';
-      const response = await fetch('/api/admin/billing-rates/preview', { method: 'POST' });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { if (status) status.textContent = data.error || '预览生成失败'; return; }
-      if (data.models) {
-        await this.loadAutomaticBillingRatesPreviewPage(1);
-      } else {
-        this.renderAutomaticBillingRatesPreview(data, null);
-      }
-      if (status) status.textContent = '预览已生成，请检查后确认应用';
-    },
-    async saveAutomaticBillingRatesSettings() {
-      const status = document.getElementById('automaticBillingRatesStatus');
-      const body = {};
-      const response = await fetch('/api/admin/billing-rates/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok) {
-        this._automaticBillingRatesPage = 1;
-        await this.loadAutomaticBillingRatesSettings();
-      }
-      const refresh = data.source_refresh;
-      const refreshMessage = refresh?.error
-        ? '，来源立即刷新失败：' + refresh.error
-        : refresh?.skipped === 'locked'
-          ? '，已有价格同步任务运行中，请稍后检查来源状态'
-          : refresh?.failedSources?.length
-            ? '，来源抓取失败：' + refresh.failedSources.map(source => source.source + (source.error ? '（' + source.error + '）' : '')).join('、')
-          : refresh?.updatedSources?.length
-            ? '，已刷新来源：' + refresh.updatedSources.join('、')
-            : '';
-      if (status) status.textContent = response.ok ? '自动倍率设置已保存' + refreshMessage : (data.error || '设置保存失败');
-    },
-    renderAutomaticBillingRatesPreview(preview, pagination = null) {
-      const box = document.getElementById('automaticBillingRatesPreview');
-      if (!box) return;
-      if (!preview) { box.innerHTML = ''; return; }
-      const escape = value => this._escapeBillingText(value);
-      const rows = (preview.models || []).map(item => {
-        const modelStatus = item.status === 'ready'
-          ? (item.zero_multiplier_requires_confirmation ? '零倍率待人工确认，定时更新保留零值' : '可计算')
-          : (item.reason || item.status || '无法计算');
-        const price = item.status === 'ready'
-          ? escape(item.quote_currency + ' ' + item.input_price_cny_per_million + ' / ' + item.output_price_cny_per_million + ' 元/M Token，汇率 ' + Number(item.exchange_rate).toFixed(6))
-          : escape(item.reason);
-        const multiplier = item.status === 'ready'
-          ? Number(item.current_multiplier).toFixed(4) + ' → ' + Number(item.proposed_multiplier).toFixed(4) + '（目标 ' + Number(item.target_multiplier).toFixed(4) + '）'
-          : '保持当前值';
-        const cacheMultiplier = item.status === 'ready' && item.proposed_cache_multiplier != null
-          ? '；缓存倍率 ' + Number(item.current_cache_multiplier ?? 1).toFixed(4) + ' → ' + Number(item.proposed_cache_multiplier).toFixed(4)
-          : '';
-        const sourceLabel = (item.quotes || []).map(quote => {
-          const prices = [
-            '输入 ' + quote.currency + ' ' + quote.input_price,
-            '输出 ' + quote.currency + ' ' + quote.output_price,
-            quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
-            quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
-          ].filter(Boolean).join(' / ');
-          const rate = Number(quote.exchange_rate);
-          const converted = Number.isFinite(rate) ? '；人民币输入/输出 ' + (Number(quote.input_price) * rate) + ' / ' + (Number(quote.output_price) * rate) + ' 元/百万 Token' : '；人民币汇率不可用';
-          const fetched = quote.fetched_at ? '；抓取于 ' + new Date(quote.fetched_at).toLocaleString() : '';
-          const fitStatus = quote.eligible_for_fit !== true
-            ? '；当前来源状态 ' + (quote.source_status || 'unknown') + '，或缺少完整报价/有效汇率，此报价不参与拟合'
-            : '';
-          return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched + fitStatus);
-        }).join(' · ');
-        const fallback = item.image_price_fallback ? ' · 图片价按普通输入价回退' : '';
-        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier + cacheMultiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
-      }).join('');
-      const reviewNotice = preview.zero_multiplier_preserved
-        ? '<p role="status">零倍率表示该模型不扣积分。自动更新已保留这些模型的零倍率，其他模型仍按计划更新。</p>'
-        : '';
-      const skippedCount = Number(preview.skipped_model_count) || (preview.models || []).filter(item => item.status !== 'ready').length;
-      const skippedNotice = skippedCount
-        ? '<p role="status">' + skippedCount + ' 个模型当前无法计算，已保持原倍率。请根据状态说明补充报价、汇率或可用用量。</p>'
-        : '';
-      const button = preview.scheduled ? '' : '<button type="button" class="btn btn-primary" id="approveAutomaticBillingRates">确认并启用自动倍率</button>';
-      box.innerHTML = reviewNotice + skippedNotice + '<div><table class="data-table"><thead><tr><th>模型</th><th>状态</th><th>当前 → 建议倍率</th><th>报价来源</th><th>折算价格</th><th>用量窗口</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + button;
-      document.getElementById('approveAutomaticBillingRates')?.addEventListener('click', () => this.approveAutomaticBillingRates());
-      const meta = pagination || (preview.pagination ? preview.pagination : null);
-      if (meta) this._renderBillingPagination(box, meta, '预览', nextPage => this.loadAutomaticBillingRatesPreviewPage(nextPage));
-      else if (Array.isArray(preview.models) && preview.models.length > 20) {
-        const total = preview.models.length;
-        this._renderBillingPagination(box, { page: 1, page_size: 20, total, total_pages: Math.ceil(total / 20) }, '预览', nextPage => this.loadAutomaticBillingRatesPreviewPage(nextPage));
-      }
-    },
-    async approveAutomaticBillingRates() {
-      const response = await fetch('/api/admin/billing-rates/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) });
-      const data = await response.json();
-      const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = response.ok ? '倍率已应用，自动更新已启用' : (data.error || '应用失败');
-      if (response.ok) {
-        this._automaticBillingRatesPage = 1;
-        await this.loadAutomaticBillingRatesSettings();
-      }
-    },
-    async disableAutomaticBillingRates() {
-      const response = await fetch('/api/admin/billing-rates/disable', { method: 'POST' });
-      const data = await response.json().catch(() => ({}));
-      const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = response.ok ? '自动倍率已关闭，价格采集继续运行' : (data.error || '停用失败');
-      if (response.ok) await this.loadAutomaticBillingRatesSettings();
     },
 
     toggleModelSyncSettings() {
@@ -506,6 +317,7 @@
       if (title) title.textContent = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
       if (!options.skipHistory) this._writeAdminSettingsQuery(category);
       this._loadAdminSettingsCategory(category, options);
+      window.CrewRouterLiquid?.scan?.();
       window.dispatchEvent(new CustomEvent('crewrouter:admin-settings-category', { detail: { category } }));
       return true;
     },
@@ -579,7 +391,10 @@
 
     async _loadAdminSettingsCategory(category, options = {}) {
       this._adminSettingsCategoryLoaded = this._adminSettingsCategoryLoaded || {};
+      this._adminSettingsCategoryRequests = this._adminSettingsCategoryRequests || {};
       if (this._adminSettingsCategoryLoaded[category] && !options.force) return;
+      if (this._adminSettingsCategoryRequests[category] && !options.force) return this._adminSettingsCategoryRequests[category];
+      const pending = (async () => {
       const requestId = (this._adminSettingsCategoryRequestId = (this._adminSettingsCategoryRequestId || 0) + 1);
       const isCurrent = () => this._activeAdminSettingsCategory === category
         && this._adminSettingsCategoryRequestId === requestId;
@@ -629,13 +444,14 @@
             if (agg) agg.checked = retention.agg_enabled !== false;
           }
           await window.CrewRouterRequestQuotaConfig?.load?.();
-        } else if (category === 'database') {
-          await this.loadDatabaseStats();
         }
         if (isCurrent()) this._adminSettingsCategoryLoaded[category] = true;
       } catch (error) {
         console.error(t('加载设置分类失败:'), error);
       }
+      })().finally(() => { delete this._adminSettingsCategoryRequests[category]; });
+      this._adminSettingsCategoryRequests[category] = pending;
+      return pending;
     },
 
     async _saveAdminSettingsScope(scope, form) {

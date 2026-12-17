@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/provider-model-picker.css?v=restore-0930-unified-20261003">
   <link rel="stylesheet" href="/css/main.css?v=model-test-dialog-20261003">
   <link rel="stylesheet" href="/css/admin-model-library-base.css?v=split-20261025">
-  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261216">
+  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/retention-settings.css?v=1">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-31">
@@ -77,7 +77,7 @@
   <link rel="stylesheet" href="/css/admin-error-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-audit-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-prompts-blora.css?v=lg-1">
-  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=settings-sidebar-20261216">
+  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/admin-plugins-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-dialogs-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-45">
@@ -88,7 +88,7 @@
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-39" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-glass.js?v=watch-compact-20261217" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-50" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <script src="/js/i18n.js?v=cr-liquid-41" defer></script>
   <script src="/js/shared/model-multiplier.js?v=expected-multiplier-20261211" defer></script>
@@ -107,8 +107,8 @@
   <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/harness-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-sidebar-20261216">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-sidebar-20261217">
   <script src="/js/vendor/fluent-icons.js" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-46">
 </head>
@@ -780,6 +780,14 @@
               <span data-fluent-icon="chat-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="消息分析">
               消息分析
             </span></button>
+            <button onclick="adminApp.switchStatsTab('billing')">
+              <span data-fluent-icon="money-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="计费数据">
+              计费数据
+            </span></button>
+            <button onclick="adminApp.switchStatsTab('database')">
+              <span data-fluent-icon="database-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="数据库">
+              数据库
+            </span></button>
             <button onclick="adminApp.switchStatsTab('logs')">
               <span data-fluent-icon="document-text-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="调用记录">
               调用记录
@@ -1256,6 +1264,51 @@
               <button id="usageLogNextBtn" class="blora-button" onclick="adminApp.loadUsageLogs(adminApp.usageLogPage + 1)" data-variant="secondary"><span data-i18n="下一页">下一页</span></button>
             </div>
           </div>
+
+          <!-- 计费数据：首次打开时懒加载报价与倍率预览 -->
+          <div id="statsTabBilling" class="stats-tab-content" style="display:none;">
+            <div id="automaticBillingRatesQuotes" class="settings-billing-data" style="overflow:auto;">
+              <p class="settings-hint">正在读取报价…</p>
+            </div>
+            <div id="automaticBillingRatesPreview" class="settings-billing-data" style="overflow:auto;margin-top:18px;"></div>
+          </div>
+
+          <!-- 数据库监控：首次打开时懒加载 -->
+          <div id="statsTabDatabase" class="stats-tab-content" style="display:none;">
+            <div id="databaseStatsSection" class="database-stats-tab-content">
+              <div class="database-stats-heading">
+                <div><h2 data-i18n="数据库状态">数据库状态</h2><p id="databaseStatsUpdated" role="status"></p></div>
+                <button type="button" class="blora-button" id="databaseStatsRefreshBtn" data-variant="secondary" data-size="sm" data-i18n="刷新">刷新</button>
+              </div>
+              <div id="databaseStatsDashboard" hidden>
+                <div class="database-stats-grid">
+                  <div class="database-stats-panel"><span data-i18n="数据库">数据库</span><strong id="databaseStatsName"></strong><small id="databaseStatsVersion"></small></div>
+                  <div class="database-stats-panel"><span data-i18n="数据库大小">数据库大小</span><strong id="databaseStatsSize"></strong><small id="databaseStatsStarted"></small></div>
+                  <div class="database-stats-panel"><span data-i18n="实例客户端连接">实例客户端连接</span><strong id="databaseStatsConnections"></strong><progress id="databaseStatsConnectionMeter" aria-labelledby="databaseStatsConnectionLabel" hidden></progress><small id="databaseStatsConnectionLabel" data-i18n="占实例配置连接上限">占实例配置连接上限</small></div>
+                  <div class="database-stats-panel"><span id="databaseStatsCacheLabel" data-i18n="共享缓冲区命中率">共享缓冲区命中率</span><strong id="databaseStatsCache"></strong><progress id="databaseStatsCacheMeter" aria-labelledby="databaseStatsCacheLabel" max="1" hidden></progress></div>
+                </div>
+                <div class="database-stats-grid">
+                  <section class="database-stats-panel" aria-labelledby="databaseStatsSessionsHeading">
+                    <h3 id="databaseStatsSessionsHeading" data-i18n="当前数据库连接">当前数据库连接</h3>
+                    <dl id="databaseStatsSessions" class="database-stats-metrics"></dl>
+                  </section>
+                  <section class="database-stats-panel" aria-labelledby="databaseStatsActivityHeading">
+                    <h3 id="databaseStatsActivityHeading" data-i18n="当前数据库累计活动">当前数据库累计活动</h3>
+                    <dl id="databaseStatsActivity" class="database-stats-metrics"></dl>
+                    <small id="databaseStatsReset"></small>
+                  </section>
+                </div>
+                <section class="database-stats-panel" aria-labelledby="databaseStatsTablesHeading">
+                  <h3 id="databaseStatsTablesHeading" data-i18n="占用空间最大的 10 张表">占用空间最大的 10 张表</h3>
+                  <div id="databaseStatsLegend" class="database-stats-legend" hidden>
+                    <span class="database-stats-data" data-i18n="表数据及附属存储">表数据及附属存储</span>
+                    <span class="database-stats-index" data-i18n="索引">索引</span>
+                  </div>
+                  <div id="databaseStatsTables" class="database-stats-tables" data-m-no-cards="1"></div>
+                </section>
+              </div>
+            </div>
+          </div>
     </div>
       </div>
 
@@ -1394,96 +1447,62 @@
                     <div class="settings-sidebar-heading">设置</div>
                     <div class="settings-nav-group">
                       <p class="settings-nav-group-label">系统</p>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="general">
-                        <span class="settings-nav-icon" data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>常规</strong>
-                          <small>系统名称、积分与 API 密钥</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="billing">
-                        <span class="settings-nav-icon" data-fluent-icon="money-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>计费与倍率</strong>
-                          <small>计费模式与自动倍率</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="models">
-                        <span class="settings-nav-icon" data-fluent-icon="developer-board-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>模型与榜单</strong>
-                          <small>模型列表、同步与外部榜单</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="appearance">
-                        <span class="settings-nav-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>外观</strong>
-                          <small>界面背景与默认主题</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="notifications">
-                        <span class="settings-nav-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>通知与公告</strong>
-                          <small>弹窗通知</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="updates">
-                        <span class="settings-nav-icon" data-fluent-icon="arrow-clockwise-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>版本与更新</strong>
-                          <small>检查更新与一键更新</small>
-                        </span>
-                      </button>
+                      <div class="settings-nav-list">
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="general">
+                          <span class="settings-nav-icon" data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>常规</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="billing">
+                          <span class="settings-nav-icon" data-fluent-icon="money-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>计费与倍率</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="models">
+                          <span class="settings-nav-icon" data-fluent-icon="developer-board-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>模型与榜单</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="appearance">
+                          <span class="settings-nav-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>外观</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="notifications">
+                          <span class="settings-nav-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>通知与公告</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="updates">
+                          <span class="settings-nav-icon" data-fluent-icon="arrow-clockwise-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>版本与更新</strong></span>
+                        </button>
+                      </div>
                     </div>
                     <div class="settings-nav-group">
                       <p class="settings-nav-group-label">访问与集成</p>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="auth">
-                        <span class="settings-nav-icon" data-fluent-icon="person-key-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>账户与认证</strong>
-                          <small>邀请、飞书登录与 OAuth 应用</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="network">
-                        <span class="settings-nav-icon" data-fluent-icon="globe-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>网络与代理</strong>
-                          <small>系统代理与代理池</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="agent">
-                        <span class="settings-nav-icon" data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>Blora Agent</strong>
-                          <small>联网搜索与链接抓取</small>
-                        </span>
-                      </button>
+                      <div class="settings-nav-list">
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="auth">
+                          <span class="settings-nav-icon" data-fluent-icon="person-key-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>账户与认证</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="network">
+                          <span class="settings-nav-icon" data-fluent-icon="globe-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>网络与代理</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="agent">
+                          <span class="settings-nav-icon" data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>Blora Agent</strong></span>
+                        </button>
+                      </div>
                     </div>
                     <div class="settings-nav-group">
                       <p class="settings-nav-group-label">数据与隐私</p>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="data">
-                        <span class="settings-nav-icon" data-fluent-icon="archive-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>数据管理</strong>
-                          <small>压缩、清理与额度采集</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="database">
-                        <span class="settings-nav-icon" data-fluent-icon="database-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>数据库</strong>
-                          <small>容量、连接与表占用</small>
-                        </span>
-                      </button>
-                      <button type="button" class="settings-nav-item" data-admin-settings-category="privacy">
-                        <span class="settings-nav-icon" data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-                        <span class="settings-nav-label">
-                          <strong>隐私与上报</strong>
-                          <small>登录状态与使用统计上报</small>
-                        </span>
-                      </button>
+                      <div class="settings-nav-list">
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="data">
+                          <span class="settings-nav-icon" data-fluent-icon="archive-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>数据管理</strong></span>
+                        </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="privacy">
+                          <span class="settings-nav-icon" data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong>隐私与上报</strong></span>
+                        </button>
+                      </div>
                     </div>
                   </nav>
           <div class="settings-content">
@@ -1557,11 +1576,12 @@
                                   </div>
                                   <p>供应商价格 JSON 每项需含 id、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。</p>
                                   <p id="automaticBillingRatesStatus" role="status" style="margin-top:10px;"></p>
-                                  <div id="automaticBillingRatesQuotes" style="overflow:auto;margin-top:12px;"></div>
-                                  <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">保存自动倍率设置</button>
-                                  <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.createAutomaticBillingRatesPreview()">抓取报价并生成倍率预览</button>
-                                  <button type="button" id="disableAutomaticBillingRates" class="blora-button" data-variant="outline" onclick="adminApp.disableAutomaticBillingRates()" hidden>关闭自动倍率</button>
-                                  <div id="automaticBillingRatesPreview" style="overflow:auto;margin-top:12px;"></div>
+                                  <div class="settings-actions">
+                                    <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">保存自动倍率设置</button>
+                                    <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.createAutomaticBillingRatesPreview()">抓取报价并生成倍率预览</button>
+                                    <button type="button" id="disableAutomaticBillingRates" class="blora-button" data-variant="outline" onclick="adminApp.disableAutomaticBillingRates()" hidden>关闭自动倍率</button>
+                                    <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.openAdminStatsTab('billing')">在统计信息中查看报价与预览</button>
+                                  </div>
                                 </section>
                     </section>
                     <section class="settings-panel admin-settings-panel settings-category-models" data-admin-settings-panel="models" aria-labelledby="admin-settings-heading-models" tabindex="-1">
@@ -1980,42 +2000,6 @@
                                   <div class="form-group"><label for="quotaConfig_lease_seconds" data-i18n="任务租约秒数">任务租约秒数</label><input class="input" type="number" id="quotaConfig_lease_seconds" name="lease_seconds" min="30" max="3600" step="1" value="120" required></div>
                                   <p role="status" aria-live="polite"></p><button type="submit" class="blora-button" data-variant="primary" disabled data-i18n="保存采集配置">保存采集配置</button>
                                 </form>
-                              </div>
-                    </section>
-                    <section class="settings-panel admin-settings-panel settings-category-database" data-admin-settings-panel="database" aria-labelledby="admin-settings-heading-database" tabindex="-1">
-                      <header class="settings-panel-header"><h2 id="admin-settings-heading-database">数据库</h2></header>
-                              <div class="content-section admin-settings-section admin-settings-category-database" id="databaseStatsSection">
-                                <div class="database-stats-heading">
-                                  <div><h2 data-i18n="数据库状态">数据库状态</h2><p id="databaseStatsUpdated" role="status"></p></div>
-                                  <button type="button" class="blora-button" id="databaseStatsRefreshBtn" data-variant="secondary" data-size="sm" data-i18n="刷新">刷新</button>
-                                </div>
-                                <div id="databaseStatsDashboard" hidden>
-                                  <div class="database-stats-grid">
-                                    <div class="database-stats-panel"><span data-i18n="数据库">数据库</span><strong id="databaseStatsName"></strong><small id="databaseStatsVersion"></small></div>
-                                    <div class="database-stats-panel"><span data-i18n="数据库大小">数据库大小</span><strong id="databaseStatsSize"></strong><small id="databaseStatsStarted"></small></div>
-                                    <div class="database-stats-panel"><span data-i18n="实例客户端连接">实例客户端连接</span><strong id="databaseStatsConnections"></strong><progress id="databaseStatsConnectionMeter" aria-labelledby="databaseStatsConnectionLabel" hidden></progress><small id="databaseStatsConnectionLabel" data-i18n="占实例配置连接上限">占实例配置连接上限</small></div>
-                                    <div class="database-stats-panel"><span id="databaseStatsCacheLabel" data-i18n="共享缓冲区命中率">共享缓冲区命中率</span><strong id="databaseStatsCache"></strong><progress id="databaseStatsCacheMeter" aria-labelledby="databaseStatsCacheLabel" max="1" hidden></progress></div>
-                                  </div>
-                                  <div class="database-stats-grid">
-                                    <section class="database-stats-panel" aria-labelledby="databaseStatsSessionsHeading">
-                                      <h3 id="databaseStatsSessionsHeading" data-i18n="当前数据库连接">当前数据库连接</h3>
-                                      <dl id="databaseStatsSessions" class="database-stats-metrics"></dl>
-                                    </section>
-                                    <section class="database-stats-panel" aria-labelledby="databaseStatsActivityHeading">
-                                      <h3 id="databaseStatsActivityHeading" data-i18n="当前数据库累计活动">当前数据库累计活动</h3>
-                                      <dl id="databaseStatsActivity" class="database-stats-metrics"></dl>
-                                      <small id="databaseStatsReset"></small>
-                                    </section>
-                                  </div>
-                                  <section class="database-stats-panel" aria-labelledby="databaseStatsTablesHeading">
-                                    <h3 id="databaseStatsTablesHeading" data-i18n="占用空间最大的 10 张表">占用空间最大的 10 张表</h3>
-                                    <div id="databaseStatsLegend" class="database-stats-legend" hidden>
-                                      <span class="database-stats-data" data-i18n="表数据及附属存储">表数据及附属存储</span>
-                                      <span class="database-stats-index" data-i18n="索引">索引</span>
-                                    </div>
-                                    <div id="databaseStatsTables" class="database-stats-tables" data-m-no-cards="1"></div>
-                                  </section>
-                                </div>
                               </div>
                     </section>
                     <section class="settings-panel admin-settings-panel settings-category-privacy" data-admin-settings-panel="privacy" aria-labelledby="admin-settings-heading-privacy" tabindex="-1">
@@ -3212,7 +3196,7 @@
   <script src="/js/admin-policies-members.js?v=refactor-20261129" defer></script>
   <script src="/js/admin-policies-exceptions.js?v=refactor-20261129" defer></script>
   <script src="/js/admin-policies-notify.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/core.js?v=cloud-agent-1" defer></script>
+  <script src="/js/admin/core.js?v=settings-sidebar-20261217" defer></script>
   <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/models-00-list.js?v=model-series-icons-20261216" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261216" defer></script>
@@ -3240,8 +3224,8 @@
   <script src="/js/admin/testing.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-00-multidimension.js?v=cr-liquid-27" defer></script>
   <script src="/js/stats-bento-desktop.js?v=stats-quota-42" defer></script>
-  <script src="/js/stats-mobile-ios27.js?v=20261207b" defer></script>
-  <script src="/js/admin/stats-01-overview.js?v=stats-quota-42" defer></script>
+  <script src="/js/stats-mobile-ios27.js?v=settings-sidebar-20261217" defer></script>
+  <script src="/js/admin/stats-01-overview.js?v=settings-sidebar-20261217" defer></script>
   <script src="/js/admin/stats-02-message-latency.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-04-chart-tables.js?v=refactor-20261129" defer></script>
@@ -3250,7 +3234,8 @@
   <script src="/js/admin/logs-01-usage-logs.js?v=cr-liquid-27" defer></script>
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/settings.js?v=claude-login-20261217" defer></script>
+  <script src="/js/admin/billing-data.js?v=settings-sidebar-20261217" defer></script>
+  <script src="/js/admin/settings.js?v=settings-sidebar-20261217" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>

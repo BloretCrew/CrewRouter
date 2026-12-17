@@ -74,7 +74,7 @@
   <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-39" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-glass.js?v=watch-compact-20261217" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-50" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=model-series-icons-20261217">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
@@ -89,9 +89,9 @@
   <link rel="stylesheet" href="/css/balance-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
-  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261216">
+  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
-  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-sidebar-20261216">
+  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
   <link rel="stylesheet" href="/css/blora-agent.css?v=model-series-icons-20261217">
@@ -113,8 +113,8 @@
   <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/harness-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-sidebar-20261216">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-sidebar-20261217">
   <script src="/js/vendor/fluent-icons.js" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-46">
 </head>
@@ -135,6 +135,9 @@
       <img src="/icon-192.png" alt="Logo">
     </div>
     <div class="mobile-topbar-title" id="mobilePageTitle"><span data-i18n="控制台">控制台</span></div>
+    <button id="notificationsButtonMobile" class="blora-button" type="button" title="通知记录" data-i18n-title="通知记录" style="width:32px;height:32px;" data-variant="secondary" data-size="icon" onclick="app.openNotificationsModal()">
+      <span data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+    </button>
     <button id="themeToggleMobile" class="blora-button" title="切换主题" data-i18n-title="切换主题" style="width:32px;height:32px;" data-variant="secondary" data-size="icon">
       <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
       <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
@@ -251,6 +254,9 @@
       <div class="content-header lg-scope">
         <h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
         <div class="theme-toggle">
+          <button id="notificationsButton" class="blora-button" type="button" title="通知记录" data-i18n-title="通知记录" data-variant="secondary" data-size="icon" onclick="app.openNotificationsModal()">
+            <span data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+          </button>
           <button id="themeToggle" class="blora-button" title="切换主题" data-i18n-title="切换主题" data-variant="secondary" data-size="icon">
             <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
@@ -1477,48 +1483,50 @@
             </div>
             <div class="settings-nav-group">
               <p class="settings-nav-group-label"><span data-i18n="账户">账户</span></p>
-            <button type="button" class="settings-nav-item" data-settings-category="profile">
-              <span class="settings-nav-icon" data-fluent-icon="person-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="个人资料">个人资料</span></strong><small><span data-i18n="头像与个人信息">头像与个人信息</span></small></span>
-            </button>
-            <button type="button" class="settings-nav-item" data-settings-category="security">
-              <span class="settings-nav-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="账户与安全">账户与安全</span></strong><small><span data-i18n="双重认证、通行密钥、账号绑定与密码">双重认证、通行密钥、账号绑定与密码</span></small></span>
-            </button>
+              <div class="settings-nav-list">
+                <button type="button" class="settings-nav-item" data-settings-category="profile">
+                  <span class="settings-nav-icon" data-fluent-icon="person-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="个人资料">个人资料</span></strong></span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-category="security">
+                  <span class="settings-nav-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="账户与安全">账户与安全</span></strong></span>
+                </button>
+              </div>
             </div>
             <div class="settings-nav-group">
               <p class="settings-nav-group-label"><span data-i18n="偏好">偏好</span></p>
-            <button type="button" class="settings-nav-item" data-settings-category="interface">
-              <span class="settings-nav-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="外观">外观</span></strong><small><span data-i18n="玻璃效果、动态性能、背景与主题">玻璃效果、动态性能、背景与主题</span></small></span>
-            </button>
-            <button type="button" class="settings-nav-item" data-settings-category="notifications">
-              <span class="settings-nav-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="Bark 推送与客户端事件">Bark 推送与客户端事件</span></small></span>
-            </button>
-            <button type="button" class="settings-nav-item" data-settings-category="notificationHistory">
-              <span class="settings-nav-icon" data-fluent-icon="mail-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="通知记录">通知记录</span></strong><small><span data-i18n="查看已保存的站内通知">查看已保存的站内通知</span></small></span>
-            </button>
-            <button type="button" class="settings-nav-item" data-settings-category="signature">
-              <span class="settings-nav-icon" data-fluent-icon="signature-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="API 签名">API 签名</span></strong><small><span data-i18n="自定义 API 回复签名">自定义 API 回复签名</span></small></span>
-            </button>
+              <div class="settings-nav-list">
+                <button type="button" class="settings-nav-item" data-settings-category="interface">
+                  <span class="settings-nav-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="外观">外观</span></strong></span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-category="notifications">
+                  <span class="settings-nav-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="通知">通知</span></strong></span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-category="signature">
+                  <span class="settings-nav-icon" data-fluent-icon="signature-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="API 签名">API 签名</span></strong></span>
+                </button>
+              </div>
             </div>
             <div class="settings-nav-group">
               <p class="settings-nav-group-label"><span data-i18n="应用">应用</span></p>
-            <button type="button" class="settings-nav-item" data-settings-category="plugins">
-              <span class="settings-nav-icon" data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="插件">插件</span></strong><small><span data-i18n="插件数据授权">插件数据授权</span></small></span>
-            </button>
-            <button type="button" class="settings-nav-item" data-settings-category="desktop" id="desktopSettingsCard" hidden>
-              <span class="settings-nav-icon" data-fluent-icon="desktop-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></strong><small><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></small></span>
-            </button>
-            <button type="button" class="settings-nav-item" data-settings-category="about">
-              <span class="settings-nav-icon" data-fluent-icon="info-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-              <span class="settings-nav-label"><strong><span data-i18n="关于 CrewRouter">关于 CrewRouter</span></strong><small><span data-i18n="版本与相关链接">版本与相关链接</span></small></span>
-            </button>
+              <div class="settings-nav-list">
+                <button type="button" class="settings-nav-item" data-settings-category="plugins">
+                  <span class="settings-nav-icon" data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="插件">插件</span></strong></span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-category="desktop" id="desktopSettingsCard" hidden>
+                  <span class="settings-nav-icon" data-fluent-icon="desktop-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></strong></span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-category="about">
+                  <span class="settings-nav-icon" data-fluent-icon="info-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="关于 CrewRouter">关于 CrewRouter</span></strong></span>
+                </button>
+              </div>
             </div>
           </nav>
           <div class="settings-content">
@@ -1699,6 +1707,7 @@
                             <h2><span data-i18n="通知设置">通知设置</span></h2>
                             <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。">额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。</span></p>
                           </div>
+                          <button type="button" class="blora-button" onclick="app.openNotificationsModal()" data-variant="secondary"><span data-i18n="查看通知记录">查看通知记录</span></button>
                         </div>
                         <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
                           <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -1778,13 +1787,6 @@
                           </div>
                           <p class="ak-dialog-note" style="margin-top:12px;"><span data-i18n="安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用">安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用</span> <code>cr hooks uninstall &lt;ID&gt; --yes</code></p>
                         </div>
-                      </div>
-            </section>
-            <section class="settings-panel settings-category-notificationHistory" data-settings-panel="notificationHistory" aria-labelledby="settings-heading-notificationHistory" tabindex="-1">
-              <header class="settings-panel-header"><h2 id="settings-heading-notificationHistory"><span data-i18n="通知记录">通知记录</span></h2></header>
-                      <div class="content-section settings-section settings-category-notificationHistory" style="margin-top:24px;">
-                        <div class="section-header"><h2><span data-i18n="我的通知">我的通知</span></h2><button type="button" class="blora-button" onclick="app.clearNotifications()" data-variant="secondary"><span data-i18n="清空通知">清空通知</span></button></div>
-                        <div id="notificationsList"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="加载中...">加载中...</span></div></div>
                       </div>
             </section>
             <section class="settings-panel settings-category-signature" data-settings-panel="signature" aria-labelledby="settings-heading-signature" tabindex="-1">
@@ -2699,7 +2701,7 @@
   <script src="/js/app/stats-01-overview.js?v=stats-quota-42" defer></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=leaderboard-44" defer></script>
   <script src="/js/stats-bento-desktop.js?v=stats-quota-43" defer></script>
-  <script src="/js/stats-mobile-ios27.js?v=20261207b" defer></script>
+  <script src="/js/stats-mobile-ios27.js?v=settings-sidebar-20261217" defer></script>
   <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a" defer></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129" defer></script>
   <script src="/js/app/testing.js?v=model-test-tasks-sync-20261217" defer></script>
@@ -2711,7 +2713,7 @@
   <script src="/js/app/prompts.js?v=refactor-20261129" defer></script>
   <script src="/js/app/balance.js?v=refactor-20261129" defer></script>
   <script src="/js/app/suites.js?v=suites-20261206b" defer></script>
-  <script src="/js/app/settings.js?v=claude-login-20261217" defer></script>
+  <script src="/js/app/settings.js?v=settings-sidebar-20261217" defer></script>
   <script src="/js/app/security.js?v=claude-login-20261217" defer></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/app/my-upstream.js?v=model-series-icons-20261217" defer></script>
@@ -3580,6 +3582,17 @@
   </style>
 
   <!-- 模型测试结果弹窗 -->
+  <blora-dialog id="notificationsModal" class="lg-scope" size="md" role="dialog" aria-modal="true" aria-labelledby="notificationsModalTitle">
+    <span slot="title" id="notificationsModalTitle" data-i18n="通知记录">通知记录</span>
+    <div class="notifications-modal-body">
+      <div id="notificationsList"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="加载中...">加载中...</span></div></div>
+    </div>
+    <div slot="footer" class="ak-dialog-actions">
+      <button type="button" id="notificationsClearBtn" class="blora-button" onclick="app.clearNotifications()" data-variant="secondary"><span data-i18n="清空通知">清空通知</span></button>
+      <button type="button" class="blora-button" onclick="app.closeNotificationsModal()" data-variant="primary"><span data-i18n="关闭">关闭</span></button>
+    </div>
+  </blora-dialog>
+
   <blora-dialog id="modelTestModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="modelTestTitle">
     <span slot="title" id="modelTestTitle"><span data-i18n="模型测试结果">模型测试结果</span></span>
     <div class="modal-content" style="max-width:640px;">

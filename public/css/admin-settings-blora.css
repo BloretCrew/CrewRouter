@@ -129,7 +129,7 @@
     box-shadow: none;
   }
   .blora-admin-settings-page .settings-sidebar-profile,
-  .blora-admin-settings-page .settings-nav-group {
+  .blora-admin-settings-page .settings-nav-list {
     border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
     border-radius: var(--blora-radius-lg);
     background: var(--blora-color-surface-default);
@@ -181,7 +181,7 @@
 }
 .lg-page.blora-admin-settings-page .settings-nav-item {
   color: var(--lg-fg);
-  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease);
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
 .lg-page.blora-admin-settings-page .settings-nav-item:hover { background: var(--lg-chip-bg); }
 .lg-page.blora-admin-settings-page .settings-nav-item:focus-visible {
@@ -189,6 +189,8 @@
   outline-offset: 2px;
 }
 .lg-page.blora-admin-settings-page .settings-nav-item:active { background: var(--lg-chip-active); }
+.lg-page.blora-admin-settings-page .settings-nav-list { border-radius: 12px; }
+.lg-page.blora-admin-settings-page .settings-nav-list[data-indicator] > .indicator { border-radius: 10px; }
 .lg-page.blora-admin-settings-page .settings-nav-item.is-active,
 .lg-page.blora-admin-settings-page .settings-nav-item[aria-current="page"] {
   background: var(--lg-accent-tint);
@@ -307,7 +309,7 @@
     box-shadow: none;
   }
   .lg-page.blora-admin-settings-page .settings-sidebar-profile,
-  .lg-page.blora-admin-settings-page .settings-nav-group {
+  .lg-page.blora-admin-settings-page .settings-nav-list {
     border: 1px solid var(--lg-divider);
     border-radius: var(--lg-radius-card);
     background: var(--sheet);
@@ -384,3 +386,14 @@
 }
 .database-stats-bar > span { background: var(--database-segment); }
 #databaseStatsSection [hidden] { display: none; }
+.database-stats-tab-content {
+  min-width: 0;
+  padding: 22px 24px;
+  border: 1px solid var(--lg-glass-border, var(--border));
+  border-radius: var(--lg-radius-panel, 16px);
+  background: var(--lg-panel-bg, var(--card));
+  box-shadow: var(--lg-rim, none), var(--lg-shadow-panel, none);
+}
+@media (max-width: 640px) {
+  .database-stats-tab-content { padding: 18px; }
+}

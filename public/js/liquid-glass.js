@@ -269,7 +269,7 @@
       '.showcase-nav',
       '.topnav',
       '.launcher__header-tools',
-      '.mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile',
+      '.mobile-topbar-avatar, .mobile-back-btn, #notificationsButtonMobile, #themeToggleMobile',
       '#bloraAgentPage .chat-identity > span:not(.chat-avatar)',
       '#bloraAgentPage .chat-heading > button:not(.chat-identity)',
       '#bloraAgentPage #baComposer .chat-plus',
@@ -421,7 +421,7 @@
   function surfaceKind(el, profile) {
     if (profile === 'window') return 'backdrop';
     if (profile === 'panel' && el.matches(PERSISTENT_PANELS)) return 'backdrop';
-    if (profile === 'capsule' && !isStickyFloating(el) && !el.matches('.mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile')) {
+    if (profile === 'capsule' && !isStickyFloating(el) && !el.matches('.mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #notificationsButtonMobile, #themeToggleMobile')) {
       return 'backdrop';
     }
     return 'overlay';
@@ -849,6 +849,7 @@
     for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
     query('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
     query('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle, .stats-tab-bar').forEach(el => mountBox(el, false));
+    query('.settings-nav-list').forEach(el => mountBox(el, true));
     query('.blora-tabs > .blora-tabs__nav').forEach(el => mountBox(el, el.parentElement.dataset.orientation === 'vertical'));
     query('.mobile-bottom-tabbar__list').forEach(el => mountBox(el, false, true));
   }

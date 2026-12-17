@@ -48,8 +48,19 @@ const ADMIN_BILLING_FIXTURE = `(() => {
     window_days: 30,
     quotes: [],
   }));
+  const databaseStats = {
+    name: 'fixture_db',
+    size_bytes: 1048576,
+    version: '16.0',
+    started_at: '2026-12-17T00:00:00.000Z',
+    activity: { cache_hit_ratio: 0.98, commits: 12, rollbacks: 1, deadlocks: 0, stats_reset: '2026-12-17T00:00:00.000Z' },
+    connections: { instance_total: 3, max: 100, database_total: 2, running: 1, idle: 1, idle_in_transaction: 0, waiting_on_lock: 0, unknown: 0 },
+    tables: [{ schema: 'public', name: 'usage_logs', size_bytes: 524288, index_bytes: 131072, estimated_rows: 120, estimated_dead_rows: 2, last_vacuum_at: '2026-12-16T00:00:00.000Z' }],
+    updated_at: '2026-12-17T00:00:00.000Z',
+  };
   const originalFetch = window.fetch.bind(window);
   window.__crAdminBillingRequests = [];
+  window.__crAdminDatabaseRequests = [];
   const json = data => new Response(JSON.stringify(data), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -85,6 +96,16 @@ const ADMIN_BILLING_FIXTURE = `(() => {
           pagination: { page, page_size: pageSize, total: previewModels.length, total_pages: Math.ceil(previewModels.length / pageSize) },
         });
       }
+    }
+    if (url.pathname === '/api/admin/database-stats') {
+      window.__crAdminDatabaseRequests.push(url.pathname + url.search);
+      return json(databaseStats);
+    }
+    if (url.pathname === '/api/user/notifications') {
+      return json(url.pathname && (init?.method || 'GET').toUpperCase() === 'DELETE' ? {} : []);
+    }
+    if (url.pathname.startsWith('/api/user/notifications/')) {
+      return json({});
     }
     return originalFetch(input, init);
   };
@@ -135,7 +156,7 @@ function startServer() {
     original.call(this);
     this.use(async (req, res, next) => {
       const pathname = new URL(req.url, base).pathname;
-      const handled = pathname.startsWith('/__settings/') || pathname === '/auth/me' || pathname === '/api/user/signature' || /^\/api\/user\/api-keys\/\d+\/signature$/.test(pathname) || pathname === '/api/user/settings' || pathname === '/api/user/api-keys' || /^\/api\/user\/api-keys\/\d+\/(quota-warning|swallow-images|crewrouter-commands)$/.test(pathname) || pathname.startsWith('/api/user/inject-prompts');
+      const handled = pathname.startsWith('/__settings/') || pathname === '/auth/me' || pathname === '/api/user/signature' || /^\/api\/user\/api-keys\/\d+\/signature$/.test(pathname) || pathname === '/api/user/settings' || pathname === '/api/user/api-keys' || /^\/api\/user\/api-keys\/\d+\/(quota-warning|swallow-images|crewrouter-commands)$/.test(pathname) || pathname.startsWith('/api/user/inject-prompts') || pathname === '/api/user/notifications' || pathname.startsWith('/api/user/notifications/');
       if (!handled) return next();
       try {
         let body = {};
@@ -193,6 +214,8 @@ function startServer() {
           return res.json({ success: true });
         }
         if (pathname === '/api/user/inject-prompts/my-keys') return res.json({ items: state.keys });
+        if (pathname === '/api/user/notifications' && req.method === 'GET') return res.json([]);
+        if (pathname.startsWith('/api/user/notifications') && ['DELETE', 'PUT'].includes(req.method)) return res.json({});
         if (pathname === '/api/user/inject-prompts' && req.method === 'GET') return res.json({ items: state.prompts });
         if (pathname === '/api/user/inject-prompts' && req.method === 'POST') {
           state.writes.push({ path: pathname, body });
@@ -472,9 +495,13 @@ async function main() {
       await cdp.evaluate("app.showSettingsCategory('security')");
       await browserCheck("document.querySelector('#changePasswordForm').getClientRects().length>0&&document.querySelector('#apiSignatureToggle').getClientRects().length===0", 'password belongs to security');
       await cdp.evaluate("app.showSettingsCategory('notifications')");
-      await browserCheck("document.querySelector('#notificationsList').getClientRects().length===0&&document.querySelector('#barkEnabled').getClientRects().length>0&&document.querySelector('#changePasswordForm').getClientRects().length===0", 'notification settings belong to notifications, history is separate');
-      await cdp.evaluate("app.showSettingsCategory('notificationHistory')");
-      await browserCheck("document.querySelector('#notificationsList').getClientRects().length>0&&document.querySelector('#barkEnabled').getClientRects().length===0", 'notification history belongs to notificationHistory');
+      await browserCheck("document.querySelector('#notificationsList').getClientRects().length===0&&document.querySelector('#barkEnabled').getClientRects().length>0&&document.querySelector('#changePasswordForm').getClientRects().length===0&&!!document.querySelector('[data-settings-category=\"notifications\"]')&&!document.querySelector('[data-settings-category=\"notificationHistory\"]')", 'notification settings belong to the notifications category without a separate history category');
+      await browserCheck("!!document.querySelector('[data-settings-panel=\"notifications\"] button[onclick=\"app.openNotificationsModal()\"]')", 'notification settings expose the notification history action');
+      await cdp.evaluate("app.openNotificationsModal()");
+      await cdp.wait("document.querySelector('#notificationsModal').hasAttribute('open')");
+      await browserCheck("document.querySelector('#notificationsModal[open] #notificationsList').getClientRects().length>0", 'notification history opens in the modal from the top notification entry');
+      await cdp.evaluate("app.closeNotificationsModal()");
+      await cdp.wait("!document.querySelector('#notificationsModal').hasAttribute('open')");
       await cdp.evaluate("app.showSettingsCategory('signature')");
       await browserCheck("document.querySelector('#apiSignatureToggle') instanceof customElements.get('blora-switch')&&!document.querySelector('#apiSignatureToggle').checked&&document.querySelector('#signaturePreview').textContent.includes('关闭')", 'missing signature field defaults off, disabled preview visible');
       await cdp.click('[onclick="app.resetSignatureTemplate()"]');
@@ -688,6 +715,8 @@ async function main() {
         };
         const clearBillingRequests = () => cdp.evaluate('window.__crAdminBillingRequests=[]');
         const billingRequests = () => cdp.evaluate('window.__crAdminBillingRequests.slice()');
+        const clearDatabaseRequests = () => cdp.evaluate('window.__crAdminDatabaseRequests=[]');
+        const databaseRequests = () => cdp.evaluate('window.__crAdminDatabaseRequests.slice()');
         const visibleAdminPanels = "[...document.querySelectorAll('#adminSettingsPage .settings-panel[data-admin-settings-panel]')].filter(panel=>!panel.hidden&&panel.getClientRects().length>0)";
         const adminLayoutCheck = async (message) => browserCheck(`(() => {
           if (document.documentElement.scrollWidth > innerWidth + 1) return false;
@@ -702,6 +731,7 @@ async function main() {
 
         await openAdminSettings(`${base}/admin#adminSettings`);
         await clearBillingRequests();
+        await clearDatabaseRequests();
         if (compact) {
           await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='list'&&document.querySelector('#adminSettingsPage .settings-sidebar').getClientRects().length>0&&document.querySelector('#adminSettingsPage .settings-content').getClientRects().length===0", 'mobile admin settings opens on category list');
           await cdp.click('[data-admin-settings-category="general"]');
@@ -710,17 +740,16 @@ async function main() {
           await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='detail'&&document.querySelector('#systemName').getClientRects().length>0", 'desktop admin settings keeps sidebar and active detail');
         }
         check((await billingRequests()).length === 0, 'opening general category does not request automatic billing rates');
+        await browserCheck("!document.querySelector('#adminSettingsPage #automaticBillingRatesQuotes')&&!document.querySelector('#adminSettingsPage #automaticBillingRatesPreview')", 'admin billing settings no longer embeds quotes or preview tables');
+        check(!await cdp.evaluate("!!document.querySelector('[data-admin-settings-category=\"database\"]')"), 'admin settings has no database category');
+        check(!await cdp.evaluate("!!document.querySelector('[data-admin-settings-panel=\"database\"]')"), 'admin settings has no database panel');
+        check((await databaseRequests()).length === 0, 'admin settings does not request database stats');
         await cdp.evaluate("adminApp.showAdminSettingsCategory('billing')");
-        await cdp.wait("document.querySelector('#automaticBillingRatesQuotes tbody')?.children.length===20");
-        check((await billingRequests()).some(url => url.includes('view=quotes') && url.includes('page_size=20')), 'billing category requests paged quotes with page_size 20');
-        await browserCheck("document.querySelector('#automaticBillingRatesPreview tbody')?.children.length===20", 'automatic billing preview first page renders 20 rows');
-        await browserCheck("document.querySelector('#automaticBillingRatesPreview').textContent.includes('第 1 / 2 页 · 共 25 条')", 'automatic billing preview shows pagination summary');
-        await cdp.evaluate("document.querySelector('#automaticBillingRatesPreview .settings-pagination button:last-child').click()");
-        await cdp.wait("document.querySelector('#automaticBillingRatesPreview tbody')?.children.length===5");
-        await browserCheck("document.querySelector('#automaticBillingRatesPreview').textContent.includes('第 2 / 2 页 · 共 25 条')", 'automatic billing preview second page shows 5 rows');
-        await cdp.evaluate("document.querySelector('#automaticBillingRatesQuotes .settings-pagination button:last-child').click()");
-        await cdp.wait("document.querySelector('#automaticBillingRatesQuotes tbody')?.children.length===5");
-        check((await billingRequests()).some(url => url.includes('view=quotes') && url.includes('page=2') && url.includes('page_size=20')), 'automatic billing quotes page two keeps page_size 20');
+        await cdp.wait("document.querySelector('#automaticBillingRatesStatus').textContent.includes('Fixture Provider')");
+        const billingSummaryRequests = await billingRequests();
+        check(billingSummaryRequests.some(url => url.includes('view=summary')), 'billing settings category requests only summary data');
+        check(!billingSummaryRequests.some(url => url.includes('view=quotes') || url.includes('view=preview')), 'billing settings category does not request quotes or preview');
+        await browserCheck("document.querySelector('#statsTabBilling')?.style.display==='none'&&!!document.querySelector('#adminStatsPage #automaticBillingRatesQuotes')&&!!document.querySelector('#adminStatsPage #automaticBillingRatesPreview')", 'quotes and preview live in the hidden admin stats tab');
         const beforeCache = (await billingRequests()).length;
         if (compact) {
           await cdp.evaluate("adminApp.closeAdminSettingsDetail()");
@@ -733,6 +762,34 @@ async function main() {
         }
         await sleep(200);
         check((await billingRequests()).length === beforeCache, 'returning to loaded category uses cached settings without duplicate requests');
+        await clearBillingRequests();
+        await clearDatabaseRequests();
+        await cdp.evaluate("adminApp.openAdminStatsTab('billing')");
+        await cdp.wait("document.querySelector('#statsTabBilling')?.style.display==='block'&&document.querySelector('#automaticBillingRatesQuotes tbody')?.children.length===20&&document.querySelector('#automaticBillingRatesPreview tbody')?.children.length===20");
+        const statsBillingRequests = await billingRequests();
+        check(statsBillingRequests.some(url => url.includes('view=quotes') && url.includes('page=1') && url.includes('page_size=20')), 'billing stats tab lazy-loads paged quotes with page_size 20');
+        check(statsBillingRequests.some(url => url.includes('view=preview') && url.includes('page=1') && url.includes('page_size=20')), 'billing stats tab lazy-loads paged preview with page_size 20');
+        await browserCheck("document.querySelector('#automaticBillingRatesPreview').textContent.includes('第 1 / 2 页 · 共 25 条')", 'billing stats preview shows pagination summary');
+        await cdp.evaluate("document.querySelector('#automaticBillingRatesPreview .settings-pagination button:last-child').click()");
+        await cdp.wait("document.querySelector('#automaticBillingRatesPreview tbody')?.children.length===5");
+        await browserCheck("document.querySelector('#automaticBillingRatesPreview').textContent.includes('第 2 / 2 页 · 共 25 条')", 'billing stats preview second page shows 5 rows');
+        check((await billingRequests()).some(url => url.includes('view=preview') && url.includes('page=2') && url.includes('page_size=20')), 'billing stats preview page two keeps page_size 20');
+        await cdp.evaluate("document.querySelector('#automaticBillingRatesQuotes .settings-pagination button:last-child').click()");
+        await cdp.wait("document.querySelector('#automaticBillingRatesQuotes tbody')?.children.length===5");
+        check((await billingRequests()).some(url => url.includes('view=quotes') && url.includes('page=2') && url.includes('page_size=20')), 'billing stats quotes page two keeps page_size 20');
+        const billingStatsBeforeSwitch = (await billingRequests()).length;
+        await cdp.evaluate("adminApp.switchStatsTab('overview')");
+        await cdp.evaluate("adminApp.switchStatsTab('billing')");
+        await sleep(200);
+        check((await billingRequests()).length === billingStatsBeforeSwitch, 'reopening billing stats uses cached data without duplicate requests');
+        await cdp.evaluate("adminApp.switchStatsTab('database')");
+        await cdp.wait("document.querySelector('#statsTabDatabase')?.style.display==='block'&&document.querySelector('#databaseStatsDashboard')&&!document.querySelector('#databaseStatsDashboard').hidden");
+        check((await databaseRequests()).length === 1, 'database stats tab lazy-loads once on first open');
+        await browserCheck("document.querySelector('#databaseStatsName').textContent==='fixture_db'", 'database stats tab renders database summary');
+        await cdp.evaluate("adminApp.switchStatsTab('overview')");
+        await cdp.evaluate("adminApp.switchStatsTab('database')");
+        await sleep(200);
+        check((await databaseRequests()).length === 1, 'reopening database stats uses the cached result without duplicate requests');
         await cdp.evaluate("adminApp.navigateTo('adminStats')");
         await cdp.evaluate("adminApp.navigateTo('adminSettings')");
         await sleep(250);

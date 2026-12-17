@@ -68,7 +68,7 @@
     showSettingsCategory(category, options = {}) {
       const shell = document.querySelector('#settingsPage .settings-shell');
       if (!shell || !category) return false;
-      const aliases = { popups: 'notifications', events: 'notifications' };
+      const aliases = { popups: 'notifications', events: 'notifications', notificationHistory: 'notifications' };
       category = aliases[category] || category;
       const navItems = [...shell.querySelectorAll('[data-settings-category]')];
       const panels = [...shell.querySelectorAll('.settings-panel[data-settings-panel]')];
@@ -89,10 +89,8 @@
       if (title) title.textContent = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
       if (!options.skipHistory) this._writeSettingsQuery(category);
       this._loadSettingsCategory(category, options);
-      if (category === 'interface') {
-        window.CrewRouterLiquid?.scan?.();
-        window.CrewThemes?.refreshPickers?.();
-      }
+      window.CrewRouterLiquid?.scan?.();
+      if (category === 'interface') window.CrewThemes?.refreshPickers?.();
       if (category === 'desktop') this.loadDesktopSettingsEmbed();
       window.dispatchEvent(new CustomEvent('crewrouter:settings-category', { detail: { category } }));
       return true;
@@ -141,11 +139,6 @@
         this.loadNotificationSettings();
         this.loadHookNotifySettings();
         this.refreshHarnessHookStatus();
-        return;
-      }
-      if (category === 'notificationHistory') {
-        this._settingsCategoryLoaded[category] = true;
-        this.loadNotifications();
         return;
       }
       if (category === 'signature') {
@@ -533,6 +526,18 @@
     async deleteNotification(id) { await fetch(`/api/user/notifications/${id}`, { method: 'DELETE' }); await this.loadNotifications(); },
 
     async clearNotifications() { await fetch('/api/user/notifications', { method: 'DELETE' }); await this.loadNotifications(); },
+
+    openNotificationsModal() {
+      this.showModal('notificationsModal');
+      this.loadNotifications();
+    },
+
+    closeNotificationsModal() {
+      const modal = document.getElementById('notificationsModal');
+      if (!modal) return;
+      if (typeof modal.close === 'function') modal.close('api');
+      else modal.removeAttribute('open');
+    },
 
     // ========== 事件通知（总开关 + 合并推送） ==========
     async loadHookNotifySettings() {

@@ -32,9 +32,15 @@
   color: var(--lg-fg-secondary);
 }
 .lg-page.blora-settings-page .settings-nav-group-label { color: var(--lg-fg-tertiary); }
+.lg-page.blora-settings-page .settings-nav-list {
+  border-radius: 12px;
+}
+.lg-page.blora-settings-page .settings-nav-list[data-indicator] > .indicator {
+  border-radius: 10px;
+}
 .lg-page.blora-settings-page .settings-nav-item {
   color: var(--lg-fg);
-  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease);
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
 .lg-page.blora-settings-page .settings-nav-item:hover { background: var(--lg-chip-bg); }
 .lg-page.blora-settings-page .settings-nav-item:focus-visible {
@@ -43,6 +49,7 @@
 }
 .lg-page.blora-settings-page .settings-nav-item:active {
   background: var(--lg-chip-active);
+  transform: none;
 }
 .lg-page.blora-settings-page .settings-nav-item.is-active,
 .lg-page.blora-settings-page .settings-nav-item[aria-current="page"] {
@@ -296,6 +303,32 @@
 
 /* ---------- 我的通知：玻璃行卡 ---------- */
 .lg-page.blora-settings-page #notificationsList { display: grid; gap: 10px; }
+.notifications-modal-body {
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px;
+}
+.notifications-modal-body #notificationsList { display: grid; gap: 10px; }
+.notifications-modal-body .notification-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--lg-glass-border, var(--border));
+  border-radius: var(--lg-radius-card, 12px);
+  background: var(--lg-card-bg, var(--card));
+  overflow-wrap: anywhere;
+}
+.notifications-modal-body .notification-card.is-unread {
+  border-inline-start: 3px solid var(--lg-accent, var(--primary));
+  background: var(--lg-accent-tint, var(--muted));
+}
+.notifications-modal-body .notification-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.notifications-modal-body .notification-icon { inline-size: 28px; block-size: 28px; flex: none; border-radius: 7px; object-fit: cover; }
+.notifications-modal-body .notification-icon + strong { margin-inline-end: auto; }
+.notifications-modal-body .notification-header strong { color: var(--foreground); font-size: 13.5px; font-weight: 600; }
+.notifications-modal-body .notification-header time { color: var(--muted-foreground); font-size: 11.5px; }
+.notifications-modal-body .notification-body { margin-block-start: 6px; color: var(--muted-foreground); font-size: 12.5px; overflow-wrap: anywhere; }
+.notifications-modal-body .notification-actions { display: flex; gap: 8px; margin-block-start: 10px; }
 .lg-page.blora-settings-page .notification-card {
   padding: 14px 16px;
   border: 1px solid var(--lg-glass-border);
@@ -329,7 +362,7 @@
     box-shadow: none;
   }
   .lg-page.blora-settings-page .settings-sidebar-profile,
-  .lg-page.blora-settings-page .settings-nav-group {
+  .lg-page.blora-settings-page .settings-nav-list {
     border: 1px solid var(--lg-divider);
     border-radius: var(--lg-radius-card);
     background: var(--sheet);

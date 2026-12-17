@@ -128,7 +128,7 @@
   }
 
   /* Glass circular bar buttons (back, theme, account) — 晶液 floating capsules */
-  .blora-page .mobile-topbar :is(.mobile-back-btn:not([hidden]), #themeToggleMobile, .mobile-topbar-avatar) {
+  .blora-page .mobile-topbar :is(.mobile-back-btn:not([hidden]), #notificationsButtonMobile, #themeToggleMobile, .mobile-topbar-avatar) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -151,7 +151,7 @@
     transition: transform 0.28s var(--m-ease-bounce), background-color 0.18s ease;
   }
 
-  .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar):active {
+  .blora-page .mobile-topbar :is(.mobile-back-btn, #notificationsButtonMobile, #themeToggleMobile, .mobile-topbar-avatar):active {
     transform: scale(0.88);
     background: var(--m-glass-control-pressed);
     opacity: 1;
@@ -1122,7 +1122,7 @@
   @media (prefers-reduced-transparency: reduce) {
     .mobile-bottom-tabbar,
     .blora-page .mobile-topbar::before,
-    .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar) {
+    .blora-page .mobile-topbar :is(.mobile-back-btn, #notificationsButtonMobile, #themeToggleMobile, .mobile-topbar-avatar) {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
@@ -1153,7 +1153,7 @@
   /* Fallback when translucency or effects are disabled in app settings */
   :root[data-translucency="off"] .mobile-bottom-tabbar
   :root[data-translucency="off"] .blora-page .mobile-topbar::before
-  :root[data-translucency="off"] .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar){
+  :root[data-translucency="off"] .blora-page .mobile-topbar :is(.mobile-back-btn, #notificationsButtonMobile, #themeToggleMobile, .mobile-topbar-avatar){
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

@@ -260,7 +260,10 @@
         item.addEventListener('click', () => this.showAdminSettingsCategory(item.dataset.adminSettingsCategory));
       });
       document.getElementById('adminSettingsBackButton')?.addEventListener('click', () => this.closeAdminSettingsDetail());
-      document.getElementById('databaseStatsRefreshBtn')?.addEventListener('click', () => this.loadDatabaseStats());
+      document.getElementById('databaseStatsRefreshBtn')?.addEventListener('click', () => {
+        this._databaseStatsLoaded = true;
+        this.loadDatabaseStats();
+      });
 
       // 登出与侧栏收起
       document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());

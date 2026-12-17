@@ -864,13 +864,24 @@
     `;
   }
 
-  function renderFooterActions() {
+  function renderFooterActions(mode) {
+    const adminLinks = mode === 'admin' ? `
+        <button type="button" class="m-health-all-link m-ios27-all-btn" data-jump-tab="billing">
+          <span>${esc(tr('计费数据'))}</span>
+          <span class="m-health-card__chev" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="m-health-all-link m-ios27-all-btn" data-jump-tab="database">
+          <span>${esc(tr('数据库'))}</span>
+          <span class="m-health-card__chev" aria-hidden="true">›</span>
+        </button>
+    ` : '';
     return `
       <div class="m-ios27-footer-actions">
         <button type="button" class="m-health-all-link m-ios27-all-btn" data-detail="all">
           <span>${esc(tr('显示所有统计与明细'))}</span>
           <span class="m-health-card__chev" aria-hidden="true">›</span>
         </button>
+        ${adminLinks}
       </div>
     `;
   }
@@ -1133,7 +1144,7 @@
       <div class="m-ios27-shell">
         ${renderTopPills(mode, d, ctx, prefs, activeView)}
         ${bodyHtml}
-        ${renderFooterActions()}
+        ${renderFooterActions(mode)}
       </div>
     `);
 

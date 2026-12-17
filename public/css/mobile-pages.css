@@ -4853,7 +4853,7 @@
     flex: 1 1 100%;
   }
 
-  .blora-admin-page #adminSettingsPage #databaseStatsSection {
+  .blora-admin-page #adminStatsPage #statsTabDatabase #databaseStatsSection {
     min-width: 0;
     overflow: hidden;
   }
@@ -5236,7 +5236,7 @@
     line-height: 1.45 !important;
   }
 
-  .blora-admin-page #adminSettingsPage #databaseStatsSection {
+  .blora-admin-page #adminStatsPage #statsTabDatabase #databaseStatsSection {
     background: transparent !important;
     border: 0 !important;
     box-shadow: none !important;
@@ -5362,6 +5362,22 @@
   .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-item {
     min-height: 52px;
     padding: 9px 10px;
+  }
+  .blora-page #settingsPage .settings-shell .settings-nav-group,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-group {
+    gap: 4px;
+  }
+  .blora-page #settingsPage .settings-shell .settings-nav-list,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-list {
+    padding: 6px;
+    border: 1px solid var(--m-grouped-bg-border, var(--border));
+    border-radius: 16px;
+    background: var(--m-grouped-bg, var(--card));
+  }
+  .blora-page #settingsPage .settings-shell .settings-billing-data :is(table, .data-table),
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-billing-data :is(table, .data-table),
+  .blora-admin-page #adminStatsPage #statsTabBilling .settings-billing-data :is(table, .data-table) {
+    min-width: 680px;
   }
 
   .blora-page #settingsPage .settings-shell .settings-sidebar,
