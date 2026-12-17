@@ -120,79 +120,82 @@
     if (previous) announceCompletion(job, previous);
   }
 
+  function latestJobResults() {
+    const latestByModel = new Map();
+    for (const job of jobs.values()) {
+      for (const result of job.results || []) {
+        if (!result || !result.modelId || !result.tested_at) continue;
+        const key = String(result.modelId);
+        const testedAt = new Date(result.tested_at).getTime();
+        if (!Number.isFinite(testedAt)) continue;
+        const current = latestByModel.get(key);
+        if (current && current.testedAtMs >= testedAt) continue;
+        latestByModel.set(key, { result, testedAtMs: testedAt });
+      }
+    }
+    return latestByModel;
+  }
+
+  function renderModelTestCard(card, result) {
+    if (!card || !syncApp) return;
+    const ok = result.ok === true;
+    for (const badge of card.querySelectorAll('.ml-model-test-badge')) {
+      if (!ok || !badge.classList.contains('fail')) badge.remove();
+    }
+
+    if (!ok) {
+      const ensureHost = () => {
+        let nextHost = card.querySelector('.ml-model-item-badges');
+        if (nextHost) return nextHost;
+        const info = card.querySelector('.model-library-item-info');
+        if (!info) return null;
+        nextHost = document.createElement('div');
+        nextHost.className = 'ml-model-item-badges';
+        const name = info.querySelector('.model-library-item-name');
+        if (name) name.insertAdjacentElement('afterend', nextHost);
+        else info.prepend(nextHost);
+        return nextHost;
+      };
+      const targetHost = ensureHost();
+      if (targetHost) {
+        let badge = targetHost.querySelector('.ml-model-test-badge.fail');
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'blora-tag ml-model-test-badge fail';
+          targetHost.prepend(badge);
+        }
+        badge.dataset.variant = 'danger';
+        badge.setAttribute('data-tested-at', result.tested_at || '');
+        badge.removeAttribute('title');
+        badge.textContent = tr('测试失败');
+      }
+    } else {
+      const host = card.querySelector('.ml-model-item-badges');
+      if (host && !host.children.length) host.remove();
+    }
+
+    const metrics = card.querySelector('.ml-card-test-metrics');
+    if (!metrics) return;
+    const hasMetric = value => ok && value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
+    const latency = hasMetric(result.latency_ms) ? Number(result.latency_ms) : null;
+    const tps = hasMetric(result.tokens_per_second) ? syncApp._formatTestTps(result.tokens_per_second) : null;
+    const metric = (label, value, unit) => `<div><dt>${escapeHtml(tr(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
+    setHTML(metrics, `${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}${metric('吞吐', tps, 't/s')}`);
+    const hint = syncApp._formatTestTooltip(result.tested_at);
+    if (hint) metrics.title = hint;
+    else metrics.removeAttribute('title');
+  }
+
   async function refreshLibraryResults() {
     if (!syncApp?._libraryData) return;
-    for (const team of syncApp._libraryData.teams || []) {
-      for (const provider of team.providers || []) {
-        let changed = false;
-        for (const model of (provider.models_loaded ? provider.models || [] : [])) {
-          const latest = [...jobs.values()]
-            .flatMap(job => job.results || [])
-            .filter(result => String(result?.modelId) === String(model.model_id) && result.tested_at)
-            .sort((a, b) => new Date(b.tested_at) - new Date(a.tested_at))[0];
-          if (!latest || (model.test_tested_at && new Date(latest.tested_at) <= new Date(model.test_tested_at))) continue;
-          syncApp._updateModelTestResult(model.model_id, latest, { refreshLists: false });
-          model.test_tested_at = latest.tested_at;
-          changed = true;
-          if (syncApp._libraryCurrentModel && String(syncApp._libraryCurrentModel.id) === String(model.model_id)) {
-            const currentModel = syncApp._libraryCurrentModel;
-            currentModel.test_ok = latest.ok;
-            currentModel.test_latency_ms = latest.latency_ms ?? null;
-            currentModel.test_tokens_per_second = latest.tokens_per_second ?? null;
-            currentModel.test_total_tokens = latest.total_tokens ?? null;
-            currentModel.test_error = latest.error || null;
-            currentModel.test_tested_at = latest.tested_at;
-          }
-          const card = document.querySelector(`.model-library-item[data-model-id="${cssEscape(String(model.model_id))}"]`);
-          if (card) {
-            let badge = card.querySelector('.ml-model-test-badge');
-            const nextVariant = latest.ok ? 'success' : 'danger';
-            if (!badge) {
-              badge = document.createElement('span');
-              let host = card.querySelector('.ml-model-item-badges');
-              if (!host) {
-                const info = card.querySelector('.model-library-item-info');
-                if (info) {
-                  host = document.createElement('div');
-                  host.className = 'ml-model-item-badges';
-                  const name = info.querySelector('.model-library-item-name');
-                  if (name) name.insertAdjacentElement('afterend', host);
-                  else info.prepend(host);
-                }
-              }
-              if (host) host.prepend(badge);
-            }
-            if (badge) {
-              const tpsText = syncApp._formatTestTps(latest.tokens_per_second);
-              badge.className = `blora-tag ml-model-test-badge ${latest.ok ? 'pass' : 'fail'}`;
-              badge.dataset.variant = nextVariant;
-              badge.setAttribute('data-tested-at', latest.tested_at);
-              badge.removeAttribute('title');
-              badge.textContent = latest.ok
-                ? `${Number.isFinite(Number(latest.latency_ms)) ? `${Number(latest.latency_ms)}ms` : tr('测试通过')}${tpsText ? ` · ${tpsText} t/s` : ''}`
-                : tr('测试失败');
-            }
-            const metrics = card.querySelector('.ml-card-test-metrics');
-            if (metrics) {
-              const hasLatency = latest.ok && latest.latency_ms != null && latest.latency_ms !== ''
-                && Number.isFinite(Number(latest.latency_ms)) && Number(latest.latency_ms) >= 0;
-              const latency = hasLatency ? Number(latest.latency_ms) : null;
-              const tpsText = latest.ok ? syncApp._formatTestTps(latest.tokens_per_second) : null;
-              const metric = (label, value, unit) => `<div><dt>${escapeHtml(tr(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
-              metrics.innerHTML = `${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}${metric('吞吐', tpsText, 't/s')}`;
-              const hint = syncApp._formatTestTooltip(latest.tested_at) || (latest.ok ? '' : tr('测试失败'));
-              if (hint) metrics.title = hint;
-              else metrics.removeAttribute('title');
-            }
-          }
-        }
-        if (changed) {
-          provider.test_summary = syncApp._computeProviderTestSummary(provider);
-          syncApp._refreshProviderTestSummary(team, provider);
-        } else if (provider.test_summary) {
-          syncApp._refreshProviderTestSummary(team, provider);
-        }
-      }
+    const latestByModel = latestJobResults();
+    if (!latestByModel.size) return;
+
+    for (const [modelId, latest] of latestByModel) {
+      const outcome = syncApp._updateModelTestResult(modelId, latest.result, { refreshLists: false });
+      if (!outcome?.changed) continue;
+      const cards = document.querySelectorAll(`#modelLibraryContent .ml-model-detail-card[data-model-id="${cssEscape(modelId)}"]`);
+      for (const card of cards) renderModelTestCard(card, latest.result);
     }
   }
 
@@ -339,6 +342,7 @@
       this._cancel = async id => {
         const data = await request(`/${encodeURIComponent(id)}/cancel`, {});
         mergeJob(data.job);
+        await refreshLibraryResults();
         updateTaskBar();
         renderResultDialog();
         schedule();

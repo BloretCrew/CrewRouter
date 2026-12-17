@@ -216,36 +216,120 @@
       return `<span class="blora-tag ml-provider-test-summary" data-variant="${this._libraryTestSummaryVariant(formatted.className)}" title="${escapeHtml(formatted.title)}">${escapeHtml(formatted.text)}</span>`;
     },
 
+    _normalizeModelTestTimestamp(value) {
+      if (value == null || value === '') return '';
+      const time = new Date(value).getTime();
+      return Number.isFinite(time) ? new Date(time).toISOString() : '';
+    },
+
+    _modelTestTimestampMs(value) {
+      if (value == null || value === '') return -Infinity;
+      const time = new Date(value).getTime();
+      return Number.isFinite(time) ? time : -Infinity;
+    },
+
+    _applyModelTestFields(target, result, testedAt) {
+      if (!target) return;
+      target.test_ok = result.ok;
+      target.test_latency_ms = result.latency_ms ?? null;
+      target.test_tokens_per_second = result.tokens_per_second ?? null;
+      target.test_total_tokens = result.total_tokens ?? null;
+      target.test_error = result.error || null;
+      target.test_tested_at = testedAt;
+    },
+
     _refreshProviderTestSummary(team, provider) {
       if (!team || !provider) return;
-      const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(provider.provider_id))}"]`);
-      const summaryEl = providerEl?.querySelector('.ml-provider-test-summary');
-      if (!summaryEl) return;
       const summary = this._computeProviderTestSummary(provider);
       const formatted = this._formatProviderTestSummary(summary);
-      summaryEl.className = 'blora-tag ml-provider-test-summary';
-      summaryEl.dataset.variant = this._libraryTestSummaryVariant(formatted.className);
-      summaryEl.title = formatted.title;
-      summaryEl.textContent = formatted.text;
+      const escape = value => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+        ? CSS.escape(String(value))
+        : String(value).replace(/[^a-zA-Z0-9_-]/g, char => `\\${char}`);
+      const selector = `.model-library-provider[data-team-id="${escape(team.team_id)}"][data-provider-id="${escape(provider.provider_id)}"]`;
+      for (const providerEl of document.querySelectorAll(selector)) {
+        const summaryEl = providerEl.querySelector('.ml-provider-test-summary');
+        if (summaryEl) {
+          summaryEl.className = 'blora-tag ml-provider-test-summary';
+          summaryEl.dataset.variant = this._libraryTestSummaryVariant(formatted.className);
+          summaryEl.title = formatted.title;
+          summaryEl.textContent = formatted.text;
+        }
+
+        const actionsEl = providerEl.querySelector('.model-library-provider-actions');
+        if (!actionsEl) continue;
+        let failTextEl = actionsEl.querySelector('.ml-provider-fail-text');
+        if (summary.failed > 0) {
+          if (!failTextEl) {
+            failTextEl = document.createElement('span');
+            failTextEl.className = 'ml-provider-fail-text';
+            actionsEl.prepend(failTextEl);
+          }
+          failTextEl.textContent = t('失败');
+        } else if (failTextEl) {
+          failTextEl.remove();
+        }
+      }
     },
 
     _updateModelTestResult(modelId, result, options = {}) {
-      if (!this._libraryData) return;
+      const unchanged = { changed: false, affectedProviders: [], bindingChanged: false };
+      if (!result || (result.ok !== true && result.ok !== false)) return unchanged;
+      const testedAt = this._normalizeModelTestTimestamp(result.tested_at);
+      if (!testedAt) return unchanged;
+      const testedAtMs = Date.parse(testedAt);
+      const targetId = String(modelId ?? '');
+      if (!targetId) return unchanged;
       const refreshLists = options.refreshLists !== false;
+      const isNewer = target => testedAtMs > this._modelTestTimestampMs(target?.test_tested_at);
+      let changed = false;
+      let bindingChanged = false;
       const affectedProviders = [];
-      for (const team of this._libraryData.teams || []) {
+
+      for (const team of this._libraryData?.teams || []) {
         for (const provider of team.providers || []) {
-          const model = (provider.models || []).find(m => m.model_id === modelId);
-          if (model) {
-            model.test_ok = result.ok;
-            model.test_latency_ms = result.latency_ms ?? null;
-            model.test_tokens_per_second = result.tokens_per_second ?? null;
-            model.test_total_tokens = result.total_tokens ?? null;
-            model.test_error = result.error || null;
-            model.test_tested_at = result.tested_at || new Date().toISOString();
+          let providerChanged = false;
+          for (const model of provider.models || []) {
+            if (String(model?.model_id ?? model?.id ?? '') !== targetId || !isNewer(model)) continue;
+            this._applyModelTestFields(model, result, testedAt);
+            providerChanged = true;
+            changed = true;
+          }
+          if (providerChanged && provider.models_loaded) {
             affectedProviders.push({ team, provider });
           }
         }
+      }
+
+      for (const model of this._libraryData?.starred_models || []) {
+        if (String(model?.model_id ?? model?.id ?? '') !== targetId || !isNewer(model)) continue;
+        this._applyModelTestFields(model, result, testedAt);
+        changed = true;
+      }
+
+      for (const model of this._libraryGlobalSearchResults?.models || []) {
+        if (String(model?.model_id ?? model?.id ?? '') !== targetId || !isNewer(model)) continue;
+        this._applyModelTestFields(model, result, testedAt);
+        changed = true;
+      }
+
+      const currentModel = this._libraryCurrentModel;
+      if (currentModel
+        && String(currentModel.id ?? currentModel.model_id ?? '') === targetId
+        && testedAtMs > this._modelTestTimestampMs(currentModel.test_tested_at)) {
+        this._applyModelTestFields(currentModel, result, testedAt);
+        changed = true;
+        bindingChanged = true;
+      }
+
+      for (const key of this._libraryKeys || []) {
+        if (String(key?.current_model_id ?? '') !== targetId) continue;
+        if (testedAtMs <= this._modelTestTimestampMs(key.current_model_test_tested_at)) continue;
+        key.current_model_test_ok = result.ok;
+        key.current_model_test_latency_ms = result.latency_ms ?? null;
+        key.current_model_test_tokens_per_second = result.tokens_per_second ?? null;
+        key.current_model_test_tested_at = testedAt;
+        changed = true;
+        bindingChanged = true;
       }
 
       for (const { team, provider } of affectedProviders) {
@@ -253,10 +337,14 @@
         this._refreshProviderTestSummary(team, provider);
       }
 
+      if (bindingChanged) this._updateLibraryBindingBar?.();
+
       if (refreshLists && affectedProviders.length > 0) {
         // 仅刷新已展开的 DOM，避免触发整库重渲染/重载
         this._refreshExpandedProviderLists();
       }
+
+      return { changed, affectedProviders, bindingChanged };
     },
 
     async testAllModels() {
