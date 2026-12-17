@@ -10,6 +10,10 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { encryptSecret } = require('../utils/secret-crypto');
 const githubState = require('../services/account/github-state');
 const claudeState = require('../services/account/claude-state');
+const googleState = require('../services/account/google-state');
+const appleState = require('../services/account/apple-state');
+const xState = require('../services/account/x-state');
+const openaiState = require('../services/account/openai-state');
 const passportState = require('../utils/passport-login-state');
 
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -163,6 +167,24 @@ function testStateModules() {
   assert.equal(claudeConsumed.bindUserId, 43);
   assert.equal(claudeConsumed.nonce, 'nonce-value');
 
+  for (const [provider, providerState, extra] of [
+    ['google', googleState, { nonce: 'nonce-google' }],
+    ['apple', appleState, { nonce: 'nonce-apple' }],
+    ['x', xState, {}],
+    ['openai', openaiState, { nonce: 'nonce-openai' }],
+  ]) {
+    const bindReq = { session: {}, sessionID: `session-${provider}-bind` };
+    const issued = providerState.issueState(bindReq, {
+      configurationHash: configHash, codeVerifier: 'verifier', bindUserId: 44, ...extra,
+    });
+    const consumedBind = providerState.consumeState({
+      session: bindReq.session,
+      sessionID: bindReq.sessionID,
+      query: { state: issued, code: 'code' },
+    }, { configurationHash: configHash });
+    assert.equal(consumedBind.bindUserId, 44, `${provider} bind intent`);
+  }
+
   const passportReq = {
     session: {},
     sessionID: 'passport-session',
@@ -220,7 +242,10 @@ function testStateModules() {
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('auth_providers', $1::jsonb)
        ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
-      [JSON.stringify({ github: { enabled: true }, claude: { enabled: true } })]
+      [JSON.stringify({
+        github: { enabled: true }, claude: { enabled: true },
+        google: { enabled: true }, apple: { enabled: true }, x: { enabled: true }, openai: { enabled: true },
+      })]
     );
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('github_login', $1::jsonb)
@@ -238,6 +263,39 @@ function testStateModules() {
         clientId: 'claude-client-id',
         clientSecret: encryptSecret('claude-client-secret'),
         redirectUri: `http://127.0.0.1:${server.port}/auth/claude/callback`,
+      })]
+    );
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('google_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'google-client-id', clientSecret: encryptSecret('google-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/google/callback`,
+      })]
+    );
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('apple_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        servicesId: 'apple-services-id', teamId: 'TEAM1', keyId: 'KEY1',
+        privateKey: encryptSecret('apple-private-key'),
+        redirectUri: `https://127.0.0.1:${server.port}/auth/apple/callback`,
+      })]
+    );
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('x_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'x-client-id', clientSecret: encryptSecret('x-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/x/callback`,
+      })]
+    );
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('openai_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'openai-client-id', clientSecret: encryptSecret('openai-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/openai/callback`,
       })]
     );
     await pool.query(
@@ -264,6 +322,10 @@ function testStateModules() {
     assert.equal(byProvider.github.canBind, true);
     assert.equal(byProvider.claude.available, true);
     assert.equal(byProvider.claude.canBind, true);
+    for (const provider of ['google', 'apple', 'x', 'openai']) {
+      assert.equal(byProvider[provider].available, true, `${provider} available`);
+      assert.equal(byProvider[provider].canBind, true, `${provider} canBind`);
+    }
     assert.equal(byProvider.feishu.bound, true);
     assert.equal(byProvider.feishu.canUnbind, true);
     assert.match(byProvider.feishu.detail, /binding-admin@example\.test/);
@@ -307,6 +369,11 @@ function testStateModules() {
     assert.ok(claudeBindUrl.searchParams.get('nonce'));
     assert.equal(claudeBindUrl.searchParams.get('code_challenge_method'), 'S256');
 
+    for (const provider of ['google', 'apple', 'x', 'openai']) {
+      const bound = await request(server.port, 'GET', `/auth/${provider}?bind=1`, { cookie: prepared.cookie });
+      assert.equal(bound.status, 302, `${provider}: ${JSON.stringify(bound.body)}`);
+    }
+
     const feishuBind = await request(server.port, 'GET', '/auth/feishu?bind=1', { cookie: prepared.cookie });
     assert.equal(feishuBind.status, 302, JSON.stringify(feishuBind.body));
     assert.match(feishuBind.location, /^https:\/\/open\.feishu\.cn\/open-apis\/authen\/v1\/authorize\?/);
@@ -317,6 +384,10 @@ function testStateModules() {
       'GitHub state must carry bindUserId');
     assert.ok(stored.some(sess => sess?.claudeLogin?.bindUserId === userId),
       'Claude state must carry bindUserId');
+    for (const provider of ['google', 'apple', 'x', 'openai']) {
+      assert.ok(stored.some(sess => sess?.[`${provider}Login`]?.bindUserId === userId),
+        `${provider} state must carry bindUserId`);
+    }
     assert.ok(stored.some(sess => sess?.feishuBind?.userId === userId),
       'Feishu state must carry bindUserId');
 

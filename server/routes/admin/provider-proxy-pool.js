@@ -191,6 +191,34 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
         hasClientSecret: !!settings.claude_login.clientSecret,
       };
     }
+    if (settings.google_login && typeof settings.google_login === 'object') {
+      settings.google_login = {
+        ...settings.google_login,
+        clientSecret: settings.google_login.clientSecret ? MASKED_SECRET : '',
+        hasClientSecret: !!settings.google_login.clientSecret,
+      };
+    }
+    if (settings.apple_login && typeof settings.apple_login === 'object') {
+      settings.apple_login = {
+        ...settings.apple_login,
+        privateKey: settings.apple_login.privateKey ? MASKED_SECRET : '',
+        hasPrivateKey: !!settings.apple_login.privateKey,
+      };
+    }
+    if (settings.x_login && typeof settings.x_login === 'object') {
+      settings.x_login = {
+        ...settings.x_login,
+        clientSecret: settings.x_login.clientSecret ? MASKED_SECRET : '',
+        hasClientSecret: !!settings.x_login.clientSecret,
+      };
+    }
+    if (settings.openai_login && typeof settings.openai_login === 'object') {
+      settings.openai_login = {
+        ...settings.openai_login,
+        clientSecret: settings.openai_login.clientSecret ? MASKED_SECRET : '',
+        hasClientSecret: !!settings.openai_login.clientSecret,
+      };
+    }
     if (settings.agent_web) {
       settings.agent_web = maskAgentWebConfig(settings.agent_web);
     }

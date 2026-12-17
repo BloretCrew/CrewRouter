@@ -1827,6 +1827,52 @@
                                   </div>
                                 </form>
                               </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth">
+                                <h2><span data-i18n="Google 登录">Google 登录</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置 Google OAuth/OIDC 应用后，用户可在登录页使用 Google 一键登录。">配置 Google OAuth/OIDC 应用后，用户可在登录页使用 Google 一键登录。</span></p>
+                                <form id="googleLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="googleEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Google 登录">启用 Google 登录</span></label></div>
+                                  <div class="form-group"><label for="googleClientId">Client ID</label><input type="text" id="googleClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="googleClientSecret">Client Secret</label><input type="password" id="googleClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="googleSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="googleRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="googleSaveBtn" onclick="adminApp.saveGoogleLoginSettings()" data-variant="primary"><span data-i18n="保存 Google 配置">保存 Google 配置</span></button></div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth">
+                                <h2><span data-i18n="Apple 登录">Apple 登录</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置 Sign in with Apple 应用。回调地址必须使用 HTTPS。">配置 Sign in with Apple 应用。回调地址必须使用 HTTPS。</span></p>
+                                <form id="appleLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="appleEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Apple 登录">启用 Apple 登录</span></label></div>
+                                  <div class="form-group"><label for="appleServicesId">Services ID</label><input type="text" id="appleServicesId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="appleTeamId">Team ID</label><input type="text" id="appleTeamId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="appleKeyId">Key ID</label><input type="text" id="appleKeyId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="applePrivateKey"><span data-i18n=".p8 私钥">.p8 私钥</span></label><textarea id="applePrivateKey" class="input" rows="4" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" style="font-family:monospace;" autocomplete="off"></textarea><small id="appleSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置私钥，留空则保持不变">当前已配置私钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="appleRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="appleSaveBtn" onclick="adminApp.saveAppleLoginSettings()" data-variant="primary"><span data-i18n="保存 Apple 配置">保存 Apple 配置</span></button></div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth">
+                                <h2><span data-i18n="X 登录">X 登录</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置 X OAuth 2.0 应用后，用户可在登录页使用 X 一键登录。">配置 X OAuth 2.0 应用后，用户可在登录页使用 X 一键登录。</span></p>
+                                <form id="xLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="xEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 X 登录">启用 X 登录</span></label></div>
+                                  <div class="form-group"><label for="xClientId">Client ID</label><input type="text" id="xClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="xClientSecret"><span data-i18n="Client Secret（可选）">Client Secret（可选）</span></label><input type="password" id="xClientSecret" class="input" placeholder="公开客户端可留空" data-i18n-placeholder="公开客户端可留空" autocomplete="new-password"><small id="xSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="xRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="xSaveBtn" onclick="adminApp.saveXLoginSettings()" data-variant="primary"><span data-i18n="保存 X 配置">保存 X 配置</span></button></div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth">
+                                <h2><span data-i18n="ChatGPT 登录">ChatGPT 登录</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置 Sign in with ChatGPT。该能力目前面向部分商业合作伙伴有限开放。">配置 Sign in with ChatGPT。该能力目前面向部分商业合作伙伴有限开放。</span></p>
+                                <form id="openaiLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="openaiEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 ChatGPT 登录">启用 ChatGPT 登录</span></label></div>
+                                  <div class="form-group"><label for="openaiClientId">Client ID</label><input type="text" id="openaiClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="openaiClientSecret"><span data-i18n="Client Secret（可选）">Client Secret（可选）</span></label><input type="password" id="openaiClientSecret" class="input" placeholder="公开客户端可留空" data-i18n-placeholder="公开客户端可留空" autocomplete="new-password"><small id="openaiSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="openaiRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="openaiSaveBtn" onclick="adminApp.saveOpenAILoginSettings()" data-variant="primary"><span data-i18n="保存 ChatGPT 配置">保存 ChatGPT 配置</span></button></div>
+                                </form>
+                              </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
                                 <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
                                 <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
@@ -3236,7 +3282,7 @@
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/billing-data.js?v=settings-sidebar-20261217" defer></script>
-  <script src="/js/admin/settings.js?v=settings-perf-20261217" defer></script>
+  <script src="/js/admin/settings.js?v=federated-login-20261218" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>

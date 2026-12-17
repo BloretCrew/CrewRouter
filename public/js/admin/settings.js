@@ -467,6 +467,10 @@
             this.loadInvites?.(),
             this.loadFeishuLoginSettings?.(),
             this.loadClaudeLoginSettings?.(),
+            this.loadGoogleLoginSettings?.(),
+            this.loadAppleLoginSettings?.(),
+            this.loadXLoginSettings?.(),
+            this.loadOpenAILoginSettings?.(),
             this.loadOAuthClients?.(),
           ]);
         } else if (category === 'agent') {
@@ -1124,6 +1128,90 @@
         document.execCommand('copy');
         alert(t('回调地址已复制'));
       }
+    },
+
+    async _loadFederatedLoginSettings(provider, prefix) {
+      const data = await fetch(`/api/admin/${provider}-login`).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (!data) return;
+      const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value || ''; };
+      const enabled = document.getElementById(`${prefix}Enabled`);
+      if (enabled) enabled.checked = data.enabled === true;
+      set(`${prefix}RedirectUri`, data.redirectUri);
+      set(`${prefix}ClientSecret`, '');
+      set(`${prefix}PrivateKey`, '');
+      if (provider === 'apple') {
+        set('appleServicesId', data.servicesId); set('appleTeamId', data.teamId); set('appleKeyId', data.keyId);
+        const hint = document.getElementById('appleSecretHint'); if (hint) hint.style.display = data.privateKeyConfigured ? 'block' : 'none';
+      } else if (provider === 'google') {
+        set('googleClientId', data.clientId);
+        const hint = document.getElementById('googleSecretHint'); if (hint) hint.style.display = data.clientSecretConfigured ? 'block' : 'none';
+      } else {
+        set(`${prefix}ClientId`, data.clientId);
+        const hint = document.getElementById(`${prefix}SecretHint`); if (hint) hint.style.display = data.clientSecretConfigured ? 'block' : 'none';
+      }
+      this[`_${prefix}HasSecret`] = provider === 'apple' ? !!data.privateKeyConfigured : !!data.clientSecretConfigured;
+    },
+
+    loadGoogleLoginSettings() { return this._loadFederatedLoginSettings('google', 'google'); },
+    loadAppleLoginSettings() { return this._loadFederatedLoginSettings('apple', 'apple'); },
+    loadXLoginSettings() { return this._loadFederatedLoginSettings('x', 'x'); },
+    loadOpenAILoginSettings() { return this._loadFederatedLoginSettings('openai', 'openai'); },
+
+    async _saveFederatedLoginSettings(provider, prefix, fields) {
+      const payload = {};
+      for (const field of fields) {
+        const el = document.getElementById(field.id);
+        if (el) payload[field.key] = (el.value || '').trim();
+      }
+      payload.enabled = document.getElementById(`${prefix}Enabled`)?.checked === true;
+      payload.redirectUri = (document.getElementById(`${prefix}RedirectUri`)?.value || '').trim();
+      const required = provider === 'apple' ? ['servicesId', 'teamId', 'keyId'] : ['clientId'];
+      if (payload.enabled && required.some(key => !payload[key])) {
+        alert(t('启用登录前请填写必填配置'));
+        return;
+      }
+      if (payload.enabled && !payload.redirectUri) {
+        alert(t('启用登录前必须填写 OAuth 回调地址'));
+        return;
+      }
+      if (payload.enabled && provider === 'apple' && !/^https:\/\//.test(payload.redirectUri)) {
+        alert(t('Apple 登录回调地址必须使用 HTTPS'));
+        return;
+      }
+      if (payload.enabled && provider === 'apple' && !payload.privateKey && !this._appleHasSecret) {
+        alert(t('启用 Apple 登录时必须填写 .p8 私钥'));
+        return;
+      }
+      if (payload.enabled && provider === 'google' && !payload.clientSecret && !this._googleHasSecret) {
+        alert(t('启用 Google 登录时必须填写 Client Secret'));
+        return;
+      }
+      const button = document.getElementById(`${prefix}SaveBtn`);
+      if (button) { button.disabled = true; setButtonLoading(button, t('保存中…')); }
+      try {
+        const response = await fetch(`/api/admin/${provider}-login`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) { alert(data.error || t('保存失败')); return; }
+        alert(t('登录配置已保存'));
+        await this._loadFederatedLoginSettings(provider, prefix);
+      } catch (error) {
+        console.error(error); alert(t('保存失败'));
+      } finally { if (button) { button.disabled = false; clearButtonLoading(button); } }
+    },
+
+    saveGoogleLoginSettings() {
+      return this._saveFederatedLoginSettings('google', 'google', [{ id: 'googleClientId', key: 'clientId' }, { id: 'googleClientSecret', key: 'clientSecret' }]);
+    },
+    saveAppleLoginSettings() {
+      return this._saveFederatedLoginSettings('apple', 'apple', [{ id: 'appleServicesId', key: 'servicesId' }, { id: 'appleTeamId', key: 'teamId' }, { id: 'appleKeyId', key: 'keyId' }, { id: 'applePrivateKey', key: 'privateKey' }]);
+    },
+    saveXLoginSettings() {
+      return this._saveFederatedLoginSettings('x', 'x', [{ id: 'xClientId', key: 'clientId' }, { id: 'xClientSecret', key: 'clientSecret' }]);
+    },
+    saveOpenAILoginSettings() {
+      return this._saveFederatedLoginSettings('openai', 'openai', [{ id: 'openaiClientId', key: 'clientId' }, { id: 'openaiClientSecret', key: 'clientSecret' }]);
     },
 
     // 渲染可用模型列表标签

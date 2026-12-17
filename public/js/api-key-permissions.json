@@ -1653,6 +1653,30 @@
               "methods": [
                 "PUT"
               ],
+              "path": "/api/admin/google-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/apple-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/x-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/openai-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
               "path": "/api/admin/account-settings"
             },
             {
@@ -1722,6 +1746,30 @@
                 "GET"
               ],
               "path": "/api/admin/claude-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/google-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/apple-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/x-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/openai-login"
             },
             {
               "methods": [

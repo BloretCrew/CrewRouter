@@ -66,6 +66,28 @@ const DEFAULTS = {
     clientSecret: '',
     redirectUri: '',
   },
+  google: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
+  apple: {
+    servicesId: '',
+    teamId: '',
+    keyId: '',
+    privateKey: '',
+    redirectUri: '',
+  },
+  x: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
+  openai: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
   githubActionsOidc: {
     enabled: false,
     userId: null,
@@ -162,6 +184,28 @@ const ENV_MAP = {
   CR_CLAUDE_CLIENT_SECRET: 'claude.clientSecret',
   CR_CLAUDE_REDIRECT_URI:  'claude.redirectUri',
 
+  // Google OAuth
+  CR_GOOGLE_CLIENT_ID:     'google.clientId',
+  CR_GOOGLE_CLIENT_SECRET: 'google.clientSecret',
+  CR_GOOGLE_REDIRECT_URI:  'google.redirectUri',
+
+  // Apple Sign in
+  CR_APPLE_SERVICES_ID:    'apple.servicesId',
+  CR_APPLE_TEAM_ID:        'apple.teamId',
+  CR_APPLE_KEY_ID:         'apple.keyId',
+  CR_APPLE_PRIVATE_KEY:    'apple.privateKey',
+  CR_APPLE_REDIRECT_URI:   'apple.redirectUri',
+
+  // X OAuth 2.0
+  CR_X_CLIENT_ID:          'x.clientId',
+  CR_X_CLIENT_SECRET:      'x.clientSecret',
+  CR_X_REDIRECT_URI:       'x.redirectUri',
+
+  // ChatGPT Sign in
+  CR_OPENAI_CLIENT_ID:     'openai.clientId',
+  CR_OPENAI_CLIENT_SECRET: 'openai.clientSecret',
+  CR_OPENAI_REDIRECT_URI:  'openai.redirectUri',
+
   // email
   CR_EMAIL_ADDRESS:      'email.address',
   CR_EMAIL_PASSWORD:     'email.password',
@@ -239,11 +283,17 @@ function buildEnvOverlay() {
   const overlay = {};
   for (const [envKey, configPath] of Object.entries(ENV_MAP)) {
     const envValue = process.env[envKey];
-    const isPassportCredential = configPath === 'passport.appId' || configPath === 'passport.appSecret';
-    if (envValue !== undefined && (envValue !== '' || isPassportCredential)) {
+    const isOAuthCredential = configPath === 'passport.appId' || configPath === 'passport.appSecret'
+      || configPath === 'github.clientId' || configPath === 'github.clientSecret'
+      || configPath === 'claude.clientId' || configPath === 'claude.clientSecret'
+      || configPath === 'google.clientId' || configPath === 'google.clientSecret'
+      || configPath === 'apple.servicesId' || configPath === 'apple.teamId' || configPath === 'apple.keyId' || configPath === 'apple.privateKey'
+      || configPath === 'x.clientId' || configPath === 'x.clientSecret'
+      || configPath === 'openai.clientId' || configPath === 'openai.clientSecret';
+    if (envValue !== undefined && (envValue !== '' || isOAuthCredential)) {
       // OAuth credentials are strings even when they contain only digits.
       // An explicit empty credential also disables a value from the config file.
-      const value = isPassportCredential ? envValue : coerceValue(envValue);
+      const value = isOAuthCredential ? envValue : coerceValue(envValue);
       setByPath(overlay, configPath, value);
     }
   }

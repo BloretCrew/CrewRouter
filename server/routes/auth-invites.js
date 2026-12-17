@@ -31,7 +31,7 @@ async function resolveInviteTargets(teamId) {
   return { team: result.rows[0] };
 }
 
-const INVITE_PROVIDERS = new Set(['password', 'feishu', 'passport', 'github', 'claude']);
+const INVITE_PROVIDERS = new Set(['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai']);
 const TEAM_ROLES = new Set(['owner', 'admin', 'member', 'viewer']);
 
 function normalizeInviteProvider(value) {
@@ -84,7 +84,7 @@ router.post('/auth-invites', requireAdmin, async (req, res) => {
     res.json({
       id: row.id,
       token,
-      url: `${origin}/register?invite=${encodeURIComponent(token)}`,
+      url: `${origin}/?invite=${encodeURIComponent(token)}`,
       expires_at: row.expires_at,
       max_uses: row.max_uses,
       used_count: row.used_count,

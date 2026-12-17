@@ -135,6 +135,17 @@ test('CLI form-encoded token and token-based revocation exchanges remain availab
   blocked({ path: '/oauth/revoke', method: 'DELETE' });
 });
 
+test('Apple form_post callback is exempted without weakening auth mutation CSRF', () => {
+  assert.equal(evaluate({
+    path: '/auth/apple/callback',
+    session: { csrfToken: TOKEN },
+    headers: { origin: 'https://appleid.apple.com', 'content-type': 'application/x-www-form-urlencoded' },
+  }).allowed, true);
+  for (const path of ['/auth/google/callback', '/auth/x/callback', '/auth/openai/callback', '/auth/apple/callback/extra']) {
+    blocked({ path, headers: { origin: 'https://attacker.example', 'content-type': 'application/x-www-form-urlencoded' } });
+  }
+});
+
 test('token exemption cannot be inherited by auth paths, suffixes or API-key-shaped headers', () => {
   for (const path of ['/auth/token', '/oauth/token/extra', '/oauth/tokenize', '/oauth/revoke/extra', '/oauth/authorize/approve']) {
     blocked({

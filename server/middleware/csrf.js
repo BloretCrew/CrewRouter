@@ -4,6 +4,10 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 // These exchanges authenticate with the supplied token/code, never a browser session.
 const TOKEN_ENDPOINTS = new Set(['/oauth/token', '/oauth/register', '/oauth/revoke', '/oauth/github-actions', '/oauth/device/code', '/api/connectors/pair']);
 const SESSION_AUTH_ENDPOINTS = new Set(['/oauth/device/authorize']);
+// Apple Sign in uses response_mode=form_post, so the provider posts a one-time
+// authorization code and state directly to this callback. The state is still
+// validated against the initiating browser session by apple-auth.js.
+const APPLE_FORM_POST_ENDPOINTS = new Set(['/auth/apple/callback']);
 
 function allowedOrigins(req) {
   const configured = req.app?.locals?.csrfAllowedOrigins || [];
@@ -38,8 +42,9 @@ function csrfProtection(req, res, next) {
   // Valid, request-scoped API Key authentication is not cookie-based. This is
   // set by resolveRequestAuth only after the key passed lifecycle checks.
   if (['api_key', 'oauth_app'].includes(req.authActor?.type)) return next();
-  const path = String(req.path || '').toLowerCase().replace(/\/+$/, '');
+  const path = `${String(req.baseUrl || '').replace(/\/+$/, '')}${String(req.path || '').toLowerCase()}`.replace(/\/+$/, '');
   if (req.method === 'POST' && TOKEN_ENDPOINTS.has(path)) return next();
+  if (req.method === 'POST' && APPLE_FORM_POST_ENDPOINTS.has(path)) return next();
   if (req.method === 'POST' && SESSION_AUTH_ENDPOINTS.has(path) && req.session.user) {
     const submitted = Buffer.from(String(req.body?._csrf || ''));
     const expected = Buffer.from(String(req.session.csrfToken || ''));

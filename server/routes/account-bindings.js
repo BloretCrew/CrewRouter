@@ -15,6 +15,14 @@ const { getGithubLoginConfig } = require('../utils/github-login-config');
 const githubOauth = require('../services/account/github-oauth');
 const { getClaudeLoginConfig } = require('../utils/claude-login-config');
 const claudeOauth = require('../services/account/claude-oauth');
+const { getGoogleLoginConfig } = require('../utils/google-login-config');
+const googleOauth = require('../services/account/google-oauth');
+const { getAppleLoginConfig } = require('../utils/apple-login-config');
+const appleOauth = require('../services/account/apple-oauth');
+const { getXLoginConfig } = require('../utils/x-login-config');
+const xOauth = require('../services/account/x-oauth');
+const { getOpenAILoginConfig } = require('../utils/openai-login-config');
+const openaiOauth = require('../services/account/openai-oauth');
 const { getFeishuConfig } = require('../utils/feishu-config');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { LEGACY_COLUMNS, listByUser } = require('../services/account/identity');
@@ -23,6 +31,10 @@ const { ACTIONS, logAction } = require('../utils/audit-log');
 const PROVIDERS = [
   { provider: 'github', label: 'GitHub' },
   { provider: 'claude', label: 'Claude' },
+  { provider: 'google', label: 'Google' },
+  { provider: 'apple', label: 'Apple' },
+  { provider: 'x', label: 'X' },
+  { provider: 'openai', label: 'ChatGPT' },
   { provider: 'feishu', label: '飞书' },
   { provider: 'passport', label: 'PassPort' },
 ];
@@ -30,6 +42,10 @@ const PROVIDERS = [
 const UNBIND_ACTIONS = {
   github: ACTIONS.AUTH_UNBIND_GITHUB,
   claude: ACTIONS.AUTH_UNBIND_CLAUDE,
+  google: ACTIONS.AUTH_UNBIND_GOOGLE,
+  apple: ACTIONS.AUTH_UNBIND_APPLE,
+  x: ACTIONS.AUTH_UNBIND_X,
+  openai: ACTIONS.AUTH_UNBIND_OPENAI,
   feishu: ACTIONS.AUTH_UNBIND_FEISHU,
   passport: ACTIONS.AUTH_UNBIND_PASSPORT,
 };
@@ -71,6 +87,23 @@ async function providerAvailability(db) {
     && claudePolicy.enabled
     && claudeOauth.configured(claudeConfig);
 
+  const googlePolicy = resolveSignupPolicy(providers, 'google');
+  const googleConfig = googleOauth.googleConfig({ google: await getGoogleLoginConfig(db) });
+  const google = providerAvailable('google', { edition, runtime, authMode })
+    && googlePolicy.enabled && googleOauth.configured(googleConfig);
+  const applePolicy = resolveSignupPolicy(providers, 'apple');
+  const appleConfig = appleOauth.appleConfig({ apple: await getAppleLoginConfig(db) });
+  const apple = providerAvailable('apple', { edition, runtime, authMode })
+    && applePolicy.enabled && appleOauth.configured(appleConfig);
+  const xPolicy = resolveSignupPolicy(providers, 'x');
+  const xConfig = xOauth.xConfig({ x: await getXLoginConfig(db) });
+  const x = providerAvailable('x', { edition, runtime, authMode })
+    && xPolicy.enabled && xOauth.configured(xConfig);
+  const openaiPolicy = resolveSignupPolicy(providers, 'openai');
+  const openaiConfig = openaiOauth.openaiConfig({ openai: await getOpenAILoginConfig(db) });
+  const openai = providerAvailable('openai', { edition, runtime, authMode })
+    && openaiPolicy.enabled && openaiOauth.configured(openaiConfig);
+
   const feishuConfig = await getFeishuConfig();
   const feishu = providerAvailable('feishu', { edition, runtime, authMode })
     && methods.includes('feishu')
@@ -83,8 +116,8 @@ async function providerAvailability(db) {
 
   return {
     runtime,
-    available: { github, claude, feishu, passport },
-    canBind: { github, claude, feishu, passport: passport && runtime !== 'desktop-local' },
+    available: { github, claude, google, apple, x, openai, feishu, passport },
+    canBind: { github, claude, google, apple, x, openai, feishu, passport: passport && runtime !== 'desktop-local' },
   };
 }
 

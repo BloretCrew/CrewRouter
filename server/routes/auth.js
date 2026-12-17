@@ -96,14 +96,33 @@ router.get('/status', async (req, res) => {
 
     const feishuConfigured = await isFeishuLoginAvailable().catch(() => false);
     const passportConfigured = hasPassportCredentials(config.passport);
-    const githubConfigured = Boolean(config.github?.clientId && config.github?.clientSecret && config.github?.redirectUri);
-    const claudeStored = await getClaudeLoginConfig(pool).catch(() => ({}));
-    const claudeConfigured = Boolean(claudeStored.clientId && claudeStored.clientSecret && claudeStored.redirectUri);
-    const configuredById = { password: true, feishu: feishuConfigured, passport: passportConfigured, github: githubConfigured, claude: claudeConfigured };
+    const githubConfigured = await Promise.resolve()
+      .then(async () => { const s = await require('../utils/github-login-config').getGithubLoginConfig(pool); return Boolean(s.clientId && s.clientSecret && s.redirectUri); })
+      .catch(() => false);
+    const claudeConfigured = await getClaudeLoginConfig(pool)
+      .then(stored => Boolean(stored.clientId && stored.clientSecret && stored.redirectUri))
+      .catch(() => false);
+    const googleConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/google-login-config'); return m.isConfigured(await m.getGoogleLoginConfig(pool)); })
+      .catch(() => false);
+    const appleConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/apple-login-config'); return m.isConfigured(await m.getAppleLoginConfig(pool)); })
+      .catch(() => false);
+    const xConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/x-login-config'); return m.isConfigured(await m.getXLoginConfig(pool)); })
+      .catch(() => false);
+    const openaiConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/openai-login-config'); return m.isConfigured(await m.getOpenAILoginConfig(pool)); })
+      .catch(() => false);
+    const configuredById = {
+      password: true, feishu: feishuConfigured, passport: passportConfigured,
+      github: githubConfigured, claude: claudeConfigured, google: googleConfigured,
+      apple: appleConfigured, x: xConfigured, openai: openaiConfigured,
+    };
 
     const providers = {};
     const methods = [];
-    for (const id of ['password', 'feishu', 'passport', 'github', 'claude']) {
+    for (const id of ['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai']) {
       const policy = resolveSignupPolicy(providerConfig, id);
       const available = providerAvailable(id, { edition, runtime, authMode: mode });
       const enabled = available && policy.enabled;
@@ -117,6 +136,8 @@ router.get('/status', async (req, res) => {
         signup: policy.effectiveSignup,
         ...(id === 'github' ? { requireVerifiedEmail: policy.requireVerifiedEmail, allowedOrganizations: policy.allowedOrganizations } : {}),
         ...(id === 'claude' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
+        ...(id === 'google' || id === 'apple' || id === 'openai' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
+        ...(id === 'x' ? { requireVerifiedEmail: false } : {}),
       };
     }
     const passkey = {

@@ -245,6 +245,42 @@ async function main() {
     assert.equal(claudeOauth.claudeConfig({ claude: claudeRead }).clientSecret, 'claude-client-secret');
     assert.equal(claudeConfig.toPublicClaudeConfig(claudeRead).clientSecret, claudeConfig.MASKED_SECRET);
 
+    const googleConfig = require('../utils/google-login-config');
+    const googleSaved = await googleConfig.saveGoogleLoginConfig({
+      clientId: 'google-client', clientSecret: 'google-client-secret', redirectUri: 'http://localhost/auth/google/callback',
+    }, pool);
+    const googleRow = (await pool.query("SELECT value FROM settings WHERE key = 'google_login'")).rows[0].value;
+    assert.match(googleRow.clientSecret, /^aesgcm:/);
+    assert.equal(googleSaved.clientSecret, 'google-client-secret');
+    assert.equal(googleConfig.toPublicGoogleConfig(await googleConfig.getGoogleLoginConfig(pool)).clientSecret, undefined);
+
+    const appleConfig = require('../utils/apple-login-config');
+    const appleKey = '-----BEGIN PRIVATE KEY-----\napple-key\n-----END PRIVATE KEY-----';
+    const appleSaved = await appleConfig.saveAppleLoginConfig({
+      servicesId: 'apple-services', teamId: 'TEAM1', keyId: 'KEY1', privateKey: appleKey,
+      redirectUri: 'https://localhost/auth/apple/callback',
+    }, pool);
+    const appleRow = (await pool.query("SELECT value FROM settings WHERE key = 'apple_login'")).rows[0].value;
+    assert.match(appleRow.privateKey, /^aesgcm:/);
+    assert.equal(appleSaved.privateKey, appleKey);
+    assert.equal(appleConfig.toPublicAppleConfig(await appleConfig.getAppleLoginConfig(pool)).privateKey, undefined);
+
+    const xConfig = require('../utils/x-login-config');
+    await xConfig.saveXLoginConfig({
+      clientId: 'x-client', clientSecret: 'x-client-secret', redirectUri: 'http://localhost/auth/x/callback',
+    }, pool);
+    const xRow = (await pool.query("SELECT value FROM settings WHERE key = 'x_login'")).rows[0].value;
+    assert.match(xRow.clientSecret, /^aesgcm:/);
+    assert.equal(xConfig.toPublicXConfig(await xConfig.getXLoginConfig(pool)).clientSecret, undefined);
+
+    const openaiConfig = require('../utils/openai-login-config');
+    await openaiConfig.saveOpenAILoginConfig({
+      clientId: 'openai-client', clientSecret: 'openai-client-secret', redirectUri: 'http://localhost/auth/openai/callback',
+    }, pool);
+    const openaiRow = (await pool.query("SELECT value FROM settings WHERE key = 'openai_login'")).rows[0].value;
+    assert.match(openaiRow.clientSecret, /^aesgcm:/);
+    assert.equal(openaiConfig.toPublicOpenAIConfig(await openaiConfig.getOpenAILoginConfig(pool)).clientSecret, undefined);
+
     const { getPassportConfig } = require('../store/passport');
     const sessionSecret = crypto.randomBytes(32).toString('base64url');
     const passportCfg = getPassportConfig({ store: { passport: {
@@ -260,12 +296,12 @@ async function main() {
     console.log = (...args) => captured.push(args.join(' '));
     try {
       Logger.info(`password_hash=${legacyHash} key=${rawDefaultKey} secret=aesgcm:0011:2233:4455 token=${sha256Hex('token')}`);
-      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret"}');
+      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret","googleSecret":"google-client-secret","xSecret":"x-client-secret","openaiSecret":"openai-client-secret","privateKey":"apple-private-key"}');
     } finally {
       console.log = originalLog;
     }
     const output = captured.join('\n');
-    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|aesgcm:0011/);
+    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|google-client-secret|x-client-secret|openai-client-secret|apple-private-key|aesgcm:0011/);
     assert.doesNotMatch(output, /\$2[aby]\$10\$/);
     assert.match(output, /sk-\*\*\*/);
     assert.match(output, /aesgcm:\*\*\*/);

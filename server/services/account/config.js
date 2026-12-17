@@ -35,6 +35,34 @@ const DEFAULT_AUTH_PROVIDERS = Object.freeze({
     email_collision: 'require_proof',
     force_password_setup: true,
   },
+  google: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: true,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
+  apple: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: true,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
+  x: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: false,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
+  openai: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: true,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
 });
 
 const DEFAULT_ACCOUNT_ONBOARDING = Object.freeze({

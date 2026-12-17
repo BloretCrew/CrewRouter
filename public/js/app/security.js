@@ -53,6 +53,10 @@
       const targets = {
         github: '/auth/github?bind=1',
         claude: '/auth/claude?bind=1',
+        google: '/auth/google?bind=1',
+        apple: '/auth/apple?bind=1',
+        x: '/auth/x?bind=1',
+        openai: '/auth/openai?bind=1',
         feishu: '/auth/feishu?bind=1',
         passport: '/auth/passport?bind=1',
       };
