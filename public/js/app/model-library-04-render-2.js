@@ -16,6 +16,7 @@ async _expandLibraryProvidersInitial(container) {
           this._renderProviderModelsInto(providerEl, provider, team);
         }
       }));
+      await this.refreshModelTestResults?.();
     },
 
     // 渲染单个模型库条目（供 renderModelLibrary 与按需加载复用）

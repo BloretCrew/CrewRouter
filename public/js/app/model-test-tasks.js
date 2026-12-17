@@ -137,7 +137,7 @@
   }
 
   function renderModelTestCard(card, result) {
-    if (!card || !syncApp) return;
+    if (!card || !syncApp || !result || (result.ok !== true && result.ok !== false)) return;
     const ok = result.ok === true;
     for (const badge of card.querySelectorAll('.ml-model-test-badge')) {
       if (!ok || !badge.classList.contains('fail')) badge.remove();
@@ -186,17 +186,41 @@
     else metrics.removeAttribute('title');
   }
 
-  async function refreshLibraryResults() {
+  let resultRefresh = null;
+
+  function applyLibraryResults() {
     if (!syncApp?._libraryData) return;
     const latestByModel = latestJobResults();
-    if (!latestByModel.size) return;
 
     for (const [modelId, latest] of latestByModel) {
       const outcome = syncApp._updateModelTestResult(modelId, latest.result, { refreshLists: false });
-      if (!outcome?.changed) continue;
+      const cardResult = outcome?.latestResult || latest.result;
       const cards = document.querySelectorAll(`#modelLibraryContent .ml-model-detail-card[data-model-id="${cssEscape(modelId)}"]`);
-      for (const card of cards) renderModelTestCard(card, latest.result);
+      for (const card of cards) renderModelTestCard(card, cardResult);
     }
+
+    for (const card of document.querySelectorAll('#modelLibraryContent .ml-model-detail-card[data-model-id]')) {
+      const modelId = card.getAttribute('data-model-id');
+      if (!modelId || latestByModel.has(String(modelId))) continue;
+      const model = syncApp._findLibraryModel?.(modelId);
+      if (!model || (model.test_ok !== true && model.test_ok !== false)) continue;
+      renderModelTestCard(card, {
+        ok: model.test_ok,
+        latency_ms: model.test_latency_ms,
+        tokens_per_second: model.test_tokens_per_second,
+        tested_at: model.test_tested_at,
+      });
+    }
+  }
+
+  function refreshLibraryResults() {
+    if (!syncApp?._libraryData) return Promise.resolve();
+    if (!resultRefresh) {
+      resultRefresh = Promise.resolve()
+        .then(applyLibraryResults)
+        .finally(() => { resultRefresh = null; });
+    }
+    return resultRefresh;
   }
 
   function confirmBatch(count) {
@@ -361,18 +385,22 @@
           renderResultDialog();
           this.app.showModal('modelTestModal');
         }
-        if (cached && !active(cached)) return;
         try {
           const data = await request(`/${encodeURIComponent(id)}`);
           if (selectedJob !== id) return;
           mergeJob(data.job);
-          if (!active(data.job)) await refreshLibraryResults();
+          await refreshLibraryResults();
           renderResultDialog();
           this.app.showModal('modelTestModal');
           updateTaskBar();
           schedule();
         } catch (error) {
           if (selectedJob !== id) return;
+          if (cached) {
+            renderResultDialog();
+            this.app.showModal('modelTestModal');
+            return;
+          }
           const body = document.getElementById('modelTestModalBody');
           if (body) setHTML(body, `<p role="alert">${escapeHtml(errorText(error) || tr('状态暂不可用'))}</p>`);
           this.app.showModal('modelTestModal');

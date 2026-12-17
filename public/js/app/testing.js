@@ -272,7 +272,7 @@
     },
 
     _updateModelTestResult(modelId, result, options = {}) {
-      const unchanged = { changed: false, affectedProviders: [], bindingChanged: false };
+      const unchanged = { changed: false, affectedProviders: [], bindingChanged: false, latestResult: null };
       if (!result || (result.ok !== true && result.ok !== false)) return unchanged;
       const testedAt = this._normalizeModelTestTimestamp(result.tested_at);
       if (!testedAt) return unchanged;
@@ -284,15 +284,35 @@
       let changed = false;
       let bindingChanged = false;
       const affectedProviders = [];
+      let latestResult = null;
+      const rememberResult = model => {
+        if (!model || (model.test_ok !== true && model.test_ok !== false) || !model.test_tested_at) return;
+        const modelTestedAtMs = this._modelTestTimestampMs(model.test_tested_at);
+        if (!Number.isFinite(modelTestedAtMs)) return;
+        if (latestResult && latestResult.testedAtMs >= modelTestedAtMs) return;
+        latestResult = {
+          testedAtMs: modelTestedAtMs,
+          result: {
+            ok: model.test_ok,
+            latency_ms: model.test_latency_ms ?? null,
+            tokens_per_second: model.test_tokens_per_second ?? null,
+            total_tokens: model.test_total_tokens ?? null,
+            tested_at: model.test_tested_at,
+          }
+        };
+      };
 
       for (const team of this._libraryData?.teams || []) {
         for (const provider of team.providers || []) {
           let providerChanged = false;
           for (const model of provider.models || []) {
-            if (String(model?.model_id ?? model?.id ?? '') !== targetId || !isNewer(model)) continue;
-            this._applyModelTestFields(model, result, testedAt);
-            providerChanged = true;
-            changed = true;
+            if (String(model?.model_id ?? model?.id ?? '') !== targetId) continue;
+            if (isNewer(model)) {
+              this._applyModelTestFields(model, result, testedAt);
+              providerChanged = true;
+              changed = true;
+            }
+            rememberResult(model);
           }
           if (providerChanged && provider.models_loaded) {
             affectedProviders.push({ team, provider });
@@ -301,24 +321,32 @@
       }
 
       for (const model of this._libraryData?.starred_models || []) {
-        if (String(model?.model_id ?? model?.id ?? '') !== targetId || !isNewer(model)) continue;
-        this._applyModelTestFields(model, result, testedAt);
-        changed = true;
+        if (String(model?.model_id ?? model?.id ?? '') !== targetId) continue;
+        if (isNewer(model)) {
+          this._applyModelTestFields(model, result, testedAt);
+          changed = true;
+        }
+        rememberResult(model);
       }
 
       for (const model of this._libraryGlobalSearchResults?.models || []) {
-        if (String(model?.model_id ?? model?.id ?? '') !== targetId || !isNewer(model)) continue;
-        this._applyModelTestFields(model, result, testedAt);
-        changed = true;
+        if (String(model?.model_id ?? model?.id ?? '') !== targetId) continue;
+        if (isNewer(model)) {
+          this._applyModelTestFields(model, result, testedAt);
+          changed = true;
+        }
+        rememberResult(model);
       }
 
       const currentModel = this._libraryCurrentModel;
       if (currentModel
-        && String(currentModel.id ?? currentModel.model_id ?? '') === targetId
-        && testedAtMs > this._modelTestTimestampMs(currentModel.test_tested_at)) {
-        this._applyModelTestFields(currentModel, result, testedAt);
-        changed = true;
-        bindingChanged = true;
+        && String(currentModel.id ?? currentModel.model_id ?? '') === targetId) {
+        if (testedAtMs > this._modelTestTimestampMs(currentModel.test_tested_at)) {
+          this._applyModelTestFields(currentModel, result, testedAt);
+          changed = true;
+          bindingChanged = true;
+        }
+        rememberResult(currentModel);
       }
 
       for (const key of this._libraryKeys || []) {
@@ -344,7 +372,21 @@
         this._refreshExpandedProviderLists();
       }
 
-      return { changed, affectedProviders, bindingChanged };
+      return { changed, affectedProviders, bindingChanged, latestResult: latestResult?.result || null };
+    },
+
+    _findLibraryModel(modelId) {
+      const targetId = String(modelId ?? '');
+      if (!this._libraryData || !targetId) return null;
+      for (const team of this._libraryData.teams || []) {
+        for (const provider of team.providers || []) {
+          const model = (provider.models || []).find(entry => String(entry?.model_id ?? entry?.id ?? '') === targetId);
+          if (model) return model;
+        }
+      }
+      const starred = (this._libraryData.starred_models || []).find(entry => String(entry?.model_id ?? entry?.id ?? '') === targetId);
+      if (starred) return starred;
+      return (this._libraryGlobalSearchResults?.models || []).find(entry => String(entry?.model_id ?? entry?.id ?? '') === targetId) || null;
     },
 
     async testAllModels() {

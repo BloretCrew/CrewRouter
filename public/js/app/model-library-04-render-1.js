@@ -136,6 +136,7 @@
       window.FluentIcons?.mount(container);
       // page2-step2b：供应商默认展开，进页即加载模型卡片
       this._expandLibraryProvidersInitial(container);
+      this.refreshModelTestResults?.();
     }
   });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

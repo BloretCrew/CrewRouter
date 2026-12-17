@@ -320,6 +320,7 @@
               console.warn(t('[模型库] 渲染已加载模型失败:'), renderErr);
             }
           }
+          await this.refreshModelTestResults?.();
           return;
         }
         if (this._libraryLoadingProviders.has(providerKey)) return;
@@ -475,6 +476,7 @@
       const _buildItem = (m) => this._renderModelLibraryItem(m, team, currentModel, isProviderDisabled, { showProvider: false });
       setHTML(listEl, provider.models.map(m => _buildItem(m)).join('') + this._renderProviderPagination(team, provider));
       this._loadModelUptimeForIds(provider.models.map(m => m.model_id || m.id));
+      this.refreshModelTestResults?.();
 
       // 更新计数显示
       const countEl = providerEl.querySelector('.ml-provider-model-count');

@@ -210,6 +210,7 @@
         this._libraryGlobalSearchMode = true;
         this._libraryGlobalSearchResults = data;
         this._renderLibraryGlobalSearchResults(data);
+        await this.refreshModelTestResults?.();
         const total = data.pagination?.total ?? (data.models || []).length;
         const summary = `${t('找到')} ${total} ${t('个模型')}`;
         this._libraryFilterBar?.setResultCount(summary);
@@ -293,6 +294,7 @@
       }
 
       setHTML(container, groupsHtml + paginationHtml);
+      this.refreshModelTestResults?.();
     },
 
     loadLibraryGlobalSearchPage(page) {
