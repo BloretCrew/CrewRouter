@@ -149,6 +149,7 @@ if (process.type === 'renderer') {
       }
       await execute("document.getElementById('pref-theme').setAttribute('value','light'); document.getElementById('pref-theme').dispatchEvent(new Event('change')); void 0"); await pause();
       assert.equal(await execute('document.documentElement.dataset.bloraColorScheme'), 'light');
+      assert.equal(await execute('document.documentElement.classList.contains("light") && !document.documentElement.classList.contains("dark")'), true);
       assert.deepEqual(await liquidAppearance(), { theme: 'light', palette: 'mineral', boot: 'on', performance: 'false', wallpaper: 'theme', aqua: true, lens: true });
       assert.equal(await execute("document.getElementById('preferences-message').textContent"), '偏好已保存');
       await execute("document.getElementById('pref-language').setAttribute('value','en'); document.getElementById('pref-language').dispatchEvent(new Event('change')); void 0"); await pause();

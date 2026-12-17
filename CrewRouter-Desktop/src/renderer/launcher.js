@@ -54,8 +54,12 @@ function hideInlineAlert() { $('inline-alert').hidden = true; }
 
 function applyTheme(theme) {
   const scheme = theme === 'system' ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
-  document.documentElement.dataset.bloraColorScheme = scheme;
-  document.documentElement.style.colorScheme = scheme;
+  const root = document.documentElement;
+  root.classList.toggle('dark', scheme === 'dark');
+  root.classList.toggle('light', scheme !== 'dark');
+  root.dataset.theme = scheme;
+  root.dataset.bloraColorScheme = scheme;
+  root.style.colorScheme = scheme;
 }
 
 function setView(next, { focus = true } = {}) {
