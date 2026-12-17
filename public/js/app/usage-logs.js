@@ -64,7 +64,7 @@
     },
 
     _harnessIconHtml(source, size = 14) {
-      const icon = window.harnessIconHtml(source, size);
+      const icon = typeof window.harnessIconHtml === 'function' ? window.harnessIconHtml(source, size) : '';
       if (icon) return icon;
       const meta = this._usageRequestSourceMeta(source);
       const diameter = Math.max(6, size / 2);
@@ -79,7 +79,7 @@
 
     _usageRequestSourceBadge(source) {
       const meta = this._usageRequestSourceMeta(source);
-      const icon = window.harnessIconHtml(source);
+      const icon = typeof window.harnessIconHtml === 'function' ? window.harnessIconHtml(source) : '';
       return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, ${meta.color} 15%, transparent);color:${meta.color};">${icon ? icon + ' ' : ''}${escapeHtml(meta.label)}</span>`;
     },
 

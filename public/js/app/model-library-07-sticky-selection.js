@@ -81,6 +81,11 @@
       if (!host || host._crLibraryRequestRowsHtml === html) return false;
       const keepToggleFocus = document.activeElement && host.contains(document.activeElement)
         && document.activeElement.hasAttribute('data-request-model-toggle');
+      if (!html) {
+        host.dataset.requestModelRowsHtml = '';
+        setHTML(host, '');
+        return true;
+      }
       host._crLibraryRequestRowsHtml = html;
       host.dataset.requestModelRowsHtml = html;
       setHTML(host, html);
@@ -99,7 +104,7 @@
         if (!this._isCurrentLibraryRequestModelRefresh(generation) || !res.ok) return false;
         const allKeys = await res.json();
         if (!this._isCurrentLibraryRequestModelRefresh(generation) || !Array.isArray(allKeys)) return false;
-        const aiKeys = allKeys.filter(key => this._keyHasAiCapability(key));
+        const aiKeys = allKeys.filter(key => this._isLibraryAiKey(key));
         const keys = aiKeys.filter(key => key.enabled !== false);
         for (const liveKey of keys) {
           const current = (this._libraryKeys || []).find(key => String(key.id) === String(liveKey.id));
@@ -118,10 +123,9 @@
         const host = summary?.querySelector('[data-request-model-summary]');
         const bindings = Array.isArray(selectedKey.request_model_bindings) ? selectedKey.request_model_bindings : [];
         if (!bindings.length) {
-          if (host) {
-            host.remove();
-            if (summary) delete summary._crLibraryBindingHtml;
-          }
+          const slot = host?.parentElement?.matches?.('.ml-request-model-summary-slot') ? host.parentElement : null;
+          if (host) host.remove();
+          if (slot) slot.hidden = true;
           return true;
         }
         const html = this._renderLibraryRequestModelRows(selectedKey, bindings);
@@ -144,9 +148,7 @@
           if (String(currentKey?.id || '') !== String(host.dataset.requestModelScope || '')) return false;
           const currentBindings = Array.isArray(currentKey.request_model_bindings) ? currentKey.request_model_bindings : [];
           const currentHtml = this._renderLibraryRequestModelRows(currentKey, currentBindings);
-          if (this._applyLibraryRequestModelRows(host, currentHtml) && summary) {
-            delete summary._crLibraryBindingHtml;
-          }
+          this._applyLibraryRequestModelRows(host, currentHtml);
         } else if (summary?.querySelector('.ml-binding-model-line')) {
           const wrapper = document.createElement('div');
           wrapper.className = 'ml-request-model-summary';
@@ -155,9 +157,16 @@
           wrapper._crLibraryRequestRowsHtml = html;
           wrapper.dataset.requestModelRowsHtml = html;
           setHTML(wrapper, html);
-          summary.querySelector('.binding-key-row')?.after(wrapper);
+          const stableSlot = summary.querySelector('.ml-request-model-summary-slot');
+          if (stableSlot) {
+            if (typeof stableSlot.replaceChildren === 'function') stableSlot.replaceChildren();
+            else setHTML(stableSlot, '');
+            stableSlot.appendChild(wrapper);
+            stableSlot.hidden = false;
+          } else {
+            summary.querySelector('.binding-key-row')?.after(wrapper);
+          }
           window.FluentIcons?.mount?.(wrapper);
-          delete summary._crLibraryBindingHtml;
         } else {
           this._updateLibraryBindingBar();
         }
@@ -475,16 +484,16 @@
       const previousKeyId = this._librarySelectedKeyId;
       const keyObj = this._libraryKeys.find(k => k.id === keyId);
       const previousKeyState = keyObj ? { ...keyObj } : null;
+      const changed = String(previousModelId ?? '') !== String(modelId ?? '');
+      let resolvedInfo = null;
       let optimisticApplied = false;
       try {
-        if (String(previousModelId ?? '') !== String(modelId ?? '')) {
-          const info = await this._resolveLibraryModelInfo(modelId);
-          this._libraryCurrentModel = info;
+        if (changed) {
+          resolvedInfo = await this._resolveLibraryModelInfo(modelId);
+          this._libraryCurrentModel = resolvedInfo;
           this._librarySelectedKeyId = keyId;
           if (keyObj) {
-            keyObj.current_model_id = info.id || modelId;
-            keyObj.current_model_name = info.name || modelId;
-            keyObj.current_model_provider_name = info.provider_name || '';
+            this._copyLibraryKeyModelFields(keyObj, resolvedInfo);
           }
           optimisticApplied = true;
           this._refreshExpandedProviderLists('selection');
@@ -504,25 +513,18 @@
           body: JSON.stringify({ modelId })
         });
         if (res.ok) {
-          const info = await this._resolveLibraryModelInfo(modelId);
+          const info = resolvedInfo || await this._resolveLibraryModelInfo(modelId);
           this._libraryCurrentModel = info;
 
           // 更新本地 Key 数据的当前模型/供应商，让顶部信息卡片与芯片同步更新
           const modelName = info.name || '';
           const savedKey = this._libraryKeys.find(k => k.id === keyId);
-          if (savedKey) {
-            savedKey.current_model_name = modelName;
-            savedKey.current_model_id = modelId;
-            savedKey.current_model_provider_name = info.provider_name || '';
-            savedKey.current_model_test_ok = info.test_ok ?? null;
-            savedKey.current_model_test_latency_ms = info.test_latency_ms ?? null;
-            savedKey.current_model_test_tokens_per_second = info.test_tokens_per_second ?? null;
-            savedKey.current_model_test_tested_at = info.test_tested_at ?? null;
-          }
+          if (savedKey) this._copyLibraryKeyModelFields(savedKey, info);
           // 绑定后保持该 Key 为当前选中
           this._librarySelectedKeyId = keyId;
-          const changed = String(previousModelId ?? '') !== String(info.id ?? '');
-          if (changed && !optimisticApplied) {
+          const resolvedModelId = info.id || modelId;
+          const modelChanged = String(previousModelId ?? '') !== String(resolvedModelId ?? '');
+          if (modelChanged && !optimisticApplied) {
             this._refreshExpandedProviderLists('selection');
           }
           if (!optimisticApplied) {
@@ -557,13 +559,7 @@
       if (!optimisticApplied) return;
       const keyObj = this._libraryKeys.find(k => k.id === keyId);
       if (keyObj && previousKeyState) Object.assign(keyObj, previousKeyState);
-      this._libraryCurrentModel = previousKeyState?.current_model_id
-        ? {
-            id: previousKeyState.current_model_id,
-            name: previousKeyState.current_model_name || previousKeyState.current_model_id,
-            provider_name: previousKeyState.current_model_provider_name || ''
-          }
-        : null;
+      this._applyLibraryKeyCurrentModel(previousKeyState);
       this._librarySelectedKeyId = previousKeyId;
       this._refreshExpandedProviderLists('selection');
       this._librarySkipKeySelectorStickyRender = true;
