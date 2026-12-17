@@ -1826,7 +1826,11 @@ blora-command[open] {
 .script-ai-model-picker-title { font-weight: 600; font-size: 15px; }
 .script-ai-model-picker-desc,
 .script-ai-model-picker-current { font-size: 12px; color: var(--lg-fg-secondary); }
+.script-ai-model-picker-current { display: inline-flex; align-items: center; gap: 5px; }
 .script-ai-model-picker-list { padding: 0 10px 12px; overflow-y: auto; flex: 1; min-height: 200px; max-height: 50vh; }
+.script-ai-model-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.script-ai-model-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; }
+.script-ai-model-series-icon { inline-size: 18px; block-size: 18px; flex: none; border-radius: 5px; object-fit: contain; }
 
 /* ---------- 晶液 toast（抄 liquid.css .toast-stack / .app-toast） ---------- */
 .toast-stack {

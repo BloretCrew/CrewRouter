@@ -767,7 +767,30 @@
     }
     if (!box.hasAttribute('data-ind-ready')) scope?.frame(() => { if (readyBoxes.has(box)) box.setAttribute('data-ind-ready', ''); });
   }
-  function updateIndicators() { for (const box of readyBoxes.keys()) if (!box.matches('.mobile-bottom-tabbar__list')) updateIndicator(box); }
+  function updateIndicators(roots = null) {
+    const scoped = roots instanceof Element ? [roots]
+      : Array.isArray(roots) ? roots.filter(root => root?.isConnected) : null;
+    if (!scoped) {
+      for (const box of readyBoxes.keys()) {
+        if (!box.matches('.mobile-bottom-tabbar__list')) updateIndicator(box);
+      }
+      return;
+    }
+    const pending = new Set();
+    if (scoped.length === 1) {
+      const root = scoped[0];
+      for (const box of readyBoxes.keys()) {
+        if (box === root || root.contains(box)) pending.add(box);
+      }
+    } else {
+      for (const box of readyBoxes.keys()) {
+        if (scoped.some(root => root === box || root.contains(box))) pending.add(box);
+      }
+    }
+    for (const box of pending) {
+      if (!box.matches('.mobile-bottom-tabbar__list')) updateIndicator(box);
+    }
+  }
 
   function disposeBox(box, item) {
     if (item.rim) { unregister(item.rim); item.rim.remove(); }
@@ -821,7 +844,7 @@
         if (box.matches('.stats-tab-bar')) attributeFilter.push('class');
         item.observer = new MutationObserver(records => {
           if (records.some(({ attributeName, target }) => attributeName !== 'class' || target.parentElement === box)) {
-            updateIndicator(box);
+            queueIndicator(box);
           }
         });
         item.observer.observe(box, { subtree: true, attributes: true, attributeFilter });
@@ -834,6 +857,27 @@
 
   function disposeAllBoxes() {
     for (const [box, item] of readyBoxes) disposeBox(box, item);
+  }
+
+  const pendingIndicatorBoxes = new Set();
+  let indicatorFrame = 0;
+  function queueIndicator(box) {
+    if (compactSuspended || !box?.isConnected) return;
+    pendingIndicatorBoxes.add(box);
+    if (indicatorFrame || !scope) return;
+    indicatorFrame = scope.frame(() => {
+      indicatorFrame = 0;
+      if (compactSuspended) { pendingIndicatorBoxes.clear(); return; }
+      const boxes = [...pendingIndicatorBoxes];
+      pendingIndicatorBoxes.clear();
+      for (const item of boxes) if (item.isConnected) updateIndicator(item);
+    });
+  }
+
+  function clearPendingIndicators() {
+    pendingIndicatorBoxes.clear();
+    if (indicatorFrame) cancelAnimationFrame(indicatorFrame);
+    indicatorFrame = 0;
   }
 
   function scanDroplets(roots = null) {
@@ -1245,21 +1289,104 @@
 
   /* ---------- Boot ---------- */
   let scanTimer = 0;
+  let pendingScanOptions = null;
   const pendingScanRoots = new Set();
+  const pendingScopedScans = new Map();
+  const pendingFullScans = new Set();
   const consoleStillLoading = () => ROOT.dataset.consoleBoot === 'loading' || ROOT.dataset.consoleBoot === 'waiting';
-  function scheduleScan(target = null) {
-    if (compactSuspended || !scope || consoleStillLoading()) return;
-    if (target instanceof Element) pendingScanRoots.add(target);
-    if (scanTimer) return;
-    scanTimer = scope.frame(() => {
-      scanTimer = 0;
-      if (compactSuspended) { pendingScanRoots.clear(); return; }
+
+  function scanBatchKey(options = {}) {
+    return [
+      options.skipLenses === true ? 1 : 0,
+      options.skipDroplets === true ? 1 : 0,
+      options.skipIndicators === true ? 1 : 0,
+    ].join('');
+  }
+
+  function enqueueScanRequest(target, options) {
+    if (target instanceof Element) {
+      const key = scanBatchKey(options);
+      let scan = pendingScopedScans.get(key);
+      if (!scan) {
+        scan = { options: { ...options }, roots: new Set() };
+        pendingScopedScans.set(key, scan);
+      }
+      scan.roots.add(target);
+      return;
+    }
+    if (Array.isArray(target)) {
+      const roots = target.filter(root => root instanceof Element);
+      if (!roots.length) return;
+      const key = scanBatchKey(options);
+      let scan = pendingScopedScans.get(key);
+      if (!scan) {
+        scan = { options: { ...options }, roots: new Set() };
+        pendingScopedScans.set(key, scan);
+      }
+      for (const root of roots) scan.roots.add(root);
+      return;
+    }
+    const key = scanBatchKey(options);
+    if (pendingFullScans.has(key)) return;
+    const existing = pendingScanOptions;
+    if (existing) {
+      for (const name of ['skipLenses', 'skipDroplets', 'skipIndicators']) {
+        existing[name] = existing[name] && options[name] === true;
+      }
+    } else {
+      pendingScanOptions = {
+        skipLenses: options.skipLenses === true,
+        skipDroplets: options.skipDroplets === true,
+        skipIndicators: options.skipIndicators === true,
+      };
+    }
+    pendingFullScans.add(key);
+  }
+
+  function runScanBatch(roots, options) {
+    const list = roots?.length ? roots : null;
+    if (!options.skipLenses) scanLenses(list);
+    if (!options.skipDroplets) scanDroplets(list);
+    if (!options.skipIndicators) updateIndicators(list);
+  }
+
+  function flushScheduledScan() {
+    scanTimer = 0;
+    if (compactSuspended) {
+      pendingScanRoots.clear();
+      pendingScopedScans.clear();
+      pendingFullScans.clear();
+      pendingScanOptions = null;
+      return;
+    }
+    const fullOptions = pendingScanOptions;
+    const scoped = [...pendingScopedScans.values()];
+    pendingScanOptions = null;
+    pendingFullScans.clear();
+    pendingScopedScans.clear();
+    if (fullOptions) {
       const roots = pendingScanRoots.size ? [...pendingScanRoots] : null;
       pendingScanRoots.clear();
-      scanLenses(roots);
-      scanDroplets(roots);
-      updateIndicators();
-    });
+      runScanBatch(roots, fullOptions);
+    }
+    for (const scan of scoped) {
+      const roots = [...scan.roots].filter(root => root.isConnected);
+      if (roots.length) runScanBatch(roots, scan.options);
+    }
+  }
+
+  function scheduleScan(target = null, options = {}) {
+    if (compactSuspended || !scope || consoleStillLoading()) return;
+    enqueueScanRequest(target, options);
+    if (scanTimer) return;
+    scanTimer = scope.frame(flushScheduledScan);
+  }
+
+  function requestScan(roots = null, options = {}) {
+    if (compactSuspended || !scope) return;
+    if (roots instanceof Element) scheduleScan(roots, options);
+    else if (Array.isArray(roots)) scheduleScan(roots.filter(root => root instanceof Element), options);
+    else scheduleScan(null, options);
   }
 
   // Content boards mount after the first scan (async model/prompt lists). Watch
@@ -1710,6 +1837,10 @@
       for (const el of lenses.keys()) unregister(el);
       scanQueue.clear();
       pendingScanRoots.clear();
+      pendingScanOptions = null;
+      pendingScopedScans.clear();
+      pendingFullScans.clear();
+      clearPendingIndicators();
       lensRefresh.clear();
       lensRefreshPending = false;
       scanning = false;
@@ -1793,6 +1924,10 @@
       for (const sheet of sheets) sheet.disabled = false;
       ROOT.removeAttribute('data-watch-compact');
       pendingScanRoots.clear();
+      pendingScanOptions = null;
+      pendingScopedScans.clear();
+      pendingFullScans.clear();
+      clearPendingIndicators();
       clearLenses();
       for (const [box, item] of readyBoxes) disposeBox(box, item);
       resizeObserver.disconnect(); indicatorResize.disconnect();
@@ -1874,8 +2009,8 @@
     scope.listen(window, 'hashchange', () => { syncPage(); scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', syncPage);
     scope.listen(window, 'pageshow', syncPage);
-    scope.listen(window, 'crewrouter:page', () => { syncCompactWatch(); scheduleWallpaperRaster(); watchContentHosts(); flushScan(); });
-    scope.listen(document, 'crewrouter:glass-content', () => { watchContentHosts(); flushScan(); });
+    scope.listen(window, 'crewrouter:page', () => { syncCompactWatch(); scheduleWallpaperRaster(); watchContentHosts(); requestScan(); });
+    scope.listen(document, 'crewrouter:glass-content', () => { watchContentHosts(); requestScan(); });
     let resizeWallTimer = 0;
     scope.listen(window, 'resize', () => {
       syncCompactWatch();
@@ -2035,7 +2170,7 @@
     return card;
   }
 
-  window.CrewRouterLiquid = { mount: () => THEMES.activate('liquid'), updateIndicators, updateLens, register, scan: flushScan, setAppearance, appearance, toast };
+  window.CrewRouterLiquid = { mount: () => THEMES.activate('liquid'), updateIndicators, updateLens, register, scan: flushScan, requestScan, setAppearance, appearance, toast };
   THEMES.register('liquid', { label: '晶液', sheets, mount });
 
   const boot = () => THEMES.start();
