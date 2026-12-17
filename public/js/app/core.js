@@ -83,6 +83,7 @@
       const editionRequest = window.CrewRouterEditionBadge?.load?.();
       await this.loadUserInfo();
       if (!this.user) return;
+      this._initModelTestTasks?.();
       try {
         this.instance = await editionRequest || null;
         if (this.instance?.edition !== 'personal') {
@@ -261,7 +262,7 @@
         item.addEventListener('click', () => this.showSettingsCategory(item.dataset.settingsCategory));
       });
       document.getElementById('desktopSettingsCard')?.addEventListener('click', () => this.showSettingsCategory('desktop'));
-      document.getElementById('settingsBackButton')?.addEventListener('click', () => this.showSettingsOverview());
+      document.getElementById('settingsBackButton')?.addEventListener('click', () => this.closeSettingsDetail());
 
       document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());
       document.addEventListener('click', (event) => {
@@ -382,6 +383,15 @@
       document.querySelector('.sidebar-overlay')?.classList.remove('active');
       this.currentPage = targetPage;
       this._pendingUpstreamTab = upstreamTab;
+      if (targetPage !== 'settings') {
+        this.showSettingsOverview?.({ preserveCategory: true, skipHistory: true });
+        const params = new URLSearchParams(location.search);
+        if (params.has('settings')) {
+          params.delete('settings');
+          const query = params.toString();
+          history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+        }
+      }
       if (targetPage !== 'modelLibrary') {
         this._stopLibraryRequestModelRefresh?.();
         this._syncLibraryStickyVisibility(false);

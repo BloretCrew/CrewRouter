@@ -8,6 +8,7 @@ const router = express.Router();
 
 const { pool } = require('../../models/database');
 const { attachBenchmarkRankings, normalizeExternalRankings } = require('../../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../../utils/model-series');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
@@ -568,7 +569,9 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
 
     if (req.query.page === undefined) {
       const result = await pool.query(`${selectCols} ${baseFrom} ORDER BY m.provider, m.name`);
+      for (const row of result.rows) row.manual_benchmark_rankings = normalizeExternalRankings(row.benchmark_rankings);
       await attachBenchmarkRankings(pool, result.rows);
+      await attachModelSeriesIcons(pool, result.rows);
       return res.json(result.rows.map(row => ({ ...row, benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings) })));
     }
 
@@ -706,7 +709,9 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
       `${selectCols} ${baseFrom} ${where} ORDER BY COALESCE(p.name, m.provider), COALESCE(NULLIF(m.upstream_model_id, ''), m.name, m.id) LIMIT $${idx++} OFFSET $${idx++}`,
       listParams
     );
+    for (const row of result.rows) row.manual_benchmark_rankings = normalizeExternalRankings(row.benchmark_rankings);
     await attachBenchmarkRankings(pool, result.rows);
+    await attachModelSeriesIcons(pool, result.rows);
 
     const s = statsResult.rows[0] || {};
     res.json({

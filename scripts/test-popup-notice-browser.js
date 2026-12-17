@@ -382,12 +382,12 @@ async function main() {
     await setViewport(cdp, 1440, 900, 'light');
     await setPopupDemo(cdp, false, 'light');
     await newPage(cdp, `${BASE}/admin#adminSettings`);
-    await waitFor(() => cdp.evaluate(`!!document.querySelector('[data-admin-settings-category="popups"]')`));
+    await waitFor(() => cdp.evaluate(`!!document.querySelector('[data-admin-settings-category="notifications"]')`));
     // 等 adminApp 实例化（DOMContentLoaded 后）
     await waitFor(() => cdp.evaluate(`typeof adminApp !== 'undefined' && !!adminApp`));
     await sleep(300);
     assert.ok(await cdp.evaluate(`(() => {
-      const el = document.querySelector('[data-admin-settings-category="popups"]');
+      const el = document.querySelector('[data-admin-settings-category="notifications"]');
       if (!el) return false;
       el.click();
       return true;

@@ -8,6 +8,43 @@
   --admin-settings-border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
   --admin-settings-border-soft: 1px solid color-mix(in srgb, var(--border) 36%, transparent);
 }
+.blora-admin-settings-page .settings-sidebar {
+  border-color: color-mix(in srgb, var(--border) 52%, transparent);
+  background: var(--blora-color-surface-default);
+  box-shadow: var(--blora-shadow-1);
+}
+.blora-admin-settings-page .settings-sidebar-heading {
+  color: var(--blora-color-text-primary);
+  font-family: var(--blora-font-heading);
+}
+.blora-admin-settings-page .settings-sidebar-profile { border-bottom-color: color-mix(in srgb, var(--border) 36%, transparent); }
+.blora-admin-settings-page .settings-sidebar-profile strong { color: var(--blora-color-text-primary); }
+.blora-admin-settings-page .settings-sidebar-profile small,
+.blora-admin-settings-page .settings-nav-group-label,
+.blora-admin-settings-page .settings-nav-label small { color: var(--blora-color-text-subtle); }
+.blora-admin-settings-page .settings-sidebar-avatar {
+  background: var(--blora-color-surface-sunken);
+  color: var(--blora-color-text-subtle);
+}
+.blora-admin-settings-page .settings-nav-item { color: var(--blora-color-text-primary); }
+.blora-admin-settings-page .settings-nav-item:hover { background: var(--blora-color-surface-raised); }
+.blora-admin-settings-page .settings-nav-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.blora-admin-settings-page .settings-nav-item.is-active,
+.blora-admin-settings-page .settings-nav-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.blora-admin-settings-page .settings-nav-icon { color: var(--blora-color-text-subtle); }
+.blora-admin-settings-page .settings-nav-item.is-active .settings-nav-icon,
+.blora-admin-settings-page .settings-nav-item[aria-current="page"] .settings-nav-icon { color: var(--primary); }
+.blora-admin-settings-page .settings-panel-header h2 {
+  color: var(--blora-color-text-primary);
+  font-family: var(--blora-font-heading);
+}
+.blora-admin-settings-page .settings-mobile-title { color: var(--blora-color-text-primary); }
+.blora-admin-settings-page .settings-pagination .blora-button { min-height: 44px; }
 
 .blora-admin-settings-page .settings-overview {
   max-width: none;
@@ -84,6 +121,20 @@
 }
 
 @media (max-width: 640px) {
+  .blora-admin-settings-page .settings-sidebar {
+    padding: 8px 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .blora-admin-settings-page .settings-sidebar-profile,
+  .blora-admin-settings-page .settings-nav-group {
+    border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+    border-radius: var(--blora-radius-lg);
+    background: var(--blora-color-surface-default);
+    box-shadow: none;
+  }
   .blora-admin-settings-page .settings-overview,
   .blora-admin-settings-page .settings-section {
     padding: var(--blora-space-4);
@@ -107,6 +158,54 @@
   background-image: var(--lg-sheen);
   box-shadow: var(--lg-rim), var(--lg-shadow-panel);
 }
+.lg-page.blora-admin-settings-page .settings-sidebar {
+  gap: 14px;
+  padding: 16px 12px;
+  border: 1px solid var(--lg-glass-border);
+  border-radius: var(--lg-radius-panel);
+  background: var(--sheet);
+  box-shadow: var(--lg-shadow-card);
+}
+.lg-page.blora-admin-settings-page .settings-sidebar-heading {
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+}
+.lg-page.blora-admin-settings-page .settings-sidebar-profile { border-bottom-color: var(--lg-divider); }
+.lg-page.blora-admin-settings-page .settings-sidebar-profile strong { color: var(--lg-fg); }
+.lg-page.blora-admin-settings-page .settings-sidebar-profile small,
+.lg-page.blora-admin-settings-page .settings-nav-group-label,
+.lg-page.blora-admin-settings-page .settings-nav-label small { color: var(--lg-fg-secondary) !important; }
+.lg-page.blora-admin-settings-page .settings-sidebar-avatar {
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg-secondary);
+}
+.lg-page.blora-admin-settings-page .settings-nav-item {
+  color: var(--lg-fg);
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease);
+}
+.lg-page.blora-admin-settings-page .settings-nav-item:hover { background: var(--lg-chip-bg); }
+.lg-page.blora-admin-settings-page .settings-nav-item:focus-visible {
+  outline: 2px solid var(--lg-accent);
+  outline-offset: 2px;
+}
+.lg-page.blora-admin-settings-page .settings-nav-item:active { background: var(--lg-chip-active); }
+.lg-page.blora-admin-settings-page .settings-nav-item.is-active,
+.lg-page.blora-admin-settings-page .settings-nav-item[aria-current="page"] {
+  background: var(--lg-accent-tint);
+  color: var(--lg-fg);
+}
+.lg-page.blora-admin-settings-page .settings-nav-icon { color: var(--lg-fg-tertiary); }
+.lg-page.blora-admin-settings-page .settings-nav-item.is-active .settings-nav-icon,
+.lg-page.blora-admin-settings-page .settings-nav-item[aria-current="page"] .settings-nav-icon { color: var(--lg-accent); }
+.lg-page.blora-admin-settings-page .settings-panel-header h2 {
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.lg-page.blora-admin-settings-page .settings-mobile-title { color: var(--lg-fg); }
+.lg-page.blora-admin-settings-page .settings-pagination-info { color: var(--lg-fg-tertiary); }
 .lg-page.blora-admin-settings-page .settings-version-card {
   gap: 14px;
   padding: 18px 20px;
@@ -200,10 +299,29 @@
 .lg-page.blora-admin-settings-page .settings-section .blora-button { font-family: var(--lg-font); }
 
 @media (max-width: 640px) {
+  .lg-page.blora-admin-settings-page .settings-sidebar {
+    padding: 8px 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .lg-page.blora-admin-settings-page .settings-sidebar-profile,
+  .lg-page.blora-admin-settings-page .settings-nav-group {
+    border: 1px solid var(--lg-divider);
+    border-radius: var(--lg-radius-card);
+    background: var(--sheet);
+    box-shadow: none;
+  }
   .lg-page.blora-admin-settings-page .settings-overview,
   .lg-page.blora-admin-settings-page .settings-section { padding: 18px; }
   .lg-page.blora-admin-settings-page .settings-category-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .lg-page.blora-admin-settings-page .settings-detail-title { font-size: 21px; }
+  .lg-page.blora-admin-settings-page .settings-panel-header { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-page.blora-admin-settings-page .settings-nav-item,
+  .lg-page.blora-admin-settings-page .settings-panel { transition: none !important; animation: none !important; }
 }
 
 .database-stats-heading,

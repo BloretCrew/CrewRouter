@@ -7,6 +7,8 @@ const requireTeamAdminEdition = requireTeamEdition(() => require('../utils/insta
 const Logger = require('../logger');
 const { invalidateApiKeyCacheByKeyId } = require('./api');
 const { ACTIONS, auditMiddleware } = require('../utils/audit-log');
+const { attachBenchmarkRankings } = require('../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../utils/model-series');
 const { createTeamModelTransaction, clearApiKeysForUnavailableTeamModel } = require('../utils/team-model-access');
 const teamModelTransaction = createTeamModelTransaction({ pool, invalidateApiKeyCacheByKeyId });
 
@@ -343,7 +345,7 @@ router.get('/teams/:id/models', requireAuth, requireAdmin, async (req, res) => {
     const result = await pool.query(`
       SELECT tm.id AS mapping_id,
              COALESCE(tm.enabled, FALSE) AS enabled,
-             m.id AS model_id, m.name, m.provider, m.series, m.description,
+             m.id AS model_id, m.name, m.provider, m.series, m.description, m.benchmark_rankings,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.icon_url,
              m.upstream_model_id, m.alias, m.model_multiplier,
              mtr.ok AS test_ok, mtr.latency_ms AS test_latency_ms,
@@ -357,7 +359,10 @@ router.get('/teams/:id/models', requireAuth, requireAdmin, async (req, res) => {
       WHERE m.enabled = TRUE AND p.created_by IS NULL
       ORDER BY COALESCE(p.name, m.provider), COALESCE(NULLIF(m.upstream_model_id, ''), m.name, m.id)
     `, [req.params.id]);
-    res.json(result.rows);
+    const models = result.rows.map(row => ({ ...row, manual_benchmark_rankings: row.benchmark_rankings || [] }));
+    await attachBenchmarkRankings(pool, models);
+    await attachModelSeriesIcons(pool, models);
+    res.json(models);
   } catch (error) {
     Logger.error('[获取Team模型] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

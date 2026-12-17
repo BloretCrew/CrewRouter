@@ -271,6 +271,27 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": null,
     "bodyLimit": "2mb"
   },
+  "admin.agentErrorReports.list": {
+    "operationId": "admin.agentErrorReports.list",
+    "method": "GET",
+    "path": "/api/admin/agent-error-reports",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
   "admin.agentWeb.list": {
     "operationId": "admin.agentWeb.list",
     "method": "GET",
@@ -357,6 +378,155 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.benchmarkRankings.list": {
+    "operationId": "admin.benchmarkRankings.list",
+    "method": "GET",
+    "path": "/api/admin/benchmark-rankings",
+    "aliases": [],
+    "permission": "admin.settings.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.benchmarkRankings.update": {
+    "operationId": "admin.benchmarkRankings.update",
+    "method": "PUT",
+    "path": "/api/admin/benchmark-rankings",
+    "aliases": [],
+    "permission": "admin.settings.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.billingRates.list": {
+    "operationId": "admin.billingRates.list",
+    "method": "GET",
+    "path": "/api/admin/billing-rates",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "admin.billingRates.approve": {
+    "operationId": "admin.billingRates.approve",
+    "method": "POST",
+    "path": "/api/admin/billing-rates/approve",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "admin.billingRates.disable": {
+    "operationId": "admin.billingRates.disable",
+    "method": "POST",
+    "path": "/api/admin/billing-rates/disable",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "admin.billingRates.preview.create": {
+    "operationId": "admin.billingRates.preview.create",
+    "method": "POST",
+    "path": "/api/admin/billing-rates/preview",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "admin.billingRates.settings.update": {
+    "operationId": "admin.billingRates.settings.update",
+    "method": "PUT",
+    "path": "/api/admin/billing-rates/settings",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
     "bodyLimit": "2mb"
   },
   "admin.customInstructions.list": {
@@ -841,6 +1011,69 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseSchemaRef": "#/components/schemas/AdminMessageStatsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.modelBenchmarks.list": {
+    "operationId": "admin.modelBenchmarks.list",
+    "method": "GET",
+    "path": "/api/admin/model-benchmarks",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "admin.modelBenchmarks.import": {
+    "operationId": "admin.modelBenchmarks.import",
+    "method": "POST",
+    "path": "/api/admin/model-benchmarks/import",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "admin.modelBenchmarks.sync": {
+    "operationId": "admin.modelBenchmarks.sync",
+    "method": "POST",
+    "path": "/api/admin/model-benchmarks/sync",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
     "bodyLimit": "2mb"
   },
   "admin.modelLibrary.list": {
@@ -3769,6 +4002,28 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": null,
     "bodyLimit": "2mb"
   },
+  "admin.providers.quota.refresh": {
+    "operationId": "admin.providers.quota.refresh",
+    "method": "POST",
+    "path": "/api/admin/providers/quota/refresh",
+    "aliases": [],
+    "permission": "admin.providers.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
   "admin.providers.refreshStatus": {
     "operationId": "admin.providers.refreshStatus",
     "method": "GET",
@@ -5107,6 +5362,72 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": null,
     "bodyLimit": "2mb"
   },
+  "admin.users.byId.cloudAgent.list": {
+    "operationId": "admin.users.byId.cloudAgent.list",
+    "method": "GET",
+    "path": "/api/admin/users/:id/cloud-agent",
+    "aliases": [],
+    "permission": "admin.users.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.users.byId.cloudAgent.provision.create": {
+    "operationId": "admin.users.byId.cloudAgent.provision.create",
+    "method": "POST",
+    "path": "/api/admin/users/:id/cloud-agent/provision",
+    "aliases": [],
+    "permission": "admin.users.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "admin.users.byId.cloudAgent.teardown.create": {
+    "operationId": "admin.users.byId.cloudAgent.teardown.create",
+    "method": "POST",
+    "path": "/api/admin/users/:id/cloud-agent/teardown",
+    "aliases": [],
+    "permission": "admin.users.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
+    "authModes": [
+      "api_key",
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "generated",
+    "exclusion": null,
+    "bodyLimit": "2mb"
+  },
   "admin.users.byId.codeBalances.list": {
     "operationId": "admin.users.byId.codeBalances.list",
     "method": "GET",
@@ -5149,6 +5470,27 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseSchemaRef": "#/components/schemas/AdminUserRefundResponse",
     "sdkStatus": "generated",
     "exclusion": null,
+    "bodyLimit": "2mb"
+  },
+  "agent.errorReports.create": {
+    "operationId": "agent.errorReports.create",
+    "method": "POST",
+    "path": "/api/agent/error-reports",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
     "bodyLimit": "2mb"
   },
   "agent.images.list": {
@@ -5660,6 +6002,27 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": "session_only",
     "bodyLimit": "2mb"
   },
+  "connectors.byId.daemon.list": {
+    "operationId": "connectors.byId.daemon.list",
+    "method": "GET",
+    "path": "/api/connectors/:id/daemon",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
   "connectors.byId.revoke": {
     "operationId": "connectors.byId.revoke",
     "method": "POST",
@@ -5727,6 +6090,90 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "operationId": "connectors.byId.sessions.create",
     "method": "POST",
     "path": "/api/connectors/:id/sessions",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.byId.sessions.bind.create": {
+    "operationId": "connectors.byId.sessions.bind.create",
+    "method": "POST",
+    "path": "/api/connectors/:id/sessions/bind",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.byId.workspaces.list": {
+    "operationId": "connectors.byId.workspaces.list",
+    "method": "GET",
+    "path": "/api/connectors/:id/workspaces",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.byId.workspaces.create": {
+    "operationId": "connectors.byId.workspaces.create",
+    "method": "POST",
+    "path": "/api/connectors/:id/workspaces",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.byId.workspaces.browse.list": {
+    "operationId": "connectors.byId.workspaces.browse.list",
+    "method": "GET",
+    "path": "/api/connectors/:id/workspaces/browse",
     "aliases": [],
     "permission": null,
     "permissionGroup": null,
@@ -5870,6 +6317,132 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": "session_only",
     "bodyLimit": "2mb"
   },
+  "connectors.threads.byThreadId.files.list": {
+    "operationId": "connectors.threads.byThreadId.files.list",
+    "method": "GET",
+    "path": "/api/connectors/threads/:threadId/files",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.files.content.list": {
+    "operationId": "connectors.threads.byThreadId.files.content.list",
+    "method": "GET",
+    "path": "/api/connectors/threads/:threadId/files/content",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.files.content.update": {
+    "operationId": "connectors.threads.byThreadId.files.content.update",
+    "method": "PUT",
+    "path": "/api/connectors/threads/:threadId/files/content",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.inputs.list": {
+    "operationId": "connectors.threads.byThreadId.inputs.list",
+    "method": "GET",
+    "path": "/api/connectors/threads/:threadId/inputs",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.inputs.create": {
+    "operationId": "connectors.threads.byThreadId.inputs.create",
+    "method": "POST",
+    "path": "/api/connectors/threads/:threadId/inputs",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.mode.create": {
+    "operationId": "connectors.threads.byThreadId.mode.create",
+    "method": "POST",
+    "path": "/api/connectors/threads/:threadId/mode",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
   "connectors.threads.byThreadId.pending.list": {
     "operationId": "connectors.threads.byThreadId.pending.list",
     "method": "GET",
@@ -5916,6 +6489,90 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "operationId": "connectors.threads.byThreadId.pending.byId.input.create",
     "method": "POST",
     "path": "/api/connectors/threads/:threadId/pending/:id/input",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.permission.create": {
+    "operationId": "connectors.threads.byThreadId.permission.create",
+    "method": "POST",
+    "path": "/api/connectors/threads/:threadId/permission",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.processes.list": {
+    "operationId": "connectors.threads.byThreadId.processes.list",
+    "method": "GET",
+    "path": "/api/connectors/threads/:threadId/processes",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.processes.byProcessId.kill.create": {
+    "operationId": "connectors.threads.byThreadId.processes.byProcessId.kill.create",
+    "method": "POST",
+    "path": "/api/connectors/threads/:threadId/processes/:processId/kill",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "connectors.threads.byThreadId.processes.byProcessId.output.list": {
+    "operationId": "connectors.threads.byThreadId.processes.byProcessId.output.list",
+    "method": "GET",
+    "path": "/api/connectors/threads/:threadId/processes/:processId/output",
     "aliases": [],
     "permission": null,
     "permissionGroup": null,

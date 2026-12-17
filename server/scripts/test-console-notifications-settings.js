@@ -3,8 +3,8 @@
 /**
  * 控制台设置页「通知」分组契约测试。
  *
- * 通知相关设置（Bark、事件推送、Harness Hook、我的通知）必须合并到同一个
- * settings-category-notifications 分组；事件通知不再有独立分类入口。
+ * 通知设置（Bark、事件推送、Harness Hook）位于通知分组，
+ * 我的通知记录位于独立的 notificationHistory 分组。
  * 这里只做静态契约断言，浏览器行为由 scripts 下的 CDP 测试覆盖。
  */
 
@@ -25,15 +25,21 @@ test('通知相关设置合并为单一分类入口', () => {
   assert.equal((html.match(/data-settings-category="notifications"/g) || []).length, 1);
   assert.equal((html.match(/data-settings-category="events"/g) || []).length, 0);
   assert.equal((html.match(/settings-category-events/g) || []).length, 0);
-  assert.match(html, /站内通知、Bark 推送与客户端事件/);
+  assert.match(html, /Bark 推送与客户端事件/);
 });
 
-test('通知分组包含 Bark、事件推送、合并推送、Harness Hook 与我的通知', () => {
+test('通知分组包含 Bark、事件推送、合并推送与 Harness Hook，通知记录独立', () => {
   const sections = html.match(/content-section settings-section settings-category-notifications/g) || [];
-  assert.equal(sections.length, 4);
-  for (const marker of ['id="barkEnabled"', 'id="hookNotifyPushEnabled"', 'id="hookNotifyDigestEnabled"', 'class="harness-hook-list"', 'id="notificationsList"']) {
+  assert.equal(sections.length, 3);
+  for (const marker of ['id="barkEnabled"', 'id="hookNotifyPushEnabled"', 'id="hookNotifyDigestEnabled"', 'class="harness-hook-list"']) {
     assert.ok(html.includes(marker), `missing ${marker}`);
   }
+  assert.match(html, /data-settings-category="notificationHistory"/);
+  assert.match(html, /data-settings-panel="notificationHistory"/);
+  const historyStart = html.indexOf('data-settings-panel="notificationHistory"');
+  const historyEnd = html.indexOf('</section>', historyStart);
+  assert.ok(historyStart >= 0 && historyEnd > historyStart, 'missing notificationHistory panel');
+  assert.ok(html.slice(historyStart, historyEnd).includes('id="notificationsList"'), 'notification list belongs to notificationHistory');
 });
 
 test('Harness Hook 区块覆盖五个 P1 harness 且命令可复制', () => {
@@ -46,7 +52,7 @@ test('Harness Hook 区块覆盖五个 P1 harness 且命令可复制', () => {
   assert.match(settingsJs, /copyHarnessHookCommand\(cli\)/);
   assert.match(settingsJs, /\/api\/client-events\/live\?window=86400/);
   assert.match(settingsJs, /refreshHarnessHookStatus\(\)/);
-  assert.match(html, /\/js\/app\/settings\.js\?v=hook-digest-20261209/);
+  assert.match(html, /\/js\/app\/settings\.js\?v=settings-sidebar-20261216/);
 });
 
 test('新增文案在中英文目录中都有条目', () => {

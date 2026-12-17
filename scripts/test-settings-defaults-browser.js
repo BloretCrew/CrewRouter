@@ -271,11 +271,32 @@ async function main() {
       await cdp.wait("document.querySelector('#keyOptionsModal').hasAttribute('open')");
     };
     const closeOptions = () => cdp.click('#keyOptionsModal [data-variant="secondary"]');
+    const openSignatureSettings = async () => {
+      const visible = "(() => { const panel=document.querySelector('#settingsPage [data-settings-panel=\"signature\"]'); return !!panel&&!panel.hidden&&panel.getClientRects().length>0; })()";
+      if (await cdp.evaluate(visible)) return;
+      if (await cdp.evaluate("document.querySelector('[data-settings-category=\"signature\"]')?.getClientRects().length>0")) {
+        await cdp.click('[data-settings-category="signature"]');
+      }
+      await cdp.wait(visible);
+    };
+    const popMobileToRoot = async () => {
+      for (let i = 0; i < 4; i++) {
+        if (await cdp.evaluate("document.querySelector('#mobileBrowsePage').classList.contains('active')")) return;
+        const canPop = await cdp.evaluate("(() => { const e=document.querySelector('#mobileBackBtn'); return !!e && !e.hidden && e.getClientRects().length > 0; })()");
+        if (!canPop) return;
+        await cdp.click('#mobileBackBtn');
+        await sleep(200);
+      }
+    };
     const navigate = async page => {
-      if (await cdp.evaluate('innerWidth < 768')) await cdp.click('#sidebarToggle');
-      await cdp.click(`${await cdp.evaluate('innerWidth < 768') ? '#mobileSidebarDrawer' : '.sidebar'} .blora-sidebar-nav__link[data-value="${page}"]`);
+      if (await cdp.evaluate('innerWidth <= 640')) {
+        await popMobileToRoot();
+        await cdp.evaluate(`document.querySelector('.sidebar .nav-item[data-page="${page}"]')?.click()`);
+      } else {
+        await cdp.click(`.sidebar .blora-sidebar-nav__link[data-value="${page}"]`);
+      }
       await cdp.wait(`document.querySelector('#${page}Page').classList.contains('active')`);
-      if (page === 'settings') await cdp.click('[data-settings-category="signature"]');
+      if (page === 'settings') await openSignatureSettings();
     };
     const reload = async page => {
       await cdp.evaluate('window.__settingsBeforeReload=true');
@@ -283,7 +304,7 @@ async function main() {
       await cdp.wait(`!window.__settingsBeforeReload&&document.readyState!=='loading'&&typeof app!=='undefined'&&!!app.user&&document.querySelector('#${page}Page').classList.contains('active')`);
       if (page === 'prompts') await cdp.wait("!!document.querySelector('[data-inject-id=\"1\"] blora-switch')");
       if (page === 'apiKeys') await cdp.wait("document.querySelectorAll('.api-key-card').length===2");
-      if (page === 'settings') await cdp.click('[data-settings-category="signature"]');
+      if (page === 'settings') await openSignatureSettings();
     };
     const keySave = '[onclick="app.saveKeySignature()"]';
     const keyCancel = '#keySignatureModal [data-variant="secondary"]';
@@ -336,7 +357,9 @@ async function main() {
       await cdp.evaluate("app.showSettingsCategory('security')");
       await browserCheck("document.querySelector('#changePasswordForm').getClientRects().length>0&&document.querySelector('#apiSignatureToggle').getClientRects().length===0", 'password belongs to security');
       await cdp.evaluate("app.showSettingsCategory('notifications')");
-      await browserCheck("document.querySelector('#notificationsList').getClientRects().length>0&&document.querySelector('#changePasswordForm').getClientRects().length===0", 'notification list belongs to notifications');
+      await browserCheck("document.querySelector('#notificationsList').getClientRects().length===0&&document.querySelector('#barkEnabled').getClientRects().length>0&&document.querySelector('#changePasswordForm').getClientRects().length===0", 'notification settings belong to notifications, history is separate');
+      await cdp.evaluate("app.showSettingsCategory('notificationHistory')");
+      await browserCheck("document.querySelector('#notificationsList').getClientRects().length>0&&document.querySelector('#barkEnabled').getClientRects().length===0", 'notification history belongs to notificationHistory');
       await cdp.evaluate("app.showSettingsCategory('signature')");
       await browserCheck("document.querySelector('#apiSignatureToggle') instanceof customElements.get('blora-switch')&&!document.querySelector('#apiSignatureToggle').checked&&document.querySelector('#signaturePreview').textContent.includes('关闭')", 'missing signature field defaults off, disabled preview visible');
       await cdp.click('[onclick="app.resetSignatureTemplate()"]');
@@ -518,7 +541,7 @@ async function main() {
       await browserCheck("document.querySelector('[data-inject-id=\"2\"]').textContent.includes('已停用')&&!document.querySelector('[data-inject-id=\"2\"] blora-switch').checked", 'created prompt remains disabled after refresh');
       await navigate('settings');
       await browserCheck("!document.querySelector('#apiSignatureToggle').checked", 'navigation returns to persisted disabled signature');
-      check(state.writes.filter(write => /api-keys\/\d+\//.test(write.path)).length === 6, 'all six key option writes reached fixture');
+      check(state.writes.filter(write => /\/api-keys\/\d+\/(quota-warning|swallow-images|crewrouter-commands)$/.test(write.path)).length === 6, 'all six key option writes reached fixture');
       console.log(`PASS ${width}px: ${assertions - before} assertions`);
     }
     const exceptions = cdp.events.filter(event => event.method === 'Runtime.exceptionThrown');

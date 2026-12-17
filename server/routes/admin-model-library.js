@@ -3,6 +3,7 @@ const { pool } = require('../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../middleware/auth');
 const { requireTeamEdition, loadPersistedEdition } = require('../utils/instance-edition');
 const { attachBenchmarkRankings, normalizeExternalRankings } = require('../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../utils/model-series');
 const Logger = require('../logger');
 const router = express.Router();
 const teamEdition = requireTeamEdition(() => loadPersistedEdition(pool));
@@ -124,6 +125,7 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
     const order = options.view === 'models' ? modelSort[options.sort] : providerSort[options.sort];
     const items = await pool.query(`${cte} SELECT * FROM ${source} ORDER BY ${order} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
     if (options.view === 'models') await attachBenchmarkRankings(pool, items.rows);
+    if (options.view === 'models') await attachModelSeriesIcons(pool, items.rows);
     const seriesQuery = buildLibraryQuery({ ...options, series: '' });
     const series = await pool.query(`${seriesQuery.cte} SELECT DISTINCT series FROM filtered_models WHERE COALESCE(series, '') <> '' ORDER BY series`, seriesQuery.params);
     const optionsQuery = buildLibraryQuery({

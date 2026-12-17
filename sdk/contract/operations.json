@@ -429,6 +429,40 @@
       "contractVersion": 1
     },
     {
+      "operationId": "admin.agentErrorReports.list",
+      "method": "GET",
+      "path": "/api/admin/agent-error-reports",
+      "aliases": [],
+      "module": "server/routes/admin/usage-logs.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
       "operationId": "admin.agentWeb.list",
       "method": "GET",
       "path": "/api/admin/agent-web",
@@ -623,6 +657,256 @@
       },
       "sdkStatus": "generated",
       "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.benchmarkRankings.list",
+      "method": "GET",
+      "path": "/api/admin/benchmark-rankings",
+      "aliases": [],
+      "module": "server/routes/admin/benchmark-ranking-settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.settings.read",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.benchmarkRankings.update",
+      "method": "PUT",
+      "path": "/api/admin/benchmark-rankings",
+      "aliases": [],
+      "module": "server/routes/admin/benchmark-ranking-settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.settings.write",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.billingRates.list",
+      "method": "GET",
+      "path": "/api/admin/billing-rates",
+      "aliases": [],
+      "module": "server/routes/admin/settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.billingRates.approve",
+      "method": "POST",
+      "path": "/api/admin/billing-rates/approve",
+      "aliases": [],
+      "module": "server/routes/admin/settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.billingRates.disable",
+      "method": "POST",
+      "path": "/api/admin/billing-rates/disable",
+      "aliases": [],
+      "module": "server/routes/admin/settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.billingRates.preview.create",
+      "method": "POST",
+      "path": "/api/admin/billing-rates/preview",
+      "aliases": [],
+      "module": "server/routes/admin/settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.billingRates.settings.update",
+      "method": "PUT",
+      "path": "/api/admin/billing-rates/settings",
+      "aliases": [],
+      "module": "server/routes/admin/settings.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
       "contractVersion": 1
     },
     {
@@ -1569,6 +1853,112 @@
       },
       "sdkStatus": "generated",
       "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.modelBenchmarks.list",
+      "method": "GET",
+      "path": "/api/admin/model-benchmarks",
+      "aliases": [],
+      "module": "server/routes/admin/models.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.modelBenchmarks.import",
+      "method": "POST",
+      "path": "/api/admin/model-benchmarks/import",
+      "aliases": [],
+      "module": "server/routes/admin/models.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.modelBenchmarks.sync",
+      "method": "POST",
+      "path": "/api/admin/model-benchmarks/sync",
+      "aliases": [],
+      "module": "server/routes/admin/models.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
       "contractVersion": 1
     },
     {
@@ -7593,6 +7983,43 @@
       "contractVersion": 1
     },
     {
+      "operationId": "admin.providers.quota.refresh",
+      "method": "POST",
+      "path": "/api/admin/providers/quota/refresh",
+      "aliases": [],
+      "module": "server/routes/admin/provider-quota-script.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.providers.write",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
       "operationId": "admin.providers.refreshStatus",
       "method": "GET",
       "path": "/api/admin/providers/refresh-status",
@@ -10023,6 +10450,115 @@
       "contractVersion": 1
     },
     {
+      "operationId": "admin.users.byId.cloudAgent.list",
+      "method": "GET",
+      "path": "/api/admin/users/:id/cloud-agent",
+      "aliases": [],
+      "module": "server/routes/admin/users.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.users.read",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.users.byId.cloudAgent.provision.create",
+      "method": "POST",
+      "path": "/api/admin/users/:id/cloud-agent/provision",
+      "aliases": [],
+      "module": "server/routes/admin/users.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.users.write",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "admin.users.byId.cloudAgent.teardown.create",
+      "method": "POST",
+      "path": "/api/admin/users/:id/cloud-agent/teardown",
+      "aliases": [],
+      "module": "server/routes/admin/users.js",
+      "mount": "/api/admin",
+      "feature": "management",
+      "permission": "admin.users.write",
+      "permissionGroup": "admin",
+      "adminOnly": true,
+      "authModes": [
+        "api_key",
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "generated",
+      "exclusion": null,
+      "contractVersion": 1
+    },
+    {
       "operationId": "admin.users.byId.codeBalances.list",
       "method": "GET",
       "path": "/api/admin/users/:id/code-balances",
@@ -10099,6 +10635,42 @@
       },
       "sdkStatus": "generated",
       "exclusion": null,
+      "contractVersion": 1
+    },
+    {
+      "operationId": "agent.errorReports.create",
+      "method": "POST",
+      "path": "/api/agent/error-reports",
+      "aliases": [],
+      "module": "server/routes/agent.js",
+      "mount": "/api/agent",
+      "feature": "tools",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
       "contractVersion": 1
     },
     {
@@ -10977,6 +11549,40 @@
       "contractVersion": 1
     },
     {
+      "operationId": "connectors.byId.daemon.list",
+      "method": "GET",
+      "path": "/api/connectors/:id/daemon",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
       "operationId": "connectors.byId.revoke",
       "method": "POST",
       "path": "/api/connectors/:id/revoke",
@@ -11103,6 +11709,146 @@
         "contentTypes": [
           "application/json"
         ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.byId.sessions.bind.create",
+      "method": "POST",
+      "path": "/api/connectors/:id/sessions/bind",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.byId.workspaces.list",
+      "method": "GET",
+      "path": "/api/connectors/:id/workspaces",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.byId.workspaces.create",
+      "method": "POST",
+      "path": "/api/connectors/:id/workspaces",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.byId.workspaces.browse.list",
+      "method": "GET",
+      "path": "/api/connectors/:id/workspaces/browse",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
         "schemaRef": null
       },
       "response": {
@@ -11327,6 +12073,216 @@
       "contractVersion": 1
     },
     {
+      "operationId": "connectors.threads.byThreadId.files.list",
+      "method": "GET",
+      "path": "/api/connectors/threads/:threadId/files",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.files.content.list",
+      "method": "GET",
+      "path": "/api/connectors/threads/:threadId/files/content",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.files.content.update",
+      "method": "PUT",
+      "path": "/api/connectors/threads/:threadId/files/content",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.inputs.list",
+      "method": "GET",
+      "path": "/api/connectors/threads/:threadId/inputs",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.inputs.create",
+      "method": "POST",
+      "path": "/api/connectors/threads/:threadId/inputs",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.mode.create",
+      "method": "POST",
+      "path": "/api/connectors/threads/:threadId/mode",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
       "operationId": "connectors.threads.byThreadId.pending.list",
       "method": "GET",
       "path": "/api/connectors/threads/:threadId/pending",
@@ -11417,6 +12373,146 @@
         "contentTypes": [
           "application/json"
         ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.permission.create",
+      "method": "POST",
+      "path": "/api/connectors/threads/:threadId/permission",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.processes.list",
+      "method": "GET",
+      "path": "/api/connectors/threads/:threadId/processes",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.processes.byProcessId.kill.create",
+      "method": "POST",
+      "path": "/api/connectors/threads/:threadId/processes/:processId/kill",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "connectors.threads.byThreadId.processes.byProcessId.output.list",
+      "method": "GET",
+      "path": "/api/connectors/threads/:threadId/processes/:processId/output",
+      "aliases": [],
+      "module": "server/routes/connectors.js",
+      "mount": "/api/connectors",
+      "feature": "console",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
         "schemaRef": null
       },
       "response": {

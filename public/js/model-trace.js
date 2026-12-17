@@ -102,7 +102,11 @@ function updateBar() {
     put(root, `${syncError ? `<div class="trace-error" role="status">${esc(tr('状态暂不可用'))}：${esc(syncError)} ${button('sync', t('重新查询'))}</div>` : ''}${[...jobs.values()].filter(job => active(job) || !dismissed.has(String(job.id))).map(taskHTML).join('')}`);
     root.hidden = !root.childElementCount;
     const parent = document.getElementById('modelLibraryTaskBar');
-    if (parent) parent.style.display = (root.childElementCount || document.getElementById('sessionSummaryTaskBar')?.childElementCount) ? '' : 'none';
+    if (parent) {
+      parent.style.display = (root.childElementCount
+        || document.getElementById('sessionSummaryTaskBar')?.childElementCount
+        || document.getElementById('modelTestTaskBar')?.childElementCount) ? '' : 'none';
+    }
   }
   updateLatest();
 }

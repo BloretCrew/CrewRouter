@@ -274,10 +274,139 @@ async function ensureSeriesTable() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    const defaultSeriesIcons = [
+      ['Claude', '/icons/series/claude.svg'],
+      ['GPT', '/icons/series/gpt.svg'],
+      ['Gemini', '/icons/series/gemini.svg'],
+      ['DeepSeek', '/icons/series/deepseek.svg'],
+      ['GLM', '/icons/series/glm.svg'],
+      ['MiniMax', '/icons/series/minimax.svg'],
+      ['Qwen', '/icons/series/qwen.svg'],
+      ['Xiaomi Mimo', '/icons/series/xiaomi-mimo.svg'],
+      ['hunyuan', '/icons/series/hunyuan.svg'],
+      ['OpenCode', '/icons/series/opencode.svg'],
+      ['CrewRouter', '/icons/series/crewrouter.png'],
+      ['Grok', '/icons/series/grok.svg'],
+      ['Gemma', '/icons/series/gemma.svg'],
+      ['Kimi', '/icons/series/kimi.svg'],
+      ['Meta', '/icons/series/meta.svg'],
+      ['NVIDIA', '/icons/series/nvidia.svg'],
+      ['Mistral', '/icons/series/mistral.svg'],
+      ['Step', '/icons/series/stepfun.svg'],
+      ['ByteDance', '/icons/series/bytedance.svg'],
+      ['Baidu', '/icons/series/baidu.svg'],
+      ['Alibaba', '/icons/series/alibaba.svg'],
+      ['LongCat', '/icons/series/longcat.svg'],
+      ['Perplexity', '/icons/series/perplexity.svg'],
+      ['Midjourney', '/icons/series/midjourney.svg'],
+      ['Cohere', '/icons/series/cohere.svg'],
+      ['AI2', '/icons/series/ai2.svg'],
+      ['Aion', '/icons/series/aion.svg'],
+      ['Arcee', '/icons/series/arcee.svg'],
+      ['AWS', '/icons/series/aws.svg'],
+      ['BAAI', '/icons/series/baai.svg'],
+      ['Baichuan', '/icons/series/baichuan.svg'],
+      ['DBRX', '/icons/series/dbrx.svg'],
+      ['DeepCogito', '/icons/series/deepcogito.svg'],
+      ['Dots', '/icons/series/dots.svg'],
+      ['ElevenLabs', '/icons/series/elevenlabs.ico'],
+      ['Fastino', '/icons/series/fastino.png'],
+      ['Fireworks', '/icons/series/fireworks.svg'],
+      ['Flux', '/icons/series/flux.svg'],
+      ['HappyHorse', '/icons/series/happyhorse.svg'],
+      ['IBM', '/icons/series/ibm.svg'],
+      ['Inception', '/icons/series/inception.svg'],
+      ['Inference', '/icons/series/inference.svg'],
+      ['InternLM', '/icons/series/internlm.svg'],
+      ['Kling', '/icons/series/kling.svg'],
+      ['Kolors', '/icons/series/kolors.svg'],
+      ['Kwaipilot', '/icons/series/kwaipilot.svg'],
+      ['Ling', '/icons/series/ling.svg'],
+      ['Liquid', '/icons/series/liquid.svg'],
+      ['Microsoft', '/icons/series/microsoft.svg'],
+      ['Morph', '/icons/series/morph.svg'],
+      ['Particle', '/icons/series/particle.png'],
+      ['Perceptron', '/icons/series/perceptron.svg'],
+      ['PixVerse', '/icons/series/pixverse.svg'],
+      ['Poolside', '/icons/series/poolside.svg'],
+      ['Prism', '/icons/series/prism.png'],
+      ['Reflection', '/icons/series/reflection.svg'],
+      ['Reka', '/icons/series/reka.svg'],
+      ['Relace', '/icons/series/relace.svg'],
+      ['Sakana', '/icons/series/sakana.svg'],
+      ['ScaleDown', '/icons/series/scaledown.png'],
+      ['SenseNova', '/icons/series/sensenova.svg'],
+      ['Snowflake', '/icons/series/snowflake.svg'],
+      ['Spark', '/icons/series/spark.svg'],
+      ['SubQ', '/icons/series/subq.svg'],
+      ['Suno', '/icons/series/suno.svg'],
+      ['Thinking Machines', '/icons/series/thinkingmachines.png'],
+      ['TypeSafe', '/icons/series/typesafe.svg'],
+      ['Upstage', '/icons/series/upstage.svg'],
+      ['Vidu', '/icons/series/vidu.svg'],
+      ['Motif', '/icons/series/motif.png'],
+      ['RadixArk', '/icons/series/radixark.png'],
+      ['Recursive', '/icons/series/recursive.png'],
+      ['Ricursive', '/icons/series/ricursiveai.png'],
+      ['NeoHorse', '/icons/series/neohorse.png'],
+      ['KT', '/icons/series/kt.ico'],
+      ['XingChen', '/icons/series/xingchen.png'],
+      ['Moondream', '/icons/series/moondream.png'],
+      ['Nex', '/icons/series/nex.svg'],
+      ['BigCode', '/icons/series/bigcode.svg'],
+      ['NetEase Youdao', '/icons/series/netease.png'],
+      ['Writer', '/icons/series/writer.png'],
+      ['TeleAI', '/icons/series/teleai.ico'],
+      ['Mancer', '/icons/series/mancer.svg'],
+      ['Unbiased', '/icons/series/unbiased.svg'],
+      ['Apodex', '/icons/series/apodex.png'],
+      ['Elorian', '/icons/series/elorian.svg'],
+      ['FunAudioLLM', '/icons/series/funaudio.png'],
+      ['Sao10K', '/icons/series/sao10k.png'],
+      ['TheDrummer', '/icons/series/thedrummer.png'],
+      ['MiniCPM', '/icons/series/minicpm.svg'],
+      ['Agnes', '/icons/series/agnes.svg']
+    ];
+    const staleSeriesIcons = defaultSeriesIcons
+      .filter(([, iconUrl]) => iconUrl.startsWith('/icons/series/'))
+      .map(([name, iconUrl]) => ({ name, iconUrl }));
+    for (const [name, iconUrl] of defaultSeriesIcons) {
+      await pool.query(
+        `INSERT INTO series (name, icon_url) VALUES ($1, $2)
+         ON CONFLICT (name) DO NOTHING`,
+        [name, iconUrl]
+      );
+    }
+    for (const { name, iconUrl } of staleSeriesIcons) {
+      await pool.query(
+        `UPDATE series
+            SET icon_url = $2
+          WHERE name = $1
+            AND (icon_url IS NULL OR icon_url = '' OR icon_url ~* '^https?://(?:(?:www\.)?deepseek\.com|img\.bloret\.net)/')
+            AND icon_url IS DISTINCT FROM $2`,
+        [name, iconUrl]
+      );
+    }
     Logger.info('[迁移] series 表已就绪');
   } catch (err) {
     Logger.error(`[迁移] series 表创建跳过: ${err.message}`);
     throw err;
+  }
+}
+
+// ========== 自动迁移：回填空白的 models.series ==========
+async function ensureModelsSeriesBackfill() {
+  try {
+    const { fillMissingModelSeries } = require('../../utils/model-series');
+    const result = await pool.query(
+      `SELECT id, name, alias, series, upstream_model_id
+         FROM models
+        WHERE COALESCE(series, '') = ''`
+    );
+    const changed = await fillMissingModelSeries(pool, result.rows || []);
+    if (changed > 0) Logger.info(`[迁移] 已回填 ${changed} 个模型的默认系列`);
+  } catch (err) {
+    Logger.warn(`[迁移] models.series 回填跳过: ${err.message}`);
   }
 }
 

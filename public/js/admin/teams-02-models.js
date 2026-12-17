@@ -42,6 +42,11 @@
       const modelMult = window.ModelMultiplier.format(m.model_multiplier);
       const isDisabled = !m.enabled;
       const isProviderDisabled = m.provider_enabled === false;
+      const rawSeriesIconUrl = String(m.series_icon_url || '').trim();
+      const seriesIconUrl = /^(?:https?:\/\/|\/icons\/)/i.test(rawSeriesIconUrl) ? rawSeriesIconUrl : '';
+      const benchmarkRankings = window.BenchmarkRankings?.render
+        ? window.BenchmarkRankings.render(m, { t, locale: document.documentElement.lang || undefined })
+        : '';
 
 
       const safeModelId = String(modelId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -51,6 +56,7 @@
           <div class="model-library-item-info">
             <div class="model-library-item-name">
               ${m.icon_url ? `<img src="${escapeHtml(m.icon_url)}" onerror="this.style.display='none'" alt="">` : ''}
+              ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}
               <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
                           <div class="model-item-badges">
                 ${renderProviderNameTag(m.provider_name || m.provider)}
@@ -61,6 +67,7 @@
             </div>
             ${m.alias && m.alias !== displayName ? `<div class="model-library-item-desc">${escapeHtml(m.alias)}</div>` : ''}
             ${m.description ? `<div class="model-library-item-desc">${escapeHtml(m.description)}</div>` : ''}
+            ${benchmarkRankings}
             <div class="model-library-item-price">
               <span class="model-price-item">
                 <span class="model-price-label">${t('倍率')}</span>

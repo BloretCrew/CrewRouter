@@ -5355,4 +5355,52 @@
     background: var(--m-glass-control);
     text-align: center;
   }
+
+  /* Settings sidebar refactor: keep iOS touch targets and remove legacy
+     landing-page sizing that conflicts with the mobile list/detail switch. */
+  .blora-page #settingsPage .settings-shell .settings-nav-item,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-item {
+    min-height: 52px;
+    padding: 9px 10px;
+  }
+
+  .blora-page #settingsPage .settings-shell .settings-sidebar,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .blora-page #settingsPage .settings-shell .settings-back-button,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-back-button {
+    min-height: 44px;
+    padding: 8px 14px 8px 10px;
+    border-radius: 999px;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page #settingsPage .settings-shell[data-settings-view="list"] .settings-content,
+  .blora-admin-page #adminSettingsPage .settings-shell[data-settings-view="list"] .settings-content {
+    display: none !important;
+  }
+
+  .blora-page #settingsPage .settings-shell[data-settings-view="detail"] .settings-sidebar,
+  .blora-admin-page #adminSettingsPage .settings-shell[data-settings-view="detail"] .settings-sidebar {
+    display: none !important;
+  }
+
+  .blora-page #settingsPage .settings-shell .settings-mobile-header,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-mobile-header {
+    display: flex;
+  }
+
+  .blora-page #settingsPage .settings-shell .settings-panel-header,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-panel-header {
+    display: none;
+  }
+
+  .blora-page #settingsPage .settings-shell .settings-panel[hidden],
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-panel[hidden] {
+    display: none !important;
+  }
 }

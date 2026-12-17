@@ -566,6 +566,21 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 /* 测速通过：绿色小圆点 + 中性底（Apple 状态指示） */
 #modelLibraryPage .ml-model-test-badge.pass::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-green); }
 #modelLibraryPage .ml-model-test-badge.fail::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-red); }
+
+/* 模型测试后台任务条 */
+.model-test-task { align-items: flex-start; flex-wrap: wrap; }
+.model-test-task__body { display: grid; flex: 1 1 260px; gap: 4px; min-inline-size: 0; }
+.model-test-task__body strong { color: var(--lg-fg); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.model-test-task .session-task-bar__text { display: block; flex: none; }
+.model-test-task__error { color: var(--lg-red-ink); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.model-test-task__progress { display: grid; gap: 12px; }
+.model-test-task__progress p { margin: 0; line-height: 1.55; }
+.model-test-task__progress blora-progress { inline-size: 100%; }
+.model-test-task__status { margin: 0 0 12px; color: var(--lg-fg-secondary); font-size: 13px; font-weight: 600; }
+@media (max-width: 640px) {
+  .model-test-task { gap: 10px; }
+  .model-test-task .session-task-bar__actions { inline-size: 100%; justify-content: flex-end; }
+}
 #modelLibraryPage .model-library-item-desc {
   display: -webkit-box;
   overflow: hidden;
@@ -688,6 +703,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
   display: grid;
   gap: 4px;
+  opacity: 1;
+  pointer-events: auto;
   inline-size: max-content;
   min-inline-size: min(15rem, calc(100vw - 32px));
   max-inline-size: min(19rem, calc(100vw - 32px));

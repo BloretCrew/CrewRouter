@@ -112,8 +112,8 @@
       // 绑定信息区：每项上为小标签、下为值，空值显示「未选择」
       const item = (label, valueHtml) => `<div class="ml-binding-item"><span class="ml-binding-item-label">${escapeHtml(label)}</span><span class="ml-binding-item-value">${valueHtml || `<span class="ml-binding-unset">${t('未选择')}</span>`}</span></div>`;
       const keyBtn = `<button type="button" class="blora-button binding-key-button" data-variant="secondary" data-size="sm"
-                data-key-id="${key.id}"
-                onclick="app.selectLibraryKey(${key.id}, event)"
+                data-key-id="${escapeHtml(String(key.id))}"
+                onclick="app.selectLibraryKey(${escapeHtml(String(key.id))}, event)"
                 title="${t('再次点击打开菜单')}">${keyName}</button>`;
       const switchBtn = keys.length > 1
         ? `<button type="button" class="blora-button ml-mobile-key-switch-btn" data-variant="ghost" data-size="sm"
@@ -568,7 +568,7 @@
           const modelName = key.current_model_name || key.current_model_id || t('未绑定');
           const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
           const isRecentlyActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
-          return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
+          return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
         }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
       </div>`;
       if (chipsContainer._crLibraryKeySelectorHtml !== html) {
@@ -579,13 +579,11 @@
     },
 
     _syncLibraryKeyChipsSelection(keyId) {
-      const chips = document.querySelectorAll('#modelLibraryBindingSummary #libraryKeyChips .ml-key-choice[onclick]');
+      const chips = document.querySelectorAll('#modelLibraryBindingSummary #libraryKeyChips .ml-key-choice[data-key-id]');
       if (!chips.length) return;
       const selectedId = String(keyId ?? '');
       chips.forEach(button => {
-        const match = (button.getAttribute('onclick') || '').match(/selectLibraryKey\(['"]([^'"]+)/);
-        if (!match) return;
-        const selected = String(match[1]).replace(/\\/g, '') === selectedId;
+        const selected = String(button.dataset.keyId || '') === selectedId;
         button.classList.toggle('is-selected', selected);
         button.setAttribute('aria-pressed', String(selected));
       });

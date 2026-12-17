@@ -180,7 +180,8 @@
       if (state === 'hidden') {
         bar.style.display = 'none';
         setHTML(bar, '');
-        parent.style.display = document.getElementById('modelTraceTaskBar')?.childElementCount ? '' : 'none';
+        parent.style.display = (document.getElementById('modelTraceTaskBar')?.childElementCount
+          || document.getElementById('modelTestTaskBar')?.childElementCount) ? '' : 'none';
         return;
       }
       parent.style.display = '';

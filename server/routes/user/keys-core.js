@@ -186,8 +186,9 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  'harness', b.harness,
                  'model_id', b.model_id,
                  'name', bm.name,
-                 'provider_name', bp.name
-                 ,'created_at', b.created_at, 'last_used_at', b.last_used_at
+                 'provider_name', bp.name,
+                 'created_at', b.created_at,
+                 'last_used_at', b.last_used_at
                ) ORDER BY b.request_model_name, b.harness NULLS FIRST) AS request_model_bindings
         FROM api_key_request_model_bindings b
         LEFT JOIN models bm ON bm.id = b.model_id

@@ -457,6 +457,11 @@
 }
 #adminModelLibraryPage .ml-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; }
 #adminModelLibraryPage .ml-model-series-icon[hidden] { display: none; }
+#adminModelsPage .ml-model-series-icon,
+.blora-admin-models-page .ml-model-series-icon,
+#adminTeamsPage .ml-model-series-icon,
+.blora-admin-teams-page .ml-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; object-fit: contain; vertical-align: middle; }
+#adminModelsPage .admin-card-title .ml-model-series-icon { margin-inline-end: 6px; }
 #adminModelLibraryPage .ml-model-star-btn {
   --blora-button-height: 28px;
   --blora-button-fg: var(--lg-fg-tertiary);
@@ -469,8 +474,16 @@
 #adminModelLibraryPage .ml-model-star-btn.starred svg { fill: currentColor; }
 #adminModelLibraryPage .ml-model-item-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 #adminModelLibraryPage .ml-model-test-badge { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#adminModelLibraryPage .ml-model-benchmarks { display: grid; gap: 6px; min-width: 0; }
-#adminModelLibraryPage .ml-benchmark-item {
+#adminModelLibraryPage .ml-model-benchmarks,
+#adminModelsPage .ml-model-benchmarks,
+.blora-admin-models-page .ml-model-benchmarks,
+#adminTeamsPage .ml-model-benchmarks,
+.blora-admin-teams-page .ml-model-benchmarks { display: grid; gap: 6px; min-width: 0; }
+#adminModelLibraryPage .ml-benchmark-item,
+#adminModelsPage .ml-benchmark-item,
+.blora-admin-models-page .ml-benchmark-item,
+#adminTeamsPage .ml-benchmark-item,
+.blora-admin-teams-page .ml-benchmark-item {
   display: grid;
   gap: 3px;
   min-width: 0;
@@ -479,47 +492,133 @@
   border-radius: var(--lg-radius-item);
   background: var(--lg-card-bg);
 }
-#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] {
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"],
+#adminModelsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"],
+.blora-admin-models-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"],
+#adminTeamsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"],
+.blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] {
   border-color: color-mix(in srgb, #5267f4 34%, var(--lg-divider));
   background: linear-gradient(135deg, color-mix(in srgb, #5267f4 10%, var(--lg-card-bg)), var(--lg-card-bg) 62%);
 }
-#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] {
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"],
+#adminModelsPage .ml-benchmark-item[data-benchmark-source="arena"],
+.blora-admin-models-page .ml-benchmark-item[data-benchmark-source="arena"],
+#adminTeamsPage .ml-benchmark-item[data-benchmark-source="arena"],
+.blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="arena"] {
   border-color: color-mix(in srgb, #f08a24 38%, var(--lg-divider));
   background: linear-gradient(135deg, color-mix(in srgb, #f08a24 12%, var(--lg-card-bg)), var(--lg-card-bg) 62%);
 }
 #adminModelLibraryPage .ml-benchmark-head,
-#adminModelLibraryPage .ml-benchmark-line {
+#adminModelLibraryPage .ml-benchmark-line,
+#adminModelsPage .ml-benchmark-head,
+#adminModelsPage .ml-benchmark-line,
+.blora-admin-models-page .ml-benchmark-head,
+.blora-admin-models-page .ml-benchmark-line,
+#adminTeamsPage .ml-benchmark-head,
+#adminTeamsPage .ml-benchmark-line,
+.blora-admin-teams-page .ml-benchmark-head,
+.blora-admin-teams-page .ml-benchmark-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
-#adminModelLibraryPage .ml-benchmark-head { justify-content: flex-start; }
-#adminModelLibraryPage .ml-benchmark-icon { inline-size: 15px; block-size: 15px; flex: none; border-radius: 3px; object-fit: contain; }
-#adminModelLibraryPage .ml-benchmark-source { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #4054d8; }
-#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #b8620d; }
+#adminModelLibraryPage .ml-benchmark-head,
+#adminModelsPage .ml-benchmark-head,
+.blora-admin-models-page .ml-benchmark-head,
+#adminTeamsPage .ml-benchmark-head,
+.blora-admin-teams-page .ml-benchmark-head { justify-content: flex-start; }
+#adminModelLibraryPage .ml-benchmark-icon,
+#adminModelsPage .ml-benchmark-icon,
+.blora-admin-models-page .ml-benchmark-icon,
+#adminTeamsPage .ml-benchmark-icon,
+.blora-admin-teams-page .ml-benchmark-icon { inline-size: 15px; block-size: 15px; flex: none; border-radius: 3px; object-fit: contain; }
+#adminModelLibraryPage .ml-benchmark-source,
+#adminModelsPage .ml-benchmark-source,
+.blora-admin-models-page .ml-benchmark-source,
+#adminTeamsPage .ml-benchmark-source,
+.blora-admin-teams-page .ml-benchmark-source { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+#adminModelsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+.blora-admin-models-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+#adminTeamsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+.blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #4054d8; }
+#adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+#adminModelsPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+.blora-admin-models-page .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+#adminTeamsPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+.blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #b8620d; }
 :root.dark #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
-:root[data-theme="dark"] #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #9eabff; }
+:root[data-theme="dark"] #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root.dark #adminModelsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root[data-theme="dark"] #adminModelsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root.dark .blora-admin-models-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root[data-theme="dark"] .blora-admin-models-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root.dark #adminTeamsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root[data-theme="dark"] #adminTeamsPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root.dark .blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root[data-theme="dark"] .blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #9eabff; }
 :root.dark #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
-:root[data-theme="dark"] #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #ffbc73; }
-#adminModelLibraryPage .ml-benchmark-line { color: var(--lg-fg-secondary); font-size: 11px; }
-#adminModelLibraryPage .ml-benchmark-score { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-#adminModelLibraryPage .ml-benchmark-rank-wrap { position: relative; display: inline-flex; align-self: flex-start; cursor: help; }
-#adminModelLibraryPage .ml-benchmark-rank {
+:root[data-theme="dark"] #adminModelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root.dark #adminModelsPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root[data-theme="dark"] #adminModelsPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root.dark .blora-admin-models-page .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root[data-theme="dark"] .blora-admin-models-page .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root.dark #adminTeamsPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root[data-theme="dark"] #adminTeamsPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root.dark .blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root[data-theme="dark"] .blora-admin-teams-page .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #ffbc73; }
+#adminModelLibraryPage .ml-benchmark-line,
+#adminModelsPage .ml-benchmark-line,
+.blora-admin-models-page .ml-benchmark-line,
+#adminTeamsPage .ml-benchmark-line,
+.blora-admin-teams-page .ml-benchmark-line { color: var(--lg-fg-secondary); font-size: 11px; }
+#adminModelLibraryPage .ml-benchmark-score,
+#adminModelsPage .ml-benchmark-score,
+.blora-admin-models-page .ml-benchmark-score,
+#adminTeamsPage .ml-benchmark-score,
+.blora-admin-teams-page .ml-benchmark-score { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+#adminModelLibraryPage .ml-benchmark-rank-wrap,
+#adminModelsPage .ml-benchmark-rank-wrap,
+.blora-admin-models-page .ml-benchmark-rank-wrap,
+#adminTeamsPage .ml-benchmark-rank-wrap,
+.blora-admin-teams-page .ml-benchmark-rank-wrap { position: relative; display: inline-flex; align-self: flex-start; cursor: help; }
+#adminModelLibraryPage .ml-benchmark-rank,
+#adminModelsPage .ml-benchmark-rank,
+.blora-admin-models-page .ml-benchmark-rank,
+#adminTeamsPage .ml-benchmark-rank,
+.blora-admin-teams-page .ml-benchmark-rank {
   border-block-end: 1px dashed currentColor;
   color: var(--lg-fg);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble { display: none; }
+#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble,
+#adminModelsPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble,
+.blora-admin-models-page .ml-benchmark-rank-wrap > .blora-tooltip__bubble,
+#adminTeamsPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble,
+.blora-admin-teams-page .ml-benchmark-rank-wrap > .blora-tooltip__bubble { display: none; }
 #adminModelLibraryPage .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
 #adminModelLibraryPage .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
-#adminModelLibraryPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
+#adminModelLibraryPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble,
+#adminModelsPage .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+#adminModelsPage .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+#adminModelsPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble,
+.blora-admin-models-page .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+.blora-admin-models-page .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+.blora-admin-models-page .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble,
+#adminTeamsPage .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+#adminTeamsPage .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+#adminTeamsPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble,
+.blora-admin-teams-page .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+.blora-admin-teams-page .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+.blora-admin-teams-page .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
   display: grid;
   gap: 4px;
+  opacity: 1;
+  pointer-events: auto;
   inline-size: max-content;
   min-inline-size: min(15rem, calc(100vw - 32px));
   max-inline-size: min(19rem, calc(100vw - 32px));
@@ -530,12 +629,45 @@
   z-index: var(--blora-z-dropdown);
 }
 #adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
-#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after { display: none; }
-#adminModelLibraryPage .ml-benchmark-tip-title { color: var(--lg-tooltip-fg); font-size: 12px; font-weight: 700; }
-#adminModelLibraryPage .ml-benchmark-tip-row { display: flex; justify-content: space-between; gap: 16px; }
-#adminModelLibraryPage .ml-benchmark-tip-row > span { color: var(--lg-tooltip-fg); opacity: .72; }
-#adminModelLibraryPage .ml-benchmark-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-#adminModelLibraryPage .ml-benchmark-source-link { color: var(--lg-tooltip-fg); font-size: 11px; text-decoration: underline; }
+#adminModelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after,
+#adminModelsPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
+#adminModelsPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after,
+.blora-admin-models-page .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
+.blora-admin-models-page .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after,
+#adminTeamsPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
+#adminTeamsPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after,
+.blora-admin-teams-page .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
+.blora-admin-teams-page .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after { display: none; }
+#adminModelLibraryPage .ml-benchmark-tip-title,
+#adminModelsPage .ml-benchmark-tip-title,
+.blora-admin-models-page .ml-benchmark-tip-title,
+#adminTeamsPage .ml-benchmark-tip-title,
+.blora-admin-teams-page .ml-benchmark-tip-title { color: var(--lg-tooltip-fg); font-size: 12px; font-weight: 700; }
+#adminModelLibraryPage .ml-benchmark-tip-row,
+#adminModelsPage .ml-benchmark-tip-row,
+.blora-admin-models-page .ml-benchmark-tip-row,
+#adminTeamsPage .ml-benchmark-tip-row,
+.blora-admin-teams-page .ml-benchmark-tip-row { display: flex; justify-content: space-between; gap: 16px; }
+#adminModelLibraryPage .ml-benchmark-tip-row > span,
+#adminModelsPage .ml-benchmark-tip-row > span,
+.blora-admin-models-page .ml-benchmark-tip-row > span,
+#adminTeamsPage .ml-benchmark-tip-row > span,
+.blora-admin-teams-page .ml-benchmark-tip-row > span { color: var(--lg-tooltip-fg); opacity: .72; }
+#adminModelLibraryPage .ml-benchmark-tip-row > b,
+#adminModelsPage .ml-benchmark-tip-row > b,
+.blora-admin-models-page .ml-benchmark-tip-row > b,
+#adminTeamsPage .ml-benchmark-tip-row > b,
+.blora-admin-teams-page .ml-benchmark-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+#adminModelLibraryPage .ml-benchmark-source-link,
+#adminModelsPage .ml-benchmark-source-link,
+.blora-admin-models-page .ml-benchmark-source-link,
+#adminTeamsPage .ml-benchmark-source-link,
+.blora-admin-teams-page .ml-benchmark-source-link { color: var(--lg-tooltip-fg); font-size: 11px; text-decoration: underline; }
+#adminModelLibraryPage .model-library-item:has(.ml-benchmark-rank-wrap:is(:hover, :focus-within)),
+#adminModelsPage .admin-card:has(.ml-benchmark-rank-wrap:is(:hover, :focus-within)),
+#adminTeamsPage .model-library-item:has(.ml-benchmark-rank-wrap:is(:hover, :focus-within)) { z-index: 3; }
+#adminModelsPage .admin-card,
+#adminTeamsPage .model-library-item { position: relative; }
 /* 测速通过：绿色小圆点 + 中性底（Apple 状态指示） */
 #adminModelLibraryPage .ml-model-test-badge.pass::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-green); }
 #adminModelLibraryPage .ml-model-test-badge.fail::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-red); }

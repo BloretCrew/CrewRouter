@@ -127,12 +127,42 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
   }
 });
 
+function parsePagingQuery(query) {
+  const rawPage = Number.parseInt(query.page, 10);
+  const rawPageSize = Number.parseInt(query.page_size, 10);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+  const pageSize = Number.isFinite(rawPageSize) ? Math.min(100, Math.max(1, rawPageSize)) : 20;
+  return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
+function paginationMeta(page, pageSize, total) {
+  return { page, page_size: pageSize, total, total_pages: Math.ceil(total / pageSize) };
+}
+
+function summarizePendingPreview(preview) {
+  if (!preview || typeof preview !== 'object') return null;
+  const { models, ...metadata } = preview;
+  return { ...metadata, model_count: Array.isArray(models) ? models.length : 0 };
+}
+
 router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
   try {
     const rates = require('../../utils/automatic-billing-rates');
     const settings = await rates.readSettings(pool);
+    const view = typeof req.query.view === 'string' ? req.query.view : null;
+    const hasPagingQuery = view != null || req.query.page != null || req.query.page_size != null;
+    const paging = parsePagingQuery(req.query);
+    const rateSettings = {
+      enabled: settings.billing_rates_enabled === true,
+      interval_days: 7,
+      max_change_percent: 10,
+      window_days: 30,
+    };
     const statuses = await pool.query(`SELECT s.source,p.id AS provider_id,p.name AS provider_name,s.status,s.error,s.last_checked_at,s.quote_count FROM billing_rate_source_status s LEFT JOIN providers p ON s.source='p:' || p.id ORDER BY s.source`);
-    const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
+    const pending = settings.billing_rates_pending_preview || null;
+
+    if (!hasPagingQuery) {
+      const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
       q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
       COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,p.name AS provider_name,q.provider_id,
       (s.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
@@ -143,18 +173,61 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
       LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
         WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
       ORDER BY m.name,q.source`);
-    const pending = settings.billing_rates_pending_preview || null;
-    res.json({
-      settings: {
-        enabled: settings.billing_rates_enabled === true,
-        interval_days: 7,
-        max_change_percent: 10,
-        window_days: 30,
-      },
-      sources: statuses.rows,
-      quotes: quotes.rows,
-      pending_preview: pending,
-    });
+      return res.json({
+        settings: rateSettings,
+        sources: statuses.rows,
+        quotes: quotes.rows,
+        pending_preview: pending,
+      });
+    }
+
+    if (view === 'summary') {
+      const quoteCount = await pool.query('SELECT COUNT(*)::int AS count FROM billing_rate_quotes');
+      return res.json({
+        settings: rateSettings,
+        sources: statuses.rows,
+        pending_preview: summarizePendingPreview(pending),
+        quote_count: quoteCount.rows[0]?.count || 0,
+      });
+    }
+
+    if (view === 'quotes') {
+      const totalResult = await pool.query('SELECT COUNT(*)::int AS count FROM billing_rate_quotes');
+      const total = totalResult.rows[0]?.count || 0;
+      const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
+        q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
+        COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,p.name AS provider_name,q.provider_id,
+        (s.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
+        x.cny_per_unit AS exchange_rate
+        FROM billing_rate_quotes q JOIN models m ON m.id=q.model_id
+        LEFT JOIN billing_rate_source_status s ON s.source=q.source
+        LEFT JOIN providers p ON p.id=q.provider_id
+        LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
+          WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
+        ORDER BY m.name, q.source, q.id LIMIT $1 OFFSET $2`, [paging.pageSize, paging.offset]);
+      return res.json({
+        settings: rateSettings,
+        quotes: quotes.rows,
+        pagination: paginationMeta(paging.page, paging.pageSize, total),
+      });
+    }
+
+    if (view === 'preview') {
+      if (!pending || typeof pending !== 'object') {
+        return res.json({ pending_preview: null, pagination: paginationMeta(paging.page, paging.pageSize, 0) });
+      }
+      const models = Array.isArray(pending.models) ? pending.models : [];
+      const { models: _models, ...metadata } = pending;
+      return res.json({
+        pending_preview: {
+          ...metadata,
+          models: models.slice(paging.offset, paging.offset + paging.pageSize),
+        },
+        pagination: paginationMeta(paging.page, paging.pageSize, models.length),
+      });
+    }
+
+    return res.status(400).json({ error: '不支持的自动倍率视图' });
   } catch (error) {
     Logger.error('[自动倍率] 状态读取失败:', error);
     res.status(500).json({ error: '服务器错误' });

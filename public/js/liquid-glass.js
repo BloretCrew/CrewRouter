@@ -457,17 +457,21 @@
     for (const el of lenses.keys()) unregister(el);
   }
 
-  function updateLens(el, skipVisibility = false) {
+  function updateLens(el, options = {}) {
     if (compactSuspended) return;
     const lens = lenses.get(el);
     if (!lens) return;
     const { box, profile, filter, url, shadowHost } = lens;
     if (!el.isConnected || !box.isConnected || profileDisabled(el, profile)) { unregister(el); return; }
+    const skipVisibility = options === true || !!options?.skipVisibility;
     if (profile !== 'rim' && !skipVisibility && !isVisibleGlass(el)) { unregister(el); return; }
     const w = box.offsetWidth, h = box.offsetHeight;
     if (!w || !h) return;
     const radius = getComputedStyle(box).borderTopLeftRadius;
     const r = Math.min(parseFloat(radius) * (radius.endsWith('%') ? Math.min(w, h) / 100 : 1) || 0, w / 2, h / 2);
+    const surface = surfaceKind(el, profile);
+    const activeProfile = effectiveProfile(el, profile);
+    const key = [w, h, r, surface, activeProfile].join('|');
     // Stretch the last rim map while the control changes width, then rebuild
     // the stable-size map on transition end.
     if (profile === 'rim' && lens.key && (el.parentElement.closest('.ind-drag, .is-scrubbing') || box.getAnimations().some(a => a.transitionProperty === 'width' || a.transitionProperty === 'height'))) {
@@ -477,9 +481,6 @@
       img?.setAttribute('width', w); img?.setAttribute('height', h);
       return;
     }
-    const surface = surfaceKind(el, profile);
-    const activeProfile = effectiveProfile(el, profile);
-    const key = [w, h, r, surface, activeProfile].join('|');
     if (lens.key === key && !lens.stretched) return;
     const params = optics.lensParams(activeProfile, w, h, r, { surface });
     if (!params) { unregister(el); return; }
@@ -531,7 +532,7 @@
     lenses.set(el, { filter, profile, key: '', box, url, shadowHost, defsRoot });
     boxOwners.set(box, el);
     resizeObserver.observe(box);
-    try { updateLens(el, true); } catch (err) { unregister(el); throw err; }
+    try { updateLens(el, { skipVisibility: true }); } catch (err) { unregister(el); throw err; }
   }
 
   const scanQueue = new Map();
@@ -603,7 +604,12 @@
   function scanLenses(roots = null) {
     if (compactSuspended) return;
     let scoped = Array.isArray(roots) ? roots.filter(root => root?.isConnected) : null;
-    if (scoped?.length && scoped.every(root => root.matches?.('[data-liquid-surface], .lg-page, .model-library-grid, .model-library-provider'))) scoped = null;
+    // A container root can include the panel itself plus descendants; scanning
+    // only that subtree is sufficient. The exception is a detached/body-level
+    // host that needs global glass-host adoption and shadow popup discovery.
+    if (scoped?.length) {
+      scoped = scoped.filter(root => root !== document.body && root !== document.documentElement);
+    }
     if (!scoped || !scoped.length) adoptGlassHosts();
     const query = selector => {
       if (!scoped) return $$(selector);
@@ -1268,23 +1274,18 @@
     if (!scope) return;
     if (!contentObserver) contentObserver = new MutationObserver(records => {
       const added = new Set();
-      let removed = false;
       for (const record of records) {
         if (!record.addedNodes.length && !record.removedNodes.length) continue;
-        for (const node of record.addedNodes) if (node.nodeType === 1) added.add(node);
-        if (record.removedNodes.length) removed = true;
-      }
-      if (removed) {
-        for (const record of records) {
-          for (const node of record.removedNodes) {
-            disposeDetachedNode(node);
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1) {
+            added.add(node);
           }
         }
+        for (const node of record.removedNodes) disposeDetachedNode(node);
       }
-      if (added.size) {
-        for (const node of added) pendingScanRoots.add(node);
-        scheduleScan();
-      }
+      if (!added.size) return;
+      for (const node of added) pendingScanRoots.add(node);
+      scheduleScan();
     });
     for (const host of $$(CONTENT_HOSTS)) {
       if (contentObserved.has(host)) continue;
@@ -1744,7 +1745,9 @@
         resizeFrame = 0;
         const batch = [...pendingResize];
         pendingResize.clear();
-        for (const el of batch) updateLens(el);
+        // ResizeObserver already proves the element is laid out; avoid a
+        // forced style/layout flush for every resized lens in the batch.
+        for (const el of batch) updateLens(el, { skipVisibility: true });
       });
     });
     indicatorResize = new ResizeObserver(entries => {

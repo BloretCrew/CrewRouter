@@ -61,6 +61,7 @@ async function main(){
  try{await cdp.send('Page.enable');for(const width of [1440,390]){
  await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});await cdp.send('Page.navigate',{url:`${base}/console#settings`});
  for(let i=0;i<100;i++){if(await cdp.evaluate(`typeof app !== 'undefined'&&!!app.user`))break;await sleep(100);}
+ await cdp.evaluate(`app.showSettingsCategory('notificationHistory')`);
  await cdp.evaluate(`(()=>{const original=window.fetch.bind(window);window.__notifications=[{id:1,title:'请求异常',body:'HTTP 502: '+ 'long error '.repeat(20),created_at:new Date().toISOString()},{id:2,title:'请求异常',body:'Read notification',created_at:new Date().toISOString(),read_at:'read'}];window.fetch=async(url,options={})=>{const u=String(url);if(u.startsWith('/api/user/notifications')){if(options.method==='PUT')window.__notifications[0].read_at='read';if(options.method==='DELETE')window.__notifications=u==='/api/user/notifications'?[]:window.__notifications.filter(e=>e.id!==2);return new Response(JSON.stringify(options.method?{}:window.__notifications),{status:200});}return original(url,options);};return app.loadNotifications();})()`);
  assert.ok(await cdp.click('.notification-card button[onclick="app.markNotificationRead(1)"]'),'标记已读');
  assert.ok(await cdp.evaluate(`document.querySelectorAll('.notification-card.is-unread').length===0`),'已读状态更新');

@@ -2,6 +2,12 @@
   'use strict';
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const safeHttpUrl = value => {
+    try {
+      const url = new URL(String(value ?? ''), window.location?.origin || 'http://localhost');
+      return /^https?:$/.test(url.protocol) ? url.href : '';
+    } catch (_) { return ''; }
+  };
   const text = (key, vars) => window.AdminLibraryText ? window.AdminLibraryText(key, vars) : String(key).replace(/\{(\w+)\}/g, (match, name) => vars?.[name] ?? match);
   const html = (key, vars) => esc(text(key, vars));
   const bool = value => value === true || value === 'true' || value === 1;
@@ -90,6 +96,9 @@
     const benchmarkRankings = window.BenchmarkRankings?.render
       ? window.BenchmarkRankings.render(model, { t: text, locale: document.documentElement.lang || undefined })
       : '';
+    const seriesIcon = safeHttpUrl(model.series_icon_url)
+      ? `<img class="ml-model-series-icon" src="${esc(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">`
+      : '';
     const testBadge = passed
       ? `<span class="blora-tag ml-model-test-badge pass" data-variant="neutral">${esc(latency != null ? `${latency}ms` : text(testLabel))}${speed != null ? ` · ${esc(speed)} t/s` : ''}</span>`
       : failed
@@ -99,6 +108,7 @@
       <div class="model-library-item-info">
         <div class="model-library-item-name aml-card-heading">
           <label class="aml-check"><input type="checkbox" data-select="${esc(id)}" ${selected ? 'checked' : ''} ${library.busy ? 'disabled' : ''} aria-label="${html('选择 {name}', { name })}"></label>
+          ${seriesIcon}
           <span class="ml-model-name aml-model-title"><strong>${esc(name)}</strong>${model.upstream_model_id && model.upstream_model_id !== name ? `<small>${esc(model.upstream_model_id)}</small>` : ''}</span>
         </div>
         <div class="ml-model-item-badges model-item-badges aml-statuses">

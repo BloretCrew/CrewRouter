@@ -156,12 +156,23 @@ async function notifyUser(userId, type, body, metadata = {}) {
   }
 }
 
-async function listNotifications(userId, limit = 50) {
-  const result = await pool.query(
-    `SELECT id, type, title, body, metadata, read_at, created_at
-     FROM user_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`,
-    [userId, Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100)]
-  );
+async function listNotifications(userId, limit = 50, before = null) {
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+  const cursor = Number.parseInt(before, 10);
+  const hasCursor = Number.isFinite(cursor) && cursor > 0;
+  const result = hasCursor
+    ? await pool.query(
+      `SELECT id, type, title, body, metadata, read_at, created_at
+       FROM user_notifications WHERE user_id = $1 AND id < $3
+       ORDER BY created_at DESC, id DESC LIMIT $2`,
+      [userId, safeLimit, cursor]
+    )
+    : await pool.query(
+      `SELECT id, type, title, body, metadata, read_at, created_at
+       FROM user_notifications WHERE user_id = $1
+       ORDER BY created_at DESC, id DESC LIMIT $2`,
+      [userId, safeLimit]
+    );
   return result.rows;
 }
 

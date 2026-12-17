@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/provider-model-picker.css?v=restore-0930-unified-20261003">
   <link rel="stylesheet" href="/css/main.css?v=model-test-dialog-20261003">
   <link rel="stylesheet" href="/css/admin-model-library-base.css?v=split-20261025">
-  <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
+  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261216">
   <link rel="stylesheet" href="/css/retention-settings.css?v=1">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-31">
@@ -77,11 +77,11 @@
   <link rel="stylesheet" href="/css/admin-error-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-audit-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-prompts-blora.css?v=lg-1">
-  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=cr-liquid-39">
+  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=settings-sidebar-20261216">
   <link rel="stylesheet" href="/css/admin-plugins-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-dialogs-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-45">
-  <link rel="stylesheet" href="/css/admin-model-library-console.css?v=stats-quota-42">
+  <link rel="stylesheet" href="/css/admin-model-library-console.css?v=model-series-icons-20261217">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/admin-model-library.css?v=stats-quota-42">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
@@ -106,8 +106,9 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=cr-liquid-46">
   <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
+  <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-quota-42">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-sidebar-20261216">
   <script src="/js/vendor/fluent-icons.js" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-46">
 </head>
@@ -1388,513 +1389,636 @@
 
       <!-- 系统设置页面 -->
       <div id="adminSettingsPage" class="page lg-page blora-admin-settings-page">
-        <div id="adminSettingsOverview" class="settings-overview">
-          <div class="settings-version-card">
-            <img class="settings-brand-icon" src="/icon-192.png" alt="CrewRouter">
-            <div class="settings-version-info">
-              <strong>CrewRouter</strong>
-              <span id="adminSettingsVersionLabel">-</span>
-              <div class="settings-link-list">
-                <a href="https://crewrouter.bloret.net/" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span>Website</a>
-                <a href="https://github.com/BloretCrew/CrewRouter" target="_blank" rel="noopener" class="settings-link-button"><img class="settings-link-icon" src="https://img.bloret.net/img/1787928611714/4aa14a030498aaa1900006568a1f5163" alt="">Github</a>
-                <a href="https://www.npmjs.com/package/@bloret-crew/crewrouter-helper" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="cube-16-regular" data-fluent-size="16" aria-hidden="true"></span>CrewRouterHelper</a>
-                <a href="https://qm.qq.com/q/kEt8fb41wc" target="_blank" rel="noopener" class="settings-link-button"><img src="https://img.bloret.net/img/1787927888716/0e4652ca34221ddf50433f4127aa9f68" alt="">QQ Discuss</a>
-              </div>
-            </div>
-          </div>
-          <p class="settings-overview-hint"><span data-i18n="选择一个类别以管理相关设置">选择一个类别以管理相关设置</span></p>
-          <div class="settings-category-grid">
-            <button type="button" class="settings-category-card" data-admin-settings-category="general"><span class="settings-category-icon" data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="常规">常规</span></strong><small><span data-i18n="系统名称、积分与模型列表">系统名称、积分与模型列表</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="appearance"><span class="settings-category-icon" data-fluent-icon="color-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="外观">外观</span></strong><small><span data-i18n="默认主题与界面外观">默认主题与界面外观</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="updates"><span class="settings-category-icon" data-fluent-icon="arrow-clockwise-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="版本与更新">版本与更新</span></strong><small><span data-i18n="检查版本与一键更新">检查版本与一键更新</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="retention"><span class="settings-category-icon" data-fluent-icon="archive-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="数据保留">数据保留</span></strong><small><span data-i18n="压缩、清理与聚合策略">压缩、清理与聚合策略</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="database"><span class="settings-category-icon" data-fluent-icon="database-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong data-i18n="数据库状态">数据库状态</strong><small data-i18n="数据库容量、表占用与运行指标">数据库容量、表占用与运行指标</small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="auth"><span class="settings-category-icon" data-fluent-icon="person-key-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="登录与认证">登录与认证</span></strong><small><span data-i18n="飞书登录、OAuth 应用与邀请链接">飞书登录、OAuth 应用与邀请链接</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="network"><span class="settings-category-icon" data-fluent-icon="globe-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="网络">网络</span></strong><small><span data-i18n="代理地址与代理池">代理地址与代理池</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="agent"><span class="settings-category-icon" data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="Blora Agent 资料">Blora Agent 资料</span></strong><small><span data-i18n="联网搜索与链接抓取">联网搜索与链接抓取</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="popups"><span class="settings-category-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="弹窗通知">弹窗通知</span></strong><small><span data-i18n="向用户广播一次性弹窗">向用户广播一次性弹窗</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-          </div>
-        </div>
-        <div id="adminSettingsDetail" class="settings-detail" hidden>
-          <button type="button" id="adminSettingsBackButton" class="settings-back-button">‹ <span data-i18n="返回设置">返回设置</span></button>
-          <div id="adminSettingsDetailTitle" class="settings-detail-title"></div>
-        </div>
+        <div class="settings-shell" data-settings-app="admin" data-settings-view="list">
+                  <nav class="settings-sidebar" aria-label="系统设置">
+                    <div class="settings-sidebar-heading">设置</div>
+                    <div class="settings-nav-group">
+                      <p class="settings-nav-group-label">系统</p>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="general">
+                        <span class="settings-nav-icon" data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>常规</strong>
+                          <small>系统名称、积分与 API 密钥</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="billing">
+                        <span class="settings-nav-icon" data-fluent-icon="money-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>计费与倍率</strong>
+                          <small>计费模式与自动倍率</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="models">
+                        <span class="settings-nav-icon" data-fluent-icon="developer-board-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>模型与榜单</strong>
+                          <small>模型列表、同步与外部榜单</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="appearance">
+                        <span class="settings-nav-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>外观</strong>
+                          <small>界面背景与默认主题</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="notifications">
+                        <span class="settings-nav-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>通知与公告</strong>
+                          <small>弹窗通知</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="updates">
+                        <span class="settings-nav-icon" data-fluent-icon="arrow-clockwise-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>版本与更新</strong>
+                          <small>检查更新与一键更新</small>
+                        </span>
+                      </button>
+                    </div>
+                    <div class="settings-nav-group">
+                      <p class="settings-nav-group-label">访问与集成</p>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="auth">
+                        <span class="settings-nav-icon" data-fluent-icon="person-key-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>账户与认证</strong>
+                          <small>邀请、飞书登录与 OAuth 应用</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="network">
+                        <span class="settings-nav-icon" data-fluent-icon="globe-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>网络与代理</strong>
+                          <small>系统代理与代理池</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="agent">
+                        <span class="settings-nav-icon" data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>Blora Agent</strong>
+                          <small>联网搜索与链接抓取</small>
+                        </span>
+                      </button>
+                    </div>
+                    <div class="settings-nav-group">
+                      <p class="settings-nav-group-label">数据与隐私</p>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="data">
+                        <span class="settings-nav-icon" data-fluent-icon="archive-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>数据管理</strong>
+                          <small>压缩、清理与额度采集</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="database">
+                        <span class="settings-nav-icon" data-fluent-icon="database-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>数据库</strong>
+                          <small>容量、连接与表占用</small>
+                        </span>
+                      </button>
+                      <button type="button" class="settings-nav-item" data-admin-settings-category="privacy">
+                        <span class="settings-nav-icon" data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                        <span class="settings-nav-label">
+                          <strong>隐私与上报</strong>
+                          <small>登录状态与使用统计上报</small>
+                        </span>
+                      </button>
+                    </div>
+                  </nav>
+          <div class="settings-content">
+            <header class="settings-mobile-header">
+              <button type="button" id="adminSettingsBackButton" class="settings-back-button">‹ 设置</button>
+              <span id="adminSettingsDetailTitle" class="settings-mobile-title"></span>
+            </header>
+                    <section class="settings-panel admin-settings-panel settings-category-general" data-admin-settings-panel="general" aria-labelledby="admin-settings-heading-general" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-general">常规</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-general">
+                                <h2><span data-i18n="系统设置">系统设置</span></h2>
+                                <form id="adminSettingsForm" class="settings-form" data-settings-scope="general">
+                                  <div class="form-group">
+                                    <label for="systemName"><span data-i18n="系统名称">系统名称</span></label>
+                                    <input type="text" id="systemName" class="input" value="Crant AI Studio">
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="defaultBalance"><span data-i18n="默认用户积分">默认用户积分</span></label>
+                                    <input type="number" id="defaultBalance" class="input" value="1000" step="1">
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="apiKeyExpiry"><span data-i18n="默认API密钥有效期（天）">默认API密钥有效期（天）</span></label>
+                                    <input type="number" id="apiKeyExpiry" class="input" value="30">
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="statsRefreshInterval"><span data-i18n="统计信息刷新间隔（秒）">统计信息刷新间隔（秒）</span></label>
+                                    <input type="number" id="statsRefreshInterval" class="input" value="10" min="3" max="300" step="1">
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒">管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒</span></small>
+                                  </div>
+                                  <div class="form-actions">
+                                    <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存设置">保存设置</span></button>
+                                  </div>
+                                </form>
 
-        <div class="content-section admin-settings-section admin-settings-category-auth" id="passportInvitesSection">
-          <h2><span data-i18n="邀请链接">邀请链接</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="生成时可设置使用人数、有效天数，以及加入的 Team。">生成时可设置使用人数、有效天数，以及加入的 Team。</span></p>
-          <div class="admin-filter-bar">
-            <button class="blora-button" type="button" onclick="adminApp.openInviteDialog()" data-variant="primary"><span data-i18n="生成邀请链接">生成邀请链接</span></button>
-          </div>
-          <div id="inviteResult" style="margin:12px 0;word-break:break-all;"></div>
-          <div id="inviteList" class="users-table"></div>
-        </div>
-        <!-- 默认主题（插件主题，plugin-runtime.js 渲染选择器） -->
-        <div class="content-section admin-settings-section admin-settings-category-appearance" style="margin-bottom:24px;">
-          <h2><span data-i18n="界面背景">界面背景</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"><span data-i18n="本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。">本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。</span></p>
-          <div data-skin-picker hidden></div>
-          <div data-liquid-settings hidden></div>
-          <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
-        </div>
-        <div class="content-section admin-settings-section admin-settings-category-appearance" style="margin-bottom:24px;">
-          <h2><span data-i18n="默认主题">默认主题</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"><span data-i18n="为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。">为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。</span></p>
-          <div id="pluginDefaultThemePicker"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
-        </div>
-        <!-- 版本与自动更新 -->
-        <div class="content-section admin-settings-section admin-settings-category-updates" id="updateSection">
-          <h2><span data-i18n="版本与更新">版本与更新</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="检查官方最新版本，并支持一键下载安装后自动重启（仅直接运行部署可用）。">
-            检查官方最新版本，并支持一键下载安装后自动重启（仅直接运行部署可用）。
-          </span></p>
-          <div class="stats-grid" style="margin-bottom:16px;">
-            <div class="stat-card">
-              <div class="stat-label"><span data-i18n="当前版本">当前版本</span></div>
-              <div class="stat-value" id="updateCurrentVersion">-</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label"><span data-i18n="最新版本">最新版本</span></div>
-              <div class="stat-value" id="updateLatestVersion">-</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label"><span data-i18n="状态">状态</span></div>
-              <div class="stat-value" id="updateStatusLabel" style="font-size:16px;"><span data-i18n="未检查">未检查</span></div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label"><span data-i18n="上次检查">上次检查</span></div>
-              <div class="stat-value" id="updateLastChecked" style="font-size:14px;">-</div>
-            </div>
-          </div>
-          <div id="updateCanApplyHint" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:12px;font-size:13px;color:var(--muted-foreground);"></div>
-          <div id="updateProgressBox" style="display:none;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;">
-            <div id="updateProgressText"><span data-i18n="准备中…">准备中…</span></div>
-            <div style="margin-top:8px;height:6px;background:#dbeafe;border-radius:3px;overflow:hidden;">
-              <div id="updateProgressBar" style="height:100%;width:0%;background:var(--info);transition:width .3s;"></div>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="blora-button" id="updateCheckBtn" onclick="adminApp.checkForUpdate(true)" data-variant="secondary"><span data-i18n="检查更新">检查更新</span></button>
-            <button type="button" class="blora-button" id="updateApplyBtn" onclick="adminApp.applyUpdate()" disabled data-variant="primary"><span data-i18n="一键更新">一键更新</span></button>
-          </div>
-        </div>
 
-        <div class="content-section admin-settings-section admin-settings-category-retention">
-          <h2><span data-i18n="数据保留">数据保留</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。">数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。</span></p>
-          <form id="retentionConfigForm" class="settings-form" onsubmit="return false;">
-            <div class="form-group">
-              <label><span data-i18n="自动压缩">自动压缩</span></label>
-              <div class="retention-threshold-grid">
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionCompressDaysRange" min="1" max="3650" step="1" aria-label="压缩数据时长" aria-valuetext="1–3650 天" data-i18n-aria-label="压缩数据时长"><div class="retention-range-value"><input type="number" id="retentionCompressDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionCompressSizeGbRange" min="1" max="1024" step="1" aria-label="压缩数据大小" aria-valuetext="1–1024 GB" data-i18n-aria-label="压缩数据大小"><div class="retention-range-value"><input type="number" id="retentionCompressSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
-              </div>
-            </div>
-            <div class="form-group">
-              <label><span data-i18n="自动清理">自动清理</span></label>
-              <div class="retention-threshold-grid">
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionPurgeDaysRange" min="1" max="3650" step="1" aria-label="清理数据时长" aria-valuetext="1–3650 天" data-i18n-aria-label="清理数据时长"><div class="retention-range-value"><input type="number" id="retentionPurgeDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionPurgeSizeGbRange" min="1" max="1024" step="1" aria-label="清理数据大小" aria-valuetext="1–1024 GB" data-i18n-aria-label="清理数据大小"><div class="retention-range-value"><input type="number" id="retentionPurgeSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
-              </div>
-            </div>
-            <div class="form-group">
-              <label for="retentionProviderQuotaDays" data-i18n="供应商额度明细保留天数">供应商额度明细保留天数</label>
-              <input type="number" id="retentionProviderQuotaDays" class="input" min="0" max="3650" step="1" value="90">
-              <small data-i18n="默认 90 天，0 表示永久保留明细；额度日聚合长期保留。">默认 90 天，0 表示永久保留明细；额度日聚合长期保留。</small>
-            </div>
-            <div class="form-group">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="retentionAggEnabled" style="width:16px;height:16px;"><span data-i18n="启用每日聚合">启用每日聚合</span></label>
-            </div>
-            <div id="retentionConfigMessage" style="font-size:13px;margin-bottom:12px;"></div>
-            <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="submit" class="blora-button" id="retentionSaveBtn" data-variant="primary"><span data-i18n="保存保留配置">保存保留配置</span></button>
-              <button type="button" class="blora-button" id="retentionRunCompressPreviewBtn" data-variant="secondary"><span data-i18n="预览压缩（dry-run）">预览压缩（dry-run）</span></button>
-              <button type="button" class="blora-button" id="retentionRunPurgePreviewBtn" data-variant="secondary"><span data-i18n="预览清除（dry-run）">预览清除（dry-run）</span></button>
-              <button type="button" class="blora-button" id="retentionRunCompressBtn" data-variant="primary"><span data-i18n="立即执行压缩">立即执行压缩</span></button>
-              <button type="button" class="blora-button" id="retentionRunPurgeBtn" data-variant="primary"><span data-i18n="立即执行清除">立即执行清除</span></button>
-            </div>
-          </form>
-        </div>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-billing" data-admin-settings-panel="billing" aria-labelledby="admin-settings-heading-billing" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-billing">计费与倍率</h2></header>
+                      <div class="content-section admin-settings-section admin-settings-category-billing">
+                        <h2><span data-i18n="计费设置">计费设置</span></h2>
+                        <form id="billingSettingsForm" class="settings-form" data-settings-scope="billing">
+                          <div class="form-group">
+                            <label><span data-i18n="计费模式">计费模式</span></label>
+                            <div style="display:flex;gap:16px;margin-top:4px;">
+                              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                <input type="radio" name="billingMode" value="token" checked><span data-i18n="按 Token 计费"> 按 Token 计费
+                              </span></label>
+                              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                <input type="radio" name="billingMode" value="rate"><span data-i18n="按速率（每次请求）计费"> 按速率（每次请求）计费
+                              </span></label>
+                            </div>
+                            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。">按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。</span></small>
+                          </div>
+                          <div class="form-group" id="ratePriceGroup" style="display:none;">
+                            <label for="ratePricePerRequest"><span data-i18n="每次请求价格（¥）">每次请求价格（¥）</span></label>
+                            <input type="number" id="ratePricePerRequest" class="input" value="0.01" step="0.001" min="0">
+                            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="用户每次 API 调用扣除的固定金额">用户每次 API 调用扣除的固定金额</span></small>
+                          </div>
+                          <div class="form-actions">
+                            <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存计费设置">保存计费设置</span></button>
+                          </div>
+                        </form>
+                      </div>
+                                <section class="chart-card" style="margin-top:20px;">
+                                  <h3>自动价格与倍率</h3>
+                                  <p>优先读取模型所属供应商的价格目录，再参考 OpenRouter 和 models.dev。首次应用前请生成预览并确认。</p>
+                                  <p style="margin:12px 0;">价格持续同步。自动倍率将在预览确认后启用，之后可通过本页关闭。</p>
+                                  <div class="responsive-grid-2">
+                                    <p>系统标准：每 7 天调整一次，每次最多变化 10%，按近 30 天用量计算。</p>
+                                  </div>
+                                  <p>供应商价格 JSON 每项需含 id、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。</p>
+                                  <p id="automaticBillingRatesStatus" role="status" style="margin-top:10px;"></p>
+                                  <div id="automaticBillingRatesQuotes" style="overflow:auto;margin-top:12px;"></div>
+                                  <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">保存自动倍率设置</button>
+                                  <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.createAutomaticBillingRatesPreview()">抓取报价并生成倍率预览</button>
+                                  <button type="button" id="disableAutomaticBillingRates" class="blora-button" data-variant="outline" onclick="adminApp.disableAutomaticBillingRates()" hidden>关闭自动倍率</button>
+                                  <div id="automaticBillingRatesPreview" style="overflow:auto;margin-top:12px;"></div>
+                                </section>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-models" data-admin-settings-panel="models" aria-labelledby="admin-settings-heading-models" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-models">模型与榜单</h2></header>
+                      <div class="content-section admin-settings-section admin-settings-category-models">
+                        <h2><span data-i18n="可用模型列表">可用模型列表</span></h2>
+                        <form id="modelsSettingsForm" class="settings-form" data-settings-scope="models">
+                          <div class="form-group">
+                            <label><span data-i18n="可用模型列表">可用模型列表</span></label>
+                            <div id="modelListContainer" style="margin-top:4px;">
+                              <div id="modelListTags" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;min-height:32px;align-items:center;"></div>
+                              <div style="display:flex;gap:8px;">
+                                <input type="text" id="modelListInput" class="input" placeholder="输入模型 ID，如 claude-fable-5" data-i18n-placeholder="输入模型 ID，如 claude-fable-5" style="flex:1;">
+                                <button type="button" class="blora-button" id="modelListAddBtn" data-variant="secondary"><span data-i18n="添加">添加</span></button>
+                              </div>
+                              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。">
+                                fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。
+                              </span></small>
+                            </div>
+                          </div>
+                          <div class="form-actions">
+                            <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存模型设置">保存模型设置</span></button>
+                          </div>
+                        </form>
+                      </div>
+                              <div class="content-section admin-settings-section admin-settings-category-models">
+                                <h2>模型同步</h2>
+                                <form id="modelSyncSettingsForm" class="settings-form" data-settings-scope="models">
+                                <div class="form-group">
+                                              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                                <input type="checkbox" id="modelSyncEnabled" style="width:16px;height:16px;" onchange="adminApp.toggleModelSyncSettings()">
+                                                <span style="font-weight:600;"><span data-i18n="模型列表自动同步">模型列表自动同步</span></span>
+                                              </label>
+                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。">开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。</span></small>
+                                            </div>
+                                <div class="form-group" id="modelSyncIntervalGroup" style="display:none;">
+                                              <label for="modelSyncInterval"><span data-i18n="模型同步间隔">模型同步间隔</span></label>
+                                              <blora-select id="modelSyncInterval">
+                                                <blora-option value="3600"><span data-i18n="每 1 小时">每 1 小时</span></blora-option>
+                                                <blora-option value="21600"><span data-i18n="每 6 小时">每 6 小时</span></blora-option>
+                                                <blora-option value="43200"><span data-i18n="每 12 小时">每 12 小时</span></blora-option>
+                                                <blora-option value="86400"><span data-i18n="每 24 小时">每 24 小时</span></blora-option>
+                                                <blora-option value="604800"><span data-i18n="每 7 天">每 7 天</span></blora-option>
+                                              </blora-select>
+                                            </div>
+                                <div class="form-actions">
+                                  <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存模型同步设置">保存模型同步设置</span></button>
+                                </div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-models" id="benchmarkRankingsSettingsSection">
+                                <h2><span data-i18n="外部榜单同步">外部榜单同步</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。">在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。</span></p>
+                                <form id="benchmarkRankingsForm" class="settings-form">
+                                  <div class="form-group">
+                                    <label for="benchmarkRankingsApiKey"><span data-i18n="Artificial Analysis API Key">Artificial Analysis API Key</span></label>
+                                    <input type="password" id="benchmarkRankingsApiKey" class="input" autocomplete="new-password" placeholder="未配置，留空时读取公开榜单" data-i18n-placeholder="未配置，留空时读取公开榜单">
+                                    <small id="benchmarkRankingsKeyHint" style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥；未配置时自动读取公开榜单">已配置时留空可保留原密钥；未配置时自动读取公开榜单</span></small>
+                                    <label id="benchmarkRankingsClearKeyRow" for="benchmarkRankingsClearApiKey" style="display:none;align-items:center;gap:8px;cursor:pointer;margin-top:8px;font-size:13px;">
+                                      <input type="checkbox" id="benchmarkRankingsClearApiKey" style="width:auto;"><span data-i18n="保存时清除已配置的 API Key">保存时清除已配置的 API Key</span>
+                                    </label>
+                                  </div>
+                                  <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。">已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。</span></p>
+                                  <div id="benchmarkRankingsAdvancedOptions" hidden>
+                                    <div class="form-group" id="benchmarkRankingsAdvancedGroup">
+                                      <label for="benchmarkRankingsBaseUrl"><span data-i18n="Artificial Analysis 地址">Artificial Analysis 地址</span></label>
+                                      <input type="url" id="benchmarkRankingsBaseUrl" class="input" placeholder="https://artificialanalysis.ai" autocomplete="off">
+                                      <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="默认官方地址，仅支持公网 HTTP/HTTPS 根地址">默认官方地址，仅支持公网 HTTP/HTTPS 根地址</span></small>
+                                    </div>
+                                    <div class="form-group" id="benchmarkRankingsArenaConfigsGroup">
+                                      <label for="benchmarkRankingsArenaConfigs"><span data-i18n="Arena 榜单分类">Arena 榜单分类</span></label>
+                                      <input type="text" id="benchmarkRankingsArenaConfigs" class="input" placeholder="webdev" autocomplete="off">
+                                      <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="多个分类用英文逗号分隔，默认 webdev">多个分类用英文逗号分隔，默认 webdev</span></small>
+                                    </div>
+                                    <div class="form-group" id="benchmarkRankingsDatasetGroup">
+                                      <label for="benchmarkRankingsDataset"><span data-i18n="Arena 数据集">Arena 数据集</span></label>
+                                      <input type="text" id="benchmarkRankingsDataset" class="input" placeholder="lmarena-ai/leaderboard-dataset" autocomplete="off">
+                                      <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="格式为组织名/数据集名，留空使用默认数据集">格式为组织名/数据集名，留空使用默认数据集</span></small>
+                                    </div>
+                                  </div>
+                                  <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                    <button type="submit" id="benchmarkRankingsSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存榜单配置">保存榜单配置</span></button>
+                                    <button type="button" id="benchmarkRankingsAdvancedToggle" class="blora-button" data-variant="outline"><span data-i18n="显示高级设置">显示高级设置</span></button>
+                                  </div>
+                                  <p role="status" id="benchmarkRankingsStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
+                                </form>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-appearance" data-admin-settings-panel="appearance" aria-labelledby="admin-settings-heading-appearance" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-appearance">外观</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-appearance" style="margin-bottom:24px;">
+                                <h2><span data-i18n="界面背景">界面背景</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"><span data-i18n="本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。">本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。</span></p>
+                                <div data-skin-picker hidden></div>
+                                <div data-liquid-settings hidden></div>
+                                <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-appearance" style="margin-bottom:24px;">
+                                <h2><span data-i18n="默认主题">默认主题</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"><span data-i18n="为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。">为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。</span></p>
+                                <div id="pluginDefaultThemePicker"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-notifications" data-admin-settings-panel="notifications" aria-labelledby="admin-settings-heading-notifications" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-notifications">通知与公告</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-popups">
+                                <div class="section-header">
+                                  <div>
+                                    <h2><span data-i18n="弹窗通知">弹窗通知</span></h2>
+                                    <p style="color:var(--muted-foreground);font-size:13px;margin:0;"><span data-i18n="用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。">用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。</span></p>
+                                  </div>
+                                  <button type="button" class="blora-button" data-variant="primary" onclick="adminApp.openPopupNoticeEditor()"><span data-i18n="新建弹窗">新建弹窗</span></button>
+                                </div>
+                                <div id="adminPopupNoticesList" class="cr-admin-pn-list">
+                                  <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+                                </div>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-updates" data-admin-settings-panel="updates" aria-labelledby="admin-settings-heading-updates" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-updates">版本与更新</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-updates" id="updateSection">
+                                <h2><span data-i18n="版本与更新">版本与更新</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="检查官方最新版本，并支持一键下载安装后自动重启（仅直接运行部署可用）。">
+                                  检查官方最新版本，并支持一键下载安装后自动重启（仅直接运行部署可用）。
+                                </span></p>
+                                <div class="stats-grid" style="margin-bottom:16px;">
+                                  <div class="stat-card">
+                                    <div class="stat-label"><span data-i18n="当前版本">当前版本</span></div>
+                                    <div class="stat-value" id="updateCurrentVersion">-</div>
+                                  </div>
+                                  <div class="stat-card">
+                                    <div class="stat-label"><span data-i18n="最新版本">最新版本</span></div>
+                                    <div class="stat-value" id="updateLatestVersion">-</div>
+                                  </div>
+                                  <div class="stat-card">
+                                    <div class="stat-label"><span data-i18n="状态">状态</span></div>
+                                    <div class="stat-value" id="updateStatusLabel" style="font-size:16px;"><span data-i18n="未检查">未检查</span></div>
+                                  </div>
+                                  <div class="stat-card">
+                                    <div class="stat-label"><span data-i18n="上次检查">上次检查</span></div>
+                                    <div class="stat-value" id="updateLastChecked" style="font-size:14px;">-</div>
+                                  </div>
+                                </div>
+                                <div id="updateCanApplyHint" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:12px;font-size:13px;color:var(--muted-foreground);"></div>
+                                <div id="updateProgressBox" style="display:none;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;">
+                                  <div id="updateProgressText"><span data-i18n="准备中…">准备中…</span></div>
+                                  <div style="margin-top:8px;height:6px;background:#dbeafe;border-radius:3px;overflow:hidden;">
+                                    <div id="updateProgressBar" style="height:100%;width:0%;background:var(--info);transition:width .3s;"></div>
+                                  </div>
+                                </div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                  <button type="button" class="blora-button" id="updateCheckBtn" onclick="adminApp.checkForUpdate(true)" data-variant="secondary"><span data-i18n="检查更新">检查更新</span></button>
+                                  <button type="button" class="blora-button" id="updateApplyBtn" onclick="adminApp.applyUpdate()" disabled data-variant="primary"><span data-i18n="一键更新">一键更新</span></button>
+                                </div>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-auth" data-admin-settings-panel="auth" aria-labelledby="admin-settings-heading-auth" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-auth">账户与认证</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-auth" id="passportInvitesSection">
+                                <h2><span data-i18n="邀请链接">邀请链接</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="生成时可设置使用人数、有效天数，以及加入的 Team。">生成时可设置使用人数、有效天数，以及加入的 Team。</span></p>
+                                <div class="admin-filter-bar">
+                                  <button class="blora-button" type="button" onclick="adminApp.openInviteDialog()" data-variant="primary"><span data-i18n="生成邀请链接">生成邀请链接</span></button>
+                                </div>
+                                <div id="inviteResult" style="margin:12px 0;word-break:break-all;"></div>
+                                <div id="inviteList" class="users-table"></div>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth">
+                                <h2><span data-i18n="飞书登录">飞书登录</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置飞书企业应用 OAuth 后，用户可在登录页使用飞书一键登录。保存后立即生效，无需重启服务。">
+                                  配置飞书企业应用 OAuth 后，用户可在登录页使用飞书一键登录。保存后立即生效，无需重启服务。
+                                </span></p>
+                                <form id="feishuLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group">
+                                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                      <input type="checkbox" id="feishuEnabled" style="width:auto;"><span data-i18n="启用飞书登录">
+                                      启用飞书登录
+                                    </span></label>
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示飞书入口">关闭后登录页不显示飞书入口</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="feishuAppId">App ID</label>
+                                    <input type="text" id="feishuAppId" class="input" placeholder="cli_xxxxxxxx" autocomplete="off">
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="feishuAppSecret">App Secret</label>
+                                    <input type="password" id="feishuAppSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password">
+                                    <small id="feishuSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="feishuTenantKey"><span data-i18n="Tenant Key（可选）">Tenant Key（可选）</span></label>
+                                    <input type="text" id="feishuTenantKey" class="input" placeholder="企业 tenant_key，留空则不限制企业" data-i18n-placeholder="企业 tenant_key，留空则不限制企业" autocomplete="off">
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="填写后仅允许该企业租户下的飞书用户登录">填写后仅允许该企业租户下的飞书用户登录</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label>
+                                    <div style="display:flex;gap:8px;align-items:center;">
+                                      <input type="text" id="feishuRedirectUri" class="input" readonly style="font-family:monospace;flex:1;background:var(--muted);">
+                                      <button type="button" class="blora-button" id="feishuCopyRedirectBtn" onclick="adminApp.copyFeishuRedirectUri()" data-variant="secondary"><span data-i18n="复制">复制</span></button>
+                                    </div>
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到飞书开放平台应用的重定向 URL 中">请将此地址配置到飞书开放平台应用的重定向 URL 中</span></small>
+                                  </div>
+                                  <div id="feishuConfigSource" style="font-size:12px;color:var(--muted-foreground);margin-bottom:12px;"></div>
+                                  <div class="form-actions">
+                                    <button type="button" class="blora-button" id="feishuSaveBtn" onclick="adminApp.saveFeishuLoginSettings()" data-variant="primary"><span data-i18n="保存飞书配置">保存飞书配置</span></button>
+                                  </div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
+                                <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
+                                <div class="admin-filter-bar">
+                                  <button class="blora-button" type="button" data-variant="primary" onclick="adminApp.openOAuthClientDialog()"><span data-i18n="新建 OAuth 应用">新建 OAuth 应用</span></button>
+                                </div>
+                                <div id="oauthClientsList" class="users-table"></div>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth" style="margin-top:24px;">
+                                <h2><span data-i18n="账户">账户</span></h2>
+                                <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前管理账号并返回登录页。">退出当前管理账号并返回登录页。</span></p>
+                                <button type="button" class="blora-button" data-variant="outline" data-user-logout>
+                                  <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+                                  <span data-i18n="退出登录">退出登录</span>
+                                </button>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-network" data-admin-settings-panel="network" aria-labelledby="admin-settings-heading-network" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-network">网络与代理</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-network">
+                                <h2><span data-i18n="代理设置">代理设置</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。">配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。</span></p>
+                                <form id="systemProxyForm">
+                                  <div class="form-group">
+                                    <label for="systemProxyUrl"><span data-i18n="代理地址">代理地址</span></label>
+                                    <input type="text" id="systemProxyUrl" class="input" placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" data-i18n-placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" style="font-family:monospace;">
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。">示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label style="display:flex;align-items:center;gap:8px;">
+                                      <input type="checkbox" id="systemProxyEnabled" style="width:16px;height:16px;">
+                                      <span style="font-weight:600;"><span data-i18n="为所有连接使用代理">为所有连接使用代理</span></span>
+                                    </label>
+                                    <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。">开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。</span></small>
+                                  </div>
+                                  <div class="form-actions">
+                                    <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存代理设置">保存代理设置</span></button>
+                                  </div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-network">
+                                <h2><span data-i18n="代理池设置">代理池设置</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。">全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。</span></p>
 
-        <div class="content-section admin-settings-section admin-settings-category-retention">
-          <h2 data-i18n="请求额度采集">请求额度采集</h2>
-          <p data-i18n="每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。">每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。</p>
-          <form id="requestQuotaConfigForm" class="settings-form">
-            <div class="form-group"><blora-checkbox name="enabled" label="启用逐请求额度采集" checked data-i18n-label="启用逐请求额度采集"></blora-checkbox></div>
-            <div class="form-group"><label data-i18n="采集模式">采集模式</label><blora-select name="mode" value="async"><blora-option value="async"><span data-i18n="异步持久采集">异步持久采集</span></blora-option><blora-option value="strict"><span data-i18n="请求前后精细采集">请求前后精细采集</span></blora-option></blora-select></div>
-            <div class="form-group"><label for="quotaConfig_reconciliation_seconds" data-i18n="对账等待秒数">对账等待秒数</label><input class="input" type="number" id="quotaConfig_reconciliation_seconds" name="reconciliation_seconds" min="0" max="86400" step="1" value="60" required></div>
-            <div class="form-group"><label for="quotaConfig_max_tries" data-i18n="最大采集尝试次数">最大采集尝试次数</label><input class="input" type="number" id="quotaConfig_max_tries" name="max_tries" min="1" max="20" step="1" value="5" required></div>
-            <div class="form-group"><label for="quotaConfig_worker_interval_ms" data-i18n="队列处理间隔（毫秒）">队列处理间隔（毫秒）</label><input class="input" type="number" id="quotaConfig_worker_interval_ms" name="worker_interval_ms" min="500" max="60000" step="1" value="2000" required></div>
-            <div class="form-group"><label for="quotaConfig_batch_size" data-i18n="每批任务数">每批任务数</label><input class="input" type="number" id="quotaConfig_batch_size" name="batch_size" min="1" max="100" step="1" value="10" required></div>
-            <div class="form-group"><label for="quotaConfig_lease_seconds" data-i18n="任务租约秒数">任务租约秒数</label><input class="input" type="number" id="quotaConfig_lease_seconds" name="lease_seconds" min="30" max="3600" step="1" value="120" required></div>
-            <p role="status" aria-live="polite"></p><button type="submit" class="blora-button" data-variant="primary" disabled data-i18n="保存采集配置">保存采集配置</button>
-          </form>
-        </div>
+                                <!-- 状态面板 -->
+                                <div id="globalProxyPoolStatus" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:16px;font-size:13px;">
+                                  <div style="font-weight:600;margin-bottom:6px;"><span data-i18n="服务状态">服务状态</span></div>
+                                  <div id="globalProxyPoolStatusContent"></div>
+                                </div>
 
-        <div class="content-section admin-settings-section admin-settings-category-database" id="databaseStatsSection">
-          <div class="database-stats-heading">
-            <div><h2 data-i18n="数据库状态">数据库状态</h2><p id="databaseStatsUpdated" role="status"></p></div>
-            <button type="button" class="blora-button" id="databaseStatsRefreshBtn" data-variant="secondary" data-size="sm" data-i18n="刷新">刷新</button>
-          </div>
-          <div id="databaseStatsDashboard" hidden>
-            <div class="database-stats-grid">
-              <div class="database-stats-panel"><span data-i18n="数据库">数据库</span><strong id="databaseStatsName"></strong><small id="databaseStatsVersion"></small></div>
-              <div class="database-stats-panel"><span data-i18n="数据库大小">数据库大小</span><strong id="databaseStatsSize"></strong><small id="databaseStatsStarted"></small></div>
-              <div class="database-stats-panel"><span data-i18n="实例客户端连接">实例客户端连接</span><strong id="databaseStatsConnections"></strong><progress id="databaseStatsConnectionMeter" aria-labelledby="databaseStatsConnectionLabel" hidden></progress><small id="databaseStatsConnectionLabel" data-i18n="占实例配置连接上限">占实例配置连接上限</small></div>
-              <div class="database-stats-panel"><span id="databaseStatsCacheLabel" data-i18n="共享缓冲区命中率">共享缓冲区命中率</span><strong id="databaseStatsCache"></strong><progress id="databaseStatsCacheMeter" aria-labelledby="databaseStatsCacheLabel" max="1" hidden></progress></div>
-            </div>
-            <div class="database-stats-grid">
-              <section class="database-stats-panel" aria-labelledby="databaseStatsSessionsHeading">
-                <h3 id="databaseStatsSessionsHeading" data-i18n="当前数据库连接">当前数据库连接</h3>
-                <dl id="databaseStatsSessions" class="database-stats-metrics"></dl>
-              </section>
-              <section class="database-stats-panel" aria-labelledby="databaseStatsActivityHeading">
-                <h3 id="databaseStatsActivityHeading" data-i18n="当前数据库累计活动">当前数据库累计活动</h3>
-                <dl id="databaseStatsActivity" class="database-stats-metrics"></dl>
-                <small id="databaseStatsReset"></small>
-              </section>
-            </div>
-            <section class="database-stats-panel" aria-labelledby="databaseStatsTablesHeading">
-              <h3 id="databaseStatsTablesHeading" data-i18n="占用空间最大的 10 张表">占用空间最大的 10 张表</h3>
-              <div id="databaseStatsLegend" class="database-stats-legend" hidden>
-                <span class="database-stats-data" data-i18n="表数据及附属存储">表数据及附属存储</span>
-                <span class="database-stats-index" data-i18n="索引">索引</span>
-              </div>
-              <div id="databaseStatsTables" class="database-stats-tables" data-m-no-cards="1"></div>
-            </section>
-          </div>
-        </div>
+                                <form id="globalProxyPoolForm">
+                                  <div class="form-group">
+                                    <label><span data-i18n="订阅地址（推荐，无数量上限）">订阅地址（推荐，无数量上限）</span></label>
+                                    <div style="display:flex;gap:8px;">
+                                      <input type="text" id="globalProxySubUrl" class="input" placeholder="http://provider.com/proxy-list?token=xxx" style="font-family:monospace;flex:1;">
+                                    </div>
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="系统每 5 分钟自动从该地址拉取代理列表，无需手动导入">系统每 5 分钟自动从该地址拉取代理列表，无需手动导入</span></small>
+                                  </div>
 
-        <div class="content-section admin-settings-section admin-settings-category-agent">
-          <h2><span data-i18n="Blora Agent 资料">Blora Agent 资料</span></h2>
-          <p><span data-i18n="Agent 可以抓取管理员提供的链接并联网搜索资料。网页和文档内容会按不可信数据处理。">Agent 可以抓取管理员提供的链接并联网搜索资料。网页和文档内容会按不可信数据处理。</span></p>
-          <form id="agentWebConfigForm" class="settings-form">
-            <div class="form-group"><blora-checkbox name="searchEnabled" label="启用联网搜索" data-i18n-label="启用联网搜索"></blora-checkbox></div>
-            <div class="form-group">
-              <label for="agentWebProvider"><span data-i18n="搜索服务">搜索服务</span></label>
-              <blora-select id="agentWebProvider" name="provider" value="tavily">
-                <blora-option value="tavily">Tavily</blora-option>
-                <blora-option value="brave">Brave Search</blora-option>
-                <blora-option value="serper">Serper</blora-option>
-              </blora-select>
-            </div>
-            <div class="form-group">
-              <label for="agentWebApiKey"><span data-i18n="API Key">API Key</span></label>
-              <input type="password" id="agentWebApiKey" class="input" autocomplete="new-password" placeholder="未配置" data-i18n-placeholder="未配置">
-              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥">已配置时留空可保留原密钥</span></small>
-            </div>
-            <div class="form-group">
-              <label for="agentWebMaxResults"><span data-i18n="最多结果数">最多结果数</span></label>
-              <input type="number" id="agentWebMaxResults" class="input" min="1" max="8" step="1" value="5">
-            </div>
-            <div class="form-group">
-              <label for="agentWebTimeout"><span data-i18n="搜索超时（毫秒）">搜索超时（毫秒）</span></label>
-              <input type="number" id="agentWebTimeout" class="input" min="1000" max="15000" step="500" value="8000">
-            </div>
-            <div class="form-group"><blora-checkbox name="fetchEnabled" label="允许 Agent 抓取链接" checked data-i18n-label="允许 Agent 抓取链接"></blora-checkbox></div>
-            <div class="form-group">
-              <label for="agentWebTestQuery"><span data-i18n="测试查询词">测试查询词</span></label>
-              <input type="text" id="agentWebTestQuery" class="input" value="CrewRouter">
-            </div>
-            <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="submit" class="blora-button" data-variant="primary" disabled><span data-i18n="保存资料设置">保存资料设置</span></button>
-              <button type="button" id="agentWebTestBtn" class="blora-button" data-variant="secondary"><span data-i18n="测试搜索">测试搜索</span></button>
-            </div>
-            <p role="status" id="agentWebStatus" aria-live="polite" style="white-space:pre-wrap;"></p>
-          </form>
-        </div>
+                                  <div class="form-group" style="border-top:1px solid var(--border);padding-top:12px;">
+                                    <label><span data-i18n="手动代理列表">手动代理列表</span></label>
+                                    <div id="globalProxyPoolList" style="margin-bottom:8px;"></div>
+                                    <div style="display:flex;gap:8px;">
+                                      <input type="text" id="globalNewProxyUrl" class="input" placeholder="http://proxy:8080 或 socks5://proxy:1080" data-i18n-placeholder="http://proxy:8080 或 socks5://proxy:1080" style="font-family:monospace;flex:1;">
+                                      <button type="button" class="blora-button" onclick="adminApp.addGlobalProxy()" data-variant="secondary"><span data-i18n="添加">添加</span></button>
+                                    </div>
+                                    <div style="display:flex;gap:8px;margin-top:8px;">
+                                      <input type="text" id="globalImportProxyUrl" class="input" placeholder="从 URL 导入（txt 文件，每行一个代理）" data-i18n-placeholder="从 URL 导入（txt 文件，每行一个代理）" style="font-family:monospace;flex:1;">
+                                      <button type="button" class="blora-button" onclick="adminApp.importGlobalProxies()" data-variant="secondary"><span data-i18n="导入">导入</span></button>
+                                    </div>
+                                    <div style="display:flex;gap:8px;margin-top:8px;">
+                                      <textarea id="globalBatchProxyInput" class="input" rows="2" placeholder="批量粘贴代理（每行一个）" data-i18n-placeholder="批量粘贴代理（每行一个）" style="font-family:monospace;flex:1;resize:vertical;"></textarea>
+                                      <button type="button" class="blora-button" onclick="adminApp.batchAddGlobalProxies()" style="align-self:flex-end;" data-variant="secondary"><span data-i18n="批量添加">批量添加</span></button>
+                                    </div>
+                                  </div>
 
-        <div class="content-section admin-settings-section admin-settings-category-general">
-          <h2><span data-i18n="系统设置">系统设置</span></h2>
-          <form id="adminSettingsForm" class="settings-form">
-            <div class="form-group">
-              <label for="systemName"><span data-i18n="系统名称">系统名称</span></label>
-              <input type="text" id="systemName" class="input" value="Crant AI Studio">
-            </div>
-            <div class="form-group">
-              <label for="defaultBalance"><span data-i18n="默认用户积分">默认用户积分</span></label>
-              <input type="number" id="defaultBalance" class="input" value="1000" step="1">
-            </div>
-            <div class="form-group">
-              <label for="apiKeyExpiry"><span data-i18n="默认API密钥有效期（天）">默认API密钥有效期（天）</span></label>
-              <input type="number" id="apiKeyExpiry" class="input" value="30">
-            </div>
-            <div class="form-group">
-              <label><span data-i18n="计费模式">计费模式</span></label>
-              <div style="display:flex;gap:16px;margin-top:4px;">
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                  <input type="radio" name="billingMode" value="token" checked><span data-i18n="按 Token 计费"> 按 Token 计费
-                </span></label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                  <input type="radio" name="billingMode" value="rate"><span data-i18n="按速率（每次请求）计费"> 按速率（每次请求）计费
-                </span></label>
-              </div>
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。">按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。</span></small>
-            </div>
-            <div class="form-group" id="ratePriceGroup" style="display:none;">
-              <label for="ratePricePerRequest"><span data-i18n="每次请求价格（¥）">每次请求价格（¥）</span></label>
-              <input type="number" id="ratePricePerRequest" class="input" value="0.01" step="0.001" min="0">
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="用户每次 API 调用扣除的固定金额">用户每次 API 调用扣除的固定金额</span></small>
-            </div>
-            <div class="form-group">
-              <label for="statsRefreshInterval"><span data-i18n="统计信息刷新间隔（秒）">统计信息刷新间隔（秒）</span></label>
-              <input type="number" id="statsRefreshInterval" class="input" value="10" min="3" max="300" step="1">
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒">管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒</span></small>
-            </div>
-            <div class="form-group">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="modelSyncEnabled" style="width:16px;height:16px;" onchange="adminApp.toggleModelSyncSettings()">
-                <span style="font-weight:600;"><span data-i18n="模型列表自动同步">模型列表自动同步</span></span>
-              </label>
-              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。">开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。</span></small>
-            </div>
-            <div class="form-group" id="modelSyncIntervalGroup" style="display:none;">
-              <label for="modelSyncInterval"><span data-i18n="模型同步间隔">模型同步间隔</span></label>
-              <blora-select id="modelSyncInterval">
-                <blora-option value="3600"><span data-i18n="每 1 小时">每 1 小时</span></blora-option>
-                <blora-option value="21600"><span data-i18n="每 6 小时">每 6 小时</span></blora-option>
-                <blora-option value="43200"><span data-i18n="每 12 小时">每 12 小时</span></blora-option>
-                <blora-option value="86400"><span data-i18n="每 24 小时">每 24 小时</span></blora-option>
-                <blora-option value="604800"><span data-i18n="每 7 天">每 7 天</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="form-group">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="loginReportEnabled" style="width:16px;height:16px;" checked>
-                <span style="font-weight:600;"><span data-i18n="登录状态上报">登录状态上报</span></span>
-              </label>
-              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。">开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。</span></small>
-            </div>
-            <div class="form-group">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="statsReportEnabled" style="width:16px;height:16px;" checked>
-                <span style="font-weight:600;"><span data-i18n="统计信息上报">统计信息上报</span></span>
-              </label>
-              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。">开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。</span></small>
-            </div>
-            <div class="form-group">
-              <label for="statsReportGranularity"><span data-i18n="上报粒度">上报粒度</span></label>
-              <blora-select id="statsReportGranularity" placeholder="含模型与供应商明细（默认）" data-i18n-placeholder="含模型与供应商明细（默认）">
-                <blora-option value="detailed" data-i18n="含模型与供应商明细（默认）">含模型与供应商明细（默认）</blora-option>
-                <blora-option value="counts" data-i18n="仅聚合计数（不含模型/供应商明细）">仅聚合计数（不含模型/供应商明细）</blora-option>
-              </blora-select>
-              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。">影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。</span></small>
-            </div>
-            <div class="form-group">
-              <label><span data-i18n="可用模型列表">可用模型列表</span></label>
-              <div id="modelListContainer" style="margin-top:4px;">
-                <div id="modelListTags" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;min-height:32px;align-items:center;"></div>
-                <div style="display:flex;gap:8px;">
-                  <input type="text" id="modelListInput" class="input" placeholder="输入模型 ID，如 claude-fable-5" data-i18n-placeholder="输入模型 ID，如 claude-fable-5" style="flex:1;">
-                  <button type="button" class="blora-button" id="modelListAddBtn" data-variant="secondary"><span data-i18n="添加">添加</span></button>
-                </div>
-                <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。">
-                  fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。
-                </span></small>
-              </div>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存设置">保存设置</span></button>
-            </div>
-          </form>
-          <section class="chart-card" style="margin-top:20px;">
-            <h3>自动价格与倍率</h3>
-            <p>优先读取模型所属供应商的价格目录，再参考 OpenRouter 和 models.dev。首次应用前请生成预览并确认。</p>
-            <p style="margin:12px 0;">价格持续同步。自动倍率将在预览确认后启用，之后可通过本页关闭。</p>
-            <div class="responsive-grid-2">
-              <p>系统标准：每 7 天调整一次，每次最多变化 10%，按近 30 天用量计算。</p>
-            </div>
-            <p>供应商价格 JSON 每项需含 id、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。</p>
-            <p id="automaticBillingRatesStatus" role="status" style="margin-top:10px;"></p>
-            <div id="automaticBillingRatesQuotes" style="overflow:auto;margin-top:12px;"></div>
-            <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">保存自动倍率设置</button>
-            <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.createAutomaticBillingRatesPreview()">抓取报价并生成倍率预览</button>
-            <button type="button" id="disableAutomaticBillingRates" class="blora-button" data-variant="outline" onclick="adminApp.disableAutomaticBillingRates()" hidden>关闭自动倍率</button>
-            <div id="automaticBillingRatesPreview" style="overflow:auto;margin-top:12px;"></div>
-          </section>
-
-        </div>
-
-        <div class="content-section admin-settings-section admin-settings-category-general" id="benchmarkRankingsSettingsSection">
-          <h2><span data-i18n="外部榜单同步">外部榜单同步</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。">在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。</span></p>
-          <form id="benchmarkRankingsForm" class="settings-form">
-            <div class="form-group">
-              <label for="benchmarkRankingsApiKey"><span data-i18n="Artificial Analysis API Key">Artificial Analysis API Key</span></label>
-              <input type="password" id="benchmarkRankingsApiKey" class="input" autocomplete="new-password" placeholder="未配置，留空时读取公开榜单" data-i18n-placeholder="未配置，留空时读取公开榜单">
-              <small id="benchmarkRankingsKeyHint" style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥；未配置时自动读取公开榜单">已配置时留空可保留原密钥；未配置时自动读取公开榜单</span></small>
-              <label id="benchmarkRankingsClearKeyRow" for="benchmarkRankingsClearApiKey" style="display:none;align-items:center;gap:8px;cursor:pointer;margin-top:8px;font-size:13px;">
-                <input type="checkbox" id="benchmarkRankingsClearApiKey" style="width:auto;"><span data-i18n="保存时清除已配置的 API Key">保存时清除已配置的 API Key</span>
-              </label>
-            </div>
-            <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。">已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。</span></p>
-            <div id="benchmarkRankingsAdvancedOptions" hidden>
-              <div class="form-group" id="benchmarkRankingsAdvancedGroup">
-                <label for="benchmarkRankingsBaseUrl"><span data-i18n="Artificial Analysis 地址">Artificial Analysis 地址</span></label>
-                <input type="url" id="benchmarkRankingsBaseUrl" class="input" placeholder="https://artificialanalysis.ai" autocomplete="off">
-                <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="默认官方地址，仅支持公网 HTTP/HTTPS 根地址">默认官方地址，仅支持公网 HTTP/HTTPS 根地址</span></small>
-              </div>
-              <div class="form-group" id="benchmarkRankingsArenaConfigsGroup">
-                <label for="benchmarkRankingsArenaConfigs"><span data-i18n="Arena 榜单分类">Arena 榜单分类</span></label>
-                <input type="text" id="benchmarkRankingsArenaConfigs" class="input" placeholder="webdev" autocomplete="off">
-                <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="多个分类用英文逗号分隔，默认 webdev">多个分类用英文逗号分隔，默认 webdev</span></small>
-              </div>
-              <div class="form-group" id="benchmarkRankingsDatasetGroup">
-                <label for="benchmarkRankingsDataset"><span data-i18n="Arena 数据集">Arena 数据集</span></label>
-                <input type="text" id="benchmarkRankingsDataset" class="input" placeholder="lmarena-ai/leaderboard-dataset" autocomplete="off">
-                <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="格式为组织名/数据集名，留空使用默认数据集">格式为组织名/数据集名，留空使用默认数据集</span></small>
-              </div>
-            </div>
-            <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <button type="submit" id="benchmarkRankingsSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存榜单配置">保存榜单配置</span></button>
-              <button type="button" id="benchmarkRankingsAdvancedToggle" class="blora-button" data-variant="outline"><span data-i18n="显示高级设置">显示高级设置</span></button>
-            </div>
-            <p role="status" id="benchmarkRankingsStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
-          </form>
-        </div>
-
-        <!-- 飞书登录配置 -->
-        <div class="content-section admin-settings-section admin-settings-category-auth">
-          <h2><span data-i18n="飞书登录">飞书登录</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置飞书企业应用 OAuth 后，用户可在登录页使用飞书一键登录。保存后立即生效，无需重启服务。">
-            配置飞书企业应用 OAuth 后，用户可在登录页使用飞书一键登录。保存后立即生效，无需重启服务。
-          </span></p>
-          <form id="feishuLoginForm" class="settings-form" onsubmit="return false;">
-            <div class="form-group">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="feishuEnabled" style="width:auto;"><span data-i18n="启用飞书登录">
-                启用飞书登录
-              </span></label>
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示飞书入口">关闭后登录页不显示飞书入口</span></small>
-            </div>
-            <div class="form-group">
-              <label for="feishuAppId">App ID</label>
-              <input type="text" id="feishuAppId" class="input" placeholder="cli_xxxxxxxx" autocomplete="off">
-            </div>
-            <div class="form-group">
-              <label for="feishuAppSecret">App Secret</label>
-              <input type="password" id="feishuAppSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password">
-              <small id="feishuSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small>
-            </div>
-            <div class="form-group">
-              <label for="feishuTenantKey"><span data-i18n="Tenant Key（可选）">Tenant Key（可选）</span></label>
-              <input type="text" id="feishuTenantKey" class="input" placeholder="企业 tenant_key，留空则不限制企业" data-i18n-placeholder="企业 tenant_key，留空则不限制企业" autocomplete="off">
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="填写后仅允许该企业租户下的飞书用户登录">填写后仅允许该企业租户下的飞书用户登录</span></small>
-            </div>
-            <div class="form-group">
-              <label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label>
-              <div style="display:flex;gap:8px;align-items:center;">
-                <input type="text" id="feishuRedirectUri" class="input" readonly style="font-family:monospace;flex:1;background:var(--muted);">
-                <button type="button" class="blora-button" id="feishuCopyRedirectBtn" onclick="adminApp.copyFeishuRedirectUri()" data-variant="secondary"><span data-i18n="复制">复制</span></button>
-              </div>
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到飞书开放平台应用的重定向 URL 中">请将此地址配置到飞书开放平台应用的重定向 URL 中</span></small>
-            </div>
-            <div id="feishuConfigSource" style="font-size:12px;color:var(--muted-foreground);margin-bottom:12px;"></div>
-            <div class="form-actions">
-              <button type="button" class="blora-button" id="feishuSaveBtn" onclick="adminApp.saveFeishuLoginSettings()" data-variant="primary"><span data-i18n="保存飞书配置">保存飞书配置</span></button>
-            </div>
-          </form>
-        </div>
-
-        <!-- OAuth 应用（自有 OAuth 授权服务） -->
-        <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
-          <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
-          <div class="admin-filter-bar">
-            <button class="blora-button" type="button" data-variant="primary" onclick="adminApp.openOAuthClientDialog()"><span data-i18n="新建 OAuth 应用">新建 OAuth 应用</span></button>
-          </div>
-          <div id="oauthClientsList" class="users-table"></div>
-        </div>
-
-        <!-- 系统单代理设置 -->
-        <div class="content-section admin-settings-section admin-settings-category-auth" style="margin-top:24px;">
-          <h2><span data-i18n="账户">账户</span></h2>
-          <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前管理账号并返回登录页。">退出当前管理账号并返回登录页。</span></p>
-          <button type="button" class="blora-button" data-variant="outline" data-user-logout>
-            <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
-            <span data-i18n="退出登录">退出登录</span>
-          </button>
-        </div>
-
-        <div class="content-section admin-settings-section admin-settings-category-network">
-          <h2><span data-i18n="代理设置">代理设置</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。">配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。</span></p>
-          <form id="systemProxyForm">
-            <div class="form-group">
-              <label for="systemProxyUrl"><span data-i18n="代理地址">代理地址</span></label>
-              <input type="text" id="systemProxyUrl" class="input" placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" data-i18n-placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" style="font-family:monospace;">
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。">示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。</span></small>
-            </div>
-            <div class="form-group">
-              <label style="display:flex;align-items:center;gap:8px;">
-                <input type="checkbox" id="systemProxyEnabled" style="width:16px;height:16px;">
-                <span style="font-weight:600;"><span data-i18n="为所有连接使用代理">为所有连接使用代理</span></span>
-              </label>
-              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。">开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。</span></small>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存代理设置">保存代理设置</span></button>
-            </div>
-          </form>
-        </div>
-
-        <!-- 代理池全局设置 -->
-        <div class="content-section admin-settings-section admin-settings-category-network">
-          <h2><span data-i18n="代理池设置">代理池设置</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。">全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。</span></p>
-
-          <!-- 状态面板 -->
-          <div id="globalProxyPoolStatus" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:16px;font-size:13px;">
-            <div style="font-weight:600;margin-bottom:6px;"><span data-i18n="服务状态">服务状态</span></div>
-            <div id="globalProxyPoolStatusContent"></div>
-          </div>
-
-          <form id="globalProxyPoolForm">
-            <div class="form-group">
-              <label><span data-i18n="订阅地址（推荐，无数量上限）">订阅地址（推荐，无数量上限）</span></label>
-              <div style="display:flex;gap:8px;">
-                <input type="text" id="globalProxySubUrl" class="input" placeholder="http://provider.com/proxy-list?token=xxx" style="font-family:monospace;flex:1;">
-              </div>
-              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="系统每 5 分钟自动从该地址拉取代理列表，无需手动导入">系统每 5 分钟自动从该地址拉取代理列表，无需手动导入</span></small>
-            </div>
-
-            <div class="form-group" style="border-top:1px solid var(--border);padding-top:12px;">
-              <label><span data-i18n="手动代理列表">手动代理列表</span></label>
-              <div id="globalProxyPoolList" style="margin-bottom:8px;"></div>
-              <div style="display:flex;gap:8px;">
-                <input type="text" id="globalNewProxyUrl" class="input" placeholder="http://proxy:8080 或 socks5://proxy:1080" data-i18n-placeholder="http://proxy:8080 或 socks5://proxy:1080" style="font-family:monospace;flex:1;">
-                <button type="button" class="blora-button" onclick="adminApp.addGlobalProxy()" data-variant="secondary"><span data-i18n="添加">添加</span></button>
-              </div>
-              <div style="display:flex;gap:8px;margin-top:8px;">
-                <input type="text" id="globalImportProxyUrl" class="input" placeholder="从 URL 导入（txt 文件，每行一个代理）" data-i18n-placeholder="从 URL 导入（txt 文件，每行一个代理）" style="font-family:monospace;flex:1;">
-                <button type="button" class="blora-button" onclick="adminApp.importGlobalProxies()" data-variant="secondary"><span data-i18n="导入">导入</span></button>
-              </div>
-              <div style="display:flex;gap:8px;margin-top:8px;">
-                <textarea id="globalBatchProxyInput" class="input" rows="2" placeholder="批量粘贴代理（每行一个）" data-i18n-placeholder="批量粘贴代理（每行一个）" style="font-family:monospace;flex:1;resize:vertical;"></textarea>
-                <button type="button" class="blora-button" onclick="adminApp.batchAddGlobalProxies()" style="align-self:flex-end;" data-variant="secondary"><span data-i18n="批量添加">批量添加</span></button>
-              </div>
-            </div>
-
-            <div class="form-actions">
-              <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存代理池设置">保存代理池设置</span></button>
-            </div>
-          </form>
-        </div>
-
-        <div class="content-section admin-settings-section admin-settings-category-popups">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="弹窗通知">弹窗通知</span></h2>
-              <p style="color:var(--muted-foreground);font-size:13px;margin:0;"><span data-i18n="用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。">用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。</span></p>
-            </div>
-            <button type="button" class="blora-button" data-variant="primary" onclick="adminApp.openPopupNoticeEditor()"><span data-i18n="新建弹窗">新建弹窗</span></button>
-          </div>
-          <div id="adminPopupNoticesList" class="cr-admin-pn-list">
-            <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+                                  <div class="form-actions">
+                                    <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存代理池设置">保存代理池设置</span></button>
+                                  </div>
+                                </form>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-agent" data-admin-settings-panel="agent" aria-labelledby="admin-settings-heading-agent" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-agent">Blora Agent</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-agent">
+                                <h2><span data-i18n="Blora Agent 资料">Blora Agent 资料</span></h2>
+                                <p><span data-i18n="Agent 可以抓取管理员提供的链接并联网搜索资料。网页和文档内容会按不可信数据处理。">Agent 可以抓取管理员提供的链接并联网搜索资料。网页和文档内容会按不可信数据处理。</span></p>
+                                <form id="agentWebConfigForm" class="settings-form">
+                                  <div class="form-group"><blora-checkbox name="searchEnabled" label="启用联网搜索" data-i18n-label="启用联网搜索"></blora-checkbox></div>
+                                  <div class="form-group">
+                                    <label for="agentWebProvider"><span data-i18n="搜索服务">搜索服务</span></label>
+                                    <blora-select id="agentWebProvider" name="provider" value="tavily">
+                                      <blora-option value="tavily">Tavily</blora-option>
+                                      <blora-option value="brave">Brave Search</blora-option>
+                                      <blora-option value="serper">Serper</blora-option>
+                                    </blora-select>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="agentWebApiKey"><span data-i18n="API Key">API Key</span></label>
+                                    <input type="password" id="agentWebApiKey" class="input" autocomplete="new-password" placeholder="未配置" data-i18n-placeholder="未配置">
+                                    <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥">已配置时留空可保留原密钥</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="agentWebMaxResults"><span data-i18n="最多结果数">最多结果数</span></label>
+                                    <input type="number" id="agentWebMaxResults" class="input" min="1" max="8" step="1" value="5">
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="agentWebTimeout"><span data-i18n="搜索超时（毫秒）">搜索超时（毫秒）</span></label>
+                                    <input type="number" id="agentWebTimeout" class="input" min="1000" max="15000" step="500" value="8000">
+                                  </div>
+                                  <div class="form-group"><blora-checkbox name="fetchEnabled" label="允许 Agent 抓取链接" checked data-i18n-label="允许 Agent 抓取链接"></blora-checkbox></div>
+                                  <div class="form-group">
+                                    <label for="agentWebTestQuery"><span data-i18n="测试查询词">测试查询词</span></label>
+                                    <input type="text" id="agentWebTestQuery" class="input" value="CrewRouter">
+                                  </div>
+                                  <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="submit" class="blora-button" data-variant="primary" disabled><span data-i18n="保存资料设置">保存资料设置</span></button>
+                                    <button type="button" id="agentWebTestBtn" class="blora-button" data-variant="secondary"><span data-i18n="测试搜索">测试搜索</span></button>
+                                  </div>
+                                  <p role="status" id="agentWebStatus" aria-live="polite" style="white-space:pre-wrap;"></p>
+                                </form>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-data" data-admin-settings-panel="data" aria-labelledby="admin-settings-heading-data" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-data">数据管理</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-retention">
+                                <h2><span data-i18n="数据保留">数据保留</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。">数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。</span></p>
+                                <form id="retentionConfigForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group">
+                                    <label><span data-i18n="自动压缩">自动压缩</span></label>
+                                    <div class="retention-threshold-grid">
+                                      <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionCompressDaysRange" min="1" max="3650" step="1" aria-label="压缩数据时长" aria-valuetext="1–3650 天" data-i18n-aria-label="压缩数据时长"><div class="retention-range-value"><input type="number" id="retentionCompressDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
+                                      <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionCompressSizeGbRange" min="1" max="1024" step="1" aria-label="压缩数据大小" aria-valuetext="1–1024 GB" data-i18n-aria-label="压缩数据大小"><div class="retention-range-value"><input type="number" id="retentionCompressSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
+                                    </div>
+                                  </div>
+                                  <div class="form-group">
+                                    <label><span data-i18n="自动清理">自动清理</span></label>
+                                    <div class="retention-threshold-grid">
+                                      <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionPurgeDaysRange" min="1" max="3650" step="1" aria-label="清理数据时长" aria-valuetext="1–3650 天" data-i18n-aria-label="清理数据时长"><div class="retention-range-value"><input type="number" id="retentionPurgeDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
+                                      <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionPurgeSizeGbRange" min="1" max="1024" step="1" aria-label="清理数据大小" aria-valuetext="1–1024 GB" data-i18n-aria-label="清理数据大小"><div class="retention-range-value"><input type="number" id="retentionPurgeSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
+                                    </div>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="retentionProviderQuotaDays" data-i18n="供应商额度明细保留天数">供应商额度明细保留天数</label>
+                                    <input type="number" id="retentionProviderQuotaDays" class="input" min="0" max="3650" step="1" value="90">
+                                    <small data-i18n="默认 90 天，0 表示永久保留明细；额度日聚合长期保留。">默认 90 天，0 表示永久保留明细；额度日聚合长期保留。</small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="retentionAggEnabled" style="width:16px;height:16px;"><span data-i18n="启用每日聚合">启用每日聚合</span></label>
+                                  </div>
+                                  <div id="retentionConfigMessage" style="font-size:13px;margin-bottom:12px;"></div>
+                                  <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="submit" class="blora-button" id="retentionSaveBtn" data-variant="primary"><span data-i18n="保存保留配置">保存保留配置</span></button>
+                                    <button type="button" class="blora-button" id="retentionRunCompressPreviewBtn" data-variant="secondary"><span data-i18n="预览压缩（dry-run）">预览压缩（dry-run）</span></button>
+                                    <button type="button" class="blora-button" id="retentionRunPurgePreviewBtn" data-variant="secondary"><span data-i18n="预览清除（dry-run）">预览清除（dry-run）</span></button>
+                                    <button type="button" class="blora-button" id="retentionRunCompressBtn" data-variant="primary"><span data-i18n="立即执行压缩">立即执行压缩</span></button>
+                                    <button type="button" class="blora-button" id="retentionRunPurgeBtn" data-variant="primary"><span data-i18n="立即执行清除">立即执行清除</span></button>
+                                  </div>
+                                </form>
+                              </div>
+                              <div class="content-section admin-settings-section admin-settings-category-retention">
+                                <h2 data-i18n="请求额度采集">请求额度采集</h2>
+                                <p data-i18n="每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。">每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。</p>
+                                <form id="requestQuotaConfigForm" class="settings-form">
+                                  <div class="form-group"><blora-checkbox name="enabled" label="启用逐请求额度采集" checked data-i18n-label="启用逐请求额度采集"></blora-checkbox></div>
+                                  <div class="form-group"><label data-i18n="采集模式">采集模式</label><blora-select name="mode" value="async"><blora-option value="async"><span data-i18n="异步持久采集">异步持久采集</span></blora-option><blora-option value="strict"><span data-i18n="请求前后精细采集">请求前后精细采集</span></blora-option></blora-select></div>
+                                  <div class="form-group"><label for="quotaConfig_reconciliation_seconds" data-i18n="对账等待秒数">对账等待秒数</label><input class="input" type="number" id="quotaConfig_reconciliation_seconds" name="reconciliation_seconds" min="0" max="86400" step="1" value="60" required></div>
+                                  <div class="form-group"><label for="quotaConfig_max_tries" data-i18n="最大采集尝试次数">最大采集尝试次数</label><input class="input" type="number" id="quotaConfig_max_tries" name="max_tries" min="1" max="20" step="1" value="5" required></div>
+                                  <div class="form-group"><label for="quotaConfig_worker_interval_ms" data-i18n="队列处理间隔（毫秒）">队列处理间隔（毫秒）</label><input class="input" type="number" id="quotaConfig_worker_interval_ms" name="worker_interval_ms" min="500" max="60000" step="1" value="2000" required></div>
+                                  <div class="form-group"><label for="quotaConfig_batch_size" data-i18n="每批任务数">每批任务数</label><input class="input" type="number" id="quotaConfig_batch_size" name="batch_size" min="1" max="100" step="1" value="10" required></div>
+                                  <div class="form-group"><label for="quotaConfig_lease_seconds" data-i18n="任务租约秒数">任务租约秒数</label><input class="input" type="number" id="quotaConfig_lease_seconds" name="lease_seconds" min="30" max="3600" step="1" value="120" required></div>
+                                  <p role="status" aria-live="polite"></p><button type="submit" class="blora-button" data-variant="primary" disabled data-i18n="保存采集配置">保存采集配置</button>
+                                </form>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-database" data-admin-settings-panel="database" aria-labelledby="admin-settings-heading-database" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-database">数据库</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-database" id="databaseStatsSection">
+                                <div class="database-stats-heading">
+                                  <div><h2 data-i18n="数据库状态">数据库状态</h2><p id="databaseStatsUpdated" role="status"></p></div>
+                                  <button type="button" class="blora-button" id="databaseStatsRefreshBtn" data-variant="secondary" data-size="sm" data-i18n="刷新">刷新</button>
+                                </div>
+                                <div id="databaseStatsDashboard" hidden>
+                                  <div class="database-stats-grid">
+                                    <div class="database-stats-panel"><span data-i18n="数据库">数据库</span><strong id="databaseStatsName"></strong><small id="databaseStatsVersion"></small></div>
+                                    <div class="database-stats-panel"><span data-i18n="数据库大小">数据库大小</span><strong id="databaseStatsSize"></strong><small id="databaseStatsStarted"></small></div>
+                                    <div class="database-stats-panel"><span data-i18n="实例客户端连接">实例客户端连接</span><strong id="databaseStatsConnections"></strong><progress id="databaseStatsConnectionMeter" aria-labelledby="databaseStatsConnectionLabel" hidden></progress><small id="databaseStatsConnectionLabel" data-i18n="占实例配置连接上限">占实例配置连接上限</small></div>
+                                    <div class="database-stats-panel"><span id="databaseStatsCacheLabel" data-i18n="共享缓冲区命中率">共享缓冲区命中率</span><strong id="databaseStatsCache"></strong><progress id="databaseStatsCacheMeter" aria-labelledby="databaseStatsCacheLabel" max="1" hidden></progress></div>
+                                  </div>
+                                  <div class="database-stats-grid">
+                                    <section class="database-stats-panel" aria-labelledby="databaseStatsSessionsHeading">
+                                      <h3 id="databaseStatsSessionsHeading" data-i18n="当前数据库连接">当前数据库连接</h3>
+                                      <dl id="databaseStatsSessions" class="database-stats-metrics"></dl>
+                                    </section>
+                                    <section class="database-stats-panel" aria-labelledby="databaseStatsActivityHeading">
+                                      <h3 id="databaseStatsActivityHeading" data-i18n="当前数据库累计活动">当前数据库累计活动</h3>
+                                      <dl id="databaseStatsActivity" class="database-stats-metrics"></dl>
+                                      <small id="databaseStatsReset"></small>
+                                    </section>
+                                  </div>
+                                  <section class="database-stats-panel" aria-labelledby="databaseStatsTablesHeading">
+                                    <h3 id="databaseStatsTablesHeading" data-i18n="占用空间最大的 10 张表">占用空间最大的 10 张表</h3>
+                                    <div id="databaseStatsLegend" class="database-stats-legend" hidden>
+                                      <span class="database-stats-data" data-i18n="表数据及附属存储">表数据及附属存储</span>
+                                      <span class="database-stats-index" data-i18n="索引">索引</span>
+                                    </div>
+                                    <div id="databaseStatsTables" class="database-stats-tables" data-m-no-cards="1"></div>
+                                  </section>
+                                </div>
+                              </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-privacy" data-admin-settings-panel="privacy" aria-labelledby="admin-settings-heading-privacy" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-privacy">隐私与上报</h2></header>
+                              <div class="content-section admin-settings-section admin-settings-category-privacy">
+                                <h2>隐私与上报</h2>
+                                <p>控制登录状态和匿名统计信息上报。</p>
+                                <form id="privacySettingsForm" class="settings-form" data-settings-scope="privacy">
+                                <div class="form-group">
+                                              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                                <input type="checkbox" id="loginReportEnabled" style="width:16px;height:16px;" checked>
+                                                <span style="font-weight:600;"><span data-i18n="登录状态上报">登录状态上报</span></span>
+                                              </label>
+                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。">开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。</span></small>
+                                            </div>
+                                <div class="form-group">
+                                              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                                <input type="checkbox" id="statsReportEnabled" style="width:16px;height:16px;" checked>
+                                                <span style="font-weight:600;"><span data-i18n="统计信息上报">统计信息上报</span></span>
+                                              </label>
+                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。">开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。</span></small>
+                                            </div>
+                                <div class="form-group">
+                                              <label for="statsReportGranularity"><span data-i18n="上报粒度">上报粒度</span></label>
+                                              <blora-select id="statsReportGranularity" placeholder="含模型与供应商明细（默认）" data-i18n-placeholder="含模型与供应商明细（默认）">
+                                                <blora-option value="detailed" data-i18n="含模型与供应商明细（默认）">含模型与供应商明细（默认）</blora-option>
+                                                <blora-option value="counts" data-i18n="仅聚合计数（不含模型/供应商明细）">仅聚合计数（不含模型/供应商明细）</blora-option>
+                                              </blora-select>
+                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。">影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。</span></small>
+                                            </div>
+                                  <div class="form-actions">
+                                    <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存隐私设置">保存隐私设置</span></button>
+                                  </div>
+                                </form>
+                              </div>
+                    </section>
           </div>
         </div>
       </div>
-
       <!-- 移动端「更多」原生浏览页（仅 <= 640px 显示） -->
       <div id="mobileBrowsePage" class="page lg-page mobile-browse-page" aria-label="更多功能" hidden data-i18n-aria-label="更多功能">
         <div class="mobile-browse-profile">
@@ -3054,9 +3178,9 @@
   <script src="/js/admin-policies-notify.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/core.js?v=cloud-agent-1" defer></script>
   <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
-  <script src="/js/admin/models-00-list.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/models-00-list.js?v=model-series-icons-20261216" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261216" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=model-benchmarks-20261216" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=model-series-icons-20261217" defer></script>
   <script src="/js/admin/models-02-batch.js?v=model-benchmarks-20261216" defer></script>
   <script src="/js/admin/models-03-sticky-series.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
@@ -3076,7 +3200,7 @@
   <script src="/js/admin/script-ai.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/teams-00-list.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/teams-01-members.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/teams-02-models.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261216" defer></script>
   <script src="/js/admin/testing.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-00-multidimension.js?v=cr-liquid-27" defer></script>
   <script src="/js/stats-bento-desktop.js?v=stats-quota-42" defer></script>
@@ -3086,10 +3210,11 @@
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-04-chart-tables.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-00-error-logs.js?v=refactor-20261129" defer></script>
+  <script src="/js/shared/harness-icons.js" defer></script>
   <script src="/js/admin/logs-01-usage-logs.js?v=cr-liquid-27" defer></script>
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/settings.js?v=benchmark-config-20261216" defer></script>
+  <script src="/js/admin/settings.js?v=settings-sidebar-20261216" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>
@@ -3440,11 +3565,13 @@
           window.adminApp?.closeTeamDetail?.();
           return;
         }
-        const adminSettingsDetail = document.getElementById('adminSettingsDetail');
+        const adminSettingsShell = document.querySelector('#adminSettingsPage .settings-shell');
+        const isAdminSettingsSub = adminSettingsShell?.dataset.settingsView === 'detail';
         const adminSettingsPage = document.getElementById('adminSettingsPage');
-        if (adminSettingsPage?.classList.contains('active') && adminSettingsDetail && !adminSettingsDetail.hidden) {
+        if (adminSettingsPage?.classList.contains('active') && isAdminSettingsSub) {
           document.body.dataset.mobileNavDir = 'pop';
-          document.getElementById('adminSettingsBackButton')?.click();
+          if (typeof window.adminApp?.closeAdminSettingsDetail === 'function') window.adminApp.closeAdminSettingsDetail();
+          else document.getElementById('adminSettingsBackButton')?.click();
           return;
         }
         openMobileBrowse(true);
@@ -3554,10 +3681,10 @@
               browsePage.style.opacity = '1';
             }
             const teamDetail = document.getElementById('teamDetailPanel');
-            const adminSettingsDetail = document.getElementById('adminSettingsDetail');
+            const adminSettingsShell = document.querySelector('#adminSettingsPage .settings-shell');
             const isAdminStatsSub = activePage.id === 'adminStatsPage' && activePage.classList.contains('m-health-sub');
             const isTeamSub = activePage.id === 'adminTeamsPage' && teamDetail && teamDetail.style.display !== 'none';
-            const isAdminSettingsSub = activePage.id === 'adminSettingsPage' && adminSettingsDetail && !adminSettingsDetail.hidden;
+            const isAdminSettingsSub = activePage.id === 'adminSettingsPage' && adminSettingsShell?.dataset.settingsView === 'detail';
             setTimeout(() => {
               resetSwipeStyles();
               if (isAdminStatsSub) {
@@ -3565,7 +3692,8 @@
               } else if (isTeamSub) {
                 window.adminApp?.closeTeamDetail?.();
               } else if (isAdminSettingsSub) {
-                document.getElementById('adminSettingsBackButton')?.click();
+                if (typeof window.adminApp?.closeAdminSettingsDetail === 'function') window.adminApp.closeAdminSettingsDetail();
+                else document.getElementById('adminSettingsBackButton')?.click();
               } else {
                 openMobileBrowse(true, true);
               }

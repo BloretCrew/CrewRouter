@@ -17,6 +17,8 @@ const {
 } = require('../../utils/request-source');
 const { normalizeRequestModelBindings } = require('../../utils/request-model-bindings');
 const { configuredRouteParameterOptions, parseRouteParameters } = require('../../utils/route-parameters');
+const { attachBenchmarkRankings, normalizeExternalRankings } = require('../../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../../utils/model-series');
 
 const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
 
@@ -60,7 +62,8 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
 
     // 有序队列
     const queueResult = await pool.query(
-      `SELECT akm.model_id, akm.sort_order, m.name, m.provider, m.series, m.icon_url
+      `SELECT akm.model_id, akm.sort_order, m.name, m.provider, m.series, m.icon_url,
+              m.upstream_model_id, m.alias, m.benchmark_rankings
        FROM api_key_models akm
        LEFT JOIN models m ON m.id = akm.model_id
        WHERE akm.api_key_id = $1 AND akm.enabled IS DISTINCT FROM FALSE
@@ -74,8 +77,14 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
       provider: row.provider,
       series: row.series,
       icon_url: row.icon_url,
+      upstream_model_id: row.upstream_model_id,
+      alias: row.alias,
+      benchmark_rankings: row.benchmark_rankings,
       sort_order: row.sort_order != null ? row.sort_order : idx
     }));
+    await attachBenchmarkRankings(pool, queue);
+    await attachModelSeriesIcons(pool, queue);
+    queue.forEach(row => { row.benchmark_rankings = normalizeExternalRankings(row.benchmark_rankings); });
 
     // Co-Key 始终按发起者所在 Team 决定可用模型，避免成员改变计费归属权限。
     const userTeamsResult = await pool.query(
@@ -92,6 +101,7 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
     const placeholders = teamIds.map((_, i) => `$${i + 2}`).join(', ');
     const result = await pool.query(`
       SELECT DISTINCT m.id, m.name, m.provider, p.name AS provider_name, m.series, m.description, m.enabled, m.icon_url,
+             m.upstream_model_id, m.alias, m.benchmark_rankings,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
              COALESCE(akm.model_id IS NOT NULL, FALSE) AS assigned,
              akm.sort_order
@@ -103,7 +113,15 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
       ORDER BY m.provider, m.name
     `, [apiKeyId, ...teamIds]);
 
-    res.json({ models: result.rows, queue });
+    await attachBenchmarkRankings(pool, result.rows);
+    await attachModelSeriesIcons(pool, result.rows);
+    res.json({
+      models: result.rows.map(row => ({
+        ...row,
+        benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
+      })),
+      queue
+    });
   } catch (error) {
     Logger.error('[获取密钥模型列表] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

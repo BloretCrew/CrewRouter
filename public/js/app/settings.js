@@ -3,28 +3,226 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
-    showSettingsOverview() {
-      const overview = document.getElementById('settingsOverview');
-      const detail = document.getElementById('settingsDetail');
-      if (overview) overview.hidden = false;
-      if (detail) detail.hidden = true;
-      document.querySelectorAll('.settings-section').forEach(section => { section.hidden = true; });
+    showSettingsOverview(options = {}) {
+      const shell = document.querySelector('#settingsPage .settings-shell');
+      if (!shell) return;
+      const navItems = [...shell.querySelectorAll('[data-settings-category]')];
+      const panels = [...shell.querySelectorAll('.settings-panel[data-settings-panel]')];
+      if (!this._isCompactSettingsViewport()) {
+        const current = shell.querySelector('.settings-nav-item.is-active:not([hidden])')
+          || navItems.find(item => !item.hidden);
+        if (current) {
+          if (shell.dataset.settingsView !== 'detail' || !current.classList.contains('is-active')) {
+            this.showSettingsCategory(current.dataset.settingsCategory, { skipHistory: options.preserveCategory === true });
+          }
+          return;
+        }
+      }
+      shell.dataset.settingsView = 'list';
+      this._settingsExpandCategory = null;
+      panels.forEach(panel => { panel.hidden = true; });
+      navItems.forEach(item => {
+        item.classList.remove('is-active');
+        item.removeAttribute('aria-current');
+      });
+      this._activeSettingsCategory = null;
+      if (!options.preserveCategory) this._writeSettingsQuery(null);
+      const title = document.getElementById('settingsDetailTitle');
+      if (title) title.textContent = '';
     },
 
-    showSettingsCategory(category) {
-      const overview = document.getElementById('settingsOverview');
-      const detail = document.getElementById('settingsDetail');
+    closeSettingsDetail(options = {}) {
+      const shell = document.querySelector('#settingsPage .settings-shell');
+      if (!shell) return;
+      const navItems = [...shell.querySelectorAll('[data-settings-category]')];
+      if (!this._isCompactSettingsViewport()) {
+        const current = shell.querySelector('.settings-nav-item.is-active:not([hidden])')
+          || shell.querySelector('.settings-nav-item:not([hidden])');
+        if (current) {
+          this.showSettingsCategory(current.dataset.settingsCategory, { skipHistory: options.keepCategory === true });
+          return;
+        }
+      }
+      shell.dataset.settingsView = 'list';
+      this._settingsExpandCategory = null;
+      shell.querySelectorAll('.settings-panel[data-settings-panel]').forEach(panel => { panel.hidden = true; });
+      navItems.forEach(item => {
+        item.classList.remove('is-active');
+        item.removeAttribute('aria-current');
+      });
       const title = document.getElementById('settingsDetailTitle');
-      const sections = [...document.querySelectorAll(`.settings-category-${category}`)];
-      if (!sections.length) return;
-      if (overview) overview.hidden = true;
-      if (detail) detail.hidden = false;
-      if (title) title.textContent = document.querySelector(`[data-settings-category="${category}"] strong`)?.textContent || '';
-      document.querySelectorAll('.settings-section').forEach(item => { item.hidden = !sections.includes(item); });
-      sections[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (category === 'interface') window.CrewRouterLiquid?.scan?.();
+      if (title) title.textContent = '';
+      this._activeSettingsCategory = null;
+      if (!options.keepCategory) this._writeSettingsQuery(null);
+    },
+
+    isSettingsDetailOpen() {
+      return document.querySelector('#settingsPage .settings-shell')?.dataset.settingsView === 'detail';
+    },
+
+    _isCompactSettingsViewport() {
+      if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 640px)').matches;
+      return Number(window.innerWidth) <= 640;
+    },
+
+    showSettingsCategory(category, options = {}) {
+      const shell = document.querySelector('#settingsPage .settings-shell');
+      if (!shell || !category) return false;
+      const aliases = { popups: 'notifications', events: 'notifications' };
+      category = aliases[category] || category;
+      const navItems = [...shell.querySelectorAll('[data-settings-category]')];
+      const panels = [...shell.querySelectorAll('.settings-panel[data-settings-panel]')];
+      const navItem = navItems.find(item => item.dataset.settingsCategory === category);
+      const panel = panels.find(item => item.dataset.settingsPanel === category);
+      if (!panel || !navItem || navItem.hidden) return false;
+      this._activeSettingsCategory = category;
+      this._settingsExpandCategory = null;
+      shell.dataset.settingsView = 'detail';
+      panels.forEach(item => { item.hidden = item !== panel; });
+      navItems.forEach(item => {
+        const active = item === navItem;
+        item.classList.toggle('is-active', active);
+        if (active) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
+      });
+      const title = document.getElementById('settingsDetailTitle');
+      if (title) title.textContent = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
+      if (!options.skipHistory) this._writeSettingsQuery(category);
+      this._loadSettingsCategory(category, options);
+      if (category === 'interface') {
+        window.CrewRouterLiquid?.scan?.();
+        window.CrewThemes?.refreshPickers?.();
+      }
       if (category === 'desktop') this.loadDesktopSettingsEmbed();
-      if (category === 'notifications') this.refreshHarnessHookStatus();
+      window.dispatchEvent(new CustomEvent('crewrouter:settings-category', { detail: { category } }));
+      return true;
+    },
+
+    _settingsQueryUrl(category) {
+      const params = new URLSearchParams(location.search);
+      if (category) params.set('settings', category);
+      else params.delete('settings');
+      const query = params.toString();
+      return `${location.pathname}${query ? `?${query}` : ''}${location.hash}`;
+    },
+
+    _writeSettingsQuery(category) {
+      const next = this._settingsQueryUrl(category);
+      const current = `${location.pathname}${location.search}${location.hash}`;
+      if (next === current) return;
+      history.replaceState(null, '', next);
+    },
+
+    _loadSettingsCategory(category, options = {}) {
+      if (!this.user) return;
+      this._settingsCategoryLoaded = this._settingsCategoryLoaded || {};
+      if (this._settingsCategoryLoaded[category] && !options.force) return;
+      if (category === 'profile') {
+        this._settingsCategoryLoaded[category] = true;
+        this._renderSettingsProfile();
+        this._renderSettingsProfileHelp();
+        return;
+      }
+      if (category === 'security') {
+        this._settingsCategoryLoaded[category] = true;
+        this.load2FAStatus();
+        this.loadPasskeys();
+        this.loadAccountBindings();
+        return;
+      }
+      if (category === 'interface') {
+        this._settingsCategoryLoaded[category] = true;
+        window.CrewRouterLiquid?.scan?.();
+        window.CrewThemes?.refreshPickers?.();
+        return;
+      }
+      if (category === 'notifications') {
+        this._settingsCategoryLoaded[category] = true;
+        this.loadNotificationSettings();
+        this.loadHookNotifySettings();
+        this.refreshHarnessHookStatus();
+        return;
+      }
+      if (category === 'notificationHistory') {
+        this._settingsCategoryLoaded[category] = true;
+        this.loadNotifications();
+        return;
+      }
+      if (category === 'signature') {
+        this._settingsCategoryLoaded[category] = true;
+        this.loadSignatureSettings();
+        return;
+      }
+      if (category === 'plugins') {
+        this._settingsCategoryLoaded[category] = true;
+        this.loadPluginPrefOptin();
+        return;
+      }
+      if (category === 'desktop') {
+        this._settingsCategoryLoaded[category] = true;
+        this.loadDesktopSettingsEmbed();
+        return;
+      }
+      if (category === 'about') {
+        this._settingsCategoryLoaded[category] = true;
+        this._loadSettingsVersion();
+      }
+    },
+
+    _renderSettingsProfile() {
+      if (!this.user) return;
+      const username = document.getElementById('settingsSidebarUsername');
+      const email = document.getElementById('settingsSidebarEmail');
+      if (username) username.textContent = this.user.username || this.user.name || '—';
+      if (email) email.textContent = this.user.email || '';
+      const avatarInput = document.getElementById('settingsAvatar');
+      if (avatarInput) avatarInput.value = this.user.avatar || '';
+      const preview = document.getElementById('settingsAvatarPreview');
+      if (preview) {
+        preview.src = this.user.avatar || '';
+        preview.onerror = () => {
+          preview.onerror = null;
+          preview.src = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect fill="%233b82f6" width="64" height="64" rx="32"/><text x="50%" y="50%" font-size="24" fill="white" text-anchor="middle" dy=".3em">${(this.user.username || '?').charAt(0).toUpperCase()}</text></svg>`;
+        };
+      }
+    },
+
+    _renderSettingsProfileHelp() {
+      if (!this.user) return;
+      const panel = document.querySelector('#settingsPage [data-settings-panel="profile"]');
+      const accountSection = panel?.querySelector('.settings-account-card')
+        || panel?.querySelector('.settings-category-profile + .settings-category-profile');
+      if (!accountSection) return;
+      let info = accountSection.querySelector('.settings-profile-summary');
+      if (!info) {
+        info = document.createElement('dl');
+        info.className = 'settings-details settings-profile-summary';
+        accountSection.insertBefore(info, accountSection.querySelector('p') || accountSection.firstChild);
+      }
+      const rows = [
+        [t('用户名'), this.user?.username || this.user?.name || '—'],
+        [t('邮箱'), this.user?.email || '—'],
+      ];
+      info.replaceChildren(...rows.map(([label, value]) => {
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        return [dt, dd];
+      }).flat());
+    },
+
+    async _loadSettingsVersion() {
+      const version = document.getElementById('settingsVersionLabel');
+      if (!version) return;
+      try {
+        const response = await fetch('/api/version');
+        if (!response.ok) throw new Error('version');
+        const data = await response.json();
+        version.textContent = data.version ? `v${data.version}` : '-';
+      } catch (_) {
+        version.textContent = '-';
+      }
     },
 
     async loadDesktopSettingsEmbed() {
@@ -95,46 +293,38 @@
     },
 
     async loadSettings() {
-      this.showSettingsOverview();
-      const version = document.getElementById('settingsVersionLabel');
-      if (version) {
-        try {
-          const response = await fetch('/api/version');
-          const data = await response.json();
-          version.textContent = data.version ? `v${data.version}` : '-';
-        } catch (_) { version.textContent = '-'; }
-      }
-      if (this.user) {
-        document.getElementById('settingsAvatar').value = this.user.avatar || '';
-        const preview = document.getElementById('settingsAvatarPreview');
-        if (preview) {
-          preview.src = this.user.avatar || '';
-          preview.onerror = () => {
-            preview.src = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect fill="%233b82f6" width="64" height="64" rx="32"/><text x="50%" y="50%" font-size="24" fill="white" text-anchor="middle" dy=".3em">${(this.user.username || '?').charAt(0).toUpperCase()}</text></svg>`;
-          };
+      const shell = document.querySelector('#settingsPage .settings-shell');
+      if (!shell) return;
+      if (this._settingsLoading) return;
+      this._settingsLoading = true;
+      try {
+        const params = new URLSearchParams(location.search);
+        const requestedCategory = params.get('settings');
+        const desktopBridge = window.crewrouterDesktop;
+        const desktopNav = document.getElementById('desktopSettingsCard');
+        if (desktopNav) desktopNav.hidden = !(desktopBridge && (desktopBridge.getDesktopSettings || desktopBridge.openSettings));
+        const desktopPanel = shell.querySelector('[data-settings-panel="desktop"]');
+        if (desktopPanel && desktopNav?.hidden) desktopPanel.hidden = true;
+        this._renderSettingsProfile();
+        this._renderSettingsProfileHelp();
+        const binding = params.get('binding');
+        if (binding) {
+          this.showAccountBindingResult(binding);
+          params.delete('binding');
+          const query = params.toString();
+          history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
         }
-        // 加载安全设置
-        this.load2FAStatus();
-        this.loadPasskeys();
-        await this.loadAccountBindings();
-        // 加载签名设置与通知
-        this.loadSignatureSettings();
-        this.loadNotificationSettings();
-        this.loadHookNotifySettings();
-        this.loadNotifications();
-        this.loadPluginPrefOptin();
-      }
-
-      const params = new URLSearchParams(location.search);
-      const category = params.get('settings');
-      if (category) this.showSettingsCategory(category);
-      const binding = params.get('binding');
-      if (binding) this.showAccountBindingResult(binding);
-      if (category || binding) {
-        params.delete('settings');
-        params.delete('binding');
-        const query = params.toString();
-        history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+        if (requestedCategory && !this.showSettingsCategory(requestedCategory, { skipHistory: true })) {
+          const bound = binding ? 'security' : null;
+          if (bound) this.showSettingsCategory(bound, { skipHistory: true });
+          else this.showSettingsOverview();
+        } else if (!requestedCategory) {
+          if (!this._activeSettingsCategory) this.showSettingsOverview();
+          else this.showSettingsCategory(this._activeSettingsCategory, { skipHistory: true });
+        }
+        this._settingsLoaded = true;
+      } finally {
+        this._settingsLoading = false;
       }
     },
 
@@ -265,17 +455,66 @@
       }
     },
 
-    async loadNotifications() {
+    _renderNotificationItems(items) {
+      return items.map(item => `<article class="notification-card ${item.read_at ? 'is-read' : 'is-unread'}"><div class="notification-header"><img class="notification-icon" src="/icon-192.png" alt="" width="28" height="28" loading="lazy"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(this.formatRelativeTime(item.created_at))}</time></div><div class="notification-body">${escapeHtml(item.body)}</div><div class="notification-actions">${item.read_at ? '' : `<button type="button" class="blora-button" data-size="sm" data-variant="secondary" onclick="app.markNotificationRead(${Number(item.id)})">${t('标记已读')}</button>`}<button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.deleteNotification(${Number(item.id)})">${t('删除')}</button></div></article>`).join('');
+    },
+
+    async loadNotifications(options = {}) {
       const list = document.getElementById('notificationsList');
       if (!list) return;
+      const reset = options.reset !== false;
+      if (reset) {
+        this._notificationNextBefore = null;
+        this._notificationHasMore = false;
+        this._notificationLoadingMore = false;
+        this._notificationItems = [];
+      } else if (this._notificationLoadingMore || !this._notificationHasMore) {
+        return;
+      }
+      const before = reset ? null : this._notificationNextBefore;
+      this._notificationLoadingMore = true;
       try {
-        const res = await fetch('/api/user/notifications?limit=50');
+        const query = before ? `?limit=20&before=${encodeURIComponent(before)}` : '?limit=20';
+        const res = await fetch(`/api/user/notifications${query}`);
         if (res.status === 403) { list.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">' + t('Personal 版暂不提供通知功能') + '</div>'; return; }
         if (!res.ok) throw new Error(t('加载失败'));
         const items = await res.json();
-        if (!items.length) { list.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">' + t('暂无通知') + '</div>'; return; }
-        setHTML(list, items.map(item => `<article class="notification-card ${item.read_at ? 'is-read' : 'is-unread'}"><div class="notification-header"><img class="notification-icon" src="/icon-192.png" alt="" width="28" height="28" loading="lazy"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(this.formatRelativeTime(item.created_at))}</time></div><div class="notification-body">${escapeHtml(item.body)}</div><div class="notification-actions">${item.read_at ? '' : `<button type="button" class="blora-button" data-size="sm" data-variant="secondary" onclick="app.markNotificationRead(${Number(item.id)})">${t('标记已读')}</button>`}<button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.deleteNotification(${Number(item.id)})">${t('删除')}</button></div></article>`).join(''));
-      } catch (error) { list.innerHTML = '<div style="color:var(--destructive);font-size:13px;">' + t('通知加载失败') + '</div>'; }
+        const pageItems = Array.isArray(items) ? items : [];
+        if (reset) {
+          this._notificationItems = pageItems;
+          if (!pageItems.length) {
+            list.innerHTML = `<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">${escapeHtml(t('暂无通知'))}</div>`;
+            return;
+          }
+          setHTML(list, this._renderNotificationItems(pageItems));
+        } else {
+          this._notificationItems.push(...pageItems);
+          const fragment = document.createElement('div');
+          setHTML(fragment, this._renderNotificationItems(pageItems));
+          const more = list.querySelector('[data-notification-more]');
+          if (more) more.before(...fragment.children);
+          else list.append(...fragment.children);
+        }
+        const lastId = pageItems.length ? Number(pageItems[pageItems.length - 1].id) : null;
+        this._notificationNextBefore = Number.isFinite(lastId) ? lastId : null;
+        this._notificationHasMore = pageItems.length === 20 && this._notificationNextBefore != null;
+        list.querySelector('[data-notification-more]')?.remove();
+        if (this._notificationHasMore) {
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'blora-button';
+          more.dataset.variant = 'secondary';
+          more.dataset.notificationMore = '1';
+          more.textContent = t('加载更多');
+          more.addEventListener('click', () => this.loadNotifications({ reset: false }));
+          list.append(more);
+        }
+      } catch (error) {
+        if (reset) list.innerHTML = '<div style="color:var(--destructive);font-size:13px;">' + escapeHtml(t('通知加载失败')) + '</div>';
+        else this.showToast?.(error.message || t('通知加载失败'), 'error');
+      } finally {
+        this._notificationLoadingMore = false;
+      }
     },
 
     async markNotificationRead(id) { await fetch(`/api/user/notifications/${id}/read`, { method: 'PUT' }); await this.loadNotifications(); },
@@ -531,20 +770,31 @@
     },
 
     async saveSignatureSettings() {
-      if (!this._signatureFormReady || this._signatureSaving) return;
+      if (!this._signatureFormReady) return;
       const toggle = document.getElementById('apiSignatureToggle');
       const template = document.getElementById('apiSignatureTemplate');
       const status = document.getElementById('signatureSaveStatus');
       const enabled = toggle.checked === true;
       const signatureTemplate = template.value.trim();
       const saveRevision = this._signatureEditRevision || 0;
-      if (this._signatureSaveTimer) clearTimeout(this._signatureSaveTimer);
+      if (this._signatureSaveTimer) {
+        clearTimeout(this._signatureSaveTimer);
+        this._signatureSaveTimer = null;
+      }
       status.style.color = 'var(--destructive)';
       if (signatureTemplate.length > 2000) {
+        this._signatureSavePending = false;
         status.textContent = t('签名模板不能超过 2000 个字符');
         return;
       }
+      if (this._signatureSaving) {
+        this._signatureSavePending = true;
+        status.textContent = t('保存中...');
+        status.style.color = 'var(--muted-foreground)';
+        return;
+      }
       this._signatureSaving = true;
+      this._signatureSavePending = false;
       status.textContent = t('保存中...');
       status.style.color = 'var(--muted-foreground)';
       try {
@@ -572,7 +822,8 @@
         }
       } finally {
         this._signatureSaving = false;
-        if (this._signatureEditRevision !== saveRevision) {
+        if (this._signatureEditRevision !== saveRevision || this._signatureSavePending) {
+          this._signatureSavePending = false;
           clearTimeout(this._signatureSaveTimer);
           this._signatureSaveTimer = setTimeout(() => this.saveSignatureSettings(), 300);
         }

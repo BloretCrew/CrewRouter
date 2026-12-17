@@ -206,8 +206,22 @@ function failResult(modelMeta, error) {
   };
 }
 
+function throwIfAborted(signal) {
+  if (!signal?.aborted) return;
+  const error = new Error('测试已中止');
+  error.name = signal.reason?.name === 'TimeoutError' ? 'TimeoutError' : 'AbortError';
+  throw error;
+}
+
 async function testModel(modelId, userId, options = {}) {
   const signal = options.signal || AbortSignal.timeout(60000);
+  throwIfAborted(signal);
+  const persistResult = options.persistResult !== false;
+  const finish = async result => {
+    throwIfAborted(signal);
+    if (persistResult) await saveTestResult(modelId, result);
+    return result;
+  };
   // 先查模型元信息（不限 enabled），失败时也能返回模型名
   const metaResult = await pool.query(
     `SELECT m.id, m.name, m.upstream_model_id, m.enabled AS model_enabled, m.model_multiplier, m.cache_multiplier,
@@ -220,11 +234,11 @@ async function testModel(modelId, userId, options = {}) {
      WHERE m.id = $1`,
     [modelId]
   );
+  throwIfAborted(signal);
 
   if (metaResult.rows.length === 0) {
     const r = failResult({ id: modelId, name: modelId }, '模型不存在或已禁用');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const model = metaResult.rows[0];
@@ -239,18 +253,15 @@ async function testModel(modelId, userId, options = {}) {
 
   if (!model.model_enabled) {
     const r = failResult(modelMeta, '模型已禁用');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
   if (!model.provider_id) {
     const r = failResult(modelMeta, '模型未关联供应商');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
   if (!model.provider_enabled) {
     const r = failResult(modelMeta, '供应商已禁用');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const testUserAgent = normalizeTestUserAgent(model.test_user_agent);
@@ -262,15 +273,13 @@ async function testModel(modelId, userId, options = {}) {
 
   if (!baseUrl) {
     const r = failResult(modelMeta, '供应商未配置 Base URL');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const urlCheck = await validateUrl(url, { allowPrivate: false });
   if (!urlCheck.ok) {
     const r = failResult(modelMeta, `URL 校验失败: ${urlCheck.error}`);
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const testBody = buildTestBody(upstreamModel, format);
@@ -280,6 +289,7 @@ async function testModel(modelId, userId, options = {}) {
   } catch (e) {
     Logger.warn(`[模型测试] 获取代理失败，改为直连: ${e.message}`);
   }
+  throwIfAborted(signal);
   const requestContext = { upstreamAttempts: 0, requestId: crypto.randomUUID(), purpose: 'model_test' };
   const doFetch = (reqUrl, opts) => proxyPool.proxyFetch(reqUrl, { ...opts, agent: proxyInfo?.agent, requestContext });
 
@@ -312,6 +322,7 @@ async function testModel(modelId, userId, options = {}) {
       });
       lastFetchError = null;
     } catch (e) {
+      throwIfAborted(signal);
       lastFetchError = e;
       response = null;
       if (ki < keys.length - 1 && canRetryUpstreamError(e, requestContext)) {
@@ -327,35 +338,33 @@ async function testModel(modelId, userId, options = {}) {
   if (!response) {
     const elapsed = Date.now() - start;
     const r = failResult(modelMeta, `连接失败 (${elapsed}ms): ${lastFetchError?.message || 'unknown'}`);
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const latency = Date.now() - start;
+  throwIfAborted(signal);
 
   if (!response.ok) {
     let errorText = '';
     try { errorText = await response.text(); } catch (_) {}
     const r = failResult(modelMeta, summarizeUpstreamError(response.status, errorText, url));
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   let data;
   try {
     data = await response.json();
   } catch (e) {
+    throwIfAborted(signal);
     const r = failResult(modelMeta, `响应解析失败: ${e.message}`);
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const usageInfo = extractTestUsage(data, format);
   const content = extractTestContent(data, format);
   if (!usageInfo.hasUsage && !String(content || '').trim()) {
     const r = failResult(modelMeta, '响应缺少 usage 信息，且没有返回内容');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   const promptTokens = usageInfo.promptTokens;
@@ -374,6 +383,7 @@ async function testModel(modelId, userId, options = {}) {
   };
   const tokenUsage = { promptTokens, completionTokens, cachedTokens, imageTokens: usageInfo.imageTokens };
   const costInfo = calculateCost(modelConfig, tokenUsage);
+  throwIfAborted(signal);
 
   let usage;
   try {
@@ -387,8 +397,7 @@ async function testModel(modelId, userId, options = {}) {
     });
   } catch (error) {
     const r = failResult(modelMeta, error.message || '用量结算失败');
-    await saveTestResult(modelId, r);
-    return r;
+    return finish(r);
   }
 
   recordQuotaData(userId, model.name, totalTokens, costInfo.weightedTokens, usage.pointsToDeduct);
@@ -408,8 +417,7 @@ async function testModel(modelId, userId, options = {}) {
     cost: usage.pointsToDeduct
   };
 
-  await saveTestResult(modelId, r);
-  return r;
+  return finish(r);
 }
 
 async function testModelsBatch(modelIds, userId, options = {}) {

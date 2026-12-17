@@ -43,7 +43,7 @@ router.post('/notification-settings/test', requireAuth, async (req, res) => {
 });
 
 router.get('/notifications', requireAuth, async (req, res) => {
-  try { res.json(await listNotifications(req.authUser.id, req.query.limit)); }
+  try { res.json(await listNotifications(req.authUser.id, req.query.limit, req.query.before)); }
   catch (error) { res.status(500).json({ error: '获取通知失败' }); }
 });
 

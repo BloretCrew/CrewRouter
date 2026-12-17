@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   normalizeExternalRankings,
+  attachBenchmarkRankings,
   resolveRankingsForModel,
   rankFromScore,
   parseArtificialAnalysisPayload,
@@ -46,6 +47,28 @@ test('模型 ID、名称与别名可匹配外部榜单，且保留配置', () =>
   assert.equal(matched[0].rank, 2);
   assert.equal(matched[0].config, 'Max');
   assert.equal(matched[0].source_icon_url, '/icons/Arena.ico');
+});
+
+test('带推理配置后缀的模型名可匹配榜单', () => {
+  const records = [{
+    model_id: 'gpt-6.3-astra', model_name: 'GPT-6.3 Astra (Max)', source: 'artificial_analysis',
+    category: 'Intelligence Index', score: 64.03, rank: 2, config: 'Max'
+  }];
+  const matched = resolveRankingsForModel({ name: 'gpt-6.3-astra-release' }, records);
+  assert.equal(matched.length, 1);
+  assert.equal(matched[0].rank, 2);
+});
+
+test('手工榜单不会被外部榜单覆盖', async () => {
+  const models = [
+    { id: 'manual', benchmark_rankings: [{ source: 'arena', category: 'AI WebDev', rank: 3, score: 1700 }] },
+    { id: 'external' }
+  ];
+  await attachBenchmarkRankings({
+    query: async () => ({ rows: [{ model_id: 'external', model_name: 'External', source: 'artificial_analysis', category: 'Intelligence Index', score: 80, rank: 1 }] })
+  }, models);
+  assert.equal(models[0].benchmark_rankings[0].rank, 3);
+  assert.equal(models[1].benchmark_rankings[0].rank, 1);
 });
 
 test('按分数计算排名并解析 LMArena 名称配置', () => {
@@ -303,6 +326,62 @@ test('浏览器端榜单解析也会保留同来源同配置的多个模型', ()
     { model_id: 'b', source: 'arena', category: 'AI WebDev', config: 'Max', rank: 2 }
   ]);
   assert.equal(parsed.length, 2);
+});
+
+test('浏览器端榜单卡面不显示 Max，气泡保留完整配置信息', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../../public/js/shared/benchmark-rankings.js'), 'utf8'), { window });
+  const html = window.BenchmarkRankings.render({
+    benchmark_rankings: [{
+      source: 'arena', source_label: 'Arena', category: 'AI WebDev', score_label: '分数',
+      score: 1655.88, rank: 28, config: 'Max', updated_at: '2026-12-17',
+      url: 'https://lmarena.ai/leaderboard/webdev'
+    }]
+  });
+  assert.match(html, /class="ml-benchmark-rank">#28</);
+  assert.doesNotMatch(html, /class="ml-benchmark-rank">[^<]*Max/);
+  assert.match(html, /模型配置/);
+  assert.match(html, /Max/);
+  assert.match(html, /Arena · AI WebDev/);
+});
+
+test('密钥模型队列场景会返回榜单与系列图标字段', async () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../routes/user/keys-models.js'), 'utf8');
+  const start = source.indexOf("router.get('/api-keys/:id/models',");
+  const end = source.indexOf('\n});', start) + 4;
+  let handler;
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (/FROM api_key_models/.test(sql)) return { rows: [{ model_id: 'm1', sort_order: 0, name: 'Claude', series: 'Claude', upstream_model_id: 'anthropic/claude-sonnet-5' }] };
+      if (/FROM user_teams/.test(sql)) return { rows: [{ team_id: 1 }] };
+      if (/SELECT DISTINCT m\.id/.test(sql)) return { rows: [{ id: 'm1', name: 'Claude', series: 'Claude', upstream_model_id: 'anthropic/claude-sonnet-5', benchmark_rankings: [] }] };
+      if (/FROM series/.test(sql)) return { rows: [{ name: 'Claude', icon_url: '/icons/series/claude.svg' }] };
+      if (/FROM model_benchmark_rankings/.test(sql)) return { rows: [{ model_id: 'claude-sonnet-5', model_name: 'Claude Sonnet 5', source: 'arena', category: 'AI WebDev', score: 1655.88, rank: 28, config: 'Max' }] };
+      return { rows: [] };
+    }
+  };
+  const vm = require('node:vm');
+  vm.runInNewContext(source.slice(start, end), {
+    router: { get(_route, ...handlers) { handler = handlers.at(-1); } },
+    requireAuth() {}, pool, Logger: { error() {} },
+    getApiKeyAccess: async () => ({ owner_user_id: 1 }),
+    attachBenchmarkRankings: require('../utils/benchmark-rankings').attachBenchmarkRankings,
+    normalizeExternalRankings: require('../utils/benchmark-rankings').normalizeExternalRankings,
+    attachModelSeriesIcons: require('../utils/model-series').attachModelSeriesIcons,
+    parseInt
+  });
+  const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(data) { this.data = data; return this; } };
+  await handler({ params: { id: '1' }, authUser: { id: 1 } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.data.queue[0].series_icon_url, '/icons/series/claude.svg');
+  assert.equal(res.data.queue[0].benchmark_rankings[0].rank, 28);
+  assert.equal(res.data.models[0].series_icon_url, '/icons/series/claude.svg');
+  assert.equal(res.data.models[0].benchmark_rankings[0].rank, 28);
+  assert(calls.some(call => /FROM series/.test(call.sql)));
 });
 
 test('榜单持久化会保留同来源同类别的多个模型并替换旧行', async () => {

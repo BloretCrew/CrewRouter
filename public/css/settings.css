@@ -1,4 +1,237 @@
-/* Settings category landing page and detail navigation */
+/* Settings sidebar navigation and settings panels */
+.settings-shell {
+  display: grid;
+  grid-template-columns: minmax(210px, 236px) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+  width: 100%;
+  min-width: 0;
+}
+.settings-sidebar {
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-height: calc(100dvh - 40px);
+  padding: 16px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  overscroll-behavior: contain;
+}
+.settings-sidebar-heading {
+  padding: 0 10px;
+  color: var(--foreground);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.settings-sidebar-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-sidebar-profile > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settings-sidebar-profile strong,
+.settings-sidebar-profile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-sidebar-profile strong {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-sidebar-profile small {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.settings-sidebar-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-nav-group-label {
+  margin: 0;
+  padding: 7px 10px 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.settings-nav-item:hover {
+  background: var(--accent);
+}
+.settings-nav-item:focus-visible,
+.settings-back-button:focus-visible,
+.settings-pagination button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.settings-nav-item:active {
+  background: color-mix(in srgb, var(--accent) 78%, var(--border));
+}
+.settings-nav-item.is-active,
+.settings-nav-item[aria-current="page"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.settings-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.settings-nav-item.is-active .settings-nav-icon,
+.settings-nav-item[aria-current="page"] .settings-nav-icon {
+  color: var(--ring);
+}
+.settings-nav-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settings-nav-label strong,
+.settings-nav-label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav-label strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.settings-nav-label small {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 400;
+}
+.settings-content {
+  min-width: 0;
+}
+.settings-mobile-header {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 12px;
+}
+.settings-mobile-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.settings-panel[hidden] {
+  display: none !important;
+}
+.settings-panel-header {
+  margin: 0 0 22px;
+}
+.settings-panel-header h2 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.settings-panel :is(.data-table, table) {
+  max-width: 100%;
+}
+.settings-panel :is(.table-wrap, .table-scroll, .blora-table-wrap, .models-table),
+.settings-section [style*="overflow"] {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.settings-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 4px;
+}
+.settings-pagination-info {
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.settings-pagination .blora-button {
+  min-height: 44px;
+}
+.settings-profile-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0 0 18px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.settings-profile-summary dt {
+  color: var(--muted-foreground);
+}
+.settings-profile-summary dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Legacy overview classes remain available to older markup and tests. */
 .settings-overview { max-width: 900px; margin: 0 auto; }
 .settings-version-card { display:flex; align-items:flex-start; gap:16px; padding:18px 20px; border-radius:14px; background:var(--muted); color:var(--foreground); }
 .settings-brand-icon { width:46px; height:46px; flex:none; border-radius:11px; object-fit:cover; }
@@ -47,7 +280,6 @@
 .settings-desktop-preferences label:last-child { justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border); }
 .settings-desktop-preferences select { min-width: 140px; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-@media (max-width:640px) { .settings-category-grid { grid-template-columns:1fr; } .settings-version-card { padding:16px; } .settings-link-list { gap:6px; } .settings-link-button { font-size:11px; padding:5px 7px; } .settings-detail-title { font-size:21px; } .desktop-profile-row { align-items: flex-start; flex-direction: column; } .desktop-profile-actions { justify-content: flex-start; } .settings-desktop-preferences label:last-child { align-items: flex-start; flex-direction: column; } .settings-desktop-preferences select { width: 100%; } }
 .settings-desktop-stack { gap: 20px; }
 .settings-desktop-block { padding: 24px; border-radius: 16px; box-shadow: none; }
 .settings-desktop-block-header { align-items: flex-start; margin-bottom: 20px; }
@@ -63,4 +295,92 @@
 .settings-desktop-preferences > blora-switch:first-child { padding-top: 0; }
 .settings-desktop-theme { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; }
 .settings-desktop-theme blora-select { min-width: 150px; }
-@media (max-width: 640px) { .settings-desktop-block { padding: 18px; } .settings-desktop-block-header { flex-direction: column; } .settings-desktop-theme { align-items: flex-start; flex-direction: column; } .settings-desktop-theme blora-select { width: 100%; } }
+
+@media (max-width: 640px) {
+  .settings-shell {
+    display: block;
+    width: 100%;
+  }
+  .settings-sidebar {
+    position: static;
+    max-height: none;
+    padding: 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  .settings-sidebar-heading {
+    padding: 4px 6px 10px;
+    font-size: 28px;
+    letter-spacing: -0.03em;
+  }
+  .settings-sidebar-profile {
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .settings-nav-group {
+    gap: 0;
+    margin-bottom: 14px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .settings-nav-group-label {
+    padding: 7px 10px 5px;
+  }
+  .settings-nav-item {
+    min-height: 52px;
+    padding: 9px 10px;
+    border-radius: 10px;
+  }
+  .settings-nav-item + .settings-nav-item {
+    border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .settings-mobile-header {
+    display: flex;
+  }
+  .settings-shell[data-settings-view="list"] .settings-content {
+    display: none;
+  }
+  .settings-shell[data-settings-view="detail"] .settings-sidebar {
+    display: none;
+  }
+  .settings-panel-header {
+    display: none;
+  }
+  .settings-section + .settings-section {
+    margin-top: 12px !important;
+  }
+  .settings-category-grid { grid-template-columns: 1fr; }
+  .settings-version-card { padding: 16px; }
+  .settings-link-list { gap: 6px; }
+  .settings-link-button { font-size: 11px; padding: 5px 7px; }
+  .settings-detail-title { font-size: 21px; }
+  .desktop-profile-row { align-items: flex-start; flex-direction: column; }
+  .desktop-profile-actions { justify-content: flex-start; }
+  .settings-desktop-preferences label:last-child { align-items: flex-start; flex-direction: column; }
+  .settings-desktop-preferences select { width: 100%; }
+  .settings-desktop-block { padding: 18px; }
+  .settings-desktop-block-header { flex-direction: column; }
+  .settings-desktop-theme { align-items: flex-start; flex-direction: column; }
+  .settings-desktop-theme blora-select { width: 100%; }
+  .settings-profile-summary { grid-template-columns: 1fr; gap: 3px; }
+  .settings-profile-summary dd + dt { margin-top: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-nav-item,
+  .settings-panel,
+  .settings-overview,
+  .settings-detail {
+    transition: none !important;
+    animation: none !important;
+  }
+}

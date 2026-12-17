@@ -93,7 +93,9 @@
       if (safePage !== restored.page) this._writeAdminHash(safePage, { replaceHash: true });
       const startPage = this._policyOnly
         ? 'adminPolicies'
-        : (safePage || (this._unifiedProviders ? 'adminProviders' : 'adminStats'));
+        : (new URLSearchParams(location.search).get('adminSettings')
+          ? 'adminSettings'
+          : (safePage || (this._unifiedProviders ? 'adminProviders' : 'adminStats')));
       await this.navigateTo(startPage, {
         skipHash: true,
         teamId: restored.teamId || null
@@ -257,7 +259,7 @@
       document.querySelectorAll('[data-admin-settings-category]').forEach(item => {
         item.addEventListener('click', () => this.showAdminSettingsCategory(item.dataset.adminSettingsCategory));
       });
-      document.getElementById('adminSettingsBackButton')?.addEventListener('click', () => this.showAdminSettingsOverview());
+      document.getElementById('adminSettingsBackButton')?.addEventListener('click', () => this.closeAdminSettingsDetail());
       document.getElementById('databaseStatsRefreshBtn')?.addEventListener('click', () => this.loadDatabaseStats());
 
       // 登出与侧栏收起
@@ -369,10 +371,13 @@
       document.getElementById('retentionRunCompressBtn')?.addEventListener('click', () => this.runRetentionTask('compress', false));
       document.getElementById('retentionRunPurgeBtn')?.addEventListener('click', () => this.runRetentionTask('purge', false));
 
-      // 管理员设置表单
-      const adminSettingsForm = document.getElementById('adminSettingsForm');
-      if (adminSettingsForm) {
-        adminSettingsForm.addEventListener('submit', (e) => this.saveAdminSettings(e));
+      // 管理员设置表单：按分组独立保存，保留旧版无 scope 表单的兼容路径
+      const adminSettingsForms = document.querySelectorAll('form[data-settings-scope]');
+      if (adminSettingsForms.length) {
+        adminSettingsForms.forEach(form => form.addEventListener('submit', (e) => this.saveAdminSettings(e)));
+      } else {
+        const adminSettingsForm = document.getElementById('adminSettingsForm');
+        if (adminSettingsForm) adminSettingsForm.addEventListener('submit', (e) => this.saveAdminSettings(e));
       }
 
       // 系统单代理设置表单
@@ -532,6 +537,15 @@
       document.querySelector('.sidebar-overlay')?.classList.remove('active');
 
       this.currentPage = page;
+      if (page !== 'adminSettings') {
+        this.showAdminSettingsOverview?.({ preserveCategory: true, skipHistory: true });
+        const params = new URLSearchParams(location.search);
+        if (params.has('adminSettings')) {
+          params.delete('adminSettings');
+          const query = params.toString();
+          history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+        }
+      }
 
       // 离开对应页时隐藏悬浮顶栏
       if (page !== 'adminModels') this._syncAdminModelsStickyVisibility(false);
@@ -646,7 +660,6 @@
           break;
         case 'adminSettings':
           await this.loadSettings();
-          await this.loadUpdatePanel();
           break;
         case 'adminTeams':
           await this.loadTeams();

@@ -108,7 +108,12 @@ function modelMatchVariants(value) {
   const raw = normalizeMatchKey(value);
   if (!raw) return [];
   const parsed = parseConfiguredModelKey(raw);
-  return [{ baseKey: parsed.baseKey, config: parsed.config, rawKey: raw }];
+  const variants = [{ baseKey: parsed.baseKey, config: parsed.config, rawKey: raw }];
+  if (!parsed.config) {
+    const releaseMatch = raw.match(/^(.+?)-release$/);
+    if (releaseMatch) variants.push({ baseKey: releaseMatch[1], config: '', rawKey: raw });
+  }
+  return variants;
 }
 
 function externalRankingKey(entry) {
@@ -208,6 +213,7 @@ function resolveRankingsForModel(model, records = []) {
 
 async function attachBenchmarkRankings(db, models) {
   if (!Array.isArray(models) || models.length === 0) return models;
+  const manualModels = new Set();
   for (const model of models) {
     const rawManual = model.benchmark_rankings;
     const manual = normalizeExternalRankings(rawManual);
@@ -218,10 +224,10 @@ async function attachBenchmarkRankings(db, models) {
         model_id: entry.model_id || normalizeText(model.upstream_model_id || model.model_id || model.id, 255),
         model_name: entry.model_name || normalizeText(model.name || model.alias || '', 255)
       }));
-      model.benchmark_rankings_priority = true;
+      manualModels.add(model);
     }
   }
-  const needsExternal = models.some(model => !model.benchmark_rankings_priority);
+  const needsExternal = manualModels.size < models.length;
   if (!needsExternal) return models;
   let records = [];
   try {
@@ -231,7 +237,7 @@ async function attachBenchmarkRankings(db, models) {
     records = [];
   }
   for (const model of models) {
-    if (!model.benchmark_rankings_priority) model.benchmark_rankings = resolveRankingsForModel(model, records);
+    if (!manualModels.has(model)) model.benchmark_rankings = resolveRankingsForModel(model, records);
   }
   return models;
 }

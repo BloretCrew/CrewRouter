@@ -1,44 +1,215 @@
-// public/js/app/model-test-tasks.js — background model test jobs shared by all library entry points.
+// public/js/app/model-test-tasks.js — durable model-test jobs shared by every library entry point.
 (function (parts) {
   'use strict';
   const API = '/api/user/model-tests';
-  const active = job => ['pending', 'running'].includes(job.status);
+  const ACTIVE = new Set(['pending', 'running']);
+  const TERMINAL = new Set(['completed', 'failed', 'canceled', 'interrupted']);
+  const active = job => ACTIVE.has(job?.status);
+  const errorText = error => {
+    if (error == null) return '';
+    if (typeof error === 'string') return error;
+    if (typeof error === 'object') return String(error.message || error.error || error.code || JSON.stringify(error));
+    return String(error);
+  };
+  const tr = (key, vars) => typeof window.t === 'function' ? window.t(key, vars) : String(key);
+  const previousRenderTestResults = parts._renderTestResults;
+  const uniqueModelIds = modelIds => [...new Set((Array.isArray(modelIds) ? modelIds : [])
+    .filter(id => typeof id === 'string' && id.trim()).map(id => id.trim()))];
+
   let dismissed = new Set();
-  try { dismissed = new Set(JSON.parse(localStorage.getItem('modelTestDismissed') || '[]').filter(value => typeof value === 'string')); } catch (_) { /* Storage may be unavailable. */ }
+  try {
+    dismissed = new Set(JSON.parse(localStorage.getItem('modelTestDismissed') || '[]').filter(value => typeof value === 'string'));
+  } catch (_) { /* Storage may be unavailable. */ }
   let jobs = new Map();
-  let timer;
-  let syncing;
+  const announced = new Set();
+  let syncing = null;
+  let timer = null;
   let syncError = '';
   let selectedJob = '';
-  let resultDialog;
+  let resultDialog = null;
+  let syncApp = null;
+
+  function jobStatus(job) {
+    return {
+      pending: tr('等待测试'),
+      running: tr('正在测试模型...'),
+      completed: tr('模型测试完成'),
+      failed: tr('模型测试失败'),
+      canceled: tr('已取消'),
+      interrupted: tr('执行中断'),
+    }[job?.status] || job?.status || '';
+  }
+
+  function jsString(value) {
+    return String(value ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '\\"')
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026');
+  }
+
+  function cssEscape(value) {
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value);
+    return String(value).replace(/[^a-zA-Z0-9_-]/g, char => `\\${char}`);
+  }
+
+  function button(action, label, variant, id) {
+    return `<button type="button" class="blora-button" data-variant="${variant}" data-size="sm" onclick="app.${action}('${jsString(id)}')">${escapeHtml(tr(label))}</button>`;
+  }
+
+  function resultSummary(job) {
+    const results = Array.isArray(job?.results) ? job.results : [];
+    const passed = results.filter(result => result?.ok).length;
+    return { results, passed, failed: results.length - passed };
+  }
+
+  function updateTaskBar() {
+    const parent = document.getElementById('modelLibraryTaskBar');
+    const root = document.getElementById('modelTestTaskBar');
+    if (!parent || !root) return;
+    const visible = [...jobs.values()].filter(job => active(job) || !dismissed.has(job.id));
+    const ordered = [...visible.filter(active), ...visible.filter(job => !active(job))];
+    setHTML(root, `${syncError ? `<div class="trace-error" role="status">${escapeHtml(tr('状态暂不可用'))}：${escapeHtml(syncError)}</div>` : ''}${ordered.map(job => {
+      const { results, passed, failed } = resultSummary(job);
+      const finished = !active(job);
+      return `<article class="blora-card session-task-bar model-test-task" data-variant="flat" data-status="${escapeHtml(job.status)}" aria-live="polite">
+        <div class="model-test-task__body">${active(job) ? '<span class="blora-spinner" data-size="sm" aria-hidden="true"></span>' : ''}
+          <strong>${escapeHtml(jobStatus(job))}${results.length ? ` · ${escapeHtml(tr('测试通过'))} ${passed}${failed ? ` · ${escapeHtml(tr('测试失败'))} ${failed}` : ''}` : ''}</strong>
+          <span class="session-task-bar__text">${escapeHtml(tr('已完成'))} ${Number(job.completed) || 0}/${Number(job.total) || 0}${active(job) ? ` · ${escapeHtml(tr('可离开此页，完成后在此查看'))}` : ''}</span>
+          ${job.error ? `<small class="model-test-task__error">${escapeHtml(errorText(job.error))}</small>` : ''}
+        </div>
+        <div class="session-task-bar__actions">
+          ${button('openModelTestTask', finished ? '查看结果' : '查看进度', finished && results.length ? 'primary' : 'secondary', job.id)}
+          ${active(job) ? button('cancelModelTestTask', '取消测试', 'secondary', job.id) : button('dismissModelTestTask', '关闭通知', 'secondary', job.id)}
+        </div></article>`;
+    }).join('')}`);
+    root.hidden = !root.childElementCount;
+    parent.style.display = (root.childElementCount
+      || document.getElementById('modelTraceTaskBar')?.childElementCount
+      || document.getElementById('sessionSummaryTaskBar')?.childElementCount) ? '' : 'none';
+  }
+
+  function announceCompletion(job, previous) {
+    if (!previous || !active(previous) || !TERMINAL.has(job.status) || announced.has(job.id)) return;
+    const { passed, failed } = resultSummary(job);
+    if (job.status === 'completed') {
+      announced.add(job.id);
+      const message = tr('模型测试完成 · 通过 {passed} · 失败 {failed}').replace('{passed}', String(passed)).replace('{failed}', String(failed));
+      const type = failed ? 'warning' : 'success';
+      if (typeof window.CrewRouterLiquid?.toast === 'function') window.CrewRouterLiquid.toast(message, type, { title: tr('模型测试完成') });
+      else syncApp?.showToast?.(message, type);
+    } else if (job.status === 'failed') {
+      announced.add(job.id);
+      const message = errorText(job.error) || tr('模型测试失败');
+      if (typeof window.CrewRouterLiquid?.toast === 'function') window.CrewRouterLiquid.toast(message, 'error', { title: tr('模型测试失败') });
+      else syncApp?.showToast?.(message, 'error');
+    }
+  }
+
+  function storeJob(job) {
+    if (!job?.id) return;
+    const previous = jobs.get(job.id);
+    if (previous && !active(previous) && active(job)) return;
+    jobs.set(job.id, job);
+    if (previous) announceCompletion(job, previous);
+  }
 
   async function refreshLibraryResults() {
-    for (const team of syncApp?._libraryData?.teams || []) {
+    if (!syncApp?._libraryData) return;
+    for (const team of syncApp._libraryData.teams || []) {
       for (const provider of team.providers || []) {
         let changed = false;
-        for (const model of provider.models || []) {
-          const latest = [...jobs.values()].filter(job => active(job) || job.status === 'completed')
-            .flatMap(job => job.results || []).filter(result => result.modelId === model.model_id && result.tested_at)
+        for (const model of (provider.models_loaded ? provider.models || [] : [])) {
+          const latest = [...jobs.values()]
+            .flatMap(job => job.results || [])
+            .filter(result => String(result?.modelId) === String(model.model_id) && result.tested_at)
             .sort((a, b) => new Date(b.tested_at) - new Date(a.tested_at))[0];
           if (!latest || (model.test_tested_at && new Date(latest.tested_at) <= new Date(model.test_tested_at))) continue;
           syncApp._updateModelTestResult(model.model_id, latest, { refreshLists: false });
           model.test_tested_at = latest.tested_at;
           changed = true;
+          if (syncApp._libraryCurrentModel && String(syncApp._libraryCurrentModel.id) === String(model.model_id)) {
+            const currentModel = syncApp._libraryCurrentModel;
+            currentModel.test_ok = latest.ok;
+            currentModel.test_latency_ms = latest.latency_ms ?? null;
+            currentModel.test_tokens_per_second = latest.tokens_per_second ?? null;
+            currentModel.test_total_tokens = latest.total_tokens ?? null;
+            currentModel.test_error = latest.error || null;
+            currentModel.test_tested_at = latest.tested_at;
+          }
+          const card = document.querySelector(`.model-library-item[data-model-id="${cssEscape(String(model.model_id))}"]`);
+          if (card) {
+            let badge = card.querySelector('.ml-model-test-badge');
+            const nextVariant = latest.ok ? 'success' : 'danger';
+            if (!badge) {
+              badge = document.createElement('span');
+              let host = card.querySelector('.ml-model-item-badges');
+              if (!host) {
+                const info = card.querySelector('.model-library-item-info');
+                if (info) {
+                  host = document.createElement('div');
+                  host.className = 'ml-model-item-badges';
+                  const name = info.querySelector('.model-library-item-name');
+                  if (name) name.insertAdjacentElement('afterend', host);
+                  else info.prepend(host);
+                }
+              }
+              if (host) host.prepend(badge);
+            }
+            if (badge) {
+              const tpsText = syncApp._formatTestTps(latest.tokens_per_second);
+              badge.className = `blora-tag ml-model-test-badge ${latest.ok ? 'pass' : 'fail'}`;
+              badge.dataset.variant = nextVariant;
+              badge.setAttribute('data-tested-at', latest.tested_at);
+              badge.removeAttribute('title');
+              badge.textContent = latest.ok
+                ? `${Number.isFinite(Number(latest.latency_ms)) ? `${Number(latest.latency_ms)}ms` : tr('测试通过')}${tpsText ? ` · ${tpsText} t/s` : ''}`
+                : tr('测试失败');
+            }
+            const metrics = card.querySelector('.ml-card-test-metrics');
+            if (metrics) {
+              const hasLatency = latest.ok && latest.latency_ms != null && latest.latency_ms !== ''
+                && Number.isFinite(Number(latest.latency_ms)) && Number(latest.latency_ms) >= 0;
+              const latency = hasLatency ? Number(latest.latency_ms) : null;
+              const tpsText = latest.ok ? syncApp._formatTestTps(latest.tokens_per_second) : null;
+              const metric = (label, value, unit) => `<div><dt>${escapeHtml(tr(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
+              metrics.innerHTML = `${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}${metric('吞吐', tpsText, 't/s')}`;
+              const hint = syncApp._formatTestTooltip(latest.tested_at) || (latest.ok ? '' : tr('测试失败'));
+              if (hint) metrics.title = hint;
+              else metrics.removeAttribute('title');
+            }
+          }
         }
         if (changed) {
           provider.test_summary = syncApp._computeProviderTestSummary(provider);
           syncApp._refreshProviderTestSummary(team, provider);
+        } else if (provider.test_summary) {
+          syncApp._refreshProviderTestSummary(team, provider);
         }
       }
     }
-    syncApp?._refreshExpandedProviderLists?.();
+  }
+
+  function confirmBatch(count) {
+    const message = tr('模型测试将发送 {count} 条真实请求并按正常用量扣除积分，是否继续？').replace('{count}', String(count));
+    if (typeof Dialog !== 'undefined' && typeof Dialog.confirm === 'function') {
+      return Dialog.confirm(tr('开始测试'), message, { confirmText: tr('开始测试'), size: 'sm' });
+    }
+    if (typeof window.confirm === 'function') return window.confirm(message);
+    return false;
   }
 
   async function request(path, body) {
     const headers = {};
     if (body !== undefined) {
       const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' });
-      if (!csrf.ok) throw new Error(t('无法读取安全令牌，请重试'));
+      if (!csrf.ok) throw new Error(tr('无法读取安全令牌，请重试'));
       headers['Content-Type'] = 'application/json';
       const token = (await csrf.json()).token;
       if (token) headers['X-CSRF-Token'] = token;
@@ -48,43 +219,16 @@
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || data.error || `HTTP ${response.status}`);
+    if (!response.ok) throw new Error(errorText(data.error || data.message) || `HTTP ${response.status}`);
     return data;
   }
-  const button = (action, label, variant, id) => `<button type="button" class="blora-button" data-variant="${variant}" data-size="sm" onclick="app.${action}('${escapeHtml(id)}')">${t(label)}</button>`;
-  const jobStatus = job => ({ pending: t('等待测试'), running: t('正在测试模型...'), completed: t('模型测试完成'),
-    failed: t('模型测试失败'), canceled: t('已取消'), interrupted: t('执行中断') }[job.status] || job.status);
 
-  function updateTaskBar() {
-    const parent = document.getElementById('modelLibraryTaskBar');
-    const root = document.getElementById('modelTestTaskBar');
-    if (!parent || !root) return;
-    const visible = [...jobs.values()].filter(job => active(job) || !dismissed.has(job.id));
-    setHTML(root, `${syncError ? `<div class="trace-error" role="status">${t('状态暂不可用')}：${escapeHtml(syncError)}</div>` : ''}${visible.map(job => {
-      const results = job.results || [];
-      const passed = results.filter(result => result.ok).length;
-      const failed = results.length - passed;
-      return `<article class="blora-card session-task-bar model-test-task" data-variant="flat" aria-live="polite">
-        <div class="model-test-task__body">${active(job) ? '<span class="blora-spinner" data-size="sm" aria-hidden="true"></span>' : ''}
-          <strong>${escapeHtml(jobStatus(job))}${results.length ? ` · ${t('通过')} ${passed}${failed ? ` · ${t('失败')} ${failed}` : ''}` : ''}</strong>
-          <span class="session-task-bar__text">${t('已完成')} ${job.completed}/${job.total}${active(job) ? ` · ${t('可离开此页，完成后在此查看')}` : ''}</span>
-          ${job.error ? `<small class="model-test-task__error">${escapeHtml(job.error)}</small>` : ''}
-        </div>
-        <div class="session-task-bar__actions">
-          ${button('openModelTestTask', results.length ? '查看结果' : '查看进度', results.length ? 'primary' : 'secondary', job.id)}
-          ${active(job) ? button('cancelModelTestTask', '取消测试', 'secondary', job.id) : button('dismissModelTestTask', '关闭通知', 'secondary', job.id)}
-        </div></article>`;
-    }).join('')}`);
-    root.hidden = !root.childElementCount;
-    parent.style.display = (root.childElementCount || document.getElementById('modelTraceTaskBar')?.childElementCount
-      || document.getElementById('sessionSummaryTaskBar')?.childElementCount) ? '' : 'none';
-  }
-
-  function storeJob(job) {
+  function mergeJob(job) {
     if (!job?.id) return;
-    const previous = jobs.get(job.id);
-    if (previous && !active(previous) && active(job)) return;
-    jobs.set(job.id, job);
+    const current = jobs.get(job.id);
+    if (current && !active(current) && active(job)) return;
+    if (current && Number(current.completed || 0) > Number(job.completed || 0)) return;
+    storeJob(job);
   }
 
   async function sync() {
@@ -92,19 +236,18 @@
     syncing = (async () => {
       try {
         const data = await request('?limit=20');
-        for (const job of data.jobs || []) if (!jobs.has(job.id) || job.completed >= jobs.get(job.id).completed) jobs.set(job.id, job);
-        const refreshed = await request('?limit=20');
-        for (const job of refreshed.jobs || []) if (!jobs.has(job.id) || job.completed >= jobs.get(job.id).completed) jobs.set(job.id, job);
+        for (const job of data.jobs || []) mergeJob(job);
         const ids = [...jobs.values()].filter(active).map(job => job.id);
-        if (selectedJob && !ids.includes(selectedJob) && jobs.get(selectedJob) && active(jobs.get(selectedJob))) ids.push(selectedJob);
+        if (selectedJob && !ids.includes(selectedJob) && active(jobs.get(selectedJob))) ids.push(selectedJob);
         await Promise.all(ids.map(async id => {
-          const data = await request(`/${encodeURIComponent(id)}`);
-          storeJob(data.job);
+          const fresh = await request(`/${encodeURIComponent(id)}`);
+          mergeJob(fresh.job);
         }));
         syncError = '';
         await refreshLibraryResults();
-      } catch (error) { syncError = error.message; }
-      finally {
+      } catch (error) {
+        syncError = errorText(error) || tr('状态暂不可用');
+      } finally {
         updateTaskBar();
         renderResultDialog();
         syncing = null;
@@ -113,9 +256,16 @@
     })();
     return syncing;
   }
+
   function schedule() {
     clearTimeout(timer);
-    if (!syncError) timer = setTimeout(sync, document.hidden ? 30000 : [...jobs.values()].some(active) ? 3000 : 30000);
+    if (syncError) timer = setTimeout(sync, 12000);
+    else timer = setTimeout(sync, document.hidden ? 30000 : [...jobs.values()].some(active) ? 3000 : 30000);
+  }
+
+  function ensurePolling() {
+    if (timer || document.hidden || syncing) return;
+    schedule();
   }
 
   function renderResultDialog() {
@@ -123,134 +273,204 @@
     const job = jobs.get(selectedJob);
     if (!job) return;
     const title = document.getElementById('modelTestTitle');
-    if (title) title.textContent = job.total === 1 ? t('模型测试结果') : t('模型测试结果') + ` (${job.total})`;
+    if (title) title.textContent = Number(job.total) === 1 ? tr('模型测试结果') : `${tr('模型测试结果')} (${job.total})`;
     const body = document.getElementById('modelTestModalBody');
     if (!body) return;
     if (active(job)) {
-      setHTML(body, `<div class="model-test-task__progress" role="status">
-        <p>${t('测试进行中')} · ${t('已完成')} ${job.completed}/${job.total}</p>
-        <blora-progress value="${job.total ? job.completed / job.total * 100 : 0}" label="${t('已完成')} ${job.completed}/${job.total}"></blora-progress>
-        <p>${t('关闭窗口后测试会继续，可在模型库顶部查看进度')}</p>
+      const completed = Number(job.completed) || 0;
+      const total = Number(job.total) || 0;
+      setHTML(body, `<div class="model-test-task__progress">${job.error ? `<p class="model-test-task__error" role="alert">${escapeHtml(errorText(job.error))}</p>` : ''}
+        <p>${escapeHtml(tr('测试进行中'))} · ${escapeHtml(tr('已完成'))} ${completed}/${total}</p>
+        <blora-progress value="${total ? completed / total * 100 : 0}" label="${escapeHtml(tr('已完成'))} ${completed}/${total}"></blora-progress>
+        <p>${escapeHtml(tr('关闭窗口后测试会继续，可在模型库顶部查看进度'))}</p>
         ${button('cancelModelTestTask', '取消测试', 'secondary', job.id)}</div>`);
       return;
     }
-    if (!job.results.length) {
-      setHTML(body, `<p role="alert">${escapeHtml(job.error || jobStatus(job))}</p>`);
+    if (!Array.isArray(job.results) || !job.results.length) {
+      setHTML(body, `<p role="alert">${escapeHtml(errorText(job.error) || jobStatus(job))}</p>`);
       return;
     }
-    if (resultDialog === document.getElementById('modelTestModal') && !job.total) closeResultDialog();
-    this._renderTestResults(job.results, job.total, { title: jobStatus(job) });
-  }
-
-  function closeResultDialog() {
-    const modal = document.getElementById('modelTestModal');
-    if (modal?.close) modal.close('api');
-    else modal?.removeAttribute('open');
+    syncApp?._renderTestResults(job.results, job.total, { title: jobStatus(job), task: true });
   }
 
   function ensureListener() {
     const modal = document.getElementById('modelTestModal');
-    if (!modal || modal.dataset.modelTestListener) return;
-    modal.dataset.modelTestListener = '1';
-    modal.addEventListener('blora-close', () => { if (resultDialog === modal) resultDialog = null; });
-    window.addEventListener('crewrouter:model-test-updated', () => {
-      if (document.getElementById('modelTestTaskBar')) sync();
-    });
-    if (parent !== window) parent.postMessage({ type: 'crewrouter:model-test-ready' }, location.origin);
+    if (modal && !modal.dataset.modelTestListener) {
+      modal.dataset.modelTestListener = '1';
+      modal.addEventListener('blora-close', () => {
+        if (resultDialog !== modal) return;
+        resultDialog = null;
+        selectedJob = '';
+      });
+    }
+    if (!document.documentElement.dataset.modelTestTaskListeners) {
+      document.documentElement.dataset.modelTestTaskListeners = '1';
+      document.addEventListener('i18n:ready', () => {
+        updateTaskBar();
+        renderResultDialog();
+      });
+      window.addEventListener('crewrouter:model-test-updated', () => {
+        if (document.getElementById('modelTestTaskBar')) {
+          ensurePolling();
+          sync();
+        }
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          ensurePolling();
+          sync();
+        }
+      });
+      window.addEventListener('beforeunload', () => {
+        clearTimeout(timer);
+        timer = null;
+      });
+    }
+    if (window.parent !== window) window.parent.postMessage({ type: 'crewrouter:model-test-ready' }, location.origin);
   }
-
-  let syncApp;
 
   class ModelTestTasks {
     constructor(app) {
       this.app = app;
       syncApp = app;
       this._sync = sync;
-      this._cancel = async (id) => {
+      window.__crewRouterModelTestSync = sync;
+      sync();
+      this._cancel = async id => {
         const data = await request(`/${encodeURIComponent(id)}/cancel`, {});
-        jobs.set(data.job.id, data.job);
-        updateTaskBar(); renderResultDialog(); schedule();
+        mergeJob(data.job);
+        updateTaskBar();
+        renderResultDialog();
+        schedule();
       };
       this._dismiss = id => {
-        dismissed.add(id);
+        dismissed.add(String(id));
         try { localStorage.setItem('modelTestDismissed', JSON.stringify([...dismissed].slice(-200))); } catch (_) { /* Storage may be unavailable. */ }
         updateTaskBar();
       };
       this._open = async id => {
-        selectedJob = id; ensureListener(); resultDialog = document.getElementById('modelTestModal');
-        const job = jobs.get(id);
-        if (job) renderResultDialog();
-        if (!job || active(job)) {
-          if (job) this.app.showModal('modelTestModal');
-          try {
-            const data = await request(`/${encodeURIComponent(id)}`);
-            // Read completion status before displaying the result, avoiding stale running cards.
-            if (active(job) && active(data.job)) storeJob(data.job);
-            const current = jobs.get(id);
-            if (!current || data.job.completed >= (current.completed || 0)) jobs.set(id, data.job);
-            if (!active(data.job)) await this.app.refreshModelTestResults?.();
-            renderResultDialog(); this.app.showModal('modelTestModal'); updateTaskBar(); schedule();
-          } catch (error) { jobs.delete(id); updateTaskBar(); if (resultDialog) setHTML(document.getElementById('modelTestModalBody'), `<p role="alert">${escapeHtml(error.message)}</p>`); }
-        } else {
-          renderResultDialog(); this.app.showModal('modelTestModal');
+        selectedJob = id;
+        ensureListener();
+        resultDialog = document.getElementById('modelTestModal');
+        const cached = jobs.get(id);
+        if (cached) {
+          renderResultDialog();
+          this.app.showModal('modelTestModal');
+        }
+        if (cached && !active(cached)) return;
+        try {
+          const data = await request(`/${encodeURIComponent(id)}`);
+          if (selectedJob !== id) return;
+          mergeJob(data.job);
+          if (!active(data.job)) await refreshLibraryResults();
+          renderResultDialog();
+          this.app.showModal('modelTestModal');
+          updateTaskBar();
+          schedule();
+        } catch (error) {
+          if (selectedJob !== id) return;
+          const body = document.getElementById('modelTestModalBody');
+          if (body) setHTML(body, `<p role="alert">${escapeHtml(errorText(error) || tr('状态暂不可用'))}</p>`);
+          this.app.showModal('modelTestModal');
         }
       };
-      ensureListener();
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-      // Start independently even when the model library is opened from another console tab.
-      window.__crewRouterModelTestSync = sync;
-      sync();
     }
+
     async start(modelIds) {
       const requestId = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const data = await request('', { modelIds, requestId });
-      storeJob(data.job); updateTaskBar(); schedule();
+      mergeJob(data.job);
+      updateTaskBar();
+      schedule();
       return data.job;
     }
+
     async startAndOpen(modelIds, buttonEl) {
-      if (buttonEl) { buttonEl.disabled = true; setHTML(buttonEl, loadingSpinnerHtml('sm')); }
+      if (buttonEl) {
+        buttonEl.disabled = true;
+        setHTML(buttonEl, loadingSpinnerHtml('sm'));
+      }
       try {
         const job = await this.start(modelIds);
         await this._open(job.id);
+        return job;
       } catch (error) {
-        this.app.showToast(error.message, 'error');
+        this.app.showToast(errorText(error) || tr('请求失败'), 'error');
+        return null;
       } finally {
-        if (buttonEl) { buttonEl.disabled = false; setHTML(buttonEl, `<span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('测试')}`); }
+        if (buttonEl) {
+          buttonEl.disabled = false;
+          setHTML(buttonEl, `<span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${escapeHtml(tr('测试'))}`);
+        }
       }
     }
   }
 
-  parts._initModelTestTasks = function () {
-    ensureListener();
-    this._modelTestTasks ||= new ModelTestTasks(this);
-    return this._modelTestTasks;
-  };
-  parts.testModel = async function (modelId, buttonEl) {
-    if (!modelId) { alert(t('模型 ID 为空，请刷新重试')); return; }
-    document.getElementById('modelTestBatchInput').value = '';
-    const confirmed = await this._confirmTest();
-    if (!confirmed) return;
-    await this._initModelTestTasks().startAndOpen([modelId], buttonEl);
-  };
-  parts._startModelTestBatch = async function (modelIds) {
-    if (!modelIds.length) return;
-    await this._initModelTestTasks().startAndOpen([...new Set(modelIds)]);
-  };
-  parts.openModelTestTask = function (id) { return this._initModelTestTasks()._open(id); };
-  parts.cancelModelTestTask = function (id) { return this._initModelTestTasks()._cancel(id).catch(error => this.showToast(error.message, 'error')); };
-  parts.dismissModelTestTask = function (id) { return this._initModelTestTasks()._dismiss(id); };
-  parts.refreshModelTestResults = async function () {
-    await refreshLibraryResults();
-  };
-  const previousRestore = parts._renderTestResults;
-  parts._renderTestResults = function (results, totalCount, options = {}) {
-    const modal = document.getElementById('modelTestModal');
-    if (modal?.open) { selectedJob = ''; resultDialog = null; }
-    const body = document.getElementById('modelTestModalBody');
-    setHTML(body, '');
-    previousRestore.call(this, results, totalCount);
-    if (options.title && body) {
-      const status = document.createElement('p'); status.textContent = options.title; body.prepend(status);
-    }
-  };
+  Object.assign(parts, {
+    _initModelTestTasks() {
+      ensureListener();
+      this._modelTestTasks ||= new ModelTestTasks(this);
+      return this._modelTestTasks;
+    },
+
+    async testModel(modelId, buttonEl) {
+      if (!modelId) {
+        alert(tr('模型 ID 为空，请刷新重试'));
+        return;
+      }
+      const batchInput = document.getElementById('modelTestBatchInput');
+      if (batchInput) batchInput.value = '';
+      const confirmed = await this._confirmTest();
+      if (!confirmed) return;
+      await this._initModelTestTasks().startAndOpen([modelId], buttonEl);
+    },
+
+    async _runBatchTest(modelIds, loadingMsg) {
+      const uniqueIds = uniqueModelIds(modelIds);
+      if (!uniqueIds.length) return;
+      if (!await confirmBatch(uniqueIds.length)) return;
+      if (loadingMsg) this.showToast(loadingMsg, 'info');
+      await this._initModelTestTasks().startAndOpen(uniqueIds);
+    },
+
+    async _startModelTestBatch(modelIds) {
+      const uniqueIds = uniqueModelIds(modelIds);
+      if (!uniqueIds.length) return;
+      await this._initModelTestTasks().startAndOpen(uniqueIds);
+    },
+
+    openModelTestTask(id) {
+      return this._initModelTestTasks()._open(id);
+    },
+
+    cancelModelTestTask(id) {
+      return this._initModelTestTasks()._cancel(id).catch(error => this.showToast(errorText(error) || tr('请求失败'), 'error'));
+    },
+
+    dismissModelTestTask(id) {
+      return this._initModelTestTasks()._dismiss(id);
+    },
+
+    async refreshModelTestResults() {
+      await refreshLibraryResults();
+    },
+
+    _renderTestResults(results, totalCount, options = {}) {
+      if (!options.task) {
+        selectedJob = '';
+        resultDialog = null;
+      }
+      const body = document.getElementById('modelTestModalBody');
+      if (body) setHTML(body, '');
+      if (typeof previousRenderTestResults === 'function') {
+        previousRenderTestResults.call(this, results, totalCount);
+      }
+      if (options.title && body) {
+        const status = document.createElement('p');
+        status.className = 'model-test-task__status';
+        status.textContent = options.title;
+        body.prepend(status);
+      }
+    },
+  });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

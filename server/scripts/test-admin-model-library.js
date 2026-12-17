@@ -40,6 +40,13 @@ function library({ personal = false, admin = true, edition = 'team', missingTeam
       loadPersistedEdition: async () => edition,
       requireTeamEdition: getter => async (req, res, next) => await getter() === 'team' ? next() : res.status(403).json({ type: 'team_edition_required' }),
     };
+    if (name === '../utils/benchmark-rankings') return {
+      attachBenchmarkRankings: async (_db, models) => models,
+      normalizeExternalRankings: value => Array.isArray(value) ? value : [],
+    };
+    if (name === '../utils/model-series') return {
+      attachModelSeriesIcons: async (_db, models) => models,
+    };
     throw new Error(name);
   } };
   vm.runInNewContext(read('routes/admin-model-library.js'), context);
@@ -63,6 +70,11 @@ function writeHandler(file, method, route, pool, extra = {}) {
     router: { [method](_route, ...handlers) { handler = handlers.at(-1); } },
     requireAuth() {}, requireAdmin() {}, requireProviderManager() {},
     auditMiddleware: () => () => {}, ACTIONS: {}, pool, Logger: logger,
+    attachBenchmarkRankings: async (_db, models) => models,
+    normalizeExternalRankings: value => Array.isArray(value) ? value : [],
+    attachModelSeriesIcons: async (_db, models) => models,
+    normalizeModelMultiplier: value => value == null || value === '' ? 1 : value,
+    normalizeCacheMultiplier: value => value == null || value === '' ? 1 : value,
     ...extra,
   });
   return handler;
@@ -257,10 +269,14 @@ test('Team 禁用允许系统已禁用模型，私有模型不可授权，缓存
 });
 
 test('模型库先于全局 Team router 挂载', () => {
-  const admin = read('routes/admin.js');
-  assert(admin.indexOf("router.use(require('./admin-model-library'))") < admin.indexOf('router.use([\'/users'));
-  const index = read('index.js');
-  assert(index.indexOf("require('./routes/admin')") < index.indexOf("require('./routes/teams')"));
+  const admin = require('node:fs').readFileSync(require('node:path').join(__dirname, '../routes/admin.js'), 'utf8');
+  assert(admin.indexOf("router.use(require('./admin-model-library'))") < admin.indexOf("router.use(require('./admin/users'))"));
+  const { REAL_MOUNTS } = require('../routes/mounts');
+  const indexOf = id => REAL_MOUNTS.findIndex(item => item.id === id);
+  const library = REAL_MOUNTS[indexOf('admin-model-library')];
+  assert.equal(library.runtime, 'nested');
+  assert.equal(library.parent, 'admin');
+  assert(indexOf('admin-model-library') < indexOf('teams'));
 });
 
 test('新增读取字段和系列列表，价格排序按输入价、输出价、模型 ID 稳定排序', async () => {

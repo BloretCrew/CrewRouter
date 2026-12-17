@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=request-model-binding-20261216">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
-  <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
+  <link rel="stylesheet" href="/css/api-keys.css?v=model-series-icons-20261217">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
   <link rel="stylesheet" href="/css/stats-blora.css?v=lg-10">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-28">
@@ -89,9 +89,9 @@
   <link rel="stylesheet" href="/css/balance-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
-  <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
+  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261216">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
-  <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-27">
+  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-sidebar-20261216">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
   <link rel="stylesheet" href="/css/blora-agent.css?v=mobile-fix-16">
@@ -114,7 +114,7 @@
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-31">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=model-cards-44">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-sidebar-20261216">
   <script src="/js/vendor/fluent-icons.js" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-46">
 </head>
@@ -262,7 +262,7 @@
       <!-- 模型库页面 (CrewRouter) - 首页 -->
       <div id="modelLibraryPage" class="page lg-page">
         <!-- 后台任务通知条：会话总结等长任务的进行中提示 -->
-        <div id="modelLibraryTaskBar" style="display:none;margin-bottom:12px;"><div id="sessionSummaryTaskBar"></div><div id="modelTraceTaskBar" hidden></div></div>
+        <div id="modelLibraryTaskBar" style="display:none;margin-bottom:12px;"><div id="sessionSummaryTaskBar"></div><div id="modelTestTaskBar" hidden></div><div id="modelTraceTaskBar" hidden></div></div>
 
         <div id="traceReportsBanner" class="ml-trace-reports-banner" style="display:none;"></div>
 
@@ -1235,7 +1235,7 @@
                 <blora-option value="1024x1792">1024×1792</blora-option>
                 <blora-option value="1792x1024">1792×1024</blora-option>
               </blora-select>
-              <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
+              <input type="file" id="baAttachInput" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/flac,.mp4,.webm,.mov,.mp3,.wav,.m4a,.pdf,.docx,.xlsx,.csv,.txt,.md,.json,.yaml,.yml,.log">
               <button type="button" class="chat-plus" aria-label="更多操作" popovertarget="chat-tools"><span data-fluent-icon="add-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
               <div id="chat-tools" popover>
                 <div id="baPhotoActions"><button type="button" data-pick="camera"><i aria-hidden="true"><span data-fluent-icon="camera-20-regular" data-fluent-size="20"></span></i><span data-i18n="相机">相机</span></button>
@@ -1465,352 +1465,401 @@
 
       <!-- 用户设置页面 -->
       <div id="settingsPage" class="page lg-page blora-settings-page">
-        <div id="settingsOverview" class="settings-overview">
-          <div class="settings-version-card">
-            <img class="settings-brand-icon" src="/icon-192.png" alt="CrewRouter">
-            <div class="settings-version-info">
-              <strong>CrewRouter</strong>
-              <span id="settingsVersionLabel">-</span>
-              <div class="settings-link-list">
-                <a href="https://crewrouter.bloret.net/" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span>Website</a>
-                <a href="https://github.com/BloretCrew/CrewRouter" target="_blank" rel="noopener" class="settings-link-button"><img class="settings-link-icon" src="https://img.bloret.net/img/1787928611714/4aa14a030498aaa1900006568a1f5163" alt="">Github</a>
-                <a href="https://www.npmjs.com/package/@bloret-crew/crewrouter-helper" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="cube-16-regular" data-fluent-size="16" aria-hidden="true"></span>CrewRouterHelper</a>
-                <a href="https://qm.qq.com/q/kEt8fb41wc" target="_blank" rel="noopener" class="settings-link-button"><img src="https://img.bloret.net/img/1787927888716/0e4652ca34221ddf50433f4127aa9f68" alt="">QQ Discuss</a>
-              </div>
-            </div>
-          </div>
-          <p class="settings-overview-hint"><span data-i18n="选择一个类别以管理相关设置">选择一个类别以管理相关设置</span></p>
-          <div class="settings-category-grid">
-            <button type="button" class="settings-category-card" data-settings-category="profile">
-              <span class="settings-category-icon" data-fluent-icon="person-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="个人资料">个人资料</span></strong><small><span data-i18n="头像与个人信息">头像与个人信息</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card" data-settings-category="interface">
-              <span class="settings-category-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="界面">界面</span></strong><small><span data-i18n="玻璃效果、动态性能、背景与主题">玻璃效果、动态性能、背景与主题</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card" data-settings-category="notifications">
-              <span class="settings-category-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="站内通知、Bark 推送与客户端事件">站内通知、Bark 推送与客户端事件</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card" data-settings-category="security">
-              <span class="settings-category-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="安全">安全</span></strong><small><span data-i18n="双重认证、通行密钥、账号绑定与密码">双重认证、通行密钥、账号绑定与密码</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card" data-settings-category="signature">
-              <span class="settings-category-icon" data-fluent-icon="signature-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="API 签名">API 签名</span></strong><small><span data-i18n="自定义 API 回复签名">自定义 API 回复签名</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card" data-settings-category="plugins">
-              <span class="settings-category-icon" data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="插件">插件</span></strong><small><span data-i18n="插件数据授权">插件数据授权</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card desktop-settings-card" id="desktopSettingsCard" hidden>
-              <span class="settings-category-icon" data-fluent-icon="desktop-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></strong><small><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-          </div>
-        </div>
-
-        <div id="settingsDetail" class="settings-detail" hidden>
-          <button type="button" id="settingsBackButton" class="settings-back-button">‹ <span data-i18n="返回设置">返回设置</span></button>
-          <div id="settingsDetailTitle" class="settings-detail-title"></div>
-        </div>
-
-        <div class="content-section settings-section settings-category-profile">
-          <h2><span data-i18n="个人资料">个人资料</span></h2>
-          <form id="settingsForm" class="settings-form">
-            <div class="form-group">
-              <label><span data-i18n="头像">头像</span></label>
-              <div style="display:flex;align-items:center;gap:16px;">
-                <img id="settingsAvatarPreview" src="" alt="头像预览" data-i18n-title="头像预览" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--muted);" data-i18n-alt="头像预览">
-                <div style="flex:1;">
-                  <input type="hidden" id="settingsAvatar" name="avatar">
-                  <div style="display:flex;gap:8px;align-items:center;">
-                    <label for="avatarFileInput" class="blora-button" data-variant="outline" data-size="sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                      <span data-fluent-icon="image-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="上传头像">
-                      上传头像
-                    </span></label>
-                    <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
-                    <span id="avatarUploadStatus" style="font-size:12px;color:var(--muted-foreground);"></span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </form>
-        </div>
-
-        <div class="content-section settings-section settings-category-profile" style="margin-top:24px;">
-          <h2><span data-i18n="账户">账户</span></h2>
-          <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前账号并返回登录页。">退出当前账号并返回登录页。</span></p>
-          <button type="button" class="blora-button" data-variant="outline" data-user-logout>
-            <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
-            <span data-i18n="退出登录">退出登录</span>
-          </button>
-        </div>
-
-        <div class="content-section settings-section settings-category-interface">
-          <div class="section-header"><h2 data-i18n="外观">外观</h2></div>
-          <div data-skin-picker hidden></div>
-          <div data-liquid-settings hidden></div>
-        </div>
-
-        <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="界面背景">界面背景</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。">主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。</span></p>
-            </div>
-          </div>
-          <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
-        </div>
-
-        <!-- 界面主题（插件主题，plugin-runtime.js 渲染选择器） -->
-        <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="界面主题">界面主题</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="选择管理员安装的主题插件提供的外观；仅改变界面样式。">选择管理员安装的主题插件提供的外观；仅改变界面样式。</span></p>
-            </div>
-          </div>
-          <div id="pluginThemePicker"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
-        </div>
-
-        <!-- 通知设置 -->
-        <form id="notificationSettingsForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
-        <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="通知设置">通知设置</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。">额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。</span></p>
-            </div>
-          </div>
-          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-              <div><label style="margin:0;"><span data-i18n="启用 Bark 通知">启用 Bark 通知</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="Bark 是 iOS 推送工具，请填写 Server Key。">Bark 是 iOS 推送工具，请填写 Server Key。</span></small></div>
-              <blora-switch id="barkEnabled" aria-label="启用 Bark 通知" data-i18n-aria-label="启用 Bark 通知"></blora-switch>
-            </div>
-            <div class="form-group"><label for="barkServerKey">Bark Server Key</label><input id="barkServerKey" class="blora-input input" type="password" placeholder="请输入 Bark Server Key" data-i18n-placeholder="请输入 Bark Server Key" autocomplete="off" form="notificationSettingsForm"></div>
-            <div class="form-group"><label for="barkEndpoint"><span data-i18n="Bark 服务地址">Bark 服务地址</span></label><input id="barkEndpoint" class="blora-input input" value="https://api.day.app" placeholder="https://api.day.app"><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过">公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过</span> <code>CR_BARK_PRIVATE_ORIGINS</code> <span data-i18n="精确允许协议、主机和端口。">精确允许协议、主机和端口。</span></small></div>
-            <div style="display:flex;gap:20px;flex-wrap:wrap;margin:12px 0 16px;">
-              <label style="display:flex;align-items:center;gap:8px;"><blora-checkbox id="notifyQuota" aria-label="额度不足通知" data-i18n-aria-label="额度不足通知"></blora-checkbox><span data-i18n="额度不足通知">额度不足通知</span></label>
-              <label style="display:flex;align-items:center;gap:8px;"><blora-checkbox id="notifyErrors" aria-label="请求异常通知" data-i18n-aria-label="请求异常通知"></blora-checkbox><span data-i18n="请求异常通知">请求异常通知</span></label>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><button type="button" class="blora-button" onclick="app.saveNotificationSettings()" data-variant="primary"><span data-i18n="保存通知设置">保存通知设置</span></button><button type="button" class="blora-button" onclick="app.testBarkNotification()" data-variant="secondary"><span data-i18n="发送测试通知">发送测试通知</span></button><span id="notificationSettingsStatus" style="font-size:13px;"></span></div>
-          </div>
-        </div>
-
-        <!-- 事件通知（hook 上报事件推送开关） -->
-        <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="事件通知">事件通知</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。">客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。</span></p>
-            </div>
-          </div>
-          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
-              <div><label style="margin:0;"><span data-i18n="启用事件推送">启用事件推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。">总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。</span></small></div>
-              <blora-switch id="hookNotifyPushEnabled" aria-label="启用事件推送" data-i18n-aria-label="启用事件推送"></blora-switch>
-            </div>
-            <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 0;">
-              <div><label style="margin:0;"><span data-i18n="合并推送">合并推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。">开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。</span></small></div>
-              <blora-switch id="hookNotifyDigestEnabled" aria-label="合并推送" data-i18n-aria-label="合并推送"></blora-switch>
-            </div>
-            <button type="button" class="blora-button" style="margin-top:12px;" onclick="app.showHookNotifySelection()" data-variant="secondary"><span data-i18n="选择要推送的事件">选择要推送的事件</span></button>
-          </div>
-        </div>
-
-        <!-- Harness Hook 上报 -->
-        <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="Harness Hook 上报">Harness Hook 上报</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。">在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。</span></p>
-            </div>
-          </div>
-          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div class="harness-hook-list">
-              <div class="harness-hook-row" data-hook-row="claude_code">
-                <div class="harness-hook-main"><strong>Claude Code</strong><code>cr hooks install claude-code --yes</code></div>
-                <span class="harness-hook-last" data-hook-last="claude_code"><span data-i18n="尚未检查">尚未检查</span></span>
-                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('claude-code')"><span data-i18n="复制命令">复制命令</span></button>
-              </div>
-              <div class="harness-hook-row" data-hook-row="codex">
-                <div class="harness-hook-main"><strong>Codex</strong><code>cr hooks install codex --yes</code></div>
-                <span class="harness-hook-last" data-hook-last="codex"><span data-i18n="尚未检查">尚未检查</span></span>
-                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('codex')"><span data-i18n="复制命令">复制命令</span></button>
-              </div>
-              <div class="harness-hook-row" data-hook-row="qwen_code">
-                <div class="harness-hook-main"><strong>Qwen Code</strong><code>cr hooks install qwen-code --yes</code></div>
-                <span class="harness-hook-last" data-hook-last="qwen_code"><span data-i18n="尚未检查">尚未检查</span></span>
-                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('qwen-code')"><span data-i18n="复制命令">复制命令</span></button>
-              </div>
-              <div class="harness-hook-row" data-hook-row="grok">
-                <div class="harness-hook-main"><strong>Grok</strong><code>cr hooks install grok --yes</code></div>
-                <span class="harness-hook-last" data-hook-last="grok"><span data-i18n="尚未检查">尚未检查</span></span>
-                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('grok')"><span data-i18n="复制命令">复制命令</span></button>
-              </div>
-              <div class="harness-hook-row" data-hook-row="opencode">
-                <div class="harness-hook-main"><strong>OpenCode</strong><code>cr hooks install opencode --yes</code></div>
-                <span class="harness-hook-last" data-hook-last="opencode"><span data-i18n="尚未检查">尚未检查</span></span>
-                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('opencode')"><span data-i18n="复制命令">复制命令</span></button>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;">
-              <button type="button" class="blora-button" onclick="app.refreshHarnessHookStatus()" data-variant="secondary"><span data-i18n="刷新最近上报">刷新最近上报</span></button>
-              <span id="harnessHookStatus" style="font-size:13px;color:var(--muted-foreground);"></span>
-            </div>
-            <p class="ak-dialog-note" style="margin-top:12px;"><span data-i18n="安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用">安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用</span> <code>cr hooks uninstall &lt;ID&gt; --yes</code></p>
-          </div>
-        </div>
-
-        <!-- 插件数据授权 -->
-        <div class="content-section settings-section settings-category-plugins" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="插件授权">插件授权</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="控制已安装插件可读取的个人数据范围。">控制已安装插件可读取的个人数据范围。</span></p>
-            </div>
-          </div>
-          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
-              <div><label style="margin:0;"><span data-i18n="允许插件读取我的偏好">允许插件读取我的偏好</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。">开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。</span></small></div>
-              <blora-switch id="pluginPrefOptin" aria-label="允许插件读取我的偏好" data-i18n-aria-label="允许插件读取我的偏好"></blora-switch>
-            </div>
-            <span id="pluginPrefOptinStatus" style="display:block;margin-top:8px;font-size:13px;"></span>
-          </div>
-        </div>
-
-        <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-          <div class="section-header"><h2><span data-i18n="我的通知">我的通知</span></h2><button type="button" class="blora-button" onclick="app.clearNotifications()" data-variant="secondary"><span data-i18n="清空通知">清空通知</span></button></div>
-          <div id="notificationsList"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="加载中...">加载中...</span></div></div>
-        </div>
-
-        <!-- CrewRouter Desktop 设置 -->
-        <div class="content-section settings-section settings-category-desktop" id="desktopSettingsSection" style="margin-top:24px;">
-          <div class="section-header"><div><h2><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></h2><p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></p></div></div>
-          <div class="settings-desktop-embed" id="desktopSettingsEmbed"><p style="margin:0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="Desktop 设置正在加载">Desktop 设置正在加载</span></p></div>
-        </div>
-
-        <!-- 安全设置 -->
-        <div class="content-section settings-section settings-category-security" style="margin-top:24px;">
-          <h2><span data-i18n="安全设置">安全设置</span></h2>
-
-          <!-- 2FA 设置 -->
-          <form id="twoFactorForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
-          <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px;flex-wrap:wrap;">
+        <div class="settings-shell" data-settings-app="user" data-settings-view="list">
+          <nav class="settings-sidebar" aria-label="用户设置">
+            <div class="settings-sidebar-heading"><span data-i18n="设置">设置</span></div>
+            <div class="settings-sidebar-profile">
+              <span class="settings-sidebar-avatar" data-fluent-icon="person-circle-20-regular" data-fluent-size="24" aria-hidden="true"></span>
               <div>
-                <h3 style="margin:0;font-size:16px;"><span data-i18n="双重认证 (2FA)">双重认证 (2FA)</span></h3>
-                <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="使用身份验证器应用增强账户安全">使用身份验证器应用增强账户安全</span></p>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span id="twoFactorStatus" class="status-badge" style="padding:4px 12px;border-radius:20px;font-size:12px;"></span>
-                <button type="button" id="tfaStartBtn" class="blora-button" onclick="app.generate2FA()" style="display:none;" data-variant="secondary"><span data-i18n="启用 2FA">启用 2FA</span></button>
+                <strong id="settingsSidebarUsername">—</strong>
+                <small id="settingsSidebarEmail"></small>
               </div>
             </div>
+            <div class="settings-nav-group">
+              <p class="settings-nav-group-label"><span data-i18n="账户">账户</span></p>
+            <button type="button" class="settings-nav-item" data-settings-category="profile">
+              <span class="settings-nav-icon" data-fluent-icon="person-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="个人资料">个人资料</span></strong><small><span data-i18n="头像与个人信息">头像与个人信息</span></small></span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-category="security">
+              <span class="settings-nav-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="账户与安全">账户与安全</span></strong><small><span data-i18n="双重认证、通行密钥、账号绑定与密码">双重认证、通行密钥、账号绑定与密码</span></small></span>
+            </button>
+            </div>
+            <div class="settings-nav-group">
+              <p class="settings-nav-group-label"><span data-i18n="偏好">偏好</span></p>
+            <button type="button" class="settings-nav-item" data-settings-category="interface">
+              <span class="settings-nav-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="外观">外观</span></strong><small><span data-i18n="玻璃效果、动态性能、背景与主题">玻璃效果、动态性能、背景与主题</span></small></span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-category="notifications">
+              <span class="settings-nav-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="Bark 推送与客户端事件">Bark 推送与客户端事件</span></small></span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-category="notificationHistory">
+              <span class="settings-nav-icon" data-fluent-icon="mail-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="通知记录">通知记录</span></strong><small><span data-i18n="查看已保存的站内通知">查看已保存的站内通知</span></small></span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-category="signature">
+              <span class="settings-nav-icon" data-fluent-icon="signature-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="API 签名">API 签名</span></strong><small><span data-i18n="自定义 API 回复签名">自定义 API 回复签名</span></small></span>
+            </button>
+            </div>
+            <div class="settings-nav-group">
+              <p class="settings-nav-group-label"><span data-i18n="应用">应用</span></p>
+            <button type="button" class="settings-nav-item" data-settings-category="plugins">
+              <span class="settings-nav-icon" data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="插件">插件</span></strong><small><span data-i18n="插件数据授权">插件数据授权</span></small></span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-category="desktop" id="desktopSettingsCard" hidden>
+              <span class="settings-nav-icon" data-fluent-icon="desktop-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></strong><small><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></small></span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-category="about">
+              <span class="settings-nav-icon" data-fluent-icon="info-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+              <span class="settings-nav-label"><strong><span data-i18n="关于 CrewRouter">关于 CrewRouter</span></strong><small><span data-i18n="版本与相关链接">版本与相关链接</span></small></span>
+            </button>
+            </div>
+          </nav>
+          <div class="settings-content">
+            <header class="settings-mobile-header">
+              <button type="button" id="settingsBackButton" class="settings-back-button">‹ <span data-i18n="返回设置">返回设置</span></button>
+              <span id="settingsDetailTitle" class="settings-mobile-title"></span>
+            </header>
+            <section class="settings-panel settings-category-profile" data-settings-panel="profile" aria-labelledby="settings-heading-profile" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-profile"><span data-i18n="个人资料">个人资料</span></h2></header>
+                      <div class="content-section settings-section settings-category-profile">
+                        <form id="settingsForm" class="settings-form">
+                          <div class="form-group">
+                            <label><span data-i18n="头像">头像</span></label>
+                            <div style="display:flex;align-items:center;gap:16px;">
+                              <img id="settingsAvatarPreview" src="" alt="头像预览" data-i18n-title="头像预览" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--muted);" data-i18n-alt="头像预览">
+                              <div style="flex:1;">
+                                <input type="hidden" id="settingsAvatar" name="avatar">
+                                <div style="display:flex;gap:8px;align-items:center;">
+                                  <label for="avatarFileInput" class="blora-button" data-variant="outline" data-size="sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                                    <span data-fluent-icon="image-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="上传头像">
+                                    上传头像
+                                  </span></label>
+                                  <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
+                                  <span id="avatarUploadStatus" style="font-size:12px;color:var(--muted-foreground);"></span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </form>
+                      </div>
 
-            <div id="twoFactorSetup" style="display:none;">
-              <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
-                <div>
-                  <p style="margin-bottom:12px;font-size:14px;"><span data-i18n="使用 Google Authenticator、Microsoft Authenticator 或 iCloud 钥匙串扫描二维码：">使用 Google Authenticator、Microsoft Authenticator 或 iCloud 钥匙串扫描二维码：</span></p>
-                  <img id="twoFactorQR" src="" alt="2FA QR Code" style="width:180px;height:180px;border-radius:8px;background:white;padding:8px;">
-                  <p style="margin-top:8px;font-size:12px;color:var(--muted-foreground);"><span data-i18n="或手动输入密钥：">或手动输入密钥：</span></p>
-                  <code id="twoFactorSecret" style="display:block;margin-top:4px;padding:8px;background:var(--muted);border-radius:4px;font-size:12px;word-break:break-all;"></code>
-                </div>
-                <div>
-                  <p style="margin-bottom:8px;font-size:14px;"><span data-i18n="输入应用生成的 6 位验证码：">输入应用生成的 6 位验证码：</span></p>
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <input type="text" id="tfaVerifyCode" class="blora-input input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="width:120px;">
-                    <button type="button" id="tfaEnableBtn" class="blora-button" onclick="app.enable2FA()" data-variant="primary"><span data-i18n="验证并启用">验证并启用</span></button>
-                    <button type="button" class="blora-button" onclick="app.cancel2FASetup()" data-variant="secondary"><span data-i18n="取消">取消</span></button>
-                  </div>
-                  <div id="tfaSetupStatus" style="margin-top:8px;font-size:13px;"></div>
-                </div>
-              </div>
-            </div>
+                      <div class="content-section settings-section settings-category-profile settings-account-card" style="margin-top:24px;">
+                        <h2><span data-i18n="账户">账户</span></h2>
+                        <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前账号并返回登录页。">退出当前账号并返回登录页。</span></p>
+                        <button type="button" class="blora-button" data-variant="outline" data-user-logout>
+                          <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+                          <span data-i18n="退出登录">退出登录</span>
+                        </button>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-security" data-settings-panel="security" aria-labelledby="settings-heading-security" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-security"><span data-i18n="账户与安全">账户与安全</span></h2></header>
+                      <!-- 安全设置 -->
+                      <div class="content-section settings-section settings-category-security" style="margin-top:24px;">
+                        <h2><span data-i18n="安全设置">安全设置</span></h2>
 
-            <div id="twoFactorDisable" style="display:none;">
-              <p style="margin-bottom:12px;font-size:14px;"><span data-i18n="您已启用双重认证。如需关闭，请验证密码：">您已启用双重认证。如需关闭，请验证密码：</span></p>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <input type="password" id="tfaDisablePassword" class="blora-input input" placeholder="输入当前密码" data-i18n-placeholder="输入当前密码" autocomplete="current-password" form="twoFactorForm" style="width:200px;">
-                <button type="button" class="blora-button" onclick="app.disable2FA()" style="color:var(--destructive);border-color:var(--destructive);" data-variant="secondary"><span data-i18n="关闭 2FA">关闭 2FA</span></button>
-              </div>
-              <div id="tfaDisableStatus" style="margin-top:8px;font-size:13px;"></div>
-            </div>
-          </div>
+                        <!-- 2FA 设置 -->
+                        <form id="twoFactorForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
+                        <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px;flex-wrap:wrap;">
+                            <div>
+                              <h3 style="margin:0;font-size:16px;"><span data-i18n="双重认证 (2FA)">双重认证 (2FA)</span></h3>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="使用身份验证器应用增强账户安全">使用身份验证器应用增强账户安全</span></p>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:8px;">
+                              <span id="twoFactorStatus" class="status-badge" style="padding:4px 12px;border-radius:20px;font-size:12px;"></span>
+                              <button type="button" id="tfaStartBtn" class="blora-button" onclick="app.generate2FA()" style="display:none;" data-variant="secondary"><span data-i18n="启用 2FA">启用 2FA</span></button>
+                            </div>
+                          </div>
 
-          <!-- PassKey 设置 -->
-          <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-              <div>
-                <h3 style="margin:0;font-size:16px;"><span data-i18n="通行密钥 (Passkeys)">通行密钥 (Passkeys)</span></h3>
-                <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="使用指纹、面部识别或硬件密钥登录">使用指纹、面部识别或硬件密钥登录</span></p>
-              </div>
-              <button type="button" class="blora-button" onclick="app.registerPasskey()" data-variant="secondary"><span data-i18n="添加新设备">添加新设备</span></button>
-            </div>
+                          <div id="twoFactorSetup" style="display:none;">
+                            <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
+                              <div>
+                                <p style="margin-bottom:12px;font-size:14px;"><span data-i18n="使用 Google Authenticator、Microsoft Authenticator 或 iCloud 钥匙串扫描二维码：">使用 Google Authenticator、Microsoft Authenticator 或 iCloud 钥匙串扫描二维码：</span></p>
+                                <img id="twoFactorQR" src="" alt="2FA QR Code" style="width:180px;height:180px;border-radius:8px;background:white;padding:8px;">
+                                <p style="margin-top:8px;font-size:12px;color:var(--muted-foreground);"><span data-i18n="或手动输入密钥：">或手动输入密钥：</span></p>
+                                <code id="twoFactorSecret" style="display:block;margin-top:4px;padding:8px;background:var(--muted);border-radius:4px;font-size:12px;word-break:break-all;"></code>
+                              </div>
+                              <div>
+                                <p style="margin-bottom:8px;font-size:14px;"><span data-i18n="输入应用生成的 6 位验证码：">输入应用生成的 6 位验证码：</span></p>
+                                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                  <input type="text" id="tfaVerifyCode" class="blora-input input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="width:120px;">
+                                  <button type="button" id="tfaEnableBtn" class="blora-button" onclick="app.enable2FA()" data-variant="primary"><span data-i18n="验证并启用">验证并启用</span></button>
+                                  <button type="button" class="blora-button" onclick="app.cancel2FASetup()" data-variant="secondary"><span data-i18n="取消">取消</span></button>
+                                </div>
+                                <div id="tfaSetupStatus" style="margin-top:8px;font-size:13px;"></div>
+                              </div>
+                            </div>
+                          </div>
 
-            <ul id="passkeyList" style="list-style:none;padding:0;margin:0;">
-              <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
-            </ul>
-            <div id="passkeyStatus" style="margin-top:8px;font-size:13px;"></div>
-          </div>
+                          <div id="twoFactorDisable" style="display:none;">
+                            <p style="margin-bottom:12px;font-size:14px;"><span data-i18n="您已启用双重认证。如需关闭，请验证密码：">您已启用双重认证。如需关闭，请验证密码：</span></p>
+                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                              <input type="password" id="tfaDisablePassword" class="blora-input input" placeholder="输入当前密码" data-i18n-placeholder="输入当前密码" autocomplete="current-password" form="twoFactorForm" style="width:200px;">
+                              <button type="button" class="blora-button" onclick="app.disable2FA()" style="color:var(--destructive);border-color:var(--destructive);" data-variant="secondary"><span data-i18n="关闭 2FA">关闭 2FA</span></button>
+                            </div>
+                            <div id="tfaDisableStatus" style="margin-top:8px;font-size:13px;"></div>
+                          </div>
+                        </div>
 
-          <!-- 账号绑定 -->
-          <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div style="margin-bottom:16px;">
-              <h3 style="margin:0;font-size:16px;"><span data-i18n="账号绑定">账号绑定</span></h3>
-              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="绑定第三方账号后，可直接使用它登录当前账号。">绑定第三方账号后，可直接使用它登录当前账号。</span></p>
-            </div>
-            <ul id="accountBindingsList" style="list-style:none;padding:0;margin:0;">
-              <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
-            </ul>
-            <div id="accountBindingStatus" role="status" style="margin-top:8px;font-size:13px;"></div>
-          </div>
+                        <!-- PassKey 设置 -->
+                        <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                            <div>
+                              <h3 style="margin:0;font-size:16px;"><span data-i18n="通行密钥 (Passkeys)">通行密钥 (Passkeys)</span></h3>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="使用指纹、面部识别或硬件密钥登录">使用指纹、面部识别或硬件密钥登录</span></p>
+                            </div>
+                            <button type="button" class="blora-button" onclick="app.registerPasskey()" data-variant="secondary"><span data-i18n="添加新设备">添加新设备</span></button>
+                          </div>
 
-        </div>
+                          <ul id="passkeyList" style="list-style:none;padding:0;margin:0;">
+                            <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
+                          </ul>
+                          <div id="passkeyStatus" style="margin-top:8px;font-size:13px;"></div>
+                        </div>
 
-        <div class="content-section settings-section settings-category-security" style="margin-top:24px;">
-          <h2><span data-i18n="修改密码">修改密码</span></h2>
-          <form id="changePasswordForm" class="settings-form" onsubmit="return false;">
-            <input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;">
-            <div class="form-group">
-              <label for="currentPassword"><span data-i18n="当前密码">当前密码</span></label>
-              <input type="password" id="currentPassword" class="blora-input input" placeholder="请输入当前密码" data-i18n-placeholder="请输入当前密码" autocomplete="current-password" style="max-width:400px;">
-            </div>
-            <div class="form-group">
-              <label for="newPassword"><span data-i18n="新密码">新密码</span></label>
-              <input type="password" id="newPassword" class="blora-input input" placeholder="请输入新密码（至少6位）" data-i18n-placeholder="请输入新密码（至少6位）" autocomplete="new-password" style="max-width:400px;">
-            </div>
-            <div class="form-group">
-              <label for="confirmNewPassword"><span data-i18n="确认新密码">确认新密码</span></label>
-              <input type="password" id="confirmNewPassword" class="blora-input input" placeholder="请再次输入新密码" data-i18n-placeholder="请再次输入新密码" autocomplete="new-password" style="max-width:400px;">
-            </div>
-            <div id="changePasswordStatus" style="font-size:13px;margin-top:8px;"></div>
-            <button type="button" id="changePasswordBtn" class="blora-button" style="margin-top:12px;padding:8px 24px;border-radius:8px;" data-variant="primary"><span data-i18n="修改密码">修改密码</span></button>
-          </form>
-        </div>
+                        <!-- 账号绑定 -->
+                        <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div style="margin-bottom:16px;">
+                            <h3 style="margin:0;font-size:16px;"><span data-i18n="账号绑定">账号绑定</span></h3>
+                            <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="绑定第三方账号后，可直接使用它登录当前账号。">绑定第三方账号后，可直接使用它登录当前账号。</span></p>
+                          </div>
+                          <ul id="accountBindingsList" style="list-style:none;padding:0;margin:0;">
+                            <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
+                          </ul>
+                          <div id="accountBindingStatus" role="status" style="margin-top:8px;font-size:13px;"></div>
+                        </div>
 
-        <!-- API 签名设置 -->
-        <div class="content-section settings-section settings-category-signature" style="margin-top:24px;">
-          <h2><span data-i18n="API 签名设置">API 签名设置</span></h2>
-          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-              <div>
-                <h3 style="margin:0;font-size:16px;"><span data-i18n="AI 回复签名">AI 回复签名</span></h3>
-                <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="总开关关闭时，所有 API Key 都不会注入签名；修改开关立即保存，编辑模板后自动保存。">总开关关闭时，所有 API Key 都不会注入签名；修改开关立即保存，编辑模板后自动保存。</span></p>
-              </div>
-              <blora-switch id="apiSignatureToggle" aria-label="启用 AI 回复签名" data-i18n-aria-label="启用 AI 回复签名"></blora-switch>
-            </div>
+                      </div>
 
-            <div id="signatureTemplateGroup">
-              <div class="form-group">
-                <label for="apiSignatureTemplate"><span data-i18n="签名模板">签名模板</span></label>
-                <textarea id="apiSignatureTemplate" maxlength="2000" class="blora-input input" style="width:100%;min-height:60px;font-family:monospace;font-size:13px;resize:vertical;" placeholder="留空表示不注入签名" data-i18n-placeholder="留空表示不注入签名"></textarea>
-                <p data-signature-variables style="font-size:12px;color:var(--muted-foreground);margin:6px 0 0;line-height:1.6;"></p>
-              </div>
-            </div>
-            <div id="signaturePreview" aria-live="polite" style="margin-top:16px;padding:12px;border-radius:8px;background:var(--muted);font-size:13px;color:var(--muted-foreground);font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;"></div>
-            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
-              <button type="button" class="blora-button" onclick="app.saveSignatureSettings()" data-variant="primary"><span data-i18n="立即保存">立即保存</span></button>
-              <button type="button" class="blora-button" onclick="app.resetSignatureTemplate()" data-variant="secondary"><span data-i18n="填入默认模板">填入默认模板</span></button>
-              <button id="signatureLoadRetry" type="button" class="blora-button" hidden style="display:none;" onclick="app.loadSignatureSettings()" data-variant="secondary"><span data-i18n="重试">重试</span></button>
-              <span id="signatureSaveStatus" role="status" style="font-size:13px;"></span>
-            </div>
+                      <div class="content-section settings-section settings-category-security" style="margin-top:24px;">
+                        <h2><span data-i18n="修改密码">修改密码</span></h2>
+                        <form id="changePasswordForm" class="settings-form" onsubmit="return false;">
+                          <input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;">
+                          <div class="form-group">
+                            <label for="currentPassword"><span data-i18n="当前密码">当前密码</span></label>
+                            <input type="password" id="currentPassword" class="blora-input input" placeholder="请输入当前密码" data-i18n-placeholder="请输入当前密码" autocomplete="current-password" style="max-width:400px;">
+                          </div>
+                          <div class="form-group">
+                            <label for="newPassword"><span data-i18n="新密码">新密码</span></label>
+                            <input type="password" id="newPassword" class="blora-input input" placeholder="请输入新密码（至少6位）" data-i18n-placeholder="请输入新密码（至少6位）" autocomplete="new-password" style="max-width:400px;">
+                          </div>
+                          <div class="form-group">
+                            <label for="confirmNewPassword"><span data-i18n="确认新密码">确认新密码</span></label>
+                            <input type="password" id="confirmNewPassword" class="blora-input input" placeholder="请再次输入新密码" data-i18n-placeholder="请再次输入新密码" autocomplete="new-password" style="max-width:400px;">
+                          </div>
+                          <div id="changePasswordStatus" style="font-size:13px;margin-top:8px;"></div>
+                          <button type="button" id="changePasswordBtn" class="blora-button" style="margin-top:12px;padding:8px 24px;border-radius:8px;" data-variant="primary"><span data-i18n="修改密码">修改密码</span></button>
+                        </form>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-interface" data-settings-panel="interface" aria-labelledby="settings-heading-interface" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-interface"><span data-i18n="外观">外观</span></h2></header>
+                      <div class="content-section settings-section settings-category-interface">
+                        <div class="section-header"><h2 data-i18n="外观">外观</h2></div>
+                        <div data-skin-picker hidden></div>
+                        <div data-liquid-settings hidden></div>
+                      </div>
+
+                      <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
+                        <div class="section-header">
+                          <div>
+                            <h2><span data-i18n="界面背景">界面背景</span></h2>
+                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。">主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。</span></p>
+                          </div>
+                        </div>
+                        <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
+                      </div>
+
+                      <!-- 界面主题（插件主题，plugin-runtime.js 渲染选择器） -->
+                      <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
+                        <div class="section-header">
+                          <div>
+                            <h2><span data-i18n="界面主题">界面主题</span></h2>
+                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="选择管理员安装的主题插件提供的外观；仅改变界面样式。">选择管理员安装的主题插件提供的外观；仅改变界面样式。</span></p>
+                          </div>
+                        </div>
+                        <div id="pluginThemePicker"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-notifications" data-settings-panel="notifications" aria-labelledby="settings-heading-notifications" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-notifications"><span data-i18n="通知">通知</span></h2></header>
+                      <!-- 通知设置 -->
+                      <form id="notificationSettingsForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
+                      <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
+                        <div class="section-header">
+                          <div>
+                            <h2><span data-i18n="通知设置">通知设置</span></h2>
+                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。">额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。</span></p>
+                          </div>
+                        </div>
+                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                            <div><label style="margin:0;"><span data-i18n="启用 Bark 通知">启用 Bark 通知</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="Bark 是 iOS 推送工具，请填写 Server Key。">Bark 是 iOS 推送工具，请填写 Server Key。</span></small></div>
+                            <blora-switch id="barkEnabled" aria-label="启用 Bark 通知" data-i18n-aria-label="启用 Bark 通知"></blora-switch>
+                          </div>
+                          <div class="form-group"><label for="barkServerKey">Bark Server Key</label><input id="barkServerKey" class="blora-input input" type="password" placeholder="请输入 Bark Server Key" data-i18n-placeholder="请输入 Bark Server Key" autocomplete="off" form="notificationSettingsForm"></div>
+                          <div class="form-group"><label for="barkEndpoint"><span data-i18n="Bark 服务地址">Bark 服务地址</span></label><input id="barkEndpoint" class="blora-input input" value="https://api.day.app" placeholder="https://api.day.app"><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过">公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过</span> <code>CR_BARK_PRIVATE_ORIGINS</code> <span data-i18n="精确允许协议、主机和端口。">精确允许协议、主机和端口。</span></small></div>
+                          <div style="display:flex;gap:20px;flex-wrap:wrap;margin:12px 0 16px;">
+                            <label style="display:flex;align-items:center;gap:8px;"><blora-checkbox id="notifyQuota" aria-label="额度不足通知" data-i18n-aria-label="额度不足通知"></blora-checkbox><span data-i18n="额度不足通知">额度不足通知</span></label>
+                            <label style="display:flex;align-items:center;gap:8px;"><blora-checkbox id="notifyErrors" aria-label="请求异常通知" data-i18n-aria-label="请求异常通知"></blora-checkbox><span data-i18n="请求异常通知">请求异常通知</span></label>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><button type="button" class="blora-button" onclick="app.saveNotificationSettings()" data-variant="primary"><span data-i18n="保存通知设置">保存通知设置</span></button><button type="button" class="blora-button" onclick="app.testBarkNotification()" data-variant="secondary"><span data-i18n="发送测试通知">发送测试通知</span></button><span id="notificationSettingsStatus" style="font-size:13px;"></span></div>
+                        </div>
+                      </div>
+
+                      <!-- 事件通知（hook 上报事件推送开关） -->
+                      <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
+                        <div class="section-header">
+                          <div>
+                            <h2><span data-i18n="事件通知">事件通知</span></h2>
+                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。">客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。</span></p>
+                          </div>
+                        </div>
+                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
+                            <div><label style="margin:0;"><span data-i18n="启用事件推送">启用事件推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。">总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。</span></small></div>
+                            <blora-switch id="hookNotifyPushEnabled" aria-label="启用事件推送" data-i18n-aria-label="启用事件推送"></blora-switch>
+                          </div>
+                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 0;">
+                            <div><label style="margin:0;"><span data-i18n="合并推送">合并推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。">开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。</span></small></div>
+                            <blora-switch id="hookNotifyDigestEnabled" aria-label="合并推送" data-i18n-aria-label="合并推送"></blora-switch>
+                          </div>
+                          <button type="button" class="blora-button" style="margin-top:12px;" onclick="app.showHookNotifySelection()" data-variant="secondary"><span data-i18n="选择要推送的事件">选择要推送的事件</span></button>
+                        </div>
+                      </div>
+
+                      <!-- Harness Hook 上报 -->
+                      <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
+                        <div class="section-header">
+                          <div>
+                            <h2><span data-i18n="Harness Hook 上报">Harness Hook 上报</span></h2>
+                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。">在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。</span></p>
+                          </div>
+                        </div>
+                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div class="harness-hook-list">
+                            <div class="harness-hook-row" data-hook-row="claude_code">
+                              <div class="harness-hook-main"><strong>Claude Code</strong><code>cr hooks install claude-code --yes</code></div>
+                              <span class="harness-hook-last" data-hook-last="claude_code"><span data-i18n="尚未检查">尚未检查</span></span>
+                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('claude-code')"><span data-i18n="复制命令">复制命令</span></button>
+                            </div>
+                            <div class="harness-hook-row" data-hook-row="codex">
+                              <div class="harness-hook-main"><strong>Codex</strong><code>cr hooks install codex --yes</code></div>
+                              <span class="harness-hook-last" data-hook-last="codex"><span data-i18n="尚未检查">尚未检查</span></span>
+                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('codex')"><span data-i18n="复制命令">复制命令</span></button>
+                            </div>
+                            <div class="harness-hook-row" data-hook-row="qwen_code">
+                              <div class="harness-hook-main"><strong>Qwen Code</strong><code>cr hooks install qwen-code --yes</code></div>
+                              <span class="harness-hook-last" data-hook-last="qwen_code"><span data-i18n="尚未检查">尚未检查</span></span>
+                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('qwen-code')"><span data-i18n="复制命令">复制命令</span></button>
+                            </div>
+                            <div class="harness-hook-row" data-hook-row="grok">
+                              <div class="harness-hook-main"><strong>Grok</strong><code>cr hooks install grok --yes</code></div>
+                              <span class="harness-hook-last" data-hook-last="grok"><span data-i18n="尚未检查">尚未检查</span></span>
+                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('grok')"><span data-i18n="复制命令">复制命令</span></button>
+                            </div>
+                            <div class="harness-hook-row" data-hook-row="opencode">
+                              <div class="harness-hook-main"><strong>OpenCode</strong><code>cr hooks install opencode --yes</code></div>
+                              <span class="harness-hook-last" data-hook-last="opencode"><span data-i18n="尚未检查">尚未检查</span></span>
+                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('opencode')"><span data-i18n="复制命令">复制命令</span></button>
+                            </div>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;">
+                            <button type="button" class="blora-button" onclick="app.refreshHarnessHookStatus()" data-variant="secondary"><span data-i18n="刷新最近上报">刷新最近上报</span></button>
+                            <span id="harnessHookStatus" style="font-size:13px;color:var(--muted-foreground);"></span>
+                          </div>
+                          <p class="ak-dialog-note" style="margin-top:12px;"><span data-i18n="安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用">安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用</span> <code>cr hooks uninstall &lt;ID&gt; --yes</code></p>
+                        </div>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-notificationHistory" data-settings-panel="notificationHistory" aria-labelledby="settings-heading-notificationHistory" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-notificationHistory"><span data-i18n="通知记录">通知记录</span></h2></header>
+                      <div class="content-section settings-section settings-category-notificationHistory" style="margin-top:24px;">
+                        <div class="section-header"><h2><span data-i18n="我的通知">我的通知</span></h2><button type="button" class="blora-button" onclick="app.clearNotifications()" data-variant="secondary"><span data-i18n="清空通知">清空通知</span></button></div>
+                        <div id="notificationsList"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="加载中...">加载中...</span></div></div>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-signature" data-settings-panel="signature" aria-labelledby="settings-heading-signature" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-signature"><span data-i18n="API 签名">API 签名</span></h2></header>
+                      <!-- API 签名设置 -->
+                      <div class="content-section settings-section settings-category-signature" style="margin-top:24px;">
+                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                            <div>
+                              <h3 style="margin:0;font-size:16px;"><span data-i18n="AI 回复签名">AI 回复签名</span></h3>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="总开关关闭时，所有 API Key 都不会注入签名；修改开关立即保存，编辑模板后自动保存。">总开关关闭时，所有 API Key 都不会注入签名；修改开关立即保存，编辑模板后自动保存。</span></p>
+                            </div>
+                            <blora-switch id="apiSignatureToggle" aria-label="启用 AI 回复签名" data-i18n-aria-label="启用 AI 回复签名"></blora-switch>
+                          </div>
+
+                          <div id="signatureTemplateGroup">
+                            <div class="form-group">
+                              <label for="apiSignatureTemplate"><span data-i18n="签名模板">签名模板</span></label>
+                              <textarea id="apiSignatureTemplate" maxlength="2000" class="blora-input input" style="width:100%;min-height:60px;font-family:monospace;font-size:13px;resize:vertical;" placeholder="留空表示不注入签名" data-i18n-placeholder="留空表示不注入签名"></textarea>
+                              <p data-signature-variables style="font-size:12px;color:var(--muted-foreground);margin:6px 0 0;line-height:1.6;"></p>
+                            </div>
+                          </div>
+                          <div id="signaturePreview" aria-live="polite" style="margin-top:16px;padding:12px;border-radius:8px;background:var(--muted);font-size:13px;color:var(--muted-foreground);font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;"></div>
+                          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
+                            <button type="button" class="blora-button" onclick="app.saveSignatureSettings()" data-variant="primary"><span data-i18n="立即保存">立即保存</span></button>
+                            <button type="button" class="blora-button" onclick="app.resetSignatureTemplate()" data-variant="secondary"><span data-i18n="填入默认模板">填入默认模板</span></button>
+                            <button id="signatureLoadRetry" type="button" class="blora-button" hidden style="display:none;" onclick="app.loadSignatureSettings()" data-variant="secondary"><span data-i18n="重试">重试</span></button>
+                            <span id="signatureSaveStatus" role="status" style="font-size:13px;"></span>
+                          </div>
+                        </div>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-plugins" data-settings-panel="plugins" aria-labelledby="settings-heading-plugins" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-plugins"><span data-i18n="插件">插件</span></h2></header>
+                      <!-- 插件数据授权 -->
+                      <div class="content-section settings-section settings-category-plugins" style="margin-top:24px;">
+                        <div class="section-header">
+                          <div>
+                            <h2><span data-i18n="插件授权">插件授权</span></h2>
+                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="控制已安装插件可读取的个人数据范围。">控制已安装插件可读取的个人数据范围。</span></p>
+                          </div>
+                        </div>
+                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
+                            <div><label style="margin:0;"><span data-i18n="允许插件读取我的偏好">允许插件读取我的偏好</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。">开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。</span></small></div>
+                            <blora-switch id="pluginPrefOptin" aria-label="允许插件读取我的偏好" data-i18n-aria-label="允许插件读取我的偏好"></blora-switch>
+                          </div>
+                          <span id="pluginPrefOptinStatus" style="display:block;margin-top:8px;font-size:13px;"></span>
+                        </div>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-desktop" data-settings-panel="desktop" aria-labelledby="settings-heading-desktop" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-desktop"><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></h2></header>
+                      <!-- CrewRouter Desktop 设置 -->
+                      <div class="content-section settings-section settings-category-desktop" id="desktopSettingsSection" style="margin-top:24px;">
+                        <div class="section-header"><div><p style="margin:0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></p></div></div>
+                        <div class="settings-desktop-embed" id="desktopSettingsEmbed"><p style="margin:0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="Desktop 设置正在加载">Desktop 设置正在加载</span></p></div>
+                      </div>
+            </section>
+            <section class="settings-panel settings-category-about" data-settings-panel="about" aria-labelledby="settings-heading-about" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-about"><span data-i18n="关于 CrewRouter">关于 CrewRouter</span></h2></header>
+                        <div class="settings-version-card">
+                          <img class="settings-brand-icon" src="/icon-192.png" alt="CrewRouter">
+                          <div class="settings-version-info">
+                            <strong>CrewRouter</strong>
+                            <span id="settingsVersionLabel">-</span>
+                            <div class="settings-link-list">
+                              <a href="https://crewrouter.bloret.net/" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span>Website</a>
+                              <a href="https://github.com/BloretCrew/CrewRouter" target="_blank" rel="noopener" class="settings-link-button"><img class="settings-link-icon" src="https://img.bloret.net/img/1787928611714/4aa14a030498aaa1900006568a1f5163" alt="">Github</a>
+                              <a href="https://www.npmjs.com/package/@bloret-crew/crewrouter-helper" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="cube-16-regular" data-fluent-size="16" aria-hidden="true"></span>CrewRouterHelper</a>
+                              <a href="https://qm.qq.com/q/kEt8fb41wc" target="_blank" rel="noopener" class="settings-link-button"><img src="https://img.bloret.net/img/1787927888716/0e4652ca34221ddf50433f4127aa9f68" alt="">QQ Discuss</a>
+                            </div>
+                          </div>
+                        </div>
+            </section>
           </div>
         </div>
       </div>
@@ -2654,6 +2703,7 @@
   <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a" defer></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129" defer></script>
   <script src="/js/app/testing.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-test-tasks.js?v=model-test-tasks-20261216" defer></script>
   <script src="/js/shared/harness-icons.js" defer></script>
   <script src="/js/app/usage-logs.js?v=harness-icons-1" defer></script>
   <script src="/js/app/sessions.js?v=blora-agent-source-20261210" defer></script>
@@ -2661,7 +2711,7 @@
   <script src="/js/app/prompts.js?v=refactor-20261129" defer></script>
   <script src="/js/app/balance.js?v=refactor-20261129" defer></script>
   <script src="/js/app/suites.js?v=suites-20261206b" defer></script>
-  <script src="/js/app/settings.js?v=blora-agent-source-20261210" defer></script>
+  <script src="/js/app/settings.js?v=settings-sidebar-20261216" defer></script>
   <script src="/js/app/security.js?v=account-binding-20261209" defer></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/app/my-upstream.js?v=refactor-20261129" defer></script>
@@ -2674,7 +2724,7 @@
   <script src="/js/app/model-library-04-render.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-04-render-1.js?v=stats-quota-42" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261216" defer></script>
-  <script src="/js/app/model-library-04-render-2.js?v=model-benchmarks-20261216" defer></script>
+  <script src="/js/app/model-library-04-render-2.js?v=model-series-icons-20261217" defer></script>
   <script src="/js/app/model-library-04-render-3.js?v=model-cards-44" defer></script>
   <script src="/js/app/model-library-05-provider-key-picker.js?v=model-cards-44" defer></script>
   <script src="/js/app/model-library-06-key-binding.js?v=request-model-binding-20261216" defer></script>
@@ -3006,11 +3056,12 @@
           window.app?.closeSessionDetail?.();
           return;
         }
-        const settingsDetail = document.getElementById('settingsDetail');
         const settingsPage = document.getElementById('settingsPage');
-        if (settingsPage?.classList.contains('active') && settingsDetail && !settingsDetail.hidden) {
+        const settingsShell = settingsPage?.querySelector('.settings-shell');
+        if (settingsPage?.classList.contains('active') && settingsShell?.dataset.settingsView === 'detail') {
           document.body.dataset.mobileNavDir = 'pop';
-          document.getElementById('settingsBackButton')?.click();
+          if (typeof window.app?.closeSettingsDetail === 'function') window.app.closeSettingsDetail();
+          else document.getElementById('settingsBackButton')?.click();
           return;
         }
         openMobileBrowse(true);
@@ -3122,9 +3173,9 @@
               browsePage.style.transform = 'translate3d(0, 0, 0)';
               browsePage.style.opacity = '1';
             }
-            const settingsDetail = document.getElementById('settingsDetail');
             const sessionDetailWrap = document.getElementById('sessionDetailWrap');
-            const isSettingsSub = activePage.id === 'settingsPage' && settingsDetail && !settingsDetail.hidden;
+            const settingsShell = activePage.querySelector('.settings-shell');
+            const isSettingsSub = activePage.id === 'settingsPage' && settingsShell?.dataset.settingsView === 'detail';
             const isStatsSub = activePage.id === 'statsPage' && activePage.classList.contains('m-health-sub');
             const isSessionSub = activePage.id === 'sessionsPage' && sessionDetailWrap && sessionDetailWrap.style.display !== 'none';
             setTimeout(() => {
@@ -3134,7 +3185,8 @@
               } else if (isSessionSub) {
                 window.app?.closeSessionDetail?.();
               } else if (isSettingsSub) {
-                document.getElementById('settingsBackButton')?.click();
+                if (typeof window.app?.closeSettingsDetail === 'function') window.app.closeSettingsDetail();
+                else document.getElementById('settingsBackButton')?.click();
               } else {
                 openMobileBrowse(true, true);
               }

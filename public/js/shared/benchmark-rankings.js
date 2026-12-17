@@ -105,9 +105,8 @@
     const translate = typeof options.t === 'function' ? options.t : value => String(value ?? '');
     const locale = options.locale || (typeof document !== 'undefined' ? document.documentElement?.lang : undefined) || undefined;
     const displayed = new Map();
-    const candidates = rankings.filter(item => model?.benchmark_rankings_priority === true);
     const sourceGroups = new Map();
-    for (const item of candidates.length ? candidates : rankings) {
+    for (const item of rankings) {
       const sourceKey = `${item.source}::${item.category}`;
       if (!sourceGroups.has(sourceKey)) sourceGroups.set(sourceKey, []);
       sourceGroups.get(sourceKey).push(item);
@@ -124,12 +123,12 @@
         ? `<img class="ml-benchmark-icon" src="${escape(item.source_icon_url)}" alt="" loading="lazy" onerror="this.hidden=true">`
         : '';
       const score = item.score == null ? '—' : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(item.score);
-      const rank = item.rank == null ? '—' : `#${Number(item.rank).toLocaleString(locale)}`;
+      const rankText = item.rank == null ? '—' : `#${Number(item.rank).toLocaleString(locale)}`;
       const details = [
         ['来源', item.source_label],
         ['榜单', item.category],
         ['分数', `${translate(item.score_label)} ${score}`],
-        ['排名', rank],
+        ['排名', rankText],
         ...(item.config ? [['模型配置', item.config]] : []),
         ['更新时间', item.updated_at || '—']
       ].map(([label, value]) => `<span class="ml-benchmark-tip-row"><span>${escape(translate(label))}</span><b>${escape(value)}</b></span>`).join('');
@@ -140,7 +139,7 @@
         <span class="ml-benchmark-head">${icon}<span class="ml-benchmark-source">${escape(item.source_label)}</span></span>
         <span class="ml-benchmark-line"><span>${escape(item.category)}</span><span class="ml-benchmark-score">${escape(translate(item.score_label))} ${escape(score)}</span></span>
         <span class="ml-benchmark-rank-wrap blora-tooltip" tabindex="0">
-          <span class="ml-benchmark-rank">${escape(translate('排名'))} ${escape(rank)}${item.config ? ` · ${escape(item.config)}` : ''}</span>
+          <span class="ml-benchmark-rank">${escape(rankText)}</span>
           <span class="blora-tooltip__bubble ml-benchmark-tip" role="tooltip">
             <span class="ml-benchmark-tip-title">${escape(item.source_label)} · ${escape(item.category)}</span>
             ${details}

@@ -110,8 +110,8 @@ async function main(){
    await cdp.send('Page.navigate',{url:`${base}/admin?config-test=${width}`});
    await waitFor(cdp,`typeof adminApp!=='undefined'&&!!window.CrewRouterRequestQuotaConfig`,'真实配置资源');
    await cdp.evaluate(`(${fixture.toString()})();adminApp.navigateTo('adminSettings')`);
-   await waitFor(cdp,`document.querySelector('[data-admin-settings-category="retention"]')?.getClientRects().length`,'设置卡片');
-   assert.ok(await cdp.click('[data-admin-settings-category="retention"]'),'真实进入数据保留与采集配置');await sleep(500);
+   await waitFor(cdp,`document.querySelector('[data-admin-settings-category="data"]')?.getClientRects().length`,'设置卡片');
+   assert.ok(await cdp.click('[data-admin-settings-category="data"]'),'真实进入数据保留与采集配置');await sleep(500);
    const form='#requestQuotaConfigForm';
    await cdp.evaluate(`configDelay=700;void CrewRouterRequestQuotaConfig.load()`);
    assert.ok(await cdp.evaluate(`document.querySelector('${form} [type="submit"]').disabled`),'loading禁止保存');
@@ -121,7 +121,7 @@ async function main(){
    await waitFor(cdp,`document.querySelector('${form} [role="status"]').textContent.includes('已保存')`,'保存提示');
    assert.ok(await cdp.evaluate(`configStore.mode==='strict'&&configStore.max_tries===7&&configCalls.some(c=>c.method==='PUT')`),'strict/maxtries GET PUT store');
    await cdp.evaluate(`adminApp.navigateTo('adminStats');adminApp.navigateTo('adminSettings')`);await sleep(400);
-   assert.ok(await cdp.click('[data-admin-settings-category="retention"]'),'真实重新打开设置');await cdp.evaluate('void CrewRouterRequestQuotaConfig.load()');
+   assert.ok(await cdp.click('[data-admin-settings-category="data"]'),'真实重新打开设置');await cdp.evaluate('void CrewRouterRequestQuotaConfig.load()');
    await waitFor(cdp,`document.querySelector('${form} [name="mode"]').value==='strict'&&document.querySelector('${form} [name="max_tries"]').value==='7'`,'重开读回存储');
    await cdp.evaluate("configMode='error'");assert.ok(await cdp.click(form+' [type="submit"]'),'真实失败保存');
    await waitFor(cdp,`document.querySelector('${form} [role="status"]').textContent.includes('失败')`,'PUT失败提示');

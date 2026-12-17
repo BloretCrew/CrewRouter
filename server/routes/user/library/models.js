@@ -4,6 +4,7 @@ const router = express.Router();
 const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess, mergeBillingRateQuotes } = require('./shared');
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 const { normalizeExternalRankings, attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../../../utils/model-series');
 
 router.get('/model-library', requireAuth, async (req, res) => {
   try {
@@ -244,6 +245,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
       }));
       await attachExpectedMultiplier(pool, starredModels);
       await attachBenchmarkRankings(pool, starredModels);
+      await attachModelSeriesIcons(pool, starredModels);
     } catch (e) {
       Logger.warn(`[获取模型库星标] 跳过: ${e.message}`);
     }
@@ -496,6 +498,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
 
     await attachExpectedMultiplier(pool, models);
     await attachBenchmarkRankings(pool, models);
+    await attachModelSeriesIcons(pool, models);
 
     res.json({
       models,
@@ -700,6 +703,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
 
     await attachExpectedMultiplier(pool, models);
     await attachBenchmarkRankings(pool, models);
+    await attachModelSeriesIcons(pool, models);
 
     res.json({
       team_id: teamId,

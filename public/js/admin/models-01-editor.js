@@ -106,7 +106,7 @@
           <div class="admin-card">
             <div class="admin-card-header">
               <div style="flex:1;min-width:0;">
-                <div class="admin-card-title" title="${escapeHtml(model.upstream_model_id || model.name || '')}">${escapeHtml(model.upstream_model_id || model.name || model.id)}</div>
+                <div class="admin-card-title" title="${escapeHtml(model.upstream_model_id || model.name || '')}">${/^(?:https?:\/\/|\/icons\/)/i.test(String(model.series_icon_url || '')) ? `<img class="ml-model-series-icon" src="${escapeHtml(model.series_icon_url)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(model.upstream_model_id || model.name || model.id)}</div>
                 ${model.name && model.name !== model.upstream_model_id ? `<div class="admin-card-subtitle">${escapeHtml(model.name)}</div>` : ''}
               </div>
               <span class="blora-badge" data-variant="${model.enabled ? 'success' : 'danger'}">${model.enabled ? t('启用') : t('禁用')}</span>
@@ -119,6 +119,7 @@
               ${model.alias ? `${'<div class="admin-card-row"><span class="admin-card-row-label">' + t('别名')}</span><span class="admin-card-row-value">${escapeHtml(model.alias)}</span></div>` : ''}
               ${model.series ? `${'<div class="admin-card-row"><span class="admin-card-row-label">' + t('系列')}</span><span class="admin-card-row-value"><span class="series-badge">${escapeHtml(model.series)}</span></span></div>` : ''}
               ${model.description ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:6px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;" title="${escapeHtml(model.description)}">${escapeHtml(model.description)}</div>` : ''}
+              ${window.BenchmarkRankings?.render ? window.BenchmarkRankings.render(model, { t, locale: document.documentElement.lang || undefined }) : ''}
               <div style="margin-top:8px;display:flex;gap:12px;">
                 <div>
                   <div style="font-size:11px;color:var(--muted-foreground);">${t('输入价')}</div>

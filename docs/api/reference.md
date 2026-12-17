@@ -61,6 +61,8 @@
 | `admin.agentWeb.update` | PUT | `/api/admin/agent-web` | `admin.settings.write` | api_key, session | no |
 | `admin.agentWeb.test` | POST | `/api/admin/agent-web/test` | `admin.settings.write` | api_key, session | no |
 | `admin.auditLogs.list` | GET | `/api/admin/audit-logs` | `admin.audit.read` | api_key, session | no |
+| `admin.benchmarkRankings.list` | GET | `/api/admin/benchmark-rankings` | `admin.settings.read` | api_key, session | no |
+| `admin.benchmarkRankings.update` | PUT | `/api/admin/benchmark-rankings` | `admin.settings.write` | api_key, session | no |
 | `admin.customInstructions.list` | GET | `/api/admin/custom-instructions` | `admin.audit.read` | api_key, session | no |
 | `admin.customInstructions.byFingerprint.get` | GET | `/api/admin/custom-instructions/:fingerprint` | `admin.audit.read` | api_key, session | no |
 | `admin.databaseStats.list` | GET | `/api/admin/database-stats` | `admin.database.read` | api_key, session | no |
@@ -216,6 +218,7 @@
 | `admin.providers.cpa.accounts.create` | POST | `/api/admin/providers/cpa/accounts` | `admin.providers.write` | api_key, session | no |
 | `admin.providers.lookupIndex.list` | GET | `/api/admin/providers/lookup-index` | `admin.providers.read` | api_key, session | no |
 | `admin.providers.quickAdd.create` | POST | `/api/admin/providers/quick-add` | `admin.providers.write` | api_key, session | no |
+| `admin.providers.quota.refresh` | POST | `/api/admin/providers/quota/refresh` | `admin.providers.write` | api_key, session | no |
 | `admin.providers.refreshStatus` | GET | `/api/admin/providers/refresh-status` | `admin.providers.read` | api_key, session | no |
 | `admin.redemptionCodes.list` | GET | `/api/admin/redemption-codes` | `admin.billing.read` | api_key, session | no |
 | `admin.redemptionCodes.create` | POST | `/api/admin/redemption-codes` | `admin.billing.write` | api_key, session | no |
@@ -273,6 +276,9 @@
 | `admin.userGroups.byId.setDefault.update` | PUT | `/api/admin/user-groups/:id/set-default` | `admin.teams.write` | api_key, session | no |
 | `admin.users.list` | GET | `/api/admin/users` | `admin.users.read` | api_key, session | no |
 | `admin.users.byId.update` | PUT | `/api/admin/users/:id` | `admin.users.write` | api_key, session | no |
+| `admin.users.byId.cloudAgent.list` | GET | `/api/admin/users/:id/cloud-agent` | `admin.users.read` | api_key, session | no |
+| `admin.users.byId.cloudAgent.provision.create` | POST | `/api/admin/users/:id/cloud-agent/provision` | `admin.users.write` | api_key, session | no |
+| `admin.users.byId.cloudAgent.teardown.create` | POST | `/api/admin/users/:id/cloud-agent/teardown` | `admin.users.write` | api_key, session | no |
 | `admin.users.byId.codeBalances.list` | GET | `/api/admin/users/:id/code-balances` | `admin.users.read` | api_key, session | no |
 | `admin.users.byId.refund.create` | POST | `/api/admin/users/:id/refund` | `admin.users.write` | api_key, session | no |
 | `authInvites.list` | GET | `/api/auth-invites` | `admin.invites.read` | api_key, session | no |
@@ -299,19 +305,34 @@
 | `admin.update.runtime.list` | GET | `/api/admin/update/runtime` | — | session | no |
 | `admin.update.status.list` | GET | `/api/admin/update/status` | — | session | no |
 | `connectors.list` | GET | `/api/connectors` | — | session | no |
+| `connectors.byId.daemon.list` | GET | `/api/connectors/:id/daemon` | — | session | no |
 | `connectors.byId.revoke` | POST | `/api/connectors/:id/revoke` | — | session | no |
 | `connectors.byId.rotate` | POST | `/api/connectors/:id/rotate` | — | session | no |
 | `connectors.byId.sessions.list` | GET | `/api/connectors/:id/sessions` | — | session | no |
 | `connectors.byId.sessions.create` | POST | `/api/connectors/:id/sessions` | — | session | no |
+| `connectors.byId.sessions.bind.create` | POST | `/api/connectors/:id/sessions/bind` | — | session | no |
+| `connectors.byId.workspaces.list` | GET | `/api/connectors/:id/workspaces` | — | session | no |
+| `connectors.byId.workspaces.create` | POST | `/api/connectors/:id/workspaces` | — | session | no |
+| `connectors.byId.workspaces.browse.list` | GET | `/api/connectors/:id/workspaces/browse` | — | session | no |
 | `connectors.pair.create` | POST | `/api/connectors/pair` | — | session | no |
 | `connectors.pairing.create` | POST | `/api/connectors/pairing` | — | session | no |
 | `connectors.pairings.byPairingId.get` | GET | `/api/connectors/pairings/:pairingId` | — | session | no |
 | `connectors.threads.list` | GET | `/api/connectors/threads` | — | session | no |
 | `connectors.threads.byThreadId.get` | GET | `/api/connectors/threads/:threadId` | — | session | no |
 | `connectors.threads.byThreadId.events.list` | GET | `/api/connectors/threads/:threadId/events` | — | session | no |
+| `connectors.threads.byThreadId.files.list` | GET | `/api/connectors/threads/:threadId/files` | — | session | no |
+| `connectors.threads.byThreadId.files.content.list` | GET | `/api/connectors/threads/:threadId/files/content` | — | session | no |
+| `connectors.threads.byThreadId.files.content.update` | PUT | `/api/connectors/threads/:threadId/files/content` | — | session | no |
+| `connectors.threads.byThreadId.inputs.list` | GET | `/api/connectors/threads/:threadId/inputs` | — | session | no |
+| `connectors.threads.byThreadId.inputs.create` | POST | `/api/connectors/threads/:threadId/inputs` | — | session | no |
+| `connectors.threads.byThreadId.mode.create` | POST | `/api/connectors/threads/:threadId/mode` | — | session | no |
 | `connectors.threads.byThreadId.pending.list` | GET | `/api/connectors/threads/:threadId/pending` | — | session | no |
 | `connectors.threads.byThreadId.pending.byId.approval.create` | POST | `/api/connectors/threads/:threadId/pending/:id/approval` | — | session | no |
 | `connectors.threads.byThreadId.pending.byId.input.create` | POST | `/api/connectors/threads/:threadId/pending/:id/input` | — | session | no |
+| `connectors.threads.byThreadId.permission.create` | POST | `/api/connectors/threads/:threadId/permission` | — | session | no |
+| `connectors.threads.byThreadId.processes.list` | GET | `/api/connectors/threads/:threadId/processes` | — | session | no |
+| `connectors.threads.byThreadId.processes.byProcessId.kill.create` | POST | `/api/connectors/threads/:threadId/processes/:processId/kill` | — | session | no |
+| `connectors.threads.byThreadId.processes.byProcessId.output.list` | GET | `/api/connectors/threads/:threadId/processes/:processId/output` | — | session | no |
 | `connectors.threads.byThreadId.runs.create` | POST | `/api/connectors/threads/:threadId/runs` | — | session | no |
 | `connectors.threads.byThreadId.runs.byRequestId.cancel` | POST | `/api/connectors/threads/:threadId/runs/:requestId/cancel` | — | session | no |
 | `connectors.threads.byThreadId.runs.byRequestId.retry.create` | POST | `/api/connectors/threads/:threadId/runs/:requestId/retry` | — | session | no |
@@ -455,6 +476,15 @@
 
 | operationId | Method | Path | Permission | Auth | Streaming |
 | --- | --- | --- | --- | --- | --- |
+| `admin.agentErrorReports.list` | GET | `/api/admin/agent-error-reports` | — | session | no |
+| `admin.billingRates.list` | GET | `/api/admin/billing-rates` | — | session | no |
+| `admin.billingRates.approve` | POST | `/api/admin/billing-rates/approve` | — | session | no |
+| `admin.billingRates.disable` | POST | `/api/admin/billing-rates/disable` | — | session | no |
+| `admin.billingRates.preview.create` | POST | `/api/admin/billing-rates/preview` | — | session | no |
+| `admin.billingRates.settings.update` | PUT | `/api/admin/billing-rates/settings` | — | session | no |
+| `admin.modelBenchmarks.list` | GET | `/api/admin/model-benchmarks` | — | session | no |
+| `admin.modelBenchmarks.import` | POST | `/api/admin/model-benchmarks/import` | — | session | no |
+| `admin.modelBenchmarks.sync` | POST | `/api/admin/model-benchmarks/sync` | — | session | no |
 | `user.connectors.list` | GET | `/api/user/connectors` | — | session | no |
 | `user.connectors.byId.delete` | DELETE | `/api/user/connectors/:id` | — | session | no |
 | `user.connectors.enroll.create` | POST | `/api/user/connectors/enroll` | — | session | no |
@@ -559,6 +589,7 @@
 
 | operationId | Method | Path | Permission | Auth | Streaming |
 | --- | --- | --- | --- | --- | --- |
+| `agent.errorReports.create` | POST | `/api/agent/error-reports` | — | session | no |
 | `agent.images.list` | GET | `/api/agent/images` | `agent.use` | api_key, session | no |
 | `agent.images.create` | POST | `/api/agent/images` | `agent.use` | api_key, session | no |
 | `agent.images.byId.content.list` | GET | `/api/agent/images/:id/content` | `agent.use` | api_key, session | no |

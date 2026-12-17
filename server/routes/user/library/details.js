@@ -4,6 +4,7 @@ const router = express.Router();
 const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess, mergeBillingRateQuotes } = require('./shared');
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 const { attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../../../utils/model-series');
 
 
 router.get('/models/:id/info', requireAuth, async (req, res) => {
@@ -57,6 +58,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
 
     const [row] = await attachExpectedMultiplier(pool, [result.rows[0]]);
     await attachBenchmarkRankings(pool, [row]);
+    await attachModelSeriesIcons(pool, [row]);
     res.json({
       model_id: row.model_id,
       name: row.name,

@@ -1,2 +1,0 @@
-export { createNotificationElement, notify, createNotificationController, type NotificationOptions, type NotificationHandle, type NotificationPlacement, } from "./notification.js";
-//# sourceMappingURL=index.d.ts.map

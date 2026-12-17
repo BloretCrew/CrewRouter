@@ -528,6 +528,8 @@
       const rpm = parseInt(model.rate_limit_rpm) || 0;
       const tpm = parseInt(model.rate_limit_tpm) || 0;
       const idAttr = escapeHtml(modelId);
+      const rawSeriesIconUrl = String(model.series_icon_url || '').trim();
+      const seriesIconUrl = /^(?:https?:\/\/|\/icons\/)/i.test(rawSeriesIconUrl) ? rawSeriesIconUrl : '';
 
       let testBadgeHtml = '';
       if (model.test_ok === true) {
@@ -549,6 +551,7 @@
                   : ''}
               </span>
               ${model.icon_url ? `<img src="${escapeHtml(model.icon_url)}" onerror="this.style.display='none'" alt="">` : ''}
+              ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}
               <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
               <div class="model-item-badges">
                 ${testBadgeHtml}

@@ -32,31 +32,6 @@
       window.ModelTrace?.open(modelId);
     },
 
-    async testModel(modelId, buttonEl) {
-      if (!modelId) { alert(t('模型 ID 为空，请刷新重试')); return; }
-
-      if (!await this._confirmTest()) return;
-
-      if (buttonEl) {
-        buttonEl.disabled = true;
-        setHTML(buttonEl, loadingSpinnerHtml('sm'));
-      }
-
-      try {
-        const res = await fetch(`/api/user/models/${modelId}/test`, { method: 'POST' });
-        const data = await res.json();
-        this._updateModelTestResult(modelId, data);
-        this._showModelTestResult(modelId, data);
-      } catch (e) {
-        this._showModelTestResult(modelId, { ok: false, error: e.message || t('请求失败') });
-      } finally {
-        if (buttonEl) {
-          buttonEl.disabled = false;
-          setHTML(buttonEl, `<span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('测试')}`);
-        }
-      }
-    },
-
     _confirmTest() {
       return confirm(t('模型测试将发送一条真实请求（"Hi"，max_tokens=16）到该模型，\n并按照正常用量扣除积分。是否继续？'));
     },
@@ -267,7 +242,7 @@
             model.test_tokens_per_second = result.tokens_per_second ?? null;
             model.test_total_tokens = result.total_tokens ?? null;
             model.test_error = result.error || null;
-            model.test_tested_at = new Date().toISOString();
+            model.test_tested_at = result.tested_at || new Date().toISOString();
             affectedProviders.push({ team, provider });
           }
         }
@@ -397,51 +372,6 @@
       if (menu) menu.style.display = 'none';
     },
 
-    async _runBatchTest(modelIds, loadingMsg) {
-      const modal = document.getElementById('modelTestModal');
-      const body = document.getElementById('modelTestModalBody');
-      this.showModal('modelTestModal');
-      setHTML(body, `
-        <div style="text-align:center;padding:40px 20px;">
-          <div style="display:inline-block;width:36px;height:36px;border:3px solid #222;border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite;margin-bottom:20px;"></div>
-          <p style="font-size:15px;color:var(--foreground);margin:0 0 8px;font-weight:500;">${loadingMsg}</p>
-          <p style="font-size:13px;color:var(--muted-foreground);margin:0;" id="modelTestProgressCount">${t('正在测试中...')}</p>
-        </div>
-        <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
-      `);
-
-      const countEl = document.getElementById('modelTestProgressCount');
-
-      try {
-        const res = await fetch('/api/user/models/test-batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ modelIds })
-        });
-        const data = await res.json();
-        const results = data.results || [];
-
-        for (const r of results) {
-          if (r.modelId) this._updateModelTestResult(r.modelId, r, { refreshLists: false });
-        }
-        this._refreshExpandedProviderLists();
-        this._renderTestResults(results, modelIds.length);
-      } catch (e) {
-        cancelAnimationFrame(animId);
-        setHTML(body, `${'<div class="empty-state"><p style="color:var(--destructive);">' + t('测试失败:')}${escapeHtml(e.message)}</p></div>`);
-      }
-    },
-
-    _showModelTestResult(modelId, result) {
-      const modal = document.getElementById('modelTestModal');
-      const body = document.getElementById('modelTestModalBody');
-      const title = modal?.querySelector('.modal-header h3');
-      if (title) title.textContent = `${t('测试结果 [')}${result.model || t('模型测试')}]`;
-      if (modal.show) modal.show();
-      else modal.setAttribute('open', '');
-      this._renderTestResults([{ modelId, ...result }]);
-    },
-
     toggleModelTestError(buttonEl) {
       const row = buttonEl?.closest?.('.model-test-row');
       const fullError = row?.querySelector?.('.model-test-row-error-full');
@@ -468,12 +398,12 @@
         <div class="model-test-summary">
           <div class="model-test-summary-item">
             <div class="model-test-summary-value" style="color:var(--success);">${passed}</div>
-            <div class="model-test-summary-label">${t('通过')}</div>
+            <div class="model-test-summary-label">${t('测试通过')}</div>
           </div>
           ${failed > 0 ? `
           <div class="model-test-summary-item">
             <div class="model-test-summary-value" style="color:var(--destructive);">${failed}</div>
-            <div class="model-test-summary-label">${t('失败')}</div>
+            <div class="model-test-summary-label">${t('测试失败')}</div>
           </div>` : ''}
           <div class="model-test-summary-item">
             <div class="model-test-summary-value">${total}</div>
@@ -485,23 +415,27 @@
 
       const rowsHtml = results.map(r => {
         if (r.ok) {
+          const modelLabel = r.model || r.modelId || t('未知模型');
           const providerLabel = r.provider
             ? `${renderProviderNameTag(r.provider, { tag: false })}${r.provider_url ? ` <span class="model-test-provider-url">(${escapeHtml(r.provider_url)})</span>` : ''}`
             : '';
+          const latency = Number(r.latency_ms);
+          const latencyText = Number.isFinite(latency) ? `${latency}ms` : '-';
+          const tpsText = this._formatTestTps(r.tokens_per_second);
           return `
             <div class="model-test-row">
               <div class="model-test-row-icon model-test-result-pass">&#10003;</div>
               <div class="model-test-row-model">
-                ${escapeHtml(r.model)}
+                ${escapeHtml(modelLabel)}
                 <div style="font-size:11px;color:var(--muted-foreground);margin-top:1px;">${providerLabel}</div>
               </div>
               <div class="model-test-row-stats">
                 <div class="model-test-stat">
-                  <div class="model-test-stat-value">${r.latency_ms}ms</div>
+                  <div class="model-test-stat-value">${latencyText}</div>
                   <div class="model-test-stat-label">${t('延迟')}</div>
                 </div>
                 <div class="model-test-stat">
-                  <div class="model-test-stat-value">${r.tokens_per_second.toFixed(1)}</div>
+                  <div class="model-test-stat-value">${tpsText || '-'}</div>
                   <div class="model-test-stat-label">t/s</div>
                 </div>
                 <div class="model-test-stat">
