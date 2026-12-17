@@ -166,7 +166,11 @@ const Dialog = (() => {
 
   function removeAfterClose(dialog, callback) {
     let removed = false;
-    const remove = () => {
+    const remove = (event) => {
+      // blora-select / blora-dropdown dispatch their own blora-close events
+      // that bubble to the host dialog. Only the dialog's own close may settle
+      // or remove it.
+      if (event && event.target !== dialog) return;
       if (removed) return;
       removed = true;
       scheduleRemove(dialog);
@@ -197,7 +201,9 @@ const Dialog = (() => {
         const target = event.target.closest?.('[data-dialog-confirm], [data-dialog-cancel]');
         if (target) finish(target.hasAttribute('data-dialog-confirm'));
       });
-      dialog.addEventListener('blora-close', () => finish(false));
+      dialog.addEventListener('blora-close', (event) => {
+        if (event.target === dialog) finish(false);
+      });
       dialog.show();
     });
   }
@@ -218,16 +224,23 @@ const Dialog = (() => {
     const settle = (value) => {
       if (settled) return;
       settled = true;
+      dialog.removeEventListener('blora-close', onClose);
       scheduleRemove(dialog);
       resolvePromise(value);
     };
+    const onClose = (event) => {
+      if (event.target === dialog) settle(false);
+    };
     const close = (value) => {
       if (settled) return;
-      const remove = removeAfterClose(dialog, () => resolvePromise(value));
-      if (dialog.hasAttribute('open')) dialog.close('api');
-      else remove();
+      if (dialog.hasAttribute('open')) {
+        dialog.close('api');
+        settle(value);
+      } else {
+        settle(false);
+      }
     };
-    dialog.addEventListener('blora-close', () => settle(false));
+    dialog.addEventListener('blora-close', onClose);
     dialog.show();
     return { close, promise, element: dialog };
   }

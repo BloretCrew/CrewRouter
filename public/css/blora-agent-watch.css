@@ -521,7 +521,7 @@
   }
   #bloraAgentPage #baContextPanel[hidden] { display: none !important; }
   #bloraAgentPage #baContextPanel .ba-context-panel__head {
-    min-height: 10vw;
+    min-height: max(44px, 10vw);
     gap: 2vw !important;
   }
   #bloraAgentPage #baContextPanel .ba-context-panel__head strong {
@@ -531,10 +531,10 @@
   #bloraAgentPage #baContextPanel .ba-context-panel__head .blora-button {
     display: inline-grid !important;
     place-items: center;
-    width: 10vw !important;
-    min-width: 10vw !important;
-    height: 10vw !important;
-    min-height: 10vw !important;
+    width: max(44px, 10vw) !important;
+    min-width: max(44px, 10vw) !important;
+    height: max(44px, 10vw) !important;
+    min-height: max(44px, 10vw) !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 50% !important;
@@ -656,8 +656,8 @@
     padding: 2vw 5.6vw 5.6vw !important;
   }
   body.ba-watch-active blora-dialog[open]::part(close-button) {
-    inline-size: 10vw !important;
-    block-size: 10vw !important;
+    inline-size: max(44px, 10vw) !important;
+    block-size: max(44px, 10vw) !important;
     background: #2c2c2e !important;
     color: #fff !important;
     box-shadow: none !important;
@@ -677,8 +677,8 @@
     overflow: auto !important;
   }
   body.ba-watch-active blora-dialog[open] .modal-header .modal-close {
-    width: 10vw !important;
-    height: 10vw !important;
+    width: max(44px, 10vw) !important;
+    height: max(44px, 10vw) !important;
     background: #2c2c2e !important;
     color: #fff !important;
   }
@@ -696,7 +696,346 @@
     background: #2c2c2e !important;
     color: #fff !important;
   }
+}
 
+/* 模型库在较宽的窄屏手机上继续沿用紧凑布局，避免 381–430px 落回常规双栏样式。 */
+@media (max-width: 430px) {
+  body.ba-model-library-active {
+    --w-blue: #3e8ff0;
+    --w-title: #4a9cf3;
+    --w-gray: #a9a9ae;
+    --w-focus: #fff;
+    --w-text: #fff;
+  }
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open]::part(panel),
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open] > .modal-content {
+    display: flex !important;
+    flex-direction: column !important;
+    width: min(calc(100vw - 6vw), 100%) !important;
+    height: min(calc(100dvh - 6vw - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 200vw) !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 6vw - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
+    border-radius: 7vw !important;
+    background: #1c1c1e !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: 0 8vw 20vw rgba(0, 0, 0, .55) !important;
+    color: #fff !important;
+    box-sizing: border-box !important;
+  }
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open]::part(header) {
+    flex: none !important;
+    padding: 4vw 5vw 2vw !important;
+  }
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open]::part(title) {
+    color: #fff !important;
+    font: 600 5.8vw/1.25 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+  }
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open]::part(body) {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    padding: 0 4.6vw 4.6vw !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open] > div:not([slot]) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  body.ba-model-library-active blora-dialog.ba-model-library-dialog[open]::part(close-button) {
+    inline-size: max(44px, 11vw) !important;
+    block-size: max(44px, 11vw) !important;
+  }
+  body.ba-model-library-active .ba-model-library {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2.2vw !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+  }
+  body.ba-model-library-active .ba-model-library #baModelLibraryFilterHost {
+    flex: none !important;
+    margin: 0 !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-anchor {
+    margin: 0 !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-shell {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 2.2vw !important;
+    padding: 2.4vw !important;
+    border-radius: 5vw !important;
+    background: #262628 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-primary {
+    display: contents !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-search {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: none !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-search .blora-search,
+  body.ba-model-library-active .ba-model-library .ml-filter-search input {
+    min-height: max(44px, 10.2vw) !important;
+    font-size: 5vw !important;
+    border-radius: 4.6vw !important;
+    background: #343436 !important;
+    color: #fff !important;
+    box-sizing: border-box !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-search input {
+    padding-inline-end: max(44px, 11.4vw) !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-search .blora-search__clear {
+    inset-inline-end: 0 !important;
+    display: inline-grid !important;
+    place-items: center !important;
+    width: max(44px, 11.4vw) !important;
+    min-width: max(44px, 11.4vw) !important;
+    height: max(44px, 11.4vw) !important;
+    border-radius: 0 4.6vw 4.6vw 0 !important;
+    color: var(--w-gray) !important;
+    font-size: 5vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-sort-wrap {
+    grid-column: 1 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    flex: none !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-sort-wrap blora-select {
+    display: block !important;
+    width: 100% !important;
+    max-inline-size: 100% !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-sort-wrap blora-select::part(popup) {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+    box-sizing: border-box !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-sort-wrap blora-select::part(trigger) {
+    min-height: max(44px, 10.2vw) !important;
+    border-radius: 4.6vw !important;
+    background: #343436 !important;
+    box-shadow: none !important;
+    font-size: 4.7vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-more-btn {
+    grid-column: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: max(44px, 10.2vw) !important;
+    min-height: max(44px, 10.2vw) !important;
+    padding: 0 3.6vw !important;
+    justify-content: center !important;
+    border: 0 !important;
+    border-radius: 4.6vw !important;
+    background: #343436 !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    font-size: 4.7vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-more-btn[aria-pressed="true"] {
+    background: var(--w-blue) !important;
+    color: #fff !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-quick-row {
+    grid-column: 1 / -1 !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 2.2vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-chip-btn {
+    justify-content: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: max(44px, 11.8vw) !important;
+    min-height: max(44px, 11.8vw) !important;
+    padding: 0 2vw !important;
+    border: 0 !important;
+    border-radius: 5.4vw !important;
+    background: #343436 !important;
+    color: #fff !important;
+    font-size: 4.7vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-chip-btn.is-active {
+    background: var(--w-blue) !important;
+    color: #fff !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-result-bar {
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    min-height: max(44px, 7.4vw) !important;
+    margin: 0 !important;
+    padding: 0 1vw !important;
+    gap: 2.4vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-result-count {
+    color: #a9a9ae !important;
+    font-size: 4.2vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-clear-btn {
+    --blora-button-height: max(44px, 7.4vw) !important;
+    min-height: max(44px, 7.4vw) !important;
+    height: max(44px, 7.4vw) !important;
+    max-height: max(44px, 7.4vw) !important;
+    padding: 0 2.8vw !important;
+    background: transparent !important;
+    color: var(--w-title) !important;
+    font-size: 4.2vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-advanced {
+    grid-column: 1 / -1 !important;
+    padding-top: 2.2vw !important;
+    border-top: 1px solid rgba(255, 255, 255, .1) !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-advanced-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: end !important;
+    gap: 2.2vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-field-label {
+    color: #a9a9ae !important;
+    font-size: 4.2vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-field blora-select::part(trigger) {
+    min-height: max(44px, 10.2vw) !important;
+    border-radius: 4.6vw !important;
+    background: #343436 !important;
+    box-shadow: none !important;
+    font-size: 4.7vw !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-field blora-select {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-field blora-select::part(popup) {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+    box-sizing: border-box !important;
+  }
+  body.ba-model-library-active .ba-model-library .ml-filter-quick-row > :is(button, .ml-filter-chip-btn)[hidden] {
+    display: none !important;
+  }
+  body.ba-model-library-active .ba-model-library-list {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-content: start !important;
+    gap: 2.2vw !important;
+    max-height: none !important;
+    padding: 0 1vw 2vw 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none !important;
+  }
+  body.ba-model-library-active .ba-model-library-list::-webkit-scrollbar { display: none !important; }
+  body.ba-model-library-active .ba-model-library-list > [role="status"] {
+    grid-column: 1 / -1 !important;
+    margin: 8vw 0 !important;
+    color: #a9a9ae !important;
+    font-size: 5vw !important;
+    text-align: center;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 1.3vw !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    min-height: 23vw !important;
+    padding: 3.2vw !important;
+    border: 0 !important;
+    border-radius: 4.8vw !important;
+    background: #262628 !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    text-align: left !important;
+    box-sizing: border-box !important;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card:active {
+    background: #343436 !important;
+    transform: scale(.97);
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card[aria-pressed="true"] {
+    background: #244c7a !important;
+    box-shadow: inset 0 0 0 1px var(--w-blue) !important;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-title {
+    display: flex !important;
+    align-items: center !important;
+    gap: 1.8vw !important;
+    width: 100% !important;
+    font-size: 4.7vw !important;
+    line-height: 1.2 !important;
+    color: #fff !important;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-title-text {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card > span:not(.blora-tag) {
+    display: block !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    color: #a9a9ae !important;
+    font-size: 4vw !important;
+    line-height: 1.2 !important;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card > small {
+    display: block !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    color: #7fb6ff !important;
+    font-size: 4vw !important;
+    line-height: 1.2 !important;
+  }
+  body.ba-model-library-active .ba-model-library-list .ba-model-card .blora-tag {
+    margin-top: auto !important;
+    padding: 0.9vw 2.2vw !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: rgba(52, 199, 89, .18) !important;
+    color: #7ee2a0 !important;
+    font-size: 3.7vw !important;
+    line-height: 1.25 !important;
+  }
+}
+
+@media (max-width: 380px) {
   /* ---------- ＋ 菜单（全屏列表） ---------- */
   #bloraAgentPage #chat-tools:popover-open,
   #bloraAgentPage #chat-tools {

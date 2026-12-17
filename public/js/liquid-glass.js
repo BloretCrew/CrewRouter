@@ -16,7 +16,6 @@
   const narrow = matchMedia('(max-width: 640px)');
   const coarse = matchMedia('(pointer: coarse)');
   const watch = matchMedia('(max-width: 380px)');
-  const WATCH_OVERLAYS = '#baDetails:popover-open, #chat-tools:popover-open, #baContextPanel:not([hidden]), .ba-bubble-menu:not([hidden]), .ba-history-menu:not([hidden]), blora-dialog[open], dialog[open], blora-drawer[open], blora-command[open], blora-select[data-open], blora-popover[data-open], blora-dropdown[open], blora-dropdown[data-open]';
   let compactSuspended = false;
   let compactRecheckTimer = 0;
   const reduced = () => ROOT.dataset.reduceMotion === 'true' || systemMotion.matches;
@@ -1688,8 +1687,10 @@
     const pendingResize = new Set();
     let resizeFrame = 0;
     const isWatchPageActive = () => watch.matches && !!document.querySelector('#bloraAgentPage.active');
-    const watchOverlayOpen = () => !!document.querySelector(WATCH_OVERLAYS);
-    const needsCompactSuspend = () => isWatchPageActive() && !watchOverlayOpen();
+    // The watch UI renders opaque surfaces throughout, including dialogs and
+    // popovers. Keep expensive lens scans and indicator work suspended for the
+    // entire active watch page instead of resuming under an overlay.
+    const needsCompactSuspend = () => isWatchPageActive();
     function suspendCompactWatch() {
       if (!scope) return;
       compactSuspended = true;
@@ -1721,9 +1722,9 @@
       scheduleScan();
       scope.frame(() => { if (scope && !compactSuspended) flushScan(); });
     }
-    function syncCompactWatch(forceResume = false) {
+    function syncCompactWatch() {
       if (!scope) return;
-      const wantSuspend = !forceResume && needsCompactSuspend();
+      const wantSuspend = needsCompactSuspend();
       if (wantSuspend && !compactSuspended) suspendCompactWatch();
       else if (!wantSuspend && compactSuspended) resumeCompactWatch();
     }
@@ -1804,19 +1805,7 @@
     if (watchPage) {
       scope.observe(new MutationObserver(() => {
         syncCompactWatch();
-        if (compactSuspended && !watchOverlayOpen()) scheduleCompactRecheck(260);
       }), watchPage, { attributes: true, attributeFilter: ['class'] });
-      const watchOverlayObserver = new MutationObserver(() => {
-        if (watchOverlayOpen()) {
-          clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
-          syncCompactWatch(true);
-        } else {
-          scheduleCompactRecheck(260);
-        }
-      });
-      for (const overlay of watchPage.querySelectorAll('#baContextPanel, #baBubbleMenu, #baHistoryMenu, blora-popover')) {
-        scope.observe(watchOverlayObserver, overlay, { attributes: true, attributeFilter: ['hidden', 'data-open'] });
-      }
     }
     syncTheme();
     mountAnchoredLayers();
@@ -1887,7 +1876,7 @@
     scope.listen(document, 'beforetoggle', (event) => {
       if (event.newState === 'open') {
         clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
-        syncCompactWatch(true);
+        syncCompactWatch();
       } else {
         scheduleCompactRecheck(260);
       }
@@ -1895,13 +1884,13 @@
     scope.listen(document, 'toggle', (event) => {
       const target = event.target;
       if (target?.matches?.('#baDetails, #chat-tools')) {
-        if (target.matches(':popover-open')) syncCompactWatch(true);
+        if (target.matches(':popover-open')) syncCompactWatch();
         else scheduleCompactRecheck(260);
       }
     }, true);
     scope.listen(document, 'blora-open', () => {
       clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
-      syncCompactWatch(true);
+      syncCompactWatch();
     }, true);
     scope.listen(document, 'blora-close', () => {
       scheduleCompactRecheck(260);
@@ -1909,7 +1898,7 @@
     scope.listen(document, 'crewrouter:dropdown-state', e => {
       if (e.detail?.open) {
         clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
-        syncCompactWatch(true);
+        syncCompactWatch();
       } else {
         scheduleCompactRecheck(260);
       }

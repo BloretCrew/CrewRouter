@@ -1463,32 +1463,74 @@
       this.renderModelSelect();
     },
 
+    _getModelsIndex() {
+      const models = Array.isArray(this.models) ? this.models : [];
+      const cached = this._modelsIndexCache;
+      if (cached && cached.source === models && cached.length === models.length) return cached;
+      const byId = new Map();
+      const chat = [];
+      const image = [];
+      for (const model of models) {
+        if (!model) continue;
+        const id = model.id;
+        if (id != null && id !== '') {
+          const key = String(id);
+          if (!byId.has(key)) byId.set(key, model);
+        }
+        if (model.output_kind === 'image') image.push(model);
+        else chat.push(model);
+      }
+      this._modelsIndexCache = { source: models, length: models.length, byId, chat, image };
+      return this._modelsIndexCache;
+    },
+
+    _getModelById(id) {
+      if (id == null || id === '') return null;
+      return this._getModelsIndex().byId.get(String(id)) || null;
+    },
+
     modelsForMode() {
-      if (this.mode === 'imagine') return this.models.filter(model => model.output_kind === 'image');
-      return this.models.filter(model => model.output_kind !== 'image');
+      const cache = this._getModelsIndex();
+      return this.mode === 'imagine' ? cache.image : cache.chat;
     },
 
     renderModelSelect() {
       const models = this.modelsForMode();
       const previous = this.selectedModel();
-      this.setModel(models.some(model => String(model.id) === previous) ? previous : models[0]?.id || '');
+      const previousModel = this._getModelById(previous);
+      const previousAvailable = previousModel && (this.mode === 'imagine'
+        ? previousModel.output_kind === 'image'
+        : previousModel.output_kind !== 'image');
+      this.setModel(previousAvailable ? previous : models[0]?.id || '');
     },
 
     setModel(id) {
       const input = document.getElementById('baModel');
       const button = document.getElementById('baModelPicker');
       if (input) input.value = id || '';
-      const model = this.models.find(item => String(item.id) === String(id));
+      const model = this._getModelById(id);
       if (button) {
-        button.textContent = model?.name || id || t(this.mode === 'imagine' ? t('还没有图像模型') : t('暂无可用模型'));
+        const label = model?.name || id || t(this.mode === 'imagine' ? t('还没有图像模型') : t('暂无可用模型'));
+        let labelEl = button.querySelector('.ba-model-picker-label');
+        if (!labelEl) {
+          setHTML(button, '<span class="ba-model-picker-label"></span>');
+          labelEl = button.querySelector('.ba-model-picker-label');
+        }
+        if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
         button.disabled = !this.modelsForMode().length;
       }
       this.applyThinkingControls();
     },
 
     async openModelLibrary() {
+      if (this.modelLibraryDialog || this._modelLibraryOpening) return;
+      this._modelLibraryOpening = true;
+      try {
+        await customElements.whenDefined('blora-dialog');
+      } finally {
+        this._modelLibraryOpening = false;
+      }
       if (this.modelLibraryDialog) return;
-      await customElements.whenDefined('blora-dialog');
       const escape = Dom.escapeHtml;
       const modal = Dialog.showModal({
         title: t('模型库'),
@@ -1501,10 +1543,27 @@
       const filterHost = modal.element.querySelector('#baModelLibraryFilterHost');
 
       const allModels = this.modelsForMode();
-      const providers = [...new Set(allModels.map(m => m.provider_name || m.provider).filter(Boolean))].sort();
-      const teams = [...new Set(allModels.map(m => m.team_name).filter(Boolean))].sort();
+      const providerSet = new Set();
+      const teamSet = new Set();
+      for (const model of allModels) {
+        const provider = model.provider_name || model.provider;
+        if (provider) providerSet.add(provider);
+        if (model.team_name) teamSet.add(model.team_name);
+      }
+      const providers = [...providerSet].sort();
+      const teams = [...teamSet].sort();
+      const passLabel = t('通过');
+      const cardHtml = (model, selectedId) => {
+        const price = model.input_price_per_1k_tokens != null ? `¥${model.input_price_per_1k_tokens}/1K` : '';
+        const okBadge = model.test_ok === true
+          ? `<span class="blora-tag" data-variant="success">${model.test_latency_ms != null ? `${model.test_latency_ms}ms` : passLabel}</span>`
+          : '';
+        return `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === selectedId}"><strong class="ba-model-title"><span class="ba-model-title-text">${escape(model.name || String(model.id))}</span></strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}${price ? `<small>${escape(price)}</small>` : ''}${okBadge}</button>`;
+      };
+      const chunkSize = 140;
+      let pendingChunkTimer = 0;
+      let renderToken = 0;
 
-      let filterBar = null;
       const render = (state) => {
         const st = state || filterBar?.getState?.() || {};
         const keyword = (st.q || '').trim().toLowerCase();
@@ -1527,17 +1586,38 @@
         else if (sort === 'price_asc') models = [...models].sort((a, b) => (Number(a.input_price_per_1k_tokens || 0) - Number(b.input_price_per_1k_tokens || 0)));
         else if (sort === 'price_desc') models = [...models].sort((a, b) => (Number(b.input_price_per_1k_tokens || 0) - Number(a.input_price_per_1k_tokens || 0)));
 
+        clearTimeout(pendingChunkTimer);
+        pendingChunkTimer = 0;
+        list.scrollTop = 0;
+        const token = ++renderToken;
         filterBar?.setResultCount(`${models.length} / ${allModels.length} ${t('个模型')}`);
-        setHTML(list, models.length ? models.map(model => {
-          const price = model.input_price_per_1k_tokens != null ? `¥${model.input_price_per_1k_tokens}/1K` : '';
-          const okBadge = model.test_ok === true ? `<span class="blora-tag" data-variant="success">${model.test_latency_ms != null ? `${model.test_latency_ms}ms` : t('通过')}</span>` : '';
-          return `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === this.selectedModel()}"><strong>${escape(model.name || String(model.id))}</strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}${price ? `<small>${escape(price)}</small>` : ''}${okBadge}</button>`;
-        }).join('') : `<p role="status">${t('暂无可用模型')}</p>`);
-        list.querySelectorAll('[data-model-id]').forEach(button => button.addEventListener('click', () => {
-          this.setModel(button.dataset.modelId);
-          modal.element.close('api');
-        }));
+        if (!models.length) {
+          setHTML(list, `<p role="status">${t('暂无可用模型')}</p>`);
+          return;
+        }
+        const selectedId = this.selectedModel();
+        const end = Math.min(chunkSize, models.length);
+        setHTML(list, models.slice(0, end).map(model => cardHtml(model, selectedId)).join(''));
+        let index = end;
+        if (index >= models.length) return;
+        const appendChunk = () => {
+          if (token !== renderToken || !modal.element.isConnected) return;
+          const nextEnd = Math.min(index + chunkSize, models.length);
+          list.insertAdjacentHTML('beforeend', models.slice(index, nextEnd).map(model => cardHtml(model, selectedId)).join(''));
+          index = nextEnd;
+          if (index < models.length) pendingChunkTimer = window.setTimeout(appendChunk, 0);
+        };
+        pendingChunkTimer = window.setTimeout(appendChunk, 0);
       };
+
+      list.addEventListener('click', (event) => {
+        const card = event.target?.closest?.('.ba-model-card[data-model-id]');
+        if (!card || !list.contains(card)) return;
+        this.setModel(card.dataset.modelId);
+        modal.element.close('api');
+      });
+
+      let filterBar = null;
 
       if (filterHost && typeof window.PageFilterBar === 'function') {
         filterBar = new window.PageFilterBar({
@@ -1571,10 +1651,14 @@
       }
 
       modal.promise.finally(() => {
+        renderToken += 1;
+        clearTimeout(pendingChunkTimer);
         filterBar?.destroy?.();
         this.modelLibraryDialog = null;
+        document.body.classList.remove('ba-model-library-active');
         document.getElementById('baModelPicker')?.focus();
       });
+      document.body.classList.add('ba-model-library-active');
       render();
       filterHost?.querySelector('[data-ml-filter="q"]')?.focus();
     },

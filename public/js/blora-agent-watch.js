@@ -7,6 +7,18 @@
   let lastClockText = '';
   let watchActive = false;
   let pageObserver = null;
+  let syncScheduled = false;
+
+  function scheduleSyncWatchActive() {
+    if (syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      syncWatchActive();
+    };
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run);
+    else window.setTimeout(run, 0);
+  }
 
   function syncWatchActive() {
     const next = watchQuery.matches && !!document.querySelector('#bloraAgentPage.active');
@@ -74,13 +86,13 @@
     else if (typeof watchQuery.addListener === 'function') watchQuery.addListener(onViewportChange);
     const page = document.getElementById('bloraAgentPage');
     if (page && window.MutationObserver) {
-      pageObserver = new MutationObserver(syncWatchActive);
+      pageObserver = new MutationObserver(scheduleSyncWatchActive);
       pageObserver.observe(page, { attributes: true, attributeFilter: ['class'] });
     }
     for (const type of ['crewrouter:page', 'hashchange', 'popstate']) {
-      window.addEventListener(type, syncWatchActive, { passive: true });
+      window.addEventListener(type, scheduleSyncWatchActive, { passive: true });
     }
-    window.addEventListener('pageshow', syncWatchActive, { passive: true });
+    window.addEventListener('pageshow', scheduleSyncWatchActive, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) stopClock();
       else if (watchQuery.matches) startClock();
