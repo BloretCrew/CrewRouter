@@ -81,6 +81,10 @@
       window.addEventListener(type, syncWatchActive, { passive: true });
     }
     window.addEventListener('pageshow', syncWatchActive, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopClock();
+      else if (watchQuery.matches) startClock();
+    });
     onViewportChange(watchQuery);
   }
 

@@ -213,6 +213,8 @@
     overflow: visible !important;
     max-width: none !important;
     font-size: var(--w-font);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120vw;
   }
   #bloraAgentPage .ba-thread > * { max-width: 100% !important; }
   #bloraAgentPage #baThread .ba-bubble {
@@ -632,6 +634,7 @@
     color: #fff !important;
     box-sizing: border-box !important;
   }
+  body.ba-watch-active blora-dialog[open] { contain: layout paint style; }
   body.ba-watch-active blora-dialog[open]::part(backdrop) { background: rgba(0, 0, 0, .72) !important; }
   body.ba-watch-active blora-dialog[open]::part(header) { padding: 4.8vw 5.6vw 2.4vw !important; }
   body.ba-watch-active blora-dialog[open]::part(title) {
@@ -793,6 +796,7 @@
   }
   #bloraAgentPage .ba-history.is-open { transform: none !important; visibility: visible; transition-delay: 0s !important; }
   #bloraAgentPage .ba-history::-webkit-scrollbar { display: none; }
+  #bloraAgentPage .ba-history:not(.is-open) { content-visibility: hidden; }
   #bloraAgentPage .ba-history__bar {
     position: sticky !important;
     top: 0;
