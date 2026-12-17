@@ -793,6 +793,7 @@
         this._libraryKeysExpanded = false;
         setHTML(chipsContainer, '');
         chipsContainer._crLibraryKeySelectorHtml = '';
+        chipsContainer._crLibraryKeySelectorSignature = '';
         this._renderLibraryStickyKeyBtn();
         return;
       }
@@ -818,31 +819,64 @@
           ? `<button type="button" class="ml-key-choice ml-key-expand" aria-expanded="true" onclick="app.toggleLibraryKeysExpand()">${escapeHtml(t('收起'))}</button>`
           : '';
       const groupEntries = [...groups.entries()];
-      const html = `<div class="ml-key-choices" role="group" aria-label="${escapeHtml(t('切换 Key'))}">
+      const buildHtml = (withState) => `<div class="ml-key-choices" role="group" aria-label="${escapeHtml(t('切换 Key'))}">
         ${groupEntries.map(([groupName, groupKeys], index) => `<div class="ml-key-choice-group"><span class="ml-key-choice-group-title">${escapeHtml(groupName)}</span>${groupKeys.map(key => {
           const keyName = key.name || 'API Key';
           const modelName = key.current_model_name || key.current_model_id || t('未绑定');
           const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
           const isRecentlyActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
-          return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
+          const selected = withState && String(key.id) === selectedId;
+          return `<button type="button" class="ml-key-choice${selected ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${selected}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
         }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
       </div>`;
-      if (chipsContainer._crLibraryKeySelectorHtml !== html) {
+      const signature = buildHtml(false);
+      const html = buildHtml(true);
+      if (chipsContainer._crLibraryKeySelectorSignature !== signature) {
         setHTML(chipsContainer, html);
         chipsContainer._crLibraryKeySelectorHtml = html;
+        chipsContainer._crLibraryKeySelectorSignature = signature;
+      } else {
+        this._patchLibraryKeyChipsState(chipsContainer, keys, selectedId);
       }
       if (!this._librarySkipKeySelectorStickyRender) this._renderLibraryStickyKeyBtn();
     },
 
-    _syncLibraryKeyChipsSelection(keyId) {
-      const chips = document.querySelectorAll('#modelLibraryBindingSummary #libraryKeyChips .ml-key-choice[data-key-id]');
-      if (!chips.length) return;
-      const selectedId = String(keyId ?? '');
+    _patchLibraryKeyChipsState(chipsContainer, keys, selectedId) {
+      const keyMap = new Map(keys.map(key => [String(key.id), key]));
+      const chips = chipsContainer.querySelectorAll('.ml-key-choice[data-key-id]');
       chips.forEach(button => {
-        const selected = String(button.dataset.keyId || '') === selectedId;
+        const keyId = String(button.dataset.keyId || '');
+        const key = keyMap.get(keyId);
+        if (!key) return;
+        const selected = keyId === selectedId;
         button.classList.toggle('is-selected', selected);
         button.setAttribute('aria-pressed', String(selected));
+        const keyName = key.name || 'API Key';
+        const modelName = key.current_model_name || key.current_model_id || t('未绑定');
+        const title = `${keyName} → ${modelName}`;
+        if (button.title !== title) button.title = title;
+        const modelEl = button.querySelector('.ml-key-choice-model');
+        if (modelEl) {
+          const modelText = String(modelName);
+          if (modelEl.textContent !== modelText) modelEl.textContent = modelText;
+          modelEl.classList.toggle('is-unbound', !key.current_model_id && !key.current_model_name);
+        }
       });
+    },
+
+    _syncLibraryKeyChipsSelection(keyId) {
+      const root = document.querySelector('#modelLibraryBindingSummary #libraryKeyChips') || document.getElementById('libraryKeyChips');
+      if (!root) return;
+      const selectedId = String(keyId ?? '');
+      root.querySelectorAll('.ml-key-choice.is-selected').forEach(button => {
+        if (String(button.dataset.keyId || '') === selectedId) return;
+        button.classList.remove('is-selected');
+        button.setAttribute('aria-pressed', 'false');
+      });
+      const target = root.querySelector(`.ml-key-choice[data-key-id="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(selectedId) : selectedId.replace(/["\\]/g, '\\$&')}"]`);
+      if (!target) return;
+      target.classList.add('is-selected');
+      target.setAttribute('aria-pressed', 'true');
     },
 
     toggleLibraryKeysExpand() {

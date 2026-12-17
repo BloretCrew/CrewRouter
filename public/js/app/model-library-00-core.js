@@ -38,6 +38,7 @@
         // 存储原始数据用于筛选
         this._libraryData = libraryData;
         this._libraryCurrentModel = currentModel;
+        this._invalidateLibraryModelInfoLookup?.();
 
         // 填充供应商筛选下拉框
         this._populateProviderFilter(libraryData);

@@ -236,6 +236,7 @@
         });
       }
       this._libraryData.starred_models = next;
+      this._invalidateLibraryModelInfoLookup?.();
     },
 
     async toggleLibraryStar(teamId, providerId, modelId, starred) {

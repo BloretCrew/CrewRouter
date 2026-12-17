@@ -425,6 +425,7 @@
             if (hit) {
               // 合并进当前列表以便渲染
               provider.models = data.models || [];
+              this._invalidateLibraryModelInfoLookup?.();
               provider.models_loaded = true;
               provider.models_page = data.pagination?.page || 1;
               provider.pagination = data.pagination;
@@ -480,6 +481,8 @@
         return this.applyHarnessModelToKey(keyId, bindTarget, modelId);
       }
 
+      const requestToken = (this._libraryModelSelectionToken || 0) + 1;
+      this._libraryModelSelectionToken = requestToken;
       const previousModelId = this._libraryCurrentModel?.id ?? null;
       const previousKeyId = this._librarySelectedKeyId;
       const keyObj = this._libraryKeys.find(k => k.id === keyId);
@@ -490,6 +493,7 @@
       try {
         if (changed) {
           resolvedInfo = await this._resolveLibraryModelInfo(modelId);
+          if (this._libraryModelSelectionToken !== requestToken) return;
           this._libraryCurrentModel = resolvedInfo;
           this._librarySelectedKeyId = keyId;
           if (keyObj) {
@@ -512,8 +516,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ modelId })
         });
+        if (this._libraryModelSelectionToken !== requestToken) return;
         if (res.ok) {
           const info = resolvedInfo || await this._resolveLibraryModelInfo(modelId);
+          if (this._libraryModelSelectionToken !== requestToken) return;
           this._libraryCurrentModel = info;
 
           // 更新本地 Key 数据的当前模型/供应商，让顶部信息卡片与芯片同步更新
@@ -539,12 +545,14 @@
           this.showToast(`${t('已绑定：')}${modelName || modelId}`, 'success');
         } else {
           const err = await res.json().catch(() => ({}));
-          this._rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied);
+          if (this._libraryModelSelectionToken !== requestToken) return;
+          this._rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied, requestToken);
           console.error(t('[模型库] 应用模型失败:'), err);
           this.showToast(err.error || t('设置失败'), 'error');
         }
       } catch (error) {
-        this._rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied);
+        if (this._libraryModelSelectionToken !== requestToken) return;
+        this._rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied, requestToken);
         console.error(t('[模型库] 设置模型异常:'), error);
         this.showToast(t('设置失败'), 'error');
       }
@@ -555,8 +563,9 @@
       }
     },
 
-    _rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied) {
+    _rollbackLibraryModelSelection(keyId, modelId, previousKeyId, previousModelId, previousKeyState, optimisticApplied, requestToken) {
       if (!optimisticApplied) return;
+      if (requestToken != null && this._libraryModelSelectionToken !== requestToken) return;
       const keyObj = this._libraryKeys.find(k => k.id === keyId);
       if (keyObj && previousKeyState) Object.assign(keyObj, previousKeyState);
       this._applyLibraryKeyCurrentModel(previousKeyState);
@@ -806,29 +815,18 @@
     },
 
     async _resolveLibraryModelInfo(modelId) {
+      const normalizedModelId = String(modelId ?? '');
       let selectedModel = null;
       let providerName = '';
-      if (this._libraryGlobalSearchResults?.models) {
-        selectedModel = this._libraryGlobalSearchResults.models.find(
-          m => String(m.model_id || m.id) === String(modelId)
-        );
-        if (selectedModel) providerName = selectedModel.provider_name || '';
-      }
-      if (!selectedModel && this._libraryData) {
-        for (const team of this._libraryData.teams || []) {
-          for (const provider of team.providers || []) {
-            selectedModel = (provider.models || []).find(m => String(m.model_id) === String(modelId));
-            if (selectedModel) {
-              providerName = selectedModel.provider_name || provider.provider_name || '';
-              break;
-            }
-          }
-          if (selectedModel) break;
-        }
+      const lookup = this._getLibraryModelInfoLookup();
+      const indexed = lookup?.get(normalizedModelId);
+      if (indexed) {
+        selectedModel = indexed.model;
+        providerName = selectedModel.provider_name || indexed.providerName || '';
       }
       if (!selectedModel) {
         try {
-          const res = await fetch(`/api/user/models/${encodeURIComponent(modelId)}/info`);
+          const res = await fetch(`/api/user/models/${encodeURIComponent(normalizedModelId)}/info`);
           if (res.ok) {
             selectedModel = await res.json();
             providerName = selectedModel.provider_name || '';
@@ -839,15 +837,50 @@
       }
       return selectedModel
         ? {
-            id: selectedModel.model_id || selectedModel.id || modelId,
-            name: selectedModel.name || modelId,
+            id: selectedModel.model_id || selectedModel.id || normalizedModelId,
+            name: selectedModel.name || normalizedModelId,
             provider_name: providerName || selectedModel.provider_name || '',
             test_ok: selectedModel.test_ok ?? null,
             test_latency_ms: selectedModel.test_latency_ms ?? null,
             test_tokens_per_second: selectedModel.test_tokens_per_second ?? null,
             test_tested_at: selectedModel.test_tested_at ?? null
           }
-        : { id: modelId, name: modelId, provider_name: '' };
+        : { id: normalizedModelId, name: normalizedModelId, provider_name: '' };
+    },
+
+    _invalidateLibraryModelInfoLookup() {
+      this._libraryModelInfoLookup = null;
+    },
+
+    _getLibraryModelInfoLookup() {
+      const data = this._libraryData;
+      const search = this._libraryGlobalSearchResults;
+      const signature = [
+        data?.teams?.length || 0,
+        data?.starred_models?.length || 0,
+        search?.models?.length || 0,
+        this._libraryDataGeneration || 0,
+        this._libraryProviderModelsGeneration || 0,
+        this._libraryStarredGeneration || 0
+      ].join(':');
+      if (this._libraryModelInfoLookup?.signature === signature) return this._libraryModelInfoLookup.index;
+      const index = new Map();
+      const addModel = (model, providerName = '') => {
+        const id = model?.model_id ?? model?.id;
+        if (id == null) return;
+        const key = String(id);
+        if (index.has(key)) return;
+        index.set(key, { model, providerName: model.provider_name || providerName || '' });
+      };
+      (search?.models || []).forEach(model => addModel(model, model.provider_name || ''));
+      for (const team of data?.teams || []) {
+        for (const provider of team.providers || []) {
+          for (const model of provider.models || []) addModel(model, provider.provider_name || '');
+        }
+      }
+      (data?.starred_models || []).forEach(model => addModel(model, model.provider_name || ''));
+      this._libraryModelInfoLookup = { signature, index };
+      return index;
     },
 
     async _setCurrentModelLocally(modelId, options = {}) {

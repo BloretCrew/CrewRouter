@@ -209,6 +209,7 @@
 
         this._libraryGlobalSearchMode = true;
         this._libraryGlobalSearchResults = data;
+        this._invalidateLibraryModelInfoLookup?.();
         this._renderLibraryGlobalSearchResults(data);
         await this.refreshModelTestResults?.();
         const total = data.pagination?.total ?? (data.models || []).length;
@@ -317,6 +318,7 @@
 
       this._libraryGlobalSearchMode = false;
       this._libraryGlobalSearchResults = null;
+      this._invalidateLibraryModelInfoLookup?.();
 
       const data = this._libraryData;
       const currentModel = this._libraryCurrentModel;
@@ -437,9 +439,20 @@
     _syncLibraryModelSelectionDom() {
       const currentId = this._libraryCurrentModel?.id;
       const hasCurrent = currentId != null && String(currentId) !== '';
-      document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]').forEach(item => {
-        const isCurrent = hasCurrent && String(item.dataset.modelId) === String(currentId);
-        item.classList.toggle('selected', isCurrent);
+      const container = document.getElementById('modelLibraryContent');
+      if (!container) return;
+      const nextId = hasCurrent ? String(currentId) : '';
+      const cssEscape = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape.bind(CSS)
+        : value => String(value).replace(/["\\]/g, '\\$&');
+
+      container.querySelectorAll('.model-library-item.selected').forEach(item => {
+        if (nextId && String(item.dataset.modelId || '') === nextId) return;
+        item.classList.remove('selected');
+      });
+      if (!nextId) return;
+      container.querySelectorAll(`.model-library-item[data-model-id="${cssEscape(nextId)}"]`).forEach(item => {
+        item.classList.add('selected');
       });
     },
 

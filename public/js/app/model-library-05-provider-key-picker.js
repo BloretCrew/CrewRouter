@@ -4,13 +4,20 @@
   Object.assign(parts, {
     _applyUptimeCacheToDom(modelIds) {
       if (!this._uptimeCache) return;
-      const ids = modelIds || Object.keys(this._uptimeCache);
-      for (const id of ids) {
+      const requestedIds = modelIds ? new Set(modelIds.filter(Boolean).map(String)) : null;
+      const cacheKeys = new Map();
+      const cssEscape = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape.bind(CSS)
+        : value => String(value).replace(/["\\]/g, '\\$&');
+      const updateNode = (el, id) => {
         const summary = this._uptimeCache[id];
-        if (!summary) continue;
-        document.querySelectorAll(`.model-uptime[data-uptime-model="${CSS.escape(String(id))}"], .ml-model-uptime[data-uptime-model="${CSS.escape(String(id))}"]`).forEach(el => {
-          const cacheKey = `${this._uptimeDays}:${JSON.stringify(summary)}`;
-          if (el.dataset && el.dataset.uptimeCacheKey === cacheKey) return;
+        if (!summary) return;
+        let cacheKey = cacheKeys.get(id);
+        if (!cacheKey) {
+          cacheKey = `${this._uptimeDays}:${JSON.stringify(summary)}`;
+          cacheKeys.set(id, cacheKey);
+        }
+        if (el.dataset && el.dataset.uptimeCacheKey === cacheKey) return;
           const name = el.getAttribute('data-uptime-name') || id;
           const wrap = document.createElement('div');
           const html = el.closest('#modelLibraryPage')
@@ -23,8 +30,20 @@
           const focused = document.activeElement === el;
           el.replaceWith(next);
           if (focused) next.focus({ preventScroll: true });
-        });
+      };
+
+      if (requestedIds && requestedIds.size <= 4) {
+        for (const id of requestedIds) {
+          const selector = `.model-uptime[data-uptime-model="${cssEscape(id)}"], .ml-model-uptime[data-uptime-model="${cssEscape(id)}"]`;
+          document.querySelectorAll(selector).forEach(el => updateNode(el, id));
+        }
+        return;
       }
+      document.querySelectorAll('.model-uptime[data-uptime-model], .ml-model-uptime[data-uptime-model]').forEach(el => {
+        const id = String(el.getAttribute('data-uptime-model') || '');
+        if (!id || (requestedIds && !requestedIds.has(id))) return;
+        updateNode(el, id);
+      });
     },
 
     async showModelUptimeDetail(modelId, modelName) {
@@ -359,6 +378,7 @@
 
         provider.models = Array.isArray(data.models) ? data.models : [];
         provider.models_loaded = true;
+        this._invalidateLibraryModelInfoLookup?.();
         provider.models_page = data.pagination?.page || page;
         provider.models_query_key = queryKey;
         provider.pagination = data.pagination || {
