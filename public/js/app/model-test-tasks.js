@@ -139,9 +139,7 @@
   function renderModelTestCard(card, result) {
     if (!card || !syncApp || !result || (result.ok !== true && result.ok !== false)) return;
     const ok = result.ok === true;
-    for (const badge of card.querySelectorAll('.ml-model-test-badge')) {
-      if (!ok || !badge.classList.contains('fail')) badge.remove();
-    }
+    for (const badge of card.querySelectorAll('.ml-model-test-badge')) badge.remove();
 
     if (!ok) {
       const ensureHost = () => {
