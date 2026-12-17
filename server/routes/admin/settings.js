@@ -131,7 +131,7 @@ function parsePagingQuery(query) {
   const rawPage = Number.parseInt(query.page, 10);
   const rawPageSize = Number.parseInt(query.page_size, 10);
   const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
-  const pageSize = Number.isFinite(rawPageSize) ? Math.min(100, Math.max(1, rawPageSize)) : 20;
+  const pageSize = Number.isFinite(rawPageSize) ? Math.min(20, Math.max(1, rawPageSize)) : 20;
   return { page, pageSize, offset: (page - 1) * pageSize };
 }
 

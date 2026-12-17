@@ -704,6 +704,7 @@ async function ensureNotificationSettings() {
       )
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_user_notifications_user_created ON user_notifications(user_id, created_at DESC)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_user_notifications_user_id ON user_notifications(user_id, id DESC)');
     Logger.info('[迁移] Bark 通知与用户通知表已就绪');
   } catch (err) {
     Logger.error(`[迁移] Bark 通知迁移跳过: ${err.message}`);

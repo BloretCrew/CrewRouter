@@ -18,6 +18,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const html = read('public/pages/console.html');
 const settingsJs = read('public/js/app/settings.js');
+const notificationsJs = read('server/utils/notifications.js');
+const baseMigration = read('server/db/migrations/base.js');
 const zh = JSON.parse(read('lang/zh.json'));
 const en = JSON.parse(read('lang/en.json'));
 
@@ -80,4 +82,10 @@ test('新增文案在中英文目录中都有条目', () => {
   assert.equal(en['Harness Hook 上报'], 'Harness Hook Reporting');
   assert.equal(en['复制命令'], 'Copy command');
   assert.equal(en['合并推送'], 'Digest notifications');
+});
+
+test('通知历史使用与游标一致的 id 倒序，并具备对应复合索引', () => {
+  assert.doesNotMatch(notificationsJs, /ORDER BY created_at DESC/);
+  assert.equal((notificationsJs.match(/ORDER BY id DESC LIMIT \$2/g) || []).length, 2);
+  assert.match(baseMigration, /CREATE INDEX IF NOT EXISTS idx_user_notifications_user_id\s+ON user_notifications\(user_id, id DESC\)/);
 });

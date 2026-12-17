@@ -180,6 +180,22 @@
     syncDropdownAncestors(el, false);
   }
 
+  function stabilizeDialogFocus(event) {
+    var target = event.target;
+    if (!target || !target.tagName) return;
+    if (target.tagName !== 'BLORA-DIALOG' && target.tagName !== 'BLORA-DRAWER') return;
+    var active = document.activeElement;
+    if (!active || typeof active.closest !== 'function' || !active.closest('.blora-dropdown__menu')) return;
+    var trigger = active.closest('blora-dropdown')?.querySelector('[data-dropdown-trigger]');
+    if (trigger && trigger.getClientRects().length > 0 && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    } else if (typeof active.blur === 'function') {
+      active.blur();
+    }
+  }
+
+  document.addEventListener('blora-before-open', stabilizeDialogFocus, true);
+
   function closeOpenDropdownsOnOutsidePointer(event) {
     var path = typeof event.composedPath === 'function' ? event.composedPath() : [];
 

@@ -11,6 +11,84 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const ADMIN_BILLING_FIXTURE = `(() => {
+  if (location.protocol !== 'http:' || window.__crAdminBillingFixtureInstalled) return;
+  window.__crAdminBillingFixtureInstalled = true;
+  const quotes = Array.from({ length: 25 }, (_, index) => ({
+    model_id: 'fixture-model-' + (index + 1),
+    model_name: 'Fixture Model ' + (index + 1),
+    source: 'p:1',
+    upstream_model_id: 'fixture-upstream-' + (index + 1),
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input_price: 1,
+    output_price: 2,
+    cached_input_price: null,
+    image_input_price: null,
+    fetched_at: '2026-12-17T00:00:00.000Z',
+    source_status: 'ok',
+    source_error: null,
+    provider_name: 'Fixture Provider',
+    provider_id: 1,
+    eligible_for_fit: true,
+    exchange_rate: 7,
+  }));
+  const previewModels = Array.from({ length: 25 }, (_, index) => ({
+    model_id: 'fixture-model-' + (index + 1),
+    name: 'Fixture Model ' + (index + 1),
+    status: 'ready',
+    current_multiplier: 1,
+    proposed_multiplier: 1.1,
+    target_multiplier: 1.2,
+    quote_currency: 'CNY',
+    input_price_cny_per_million: 7,
+    output_price_cny_per_million: 14,
+    exchange_rate: 7,
+    source: 'p:1',
+    window_days: 30,
+    quotes: [],
+  }));
+  const originalFetch = window.fetch.bind(window);
+  window.__crAdminBillingRequests = [];
+  const json = data => new Response(JSON.stringify(data), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  window.fetch = async (input, init) => {
+    const raw = typeof input === 'string' ? input : input?.url;
+    const url = new URL(raw, location.origin);
+    if (url.pathname === '/api/admin/billing-rates') {
+      const view = url.searchParams.get('view');
+      const page = Math.max(1, Number.parseInt(url.searchParams.get('page'), 10) || 1);
+      const pageSize = Math.min(20, Math.max(1, Number.parseInt(url.searchParams.get('page_size'), 10) || 20));
+      const offset = (page - 1) * pageSize;
+      window.__crAdminBillingRequests.push(url.pathname + url.search);
+      const settings = { enabled: false, interval_days: 7, max_change_percent: 10, window_days: 30 };
+      if (view === 'summary') {
+        return json({
+          settings,
+          sources: [{ source: 'p:1', provider_id: 1, provider_name: 'Fixture Provider', status: 'ok', error: null, last_checked_at: '2026-12-17T00:00:00.000Z', quote_count: 25 }],
+          pending_preview: { generated_at: 'fixture-preview', model_count: 25 },
+          quote_count: 25,
+        });
+      }
+      if (view === 'quotes') {
+        return json({
+          settings,
+          quotes: quotes.slice(offset, offset + pageSize),
+          pagination: { page, page_size: pageSize, total: quotes.length, total_pages: Math.ceil(quotes.length / pageSize) },
+        });
+      }
+      if (view === 'preview') {
+        return json({
+          pending_preview: { generated_at: 'fixture-preview', models: previewModels.slice(offset, offset + pageSize) },
+          pagination: { page, page_size: pageSize, total: previewModels.length, total_pages: Math.ceil(previewModels.length / pageSize) },
+        });
+      }
+    }
+    return originalFetch(input, init);
+  };
+})()`;
 
 if (process.argv.includes('--server')) {
   startServer();
@@ -165,7 +243,7 @@ class CDP {
     return result.result.value;
   }
   async wait(expression) {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 180; i++) {
       try {
         if (await this.evaluate(expression)) return;
       } catch (error) {
@@ -259,6 +337,7 @@ async function main() {
     for (const domain of ['Page', 'Runtime', 'Network']) await cdp.send(`${domain}.enable`);
     await cdp.send('Network.setBlockedURLs', { urls: ['https://*', 'http://localhost:*'] });
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.protocol==='http:'){localStorage.setItem('language','zh');localStorage.setItem('theme','light');}` });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: ADMIN_BILLING_FIXTURE });
     const request = (route, body) => fetch(base + route, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => { assert.ok(r.ok); return r.json(); });
     const browserCheck = async (expression, message) => check(await cdp.evaluate(expression), message);
     const save = '[onclick="app.saveSignatureSettings()"]';
@@ -270,7 +349,18 @@ async function main() {
       await cdp.click(`[onclick="app.showKeyOptions(${id})"]`);
       await cdp.wait("document.querySelector('#keyOptionsModal').hasAttribute('open')");
     };
-    const closeOptions = () => cdp.click('#keyOptionsModal [data-variant="secondary"]');
+    const waitModalClosed = selector => cdp.wait(`(() => {
+      const modal = document.querySelector(${JSON.stringify(selector)});
+      if (!modal || modal.hasAttribute('open')) return false;
+      const shadow = modal.shadowRoot;
+      if (!shadow) return true;
+      const running = [...shadow.querySelectorAll('*')].some(el => (el.getAnimations?.() || []).some(a => a.playState === 'running'));
+      return !running && !document.activeElement?.closest?.('.blora-dropdown__menu');
+    })()`);
+    const closeOptions = async () => {
+      await cdp.click('#keyOptionsModal [data-variant="secondary"]');
+      await waitModalClosed('#keyOptionsModal');
+    };
     const openSignatureSettings = async () => {
       const visible = "(() => { const panel=document.querySelector('#settingsPage [data-settings-panel=\"signature\"]'); return !!panel&&!panel.hidden&&panel.getClientRects().length>0; })()";
       if (await cdp.evaluate(visible)) return;
@@ -315,6 +405,17 @@ async function main() {
       fs.writeFileSync(file, Buffer.from(image.data, 'base64'));
       console.log(`Screenshot: ${file}`);
     };
+    const setTheme = async value => {
+      await cdp.evaluate(`(() => {
+        localStorage.setItem('theme', ${JSON.stringify(value)});
+        if (window.themeManager) { themeManager.theme=${JSON.stringify(value)}; themeManager.applyTheme(); }
+        document.documentElement.classList.toggle('light', ${JSON.stringify(value)} === 'light');
+        document.documentElement.classList.toggle('dark', ${JSON.stringify(value)} === 'dark');
+        document.documentElement.dataset.theme = ${JSON.stringify(value)};
+        document.documentElement.dataset.bloraColorScheme = ${JSON.stringify(value)};
+      })()`);
+      await sleep(250);
+    };
     const selectMode = async mode => {
       await cdp.click('#keySignatureMode');
       const point = await cdp.evaluate(`(() => {const e=document.querySelector('#keySignatureMode').shadowRoot.querySelector('[data-value="${mode}"]');const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -342,7 +443,11 @@ async function main() {
       await cdp.click('[onclick="app.showKeySignature(1)"]');
       await cdp.wait("document.querySelector('#keySignatureModal').hasAttribute('open')");
     };
-    for (const width of [1440, 390]) {
+    const focusOutOfDropdown = "!document.activeElement?.closest?.('.blora-dropdown__menu')";
+    const waitSignatureSaved = async () => {
+      await cdp.wait("!app._signatureSaving&&!app._signatureSavePending&&!app._signatureSaveTimer");
+    };
+    if (!process.argv.includes('--admin-only')) for (const width of [1440, 390]) {
       const before = assertions;
       await request('/__settings/reset', {});
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width === 390 });
@@ -351,7 +456,17 @@ async function main() {
       await cdp.send('Page.navigate', { url: `${base}/console#settings` });
       await cdp.wait("document.readyState!=='loading'&&typeof app!=='undefined'&&!!app.user&&!!customElements.get('blora-switch')&&document.querySelector('#settingsPage').classList.contains('active')");
       await sleep(500);
-      await cdp.click('[data-settings-category="signature"]');
+      const isCompact = await cdp.evaluate('innerWidth <= 640');
+      const settingsView = await cdp.evaluate("document.querySelector('#settingsPage .settings-shell').dataset.settingsView");
+      check(settingsView === (isCompact ? 'list' : 'detail'), `${isCompact ? 'mobile' : 'desktop'} settings opens in ${isCompact ? 'list' : 'detail'} view`);
+      if (isCompact) {
+        await browserCheck("document.querySelector('#settingsPage .settings-sidebar').getClientRects().length>0&&document.querySelector('#settingsPage .settings-content').getClientRects().length===0", 'mobile settings starts on category list');
+        await cdp.click('[data-settings-category="signature"]');
+        await browserCheck("document.querySelector('#settingsPage .settings-sidebar').getClientRects().length===0&&document.querySelector('#settingsPage .settings-content').getClientRects().length>0", 'mobile category tap opens detail');
+      } else {
+        await browserCheck("document.querySelector('#settingsPage .settings-sidebar').getClientRects().length>0&&document.querySelector('#settingsPage .settings-content').getClientRects().length>0", 'desktop settings keeps sidebar and content visible');
+        await cdp.click('[data-settings-category="signature"]');
+      }
       await cdp.wait('app._signatureFormReady');
       await browserCheck("[...document.querySelectorAll('#settingsPage .content-section')].filter(e=>e.getClientRects().length).every(e=>e.classList.contains('settings-category-signature'))&&document.querySelector('#changePasswordForm').getClientRects().length===0&&document.querySelector('#notificationsList').getClientRects().length===0", 'signature category excludes password and notifications, not just marked sections');
       await cdp.evaluate("app.showSettingsCategory('security')");
@@ -383,14 +498,18 @@ async function main() {
       await browserCheck("document.querySelector('#apiSignatureTemplate').value===''&&document.querySelector('#signaturePreview').textContent.includes('空模板')", 'user empty template persists without default fallback');
       await cdp.click('#apiSignatureToggle');
       await browserCheck(`!document.querySelector('#apiSignatureToggle').checked&&document.querySelector('#signaturePreview').textContent.includes('关闭')`, 'disabled state remains visible in preview');
+      await waitSignatureSaved();
       await request('/__settings/fail', { kind: 'http' });
       await cdp.click(save);
       await cdp.wait("!app._signatureSaving&&document.querySelector('#signatureSaveStatus').style.color==='var(--destructive)'");
       await request('/__settings/fail', { kind: null });
+      await waitSignatureSaved();
       await cdp.click(save); await cdp.wait('app.signatureConfig.enabled===false');
+      await waitSignatureSaved();
       for (const kind of ['http', 'logical', 'malformed', 'network']) {
         await cdp.click('#apiSignatureToggle');
         await cdp.input('#apiSignatureTemplate', `Retry ${kind} ${width}`);
+        await waitSignatureSaved();
         const cached = await cdp.evaluate('JSON.stringify(app.signatureConfig)');
         const persisted = (await request('/__settings/state')).user;
         await request('/__settings/fail', { kind });
@@ -399,9 +518,11 @@ async function main() {
         await browserCheck(`JSON.stringify(app.signatureConfig)===${JSON.stringify(cached)}&&document.querySelector('#apiSignatureTemplate').value==='Retry ${kind} ${width}'`, `${kind} failure preserves cache and draft`);
         check(JSON.stringify((await request('/__settings/state')).user) === JSON.stringify(persisted), `${kind} failure does not persist`);
         await request('/__settings/fail', { kind: null });
+        await waitSignatureSaved();
         await cdp.click(save); await cdp.wait(`app.signatureConfig.enabled===true&&app.signatureConfig.template==='Retry ${kind} ${width}'`);
         await cdp.click('#apiSignatureToggle'); await cdp.click(save);
         await cdp.wait('app.signatureConfig.enabled===false');
+        await waitSignatureSaved();
       }
       // GET 失败不产生关闭状态的假缓存，重试不丢旧草稿。
       await cdp.evaluate("app._signatureFormReady=false;document.querySelector('#apiSignatureTemplate').value='unsaved draft'");
@@ -439,7 +560,8 @@ async function main() {
       await browserCheck("document.querySelector('#keySignatureMode').value==='inherit'&&document.querySelector('#keySignatureTemplate').getClientRects().length>0&&document.querySelector('#keySignaturePreview').textContent.includes('User')", 'Key inherits current user signature state and leaves template editable');
       await cdp.input('#keySignatureTemplate', `Key ${width} {cache_hit}% {group_name}`);
       await browserCheck(`document.querySelector('#keySignaturePreview').textContent.includes('Key ${width} 78% 我的团队')`, 'inherit mode with enabled user permits a Key template override');
-      await cdp.click(keySave); await cdp.wait("!document.querySelector('#keySignatureModal').hasAttribute('open')");
+      await cdp.click(keySave); await waitModalClosed('#keySignatureModal');
+      await browserCheck(focusOutOfDropdown, 'closing API Key signature dialog leaves no dropdown menu focus');
       check((await request('/__settings/state')).keys[0].signature_enabled === null && (await request('/__settings/state')).keys[0].signature_template.startsWith('Key'), 'Key PUT persists enabled null plus nonempty template');
       await openSignature();
       await browserCheck("document.querySelector('#keySignatureTemplate').value.startsWith('Key')", 'Key override survives reopen');
@@ -452,6 +574,8 @@ async function main() {
       // 全部开关三态 × 用户开关 × 用户/Key 空非空模板，预览必须匹配服务端解析规则。
       for (const userEnabled of [false, true]) for (const userTemplate of ['', 'User {model}']) for (const keyTemplate of [null, '', 'Key {model}']) {
         await cdp.click(keyCancel);
+        await waitModalClosed('#keySignatureModal');
+        await browserCheck(focusOutOfDropdown, 'canceling API Key signature dialog leaves no dropdown menu focus');
         await request('/__settings/config', { user: { api_signature_enabled: userEnabled, api_signature_template: userTemplate }, key: { id: 1, signature_enabled: null, signature_template: keyTemplate } });
         await openSignature();
         for (const mode of ['inherit', 'enable', 'disable']) {
@@ -482,14 +606,17 @@ async function main() {
         check(JSON.stringify((await request('/__settings/state')).keys[0]) === previous, `${kind} Key failure does not persist`);
       }
       await request('/__settings/fail', { kind: null });
-      await cdp.click(keySave); await cdp.wait("!document.querySelector('#keySignatureModal').hasAttribute('open')");
+      await cdp.click(keySave); await waitModalClosed('#keySignatureModal');
+      await browserCheck(focusOutOfDropdown, 'saving API Key signature dialog leaves no dropdown menu focus');
       await openSignature(); await selectMode('disable');
-      await cdp.click(keySave); await cdp.wait("!document.querySelector('#keySignatureModal').hasAttribute('open')");
+      await cdp.click(keySave); await waitModalClosed('#keySignatureModal');
+      await browserCheck(focusOutOfDropdown, 'saving disabled API Key signature leaves no dropdown menu focus');
       await reload('apiKeys'); await openSignature();
       await browserCheck("document.querySelector('#keySignatureMode').value==='disable'&&document.querySelector('#keySignaturePreview').textContent.includes('关闭')&&document.querySelector('#keySignatureTemplate').value==='Retry Key'", 'Key explicit off persists across page reload without clearing override');
       check((await request('/__settings/state')).keys[0].signature_enabled === false, 'Key force-off PUT sends false rather than null');
       await cdp.input('#keySignatureTemplate', ''); await selectMode('inherit');
-      await cdp.click(keySave); await cdp.wait("!document.querySelector('#keySignatureModal').hasAttribute('open')");
+      await cdp.click(keySave); await waitModalClosed('#keySignatureModal');
+      await browserCheck(focusOutOfDropdown, 'inheriting API Key signature leaves no dropdown menu focus');
       check((await request('/__settings/state')).keys[0].signature_template === null, 'empty Key template PUT normalizes null inheritance');
       const previousKey = await cdp.evaluate('app._currentSignatureKeyId');
       await request('/__settings/fail', { kind: 'http' });
@@ -508,7 +635,8 @@ async function main() {
         await openOptions(id);
         await browserCheck(`document.querySelector('#keyOptionQuotaWarning').checked===${initial}&&document.querySelector('#keyOptionCrewRouterCommands').checked===${initial}`, `key ${id} missing/explicit fields`);
         await cdp.click('#keyOptionQuotaWarning'); await cdp.click('#keyOptionCrewRouterCommands');
-        await cdp.click(optionsSave); await cdp.wait("!document.querySelector('#keyOptionsModal').hasAttribute('open')");
+        await cdp.click(optionsSave); await waitModalClosed('#keyOptionsModal');
+        await browserCheck(focusOutOfDropdown, `closing API Key options dialog ${id} leaves no dropdown menu focus`);
         await cdp.wait(`app._lastApiKeys?.find(key=>Number(key.id)===${id})?.quota_warning_enabled===${!initial}&&app._lastApiKeys?.find(key=>Number(key.id)===${id})?.crewrouter_commands===${!initial}`);
         await badgeCheck(id, !initial);
         await openOptions(id);
@@ -532,7 +660,9 @@ async function main() {
       await cdp.input('#injectPromptName', `Created ${width}`);
       await cdp.input('#injectPromptContent', 'Local browser-created prompt');
       await cdp.click('[onclick="app.saveInjectPrompt()"]');
-      await cdp.wait("!document.querySelector('#injectPromptModal').hasAttribute('open')&&!!document.querySelector('[data-inject-id=\"2\"]')");
+      await cdp.wait("!!document.querySelector('[data-inject-id=\"2\"]')");
+      await waitModalClosed('#injectPromptModal');
+      await browserCheck(focusOutOfDropdown, 'closing inject prompt dialog leaves no dropdown menu focus');
       const state = await request('/__settings/state');
       const creation = state.writes.find(write => write.path === '/api/user/inject-prompts');
       check(creation && !Object.hasOwn(creation.body, 'enabled') && state.prompts[1].enabled === false, 'create omits enabled; fixture applies server disabled default');
@@ -543,6 +673,96 @@ async function main() {
       await browserCheck("!document.querySelector('#apiSignatureToggle').checked", 'navigation returns to persisted disabled signature');
       check(state.writes.filter(write => /\/api-keys\/\d+\/(quota-warning|swallow-images|crewrouter-commands)$/.test(write.path)).length === 6, 'all six key option writes reached fixture');
       console.log(`PASS ${width}px: ${assertions - before} assertions`);
+    }
+    if (process.argv.includes('--admin-only') || !process.argv.includes('--signature-only')) {
+      for (const width of [1440, 390]) {
+        const before = assertions;
+        const compact = width === 390;
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: compact });
+        const openAdminSettings = async url => {
+          await cdp.send('Page.navigate', { url: 'about:blank' });
+          await cdp.wait("location.href==='about:blank'");
+          await cdp.send('Page.navigate', { url });
+          await cdp.wait("document.readyState!=='loading'&&typeof adminApp!=='undefined'&&!!adminApp.user&&document.querySelector('#adminSettingsPage').classList.contains('active')");
+          await sleep(500);
+        };
+        const clearBillingRequests = () => cdp.evaluate('window.__crAdminBillingRequests=[]');
+        const billingRequests = () => cdp.evaluate('window.__crAdminBillingRequests.slice()');
+        const visibleAdminPanels = "[...document.querySelectorAll('#adminSettingsPage .settings-panel[data-admin-settings-panel]')].filter(panel=>!panel.hidden&&panel.getClientRects().length>0)";
+        const adminLayoutCheck = async (message) => browserCheck(`(() => {
+          if (document.documentElement.scrollWidth > innerWidth + 1) return false;
+          const shell=document.querySelector('#adminSettingsPage .settings-shell');
+          const sidebar=shell?.querySelector('.settings-sidebar');
+          const content=shell?.querySelector('.settings-content');
+          if(!shell||!sidebar||!content)return false;
+          ${compact
+            ? "return shell.dataset.settingsView==='list' ? sidebar.getClientRects().length>0&&content.getClientRects().length===0 : sidebar.getClientRects().length===0&&content.getClientRects().length>0;"
+            : "return sidebar.getClientRects().length>0&&content.getClientRects().length>0&&shell.dataset.settingsView==='detail';"}
+        })()`, message);
+
+        await openAdminSettings(`${base}/admin#adminSettings`);
+        await clearBillingRequests();
+        if (compact) {
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='list'&&document.querySelector('#adminSettingsPage .settings-sidebar').getClientRects().length>0&&document.querySelector('#adminSettingsPage .settings-content').getClientRects().length===0", 'mobile admin settings opens on category list');
+          await cdp.click('[data-admin-settings-category="general"]');
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='detail'&&document.querySelector('#systemName').getClientRects().length>0", 'mobile admin category opens detail');
+        } else {
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='detail'&&document.querySelector('#systemName').getClientRects().length>0", 'desktop admin settings keeps sidebar and active detail');
+        }
+        check((await billingRequests()).length === 0, 'opening general category does not request automatic billing rates');
+        await cdp.evaluate("adminApp.showAdminSettingsCategory('billing')");
+        await cdp.wait("document.querySelector('#automaticBillingRatesQuotes tbody')?.children.length===20");
+        check((await billingRequests()).some(url => url.includes('view=quotes') && url.includes('page_size=20')), 'billing category requests paged quotes with page_size 20');
+        await browserCheck("document.querySelector('#automaticBillingRatesPreview tbody')?.children.length===20", 'automatic billing preview first page renders 20 rows');
+        await browserCheck("document.querySelector('#automaticBillingRatesPreview').textContent.includes('第 1 / 2 页 · 共 25 条')", 'automatic billing preview shows pagination summary');
+        await cdp.evaluate("document.querySelector('#automaticBillingRatesPreview .settings-pagination button:last-child').click()");
+        await cdp.wait("document.querySelector('#automaticBillingRatesPreview tbody')?.children.length===5");
+        await browserCheck("document.querySelector('#automaticBillingRatesPreview').textContent.includes('第 2 / 2 页 · 共 25 条')", 'automatic billing preview second page shows 5 rows');
+        await cdp.evaluate("document.querySelector('#automaticBillingRatesQuotes .settings-pagination button:last-child').click()");
+        await cdp.wait("document.querySelector('#automaticBillingRatesQuotes tbody')?.children.length===5");
+        check((await billingRequests()).some(url => url.includes('view=quotes') && url.includes('page=2') && url.includes('page_size=20')), 'automatic billing quotes page two keeps page_size 20');
+        const beforeCache = (await billingRequests()).length;
+        if (compact) {
+          await cdp.evaluate("adminApp.closeAdminSettingsDetail()");
+          await cdp.click('[data-admin-settings-category="general"]');
+          await cdp.evaluate("adminApp.closeAdminSettingsDetail()");
+          await cdp.click('[data-admin-settings-category="billing"]');
+        } else {
+          await cdp.evaluate("adminApp.showAdminSettingsCategory('general')");
+          await cdp.evaluate("adminApp.showAdminSettingsCategory('billing')");
+        }
+        await sleep(200);
+        check((await billingRequests()).length === beforeCache, 'returning to loaded category uses cached settings without duplicate requests');
+        await cdp.evaluate("adminApp.navigateTo('adminStats')");
+        await cdp.evaluate("adminApp.navigateTo('adminSettings')");
+        await sleep(250);
+        if (compact) {
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='list'", 'leaving and re-entering mobile admin settings returns to category list');
+          await cdp.click('[data-admin-settings-category="general"]');
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='detail'", 'mobile admin can open a category again after returning');
+          await sleep(500);
+          await cdp.evaluate("document.getElementById('adminSettingsBackButton').click()");
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='list'&&document.querySelector('#adminSettingsPage .settings-sidebar').getClientRects().length>0", 'mobile per-page back button returns detail to category list');
+        } else {
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='detail'&&document.querySelector('[data-admin-settings-category=\"billing\"]').classList.contains('is-active')", 'leaving and re-entering desktop admin settings preserves active category');
+        }
+        for (const theme of ['light', 'dark', 'liquid']) {
+          await setTheme(theme === 'dark' ? 'dark' : 'light');
+          if (theme === 'liquid') await cdp.evaluate("window.CrewRouterThemes?.activate?.('liquid')");
+          await sleep(350);
+          await browserCheck("document.documentElement.scrollWidth<=innerWidth+1", `${theme} admin settings has no horizontal overflow`);
+        }
+        await openAdminSettings(`${base}/admin?adminSettings=general#adminSettings`);
+        await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='detail'&&document.querySelector('[data-admin-settings-panel=\"general\"]').getClientRects().length>0", 'adminSettings query restores general category after refresh');
+        if (compact) {
+          await browserCheck("getComputedStyle(document.getElementById('adminSettingsBackButton')).display==='none'", 'mobile admin relies on the navigation bar back button for detail → list');
+          await cdp.click('#mobileBackBtn');
+          await browserCheck("document.querySelector('#adminSettingsPage .settings-shell').dataset.settingsView==='list'&&document.querySelector('#adminSettingsPage .settings-sidebar').getClientRects().length>0", 'mobile admin detail returns to category list in one step');
+          await cdp.click('#mobileBackBtn');
+          await browserCheck("document.querySelector('#mobileBrowsePage').classList.contains('active')", 'second mobile back returns to More page');
+        }
+        console.log(`PASS admin settings ${width}px: ${assertions - before} assertions`);
+      }
     }
     const exceptions = cdp.events.filter(event => event.method === 'Runtime.exceptionThrown');
     check(exceptions.length === 0, `no uncaught page exceptions: ${JSON.stringify(exceptions.map(event => event.params.exceptionDetails.exception?.description || event.params.exceptionDetails.text))}`);

@@ -164,13 +164,13 @@ async function listNotifications(userId, limit = 50, before = null) {
     ? await pool.query(
       `SELECT id, type, title, body, metadata, read_at, created_at
        FROM user_notifications WHERE user_id = $1 AND id < $3
-       ORDER BY created_at DESC, id DESC LIMIT $2`,
+       ORDER BY id DESC LIMIT $2`,
       [userId, safeLimit, cursor]
     )
     : await pool.query(
       `SELECT id, type, title, body, metadata, read_at, created_at
        FROM user_notifications WHERE user_id = $1
-       ORDER BY created_at DESC, id DESC LIMIT $2`,
+       ORDER BY id DESC LIMIT $2`,
       [userId, safeLimit]
     );
   return result.rows;
