@@ -189,7 +189,12 @@
 
   const watchScrollerQuery = window.matchMedia?.('(max-width: 380px)');
   let watchLayout = Boolean(watchScrollerQuery?.matches);
-  watchScrollerQuery?.addEventListener?.('change', (event) => { watchLayout = event.matches; });
+  watchScrollerQuery?.addEventListener?.('change', (event) => {
+    watchLayout = event.matches;
+    const thread = document.getElementById('baThread');
+    if (thread) thread._baThreadWindow = null;
+    window.BloraAgentPage?.renderThread?.(true);
+  });
   const threadFollowState = new WeakMap();
 
   function followStateFor(thread) {
@@ -601,6 +606,11 @@
       });
       document.getElementById('baModelPicker')?.addEventListener('click', () => this.openModelLibrary());
       document.getElementById('baThread')?.addEventListener('click', (event) => {
+        const loadMore = event.target.closest('[data-thread-load-more]');
+        if (loadMore) {
+          this._loadMoreThreadHistory(document.getElementById('baThread'));
+          return;
+        }
         const pageButton = event.target.closest('[data-question-prev], [data-question-next]');
         if (pageButton) {
           const card = pageButton.closest('[data-input-card]');
@@ -1543,6 +1553,17 @@
       const filterHost = modal.element.querySelector('#baModelLibraryFilterHost');
 
       const allModels = this.modelsForMode();
+      const cachedSearch = this._modelLibrarySearchCache;
+      let modelSearchIndex = cachedSearch && cachedSearch.source === allModels && cachedSearch.length === allModels.length
+        ? cachedSearch.index
+        : null;
+      if (!modelSearchIndex) {
+        modelSearchIndex = new Map(allModels.map(model => {
+          const provider = model.provider_name || model.provider || '';
+          return [model, `${model.name || ''} ${model.id ?? ''} ${provider} ${model.team_name || ''}`.toLowerCase()];
+        }));
+        this._modelLibrarySearchCache = { source: allModels, length: allModels.length, index: modelSearchIndex };
+      }
       const providerSet = new Set();
       const teamSet = new Set();
       for (const model of allModels) {
@@ -1563,10 +1584,6 @@
       const compactViewport = typeof window.matchMedia === 'function'
         && window.matchMedia('(max-width: 430px)').matches;
       const chunkSize = compactViewport ? 40 : 140;
-      const modelSearchIndex = new Map(allModels.map(model => {
-        const provider = model.provider_name || model.provider || '';
-        return [model, `${model.name || ''} ${model.id ?? ''} ${provider} ${model.team_name || ''}`.toLowerCase()];
-      }));
       let renderToken = 0;
       let loadMoreObserver = null;
       let loadMoreEl = null;
@@ -2561,6 +2578,7 @@
         await this.fadeThreadOut();
         this.activeId = data.id;
         this.messages = Array.isArray(data.messages) ? data.messages : [];
+        this._resetThreadWindow();
         if (data.model) {
           this.setModel(data.model);
         }
@@ -2578,6 +2596,7 @@
       const image = this.images.find(item => Number(item.id) === Number(id));
       if (!image) return;
       this.activeId = image.id;
+      this._resetThreadWindow();
       const thread = document.getElementById('baThread');
       setHTML(thread, `
         <img class="ba-image" alt="" src="${Dom.escapeHtml(image.url)}">
@@ -2597,6 +2616,7 @@
         await this.fadeThreadOut();
         this.activeId = data.id;
         this.messages = Array.isArray(data.messages) ? data.messages : [];
+        this._resetThreadWindow();
         this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
           approval_id: data.approval.id,
           id: data.approval.tool_call_id,
@@ -2638,6 +2658,7 @@
       this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
       this._pendingRefresh = null;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
+      this._resetThreadWindow();
       if (data.modelId) this.setModel(data.modelId);
       if (data.permissionMode) {
         const permission = document.getElementById('baPermission');
@@ -2718,8 +2739,14 @@
       this.renderAttachments();
       this.setStreaming(false);
       this.syncComposerState();
+      this._resetThreadWindow();
       this.renderThread();
       this.loadHistory();
+    },
+
+    _resetThreadWindow() {
+      const thread = document.getElementById('baThread');
+      if (thread) thread._baThreadWindow = null;
     },
 
     fadeThreadIn() {
@@ -2843,7 +2870,7 @@
       }
     },
 
-    renderThread(force = false) {
+    renderThread(force = false, options = {}) {
       this.syncUserAvatar();
       if (!force && this.streaming) {
         if (this._renderQueued) return;
@@ -2863,7 +2890,16 @@
         setHTML(thread, `<blora-empty title="${title}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
-      const rows = this.messageRows();
+      const messages = this.displayMessages();
+      const blocks = this.messageBlocks(messages);
+      const windowState = watchLayout ? this._threadWindow(thread, blocks) : null;
+      const rows = this.messageRowsFromBlocks(blocks, windowState?.start || 0);
+      if (windowState?.hiddenRows) {
+        rows.unshift([
+          'thread:load-more',
+          `<button type="button" class="ba-thread-history" data-thread-load-more>${t('加载更早的消息')}</button>`,
+        ]);
+      }
       let html = this.localPendingHtml();
       if (this.pendingApproval && !this.messages.some(message => message.tool_call_id === this.pendingApproval.id)) {
         html += this.toolCard(this.pendingApproval.name, JSON.stringify(this.pendingApproval.arguments || {}, null, 2), true, this.pendingApproval.preview);
@@ -2877,13 +2913,91 @@
           rows.push([`card:${id}`, card.outerHTML, source && JSON.stringify(source)]);
         }
       }
+      const anchor = options.preserveScroll ? (() => {
+        const scroller = followStateFor(thread).scroller;
+        const state = followStateFor(thread);
+        state.follow = false;
+        thread.style.overflowAnchor = 'none';
+        return { scroller, state, height: scroller.scrollHeight, top: scroller.scrollTop };
+      })() : null;
       updateThread(thread, rows, this.streaming || this.messages.some(message => message._new));
+      if (anchor) {
+        const delta = anchor.height ? anchor.scroller.scrollHeight - anchor.height : 0;
+        const top = anchor.top + Math.max(0, delta);
+        anchor.state.programmatic = true;
+        anchor.scroller.scrollTop = top;
+        requestAnimationFrame(() => {
+          anchor.state.programmatic = false;
+          thread.style.removeProperty('overflow-anchor');
+        });
+      }
       const recapStar = thread.querySelector('[data-recap-star]');
       if (recapStar && !recapStar._loaderRaf) this.mountBloraLoader(recapStar, true);
       if (this.streaming) this.updateWorkStatus();
       for (const message of this.messages) if (message._new) delete message._new;
       this._newApprovals.clear();
       this._newInputs.clear();
+    },
+
+    _threadWindow(thread, blocks) {
+      if (!thread._baThreadWindow || thread._baThreadWindow.messages !== this.messages) {
+        thread._baThreadWindow = {
+          messages: this.messages,
+          start: null,
+          startKey: null,
+          lastKey: null,
+          limitRows: 80,
+          windowRows: 0,
+          forceTail: false,
+        };
+      }
+      const state = thread._baThreadWindow;
+      const counts = blocks.map(block => this.blockRowCount(block));
+      const totalRows = counts.reduce((sum, count) => sum + count, 0);
+      const tailStart = (limit) => {
+        let start = blocks.length;
+        let visible = 0;
+        while (start > 0) {
+          const count = counts[start - 1];
+          if (start < blocks.length && visible + count > limit) break;
+          visible += count;
+          start -= 1;
+          if (visible >= limit) break;
+        }
+        return start;
+      };
+      const follow = followStateFor(thread).follow;
+      const initial = state.start == null;
+      if (initial || state.forceTail) {
+        state.start = tailStart(Math.max(80, state.limitRows));
+      } else if (state.startKey) {
+        const matched = blocks.findIndex(block => this.blockKey(block) === state.startKey);
+        state.start = matched >= 0 ? matched : Math.min(state.start, blocks.length);
+      } else {
+        state.start = Math.min(state.start, blocks.length);
+      }
+      const tailKey = blocks.length ? this.blockKey(blocks[blocks.length - 1]) : null;
+      if (state.lastKey !== tailKey) {
+        state.start = tailStart(Math.max(80, state.limitRows));
+      }
+      state.forceTail = false;
+      state.windowRows = counts.slice(state.start).reduce((sum, count) => sum + count, 0);
+      state.startKey = blocks[state.start] ? this.blockKey(blocks[state.start]) : null;
+      state.lastKey = tailKey;
+      return {
+        start: state.start,
+        hiddenRows: totalRows - state.windowRows,
+        windowRows: state.windowRows,
+      };
+    },
+
+    _loadMoreThreadHistory(thread) {
+      const state = thread?._baThreadWindow;
+      if (!state || state.start === null || state.start <= 0) return;
+      state.limitRows = Math.max(80, state.limitRows + 40);
+      state.forceTail = true;
+      state.startKey = null;
+      this.renderThread(true, { preserveScroll: true });
     },
 
     displayMessages() {
@@ -2916,7 +3030,14 @@
           }
           if (dup) continue;
         }
-        messages.push({ ...source, _cacheOwner: source, _sourceIndex: i });
+        const rowIds = this._messageRowIds || (this._messageRowIds = new WeakMap());
+        let rowId = rowIds.get(source);
+        if (!rowId) {
+          rowId = (this._messageRowId || 0) + 1;
+          this._messageRowId = rowId;
+          rowIds.set(source, rowId);
+        }
+        messages.push({ ...source, _cacheOwner: source, _sourceIndex: i, _rowId: rowId });
       }
       for (let index = 0; index < messages.length - 1; index += 1) {
         const answer = messages[index];
@@ -2939,9 +3060,13 @@
     },
 
     messageRows() {
+      return this.messageRowsFromBlocks(this.messageBlocks());
+    },
+
+    messageBlocks(messages = this.displayMessages()) {
       // 与本机会话时间线一致：连续工具/思考折叠为摘要行，用户/助手消息作为分段边界。
       const blocks = [];
-      for (const message of this.displayMessages()) {
+      for (const message of messages) {
         const isActivity = message.role === 'reasoning'
           || (message.role === 'tool' && message.tool_calls && typeof message.tool_calls === 'object' && message.tool_calls.status);
         if (!isActivity) {
@@ -2952,14 +3077,35 @@
         if (last && last.type === 'activity') last.items.push(message);
         else blocks.push({ type: 'activity', items: [message] });
       }
-      return blocks.flatMap((block, i) => {
-        if (block.type === 'message') return [[`${i}:${block.message.role}`, this.bubbleHtml(block.message), null, block.message]];
+      return blocks;
+    },
+
+    blockRowCount(block) {
+      if (block.type === 'message') return 1;
+      const tools = block.items.filter(item => item.role === 'tool');
+      const thoughts = block.items.filter(item => item.role === 'reasoning');
+      if (tools.length >= 3 || (!tools.length && thoughts.length >= 2)) return 1;
+      return block.items.length;
+    },
+
+    blockKey(block) {
+      if (block.type === 'message') return `${block.message._rowId}:${block.message.role}`;
+      const tools = block.items.filter(item => item.role === 'tool');
+      const thoughts = block.items.filter(item => item.role === 'reasoning');
+      if (tools.length >= 3) return `${block.items[0]._rowId}:group`;
+      if (!tools.length && thoughts.length >= 2) return `${block.items[0]._rowId}:thoughts`;
+      return block.items.map(item => `${item._rowId}:${item.role}`).join('|');
+    },
+
+    messageRowsFromBlocks(blocks, start = 0) {
+      return blocks.slice(start).flatMap((block) => {
+        if (block.type === 'message') return [[this.blockKey(block), this.bubbleHtml(block.message), null, block.message]];
         const tools = block.items.filter(item => item.role === 'tool');
         const thoughts = block.items.filter(item => item.role === 'reasoning');
-        if (tools.length >= 3) return [[`${i}:group`, this.toolSummaryHtml(block.items, tools, thoughts)]];
-        if (!tools.length && thoughts.length >= 2) return [[`${i}:thoughts`, this.thinkingSummaryHtml(thoughts)]];
-        return block.items.map((item, j) => [
-          `${i}:${item.role}:${item.tool_call_id || j}`,
+        if (tools.length >= 3) return [[this.blockKey(block), this.toolSummaryHtml(block.items, tools, thoughts)]];
+        if (!tools.length && thoughts.length >= 2) return [[this.blockKey(block), this.thinkingSummaryHtml(thoughts)]];
+        return block.items.map(item => [
+          `${item._rowId}:${item.role}`,
           item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item),
         ]);
       });
@@ -4117,6 +4263,7 @@
         // The persisted transcript includes tool calls and reasoning, so the
         // fallback shows the same timeline the SSE path would have produced.
         this.messages = messages.map(message => ({ ...message }));
+        this._resetThreadWindow();
         const lastAssistant = [...messages].reverse()
           .find(message => message.role === 'assistant' && message.content);
         this.localAssistant = lastAssistant?.content || '';

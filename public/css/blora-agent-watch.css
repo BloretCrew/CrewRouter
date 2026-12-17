@@ -217,6 +217,17 @@
     contain-intrinsic-size: auto 120vw;
   }
   #bloraAgentPage .ba-thread > * { max-width: 100% !important; }
+  #bloraAgentPage .ba-thread-history {
+    align-self: center !important;
+    min-height: 8vw !important;
+    padding: 1.4vw 4vw !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: var(--w-gray) !important;
+    font: 500 3.2vw/1.2 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+  }
+  #bloraAgentPage .ba-thread-history:active { background: rgba(255, 255, 255, 0.12) !important; }
   #bloraAgentPage #baThread .ba-bubble {
     position: relative !important;
     width: auto !important;
