@@ -4775,7 +4775,7 @@
         const previous = body.textContent;
         if (previous !== content) {
           body.textContent = content;
-          if (motion()) revealText(body, { textContent: previous, _fadeTimes: body._fadeTimes });
+          if (motion() && content.length <= 1800) revealText(body, { textContent: previous, _fadeTimes: body._fadeTimes });
         }
         return true;
       }
