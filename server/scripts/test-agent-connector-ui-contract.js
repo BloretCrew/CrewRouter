@@ -128,6 +128,9 @@ assert.match(hubSource, /permission\.changed/, 'permission changes must reach CR
 assert.match(protocolSource, /'sessions\.permission'/, 'sessions.permission must be relayable');
 assert.match(routesSource, /sessions\.permission/, 'CR must push permission changes to the daemon');
 assert.match(agentSource, /persistLocalPermission/, 'CR must persist permission changes immediately');
+assert.match(agentSource, /\['auto', t\('自动模式'\)\],\s*\['acceptEdits', t\('允许编辑'\)\],\s*\['default', t\('默认确认'\)\],\s*\['plan', t\('计划（只读）'\)\],\s*\['bypassPermissions', t\('全自动'\)\]/, 'permission selector must expose the canonical five modes and labels');
+assert.match(agentSource, /permission_mode: permission/, 'permission persistence must use the canonical API field');
+assert.match(agentSource, /confirmed \? \{ confirmed: true \} : \{\}/, 'explicit bypass selection must carry confirmation');
 const shellCss = fs.readFileSync(path.join(root, 'public/css/console-blora.css'), 'utf8');
 assert.match(shellCss, /@keyframes cr-fade-in/, 'shared fade-in animation is missing');
 assert.match(shellCss, /@keyframes cr-fade-out/, 'shared fade-out animation is missing');

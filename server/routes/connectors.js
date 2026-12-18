@@ -52,14 +52,20 @@ const CONNECTOR_PERMISSIONS = Object.freeze({
   plan: 'plan', 'read-only': 'plan', readonly: 'plan', ro: 'plan',
   acceptedits: 'acceptEdits', 'auto-edit': 'acceptEdits', autoedit: 'acceptEdits',
   edit: 'acceptEdits', 'accept-edits': 'acceptEdits', edits: 'acceptEdits',
-  bypasspermissions: 'bypassPermissions', yolo: 'bypassPermissions', auto: 'bypassPermissions',
+  auto: 'auto', reviewed: 'auto',
+  bypasspermissions: 'bypassPermissions', yolo: 'bypassPermissions',
   'always-approve': 'bypassPermissions', bypass: 'bypassPermissions', yes: 'bypassPermissions',
+  'full-access': 'bypassPermissions',
 });
 
 function connectorPermission(value) {
   if (value == null || value === '') return '';
   if (typeof value !== 'string') return null;
   return CONNECTOR_PERMISSIONS[value.trim().toLowerCase()] || null;
+}
+
+function effectiveConnectorPermission(value) {
+  return connectorPermission(value) || 'auto';
 }
 
 function rateLimit(req, res, scope, limit, windowMs) {
@@ -108,6 +114,7 @@ async function ownedThread(userId, threadId) {
 }
 
 function mapLocalThread(row) {
+  const permissionMode = connectorPermission(row.permission_mode) || 'auto';
   return {
     id: row.id,
     title: row.title,
@@ -117,7 +124,7 @@ function mapLocalThread(row) {
     daemonSessionId: row.daemon_session_id,
     connectorSequence: row.connector_sequence,
     modelId: row.model_id || '',
-    permissionMode: row.permission_mode || '',
+    permissionMode,
     plan: row.plan || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -579,8 +586,8 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
     // stored it; the daemon setting is authoritative for the next run.
     try {
       opened = await hub.request(connector.id, 'sessions.open', { sessionId: thread.daemon_session_id });
-      const remotePermission = typeof opened?.permissionMode === 'string' ? opened.permissionMode : '';
-      if (remotePermission && remotePermission !== thread.permission_mode) {
+      const remotePermission = connectorPermission(opened?.permissionMode);
+      if (remotePermission && remotePermission !== (connectorPermission(thread.permission_mode) || 'auto')) {
         await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [remotePermission, thread.id]);
         thread.permission_mode = remotePermission;
       }
@@ -730,7 +737,7 @@ router.post('/:id/sessions/bind', requireAuth, async (req, res) => {
        VALUES ($1, 'local', $2, '', $3, $4, 0, $5)
        RETURNING id, title, connector_id, daemon_session_id, connector_sequence, model_id, permission_mode, kind, parent_thread_id, created_at, updated_at`,
       [userId, String(opened.title || '本机会话').slice(0, 200), connector.id, sessionId,
-        typeof opened.permissionMode === 'string' ? opened.permissionMode : '']
+        effectiveConnectorPermission(opened.permissionMode)]
     )).rows[0];
     created = true;
   }
@@ -860,9 +867,9 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   }
   const model = connectorModel(req.body?.model);
   if (model === null) return fail(res, 400, 'invalid_model', '模型标识无效');
-  const permission = connectorPermission(req.body?.permission);
+  const permission = connectorPermission(req.body?.permission ?? req.body?.permission_mode);
   if (permission === null) return fail(res, 400, 'invalid_permission', '运行权限无效');
-  const effectivePermission = permission || thread.permission_mode || '';
+  const effectivePermission = permission || effectiveConnectorPermission(thread.permission_mode);
   // 新版 daemon 要求 bypass 权限每次运行都带显式确认（44c23b4 收紧一次性授权）。
   const confirmed = req.body?.confirmed === true;
   if (effectivePermission === 'bypassPermissions' && !confirmed) {
@@ -952,7 +959,7 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
       prompt,
       ...(model ? { model } : {}),
       ...(recap !== undefined ? { recap } : {}),
-      ...(effectivePermission ? { permission: effectivePermission } : {}),
+      permission: effectivePermission,
       ...(confirmed ? { confirmed: true } : {}),
     });
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });
@@ -998,6 +1005,14 @@ router.post('/threads/:threadId/runs/:requestId/retry', requireAuth, async (req,
   if (!prompt.trim() || sha256(prompt) !== original.rows[0].prompt_digest) {
     return fail(res, 409, 'review_conflict', '原始消息已变化，无法继续');
   }
+  const requestedPermission = connectorPermission(req.body?.permission ?? req.body?.permission_mode);
+  if (requestedPermission === null) return fail(res, 400, 'invalid_permission', '运行权限无效');
+  const storedPermission = effectiveConnectorPermission(thread.permission_mode);
+  const effectivePermission = requestedPermission || storedPermission;
+  const confirmed = req.body?.confirmed === true;
+  if (effectivePermission === 'bypassPermissions' && !confirmed) {
+    return fail(res, 400, 'confirmation_required', '全自动权限需要每次运行前确认');
+  }
   const requestId = `req_${randomUUID()}`;
   const client = await pool.connect();
   let run;
@@ -1026,8 +1041,12 @@ router.post('/threads/:threadId/runs/:requestId/retry', requireAuth, async (req,
       requestId,
       prompt,
       ...(thread.model_id ? { model: thread.model_id } : {}),
-      ...(thread.permission_mode ? { permission: thread.permission_mode } : {}),
+      permission: effectivePermission,
+      ...(confirmed ? { confirmed: true } : {}),
     });
+    if (effectivePermission !== storedPermission) {
+      await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [effectivePermission, thread.id]);
+    }
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) {
       throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });
     }
@@ -1219,19 +1238,24 @@ router.post('/threads/:threadId/permission', requireAuth, async (req, res) => {
   if (!rateLimit(req, res, 'connector-permission', 60, 60_000)) return;
   const thread = await ownedThread(userId, req.params.threadId);
   if (!thread || !thread.connector_id || !thread.daemon_session_id) return fail(res, 404, 'thread_not_found', '会话不存在');
-  const permission = connectorPermission(req.body?.permission);
+  const permission = connectorPermission(req.body?.permission ?? req.body?.permission_mode);
   if (!permission) return fail(res, 400, 'invalid_permission', '运行权限无效');
+  if (permission === 'bypassPermissions' && req.body?.confirmed !== true) {
+    return fail(res, 400, 'confirmation_required', '全自动权限需要明确确认');
+  }
   const connector = await ownedConnector(userId, thread.connector_id);
   if (!connector || connector.status !== 'active') return fail(res, 409, 'connector_offline', '连接器不可用');
   try {
     const result = await hub.request(connector.id, 'sessions.permission', {
       sessionId: thread.daemon_session_id,
       permission,
+      ...(permission === 'bypassPermissions' ? { confirmed: true } : {}),
     });
     await pool.query('UPDATE agent_threads SET permission_mode = $1, updated_at = now() WHERE id = $2', [permission, thread.id]);
     hub.publish(thread.id, { kind: 'permission.changed', threadId: thread.id,
       permissionMode: permission, source: 'cr' });
-    return res.json({ permissionMode: result?.permissionMode || permission });
+    const saved = connectorPermission(result?.permissionMode) || permission;
+    return res.json({ permissionMode: saved });
   } catch (error) { return connectorErrorResponse(res, error); }
 });
 

@@ -462,6 +462,7 @@
     localApprovals: [],
     localInputs: [],
     pendingUserEchoes: [],
+    localPermission: 'auto',
     localRecap: null,
     localPlan: null,
     _planSignature: '',
@@ -892,28 +893,61 @@
       select.setAttribute('aria-label', t('运行权限'));
       select.setAttribute('title', t('运行权限'));
       [
+        ['auto', t('自动模式')],
+        ['acceptEdits', t('允许编辑')],
         ['default', t('默认确认')],
-        ['plan', t('计划模式')],
-        ['acceptEdits', t('自动编辑')],
-        ['bypassPermissions', t('全部允许（跳过审批）')],
+        ['plan', t('计划（只读）')],
+        ['bypassPermissions', t('全自动')],
       ].forEach(([value, label]) => {
         const option = document.createElement('blora-option');
         option.setAttribute('value', value);
         option.textContent = label;
         select.appendChild(option);
       });
-      let saved = 'default';
-      try { saved = localStorage.getItem('baPermission') || 'default'; } catch (_) {}
+      let saved = 'auto';
+      try { saved = this._permissionAlias(localStorage.getItem('baPermission') || 'auto'); } catch (_) {}
+      this.localPermission = saved;
       select.value = saved;
-      select.addEventListener('change', (event) => {
-        const value = event.currentTarget.value;
+      select.addEventListener('change', async (event) => {
+        const target = event.currentTarget;
+        const value = this._permissionAlias(target.value);
+        const previous = this._permissionAlias(this.localPermission);
+        let previousStored = 'auto';
+        try { previousStored = this._permissionAlias(localStorage.getItem('baPermission') || 'auto'); } catch (_) {}
+        this.localPermission = value;
+        target.value = value;
         try { localStorage.setItem('baPermission', value); } catch (_) {}
-        this.persistLocalPermission(value).catch(() => {});
+        const persisted = await this.persistLocalPermission(value, { confirmed: value === 'bypassPermissions' });
+        if (persisted === false) {
+          this.localPermission = previous;
+          target.value = previous;
+          try { localStorage.setItem('baPermission', previousStored); } catch (_) {}
+          return;
+        }
+        this.announceBypassPermission(previous, value);
       });
       host.appendChild(select);
     },
 
-    async persistLocalPermission(value) {
+    _permissionAlias(value) {
+      const raw = String(value || '').trim();
+      const key = raw.toLowerCase();
+      const map = {
+        auto: 'auto', reviewed: 'auto',
+        default: 'default', ask: 'default', normal: 'default', confirm: 'default',
+        plan: 'plan', 'read-only': 'plan', readonly: 'plan', ro: 'plan',
+        acceptedits: 'acceptEdits', 'auto-edit': 'acceptEdits', autoedit: 'acceptEdits',
+        edit: 'acceptEdits', 'accept-edits': 'acceptEdits', edits: 'acceptEdits',
+        bypasspermissions: 'bypassPermissions', yolo: 'bypassPermissions', bypass: 'bypassPermissions',
+        'full-access': 'bypassPermissions', 'always-approve': 'bypassPermissions', yes: 'bypassPermissions',
+      };
+      return map[key] || map[raw] || 'auto';
+    },
+
+    async persistLocalPermission(value, options) {
+      const confirmed = options?.confirmed === true;
+      const permission = this._permissionAlias(value);
+      if (permission === 'bypassPermissions' && !confirmed) return false;
       if (this.mode !== 'chat' || this.runLocation !== 'local' || !this.localThreadId) return;
       const connector = this.connectorById(this.connectorId);
       if (!connector?.online) return;
@@ -921,7 +955,7 @@
         const response = await fetch(`/api/connectors/threads/${this.localThreadId}/permission`, {
           method: 'POST', credentials: 'same-origin',
           headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ permission: value }),
+          body: JSON.stringify({ permission_mode: permission, ...(confirmed ? { confirmed: true } : {}) }),
         });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -929,11 +963,38 @@
         }
       } catch (error) {
         this.appendError(error.message || t('设置运行权限失败'));
+        return false;
       }
+      return true;
+    },
+
+    announceBypassPermission(previous, next) {
+      const previousPermission = this._permissionAlias(previous);
+      const nextPermission = this._permissionAlias(next);
+      if (nextPermission !== 'bypassPermissions' || previousPermission === 'bypassPermissions') return;
+      const message = t('已进入全自动模式。智能体将跳过审批，请留意操作范围。');
+      if (window.app?.showToast) {
+        window.app.showToast(message, 'warning');
+        return;
+      }
+      if (window.CrewRouterLiquid?.toast) {
+        window.CrewRouterLiquid.toast(message, 'warning');
+        return;
+      }
+      this.appendError(message);
+    },
+
+    syncPermissionSelect(value) {
+      const permission = this._permissionAlias(value);
+      this.localPermission = permission;
+      const select = document.getElementById('baPermission');
+      if (select) select.value = permission;
     },
 
     selectedPermission() {
-      return document.getElementById('baPermission')?.value || 'default';
+      let stored = 'auto';
+      try { stored = localStorage.getItem('baPermission') || 'auto'; } catch (_) {}
+      return this._permissionAlias(this.localPermission || document.getElementById('baPermission')?.value || stored);
     },
 
     installLocalContextControls() {
@@ -1298,6 +1359,7 @@
       this.localPlan = null;
       this.recapOverride = null;
       this.pendingUserEchoes = [];
+      this.syncPermissionSelect('auto');
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localSequence = 0;
@@ -2031,6 +2093,7 @@
       this.localPlan = null;
       this.recapOverride = null;
       this.pendingUserEchoes = [];
+      this.syncPermissionSelect('auto');
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localStopped = false;
@@ -2812,10 +2875,7 @@
       this.messages = Array.isArray(data.messages) ? data.messages : [];
       this._resetThreadWindow();
       if (data.modelId) this.setModel(data.modelId);
-      if (data.permissionMode) {
-        const permission = document.getElementById('baPermission');
-        if (permission) permission.value = data.permissionMode;
-      }
+      this.syncPermissionSelect(data.permissionMode || 'auto');
       this.localAssistant = '';
       this.localReasoning = '';
       this.localApprovals = [];
@@ -2883,6 +2943,7 @@
       this.localPlan = null;
       this.recapOverride = null;
       this.pendingUserEchoes = [];
+      this.syncPermissionSelect('auto');
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localStopped = false;
@@ -4738,7 +4799,7 @@
         this.messages.push({ role: 'system', content });
         this.renderThread();
       };
-      const help = t('可用命令：\n/cancel 或 /stop 停止当前运行\n/new 或 /clear 新会话\n/model <名称或 ID> 切换模型\n/permission <default|plan|acceptEdits|bypassPermissions> 设置运行权限\n/status 查看当前状态\n其他 ba 命令（/fork、/archive 等）暂不支持 CR 本机会话，请在本机 TUI 使用。');
+      const help = t('可用命令：\n/cancel 或 /stop 停止当前运行\n/new 或 /clear 新会话\n/model <名称或 ID> 切换模型\n/permission <auto|acceptEdits|default|plan|bypassPermissions> 设置运行权限\n/status 查看当前状态\n其他 ba 命令（/fork、/archive 等）暂不支持 CR 本机会话，请在本机 TUI 使用。');
       if (command === 'help' || command === '?') return reply(help);
       if (command === 'status') {
         const connector = this.connectorById(this.connectorId);
@@ -4772,16 +4833,28 @@
         }
         case 'permission': {
           const modes = {
+            auto: 'auto', reviewed: 'auto',
             default: 'default', ask: 'default', normal: 'default', confirm: 'default',
             plan: 'plan', 'read-only': 'plan', readonly: 'plan', ro: 'plan',
-            acceptedits: 'acceptEdits', 'auto-edit': 'acceptEdits', autoedit: 'acceptEdits', edits: 'acceptEdits',
+            acceptedits: 'acceptEdits', 'auto-edit': 'acceptEdits', autoedit: 'acceptEdits',
+            edit: 'acceptEdits', 'accept-edits': 'acceptEdits', edits: 'acceptEdits',
             bypasspermissions: 'bypassPermissions', yolo: 'bypassPermissions', bypass: 'bypassPermissions',
+            'full-access': 'bypassPermissions', 'always-approve': 'bypassPermissions', yes: 'bypassPermissions',
           };
           const value = modes[arg.toLowerCase()];
-          if (!value) return reply(`${t('运行权限无效')}。${t('可用值')}：default, plan, acceptEdits, bypassPermissions`);
-          const select = document.getElementById('baPermission');
-          if (select) select.value = value;
+          if (!value) return reply(`${t('运行权限无效')}。${t('可用值')}：auto, acceptEdits, default, plan, bypassPermissions`);
+          const previous = this._permissionAlias(this.localPermission);
+          let previousStored = 'auto';
+          try { previousStored = this._permissionAlias(localStorage.getItem('baPermission') || 'auto'); } catch (_) {}
+          this.syncPermissionSelect(value);
           try { localStorage.setItem('baPermission', value); } catch (_) {}
+          const persisted = await this.persistLocalPermission(value, { confirmed: value === 'bypassPermissions' });
+          if (persisted === false) {
+            this.syncPermissionSelect(previous);
+            try { localStorage.setItem('baPermission', previousStored); } catch (_) {}
+            return reply(t('设置运行权限失败'));
+          }
+          this.announceBypassPermission(previous, value);
           return reply(`${t('已设置运行权限')}：${value}`);
         }
         default:
@@ -5247,10 +5320,10 @@
       if (event.requestId && (!this.currentRequestId || sameRun)) this.currentRequestId = event.requestId;
       if (event.runId) this.currentRunId = event.runId;
       if (kind === 'permission.changed') {
-        const select = document.getElementById('baPermission');
-        if (select && event.permissionMode) {
-          select.value = event.permissionMode;
-          try { localStorage.setItem('baPermission', event.permissionMode); } catch (_) {}
+        if (event.permissionMode) {
+          const permission = this._permissionAlias(event.permissionMode);
+          this.syncPermissionSelect(permission);
+          try { localStorage.setItem('baPermission', permission); } catch (_) {}
         }
         return;
       }

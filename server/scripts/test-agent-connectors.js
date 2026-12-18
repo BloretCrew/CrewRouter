@@ -128,6 +128,9 @@ async function main() {
       supportsCapability: (id, capability) => id === 'conn_test' && ['runs.model', 'runs.recap'].includes(capability),
       watchRun: async () => null,
       unwatchRun: async () => {},
+      watchThread: async () => {},
+      unwatchThread: async () => {},
+      importSessionHistory: async () => {},
       request: async (...args) => {
       requests.push(args);
       if (args[1] === 'runs.start') {
@@ -145,6 +148,7 @@ async function main() {
       if (args[1] === 'workspaces.browse') return { path: args[2].path || '/tmp/demo', parent: null, default: '/tmp/demo', roots: ['/tmp/demo'], entries: [{ name: 'sub', path: '/tmp/demo/sub', type: 'dir' }] };
       if (args[1] === 'sessions.create') return { sessionId: 'ses_created', title: args[2].title || null, mode: args[2].mode || 'code', workspace: '/tmp/demo', workspaceId: args[2].workspaceId || 'ws_demo', lastSequence: 0 };
       if (args[1] === 'sessions.mode') return { sessionId: args[2].sessionId, mode: args[2].mode };
+      if (args[1] === 'sessions.permission') return { sessionId: args[2].sessionId, permissionMode: args[2].permission };
       if (args[1] === 'approval.resolve') return { resolved: args[2].approvalId, allow: false };
       return { sessions: [] };
     }, disconnect: async id => { online = false; requests.push(['disconnect', id]); }, publish() {} };
@@ -182,6 +186,37 @@ async function main() {
     await pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id) VALUES (1,'local','conn_test','ses_1')`);
     await assert.rejects(pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id) VALUES (1,'duplicate','conn_test','ses_1')`), { code: '23505' });
 
+    // Legacy rows without a stored permission mode expose auto, not an empty
+    // value that could be mistaken for an unrestricted mode downstream.
+    const threadRoute = handlerFor(router, 'get', '/threads/:threadId');
+    response = res();
+    await threadRoute(req({ params: { threadId: '1' } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.permissionMode, 'auto');
+
+    // Canonical auto must remain auto. Bypass requires per-request confirmation
+    // and is forwarded with that explicit confirmation, never inferred from a
+    // saved mode.
+    const permissionRoute = handlerFor(router, 'post', '/threads/:threadId/permission');
+    response = res();
+    await permissionRoute(req({ params: { threadId: '1' }, body: { permission: 'auto' } }), response);
+    assert.equal(response.statusCode, 200, JSON.stringify(response.payload));
+    assert.equal(response.payload.permissionMode, 'auto');
+    assert.equal(requests.at(-1)[1], 'sessions.permission');
+    assert.equal(requests.at(-1)[2].permission, 'auto');
+    assert.equal(requests.at(-1)[2].confirmed, undefined);
+
+    response = res();
+    await permissionRoute(req({ params: { threadId: '1' }, body: { permission: 'bypassPermissions' } }), response);
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.payload.code, 'confirmation_required');
+
+    response = res();
+    await permissionRoute(req({ params: { threadId: '1' }, body: { permission: 'bypassPermissions', confirmed: true } }), response);
+    assert.equal(response.statusCode, 200, JSON.stringify(response.payload));
+    assert.equal(response.payload.permissionMode, 'bypassPermissions');
+    assert.equal(requests.at(-1)[2].confirmed, true);
+
     // Run rows are idempotent by request id and only one running run may exist per thread.
     const promptDigest = require('crypto').createHash('sha256').update('Explain integration').digest('hex');
     await pool.query(`INSERT INTO agent_connector_runs (thread_id,connector_id,user_id,request_id,status,prompt_digest)
@@ -194,15 +229,32 @@ async function main() {
 
     // Cross-user access does not reveal another user's connector or thread.
     const sessionsRoute = handlerFor(router, 'get', '/:id/sessions');
+    const requestsBeforeCrossUser = requests.length;
     response = res();
     await sessionsRoute(req({ authUser: { id: 2, username: 'two' }, session: { user: { id: 2, username: 'two' } }, params: { id: 'conn_test' } }), response);
     assert.equal(response.statusCode, 404);
-    assert.equal(requests.length, 0);
+    assert.equal(requests.length, requestsBeforeCrossUser);
 
     const runsRoute = handlerFor(router, 'post', '/threads/:threadId/runs');
     response = res();
     await runsRoute(req({ authUser: { id: 2 }, session: { user: { id: 2 } }, params: { threadId: '1' }, body: { prompt: 'foreign', requestId: 'req_foreign' } }), response);
     assert.equal(response.statusCode, 404);
+
+    // A saved bypass mode never authorizes the next run without a fresh
+    // per-request confirmation; runs without a stored mode default to auto.
+    await pool.query(`UPDATE agent_threads SET permission_mode = 'bypassPermissions' WHERE id = 1`);
+    response = res();
+    await runsRoute(req({ params: { threadId: '1' }, body: { prompt: 'unconfirmed bypass', requestId: 'req_bypass_blocked' } }), response);
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.payload.code, 'confirmation_required');
+
+    await pool.query(`UPDATE agent_threads SET permission_mode = '' WHERE id = 1`);
+    response = res();
+    await runsRoute(req({ params: { threadId: '1' }, body: { prompt: 'default permission', requestId: 'req_default_permission' } }), response);
+    assert.equal(response.statusCode, 202, JSON.stringify(response.payload));
+    assert.equal(requests.at(-1)[2].permission, 'auto');
+    await pool.query(`UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_default_permission'`);
+    await pool.query(`UPDATE agent_threads SET permission_mode = 'auto' WHERE id = 1`);
 
     response = res();
     await runsRoute(req({ params: { threadId: '1' }, body: { prompt: 'test', requestId: 'req_bad', recap: 'false' } }), response);
@@ -338,6 +390,18 @@ async function main() {
     // Resuming sends the interrupted prompt under a fresh request id. It never
     // reuses the ambiguous old callback identity and never duplicates the user message.
     const retryRoute = handlerFor(router, 'post', '/threads/:threadId/runs/:requestId/retry');
+    response = res();
+    await retryRoute(req({ params: { threadId: '1', requestId: 'req_1' }, body: { reviewed: true, permission: 'not-a-mode' } }), response);
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.payload.code, 'invalid_permission');
+
+    await pool.query(`UPDATE agent_threads SET permission_mode = 'bypassPermissions' WHERE id = 1`);
+    response = res();
+    await retryRoute(req({ params: { threadId: '1', requestId: 'req_1' }, body: { reviewed: true } }), response);
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.payload.code, 'confirmation_required');
+    await pool.query(`UPDATE agent_threads SET permission_mode = 'auto' WHERE id = 1`);
+
     response = res();
     await retryRoute(req({ params: { threadId: '1', requestId: 'req_1' }, body: { reviewed: true } }), response);
     assert.equal(response.statusCode, 202, JSON.stringify(response.payload));
