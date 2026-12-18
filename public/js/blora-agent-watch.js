@@ -77,9 +77,10 @@
     if (!history) return;
     if (watchActive) {
       if (historyBeforeWatch === null) historyBeforeWatch = history.classList.contains('is-open');
-      if (!history.classList.contains('is-open') && !document.getElementById('baThread')?.children.length) {
-        history.classList.add('is-open');
-      }
+      // Keep the conversation/empty state as the Watch landing view. History
+      // opens only from the explicit header control.
+      history.classList.remove('is-open');
+      document.getElementById('baOverlay')?.classList.remove('is-open');
       return;
     }
     if (historyBeforeWatch !== null) history.classList.toggle('is-open', historyBeforeWatch);

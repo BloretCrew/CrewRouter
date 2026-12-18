@@ -207,22 +207,58 @@
   }
 
   const watchScrollerQuery = window.matchMedia?.('(max-width: 380px) and (max-height: 520px)');
+  const WATCH_THREAD_DOM_BUDGET = 180;
+  const WATCH_MESSAGE_CHAR_LIMIT = 24000;
+  const WATCH_PREVIEW_CHARS = 1800;
+  const WATCH_NODE_RE = /<[a-z][a-z0-9:-]*(?:\s|>)/gi;
+  const watchNodeCount = html => (String(html || '').match(WATCH_NODE_RE) || []).length;
+  const watchMarkdownNeedsPreview = (text) => {
+    const value = String(text || '');
+    if (value.length > WATCH_MESSAGE_CHAR_LIMIT) return true;
+    if (value.length < 2500) return false;
+    let lists = 0;
+    let tables = 0;
+    let fences = 0;
+    let headings = 0;
+    for (const line of value.split('\n')) {
+      if (/^\s{0,3}(?:[-*+]|\d+[.)])\s+/.test(line)) lists += 1;
+      else if (/^\s*\|.*\|\s*$/.test(line)) tables += 1;
+      else if (/^\s*(?:```|~~~)/.test(line)) fences += 1;
+      else if (/^\s{0,3}#{1,6}\s+/.test(line)) headings += 1;
+    }
+    return fences > 2 || tables > 8 || lists > 12 || headings > 16
+      || (value.length > 8000 && lists + tables + fences > 4);
+  };
+  const watchTextPreview = (text) => {
+    const value = String(text || '');
+    if (value.length <= WATCH_MESSAGE_CHAR_LIMIT) return { preview: value, truncated: false };
+    const head = value.slice(0, WATCH_PREVIEW_CHARS);
+    const tail = value.slice(-WATCH_PREVIEW_CHARS);
+    const omitted = Math.max(0, value.length - head.length - tail.length);
+    return { preview: `${head}\n\n… ${omitted} ${t('字符')} …\n\n${tail}`, truncated: true };
+  };
   let watchLayout = Boolean(watchScrollerQuery?.matches);
   watchScrollerQuery?.addEventListener?.('change', (event) => {
     watchLayout = event.matches;
     const thread = document.getElementById('baThread');
-    if (thread) thread._baThreadWindow = null;
+    if (thread) {
+      thread._baThreadWindow = null;
+      thread.classList.toggle('ba-thread--watch', watchLayout);
+    }
     window.BloraAgentPage?.renderThread?.(true);
   });
-  const watchPageActive = () => watchScrollerQuery?.matches
+  const watchPageActive = () => watchLayout
     && !!document.getElementById('bloraAgentPage')?.classList.contains('active');
   const flushWatchRender = () => {
-    if (document.hidden || !watchPageActive() || !window.BloraAgentPage?._watchRenderDirty) return;
+    if (document.hidden || !window.BloraAgentPage?._watchRenderDirty) return;
     requestAnimationFrame(() => {
-      if (!document.hidden && watchPageActive()) window.BloraAgentPage?.renderThread?.(true);
+      if (!document.hidden) window.BloraAgentPage?.renderThread?.(true);
     });
   };
-  for (const type of ['crewrouter:page', 'pageshow']) window.addEventListener(type, flushWatchRender, { passive: true });
+  for (const type of ['crewrouter:page', 'pageshow', 'hashchange', 'popstate']) {
+    window.addEventListener(type, flushWatchRender, { passive: true });
+  }
+  document.addEventListener('visibilitychange', flushWatchRender, { passive: true });
   const threadFollowState = new WeakMap();
 
   function followStateFor(thread) {
@@ -262,6 +298,7 @@
 
   function updateThread(thread, rows, live) {
     const scrollState = followStateFor(thread);
+    const compactWatch = watchLayout || thread.classList.contains('ba-thread--watch');
     const old = new Map();
     for (let node = thread.firstElementChild; node; node = node.nextElementSibling) {
       if (!node.dataset.exiting && node._rowKey) old.set(node._rowKey, node);
@@ -279,20 +316,24 @@
       let row = old.get(key);
       const source = identity || (html.includes(' cr-fade-in') ? html.replace(/ cr-fade-in"/g, '"') : html);
       let inPlace = false;
+      const watchStreaming = compactWatch && watchLayout && message?.role === 'assistant'
+        && page.streaming && !watchMarkdownNeedsPreview(String(message.content || ''));
       if (row && row._source !== source && message?.role === 'assistant'
-        && row.classList.contains('ba-bubble--assistant')) {
+        && row.classList.contains('ba-bubble--assistant') && (!compactWatch || watchStreaming)) {
         inPlace = page.updateStreamingBubble(row, message, live);
-        if (inPlace) row._source = source;
+        // Keep the previous source while streaming so the final render can
+        // replace the temporary plain-text stream with formatted Markdown.
+        if (inPlace && !page.streaming) row._source = source;
       }
       if (!inPlace && (!row || row._source !== source)) {
         const fresh = Dom.parseHTML(html).firstElementChild;
         if (!fresh) continue;
         const thought = fresh.querySelector('.ba-thinking-detail pre') || (fresh.matches('.ba-thinking-detail') && fresh.querySelector('pre'));
-        if (thought && live && motion() && !fresh.matches('.ba-activity')) revealText(thought, row?.querySelector('pre'));
+        if (thought && live && motion() && !compactWatch && !fresh.matches('.ba-activity')) revealText(thought, row?.querySelector('pre'));
         const body = fresh.querySelector('.ba-markdown');
         const prev = row?.querySelector('.ba-markdown');
         if (body && prev && prev._source === body.innerHTML) body.replaceWith(prev);
-        else if (body && live && motion()) {
+        else if (body && live && motion() && !compactWatch) {
           body._source = body.innerHTML;
           revealText(body, prev);
         } else if (body) body._source = body.innerHTML;
@@ -324,7 +365,7 @@
           }
         } else {
           row = fresh;
-          row.classList.add('cr-fade-in');
+          if (!compactWatch) row.classList.add('cr-fade-in');
           const items = row.querySelector('.ba-activity__items');
           if (items) [...items.children].forEach((item, i) => {
             item._rowKey = item.dataset.call || `item:${i}`;
@@ -341,7 +382,7 @@
     while (cursor) {
       const next = cursor.nextElementSibling;
       if (!cursor.dataset.exiting) {
-        if (motion() && cursor.matches?.('.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail')) {
+        if (motion() && !compactWatch && cursor.matches?.('.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail')) {
           const exiting = cursor;
           exiting.dataset.exiting = 'true';
           setTimeout(() => exiting.remove(), 260);
@@ -404,6 +445,7 @@
     _newInputs: new Set(),
     _shareOffered: new Set(),
     _shareAnswered: new Set(),
+    _watchExpandedRows: new Set(),
     _pendingRefresh: null,
     daemonCloseTimer: null,
 
@@ -543,7 +585,7 @@
       document.getElementById('baNew')?.addEventListener('click', () => { this.toggleHistory(false); this.startNew(); });
       document.getElementById('baHistoryBack')?.addEventListener('click', () => {
         this.toggleHistory(false);
-        if (window.innerWidth <= 640) {
+        if (!watchLayout && window.innerWidth <= 640) {
           document.getElementById('mobileBackBtn')?.click();
         }
       });
@@ -637,6 +679,20 @@
         const loadMore = event.target.closest('[data-thread-load-more]');
         if (loadMore) {
           this._loadMoreThreadHistory(document.getElementById('baThread'));
+          return;
+        }
+        const loadNewer = event.target.closest('[data-thread-load-newer]');
+        if (loadNewer) {
+          this._loadLatestThreadHistory(document.getElementById('baThread'));
+          return;
+        }
+        const watchExpand = event.target.closest('[data-watch-expand]');
+        if (watchExpand) {
+          const key = watchExpand.dataset.watchExpand || '';
+          if (!key) return;
+          if (this._watchExpandedRows.has(key)) this._watchExpandedRows.delete(key);
+          else this._watchExpandedRows.add(key);
+          this.renderThread(true, { preserveScroll: true });
           return;
         }
         const pageButton = event.target.closest('[data-question-prev], [data-question-next]');
@@ -2651,9 +2707,13 @@
       this.activeId = image.id;
       this._resetThreadWindow();
       const thread = document.getElementById('baThread');
+      thread?.classList.toggle('ba-thread--watch', watchLayout);
+      const imagePrompt = watchLayout && watchMarkdownNeedsPreview(image.prompt || '')
+        ? `<div class="ba-watch-text">${Dom.escapeHtml(watchTextPreview(image.prompt || '').preview)}</div>`
+        : this.renderRich(image.prompt || '');
       setHTML(thread, `
         <img class="ba-image" alt="" src="${Dom.escapeHtml(image.url)}">
-        <div class="ba-bubble ba-bubble--user">${this.renderRich(image.prompt || '')}</div>
+        <div class="ba-bubble ba-bubble--user">${imagePrompt}</div>
       `);
       this.fadeThreadIn();
       this.loadHistory();
@@ -2800,6 +2860,8 @@
     _resetThreadWindow() {
       const thread = document.getElementById('baThread');
       if (thread) thread._baThreadWindow = null;
+      this._watchExpandedRows?.clear?.();
+      this._watchTailAnchor = null;
     },
 
     fadeThreadIn() {
@@ -2924,8 +2986,7 @@
     },
 
     renderThread(force = false, options = {}) {
-      this.syncUserAvatar();
-      if (watchScrollerQuery?.matches && (document.hidden || !watchPageActive())) {
+      if (document.hidden || (watchLayout && !watchPageActive())) {
         this._watchRenderDirty = true;
         if (this._renderQueued) {
           this._renderQueued = false;
@@ -2935,10 +2996,11 @@
         return;
       }
       this._watchRenderDirty = false;
+      this.syncUserAvatar();
       if (!force && this.streaming) {
         if (this._renderQueued) return;
         this._renderQueued = true;
-        const delay = watchScrollerQuery?.matches ? 90 : 40;
+        const delay = watchLayout ? 160 : 40;
         this._renderTimer = setTimeout(() => { this._renderQueued = false; this._renderTimer = null; this.renderThread(true); }, delay);
         return;
       }
@@ -2946,6 +3008,7 @@
       this.renderLocalPlan();
       const thread = document.getElementById('baThread');
       if (!thread) return;
+      thread.classList.toggle('ba-thread--watch', watchLayout);
       if (!this.messages.length && !this.localApprovals.length && !this.localInputs.length && !this.localInterrupted && !this.localRecap) {
         const title = this.mode === 'imagine' ? 'Imagine' : (this.mode === 'manage' ? 'Manage' : 'Chat');
         const description = this.mode === 'imagine'
@@ -2957,12 +3020,12 @@
       const messages = this.displayMessages();
       const blocks = this.messageBlocks(messages);
       const windowState = watchLayout ? this._threadWindow(thread, blocks) : null;
-      const rows = this.messageRowsFromBlocks(blocks, windowState?.start || 0);
-      if (windowState?.hiddenRows) {
-        rows.unshift([
-          'thread:load-more',
-          `<button type="button" class="ba-thread-history" data-thread-load-more>${t('加载更早的消息')}</button>`,
-        ]);
+      const rows = windowState ? windowState.rows : this.messageRowsFromBlocks(blocks);
+      if (windowState?.hasOlder) {
+        rows.unshift(['thread:load-more', `<button type="button" class="ba-thread-history" data-thread-load-more>${t('加载更早的消息')}</button>`]);
+      }
+      if (windowState?.hasNewer) {
+        rows.push(['thread:load-newer', `<button type="button" class="ba-thread-history" data-thread-load-newer>${t('最新')}</button>`]);
       }
       let html = this.localPendingHtml();
       if (this.pendingApproval && !this.messages.some(message => message.tool_call_id === this.pendingApproval.id)) {
@@ -2982,12 +3045,29 @@
         const state = followStateFor(thread);
         state.follow = false;
         thread.style.overflowAnchor = 'none';
-        return { scroller, state, height: scroller.scrollHeight, top: scroller.scrollTop };
+        const row = options.preserveRow ? thread.querySelector(`[data-watch-row="${CSS.escape(options.preserveRow)}"]`) : null;
+        return {
+          scroller,
+          state,
+          height: scroller.scrollHeight,
+          top: scroller.scrollTop,
+          row,
+          rowTop: row ? row.getBoundingClientRect().top : 0,
+        };
       })() : null;
       updateThread(thread, rows, this.streaming || this.messages.some(message => message._new));
+      if (thread._baThreadWindow) {
+        const renderedRows = rows.length;
+        const renderedNodes = thread.getElementsByTagName('*').length;
+        if (renderedRows !== windowState.windowRows) thread._baThreadWindow.windowRows = renderedRows;
+        thread._baThreadWindow.windowNodes = renderedNodes;
+      }
       if (anchor) {
+        const nextRow = options.preserveRow ? thread.querySelector(`[data-watch-row="${CSS.escape(options.preserveRow)}"]`) : null;
         const delta = anchor.height ? anchor.scroller.scrollHeight - anchor.height : 0;
-        const top = anchor.top + Math.max(0, delta);
+        const top = anchor.row && nextRow
+          ? anchor.scroller.scrollTop + (nextRow.getBoundingClientRect().top - anchor.rowTop)
+          : anchor.top + Math.max(0, delta);
         anchor.state.programmatic = true;
         anchor.scroller.scrollTop = top;
         requestAnimationFrame(() => {
@@ -3008,14 +3088,19 @@
         thread._baThreadWindow = {
           messages: this.messages,
           start: null,
+          end: null,
           startKey: null,
-          lastKey: null,
+          endKey: null,
           limitRows: watchLayout ? 24 : 80,
+          limitNodes: watchLayout ? WATCH_THREAD_DOM_BUDGET : 1800,
           windowRows: 0,
+          windowNodes: 0,
           forceTail: false,
+          loadOlder: false,
         };
       }
       const state = thread._baThreadWindow;
+      const previousFollow = followStateFor(thread).follow;
       const counts = new Array(blocks.length);
       const blockIndex = new Map();
       let totalRows = 0;
@@ -3026,52 +3111,183 @@
         const key = this.blockKey(blocks[i]);
         if (!blockIndex.has(key)) blockIndex.set(key, i);
       }
-      const tailStart = (limit) => {
-        let start = blocks.length;
-        let visible = 0;
-        while (start > 0) {
-          const count = counts[start - 1];
-          if (start < blocks.length && visible + count > limit) break;
-          visible += count;
-          start -= 1;
-          if (visible >= limit) break;
+      const rowBudget = Math.max(24, Number(state.limitRows) || 24);
+      const nodeBudget = Math.max(40, (Number(state.limitNodes) || WATCH_THREAD_DOM_BUDGET) - 2);
+      const blockRowsCache = new Map();
+      const blockRows = (index) => {
+        if (!blockRowsCache.has(index)) {
+          const rows = this.messageRowsForBlock(blocks[index]);
+          const nodes = rows.reduce((sum, row) => sum + watchNodeCount(row[1]), 0);
+          blockRowsCache.set(index, { rows, nodes, count: counts[index] });
         }
-        return start;
+        return blockRowsCache.get(index);
       };
-      const follow = followStateFor(thread).follow;
-      const initial = state.start == null;
-      if (initial || state.forceTail) {
-        state.start = tailStart(Math.max(watchLayout ? 24 : 80, state.limitRows));
-      } else if (state.startKey) {
-        const matched = blockIndex.get(state.startKey);
-        state.start = matched >= 0 ? matched : Math.min(state.start, blocks.length);
+      const buildRange = (from, to) => {
+        const rows = [];
+        let visible = 0;
+        let nodes = 0;
+        for (let i = from; i < to; i += 1) {
+          const block = blockRows(i);
+          rows.push(...block.rows);
+          visible += block.count;
+          nodes += block.nodes;
+        }
+        return { start: from, end: to, rows, visible, nodes };
+      };
+      const tailRange = (end) => {
+        let start = end;
+        let visible = 0;
+        let nodes = 0;
+        while (start > 0) {
+          const block = blockRows(start - 1);
+          if (start < end && (visible + block.count > rowBudget || nodes + block.nodes > nodeBudget)) break;
+          start -= 1;
+          visible += block.count;
+          nodes += block.nodes;
+          if (visible >= rowBudget || nodes >= nodeBudget) break;
+        }
+        return buildRange(start, end);
+      };
+      const extendOlder = (from, to) => {
+        if (from <= 0) return buildRange(from, to);
+        let start = from;
+        let visible = 0;
+        let nodes = 0;
+        for (let i = from; i < to; i += 1) {
+          const block = blockRows(i);
+          visible += block.count;
+          nodes += block.nodes;
+        }
+        while (start > 0) {
+          const block = blockRows(start - 1);
+          if (visible + block.count > rowBudget || nodes + block.nodes > nodeBudget) break;
+          start -= 1;
+          visible += block.count;
+          nodes += block.nodes;
+        }
+        if (start < from) return buildRange(start, to);
+        // The current page already fills the node budget. Keep a short suffix
+        // from the top of the current page so the first visible row can stay
+        // anchored while an older page is inserted above it.
+        const keepRowCap = Math.max(1, Math.min(8, Math.floor(rowBudget / 3)));
+        const keepNodeCap = Math.max(12, Math.min(28, Math.floor(nodeBudget / 3)));
+        let keepEnd = from;
+        let keepRows = 0;
+        let keepNodes = 0;
+        while (keepEnd < to) {
+          const block = blockRows(keepEnd);
+          if (keepEnd > from && (keepRows + block.count > keepRowCap || keepNodes + block.nodes > keepNodeCap)) break;
+          keepEnd += 1;
+          keepRows += block.count;
+          keepNodes += block.nodes;
+          if (keepRows >= keepRowCap || keepNodes >= keepNodeCap) break;
+        }
+        const olderRowBudget = Math.max(0, rowBudget - keepRows);
+        const olderNodeBudget = Math.max(0, nodeBudget - keepNodes);
+        let startWithTail = from;
+        let pageRows = 0;
+        let pageNodes = 0;
+        while (startWithTail > 0) {
+          const block = blockRows(startWithTail - 1);
+          if (pageRows + block.count > olderRowBudget || pageNodes + block.nodes > olderNodeBudget) break;
+          startWithTail -= 1;
+          pageRows += block.count;
+          pageNodes += block.nodes;
+          if (pageRows >= olderRowBudget || pageNodes >= olderNodeBudget) break;
+        }
+        if (startWithTail < from) return buildRange(startWithTail, keepEnd);
+        // A single block larger than the whole budget still needs a usable
+        // older window, even though it cannot share space with the anchor.
+        let end = from;
+        pageRows = 0;
+        pageNodes = 0;
+        while (end > 0) {
+          const block = blockRows(end - 1);
+          if (end < from && (pageRows + block.count > rowBudget || pageNodes + block.nodes > nodeBudget)) break;
+          end -= 1;
+          pageRows += block.count;
+          pageNodes += block.nodes;
+          if (pageRows >= rowBudget || pageNodes >= nodeBudget) break;
+        }
+        return buildRange(end, from);
+      };
+      let window;
+      if (state.forceTail) {
+        window = tailRange(blocks.length);
+        state.forceTail = false;
+      } else if (previousFollow && !state.loadOlder) {
+        window = tailRange(blocks.length);
+      } else if (state.start == null) {
+        window = tailRange(blocks.length);
+      } else if (state.loadOlder && state.start > 0) {
+        window = extendOlder(state.start, state.end ?? blocks.length);
+        state.loadOlder = false;
       } else {
-        state.start = Math.min(state.start, blocks.length);
+        state.loadOlder = false;
+        const startIndex = state.startKey != null && blockIndex.has(state.startKey)
+          ? blockIndex.get(state.startKey)
+          : Math.max(0, Math.min(state.start, blocks.length));
+        const endIndex = state.end != null
+          ? Math.max(startIndex, Math.min(state.end, blocks.length))
+          : blocks.length;
+        if (endIndex < blocks.length) {
+          window = buildRange(startIndex, endIndex);
+        } else {
+          window = tailRange(blocks.length);
+        }
       }
-      const tailKey = blocks.length ? this.blockKey(blocks[blocks.length - 1]) : null;
-      if (state.lastKey !== tailKey) {
-        state.start = tailStart(Math.max(watchLayout ? 24 : 80, state.limitRows));
-      }
-      state.forceTail = false;
-      state.windowRows = 0;
-      for (let i = state.start; i < counts.length; i += 1) state.windowRows += counts[i];
+      if (!window.rows.length) window = tailRange(blocks.length);
+      state.start = window.start;
+      state.end = window.end;
+      state.windowRows = window.visible;
+      state.windowNodes = window.nodes;
       state.startKey = blocks[state.start] ? this.blockKey(blocks[state.start]) : null;
-      state.lastKey = tailKey;
+      state.endKey = blocks[state.end] ? this.blockKey(blocks[state.end]) : null;
+      let hiddenOlder = 0;
+      for (let i = 0; i < window.start; i += 1) hiddenOlder += counts[i];
+      let hiddenNewer = 0;
+      for (let i = window.end; i < counts.length; i += 1) hiddenNewer += counts[i];
       return {
         start: state.start,
-        hiddenRows: totalRows - state.windowRows,
+        end: state.end,
+        excludedRows: totalRows - state.windowRows,
+        hiddenOlder,
+        hiddenNewer,
         windowRows: state.windowRows,
+        windowNodes: state.windowNodes,
+        rows: window.rows,
+        previousFollow,
+        hasOlder: hiddenOlder > 0,
+        hasNewer: hiddenNewer > 0,
       };
     },
 
     _loadMoreThreadHistory(thread) {
       const state = thread?._baThreadWindow;
       if (!state || state.start === null || state.start <= 0) return;
-      const minimum = watchLayout ? 24 : 80;
-      state.limitRows = Math.max(minimum, state.limitRows + (watchLayout ? 24 : 40));
-      state.forceTail = true;
+      state.limitRows = Math.max(24, (Number(state.limitRows) || 24) + 24);
+      state.loadOlder = true;
+      state.forceTail = false;
+      this.renderThread(true, {
+        preserveScroll: true,
+        preserveRow: state.startKey || null,
+      });
+    },
+
+    _loadLatestThreadHistory(thread) {
+      const state = thread?._baThreadWindow;
+      if (!state) return;
       state.startKey = null;
-      this.renderThread(true, { preserveScroll: true });
+      state.endKey = null;
+      state.start = null;
+      state.end = null;
+      state.limitRows = watchLayout ? 24 : 80;
+      state.limitNodes = watchLayout ? WATCH_THREAD_DOM_BUDGET : 1800;
+      state.forceTail = true;
+      state.loadOlder = false;
+      const follow = thread ? followStateFor(thread) : null;
+      if (follow) follow.follow = true;
+      this.renderThread(true);
     },
 
     displayMessages() {
@@ -3185,9 +3401,27 @@
       return block.items.map(item => `${item._rowId}:${item.role}`).join('|');
     },
 
+    messageRowsForBlock(block) {
+      if (block.type === 'message') {
+        const key = this.blockKey(block);
+        return [[key, this.bubbleHtml(block.message, key), null, block.message, block.message._rowId]];
+      }
+      const tools = block._tools || (block._tools = block.items.filter(item => item.role === 'tool'));
+      const thoughts = block._thoughts || (block._thoughts = block.items.filter(item => item.role === 'reasoning'));
+      if (tools.length >= 3) return [[this.blockKey(block), this.toolSummaryHtml(block.items, tools, thoughts)]];
+      if (!tools.length && thoughts.length >= 2) return [[this.blockKey(block), this.thinkingSummaryHtml(thoughts)]];
+      return block.items.map(item => [
+        `${item._rowId}:${item.role}`,
+        item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item),
+        null,
+        null,
+        item._rowId,
+      ]);
+    },
+
     messageRowsFromBlocks(blocks, start = 0) {
       return blocks.slice(start).flatMap((block) => {
-        if (block.type === 'message') return [[this.blockKey(block), this.bubbleHtml(block.message), null, block.message]];
+        if (block.type === 'message') return [[this.blockKey(block), this.bubbleHtml(block.message), null, block.message, block.message._rowId]];
         const tools = block._tools || (block._tools = block.items.filter(item => item.role === 'tool'));
         const thoughts = block._thoughts || (block._thoughts = block.items.filter(item => item.role === 'reasoning'));
         if (tools.length >= 3) return [[this.blockKey(block), this.toolSummaryHtml(block.items, tools, thoughts)]];
@@ -3195,6 +3429,9 @@
         return block.items.map(item => [
           `${item._rowId}:${item.role}`,
           item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item),
+          null,
+          null,
+          item._rowId,
         ]);
       });
     },
@@ -3431,9 +3668,12 @@
       return recapCard + approvalCards + inputCards + interrupted;
     },
 
-    bubbleHtml(message) {
+    bubbleHtml(message, rowKey = null) {
       const cacheOwner = message._cacheOwner;
       const cached = cacheOwner?._baBubbleCache;
+      const watchMode = watchLayout && message.role !== 'system';
+      const watchKey = rowKey ?? `${message._rowId || ''}:${message.role}`;
+      const watchExpanded = watchMode && this._watchExpandedRows?.has(watchKey);
       const cacheable = message.role === 'user' || message.role === 'assistant' || message.role === 'system';
       if (cacheable && cached
         && cached.role === message.role
@@ -3441,7 +3681,9 @@
         && cached.reasoning === message.reasoning
         && cached.queued === message._queued
         && cached.new === message._new
-        && cached.attachments === message.attachments) {
+        && cached.attachments === message.attachments
+        && cached.watchMode === watchMode
+        && cached.watchExpanded === watchExpanded) {
         return cached.html;
       }
       const html = (() => {
@@ -3464,13 +3706,45 @@
       const role = message.role === 'user' ? 'user' : 'assistant';
       const queuedTag = role === 'user' && message._queued
         ? `<span class="ba-queued-tag">${t('已排队 · 将注入当前任务')}</span>` : '';
-      const content = role === 'user' ? Dom.escapeHtml(message.content || '').replace(/\n/g, '<br>') : this.renderRich(message.content || '');
+      const raw = String(message.content || '');
+      let content;
+      let watchToggle = '';
+      if (watchMode) {
+        const preview = watchTextPreview(raw);
+        const markdownComplex = role === 'assistant' && watchMarkdownNeedsPreview(raw);
+        const shouldPreview = preview.truncated || markdownComplex;
+        if (shouldPreview && !watchExpanded) {
+          // Long messages keep the original content untouched and only render
+          // the head/tail excerpt in a single text node.
+          content = `<div class="ba-watch-text">${Dom.escapeHtml(preview.preview)}</div>`;
+        } else if (shouldPreview && preview.truncated) {
+          // Very large messages always expand as one plain text node. Markdown
+          // for a 100 KB document would create thousands of nodes on a watch.
+          content = `<div class="ba-watch-text">${Dom.escapeHtml(raw)}</div>`;
+        } else if (shouldPreview) {
+          const rich = role === 'user'
+            ? `<div class="ba-watch-text">${Dom.escapeHtml(raw)}</div>`
+            : this.renderRich(raw, { cache: false });
+          content = watchNodeCount(rich) <= 90
+            ? rich
+            : `<div class="ba-watch-text">${Dom.escapeHtml(raw)}</div>`;
+        } else {
+          content = role === 'user' ? Dom.escapeHtml(raw) : this.renderRich(raw);
+        }
+        if (shouldPreview) {
+          const label = watchExpanded ? t('收起') : t('展开全部');
+          watchToggle = `<button type="button" class="ba-watch-expand" data-watch-expand="${Dom.escapeHtml(watchKey)}" aria-expanded="${String(watchExpanded)}">${label}</button>`;
+        }
+      } else {
+        content = role === 'user' ? Dom.escapeHtml(raw).replace(/\n/g, '<br>') : this.renderRich(raw);
+      }
       const reasoning = message.reasoning
-        ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(String(message.reasoning))}</pre></details>`
+        ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(watchMode ? watchTextPreview(message.reasoning).preview : String(message.reasoning))}</pre></details>`
         : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
       const indexAttr = Number.isFinite(message._sourceIndex) ? ` data-msg-index="${message._sourceIndex}"` : '';
-      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}>${reasoning}<div class="ba-markdown">${content}</div>${queuedTag}${attachments}</div>`;
+      const rowAttr = rowKey ? ` data-watch-row="${Dom.escapeHtml(rowKey)}"` : '';
+      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}${rowAttr}>${reasoning}<div class="ba-markdown">${content}</div>${watchToggle}${queuedTag}${attachments}</div>`;
       })();
       if (cacheable && cacheOwner) {
         cacheOwner._baBubbleCache = {
@@ -3480,6 +3754,8 @@
           queued: message._queued,
           new: message._new,
           attachments: message.attachments,
+          watchMode,
+          watchExpanded,
           html,
         };
       }
@@ -3827,12 +4103,16 @@
       const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : {};
       const status = meta.status === 'succeeded' ? 'succeeded' : meta.status === 'failed' ? 'failed' : 'running';
       const label = status === 'succeeded' ? t('完成') : status === 'failed' ? t('失败') : t('运行中');
-      const args = meta.arguments == null ? '' : (typeof meta.arguments === 'string'
+      let args = meta.arguments == null ? '' : (typeof meta.arguments === 'string'
         ? meta.arguments
         : JSON.stringify(meta.arguments, null, 2));
       const summary = this.toolSummaryLine(meta.arguments);
-      const output = String(message.content || '');
+      let output = String(message.content || '');
       const error = typeof meta.error === 'string' ? meta.error : '';
+      if (watchLayout) {
+        if (args.length > 4000) args = `${args.slice(0, 4000)}\n…`;
+        if (output.length > 6000) output = `${output.slice(0, 6000)}\n…`;
+      }
       const card = `<details class="ba-tool${message._new ? ' cr-fade-in' : ''}" data-call="${Dom.escapeHtml(message.tool_call_id || '')}" data-status="${status}"${status === 'failed' ? ' open' : ''}>
         <summary class="ba-tool__line">
           <span class="ba-tool__dot" aria-hidden="true"></span>
@@ -4008,8 +4288,9 @@
       }
     },
 
-    renderRich(text) {
+    renderRich(text, options = {}) {
       if (!window.app?._renderSafeMarkdown) return Dom.escapeHtml(text).replace(/\n/g, '<br>');
+      if (options.cache === false) return window.app._renderSafeMarkdown(text);
       this._markdownCache ??= new Map();
       if (!this._markdownCache.has(text)) {
         const html = window.app._renderSafeMarkdown(text);
@@ -4854,10 +5135,19 @@
       const body = row.querySelector('.ba-markdown');
       const thought = row.querySelector('.ba-thinking-detail pre');
       if (!body) return false;
+      const content = String(message.content || '');
       const reasoning = message.reasoning ? String(message.reasoning) : '';
       if (reasoning && !thought) return false;
       if (thought) thought.textContent = reasoning;
-      const content = String(message.content || '');
+      if (watchLayout) {
+        body.classList.add('ba-markdown--streaming');
+        const previous = body.textContent;
+        if (previous !== content) {
+          body.textContent = content;
+          body._renderedHtml = content;
+        }
+        return true;
+      }
       if (this.streaming && live) {
         body.classList.add('ba-markdown--streaming');
         const previous = body.textContent;
