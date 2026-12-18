@@ -63,6 +63,7 @@
           id: key.current_model_id,
           name: key.current_model_name || key.current_model_id,
           provider_name: key.current_model_provider_name || '',
+          series_icon_url: key.current_model_series_icon_url || '',
           test_ok: key.current_model_test_ok ?? null,
           test_latency_ms: key.current_model_test_latency_ms ?? null,
           test_tokens_per_second: key.current_model_test_tokens_per_second ?? null,
@@ -78,6 +79,7 @@
       target.current_model_id = info.id || target.current_model_id || null;
       target.current_model_name = info.name || target.current_model_name || '';
       target.current_model_provider_name = info.provider_name || '';
+      target.current_model_series_icon_url = info.series_icon_url || '';
       target.current_model_test_ok = info.test_ok ?? null;
       target.current_model_test_latency_ms = info.test_latency_ms ?? null;
       target.current_model_test_tokens_per_second = info.test_tokens_per_second ?? null;
@@ -94,6 +96,28 @@
       return (this._libraryKeys || []).find(k => String(k.id) === String(this._librarySelectedKeyId)) || null;
     },
 
+    _renderLibrarySeriesIcon(model, className = 'ml-binding-model-icon') {
+      const iconUrl = safeHttpUrl(model?.series_icon_url);
+      return iconUrl
+        ? `<img class="${className}" src="${escapeHtml(iconUrl)}" alt="" onerror="this.remove()">`
+        : '';
+    },
+
+    _getLibraryModelIconUrl(key, modelId = '') {
+      if (!key) return '';
+      if (key.current_model_series_icon_url) return safeHttpUrl(key.current_model_series_icon_url);
+      if (this._libraryCurrentModel?.series_icon_url
+        && String(this._libraryCurrentModel.id || '') === String(key.current_model_id || modelId || '')) {
+        return safeHttpUrl(this._libraryCurrentModel.series_icon_url);
+      }
+      const lookupId = String(modelId || key.current_model_id || '');
+      if (lookupId) {
+        const indexed = this._getLibraryModelInfoLookup?.()?.get(lookupId)?.model;
+        if (indexed?.series_icon_url) return safeHttpUrl(indexed.series_icon_url);
+      }
+      return '';
+    },
+
     _getLibraryKeyServerSyncSignature(key) {
       if (!key) return '';
       const state = {
@@ -105,6 +129,7 @@
         current_model_id: key.current_model_id || null,
         current_model_name: key.current_model_name || null,
         current_model_provider_name: key.current_model_provider_name || null,
+        current_model_series_icon_url: key.current_model_series_icon_url || null,
         current_model_test_ok: key.current_model_test_ok ?? null,
         current_model_test_latency_ms: key.current_model_test_latency_ms ?? null,
         current_model_test_tokens_per_second: key.current_model_test_tokens_per_second ?? null,
@@ -250,7 +275,7 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('Harness'), `<span class="blora-tag binding-harness-tag" data-variant="neutral">${this._harnessIconHtml(bindTarget, 12)}${escapeHtml(harnessMeta.label)}</span>`)}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
-            ${item(t('模型'), boundName ? `<span class="binding-model-name">${escapeHtml(boundName)}</span>` : `<span class="binding-model-unset">${t('跟随默认 · 点击下方模型单独绑定')}</span>`)}
+            ${item(t('模型'), boundName ? `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(harnessBinding)}${escapeHtml(boundName)}</span></span>` : `<span class="binding-model-unset">${t('跟随默认 · 点击下方模型单独绑定')}</span>`)}
           </div>
           <div class="binding-hint">${t('点击列表中的模型，仅影响')} ${escapeHtml(harnessMeta.label)}${t('；请求名映射可在当前 Key 菜单中管理。')}</div>
         </div>`;
@@ -273,6 +298,7 @@
       const providerName = key.current_model_provider_name
         || (currentMatchesKey ? (this._libraryCurrentModel.provider_name || '') : '')
         || '';
+      const modelSeriesIconUrl = this._getLibraryModelIconUrl(key, modelId);
       const harnessChips = this._renderLibraryBindingHarnessChips(key);
       if (!modelName) {
         return `
@@ -305,7 +331,7 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('供应商'), providerName ? renderProviderNameTag(providerName) : '')}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
-            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${this._renderBindingSpeedMeta(key)}</span>`)}
+            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon({ series_icon_url: modelSeriesIconUrl })}${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${this._renderBindingSpeedMeta(key)}</span>`)}
           </div>
           ${requestModelSummary}
           ${uptimeHtml}
@@ -360,11 +386,19 @@
       const providerName = key.current_model_provider_name
         || (currentMatchesKey ? (this._libraryCurrentModel.provider_name || '') : '')
         || '';
+      const modelSeriesIconUrl = this._getLibraryModelIconUrl(key, modelId);
 
       this._applyLibraryBindingRegion(providerHost, 'mlBindingProvider', providerName ? renderProviderNameTag(providerName) : '');
 
       const modelNameEl = modelLine.querySelector('.binding-model-name');
-      if (modelNameEl && modelNameEl.textContent !== String(modelName || '')) modelNameEl.textContent = String(modelName || '');
+      if (modelNameEl) {
+        const iconHtml = this._renderLibrarySeriesIcon({ series_icon_url: modelSeriesIconUrl });
+        const nextHtml = `${iconHtml}${escapeHtml(modelName || '')}`;
+        if (modelNameEl._crModelNameHtml !== nextHtml) {
+          setHTML(modelNameEl, nextHtml);
+          modelNameEl._crModelNameHtml = nextHtml;
+        }
+      }
       modelNameEl?.classList.toggle('is-unbound', !modelName);
       const routeParameterSummary = modelId ? this._getLibraryRouteParameterSummary(key, modelId) : '';
       const routeSlot = modelLine.querySelector('.ml-route-parameter-slot');
@@ -422,7 +456,7 @@
           onclick="event.stopPropagation();app.enterLibraryHarnessBindMode('${this._jsString(h.harness)}')">
           ${this._harnessIconHtml(h.harness, 12)}
           <span class="binding-harness-chip-label">${escapeHtml(meta.label)}</span>
-          <span class="binding-harness-chip-model">${escapeHtml(h.name || h.model_id || '')}</span>
+          <span class="binding-harness-chip-model">${this._renderLibrarySeriesIcon(h, 'ml-binding-inline-icon')}${escapeHtml(h.name || h.model_id || '')}</span>
         </button>`;
       }).join('')}</div>`;
     },
@@ -553,10 +587,15 @@
         const scope = escapeHtml(harnessLabel(binding.harness));
         const name = escapeHtml(binding.request_model_name || '');
         const target = escapeHtml(modelLabel(binding));
+        const targetIconUrl = safeHttpUrl(binding.series_icon_url)
+          || safeHttpUrl(this._getLibraryModelInfoLookup?.()?.get(String(binding.model_id || ''))?.model?.series_icon_url);
+        const targetIcon = targetIconUrl
+          ? `<img class="ml-request-model-icon" src="${escapeHtml(targetIconUrl)}" alt="" onerror="this.remove()">`
+          : '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
         const title = escapeHtml(binding.last_used_at ? `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)} · ${t('最近命中')} ${CRTime.formatTime(binding.last_used_at)}` : `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)}`);
         return `<div class="ml-request-model-row${recent ? ' is-recent' : ''}" data-request-model-row="${bindingKey}" data-request-model-recent="${recent}" title="${title}">
           ${this._renderLibraryRequestBindingStatus(binding)}
-          <span class="ml-request-model-arrow"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${scope}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span data-fluent-icon="code-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${name}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${target}</span></span>
+          <span class="ml-request-model-arrow"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${scope}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span data-fluent-icon="code-20-regular" data-fluent-size="14" aria-hidden="true"></span><span>${name}</span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span>${targetIcon}<span>${target}</span></span>
         </div>`;
       }).join('');
       const toggle = orderedBindings.length > 5
@@ -647,12 +686,16 @@
             : value === 'low' ? t('低')
               : value === 'medium' ? t('中')
                 : value === 'high' ? t('高') : t(value);
-        const modelOptions = models.map(model => `<option value="${escapeHtml(model.id)}">${escapeHtml(model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id)}</option>`).join('');
+        const modelOptions = models.map(model => {
+          const icon = safeHttpUrl(model.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(model.series_icon_url))}"` : '';
+          const label = model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id;
+          return `<blora-option value="${escapeHtml(String(model.id))}"${icon}>${escapeHtml(label)}</blora-option>`;
+        }).join('');
         const dialog = Dialog.showModal({
           title: escapeHtml(`${t('路由参数')} · ${key.name || 'API Key'}`),
           width: 'min(560px, 96vw)',
           content: `<div class="ml-route-parameters-form">
-            <label class="ml-route-model-label"><span data-fluent-icon="box-20-regular" data-fluent-size="20" aria-hidden="true"></span>${escapeHtml(t('模型'))}<select class="blora-input" data-route-model>${modelOptions}</select></label>
+            <label class="ml-route-model-label"><span data-fluent-icon="box-20-regular" data-fluent-size="20" aria-hidden="true"></span>${escapeHtml(t('模型'))}<blora-select class="blora-input" data-route-model>${modelOptions}</blora-select></label>
             ${fields.map(({ id, label, icon }) => `<section class="ml-route-parameter-card" data-route-card="${id}">
               <header class="ml-route-parameter-heading"><span data-fluent-icon="${icon}" data-fluent-size="20" aria-hidden="true"></span><span>${escapeHtml(label)}</span><strong data-route-current="${id}"></strong></header>
               <input class="blora-slider__input ml-route-mode-slider" type="range" min="0" max="2" step="1" value="0" data-route-mode="${id}" aria-label="${escapeHtml(label)} · ${escapeHtml(t('模式'))}">
@@ -688,7 +731,7 @@
           const max = Math.max(Number(slider.max), 1);
           slider.style.setProperty('--blora-slider-fill', `${Number(slider.value) / max * 100}%`);
         };
-        const selectedModel = () => models.find(model => model.id === modelSelect.value);
+        const selectedModel = () => models.find(model => String(model.id) === String(modelSelect.value));
         const showError = message => {
           error.textContent = message;
           error.hidden = !message;
@@ -750,7 +793,7 @@
               : { mode: selectedMode }];
           }));
           save.disabled = true;
-          modelSelect.disabled = true;
+          modelSelect.toggleAttribute('disabled', true);
           showError('');
           try {
             const result = await fetch(url, {
@@ -769,9 +812,10 @@
             showError(err.message || t('保存失败'));
           } finally {
             save.disabled = false;
-            modelSelect.disabled = false;
+            modelSelect.toggleAttribute('disabled', false);
           }
         });
+        modelSelect.value = String(models[0]?.id || '');
         renderModel();
       } catch (error) {
         this.showToast(error.message || t('加载失败'), 'error');
@@ -826,7 +870,8 @@
           const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
           const isRecentlyActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
           const selected = withState && String(key.id) === selectedId;
-          return `<button type="button" class="ml-key-choice${selected ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${selected}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
+          const modelIconUrl = this._getLibraryModelIconUrl(key, key.current_model_id || '');
+          return `<button type="button" class="ml-key-choice${selected ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${selected}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${this._renderLibrarySeriesIcon({ series_icon_url: modelIconUrl }, 'ml-binding-inline-icon')}${escapeHtml(String(modelName))}</span></button>`;
         }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
       </div>`;
       const signature = buildHtml(false);
@@ -858,7 +903,12 @@
         const modelEl = button.querySelector('.ml-key-choice-model');
         if (modelEl) {
           const modelText = String(modelName);
-          if (modelEl.textContent !== modelText) modelEl.textContent = modelText;
+          const modelIconUrl = this._getLibraryModelIconUrl(key, key.current_model_id || '');
+          const nextHtml = `${this._renderLibrarySeriesIcon({ series_icon_url: modelIconUrl }, 'ml-binding-inline-icon')}${escapeHtml(modelText)}`;
+          if (modelEl._crModelChipHtml !== nextHtml) {
+            setHTML(modelEl, nextHtml);
+            modelEl._crModelChipHtml = nextHtml;
+          }
           modelEl.classList.toggle('is-unbound', !key.current_model_id && !key.current_model_name);
         }
       });
@@ -927,7 +977,7 @@
                       ${isActive ? '<span class="ml-key-choice-activity" aria-hidden="true"></span>' : ''}
                       <span class="m-key-picker__name">${escapeHtml(keyName)}</span>
                     </span>
-                    <span class="m-key-picker__model${modelName ? '' : ' is-unbound'}">${escapeHtml(modelName || t('未绑定'))}</span>
+                    <span class="m-key-picker__model${modelName ? '' : ' is-unbound'}">${this._renderLibrarySeriesIcon({ series_icon_url: this._getLibraryModelIconUrl(key, key.current_model_id || '') }, 'ml-binding-inline-icon')}${escapeHtml(modelName || t('未绑定'))}</span>
                   </span>
                   ${isSelected ? '<span class="m-key-picker__check" aria-hidden="true">✓</span>' : ''}
                 </button>`;

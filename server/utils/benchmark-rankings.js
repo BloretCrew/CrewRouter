@@ -211,7 +211,23 @@ function resolveRankingsForModel(model, records = []) {
     .map(({ _matchPriority, ...item }) => item);
 }
 
-async function attachBenchmarkRankings(db, models) {
+async function runOptionalRankingRead(db, run, inTransaction) {
+  if (!inTransaction) {
+    try { await run(); } catch (_) {}
+    return;
+  }
+  const savepoint = 'model_benchmark_ranking_read';
+  await db.query(`SAVEPOINT ${savepoint}`);
+  try {
+    await run();
+    await db.query(`RELEASE SAVEPOINT ${savepoint}`);
+  } catch (_) {
+    await db.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+    await db.query(`RELEASE SAVEPOINT ${savepoint}`);
+  }
+}
+
+async function attachBenchmarkRankings(db, models, options = {}) {
   if (!Array.isArray(models) || models.length === 0) return models;
   const manualModels = new Set();
   for (const model of models) {
@@ -230,12 +246,10 @@ async function attachBenchmarkRankings(db, models) {
   const needsExternal = manualModels.size < models.length;
   if (!needsExternal) return models;
   let records = [];
-  try {
+  await runOptionalRankingRead(db, async () => {
     const result = await db.query('SELECT model_id, model_name, source, source_label, category, score_label, score, rank, config, updated_at, url FROM model_benchmark_rankings ORDER BY source, category, rank NULLS LAST');
     records = result.rows || [];
-  } catch (_) {
-    records = [];
-  }
+  }, options.inTransaction);
   for (const model of models) {
     if (!manualModels.has(model)) model.benchmark_rankings = resolveRankingsForModel(model, records);
   }

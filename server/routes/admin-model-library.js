@@ -57,7 +57,7 @@ function buildLibraryQuery(options) {
     const q = searchParam = bind(`%${options.q.replace(/[\\%_]/g, '\\$&')}%`);
     modelWhere.push(`(p.name ILIKE ${q} OR m.id ILIKE ${q} OR m.name ILIKE ${q} OR m.upstream_model_id ILIKE ${q} OR m.alias ILIKE ${q} OR m.series ILIKE ${q} OR m.description ILIKE ${q})`);
   }
-  if (options.series) modelWhere.push(`m.series = ${bind(options.series)}`);
+  if (options.series) modelWhere.push(`LOWER(TRIM(m.series)) = LOWER(TRIM(${bind(options.series)}))`);
   if (options.free === true) modelWhere.push('(COALESCE(m.input_price_per_1k_tokens, 0) = 0 AND COALESCE(m.output_price_per_1k_tokens, 0) = 0)');
   else if (options.free === false) modelWhere.push('(COALESCE(m.input_price_per_1k_tokens, 0) > 0 OR COALESCE(m.output_price_per_1k_tokens, 0) > 0)');
   if (options.systemEnabled !== null) modelWhere.push(`m.enabled = ${bind(options.systemEnabled)}`);
@@ -71,7 +71,7 @@ function buildLibraryQuery(options) {
     FROM providers p ${providerWhere.length ? `WHERE ${providerWhere.join(' AND ')}` : ''}
   ), filtered_models AS (
     SELECT m.id AS model_id, m.name, m.provider AS provider_id, p.name AS provider_name,
-           m.upstream_model_id, m.alias, m.series, m.description, m.icon_url,
+           m.upstream_model_id, m.alias, COALESCE(s.name, TRIM(m.series)) AS series, m.description, m.icon_url,
            m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.model_multiplier,
            m.rate_limit_rpm, m.rate_limit_tpm,
            COALESCE(m.enabled AND p.provider_enabled AND (${team}::int IS NULL OR tm.enabled), FALSE) AS effective_available,
@@ -80,6 +80,7 @@ function buildLibraryQuery(options) {
            mtr.ok AS test_ok, mtr.latency_ms AS test_latency_ms,
            mtr.tokens_per_second AS test_tokens_per_second, mtr.error AS test_error, mtr.tested_at AS test_tested_at
     FROM models m JOIN visible_providers p ON p.id = m.provider
+    LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
     LEFT JOIN team_models tm ON tm.model_id = m.id AND tm.team_id = ${team}::int
     LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
     ${modelWhere.length ? `WHERE ${modelWhere.join(' AND ')}` : ''}

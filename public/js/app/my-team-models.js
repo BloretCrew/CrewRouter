@@ -57,7 +57,7 @@
               <tr data-model-id="${escapeHtml(m.id)}">
                 <td class="blora-table-select-col"><label class="blora-table-check"><input type="checkbox" class="my-team-model-checkbox" value="${escapeHtml(m.id)}" aria-label="${escapeHtml(m.alias || m.name || m.id)}" onchange="app.updateMyModelsBatchButtons()"></label></td>
                 <td>
-                  <div class="up-cell-title">${escapeHtml(m.alias || m.name || m.id)}</div>
+                  <div class="up-cell-title">${safeHttpUrl(m.series_icon_url) ? `<img class="up-model-series-icon" src="${escapeHtml(safeHttpUrl(m.series_icon_url))}" alt="" onerror="this.remove()">` : ''}<span>${escapeHtml(m.alias || m.name || m.id)}</span></div>
                   ${m.description ? `<div class="up-cell-sub up-cell-desc" title="${escapeHtml(m.description)}">${escapeHtml(m.description)}</div>` : ''}
                 </td>
                 <td><div class="up-cell-id up-mono" title="${escapeHtml(m.upstream_model_id || m.name || m.id)}">${escapeHtml(m.upstream_model_id || m.name || m.id)}</div></td>
@@ -406,7 +406,8 @@
         const options = models.map(m => {
           const label = m.alias || m.name || m.upstream_model_id || m.id;
           const extra = m.alias && m.alias !== m.upstream_model_id ? ` (${m.upstream_model_id})` : '';
-          return `<blora-option value="${escapeHtml(m.id)}">${escapeHtml(label)}${escapeHtml(extra)}</blora-option>`;
+          const icon = safeHttpUrl(m.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(m.series_icon_url))}"` : '';
+          return `<blora-option value="${escapeHtml(m.id)}"${icon}>${escapeHtml(label)}${escapeHtml(extra)}</blora-option>`;
         }).join('');
         setHTML(document.getElementById('modelFormThinkingModel'), '<blora-option value="">' + t('不设置（使用自身）') + '</blora-option>' + options);
         setHTML(document.getElementById('modelFormNonThinkingModel'), '<blora-option value="">' + t('不设置（使用自身）') + '</blora-option>' + options);

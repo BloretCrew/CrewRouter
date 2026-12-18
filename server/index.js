@@ -28,6 +28,8 @@ const sessionMode = embedRuntime.session == null ? (isDemo ? 'memory' : 'pg') : 
 const sessionEnabled = sessionMode !== false && sessionMode !== 'none';
 const Logger = require('./logger');
 const crypto = require('crypto');
+const compression = require('compression');
+const { createTrafficResponseRecorder } = require('./utils/traffic-response-recorder');
 
 const { encryptSecret, assertEncryptionKeyConfigured } = require('./utils/secret-crypto');
 const { resolveEdition, initializeEdition, inspectLegacyData } = require('./utils/instance-edition');
@@ -171,6 +173,17 @@ async function runApiKeyScheduler() {
 }
 
 const app = express();
+app.disable('x-powered-by');
+app.use(createTrafficResponseRecorder());
+app.use(compression({
+  threshold: 1024,
+  level: 6,
+  filter(req, res) {
+    if (res.getHeader('Content-Encoding')) return false;
+    return /^(?:text\/|application\/(?:javascript|json|xml|manifest\+json)|image\/(?:svg\+xml|x-icon))/i
+      .test(String(res.getHeader('Content-Type') || ''));
+  },
+}));
 
 // 仅信任明确指定的反向代理。直接公开应用端口时，固定信任一跳会让客户端伪造
 // X-Forwarded-For，进而绕过按 IP 限速并污染审计来源地址。
@@ -541,6 +554,12 @@ app.get('/oauth-consent', (req, res) => {
 
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'pages/admin.html'));
+});
+
+app.get('/traffic', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'pages/traffic.html'), (error) => {
+    if (error && !res.headersSent) res.status(error.statusCode || 404).end();
+  });
 });
 
 app.get('/playground', (req, res) => {

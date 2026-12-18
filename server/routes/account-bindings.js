@@ -25,6 +25,10 @@ const { getOpenAILoginConfig } = require('../utils/openai-login-config');
 const openaiOauth = require('../services/account/openai-oauth');
 const { getLinuxDoLoginConfig } = require('../utils/linuxdo-login-config');
 const linuxdoOauth = require('../services/account/linuxdo-oauth');
+const { getDiscordLoginConfig } = require('../utils/discord-login-config');
+const discordOauth = require('../services/account/discord-oauth');
+const { getMicrosoftLoginConfig } = require('../utils/microsoft-login-config');
+const microsoftOauth = require('../services/account/microsoft-oauth');
 const { getFeishuConfig } = require('../utils/feishu-config');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { LEGACY_COLUMNS, listByUser } = require('../services/account/identity');
@@ -38,6 +42,8 @@ const PROVIDERS = [
   { provider: 'x', label: 'X' },
   { provider: 'openai', label: 'ChatGPT' },
   { provider: 'linuxdo', label: 'LinuxDo' },
+  { provider: 'discord', label: 'Discord' },
+  { provider: 'microsoft', label: 'Microsoft' },
   { provider: 'feishu', label: '飞书' },
   { provider: 'passport', label: 'PassPort' },
 ];
@@ -50,6 +56,8 @@ const UNBIND_ACTIONS = {
   x: ACTIONS.AUTH_UNBIND_X,
   openai: ACTIONS.AUTH_UNBIND_OPENAI,
   linuxdo: ACTIONS.AUTH_UNBIND_LINUXDO,
+  discord: ACTIONS.AUTH_UNBIND_DISCORD,
+  microsoft: ACTIONS.AUTH_UNBIND_MICROSOFT,
   feishu: ACTIONS.AUTH_UNBIND_FEISHU,
   passport: ACTIONS.AUTH_UNBIND_PASSPORT,
 };
@@ -111,6 +119,14 @@ async function providerAvailability(db) {
   const linuxdoConfig = linuxdoOauth.linuxdoConfig({ linuxdo: await getLinuxDoLoginConfig(db) });
   const linuxdo = providerAvailable('linuxdo', { edition, runtime, authMode })
     && linuxdoPolicy.enabled && linuxdoOauth.configured(linuxdoConfig);
+  const discordPolicy = resolveSignupPolicy(providers, 'discord');
+  const discordConfig = discordOauth.discordConfig({ discord: await getDiscordLoginConfig(db) });
+  const discord = providerAvailable('discord', { edition, runtime, authMode })
+    && discordPolicy.enabled && discordOauth.configured(discordConfig);
+  const microsoftPolicy = resolveSignupPolicy(providers, 'microsoft');
+  const microsoftConfig = microsoftOauth.microsoftConfig({ microsoft: await getMicrosoftLoginConfig(db) });
+  const microsoft = providerAvailable('microsoft', { edition, runtime, authMode })
+    && microsoftPolicy.enabled && microsoftOauth.configured(microsoftConfig);
 
   const feishuConfig = await getFeishuConfig();
   const feishu = providerAvailable('feishu', { edition, runtime, authMode })
@@ -124,8 +140,8 @@ async function providerAvailability(db) {
 
   return {
     runtime,
-    available: { github, claude, google, apple, x, openai, linuxdo, feishu, passport },
-    canBind: { github, claude, google, apple, x, openai, linuxdo, feishu, passport: passport && runtime !== 'desktop-local' },
+    available: { github, claude, google, apple, x, openai, linuxdo, discord, microsoft, feishu, passport },
+    canBind: { github, claude, google, apple, x, openai, linuxdo, discord, microsoft, feishu, passport: passport && runtime !== 'desktop-local' },
   };
 }
 

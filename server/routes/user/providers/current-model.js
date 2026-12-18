@@ -2,6 +2,8 @@
 const express = require('express');
 const router = express.Router();
 const { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase } = require('./shared');
+const { attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../../../utils/model-series');
 
 router.get('/current-model', requireAuth, async (req, res) => {
   try {
@@ -17,10 +19,17 @@ router.get('/current-model', requireAuth, async (req, res) => {
 
     // 获取模型详情
     const modelResult = await pool.query(
-      'SELECT id, name, provider, series, description FROM models WHERE id = $1',
+      'SELECT id, name, provider, series, description, alias, upstream_model_id, icon_url, benchmark_rankings FROM models WHERE id = $1',
       [currentModelId]
     );
-    res.json({ currentModel: modelResult.rows[0] || null });
+    const currentModel = modelResult.rows[0] || null;
+    if (currentModel) {
+      await attachBenchmarkRankings(pool, [currentModel]);
+      await attachModelSeriesIcons(pool, [currentModel]);
+      currentModel.benchmark_rankings = currentModel.benchmark_rankings || [];
+      currentModel.series_icon_url = currentModel.series_icon_url || '';
+    }
+    res.json({ currentModel });
   } catch (error) {
     Logger.error('[获取当前模型] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -40,7 +49,7 @@ router.put('/current-model', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE
   try {
     // 验证模型存在且启用，且供应商已启用
     const modelCheck = await pool.query(
-      `SELECT m.id, m.name, p.enabled AS provider_enabled
+      `SELECT m.id, m.name, m.provider, m.series, m.description, m.alias, m.upstream_model_id, m.icon_url, m.benchmark_rankings, p.enabled AS provider_enabled
        FROM models m JOIN providers p ON m.provider = p.id
        WHERE m.id = $1 AND m.enabled = TRUE`,
       [modelId]
@@ -70,7 +79,12 @@ router.put('/current-model', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE
       [modelId, req.authUser.id]
     );
 
-    res.json({ success: true, model: modelCheck.rows[0] });
+    const model = { ...modelCheck.rows[0] };
+    await attachBenchmarkRankings(pool, [model]);
+    await attachModelSeriesIcons(pool, [model]);
+    model.benchmark_rankings = model.benchmark_rankings || [];
+    model.series_icon_url = model.series_icon_url || '';
+    res.json({ success: true, model });
   } catch (error) {
     Logger.error('[设置当前模型] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

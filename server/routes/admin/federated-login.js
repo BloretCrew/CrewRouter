@@ -14,6 +14,8 @@ const apple = require('../../utils/apple-login-config');
 const x = require('../../utils/x-login-config');
 const openai = require('../../utils/openai-login-config');
 const linuxdo = require('../../utils/linuxdo-login-config');
+const discord = require('../../utils/discord-login-config');
+const microsoft = require('../../utils/microsoft-login-config');
 
 const PROVIDERS = {
   google: { label: 'Google', route: '/google-login', action: ACTIONS.ADMIN_GOOGLE, get: google.getGoogleLoginConfig, save: google.saveGoogleLoginConfig, view: google.toPublicGoogleConfig, redirect: google.buildRedirectUri, fields: google.FIELDS, requiredFields: google.REQUIRED_FIELDS, httpsRedirect: false },
@@ -21,6 +23,8 @@ const PROVIDERS = {
   x: { label: 'X', route: '/x-login', action: ACTIONS.ADMIN_X, get: x.getXLoginConfig, save: x.saveXLoginConfig, view: x.toPublicXConfig, redirect: x.buildRedirectUri, fields: x.FIELDS, requiredFields: x.REQUIRED_FIELDS, httpsRedirect: false },
   openai: { label: 'ChatGPT', route: '/openai-login', action: ACTIONS.ADMIN_OPENAI, get: openai.getOpenAILoginConfig, save: openai.saveOpenAILoginConfig, view: openai.toPublicOpenAIConfig, redirect: openai.buildRedirectUri, fields: openai.FIELDS, requiredFields: openai.REQUIRED_FIELDS, httpsRedirect: false },
   linuxdo: { label: 'LinuxDo', route: '/linuxdo-login', action: ACTIONS.ADMIN_LINUXDO, get: linuxdo.getLinuxDoLoginConfig, save: linuxdo.saveLinuxDoLoginConfig, view: linuxdo.toPublicLinuxDoConfig, redirect: linuxdo.buildRedirectUri, fields: linuxdo.FIELDS, requiredFields: linuxdo.REQUIRED_FIELDS, httpsRedirect: false },
+  discord: { label: 'Discord', route: '/discord-login', action: ACTIONS.ADMIN_DISCORD, get: discord.getDiscordLoginConfig, save: discord.saveDiscordLoginConfig, view: discord.toPublicDiscordConfig, redirect: discord.buildRedirectUri, fields: discord.FIELDS, requiredFields: discord.REQUIRED_FIELDS, httpsRedirect: false },
+  microsoft: { label: 'Microsoft', route: '/microsoft-login', action: ACTIONS.ADMIN_MICROSOFT, get: microsoft.getMicrosoftLoginConfig, save: microsoft.saveMicrosoftLoginConfig, view: microsoft.toPublicMicrosoftConfig, redirect: microsoft.buildRedirectUri, fields: microsoft.FIELDS, requiredFields: microsoft.REQUIRED_FIELDS, httpsRedirect: false },
 };
 
 async function setEnabled(provider, enabled) {

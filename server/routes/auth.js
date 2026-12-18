@@ -117,16 +117,22 @@ router.get('/status', async (req, res) => {
     const linuxdoConfigured = await Promise.resolve()
       .then(async () => { const m = require('../utils/linuxdo-login-config'); return m.isConfigured(await m.getLinuxDoLoginConfig(pool)); })
       .catch(() => false);
+    const discordConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/discord-login-config'); return m.isConfigured(await m.getDiscordLoginConfig(pool)); })
+      .catch(() => false);
+    const microsoftConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/microsoft-login-config'); return m.isConfigured(await m.getMicrosoftLoginConfig(pool)); })
+      .catch(() => false);
     const configuredById = {
       password: true, feishu: feishuConfigured, passport: passportConfigured,
       github: githubConfigured, claude: claudeConfigured, google: googleConfigured,
       apple: appleConfigured, x: xConfigured, openai: openaiConfigured,
-      linuxdo: linuxdoConfigured,
+      linuxdo: linuxdoConfigured, discord: discordConfigured, microsoft: microsoftConfigured,
     };
 
     const providers = {};
     const methods = [];
-    for (const id of ['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo']) {
+    for (const id of ['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft']) {
       const policy = resolveSignupPolicy(providerConfig, id);
       const available = providerAvailable(id, { edition, runtime, authMode: mode });
       const enabled = available && policy.enabled;
@@ -140,7 +146,7 @@ router.get('/status', async (req, res) => {
         signup: policy.effectiveSignup,
         ...(id === 'github' ? { requireVerifiedEmail: policy.requireVerifiedEmail, allowedOrganizations: policy.allowedOrganizations } : {}),
         ...(id === 'claude' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
-        ...(id === 'google' || id === 'apple' || id === 'openai' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
+        ...(id === 'google' || id === 'apple' || id === 'openai' || id === 'discord' || id === 'microsoft' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
         ...(id === 'x' || id === 'linuxdo' ? { requireVerifiedEmail: false } : {}),
       };
     }

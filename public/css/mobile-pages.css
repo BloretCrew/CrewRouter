@@ -540,11 +540,21 @@
   }
 
   .m-key-picker__model {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
     font-size: 13px;
     color: var(--m-label-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .m-key-picker__model > .ml-binding-inline-icon {
+    inline-size: 16px;
+    block-size: 16px;
+    flex: none;
   }
 
   .m-key-picker__model.is-unbound {

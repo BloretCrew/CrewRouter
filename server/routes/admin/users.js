@@ -608,7 +608,7 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
       whereParts.push('m.enabled = FALSE');
     }
     if (series) {
-      whereParts.push(`m.series = $${idx++}`);
+      whereParts.push(`LOWER(TRIM(m.series)) = LOWER(TRIM($${idx++}))`);
       params.push(series);
     }
     if (test === 'pass') {
@@ -649,7 +649,7 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
     if (enabled === 'true') providerFilterParts.push('m.enabled = TRUE');
     else if (enabled === 'false') providerFilterParts.push('m.enabled = FALSE');
     if (series) {
-      providerFilterParts.push(`m.series = $${pIdx++}`);
+      providerFilterParts.push(`LOWER(TRIM(m.series)) = LOWER(TRIM($${pIdx++}))`);
       providerFilterParams.push(series);
     }
     if (test === 'pass') providerFilterParts.push('mtr.ok IS TRUE');
@@ -693,14 +693,15 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
     if (test === 'pass') seriesFilterParts.push('mtr.ok IS TRUE');
     else if (test === 'fail') seriesFilterParts.push('mtr.ok IS FALSE');
     else if (test === 'untested') seriesFilterParts.push('mtr.ok IS NULL');
-    seriesFilterParts.push(`COALESCE(m.series, '') <> ''`);
+    seriesFilterParts.push(`COALESCE(TRIM(m.series), '') <> ''`);
     const seriesWhere = ` WHERE ${seriesFilterParts.join(' AND ')}`;
     const seriesResult = await pool.query(
-      `SELECT DISTINCT m.series
+      `SELECT DISTINCT COALESCE(s.name, TRIM(m.series)) AS series
        FROM models m
+       LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
        LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
        ${seriesWhere}
-       ORDER BY m.series`,
+       ORDER BY series`,
       seriesFilterParams
     );
 

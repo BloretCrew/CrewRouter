@@ -37,6 +37,7 @@ router.use(require('./admin/script-fix'));
 router.use(require('./admin/fusion'));
 router.use(require('./admin/uptime'));
 router.use(require('./admin/provider-tags'));
+router.use(require('./admin/traffic'));
 // 挂载工具方法，供启动迁移等调用
 router.cleanupOrphanedModels = cleanupOrphanedModels;
 router.purgeModelsCompletely = purgeModelsCompletely;

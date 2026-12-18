@@ -1,6 +1,21 @@
 function escapeHtml(str) {
   if (!str) return '';
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function safeHttpUrl(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+  if (raw.startsWith('/')) {
+    if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+    if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+    return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+  }
+  if (!/^https?:\/\//i.test(raw)) return '';
+  try {
+    const url = new URL(raw);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+  } catch (_) { return ''; }
 }
 
 function formatDisplayName(format) {

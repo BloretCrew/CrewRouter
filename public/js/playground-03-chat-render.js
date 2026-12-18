@@ -338,8 +338,15 @@
       modelName = meta.modelDisplayName || meta.model || t('助手');
       const modelInfo = this.modelInfo?.[meta.model];
       if (modelInfo?.seriesIconUrl) {
+        const rawIconUrl = String(modelInfo.seriesIconUrl || '').trim();
         let iconUrl = '';
-        try { const parsed = new URL(String(modelInfo.seriesIconUrl), window.location.origin); if (parsed.protocol === 'https:') iconUrl = parsed.href; } catch (_) {}
+        if (/^https?:\/\//i.test(rawIconUrl)) {
+          try { iconUrl = new URL(rawIconUrl).href; } catch (_) {}
+        } else if (/^\/icons\/[a-z0-9_./-]+$/i.test(rawIconUrl)
+          && !/[?#]/.test(rawIconUrl)
+          && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')) {
+          iconUrl = rawIconUrl;
+        }
         if (iconUrl) modelIconHtml = `<img src="${this.escapeHtml(iconUrl)}" alt="" class="pg-msg-avatar-icon">`;
       }
     }

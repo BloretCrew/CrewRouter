@@ -98,7 +98,21 @@
 }
 #adminModelLibraryPage .ml-binding-key-value { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; min-block-size: var(--lg-control-h); }
 #adminModelLibraryPage .ml-binding-model-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-#adminModelLibraryPage .binding-model-name { font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+#adminModelLibraryPage .binding-model-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.ml-model-series-icon,
+.ml-binding-inline-icon,
+.ml-binding-model-icon,
+.ml-request-model-icon { display: inline-block; vertical-align: middle; flex: none; object-fit: contain; }
+.ml-model-series-icon,
+.ml-binding-model-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
+.ml-binding-inline-icon { inline-size: 15px; block-size: 15px; border-radius: 4px; }
+.ml-request-model-icon { inline-size: 14px; block-size: 14px; border-radius: 4px; }
+.ml-model-series-icon[hidden],
+.ml-binding-inline-icon[hidden],
+.ml-binding-model-icon[hidden],
+.ml-request-model-icon[hidden] { display: none; }
+#adminModelLibraryPage .ml-binding-model-icon { inline-size: 22px; block-size: 22px; border-radius: 6px; }
+#adminModelLibraryPage .ml-binding-inline-icon { inline-size: 15px; block-size: 15px; border-radius: 4px; }
 #adminModelLibraryPage .ml-binding-speed-meta { color: var(--lg-fg-secondary); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #adminModelLibraryPage .ml-binding-speed-meta.is-fail { color: var(--lg-red-ink); }
 #adminModelLibraryPage .ml-binding-unset,
@@ -157,7 +171,7 @@
 #adminModelLibraryPage .binding-harness-chip:hover { background: var(--lg-chip-hover); }
 #adminModelLibraryPage .binding-harness-chip:active { transform: scale(0.96); }
 #adminModelLibraryPage .binding-harness-chip-label { color: var(--lg-fg-secondary); }
-#adminModelLibraryPage .binding-harness-chip-model { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#adminModelLibraryPage .binding-harness-chip-model { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 #adminModelLibraryPage .binding-mode-banner {
   display: flex;
   flex-wrap: wrap;
@@ -271,6 +285,7 @@
 }
 #adminModelLibraryPage .model-library-sticky-key:hover { --blora-button-bg: var(--lg-chip-hover); --blora-button-bd: transparent; box-shadow: none; }
 #adminModelLibraryPage .model-library-sticky-key .blora-tag { background: var(--lg-accent-tint); color: var(--lg-accent-ink); }
+#adminModelLibraryPage .model-library-sticky-key .ml-sticky-model-tag { display: inline-flex; align-items: center; gap: 5px; }
 #adminModelLibraryPage .ml-sticky-key-name { font-weight: 600; }
 #adminModelLibraryPage .ml-sticky-key-chevron { inline-size: 1em; block-size: 1em; color: var(--lg-fg-secondary); }
 
@@ -455,13 +470,25 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-#adminModelLibraryPage .ml-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; }
-#adminModelLibraryPage .ml-model-series-icon[hidden] { display: none; }
+#adminModelLibraryPage .ml-model-series-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
 #adminModelsPage .ml-model-series-icon,
 .blora-admin-models-page .ml-model-series-icon,
 #adminTeamsPage .ml-model-series-icon,
-.blora-admin-teams-page .ml-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; object-fit: contain; vertical-align: middle; }
+.blora-admin-teams-page .ml-model-series-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
 #adminModelsPage .admin-card-title .ml-model-series-icon { margin-inline-end: 6px; }
+.ml-batch-model-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+}
+.ml-batch-series-icon {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+  border-radius: 5px;
+  object-fit: contain;
+}
 #adminModelLibraryPage .ml-model-star-btn {
   --blora-button-height: 28px;
   --blora-button-fg: var(--lg-fg-tertiary);

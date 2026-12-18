@@ -27,7 +27,7 @@ const MAX_MODEL_QUEUE_SIZE = 10;
 /** 校验模型是否可被 Key 发起者使用（与默认模型队列一致） */
 async function assertOwnerCanUseModel(modelId, ownerUserId, db = pool) {
   const modelCheck = await db.query(
-    `SELECT m.id, m.name, m.enabled AS model_enabled, p.enabled AS provider_enabled, p.name AS provider_name, m.upstream_model_id, p.base_url, p.format, p.endpoints,
+    `SELECT m.id, m.name, m.enabled AS model_enabled, p.enabled AS provider_enabled, p.name AS provider_name, m.upstream_model_id, m.series, m.alias, m.icon_url, m.benchmark_rankings, p.base_url, p.format, p.endpoints,
             EXISTS (
               SELECT 1 FROM team_models tm
               JOIN user_teams ut ON ut.team_id = tm.team_id
@@ -215,7 +215,7 @@ router.get('/api-keys/:id/harness-models', requireAuth, async (req, res) => {
     if (!keyAccess) return res.status(404).json({ error: '密钥不存在' });
 
     const result = await pool.query(
-      `SELECT akhm.harness, akhm.model_id, m.name, p.name AS provider_name
+      `SELECT akhm.harness, akhm.model_id, m.name, m.series, m.icon_url, m.upstream_model_id, m.alias, m.benchmark_rankings, p.name AS provider_name
        FROM api_key_harness_models akhm
        LEFT JOIN models m ON m.id = akhm.model_id
        LEFT JOIN providers p ON m.provider = p.id
@@ -224,14 +224,22 @@ router.get('/api-keys/:id/harness-models', requireAuth, async (req, res) => {
       [req.params.id]
     );
 
+    const harnessModels = result.rows.map(r => ({
+      harness: r.harness,
+      model_id: r.model_id,
+      name: r.name || r.model_id,
+      series: r.series,
+      icon_url: r.icon_url,
+      upstream_model_id: r.upstream_model_id,
+      alias: r.alias,
+      benchmark_rankings: r.benchmark_rankings,
+      provider_name: r.provider_name || '',
+      label: sourceLabel(r.harness),
+    }));
+    await attachBenchmarkRankings(pool, harnessModels);
+    await attachModelSeriesIcons(pool, harnessModels);
     res.json({
-      harness_models: result.rows.map(r => ({
-        harness: r.harness,
-        model_id: r.model_id,
-        name: r.name || r.model_id,
-        provider_name: r.provider_name || '',
-        label: sourceLabel(r.harness),
-      })),
+      harness_models: harnessModels,
       available_harnesses: HARNESS_SOURCES.map(h => ({ id: h, label: sourceLabel(h) })),
     });
   } catch (error) {
@@ -298,12 +306,21 @@ router.put('/api-keys/:id/harness-models', requireAuth, auditMiddleware(ACTIONS.
       );
 
       invalidateAfterCommit(apiKeyId);
+      const model = { ...check.row };
+      await attachBenchmarkRankings(db, [model], { inTransaction: true });
+      await attachModelSeriesIcons(db, [model], { inTransaction: true });
       res.json({
         success: true,
         harness,
         model_id: modelId,
-        name: check.row.name || modelId,
-        provider_name: check.row.provider_name || '',
+        name: model.name || modelId,
+        series: model.series,
+        icon_url: model.icon_url,
+        upstream_model_id: model.upstream_model_id,
+        alias: model.alias,
+        series_icon_url: model.series_icon_url || '',
+        benchmark_rankings: model.benchmark_rankings || [],
+        provider_name: model.provider_name || '',
         label: sourceLabel(harness),
         cleared: false,
       });
@@ -319,14 +336,14 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
   try {
     const access = await getApiKeyAccess(pool, req.params.id, req.authUser.id);
     if (!access) return res.status(404).json({ error: '密钥不存在' });
-    const [bindings, modelRows] = await Promise.all([
-      pool.query(`SELECT b.request_model_name, b.harness, b.model_id, m.name, p.name AS provider_name,
+    const [bindingRows, modelRows] = await Promise.all([
+      pool.query(`SELECT b.request_model_name, b.harness, b.model_id, m.name, m.series, m.icon_url, m.upstream_model_id, m.alias, m.benchmark_rankings, p.name AS provider_name,
                  b.created_at, b.last_used_at
         FROM api_key_request_model_bindings b
         LEFT JOIN models m ON m.id = b.model_id
         LEFT JOIN providers p ON p.id = m.provider
         WHERE b.api_key_id = $1 ORDER BY b.request_model_name, b.harness NULLS FIRST`, [req.params.id]),
-      pool.query(`SELECT DISTINCT m.id, m.name, m.alias, m.upstream_model_id
+      pool.query(`SELECT DISTINCT m.id, m.name, m.alias, m.upstream_model_id, m.series, m.icon_url, m.benchmark_rankings
         FROM models m
         JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
         JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
@@ -338,21 +355,34 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
         ORDER BY m.name`, [access.owner_user_id]),
     ]);
     const models = modelRows.rows;
+    const bindings = bindingRows.rows.map(row => ({
+      request_model_name: row.request_model_name,
+      requestModelName: row.request_model_name,
+      harness: row.harness,
+      model_id: row.model_id,
+      modelId: row.model_id,
+      name: row.name || row.model_id,
+      series: row.series,
+      icon_url: row.icon_url,
+      upstream_model_id: row.upstream_model_id,
+      alias: row.alias,
+      benchmark_rankings: row.benchmark_rankings,
+      provider_name: row.provider_name || '',
+      providerName: row.provider_name || '',
+      created_at: row.created_at,
+      createdAt: row.created_at,
+      last_used_at: row.last_used_at,
+      lastUsedAt: row.last_used_at,
+    }));
+    const decorated = [...bindings, ...models];
+    await attachBenchmarkRankings(pool, decorated);
+    await attachModelSeriesIcons(pool, decorated);
+    for (const binding of bindings) {
+      binding.series_icon_url = binding.series_icon_url || '';
+      binding.benchmark_rankings = binding.benchmark_rankings || [];
+    }
     res.json({
-      bindings: bindings.rows.map(row => ({
-        request_model_name: row.request_model_name,
-        requestModelName: row.request_model_name,
-        harness: row.harness,
-        model_id: row.model_id,
-        modelId: row.model_id,
-        name: row.name || row.model_id,
-        provider_name: row.provider_name || '',
-        providerName: row.provider_name || '',
-        created_at: row.created_at,
-        createdAt: row.created_at,
-        last_used_at: row.last_used_at,
-        lastUsedAt: row.last_used_at,
-      })),
+      bindings,
       models,
       available_harnesses: HARNESS_SOURCES.map(harness => ({ id: harness, label: sourceLabel(harness) })),
     });
@@ -376,14 +406,24 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
       const normalized = parsed.bindings;
       // 先整体校验授权再落库：任一目标模型不可用都返回 4xx，且不产生部分写入。
       const targets = new Map();
+      const targetModels = [];
       for (const binding of normalized) {
         const check = await assertOwnerCanUseModel(binding.modelId, access.owner_user_id, db);
         if (check.error) return reply.status(check.status).json({ error: check.error });
-        targets.set(binding.modelId, {
+        const target = {
           name: check.row.name || binding.modelId,
           providerName: check.row.provider_name || '',
-        });
+          series: check.row.series,
+          icon_url: check.row.icon_url,
+          upstream_model_id: check.row.upstream_model_id,
+          alias: check.row.alias,
+          benchmark_rankings: check.row.benchmark_rankings,
+        };
+        targets.set(binding.modelId, target);
+        targetModels.push(target);
       }
+      await attachBenchmarkRankings(db, targetModels, { inTransaction: true });
+      await attachModelSeriesIcons(db, targetModels, { inTransaction: true });
       const apiKeyId = Number(req.params.id);
       const existingResult = await db.query(
         `SELECT request_model_name, harness, created_at, last_used_at
@@ -410,6 +450,12 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
           modelId: row.model_id,
           model_id: row.model_id,
           name: target?.name || row.model_id,
+          series: target?.series,
+          icon_url: target?.icon_url,
+          upstream_model_id: target?.upstream_model_id,
+          alias: target?.alias,
+          series_icon_url: target?.series_icon_url || '',
+          benchmark_rankings: target?.benchmark_rankings || [],
           provider_name: target?.providerName || '',
           providerName: target?.providerName || '',
           createdAt: row.created_at,
@@ -575,7 +621,7 @@ router.get(routeParametersPath, requireAuth, async (req, res) => {
         UNION ALL
         SELECT model_id, NULL AS sort_order FROM api_key_request_model_bindings WHERE api_key_id = $1
       )
-      SELECT m.id, m.name, m.upstream_model_id, p.base_url, p.format, p.endpoints, p.name AS provider_name, r.settings
+      SELECT m.id, m.name, m.alias, m.series, m.icon_url, m.upstream_model_id, m.benchmark_rankings, p.base_url, p.format, p.endpoints, p.name AS provider_name, r.settings
       FROM (SELECT model_id, MIN(sort_order) AS sort_order FROM bound_models GROUP BY model_id) b
       JOIN models m ON m.id = b.model_id AND m.enabled = TRUE
       JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
@@ -586,10 +632,25 @@ router.get(routeParametersPath, requireAuth, async (req, res) => {
       )
       ORDER BY b.sort_order NULLS LAST, m.name, m.id
     `, [access.id, access.owner_user_id]);
-    return res.json({ models: rows.map(row => ({
-      id: row.id, name: row.name, provider_name: row.provider_name,
-      options: configuredRouteParameterOptions(row), settings: row.settings || {},
-    })) });
+    const models = rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      alias: row.alias,
+      series: row.series,
+      icon_url: row.icon_url,
+      upstream_model_id: row.upstream_model_id,
+      benchmark_rankings: row.benchmark_rankings,
+      provider_name: row.provider_name,
+      options: configuredRouteParameterOptions(row),
+      settings: row.settings || {},
+    }));
+    await attachBenchmarkRankings(pool, models);
+    await attachModelSeriesIcons(pool, models);
+    for (const model of models) {
+      model.benchmark_rankings = model.benchmark_rankings || [];
+      model.series_icon_url = model.series_icon_url || '';
+    }
+    return res.json({ models });
   } catch (error) {
     Logger.error('[读取模型路由参数] 错误:', error);
     return res.status(500).json({ error: '服务器错误' });
@@ -621,7 +682,18 @@ router.put(routeParametersPath, requireAuth, auditMiddleware(ACTIONS.API_KEY_MOD
         `, [access.id, modelId, parsed]);
       }
       invalidateAfterCommit(access.id);
-      return reply.json({ success: true, settings: parsed });
+      const model = { ...check.row };
+      await attachBenchmarkRankings(db, [model], { inTransaction: true });
+      await attachModelSeriesIcons(db, [model], { inTransaction: true });
+      return reply.json({
+        success: true,
+        settings: parsed,
+        model_id: model.id,
+        name: model.name || model.id,
+        series: model.series,
+        series_icon_url: model.series_icon_url || '',
+        benchmark_rankings: model.benchmark_rankings || [],
+      });
     });
   } catch (error) {
     Logger.error('[保存模型路由参数] 错误:', error);

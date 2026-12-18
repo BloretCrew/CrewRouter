@@ -30,6 +30,7 @@ function loadSyncModule(pool, { fetch, index = {} }) {
         case './provider-model-fetch': return { fetchUpstreamModelsForProvider: fetch };
         case './model-access-cleanup': return realCleanup;
         case './frontier-auto-add': return require('../utils/frontier-auto-add');
+        case './model-series': return require('../utils/model-series');
         case '../provider-lookup': return { ...realLookup, fetchProvidersIndex: async () => index };
         default: return require(id);
       }
@@ -59,7 +60,7 @@ async function setupSchema(pool) {
     );
     CREATE TABLE models (
       id text PRIMARY KEY, name text, provider text REFERENCES providers(id), upstream_model_id text,
-      enabled boolean DEFAULT TRUE,
+      enabled boolean DEFAULT TRUE, series text DEFAULT '',
       input_price_per_1k_tokens numeric(12,6) DEFAULT 0, output_price_per_1k_tokens numeric(12,6) DEFAULT 0,
       cached_output_price_per_1k_tokens numeric(12,6) DEFAULT 0,
       reference_input_price_per_1k_tokens numeric(12,6) DEFAULT 0,
@@ -74,6 +75,8 @@ async function setupSchema(pool) {
     CREATE TABLE api_key_harness_models (api_key_id int, model_id text);
     CREATE TABLE settings (key text PRIMARY KEY, value jsonb);
     CREATE TABLE instance_settings (singleton_key text PRIMARY KEY, edition text);
+    CREATE TABLE series (name text PRIMARY KEY, icon_url text DEFAULT '');
+    INSERT INTO series VALUES ('Claude', '/icons/series/claude.svg'), ('GPT', '/icons/series/gpt.svg');
     INSERT INTO teams VALUES (1, TRUE, FALSE);
   `);
 }
@@ -148,11 +151,11 @@ test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回�
     const index = {
       acme: { models: {
         other: { id: 'other', cost: { input: 4, output: 10, cache_read: null } },
-        new: { id: 'new', cost: { input: 2, output: 8, cache_read: 0.2 } },
+        'claude-new': { id: 'claude-new', cost: { input: 2, output: 8, cache_read: 0.2 } },
       } },
     };
     const fetchCalls = [];
-    let upstream = { ok: true, models: [{ id: 'other', name: 'Other' }, { id: 'new', name: 'New' }] };
+    let upstream = { ok: true, models: [{ id: 'other', name: 'Other' }, { id: 'claude-new', name: 'Claude New' }] };
     const fetchStub = async provider => {
       fetchCalls.push(provider.id);
       return upstream;
@@ -179,11 +182,12 @@ test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回�
 
     const rows = (await pool.query('SELECT * FROM models WHERE provider=$1 ORDER BY id', ['p1'])).rows;
     const byUpstream = Object.fromEntries(rows.map(r => [r.upstream_model_id, r]));
-    const newModel = byUpstream.new;
+    const newModel = byUpstream['claude-new'];
     assert.equal(rows.length, 4, '下架模型保留记录');
     assert.equal(byUpstream.old.enabled, false, '下架模型被禁用');
     assert.equal(byUpstream.keepoff.enabled, false, '本地已禁用保持');
-    assert.equal(byUpstream.new.enabled, true, '新增模型启用');
+    assert.equal(byUpstream['claude-new'].enabled, true, '新增模型启用');
+    assert.equal(newModel.series, 'Claude', '新增模型回填系列');
     assert.equal(Number(newModel.input_price_per_1k_tokens), 0.002);
     assert.equal(Number(newModel.output_price_per_1k_tokens), 0.008);
     assert.equal(Number(newModel.reference_cached_output_price_per_1k_tokens), 0.0002);
@@ -221,7 +225,7 @@ test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回�
     assert.equal(JSON.stringify((await pool.query('SELECT * FROM models ORDER BY id')).rows), before);
 
     // 调度到期筛选：全局开关、供应商开关、到期、个人供应商排除
-    upstream = { ok: true, models: [{ id: 'other', name: 'Other' }, { id: 'new', name: 'New' }] };
+    upstream = { ok: true, models: [{ id: 'other', name: 'Other' }, { id: 'claude-new', name: 'Claude New' }] };
     await pool.query(`INSERT INTO providers
       (id, name, base_url, api_key, format, enabled, created_by, model_sync_enabled, model_sync_last_checked_at)
       VALUES ('p-due','Due','https://due.test/v1','k','openai',TRUE,NULL,TRUE,NULL),

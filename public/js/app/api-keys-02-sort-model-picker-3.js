@@ -75,10 +75,15 @@ copyFullKey(key, btnEl) {
           data: libraryData,
           queue: queue.map(m => ({
             id: String(m.model_id || m.id),
-            name: m.name || m.model_id || m.id
+            name: m.name || m.model_id || m.id,
+            series_icon_url: m.series_icon_url || ''
           })),
           currentModel: selectedModel
-            ? { id: selectedModel.id || selectedModel.model_id, name: selectedModel.name || selectedModel.id || selectedModel.model_id }
+            ? {
+              id: selectedModel.id || selectedModel.model_id,
+              name: selectedModel.name || selectedModel.id || selectedModel.model_id,
+              series_icon_url: selectedModel.series_icon_url || ''
+            }
             : null,
           assignedModelIds: new Set(queue.map(m => String(m.model_id || m.id))),
           providerTags: Array.isArray(tags) ? tags : [],
@@ -181,6 +186,7 @@ copyFullKey(key, btnEl) {
             model_id: id,
             id,
             name: pickName(item, id),
+            series_icon_url: item.series_icon_url || '',
             sort_order: item.sort_order != null ? item.sort_order : idx
           };
         });
@@ -195,6 +201,7 @@ copyFullKey(key, btnEl) {
           model_id: id,
           id,
           name: pickName(m, id),
+          series_icon_url: m.series_icon_url || '',
           sort_order: m.sort_order != null ? m.sort_order : idx
         };
       });

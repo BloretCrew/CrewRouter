@@ -10,7 +10,10 @@ const { issueSession, saveSession } = require('./session');
 const { applyEmbeddedSessionCookie } = require('../../middleware/session-cookie');
 const Logger = require('../../logger');
 
-const LABELS = { google: 'Google', apple: 'Apple', x: 'X', openai: 'ChatGPT', linuxdo: 'LinuxDo' };
+const LABELS = {
+  google: 'Google', apple: 'Apple', x: 'X', openai: 'ChatGPT', linuxdo: 'LinuxDo',
+  discord: 'Discord', microsoft: 'Microsoft', github: 'GitHub',
+};
 const SHARED_CALLBACK_ERRORS = new Set(['oauth_request_failed', 'oauth_jwks_invalid']);
 const CALLBACK_ERRORS = {
   google: new Set([
@@ -42,10 +45,29 @@ const CALLBACK_ERRORS = {
     'linuxdo_account_disabled', 'linuxdo_identity_conflict',
     'linuxdo_provider_already_bound', 'linuxdo_username_unavailable',
   ]),
+  discord: new Set([
+    'discord_token_failed', 'discord_userinfo_failed', 'discord_email_unverified',
+    'discord_link_required', 'discord_invite_required', 'discord_invite_exhausted',
+    'discord_closed', 'discord_account_disabled', 'discord_identity_conflict',
+    'discord_provider_already_bound', 'discord_username_unavailable',
+  ]),
+  microsoft: new Set([
+    'microsoft_token_failed', 'microsoft_userinfo_failed', 'microsoft_email_unverified',
+    'microsoft_link_required', 'microsoft_invite_required', 'microsoft_invite_exhausted',
+    'microsoft_closed', 'microsoft_account_disabled', 'microsoft_identity_conflict',
+    'microsoft_provider_already_bound', 'microsoft_username_unavailable',
+  ]),
 };
 const BIND_CALLBACK_ERRORS = new Set([
   'apple_redirect_invalid', 'openai_discovery_invalid', 'linuxdo_discovery_invalid',
   'oauth_request_failed', 'oauth_jwks_invalid',
+]);
+const GITHUB_BIND_ERRORS = new Set([
+  'github_email_unverified', 'github_account_disabled', 'github_identity_conflict',
+  'github_provider_already_bound', 'github_bind_session_expired',
+  'github_method_disabled', 'github_disabled', 'github_not_configured',
+  'github_state_invalid', 'github_authorization_failed',
+  'github_userinfo_failed', 'github_token_failed', 'github_request_failed',
 ]);
 
 function httpError(status, code, message) {
@@ -57,9 +79,11 @@ function providerLabel(provider) { return LABELS[provider] || provider; }
 function callbackErrorCode(provider, error, { bind = false } = {}) {
   const code = typeof error?.code === 'string' ? error.code : '';
   if (code === `${provider.toUpperCase()}_STATE_INVALID`) return `${provider}_state_invalid`;
+  if (provider === 'github' && code === 'GITHUB_STATE_INVALID') return 'github_state_invalid';
   if (code === `${provider.toUpperCase()}_AUTHORIZATION_ERROR`) return `${provider}_authorization_failed`;
   if (bind) {
     if (SHARED_CALLBACK_ERRORS.has(code) || BIND_CALLBACK_ERRORS.has(code)) return code;
+    if (provider === 'github' && GITHUB_BIND_ERRORS.has(code)) return code;
     if (code === `${provider}_bind_session_expired`
         || (provider !== 'x' && code === `${provider}_email_unverified`)
         || code === `${provider}_account_disabled` || code === `${provider}_identity_conflict`
@@ -89,7 +113,10 @@ function safeUsername(provider, name, subject) {
   const prefix = provider === 'google' ? 'gg'
     : provider === 'apple' ? 'ap'
       : provider === 'x' ? 'x'
-        : provider === 'linuxdo' ? 'ld' : 'oa';
+        : provider === 'linuxdo' ? 'ld'
+          : provider === 'discord' ? 'dc'
+            : provider === 'microsoft' ? 'ms'
+              : provider === 'github' ? 'gh' : 'oa';
   const fallback = `${prefix}_${String(subject).replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'user'}`;
   return base.length >= 3 ? base : fallback.slice(0, 50);
 }
@@ -99,7 +126,10 @@ async function allocateUsername(client, provider, name, subject) {
   const suffixTag = provider === 'google' ? 'gg'
     : provider === 'apple' ? 'ap'
       : provider === 'x' ? 'x'
-        : provider === 'linuxdo' ? 'ld' : 'oa';
+        : provider === 'linuxdo' ? 'ld'
+          : provider === 'discord' ? 'dc'
+            : provider === 'microsoft' ? 'ms'
+              : provider === 'github' ? 'gh' : 'oa';
   for (let suffix = 0; suffix < 1000; suffix++) {
     const candidate = suffix ? `${base.slice(0, 47)}_${suffixTag}${suffix}` : base;
     const found = await client.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [candidate]);

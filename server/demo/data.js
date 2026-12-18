@@ -51,16 +51,16 @@ const DEMO_PROVIDERS = [
 
 const DEMO_MODELS = [
   // OpenAI
-  { id: 'gpt-4.1', name: 'GPT-4.1', alias: '', series: 'GPT', description: 'OpenAI 2025 旗舰模型，百万级上下文', enabled: true, provider: 'openai', provider_name: 'OpenAI', upstream_model_id: 'gpt-4.1', input_price_per_1k_tokens: 0.002, output_price_per_1k_tokens: 0.008, cached_output_price_per_1k_tokens: 0.0005, model_multiplier: 0.8, completion_multiplier: 0.8, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-04-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
-  { id: 'gpt-4.1-mini', name: 'GPT-4.1 Mini', alias: '', series: 'GPT', description: 'GPT-4.1 轻量版，速度与成本平衡', enabled: true, provider: 'openai', provider_name: 'OpenAI', upstream_model_id: 'gpt-4.1-mini', input_price_per_1k_tokens: 0.0004, output_price_per_1k_tokens: 0.0016, cached_output_price_per_1k_tokens: 0.0001, model_multiplier: 0.15, completion_multiplier: 0.15, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-04-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
-  { id: 'o4-mini', name: 'o4-mini', alias: '', series: 'o', description: 'OpenAI 推理模型，擅长复杂逻辑和代码', enabled: true, provider: 'openai', provider_name: 'OpenAI', upstream_model_id: 'o4-mini', input_price_per_1k_tokens: 0.0011, output_price_per_1k_tokens: 0.0044, cached_output_price_per_1k_tokens: 0.000275, model_multiplier: 0.5, completion_multiplier: 0.5, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-05-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'gpt-4.1', name: 'GPT-4.1', alias: '', series: 'GPT', description: 'OpenAI 2025 旗舰模型，百万级上下文', enabled: true, provider: 'openai', provider_name: 'OpenAI', upstream_model_id: 'gpt-4.1', input_price_per_1k_tokens: 0.002, output_price_per_1k_tokens: 0.008, cached_output_price_per_1k_tokens: 0.0005, model_multiplier: 0.8, completion_multiplier: 0.8, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/gpt.svg', created_at: '2025-04-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'gpt-4.1-mini', name: 'GPT-4.1 Mini', alias: '', series: 'GPT', description: 'GPT-4.1 轻量版，速度与成本平衡', enabled: true, provider: 'openai', provider_name: 'OpenAI', upstream_model_id: 'gpt-4.1-mini', input_price_per_1k_tokens: 0.0004, output_price_per_1k_tokens: 0.0016, cached_output_price_per_1k_tokens: 0.0001, model_multiplier: 0.15, completion_multiplier: 0.15, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/gpt.svg', created_at: '2025-04-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'o4-mini', name: 'o4-mini', alias: '', series: 'o', description: 'OpenAI 推理模型，擅长复杂逻辑和代码', enabled: true, provider: 'openai', provider_name: 'OpenAI', upstream_model_id: 'o4-mini', input_price_per_1k_tokens: 0.0011, output_price_per_1k_tokens: 0.0044, cached_output_price_per_1k_tokens: 0.000275, model_multiplier: 0.5, completion_multiplier: 0.5, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/gpt.svg', created_at: '2025-05-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
   // Anthropic
-  { id: 'claude-opus-4-20250514', name: 'Claude Opus 4', alias: '', series: 'Claude', description: 'Anthropic 最强模型，深度推理与创作', enabled: true, provider: 'anthropic', provider_name: 'Anthropic', upstream_model_id: 'claude-opus-4-20250514', input_price_per_1k_tokens: 0.015, output_price_per_1k_tokens: 0.075, cached_output_price_per_1k_tokens: 0.0015, model_multiplier: 5.0, completion_multiplier: 5.0, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-05-14T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
-  { id: 'claude-sonnet-4-20250514', name: 'Claude Sonnet 4', alias: '', series: 'Claude', description: 'Anthropic 高性能模型，速度与能力兼备', enabled: true, provider: 'anthropic', provider_name: 'Anthropic', upstream_model_id: 'claude-sonnet-4-20250514', input_price_per_1k_tokens: 0.003, output_price_per_1k_tokens: 0.015, cached_output_price_per_1k_tokens: 0.0003, model_multiplier: 1.2, completion_multiplier: 1.2, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-05-14T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
-  { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', alias: '', series: 'Claude', description: 'Anthropic 快速轻量模型，极致性价比', enabled: true, provider: 'anthropic', provider_name: 'Anthropic', upstream_model_id: 'claude-3-5-haiku-20241022', input_price_per_1k_tokens: 0.0008, output_price_per_1k_tokens: 0.004, cached_output_price_per_1k_tokens: 0.00008, model_multiplier: 0.3, completion_multiplier: 0.3, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-01-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'claude-opus-4-20250514', name: 'Claude Opus 4', alias: '', series: 'Claude', description: 'Anthropic 最强模型，深度推理与创作', enabled: true, provider: 'anthropic', provider_name: 'Anthropic', upstream_model_id: 'claude-opus-4-20250514', input_price_per_1k_tokens: 0.015, output_price_per_1k_tokens: 0.075, cached_output_price_per_1k_tokens: 0.0015, model_multiplier: 5.0, completion_multiplier: 5.0, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/claude.svg', created_at: '2025-05-14T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'claude-sonnet-4-20250514', name: 'Claude Sonnet 4', alias: '', series: 'Claude', description: 'Anthropic 高性能模型，速度与能力兼备', enabled: true, provider: 'anthropic', provider_name: 'Anthropic', upstream_model_id: 'claude-sonnet-4-20250514', input_price_per_1k_tokens: 0.003, output_price_per_1k_tokens: 0.015, cached_output_price_per_1k_tokens: 0.0003, model_multiplier: 1.2, completion_multiplier: 1.2, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/claude.svg', created_at: '2025-05-14T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', alias: '', series: 'Claude', description: 'Anthropic 快速轻量模型，极致性价比', enabled: true, provider: 'anthropic', provider_name: 'Anthropic', upstream_model_id: 'claude-3-5-haiku-20241022', input_price_per_1k_tokens: 0.0008, output_price_per_1k_tokens: 0.004, cached_output_price_per_1k_tokens: 0.00008, model_multiplier: 0.3, completion_multiplier: 0.3, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/claude.svg', created_at: '2025-01-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
   // DeepSeek
-  { id: 'deepseek-chat', name: 'DeepSeek V3', alias: '', series: 'DeepSeek', description: 'DeepSeek 旗舰 MoE 模型，671B 参数', enabled: true, provider: 'deepseek', provider_name: 'DeepSeek', upstream_model_id: 'deepseek-chat', input_price_per_1k_tokens: 0.00014, output_price_per_1k_tokens: 0.00028, cached_output_price_per_1k_tokens: 0.000014, model_multiplier: 0.05, completion_multiplier: 0.05, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-03-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
-  { id: 'deepseek-reasoner', name: 'DeepSeek R1', alias: '', series: 'DeepSeek', description: 'DeepSeek 推理模型，强化学习驱动的思维链', enabled: true, provider: 'deepseek', provider_name: 'DeepSeek', upstream_model_id: 'deepseek-reasoner', input_price_per_1k_tokens: 0.00055, output_price_per_1k_tokens: 0.00219, cached_output_price_per_1k_tokens: 0.00014, model_multiplier: 0.2, completion_multiplier: 0.2, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '', created_at: '2025-03-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'deepseek-chat', name: 'DeepSeek V3', alias: '', series: 'DeepSeek', description: 'DeepSeek 旗舰 MoE 模型，671B 参数', enabled: true, provider: 'deepseek', provider_name: 'DeepSeek', upstream_model_id: 'deepseek-chat', input_price_per_1k_tokens: 0.00014, output_price_per_1k_tokens: 0.00028, cached_output_price_per_1k_tokens: 0.000014, model_multiplier: 0.05, completion_multiplier: 0.05, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/deepseek.svg', created_at: '2025-03-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
+  { id: 'deepseek-reasoner', name: 'DeepSeek R1', alias: '', series: 'DeepSeek', description: 'DeepSeek 推理模型，强化学习驱动的思维链', enabled: true, provider: 'deepseek', provider_name: 'DeepSeek', upstream_model_id: 'deepseek-reasoner', input_price_per_1k_tokens: 0.00055, output_price_per_1k_tokens: 0.00219, cached_output_price_per_1k_tokens: 0.00014, model_multiplier: 0.2, completion_multiplier: 0.2, billing_mode: 'token', rate_limit_rpm: 0, rate_limit_tpm: 0, icon_url: '', series_icon_url: '/icons/series/deepseek.svg', created_at: '2025-03-01T00:00:00Z', thinking_model_id: null, non_thinking_model_id: null },
 ];
 
 const DEMO_TEAMS = [
@@ -69,10 +69,10 @@ const DEMO_TEAMS = [
 
 const DEMO_API_KEYS = [
   {
-    id: 1, name: '生产环境 Key', key_type: 'normal', key_prefix: 'sk-demo-prod', key_value: 'sk-demo-prod-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'gpt-4.1', current_model_name: 'GPT-4.1',
+    id: 1, name: '生产环境 Key', key_type: 'normal', key_prefix: 'sk-demo-prod', key_value: 'sk-demo-prod-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'gpt-4.1', current_model_name: 'GPT-4.1', current_model_series_icon_url: '/icons/series/gpt.svg',
     model_queue: [
-      { model_id: 'gpt-4.1', name: 'GPT-4.1', sort_order: 0 },
-      { model_id: 'deepseek-chat', name: 'DeepSeek V3', sort_order: 1 }
+      { model_id: 'gpt-4.1', name: 'GPT-4.1', series_icon_url: '/icons/series/gpt.svg', sort_order: 0 },
+      { model_id: 'deepseek-chat', name: 'DeepSeek V3', series_icon_url: '/icons/series/deepseek.svg', sort_order: 1 }
     ],
     request_model_bindings: [
       { request_model_name: 'fast-chat', harness: null, model_id: 'deepseek-chat', created_at: '2025-06-01T09:00:00Z', last_used_at: null },
@@ -86,7 +86,10 @@ const DEMO_API_KEYS = [
     tags: [{ id: 1, name: '生产', color: '#22c55e' }]
   },
   {
-    id: 2, name: '测试环境 Key', key_type: 'normal', key_prefix: 'sk-demo-test', key_value: 'sk-demo-test-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'deepseek-chat', current_model_name: 'DeepSeek V3',
+    id: 2, name: '测试环境 Key', key_type: 'normal', key_prefix: 'sk-demo-test', key_value: 'sk-demo-test-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'deepseek-chat', current_model_name: 'DeepSeek V3', current_model_series_icon_url: '/icons/series/deepseek.svg',
+    model_queue: [
+      { model_id: 'deepseek-chat', name: 'DeepSeek V3', series_icon_url: '/icons/series/deepseek.svg', sort_order: 0 }
+    ],
     current_model_provider_name: 'DeepSeek',
     current_model_test_ok: true, current_model_test_latency_ms: 210, current_model_test_tokens_per_second: 78.5, current_model_test_tested_at: '2025-06-27T16:00:00Z',
     is_system: false, enabled: true, created_at: '2025-02-01T08:00:00Z', last_used_at: '2025-06-27T18:00:00Z', expires_at: null,
@@ -96,17 +99,17 @@ const DEMO_API_KEYS = [
   },
   // 以下为 apiKeys 页验收用的演示数据：系统 Key、多标签（+N）、禁用、定时、即将过期、Co-Key，以及足够多的卡片让吸顶栏能滚出
   {
-    id: 3, name: 'CrewRouter', key_type: 'normal', key_prefix: 'sk-demo-sys', key_value: 'sk-demo-sys-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'gpt-4.1', current_model_name: 'GPT-4.1',
+    id: 3, name: 'CrewRouter', key_type: 'normal', key_prefix: 'sk-demo-sys', key_value: 'sk-demo-sys-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'gpt-4.1', current_model_name: 'GPT-4.1', current_model_series_icon_url: '/icons/series/gpt.svg',
     current_model_provider_name: 'OpenAI', is_system: true, enabled: true, signature_enabled: false, signature_template: '', swallow_images: false, crewrouter_commands: true, schedule_enabled: false, schedule_on_time: null, schedule_off_time: null, schedule_days: null, schedule_timezone: null, expires_at: null,
     created_at: '2025-01-01T00:00:00Z', last_used_at: '2025-06-28T09:00:00Z',
     total_tokens: 82000, total_cost: 0.31, total_requests: 240, tags: []
   },
   {
-    id: 4, name: '多项目共用 Key', key_type: 'normal', key_prefix: 'sk-demo-multi', key_value: 'sk-demo-multi-xxxxxxxxxxx', custom_model_name: '', current_model_id: 'claude-3-5-haiku-20241022', current_model_name: 'Claude 3.5 Haiku',
+    id: 4, name: '多项目共用 Key', key_type: 'normal', key_prefix: 'sk-demo-multi', key_value: 'sk-demo-multi-xxxxxxxxxxx', custom_model_name: '', current_model_id: 'claude-3-5-haiku-20241022', current_model_name: 'Claude 3.5 Haiku', current_model_series_icon_url: '/icons/series/claude.svg',
     model_queue: [
-      { model_id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', sort_order: 0 },
-      { model_id: 'deepseek-chat', name: 'DeepSeek V3', sort_order: 1 },
-      { model_id: 'gpt-4.1', name: 'GPT-4.1', sort_order: 2 }
+      { model_id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', series_icon_url: '/icons/series/claude.svg', sort_order: 0 },
+      { model_id: 'deepseek-chat', name: 'DeepSeek V3', series_icon_url: '/icons/series/deepseek.svg', sort_order: 1 },
+      { model_id: 'gpt-4.1', name: 'GPT-4.1', series_icon_url: '/icons/series/gpt.svg', sort_order: 2 }
     ],
     current_model_provider_name: 'Anthropic', is_system: false, enabled: true, signature_enabled: false, signature_template: '', swallow_images: false, crewrouter_commands: true, schedule_enabled: false, schedule_on_time: null, schedule_off_time: null, schedule_days: null, schedule_timezone: null, expires_at: null,
     created_at: '2025-03-10T08:00:00Z', last_used_at: '2025-06-26T11:00:00Z',
@@ -114,13 +117,13 @@ const DEMO_API_KEYS = [
     tags: [{ id: 1, name: '生产', color: '#22c55e' }, { id: 2, name: '测试', color: '#3b82f6' }, { id: 3, name: '前端', color: '#a855f7' }, { id: 4, name: '后端', color: '#f59e0b' }, { id: 5, name: '数据分析', color: '#06b6d4' }, { id: 6, name: '实验', color: '#ec4899' }]
   },
   {
-    id: 5, name: '已停用的旧 Key', key_type: 'normal', key_prefix: 'sk-demo-old', key_value: 'sk-demo-old-xxxxxxxxxxxx', custom_model_name: '', current_model_id: '', current_model_name: '',
+    id: 5, name: '已停用的旧 Key', key_type: 'normal', key_prefix: 'sk-demo-old', key_value: 'sk-demo-old-xxxxxxxxxxxx', custom_model_name: '', current_model_id: '', current_model_name: '', current_model_series_icon_url: '',
     current_model_provider_name: '', is_system: false, enabled: false, signature_enabled: false, signature_template: '', swallow_images: false, crewrouter_commands: true, schedule_enabled: false, schedule_on_time: null, schedule_off_time: null, schedule_days: null, schedule_timezone: null, expires_at: null,
     created_at: '2024-11-02T08:00:00Z', last_used_at: null,
     total_tokens: 0, total_cost: 0, total_requests: 0, tags: []
   },
   {
-    id: 6, name: '工作日定时 Key', key_type: 'normal', key_prefix: 'sk-demo-sched', key_value: 'sk-demo-sched-xxxxxxxxxxx', custom_model_name: '', current_model_id: 'deepseek-reasoner', current_model_name: 'DeepSeek R1',
+    id: 6, name: '工作日定时 Key', key_type: 'normal', key_prefix: 'sk-demo-sched', key_value: 'sk-demo-sched-xxxxxxxxxxx', custom_model_name: '', current_model_id: 'deepseek-reasoner', current_model_name: 'DeepSeek R1', current_model_series_icon_url: '/icons/series/deepseek.svg',
     current_model_provider_name: 'DeepSeek', is_system: false, enabled: true, signature_template: '', crewrouter_commands: true,
     schedule_enabled: true, schedule_on_time: '09:00:00', schedule_off_time: '18:00:00', schedule_days: [1, 2, 3, 4, 5], schedule_timezone: 'Asia/Shanghai',
     signature_enabled: true, swallow_images: true,
@@ -129,13 +132,13 @@ const DEMO_API_KEYS = [
     total_tokens: 98000, total_cost: 0.4, total_requests: 310, tags: [{ id: 4, name: '后端', color: '#f59e0b' }]
   },
   {
-    id: 7, name: '团队共享 Key', key_type: 'co_key', is_co_key: true, is_owner: true, owner: { username: 'Demo User' }, members: [{ id: 11, username: 'alice' }, { id: 12, username: 'bob' }, { id: 13, username: 'carol' }], key_prefix: 'sk-demo-team', key_value: 'sk-demo-team-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'gpt-4.1', current_model_name: 'GPT-4.1',
+    id: 7, name: '团队共享 Key', key_type: 'co_key', is_co_key: true, is_owner: true, owner: { username: 'Demo User' }, members: [{ id: 11, username: 'alice' }, { id: 12, username: 'bob' }, { id: 13, username: 'carol' }], key_prefix: 'sk-demo-team', key_value: 'sk-demo-team-xxxxxxxxxxxx', custom_model_name: '', current_model_id: 'gpt-4.1', current_model_name: 'GPT-4.1', current_model_series_icon_url: '/icons/series/gpt.svg',
     current_model_provider_name: 'OpenAI', is_system: false, enabled: true, signature_enabled: false, signature_template: '', swallow_images: false, crewrouter_commands: true, schedule_enabled: false, schedule_on_time: null, schedule_off_time: null, schedule_days: null, schedule_timezone: null, expires_at: null,
     created_at: '2025-05-01T08:00:00Z', last_used_at: '2025-06-28T08:00:00Z',
     total_tokens: 210000, total_cost: 0.88, total_requests: 540, tags: [{ id: 3, name: '前端', color: '#a855f7' }]
   },
   {
-    id: 8, name: '合作方共享给我的 Key', key_type: 'co_key', is_co_key: true, is_owner: false, owner: { username: 'partner_dev' }, key_prefix: 'sk-demo-shared', key_value: '', custom_model_name: '', current_model_id: 'deepseek-chat', current_model_name: 'DeepSeek V3',
+    id: 8, name: '合作方共享给我的 Key', key_type: 'co_key', is_co_key: true, is_owner: false, owner: { username: 'partner_dev' }, key_prefix: 'sk-demo-shared', key_value: '', custom_model_name: '', current_model_id: 'deepseek-chat', current_model_name: 'DeepSeek V3', current_model_series_icon_url: '/icons/series/deepseek.svg',
     current_model_provider_name: 'DeepSeek', is_system: false, enabled: true, signature_enabled: false, signature_template: '', swallow_images: false, crewrouter_commands: true, schedule_enabled: false, schedule_on_time: null, schedule_off_time: null, schedule_days: null, schedule_timezone: null, expires_at: null,
     created_at: '2025-05-20T08:00:00Z', last_used_at: '2025-06-24T08:00:00Z',
     total_tokens: 56000, total_cost: 0.12, total_requests: 130, tags: []
@@ -470,7 +473,7 @@ module.exports = {
 
   currentModel() {
     // 与真实接口一致：返回模型行对象，而不是字符串
-    return { currentModel: { id: 'gpt-4.1', name: 'GPT-4.1', provider_name: 'OpenAI' } };
+    return { currentModel: { id: 'gpt-4.1', name: 'GPT-4.1', provider_name: 'OpenAI', series_icon_url: '/icons/series/gpt.svg' } };
   },
 
   providerTags() {

@@ -358,7 +358,19 @@ function detectSeriesKey(model) {
 
 function isSupportedSeriesIconUrl(value) {
   const iconUrl = String(value ?? '').trim();
-  return /^https?:\/\//i.test(iconUrl) || /^\/icons\/[a-z0-9_./-]+$/i.test(iconUrl);
+  if (!iconUrl || /[\\\u0000-\u001f\u007f]/.test(iconUrl)) return false;
+  if (iconUrl.startsWith('/')) {
+    if (iconUrl.startsWith('//')) return false;
+    if (!/^\/icons\/[a-z0-9_./-]+$/i.test(iconUrl)) return false;
+    return !iconUrl.split('/').some(segment => segment === '..' || segment === '.');
+  }
+  if (!/^https?:\/\//i.test(iconUrl)) return false;
+  try {
+    const parsed = new URL(iconUrl);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+  } catch (_) {
+    return false;
+  }
 }
 
 function buildSeriesIndex(rows = []) {
@@ -388,6 +400,10 @@ function buildSeriesIndex(rows = []) {
 
 function lookupSeriesIcon(index, modelOrKey) {
   if (!index) return '';
+  if (modelOrKey && typeof modelOrKey === 'object') {
+    const explicitSeries = normalizeKey(modelOrKey.series);
+    if (explicitSeries && index.has(explicitSeries)) return index.get(explicitSeries);
+  }
   const key = typeof modelOrKey === 'string'
     ? (resolveCanonicalSeriesKey(modelOrKey) || detectSeriesKey({ upstream_model_id: modelOrKey }))
     : detectSeriesKey(modelOrKey);
@@ -411,14 +427,25 @@ async function resolveCanonicalSeriesNames(db) {
   return namesByKey;
 }
 
-async function fillMissingModelSeries(db, models) {
+async function fillMissingModelSeries(db, models, options = {}) {
   if (!Array.isArray(models) || models.length === 0) return 0;
   const pending = models.filter(model => !String(model?.series ?? '').trim());
   if (pending.length === 0) return 0;
+  const inTransaction = options.inTransaction === true;
+  const savepoint = 'model_series_fill';
+  let savepointStarted = false;
   let namesByKey;
   try {
+    if (inTransaction) {
+      await db.query(`SAVEPOINT ${savepoint}`);
+      savepointStarted = true;
+    }
     namesByKey = await resolveCanonicalSeriesNames(db);
   } catch (_) {
+    if (savepointStarted) {
+      await db.query(`ROLLBACK TO SAVEPOINT ${savepoint}`).catch(() => {});
+      await db.query(`RELEASE SAVEPOINT ${savepoint}`).catch(() => {});
+    }
     return 0;
   }
   let changed = 0;
@@ -426,24 +453,58 @@ async function fillMissingModelSeries(db, models) {
     const key = detectSeriesKey(model);
     const name = key ? namesByKey.get(key) : '';
     if (!name) continue;
-    await db.query('UPDATE models SET series = $1 WHERE id = $2 AND COALESCE(series, \'\') = \'\'', [name, model.id]);
+    try {
+      const result = await db.query(
+        'UPDATE models SET series = $1 WHERE id = $2 AND COALESCE(series, \'\') = \'\'',
+        [name, model.id]
+      );
+      if (result && result.rowCount === 0) continue;
+    } catch (error) {
+      const message = String(error?.message || '');
+      if (inTransaction) {
+        await db.query(`ROLLBACK TO SAVEPOINT ${savepoint}`).catch(() => {});
+        await db.query(`RELEASE SAVEPOINT ${savepoint}`).catch(() => {});
+        savepointStarted = false;
+      }
+      if (/column .*series|relation .*models.*does not exist|syntax/i.test(message)) return changed;
+      throw error;
+    }
     model.series = name;
     changed++;
+  }
+  if (savepointStarted) {
+    await db.query(`RELEASE SAVEPOINT ${savepoint}`);
   }
   return changed;
 }
 
-function attachModelSeriesIcons(db, models) {
+async function runOptionalRead(db, run, inTransaction) {
+  if (!inTransaction) {
+    try { await run(); } catch (_) {}
+    return;
+  }
+  const savepoint = 'model_series_icon_read';
+  await db.query(`SAVEPOINT ${savepoint}`);
+  try {
+    await run();
+    await db.query(`RELEASE SAVEPOINT ${savepoint}`);
+  } catch (_) {
+    await db.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+    await db.query(`RELEASE SAVEPOINT ${savepoint}`);
+  }
+}
+
+function attachModelSeriesIcons(db, models, options = {}) {
   if (!Array.isArray(models) || models.length === 0) return Promise.resolve(models);
-  return db.query('SELECT name, icon_url FROM series').then(result => {
+  return runOptionalRead(db, async () => {
+    const result = await db.query('SELECT name, icon_url FROM series');
     const index = buildSeriesIndex(result.rows || []);
     for (const model of models) {
       const existing = String(model.series_icon_url || '').trim();
       const iconUrl = lookupSeriesIcon(index, model) || existing;
       model.series_icon_url = isSupportedSeriesIconUrl(iconUrl) ? iconUrl : '';
     }
-    return models;
-  }).catch(() => models);
+  }, options.inTransaction).then(() => models);
 }
 
 module.exports = {

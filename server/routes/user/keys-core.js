@@ -11,6 +11,8 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const apiKeyPermissions = require('../../utils/api-key-permissions');
 const { attachExpectedMultiplier } = require('../../utils/expected-multiplier');
+const { attachBenchmarkRankings } = require('../../utils/benchmark-rankings');
+const { attachModelSeriesIcons } = require('../../utils/model-series');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 
 const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
@@ -54,6 +56,9 @@ router.get('/models', requireAuth, async (req, res) => {
         COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
         m.name,
         m.alias,
+        m.series,
+        m.icon_url,
+        m.benchmark_rankings,
         m.provider,
         p.name AS provider_name,
         m.input_price_per_1k_tokens,
@@ -69,7 +74,10 @@ router.get('/models', requireAuth, async (req, res) => {
        ORDER BY m.name`,
       [req.authUser.id]
     );
-    res.json(await attachExpectedMultiplier(pool, result.rows));
+    await attachExpectedMultiplier(pool, result.rows);
+    await attachBenchmarkRankings(pool, result.rows);
+    await attachModelSeriesIcons(pool, result.rows);
+    res.json(result.rows);
   } catch (error) {
     Logger.error('[获取模型列表] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -108,6 +116,11 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         ak.schedule_days,
         ak.schedule_timezone,
         m.name AS current_model_name,
+        m.series AS current_model_series,
+        m.upstream_model_id AS current_model_upstream_model_id,
+        m.alias AS current_model_alias,
+        m.icon_url AS current_model_icon_url,
+        m.benchmark_rankings AS current_model_benchmark_rankings,
         p.name AS current_model_provider_name,
         mtr.ok AS current_model_test_ok,
         mtr.latency_ms AS current_model_test_latency_ms,
@@ -156,6 +169,11 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  jsonb_build_object(
                    'model_id', akm.model_id,
                    'name', qm.name,
+                   'series', qm.series,
+                   'icon_url', qm.icon_url,
+                   'upstream_model_id', qm.upstream_model_id,
+                   'alias', qm.alias,
+                   'benchmark_rankings', qm.benchmark_rankings,
                    'sort_order', akm.sort_order
                  ) ORDER BY akm.sort_order ASC, akm.id ASC
                ) AS model_queue
@@ -171,6 +189,11 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                    'harness', akhm.harness,
                    'model_id', akhm.model_id,
                    'name', hm.name,
+                   'series', hm.series,
+                   'icon_url', hm.icon_url,
+                   'upstream_model_id', hm.upstream_model_id,
+                   'alias', hm.alias,
+                   'benchmark_rankings', hm.benchmark_rankings,
                    'provider_name', hp.name
                  ) ORDER BY akhm.harness ASC
                ) AS harness_models
@@ -186,6 +209,11 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  'harness', b.harness,
                  'model_id', b.model_id,
                  'name', bm.name,
+                 'series', bm.series,
+                 'icon_url', bm.icon_url,
+                 'upstream_model_id', bm.upstream_model_id,
+                 'alias', bm.alias,
+                 'benchmark_rankings', bm.benchmark_rankings,
                  'provider_name', bp.name,
                  'created_at', b.created_at,
                  'last_used_at', b.last_used_at
@@ -218,11 +246,38 @@ router.get('/api-keys', requireAuth, async (req, res) => {
     const actor = req.authActor;
     const canSeeSecret = actor?.type === 'oauth_app' ? actor.scopes.includes('keys:manage')
       : actor?.type !== 'api_key' || (actor.key?.permissions || []).includes('keys.secret');
-    res.json(result.rows.map((row) => ({
+    const rows = result.rows.map(row => ({
       ...row,
       permissions: Array.isArray(row.permissions) ? row.permissions : [],
       key_value: row.is_owner === true && canSeeSecret ? row.key_value : null,
-    })));
+    }));
+    for (const row of rows) {
+      const currentModel = row.current_model_name ? {
+        name: row.current_model_name,
+        series: row.current_model_series,
+        upstream_model_id: row.current_model_upstream_model_id,
+        alias: row.current_model_alias,
+        icon_url: row.current_model_icon_url,
+        benchmark_rankings: row.current_model_benchmark_rankings
+      } : null;
+      const queues = [
+        currentModel,
+        ...(Array.isArray(row.model_queue) ? row.model_queue : []),
+        ...(Array.isArray(row.harness_models) ? row.harness_models : []),
+        ...(Array.isArray(row.request_model_bindings) ? row.request_model_bindings : [])
+      ].filter(Boolean);
+      if (queues.length) {
+        await attachBenchmarkRankings(pool, queues);
+        await attachModelSeriesIcons(pool, queues);
+      }
+      if (currentModel) {
+        row.current_model_series_icon_url = currentModel.series_icon_url || '';
+        row.current_model_benchmark_rankings = currentModel.benchmark_rankings || [];
+      } else {
+        row.current_model_series_icon_url = '';
+      }
+    }
+    res.json(rows);
   } catch (error) {
     Logger.error('[获取API密钥] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

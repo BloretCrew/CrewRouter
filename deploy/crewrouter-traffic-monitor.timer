@@ -1,0 +1,11 @@
+[Unit]
+Description=Check CrewRouter traffic every minute
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=crewrouter-traffic-monitor.service
+
+[Install]
+WantedBy=timers.target

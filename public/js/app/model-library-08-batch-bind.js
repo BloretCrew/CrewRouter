@@ -146,10 +146,11 @@
           const selected = state.selectedModelId === id;
           const provider = providerName(model);
           const meta = [provider, model.series].filter(Boolean).join(' · ');
+          const iconUrl = safeHttpUrl(model.series_icon_url);
           return `<label class="ml-batch-model-row${selected ? ' is-selected' : ''}" data-batch-model-id="${escapeHtml(id)}">
             <input type="radio" name="mlBatchBindModel" value="${escapeHtml(id)}" ${selected ? 'checked' : ''}>
             <span class="ml-batch-model-row__body">
-              <span class="ml-batch-model-row__name" title="${escapeHtml(modelName(model))}">${escapeHtml(modelName(model))}</span>
+              <span class="ml-batch-model-row__name" title="${escapeHtml(modelName(model))}">${iconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(iconUrl)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(modelName(model))}</span>
               ${meta ? `<span class="ml-batch-model-row__meta" title="${escapeHtml(meta)}">${escapeHtml(meta)}</span>` : ''}
             </span>
           </label>`;

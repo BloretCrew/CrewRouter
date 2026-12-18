@@ -93,6 +93,16 @@ const DEFAULTS = {
     clientSecret: '',
     redirectUri: '',
   },
+  discord: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
+  microsoft: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
   githubActionsOidc: {
     enabled: false,
     userId: null,
@@ -216,6 +226,16 @@ const ENV_MAP = {
   CR_LINUXDO_CLIENT_SECRET: 'linuxdo.clientSecret',
   CR_LINUXDO_REDIRECT_URI:  'linuxdo.redirectUri',
 
+  // Discord OAuth2
+  CR_DISCORD_CLIENT_ID:     'discord.clientId',
+  CR_DISCORD_CLIENT_SECRET: 'discord.clientSecret',
+  CR_DISCORD_REDIRECT_URI:  'discord.redirectUri',
+
+  // Microsoft OAuth2
+  CR_MICROSOFT_CLIENT_ID:     'microsoft.clientId',
+  CR_MICROSOFT_CLIENT_SECRET: 'microsoft.clientSecret',
+  CR_MICROSOFT_REDIRECT_URI:  'microsoft.redirectUri',
+
   // email
   CR_EMAIL_ADDRESS:      'email.address',
   CR_EMAIL_PASSWORD:     'email.password',
@@ -300,7 +320,9 @@ function buildEnvOverlay() {
       || configPath === 'apple.servicesId' || configPath === 'apple.teamId' || configPath === 'apple.keyId' || configPath === 'apple.privateKey'
       || configPath === 'x.clientId' || configPath === 'x.clientSecret'
       || configPath === 'openai.clientId' || configPath === 'openai.clientSecret'
-      || configPath === 'linuxdo.clientId' || configPath === 'linuxdo.clientSecret';
+      || configPath === 'linuxdo.clientId' || configPath === 'linuxdo.clientSecret'
+      || configPath === 'discord.clientId' || configPath === 'discord.clientSecret'
+      || configPath === 'microsoft.clientId' || configPath === 'microsoft.clientSecret';
     if (envValue !== undefined && (envValue !== '' || isOAuthCredential)) {
       // OAuth credentials are strings even when they contain only digits.
       // An explicit empty credential also disables a value from the config file.

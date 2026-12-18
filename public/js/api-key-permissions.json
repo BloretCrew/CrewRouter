@@ -1559,6 +1559,12 @@
               "methods": [
                 "GET"
               ],
+              "path": "/api/admin/traffic"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
               "path": "/api/admin/fusion-usage*"
             }
           ]

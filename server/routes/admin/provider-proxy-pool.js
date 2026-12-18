@@ -226,6 +226,16 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
         hasClientSecret: !!settings.linuxdo_login.clientSecret,
       };
     }
+    for (const provider of ['github', 'discord', 'microsoft']) {
+      const key = `${provider}_login`;
+      if (settings[key] && typeof settings[key] === 'object') {
+        settings[key] = {
+          ...settings[key],
+          clientSecret: settings[key].clientSecret ? MASKED_SECRET : '',
+          hasClientSecret: !!settings[key].clientSecret,
+        };
+      }
+    }
     if (settings.agent_web) {
       settings.agent_web = maskAgentWebConfig(settings.agent_web);
     }

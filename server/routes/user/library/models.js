@@ -36,7 +36,8 @@ router.get('/model-library', requireAuth, async (req, res) => {
                COUNT(tm.model_id) AS model_count,
                COUNT(tm.model_id) FILTER (WHERE umh.model_id IS NULL) AS visible_model_count,
                COUNT(tm.model_id) FILTER (WHERE umh.model_id IS NOT NULL) AS hidden_model_count,
-               COUNT(DISTINCT m.series) FILTER (WHERE m.series IS NOT NULL AND m.series <> '') AS series_count,
+               COUNT(DISTINCT LOWER(TRIM(m.series)))
+                 FILTER (WHERE m.series IS NOT NULL AND TRIM(m.series) <> '') AS series_count,
                COUNT(mtr.model_id) AS test_tested_count,
                COUNT(mtr.model_id) FILTER (WHERE mtr.ok IS TRUE) AS test_success_count,
                COUNT(mtr.model_id) FILTER (WHERE mtr.ok IS FALSE) AS test_failed_count,
@@ -132,12 +133,13 @@ router.get('/model-library', requireAuth, async (req, res) => {
       const metaResult = await pool.query(`
         SELECT
           COUNT(*)::int AS total_models,
-          ARRAY_REMOVE(ARRAY_AGG(DISTINCT m.series), NULL) AS series_list
+          ARRAY_REMOVE(ARRAY_AGG(DISTINCT COALESCE(s.name, TRIM(m.series))), NULL) AS series_list
         FROM team_models tm
         JOIN models m ON tm.model_id = m.id
         JOIN user_teams ut ON ut.team_id = tm.team_id
+        LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
         WHERE ut.user_id = $1 AND tm.enabled = TRUE AND m.enabled = TRUE
-          AND m.series IS NOT NULL AND m.series <> ''
+          AND m.series IS NOT NULL AND TRIM(m.series) <> ''
       `, [userId]);
       const countOnly = await pool.query(`
         SELECT COUNT(*)::int AS total_models
@@ -183,7 +185,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
         JOIN providers p ON p.id = ums.provider_id
         JOIN teams t ON t.id = ums.team_id
         JOIN user_teams ut ON ut.team_id = t.id AND ut.user_id = ums.user_id
-        LEFT JOIN series s ON m.series = s.name
+        LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
         LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
         LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
         LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'provider_id',q.provider_id,'source_label',COALESCE(p.name,q.source),'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'exchange_rate',er.cny_per_unit,'exchange_rate_fetched_at',er.fetched_at,'fetched_at',q.fetched_at,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q LEFT JOIN billing_rate_source_status s ON s.source=q.source LEFT JOIN providers p ON p.id=q.provider_id LEFT JOIN LATERAL (SELECT cny_per_unit,fetched_at FROM billing_rate_exchange_rates WHERE currency=q.currency AND fetched_at > NOW()-INTERVAL '48 hours' ORDER BY fetched_at DESC LIMIT 1) er ON TRUE) brq ON TRUE
@@ -349,7 +351,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
 
     if (series && series !== 'all') {
       queryParams.push(series);
-      whereClauses.push(`m.series = $${queryParams.length}`);
+      whereClauses.push(`LOWER(TRIM(m.series)) = LOWER(TRIM($${queryParams.length}))`);
     }
 
     if (testFilter === 'pass') {
@@ -426,7 +428,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       JOIN providers p ON m.provider = p.id
       JOIN teams t ON t.id = tm.team_id
       JOIN user_teams ut ON ut.team_id = t.id
-      LEFT JOIN series s ON m.series = s.name
+      LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'provider_id',q.provider_id,'source_label',COALESCE(p.name,q.source),'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'exchange_rate',er.cny_per_unit,'exchange_rate_fetched_at',er.fetched_at,'fetched_at',q.fetched_at,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q LEFT JOIN billing_rate_source_status s ON s.source=q.source LEFT JOIN providers p ON p.id=q.provider_id LEFT JOIN LATERAL (SELECT cny_per_unit,fetched_at FROM billing_rate_exchange_rates WHERE currency=q.currency AND fetched_at > NOW()-INTERVAL '48 hours' ORDER BY fetched_at DESC LIMIT 1) er ON TRUE) brq ON TRUE
@@ -571,7 +573,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
 
     if (series && series !== 'all') {
       queryParams.push(series);
-      whereClauses.push(`m.series = $${queryParams.length}`);
+      whereClauses.push(`LOWER(TRIM(m.series)) = LOWER(TRIM($${queryParams.length}))`);
     }
 
     if (testFilter === 'pass') {
@@ -632,7 +634,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       FROM team_models tm
       JOIN models m ON tm.model_id = m.id
       JOIN providers p ON m.provider = p.id
-      LEFT JOIN series s ON m.series = s.name
+      LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'provider_id',q.provider_id,'source_label',COALESCE(p.name,q.source),'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'exchange_rate',er.cny_per_unit,'exchange_rate_fetched_at',er.fetched_at,'fetched_at',q.fetched_at,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q LEFT JOIN billing_rate_source_status s ON s.source=q.source LEFT JOIN providers p ON p.id=q.provider_id LEFT JOIN LATERAL (SELECT cny_per_unit,fetched_at FROM billing_rate_exchange_rates WHERE currency=q.currency AND fetched_at > NOW()-INTERVAL '48 hours' ORDER BY fetched_at DESC LIMIT 1) er ON TRUE) brq ON TRUE

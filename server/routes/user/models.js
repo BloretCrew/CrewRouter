@@ -12,6 +12,8 @@ const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('../../utils/billing');
 const { attachExpectedMultiplier } = require('../../utils/expected-multiplier');
+const { attachBenchmarkRankings } = require('../../utils/benchmark-rankings');
+const { attachModelSeriesIcons, fillMissingModelSeries } = require('../../utils/model-series');
 
 const { checkModelOwnership, getUserPersonalTeam } = require('./shared');
 
@@ -71,6 +73,10 @@ router.post('/models', requireAuth, async (req, res) => {
       upstreamModelId, thinking_model_id || '', non_thinking_model_id || '',
       req.personalProviderManager ? null : req.authUser.id]);
 
+    if (!series) {
+      await fillMissingModelSeries(pool, [{ id: modelId, name, alias: alias || '', upstream_model_id: upstreamModelId, series: '' }]);
+    }
+
     // 添加到个人 Team
     if (personalTeam) await pool.query(
       'INSERT INTO team_models (team_id, model_id) VALUES ($1, $2) ON CONFLICT (team_id, model_id) DO NOTHING',
@@ -100,13 +106,16 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
       return res.status(ownership.status).json({ error: ownership.error });
     }
     const changesMultiplier = Object.prototype.hasOwnProperty.call(req.body, 'model_multiplier');
+    const hasSeriesField = Object.prototype.hasOwnProperty.call(req.body, 'series');
 
     const upstreamModelId = upstream_model_id || modelId;
     const name = alias || upstreamModelId;
 
     const updated = await pool.query(`
       UPDATE models SET
-        name = $2, series = $3, description = $4, enabled = $5,
+        name = $2,
+        series = CASE WHEN $27::boolean THEN $3 ELSE series END,
+        description = $4, enabled = $5,
         input_price_per_1k_tokens = $6, output_price_per_1k_tokens = $7, cached_output_price_per_1k_tokens = $8,
         reference_input_price_per_1k_tokens = $9, reference_output_price_per_1k_tokens = $10,
         rate_limit_rpm = $11, rate_limit_tpm = $12, icon_url = $13, alias = $14,
@@ -140,9 +149,12 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
       cache_multiplier === undefined || cache_multiplier === null || cache_multiplier === ''
         ? null
         : normalizeCacheMultiplier(cache_multiplier),
-      changesMultiplier]);
+      changesMultiplier, hasSeriesField]);
     if (!updated.rowCount) {
       return res.status(409).json({ error: '该模型由自动倍率管理，不能手动修改倍率' });
+    }
+    if (!String(series ?? '').trim()) {
+      await fillMissingModelSeries(pool, [{ id: modelId, name, alias: alias || '', upstream_model_id: upstreamModelId, series: '' }]);
     }
 
     Logger.info(`[用户编辑模型] 用户 ${req.authUser.username} 编辑了模型 ${modelId}`);
@@ -242,7 +254,7 @@ router.get('/my-team-models', requireAuth, async (req, res) => {
              m.cached_output_price_per_1k_tokens,
              m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
              m.reference_cached_output_price_per_1k_tokens,
-             m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by,
+             m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.benchmark_rankings, m.created_by,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
              m.upstream_model_id, m.thinking_model_id, m.non_thinking_model_id,
              p.name AS provider_name,
@@ -254,7 +266,10 @@ router.get('/my-team-models', requireAuth, async (req, res) => {
       ORDER BY m.provider, m.name
     `, [personalTeam.id]);
 
-    res.json(await attachExpectedMultiplier(pool, result.rows));
+    await attachExpectedMultiplier(pool, result.rows);
+    await attachBenchmarkRankings(pool, result.rows);
+    await attachModelSeriesIcons(pool, result.rows);
+    res.json(result.rows);
   } catch (error) {
     Logger.error('[获取个人Team模型] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

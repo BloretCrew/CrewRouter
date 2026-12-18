@@ -35,7 +35,7 @@ function summarizeToolCall(name, argsObj, argsPreview) {
 
 function escapeHtml(str) {
   if (!str) return '';
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function safeColor(value, fallback = 'var(--muted-foreground)') {
@@ -51,9 +51,19 @@ function setBloraState(id, state) {
 }
 
 function safeHttpUrl(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+  if (raw.startsWith('/')) {
+    if (raw.startsWith('//')) return '';
+    if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+    if (/[?#]/.test(raw)) return '';
+    if (raw.split('/').some(segment => segment === '.' || segment === '..')) return '';
+    return raw;
+  }
+  if (!/^https?:\/\//i.test(raw)) return '';
   try {
-    const url = new URL(String(value ?? ''), window.location.origin);
-    return /^https?:$/.test(url.protocol) ? url.href : '';
+    const url = new URL(raw);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
   } catch (_) { return ''; }
 }
 

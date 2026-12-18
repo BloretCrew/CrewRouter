@@ -250,6 +250,7 @@
   }
   & .api-key-route-pill:hover { --blora-button-bg: var(--lg-chip-hover); --blora-button-bd: transparent; box-shadow: none; }
   & .api-key-route-pill-label { color: var(--lg-fg-secondary); font-weight: 500; }
+  & .api-key-route-pill-icon { inline-size: 16px; block-size: 16px; flex: none; border-radius: 4px; object-fit: contain; }
   & .api-key-route-pill-model { max-inline-size: 24ch; overflow: hidden; color: var(--lg-fg); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   & .api-key-route-pill-count { background: var(--lg-surface); color: var(--lg-fg-secondary); }
   & .api-key-more .blora-button[data-variant="outline"] {
@@ -342,6 +343,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.api-key-route-queue-icon { inline-size: 16px; block-size: 16px; flex: none; border-radius: 4px; object-fit: contain; }
 .api-key-route-queue-tip-item.is-primary .api-key-route-queue-tip-order { background: var(--lg-accent); color: var(--lg-on-accent); }
 .api-key-route-queue-tip-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .api-key-route-queue-tip-badge { padding: 2px 8px; border-radius: var(--lg-radius-pill); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-size: 11px; font-weight: 600; }
@@ -458,6 +460,8 @@
 #keyModelsModal .kp-count { color: var(--lg-fg-secondary); font-size: 12px; }
 #keyModelsModal .kp-queue__list { display: flex; flex-wrap: wrap; gap: 6px; }
 #keyModelsModal .kp-queue__tag { cursor: grab; }
+#keyModelsModal .kp-queue-icon { inline-size: 14px; block-size: 14px; flex: none; border-radius: 3px; object-fit: contain; vertical-align: -2px; margin-inline: 3px 2px; }
+#keyModelsModal .kp-fusion-model-icon { inline-size: 16px; block-size: 16px; flex: none; border-radius: 4px; object-fit: contain; }
 #keyModelsModal .kp-queue__tag--dragging { opacity: 0.5; }
 #keyModelsModal .kp-queue__tag--before { box-shadow: -2px 0 0 var(--lg-accent); }
 #keyModelsModal .kp-queue__tag--after { box-shadow: 2px 0 0 var(--lg-accent); }

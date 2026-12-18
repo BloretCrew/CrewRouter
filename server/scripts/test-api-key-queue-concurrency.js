@@ -25,6 +25,7 @@ function routes(pool, { baseline = false, invalidate = noop } = {}) {
   const router = {};
   for (const method of ['get', 'put', 'post', 'delete']) router[method] = (route, ...callbacks) => handlers.set(`${method} ${route}`, callbacks.at(-1));
   const context = { pool, router, ...require('../utils/route-parameters'), ACTIONS: {}, requireAuth: noop, auditMiddleware: noop,
+    attachBenchmarkRankings: async () => {}, attachModelSeriesIcons: async () => {},
     HARNESS_SOURCES: ['codex'], isHarnessSource: h => h === 'codex', sourceLabel: h => h,
     invalidateApiKeyCacheByKeyId: invalidate, Logger: { info: noop, warn: noop, error: noop } };
   vm.runInNewContext(code, context);
@@ -55,7 +56,7 @@ async function main() {
       quota_warning_enabled boolean, signature_enabled boolean, signature_template text, enabled boolean, swallow_images boolean, crewrouter_commands boolean,
       schedule_enabled boolean, schedule_on_time text, schedule_off_time text, schedule_days integer[], schedule_timezone text);
       CREATE TABLE users(id integer PRIMARY KEY, username text, email text);
-      CREATE TABLE models (id varchar(100) PRIMARY KEY, provider integer, name text, enabled boolean DEFAULT true, upstream_model_id text);
+      CREATE TABLE models (id varchar(100) PRIMARY KEY, provider integer, name text, enabled boolean DEFAULT true, upstream_model_id text, series varchar(100) DEFAULT '', alias varchar(100) DEFAULT '', icon_url varchar(500) DEFAULT '', benchmark_rankings jsonb NOT NULL DEFAULT '[]'::jsonb);
       CREATE TABLE providers (id integer PRIMARY KEY, enabled boolean, name text, base_url text, format text, endpoints jsonb);
       CREATE TABLE team_models (team_id integer, model_id varchar(100), enabled boolean);
       CREATE TABLE user_teams (team_id integer, user_id integer);

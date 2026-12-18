@@ -51,7 +51,7 @@ function resolveSignupPolicy(providers, provider) {
 function providerAvailable(provider, { edition, runtime, authMode } = {}) {
   const desktopLocal = runtime === 'desktop-local';
   if (desktopLocal) return provider === 'passport';
-  if (['github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo', 'password'].includes(provider)) return edition === 'team';
+  if (['github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft', 'password'].includes(provider)) return edition === 'team';
   if (provider === 'feishu') return edition === 'team' && (!authMode || authMode === 'feishu');
   if (provider === 'passport') return edition === 'personal' || authMode === 'passport' || !authMode;
   if (provider === 'passkey') return edition === 'personal' || edition === 'team';

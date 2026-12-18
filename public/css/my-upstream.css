@@ -54,7 +54,8 @@
   & .up-toolbar-slot .blora-table-bulk { min-block-size: var(--lg-control-h); padding-block: 2px; }
 
   /* 表格单元 */
-  & .up-cell-title { color: var(--lg-fg); font-weight: 500; }
+  & .up-cell-title { display: flex; align-items: center; gap: 7px; color: var(--lg-fg); font-weight: 500; }
+  & .up-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; object-fit: contain; }
   & .up-cell-sub { margin-block-start: 2px; color: var(--lg-fg-secondary); font-size: 12px; }
   & .up-mono { font-family: var(--lg-font-mono); font-size: 12px; }
   & .up-cell-url { max-inline-size: 260px; overflow: hidden; color: var(--lg-fg-secondary); text-overflow: ellipsis; white-space: nowrap; }
@@ -187,6 +188,8 @@
 #manageModelsModal .model-check-item:has(input:checked) { background: var(--lg-accent-tint); box-shadow: none; }
 #manageModelsModal #manageModelsList { display: flex; flex-direction: column; padding: 4px; border-radius: var(--lg-radius-card); background: var(--lg-group-bg); }
 #manageModelsModal #manageModelsList:empty { display: none; }
+#manageModelsModal .manage-model-title { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; }
+#manageModelsModal .manage-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; object-fit: contain; vertical-align: middle; }
 @media (max-width: 560px) {
   :is(#batchEditMyModelsModal, #addEditModelModal) :is(.up-grid-2, .up-grid-3) { grid-template-columns: minmax(0, 1fr); }
   #editProviderModal .edit-provider-editor { grid-template-columns: minmax(0, 1fr); min-height: 0; }

@@ -31,7 +31,7 @@ async function resolveInviteTargets(teamId) {
   return { team: result.rows[0] };
 }
 
-const INVITE_PROVIDERS = new Set(['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo']);
+const INVITE_PROVIDERS = new Set(['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft']);
 const TEAM_ROLES = new Set(['owner', 'admin', 'member', 'viewer']);
 
 function normalizeInviteProvider(value) {

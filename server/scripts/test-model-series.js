@@ -8,7 +8,8 @@ const {
   detectSeriesKey,
   buildSeriesIndex,
   lookupSeriesIcon,
-  attachModelSeriesIcons
+  attachModelSeriesIcons,
+  fillMissingModelSeries
 } = require('../utils/model-series');
 
 test('模型系列前缀覆盖新接入的供应商系列', () => {
@@ -104,5 +105,69 @@ test('系列默认图标均存在，且旧失效外链迁移会改为本地文�
   const staleNames = ['Claude', 'GPT', 'Gemini', 'DeepSeek', 'GLM', 'MiniMax', 'Qwen', 'Xiaomi Mimo', 'hunyuan', 'OpenCode', 'CrewRouter'];
   for (const name of staleNames) {
     assert.ok(source.includes(`['${name}', '/icons/series/`), `${name} 应配置本地默认图标`);
+  }
+});
+
+test('Qwen 与 Alibaba 系列顺序不影响模型图标归属', () => {
+  for (const rows of [
+    [
+      { name: 'Alibaba', icon_url: '/icons/series/alibaba.svg' },
+      { name: 'Qwen', icon_url: '/icons/series/qwen.svg' }
+    ],
+    [
+      { name: 'Qwen', icon_url: '/icons/series/qwen.svg' },
+      { name: 'Alibaba', icon_url: '/icons/series/alibaba.svg' }
+    ]
+  ]) {
+    const index = buildSeriesIndex(rows);
+    assert.equal(lookupSeriesIcon(index, 'qwen/qwen3.8-max'), '/icons/series/qwen.svg');
+    assert.equal(lookupSeriesIcon(index, 'happywan'), '/icons/series/alibaba.svg');
+    assert.equal(lookupSeriesIcon(index, 'wan3.0-video'), '/icons/series/alibaba.svg');
+    assert.equal(lookupSeriesIcon(index, 'z-image-turbo'), '/icons/series/alibaba.svg');
+  }
+});
+
+test('fillMissingModelSeries 只回填空值，不覆盖已有系列且不猜测无品牌模型', async () => {
+  const updates = [];
+  const db = {
+    query: async (sql, params) => {
+      if (/SELECT name FROM series/.test(sql)) {
+        return { rows: [
+          { name: 'Claude' },
+          { name: 'Alibaba' }
+        ] };
+      }
+      if (/UPDATE models SET series/.test(sql)) {
+        updates.push(params);
+        return { rowCount: 1 };
+      }
+      return { rows: [] };
+    }
+  };
+  const models = [
+    { id: '1', series: '', upstream_model_id: 'anthropic/claude-opus-5' },
+    { id: '2', series: 'Custom', upstream_model_id: 'anthropic/claude-opus-5' },
+    { id: '3', series: '', upstream_model_id: 'openrouter/auto-code' },
+    { id: '4', series: '', upstream_model_id: 'z-image-turbo' }
+  ];
+  const changed = await fillMissingModelSeries(db, models);
+  assert.equal(changed, 2);
+  assert.deepEqual(updates, [
+    ['Claude', '1'],
+    ['Alibaba', '4']
+  ]);
+  assert.equal(models[1].series, 'Custom');
+  assert.equal(models[2].series, '');
+});
+
+test('系列 SVG 使用固定可见颜色并为深色主题图标提供白色底板', () => {
+  const dir = path.join(__dirname, '../../public/icons/series');
+  for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.svg'))) {
+    const source = fs.readFileSync(path.join(dir, file), 'utf8');
+    assert.doesNotMatch(source, /currentColor/i, `${file} 不应依赖页面文字颜色`);
+  }
+  for (const file of ['kimi.svg', 'longcat.svg', 'reflection.svg', 'nex.svg']) {
+    const source = fs.readFileSync(path.join(dir, file), 'utf8');
+    assert.match(source, /<rect[^>]+fill="#ffffff"/i, `${file} 应包含白色底板`);
   }
 });

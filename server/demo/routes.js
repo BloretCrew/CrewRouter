@@ -12,7 +12,24 @@ router.get('/models', (req, res) => {
 
 // API 密钥
 router.get('/api-keys', (req, res) => {
-  res.json(data.apiKeys());
+  const models = data.myTeamModels();
+  const modelById = new Map(models.map(model => [String(model.id), model]));
+  const withModelIcon = (item, modelId = item?.model_id || item?.id) => ({
+    ...item,
+    series_icon_url: modelById.get(String(modelId))?.series_icon_url || item?.series_icon_url || ''
+  });
+  const keys = data.apiKeys().map(key => ({
+    ...key,
+    current_model_series_icon_url: key.current_model_id
+      ? (modelById.get(String(key.current_model_id))?.series_icon_url || key.current_model_series_icon_url || '')
+      : '',
+    model_queue: Array.isArray(key.model_queue) ? key.model_queue.map(item => withModelIcon(item)) : key.model_queue,
+    harness_models: Array.isArray(key.harness_models) ? key.harness_models.map(item => withModelIcon(item)) : key.harness_models,
+    request_model_bindings: Array.isArray(key.request_model_bindings)
+      ? key.request_model_bindings.map(item => withModelIcon(item))
+      : key.request_model_bindings
+  }));
+  res.json(keys);
 });
 
 // 创建 API 密钥（演示模式返回成功）
@@ -54,6 +71,7 @@ router.get('/api-keys/:id/models', (req, res) => {
       model_id: id,
       id,
       name: found?.name || id,
+      series_icon_url: found?.series_icon_url || '',
       sort_order: idx
     };
   });
@@ -70,10 +88,26 @@ router.put('/api-keys/:id/models', (req, res) => {
   } else if (req.body?.modelId) {
     ordered = [String(req.body.modelId)];
   }
+  const models = data.myTeamModels();
+  const currentModel = models.find(model => String(model.id) === String(ordered[0] || ''));
   key.current_model_id = ordered[0] || null;
-  key.current_model_name = ordered[0] || null;
-  key.model_queue = ordered.map((id, idx) => ({ model_id: id, name: id, sort_order: idx }));
-  res.json({ success: true, modelIds: ordered, current_model_id: ordered[0] || null });
+  key.current_model_name = currentModel?.name || ordered[0] || null;
+  key.current_model_series_icon_url = currentModel?.series_icon_url || '';
+  key.model_queue = ordered.map((id, idx) => {
+    const model = models.find(item => String(item.id) === id);
+    return {
+      model_id: id,
+      name: model?.name || id,
+      series_icon_url: model?.series_icon_url || '',
+      sort_order: idx
+    };
+  });
+  res.json({
+    success: true,
+    modelIds: ordered,
+    current_model_id: ordered[0] || null,
+    current_model_series_icon_url: key.current_model_series_icon_url,
+  });
 });
 
 // 请求模型名映射（演示模式：内存读写，结构与生产接口一致）
@@ -83,7 +117,13 @@ const { normalizeRequestModelBindings } = require('../utils/request-model-bindin
 function demoBindingModels() {
   return data.myTeamModels()
     .filter(model => model.id !== 'fusion')
-    .map(model => ({ id: model.id, name: model.name, alias: model.alias || null, upstream_model_id: model.upstream_model_id || null }));
+    .map(model => ({
+      id: model.id,
+      name: model.name,
+      alias: model.alias || null,
+      upstream_model_id: model.upstream_model_id || null,
+      series_icon_url: model.series_icon_url || '',
+    }));
 }
 
 function demoRequestModelBindings(key) {
@@ -106,6 +146,7 @@ router.get('/api-keys/:id/request-model-bindings', (req, res) => {
         name: model?.name || binding.model_id,
         provider_name: model?.provider_name || '',
         providerName: model?.provider_name || '',
+        series_icon_url: model?.series_icon_url || '',
         created_at: binding.created_at || null,
         createdAt: binding.created_at || null,
         last_used_at: binding.last_used_at || null,
@@ -155,6 +196,7 @@ router.put('/api-keys/:id/request-model-bindings', (req, res) => {
         name: model?.name || binding.model_id,
         provider_name: model?.provider_name || '',
         providerName: model?.provider_name || '',
+        series_icon_url: model?.series_icon_url || '',
         created_at: binding.created_at,
         createdAt: binding.created_at,
         last_used_at: binding.last_used_at,
@@ -181,6 +223,7 @@ router.get('/api-keys/:id/route-parameters', (req, res) => {
   const saved = demoRouteParameters.get(key.id);
   return res.json({ models: [...boundIds].map(id => models.get(id)).filter(Boolean).map(model => ({
     id: model.id, name: model.name, provider_name: model.provider_name,
+    series_icon_url: model.series_icon_url || '',
     options: routeParameterOptions(model.upstream_model_id || model.id, model.provider === 'anthropic' ? 'anthropic' : 'openai'),
     settings: saved?.get(model.id) || {},
   })) });
@@ -196,7 +239,7 @@ router.put('/api-keys/:id/route-parameters', (req, res) => {
   if (!settings) return res.status(400).json({ error: '模型不支持所选的路由参数' });
   if (!demoRouteParameters.has(key.id)) demoRouteParameters.set(key.id, new Map());
   demoRouteParameters.get(key.id).set(model.id, settings);
-  return res.json({ success: true, settings });
+  return res.json({ success: true, settings, series_icon_url: model.series_icon_url || '' });
 });
 
 // Fusion 配置

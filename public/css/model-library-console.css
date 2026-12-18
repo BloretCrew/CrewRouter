@@ -70,6 +70,18 @@
 .ml-request-model-arrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-request-model-arrow > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-fg-secondary); }
 .ml-request-model-arrow > [data-fluent-icon="code-20-regular"], .ml-request-model-arrow > [data-fluent-icon="box-20-regular"] { color: var(--lg-accent); }
+.ml-model-series-icon,
+.ml-binding-inline-icon,
+.ml-binding-model-icon,
+.ml-request-model-icon { display: inline-block; vertical-align: middle; flex: none; object-fit: contain; }
+.ml-model-series-icon,
+.ml-binding-model-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
+.ml-binding-inline-icon { inline-size: 15px; block-size: 15px; border-radius: 4px; }
+.ml-request-model-icon { inline-size: 14px; block-size: 14px; border-radius: 4px; }
+.ml-model-series-icon[hidden],
+.ml-binding-inline-icon[hidden],
+.ml-binding-model-icon[hidden],
+.ml-request-model-icon[hidden] { display: none; }
 .ml-request-model-toggle { margin-block-start: 2px; }
 .lg-scope .ml-request-bindings-empty { padding: 10px 12px; border-radius: var(--lg-radius-item); background: var(--lg-group-bg); color: var(--lg-fg-secondary); font-size: 12.5px; line-height: 1.5; }
 .lg-scope .ml-request-binding-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-item); background: var(--lg-group-bg); color: var(--lg-fg); font-size: 12.5px; }
@@ -84,6 +96,7 @@
 .lg-scope .ml-request-binding-name-cell, .lg-scope .ml-request-binding-target-cell { display: inline-flex; align-items: center; gap: 4px; min-inline-size: 0; }
 .lg-scope .ml-request-binding-name-cell > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-accent); }
 .lg-scope .ml-request-binding-target-cell > [data-fluent-icon] { flex: 0 0 auto; display: inline-flex; color: var(--lg-accent); }
+.lg-scope .ml-request-binding-target-icon { inline-size: 14px; block-size: 14px; flex: none; border-radius: 4px; object-fit: contain; }
 .lg-scope .ml-request-binding-target { min-inline-size: 0; overflow: hidden; color: var(--lg-fg-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .lg-scope .ml-request-binding-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; }
 .lg-scope .ml-request-binding-actions .ml-request-binding-status { margin-inline-end: 4px; }
@@ -94,9 +107,11 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 .ml-route-parameters-form { display: grid; gap: 14px; }
 .ml-route-model-label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; color: var(--lg-fg-secondary); font-size: 0.875rem; }
 .ml-route-model-label > [data-fluent-icon] { grid-row: 1 / 3; color: var(--lg-accent); }
-.ml-route-model-label select { grid-column: 2; }
+.ml-route-model-label select,
+.ml-route-model-label blora-select { grid-column: 2; min-inline-size: 0; }
 .ml-route-parameters-form [hidden] { display: none; }
-.ml-route-parameters-form select { width: 100%; min-width: 0; }
+.ml-route-parameters-form select,
+.ml-route-parameters-form blora-select { width: 100%; min-width: 0; }
 .ml-route-parameter-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-item); background: var(--lg-group-bg); }
 .ml-route-parameter-heading { display: flex; align-items: center; gap: 8px; color: var(--lg-fg); font-size: 0.9rem; font-weight: 600; }
 .ml-route-parameter-heading > [data-fluent-icon] { color: var(--lg-accent); }
@@ -179,7 +194,9 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 }
 #modelLibraryPage .ml-binding-key-value { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; min-block-size: var(--lg-control-h); }
 #modelLibraryPage .ml-binding-model-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-#modelLibraryPage .binding-model-name { font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+#modelLibraryPage .binding-model-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+#modelLibraryPage .ml-binding-model-icon { inline-size: 22px; block-size: 22px; border-radius: 6px; }
+#modelLibraryPage .ml-binding-inline-icon { inline-size: 15px; block-size: 15px; border-radius: 4px; }
 #modelLibraryPage .ml-binding-speed-meta { color: var(--lg-fg-secondary); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #modelLibraryPage .ml-binding-speed-meta.is-fail { color: var(--lg-red-ink); }
 #modelLibraryPage .ml-binding-unset,
@@ -225,7 +242,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .ml-key-choice-name,
 #modelLibraryPage .ml-key-choice-model { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 #modelLibraryPage .ml-key-choice-name { flex: 0 1 auto; }
-#modelLibraryPage .ml-key-choice-model { flex: 0 1 auto; max-inline-size: 150px; padding: 2px 7px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-pill); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-size: 11px; font-weight: 500; line-height: 1.2; }
+#modelLibraryPage .ml-key-choice-model { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; max-inline-size: 150px; padding: 2px 7px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-pill); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-size: 11px; font-weight: 500; line-height: 1.2; }
 #modelLibraryPage .ml-key-choice-model.is-unbound { background: color-mix(in srgb, var(--lg-red) 14%, transparent); color: var(--lg-red-ink); border-color: color-mix(in srgb, var(--lg-red) 30%, transparent); }
 #modelLibraryPage .ml-key-expand { flex: 0 0 auto; color: var(--lg-accent-ink); }
 #modelLibraryPage .ml-key-choice:hover { background: var(--lg-chip-hover); color: var(--lg-fg); }
@@ -252,7 +269,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .binding-harness-chip:hover { background: var(--lg-chip-hover); }
 #modelLibraryPage .binding-harness-chip:active { transform: scale(0.96); }
 #modelLibraryPage .binding-harness-chip-label { color: var(--lg-fg-secondary); }
-#modelLibraryPage .binding-harness-chip-model { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#modelLibraryPage .binding-harness-chip-model { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 #modelLibraryPage .binding-mode-banner {
   display: flex;
   flex-wrap: wrap;
@@ -366,6 +383,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 }
 #modelLibraryPage .model-library-sticky-key:hover { --blora-button-bg: var(--lg-chip-hover); --blora-button-bd: transparent; box-shadow: none; }
 #modelLibraryPage .model-library-sticky-key .blora-tag { background: var(--lg-accent-tint); color: var(--lg-accent-ink); }
+#modelLibraryPage .model-library-sticky-key .ml-sticky-model-tag { display: inline-flex; align-items: center; gap: 5px; }
 #modelLibraryPage .ml-sticky-key-name { font-weight: 600; }
 #modelLibraryPage .ml-sticky-key-chevron { inline-size: 1em; block-size: 1em; color: var(--lg-fg-secondary); }
 
@@ -549,8 +567,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-#modelLibraryPage .ml-model-series-icon { inline-size: 20px; block-size: 20px; flex: none; border-radius: 5px; }
-#modelLibraryPage .ml-model-series-icon[hidden] { display: none; }
+#modelLibraryPage .ml-model-series-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
 #modelLibraryPage .ml-model-star-btn {
   --blora-button-height: 28px;
   --blora-button-fg: var(--lg-fg-tertiary);
@@ -1148,7 +1165,7 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
 .lg-scope .ml-batch-model-row.is-selected { border-color: color-mix(in srgb, var(--lg-accent) 38%, transparent); background: var(--lg-accent-tint); }
 .lg-scope .ml-batch-model-row input { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--lg-accent); }
 .lg-scope .ml-batch-model-row__body { display: grid; gap: 2px; min-inline-size: 0; }
-.lg-scope .ml-batch-model-row__name { overflow: hidden; color: var(--lg-fg); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-model-row__name { display: inline-flex; align-items: center; gap: 6px; overflow: hidden; color: var(--lg-fg); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .lg-scope .ml-batch-model-row__meta { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) {

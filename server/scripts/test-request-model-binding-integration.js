@@ -14,6 +14,7 @@ async function seedSchema(db, legacy = false) {
   )`);
   await db.query(`CREATE TABLE providers (id VARCHAR(100) PRIMARY KEY, name TEXT, enabled BOOLEAN DEFAULT TRUE, base_url TEXT, format TEXT, endpoints JSONB)`);
   await db.query(`CREATE TABLE models (id VARCHAR(100) PRIMARY KEY, provider VARCHAR(100), name TEXT, upstream_model_id TEXT, alias TEXT,
+    series VARCHAR(100) DEFAULT '', icon_url VARCHAR(500) DEFAULT '', benchmark_rankings JSONB NOT NULL DEFAULT '[]'::jsonb,
     enabled BOOLEAN DEFAULT TRUE)`);
   await db.query(`CREATE TABLE api_keys (id SERIAL PRIMARY KEY, user_id INTEGER, name TEXT,
     key_value TEXT, enabled BOOLEAN DEFAULT TRUE, current_model_id VARCHAR(100), expires_at TIMESTAMPTZ,

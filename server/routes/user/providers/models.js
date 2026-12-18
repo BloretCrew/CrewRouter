@@ -2,6 +2,8 @@
 const express = require('express');
 const router = express.Router();
 const { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase } = require('./shared');
+const { attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
+const { attachModelSeriesIcons, fillMissingModelSeries } = require('../../../utils/model-series');
 
 router.post('/providers/:id/refresh-models', requireAuth, async (req, res) => {
   const providerId = req.params.id;
@@ -67,6 +69,7 @@ router.post('/providers/:id/refresh-models', requireAuth, async (req, res) => {
     const modelColNames = modelColCheck.rows.map(r => r.column_name);
 
     let addedCount = 0;
+    const addedModels = [];
     for (const model of models.slice(0, 100)) { // 限制最多添加100个模型
       const modelId = `${providerId}_${model.id}`;
       const upstreamModelId = model.id;
@@ -99,7 +102,9 @@ router.post('/providers/:id/refresh-models', requireAuth, async (req, res) => {
       }
 
       addedCount++;
+      addedModels.push({ id: modelId, name: model.id, upstream_model_id: upstreamModelId, series: '' });
     }
+    if (addedModels.length) await fillMissingModelSeries(pool, addedModels);
 
     Logger.info(`[用户刷新模型] 用户 ${req.authUser.username} 刷新了供应商 ${providerId}，新增 ${addedCount} 个模型`);
     res.json({ success: true, added: addedCount, total: models.length });
@@ -135,7 +140,7 @@ router.get('/providers/:id/models', requireAuth, async (req, res) => {
 
     // 获取该供应商下的模型
     const result = await pool.query(
-      `SELECT id, name, upstream_model_id, alias, series, description, enabled,
+      `SELECT id, name, upstream_model_id, alias, series, description, enabled, icon_url, benchmark_rankings,
               input_price_per_1k_tokens, output_price_per_1k_tokens,
               cached_output_price_per_1k_tokens, model_multiplier
        FROM models
@@ -144,6 +149,12 @@ router.get('/providers/:id/models', requireAuth, async (req, res) => {
       [providerId]
     );
 
+    await attachBenchmarkRankings(pool, result.rows);
+    await attachModelSeriesIcons(pool, result.rows);
+    for (const row of result.rows) {
+      row.series_icon_url = row.series_icon_url || '';
+      row.benchmark_rankings = row.benchmark_rankings || [];
+    }
     res.json(result.rows);
   } catch (error) {
     Logger.error('[获取供应商模型] 错误:', error);

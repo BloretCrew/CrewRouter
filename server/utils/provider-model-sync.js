@@ -10,6 +10,7 @@ const { pool } = require('../models/database');
 const { fetchUpstreamModelsForProvider } = require('./provider-model-fetch');
 const { clearDisabledModelBindings, invalidateModelKeyCaches } = require('./model-access-cleanup');
 const { addModelsToFrontierTeams } = require('./frontier-auto-add');
+const { fillMissingModelSeries } = require('./model-series');
 const {
   fetchProvidersIndex,
   resolveModelMetadata,
@@ -144,6 +145,7 @@ async function syncProviderModels(providerId) {
     const upstreamIds = new Set(models.map(m => m.id));
 
     const addedIds = [];
+    const addedModels = [];
     const frontierCandidateIds = [];
     let metadataApplied = 0;
     let metadataSkipped = 0;
@@ -164,6 +166,7 @@ async function syncProviderModels(providerId) {
           values
         );
         addedIds.push(id);
+        addedModels.push({ id, name: model.name, upstream_model_id: model.id, series: '' });
         frontierCandidateIds.push(id);
         existingByUpstream.set(model.id, { id, upstream_model_id: model.id, enabled: true, ...priceUpdate });
         if (priceUpdate && Object.keys(priceUpdate).length) metadataApplied++;
@@ -184,6 +187,7 @@ async function syncProviderModels(providerId) {
         metadataSkipped++;
       }
     }
+    if (addedModels.length) await fillMissingModelSeries(client, addedModels, { inTransaction: true });
 
     // 上游已下架：仅禁用本地仍启用的模型，保留记录；清理 Key 绑定与 Team 映射。
     const disabledIds = [];

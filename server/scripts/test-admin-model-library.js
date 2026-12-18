@@ -46,6 +46,8 @@ function library({ personal = false, admin = true, edition = 'team', missingTeam
     };
     if (name === '../utils/model-series') return {
       attachModelSeriesIcons: async (_db, models) => models,
+      fillMissingModelSeries: async () => 0,
+      isSupportedSeriesIconUrl: () => true,
     };
     throw new Error(name);
   } };
@@ -73,6 +75,8 @@ function writeHandler(file, method, route, pool, extra = {}) {
     attachBenchmarkRankings: async (_db, models) => models,
     normalizeExternalRankings: value => Array.isArray(value) ? value : [],
     attachModelSeriesIcons: async (_db, models) => models,
+    fillMissingModelSeries: async () => 0,
+    isSupportedSeriesIconUrl: () => true,
     normalizeModelMultiplier: value => value == null || value === '' ? 1 : value,
     normalizeCacheMultiplier: value => value == null || value === '' ? 1 : value,
     ...extra,

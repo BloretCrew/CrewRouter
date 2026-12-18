@@ -19,11 +19,16 @@
   const BA_LOADER_INTERVAL = 420;
   function safeSeriesIconUrl(value) {
     const raw = String(value ?? '').trim();
-    if (!raw) return '';
-    if (/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return raw;
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
     try {
-      const parsed = new URL(raw, window.location.origin);
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+      const parsed = new URL(raw);
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname ? parsed.href : '';
     } catch (_) {
       return '';
     }

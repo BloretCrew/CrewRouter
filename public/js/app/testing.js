@@ -280,10 +280,11 @@
       const targetId = String(modelId ?? '');
       if (!targetId) return unchanged;
       const refreshLists = options.refreshLists !== false;
+      const deferProviderRefresh = options.deferProviderRefresh === true;
       const isNewer = target => testedAtMs > this._modelTestTimestampMs(target?.test_tested_at);
       let changed = false;
       let bindingChanged = false;
-      const affectedProviders = [];
+      const affectedProviders = new Map();
       let latestResult = null;
       const rememberResult = model => {
         if (!model || (model.test_ok !== true && model.test_ok !== false) || !model.test_tested_at) return;
@@ -302,38 +303,14 @@
         };
       };
 
-      for (const team of this._libraryData?.teams || []) {
-        for (const provider of team.providers || []) {
-          let providerChanged = false;
-          for (const model of provider.models || []) {
-            if (String(model?.model_id ?? model?.id ?? '') !== targetId) continue;
-            if (isNewer(model)) {
-              this._applyModelTestFields(model, result, testedAt);
-              providerChanged = true;
-              changed = true;
-            }
-            rememberResult(model);
-          }
-          if (providerChanged && provider.models_loaded) {
-            affectedProviders.push({ team, provider });
-          }
-        }
-      }
-
-      for (const model of this._libraryData?.starred_models || []) {
-        if (String(model?.model_id ?? model?.id ?? '') !== targetId) continue;
+      for (const entry of this._getLibraryModelTestLookup().get(targetId) || []) {
+        const { model, kind, team, provider } = entry;
         if (isNewer(model)) {
           this._applyModelTestFields(model, result, testedAt);
           changed = true;
-        }
-        rememberResult(model);
-      }
-
-      for (const model of this._libraryGlobalSearchResults?.models || []) {
-        if (String(model?.model_id ?? model?.id ?? '') !== targetId) continue;
-        if (isNewer(model)) {
-          this._applyModelTestFields(model, result, testedAt);
-          changed = true;
+          if (kind === 'team' && provider.models_loaded) {
+            affectedProviders.set(provider, { team, provider });
+          }
         }
         rememberResult(model);
       }
@@ -360,33 +337,77 @@
         bindingChanged = true;
       }
 
-      for (const { team, provider } of affectedProviders) {
+      for (const { team, provider } of affectedProviders.values()) {
         provider.test_summary = this._computeProviderTestSummary(provider);
-        this._refreshProviderTestSummary(team, provider);
+        if (!deferProviderRefresh) this._refreshProviderTestSummary(team, provider);
       }
 
       if (bindingChanged) this._updateLibraryBindingBar?.();
 
-      if (refreshLists && affectedProviders.length > 0) {
+      if (refreshLists && affectedProviders.size > 0) {
         // 仅刷新已展开的 DOM，避免触发整库重渲染/重载
         this._refreshExpandedProviderLists();
       }
 
-      return { changed, affectedProviders, bindingChanged, latestResult: latestResult?.result || null };
+      return {
+        changed,
+        affectedProviders: [...affectedProviders.values()],
+        bindingChanged,
+        latestResult: latestResult?.result || null
+      };
+    },
+
+    _getLibraryModelTestLookup() {
+      const data = this._libraryData;
+      const starred = data?.starred_models || [];
+      const searchModels = this._libraryGlobalSearchResults?.models || [];
+      const providerEntryRefs = [];
+      for (const team of data?.teams || []) {
+        for (const provider of team.providers || []) {
+          providerEntryRefs.push([provider.models, provider.models?.length || 0]);
+        }
+      }
+      const cached = this._libraryModelTestLookup;
+      if (cached
+        && cached.data === data
+        && cached.starred === starred
+        && cached.searchModels === searchModels
+        && cached.providerEntryRefs.length === providerEntryRefs.length
+        && providerEntryRefs.every(([models, length], index) => {
+          const previous = cached.providerEntryRefs[index];
+          return previous[0] === models && previous[1] === length;
+        })) {
+        return cached.index;
+      }
+
+      const index = new Map();
+      const addModel = (model, kind, team = null, provider = null) => {
+        const id = model?.model_id ?? model?.id;
+        if (id == null) return;
+        const key = String(id);
+        let entries = index.get(key);
+        if (!entries) {
+          entries = [];
+          index.set(key, entries);
+        }
+        entries.push({ model, kind, team, provider });
+      };
+      for (const team of data?.teams || []) {
+        for (const provider of team.providers || []) {
+          for (const model of provider.models || []) addModel(model, 'team', team, provider);
+        }
+      }
+      for (const model of starred) addModel(model, 'starred');
+      for (const model of searchModels) addModel(model, 'search');
+      this._libraryModelTestLookup = { data, starred, searchModels, providerEntryRefs, index };
+      return index;
     },
 
     _findLibraryModel(modelId) {
       const targetId = String(modelId ?? '');
       if (!this._libraryData || !targetId) return null;
-      for (const team of this._libraryData.teams || []) {
-        for (const provider of team.providers || []) {
-          const model = (provider.models || []).find(entry => String(entry?.model_id ?? entry?.id ?? '') === targetId);
-          if (model) return model;
-        }
-      }
-      const starred = (this._libraryData.starred_models || []).find(entry => String(entry?.model_id ?? entry?.id ?? '') === targetId);
-      if (starred) return starred;
-      return (this._libraryGlobalSearchResults?.models || []).find(entry => String(entry?.model_id ?? entry?.id ?? '') === targetId) || null;
+      const entries = this._getLibraryModelTestLookup().get(targetId);
+      return entries?.[0]?.model || null;
     },
 
     async testAllModels() {

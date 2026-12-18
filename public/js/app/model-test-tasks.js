@@ -138,6 +138,16 @@
 
   function renderModelTestCard(card, result) {
     if (!card || !syncApp || !result || (result.ok !== true && result.ok !== false)) return;
+    const hint = syncApp._formatTestTooltip(result.tested_at);
+    const resultKey = [
+      result.ok === true ? '1' : '0',
+      result.latency_ms ?? '',
+      result.tokens_per_second ?? '',
+      result.tested_at || '',
+      hint || ''
+    ].join('|');
+    if (card._crTestResultKey === resultKey) return;
+    card._crTestResultKey = resultKey;
     const ok = result.ok === true;
     for (const badge of card.querySelectorAll('.ml-model-test-badge')) badge.remove();
 
@@ -179,46 +189,79 @@
     const tps = hasMetric(result.tokens_per_second) ? syncApp._formatTestTps(result.tokens_per_second) : null;
     const metric = (label, value, unit) => `<div><dt>${escapeHtml(tr(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
     setHTML(metrics, `${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}${metric('吞吐', tps, 't/s')}`);
-    const hint = syncApp._formatTestTooltip(result.tested_at);
     if (hint) metrics.title = hint;
     else metrics.removeAttribute('title');
   }
 
-  let resultRefresh = null;
+  let resultRefreshPending = false;
+  let resultRefreshResolvers = [];
 
   function applyLibraryResults() {
     if (!syncApp?._libraryData) return;
     const latestByModel = latestJobResults();
-
-    for (const [modelId, latest] of latestByModel) {
-      const outcome = syncApp._updateModelTestResult(modelId, latest.result, { refreshLists: false });
-      const cardResult = outcome?.latestResult || latest.result;
-      const cards = document.querySelectorAll(`#modelLibraryContent .ml-model-detail-card[data-model-id="${cssEscape(modelId)}"]`);
-      for (const card of cards) renderModelTestCard(card, cardResult);
+    const cardsByModel = new Map();
+    for (const card of document.querySelectorAll('#modelLibraryContent .ml-model-detail-card[data-model-id]')) {
+      const modelId = String(card.getAttribute('data-model-id') || '');
+      if (!modelId) continue;
+      let cards = cardsByModel.get(modelId);
+      if (!cards) {
+        cards = [];
+        cardsByModel.set(modelId, cards);
+      }
+      cards.push(card);
     }
 
-    for (const card of document.querySelectorAll('#modelLibraryContent .ml-model-detail-card[data-model-id]')) {
-      const modelId = card.getAttribute('data-model-id');
-      if (!modelId || latestByModel.has(String(modelId))) continue;
+    const affectedProviders = new Map();
+
+    for (const [modelId, latest] of latestByModel) {
+      const outcome = syncApp._updateModelTestResult(modelId, latest.result, {
+        refreshLists: false,
+        deferProviderRefresh: true
+      });
+      for (const affected of outcome?.affectedProviders || []) {
+        affectedProviders.set(affected.provider, affected);
+      }
+      const cardResult = outcome?.latestResult || latest.result;
+      for (const card of cardsByModel.get(String(modelId)) || []) {
+        renderModelTestCard(card, cardResult);
+      }
+    }
+
+    for (const { team, provider } of affectedProviders.values()) {
+      provider.test_summary = syncApp._computeProviderTestSummary(provider);
+      syncApp._refreshProviderTestSummary(team, provider);
+    }
+
+    for (const [modelId, cards] of cardsByModel) {
+      if (latestByModel.has(modelId)) continue;
       const model = syncApp._findLibraryModel?.(modelId);
       if (!model || (model.test_ok !== true && model.test_ok !== false)) continue;
-      renderModelTestCard(card, {
+      const result = {
         ok: model.test_ok,
         latency_ms: model.test_latency_ms,
         tokens_per_second: model.test_tokens_per_second,
-        tested_at: model.test_tested_at,
-      });
+        tested_at: model.test_tested_at
+      };
+      for (const card of cards) renderModelTestCard(card, result);
     }
   }
 
   function refreshLibraryResults() {
     if (!syncApp?._libraryData) return Promise.resolve();
-    if (!resultRefresh) {
-      resultRefresh = Promise.resolve()
-        .then(applyLibraryResults)
-        .finally(() => { resultRefresh = null; });
-    }
-    return resultRefresh;
+    return new Promise(resolve => {
+      resultRefreshResolvers.push(resolve);
+      if (resultRefreshPending) return;
+      resultRefreshPending = true;
+      const flush = () => {
+        resultRefreshPending = false;
+        const resolvers = resultRefreshResolvers;
+        resultRefreshResolvers = [];
+        try { applyLibraryResults(); }
+        finally { for (const done of resolvers) done(); }
+      };
+      if (!document.hidden && typeof requestAnimationFrame === 'function') requestAnimationFrame(flush);
+      else Promise.resolve().then(flush);
+    });
   }
 
   function confirmBatch(count) {

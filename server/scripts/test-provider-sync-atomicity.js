@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { test } = require('node:test');
 const { Pool } = require('pg');
 const { clearDisabledModelBindings } = require('../utils/model-access-cleanup');
+const { attachModelSeriesIcons, fillMissingModelSeries } = require('../utils/model-series');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 function frontierWriter() {
   const module = { exports: {} };
@@ -40,12 +41,13 @@ function fixture(pool, { before = async () => {}, fetch, invalidate } = {}) {
   const start = source.indexOf("router.post('/providers/:id/sync-models'");
   vm.runInNewContext(source.slice(start, source.indexOf('\n});', start) + 4), {
     pool: db, crypto, clearDisabledModelBindings,
+    attachModelSeriesIcons, fillMissingModelSeries,
     addModelsToFrontierTeamsIfEnabled: frontierWriter(),
     invalidateModelKeyCaches(ids) { events.push('invalidate'); assert(events.includes('commit')); if (invalidate) invalidate(ids); },
     async fetchUpstreamModelsForProvider(provider) {
       events.push('fetch');
       assert(!events.includes('connect'), 'network must finish before transaction checkout');
-      return fetch ? fetch(provider) : { ok: true, models: ['old', 'other', 'new'].map(id => ({ id })) };
+      return fetch ? fetch(provider) : { ok: true, models: ['old', 'other', 'claude-new'].map(id => ({ id })) };
     },
     Logger: { info() {}, error() {}, warn() {} }, requireAuth() {}, requireProviderManager() {},
     normalizeProviderEndpoints: require('../utils/provider-endpoints').normalizeProviderEndpoints,
@@ -71,13 +73,15 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
   try {
     await cluster.assertIsolation(pool);
     await pool.query(`CREATE TABLE providers(id text PRIMARY KEY,name text,base_url text,models_url text,api_key text,api_keys jsonb,format text,enabled boolean,created_by int,endpoints jsonb);
-      CREATE TABLE models(id text PRIMARY KEY,name text,provider text REFERENCES providers(id),upstream_model_id text,enabled boolean);
+      CREATE TABLE models(id text PRIMARY KEY,name text,provider text REFERENCES providers(id),upstream_model_id text,enabled boolean,series text DEFAULT '');
+      CREATE TABLE series(name text PRIMARY KEY,icon_url text DEFAULT '');
       CREATE TABLE teams(id int PRIMARY KEY,is_frontier boolean);
       CREATE TABLE team_models(team_id int REFERENCES teams(id),model_id text REFERENCES models(id),enabled boolean,UNIQUE(team_id,model_id));
       CREATE TABLE api_keys(id int PRIMARY KEY,current_model_id text,fusion_judge_model_id text,fusion_outer_model_id text,fusion_panel_models jsonb);
       CREATE TABLE api_key_models(id int,api_key_id int REFERENCES api_keys(id),model_id text,sort_order int);
       CREATE TABLE api_key_harness_models(api_key_id int REFERENCES api_keys(id),model_id text);
       INSERT INTO providers VALUES('p','synthetic','https://example.test',NULL,'synthetic-secret',NULL,'openai',true,NULL);
+      INSERT INTO series VALUES('Claude','/icons/series/claude.svg'),('GPT','/icons/series/gpt.svg');
       INSERT INTO teams VALUES(1,true);`);
     const reset = async () => {
       await pool.query(`DELETE FROM team_models; DELETE FROM api_key_harness_models; DELETE FROM api_key_models; DELETE FROM api_keys; DELETE FROM models;
@@ -103,7 +107,7 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
       await t.test(label + '失败完整回滚模型及全部绑定，无缓存失效', async () => {
         await reset(); const previous = await snapshot();
         const f = fixture(pool, { before: async sql => { if (fail(sql.trim())) throw new Error('synthetic failure'); } });
-        assert.equal((await f.request(['new'])).statusCode, 500);
+        assert.equal((await f.request(['claude-new'])).statusCode, 500);
         assert.deepEqual(await snapshot(), previous);
         assert(!f.events.includes('commit')); assert(!f.events.includes('invalidate'));
       });
@@ -111,20 +115,23 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
     await t.test('成功同步完整清理Key/Fusion并在提交后失效缓存', async () => {
       await reset(); let invalidated;
       const f = fixture(pool, { invalidate: ids => { invalidated = ids; } });
-      const result = await f.request(['other', 'new']);
+      const result = await f.request(['other', 'claude-new']);
       assert.equal(result.statusCode, 200); assert.equal(result.body.added, 1); assert.equal(result.body.disabled, 1);
       assert.deepEqual(invalidated, [1]);
       const key = (await pool.query('SELECT * FROM api_keys')).rows[0];
       assert.deepEqual(key, { id: 1, current_model_id: 'm2', fusion_judge_model_id: null, fusion_outer_model_id: null, fusion_panel_models: ['m2'] });
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM api_key_harness_models')).rows[0].n, 0);
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM team_models WHERE model_id='m1'")).rows[0].n, 0);
-      assert.equal((await pool.query("SELECT count(*)::int AS n FROM team_models tm JOIN models m ON m.id=tm.model_id WHERE m.upstream_model_id='new'")).rows[0].n, 1);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM team_models tm JOIN models m ON m.id=tm.model_id WHERE m.upstream_model_id='claude-new'")).rows[0].n, 1);
+      assert.equal((await pool.query("SELECT series FROM models WHERE upstream_model_id='claude-new'")).rows[0].series, 'Claude');
+      const selectedNew = result.body.selectedModels.find(model => model.upstream_model_id === 'claude-new');
+      assert.equal(selectedNew.series_icon_url, '/icons/series/claude.svg');
     });
     await t.test('上游失败/畸形/选择已失效及输入非法均不进入事务', async () => {
       await reset(); const previous = await snapshot();
       for (const upstream of [{ ok: false }, { ok: true, models: [{ id: {} }] }, { ok: true, models: [] }]) {
         const f = fixture(pool, { fetch: async () => upstream });
-        assert([409,502].includes((await f.request(['new'])).statusCode));
+        assert([409,502].includes((await f.request(['claude-new'])).statusCode));
         assert(!f.events.includes('connect')); assert.deepEqual(await snapshot(), previous);
       }
       for (const ids of [[null], [true], [''], ['x'.repeat(101)]]) {
@@ -135,9 +142,9 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
       await reset(); const previous = await snapshot();
       const f = fixture(pool, { fetch: async () => {
         await pool.query("UPDATE providers SET base_url='https://changed.example.test'");
-        return { ok: true, models: [{ id: 'new' }] };
+        return { ok: true, models: [{ id: 'claude-new' }] };
       } });
-      assert.equal((await f.request(['new'])).statusCode, 409);
+      assert.equal((await f.request(['claude-new'])).statusCode, 409);
       assert.deepEqual(await snapshot(), previous);
       assert(!f.events.includes('commit'));
     });
@@ -145,29 +152,29 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
       await reset(); const previous = await snapshot();
       const f = fixture(pool, { fetch: async () => {
         await pool.query(`UPDATE providers SET endpoints='[{"url":"https://alt.example.test","format":"anthropic","enabled":true}]'::jsonb`);
-        return { ok: true, models: [{ id: 'new' }] };
+        return { ok: true, models: [{ id: 'claude-new' }] };
       } });
-      assert.equal((await f.request(['new'])).statusCode, 409);
+      assert.equal((await f.request(['claude-new'])).statusCode, 409);
       assert.deepEqual(await snapshot(), previous);
       assert(!f.events.includes('commit'));
     });
     await t.test('两次同步真实等待供应商锁且同一上游只创建一次', async () => {
       await reset(); const barrier = gate(); let paused = false;
       const a = fixture(pool, { before: async sql => {
-        if (!paused && sql.includes('SELECT id, upstream_model_id')) { paused = true; await barrier.pause(); }
+        if (!paused && sql.includes('SELECT id, name, upstream_model_id, enabled, series FROM models WHERE provider = $1 ORDER BY id FOR UPDATE')) { paused = true; await barrier.pause(); }
       } });
-      const first = a.request(['new']);
+      const first = a.request(['claude-new']);
       await barrier.reached;
-      const second = fixture(pool).request(['new']);
+      const second = fixture(pool).request(['claude-new']);
       try { await waitForProviderLock(pool); } finally { barrier.release(); }
       const results = await Promise.all([first, second]);
       assert(results.every(result => result.statusCode === 200));
       assert.equal(results.reduce((n, result) => n + result.body.added, 0), 1);
-      assert.equal((await pool.query("SELECT count(*)::int AS n FROM models WHERE upstream_model_id='new'")).rows[0].n, 1);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM models WHERE upstream_model_id='claude-new'")).rows[0].n, 1);
     });
     await t.test('addOnly保留未选旧模型及绑定，歧义历史拒绝而不猜', async () => {
       await reset();
-      assert.equal((await fixture(pool).request(['new'], { addOnly: true })).statusCode, 200);
+      assert.equal((await fixture(pool).request(['claude-new'], { addOnly: true })).statusCode, 200);
       assert.equal((await pool.query("SELECT enabled FROM models WHERE id='m1'")).rows[0].enabled, true);
       assert.equal((await pool.query('SELECT current_model_id FROM api_keys')).rows[0].current_model_id, 'm1');
       await pool.query("INSERT INTO models VALUES('duplicate','old duplicate','p','old',true)");

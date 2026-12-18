@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    (function () {
+      var mode = localStorage.getItem('theme') || 'system';
+      var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.classList.toggle('light', !dark);
+      document.documentElement.setAttribute('data-blora-color-scheme', dark ? 'dark' : 'light');
+    }());
+  </script>
+  <title>CrewRouter 流量</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/css/traffic.css?v=traffic-20261218">
+</head>
+<body class="traffic-page">
+  <main class="traffic-shell">
+    <header class="traffic-header">
+      <a class="traffic-back" href="/admin">‹ 返回管理后台</a>
+      <button id="refreshTraffic" type="button" class="traffic-refresh">刷新</button>
+    </header>
+    <section class="traffic-hero">
+      <p class="traffic-eyebrow">CrewRouter · 仅管理员可见</p>
+      <h1>流量</h1>
+      <p id="trafficSource" class="traffic-source">正在读取源站监测数据…</p>
+    </section>
+    <section id="trafficState" class="traffic-state" aria-live="polite">加载中…</section>
+    <section id="trafficContent" hidden>
+      <div class="traffic-stats">
+        <article class="traffic-stat"><span>最近 1 小时</span><strong id="trafficHour">—</strong></article>
+        <article class="traffic-stat"><span>最近 24 小时</span><strong id="trafficDay">—</strong></article>
+        <article class="traffic-stat"><span>请求数（24 小时）</span><strong id="trafficRequests">—</strong></article>
+        <article class="traffic-stat"><span>源站状态</span><strong id="trafficOrigin">—</strong></article>
+        <article class="traffic-stat"><span>公网 ESA 状态</span><strong id="trafficPublic">—</strong></article>
+      </div>
+      <div class="traffic-grid">
+        <article class="traffic-panel traffic-panel-wide">
+          <h2>按小时</h2>
+          <div id="trafficChart" class="traffic-chart" role="img" aria-label="最近 24 小时源站响应流量"></div>
+          <div id="trafficHours" class="traffic-hours"></div>
+        </article>
+        <article class="traffic-panel">
+          <h2>占用最高的路径</h2>
+          <table class="traffic-table"><thead><tr><th>路径</th><th>响应字节</th></tr></thead><tbody id="trafficPaths"></tbody></table>
+        </article>
+      </div>
+      <p class="traffic-note">这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计。ESA 的缓存命中、TLS 和请求头不会到达源站，因此此数字不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。</p>
+    </section>
+  </main>
+  <script src="/js/traffic.js?v=traffic-20261218"></script>
+</body>
+</html>

@@ -18,8 +18,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
-  <style>@layer legacy-reset, blora.tokens, blora.reset, blora.base, blora.components, blora.utilities;</style>
+    <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
+<style>@layer legacy-reset, blora.tokens, blora.reset, blora.base, blora.components, blora.utilities;</style>
   <link rel="stylesheet" href="/css/console-startup.css?v=4">
   <style id="cr-critical-boot">
     /* Critical first paint: independent of every stylesheet request. */
@@ -50,6 +50,7 @@
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
+  <script src="/js/blora-select-icons.js?v=model-series-icons-20261218b" defer></script>
   <script src="/js/blora-foundation.js?v=cr-liquid-28" defer></script>
   <script src="/js/blora-dialog.js?v=lg-6" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
@@ -173,6 +174,10 @@
           <div class="nav-item active" data-page="adminStats" data-capability="adminStats">
             <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="统计信息">统计信息</span></span>
+          </div>
+          <div class="nav-item" onclick="window.location.href='/traffic'">
+            <span data-fluent-icon="arrow-trending-up-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span><span data-i18n="流量">流量</span></span>
           </div>
           <div class="nav-item" data-page="adminErrorLogs">
             <span data-fluent-icon="warning-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -3244,7 +3249,7 @@
   <script src="/js/provider-quota-stats.js?v=stats-quota-42" defer></script>
   <script src="/js/multi-dimension-chart.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/model-identity.js?v=1" defer></script>
-  <script src="/js/provider-model-picker.js?v=restore-0930-unified-20261003" defer></script>
+  <script src="/js/provider-model-picker.js?v=model-series-icons-20261218" defer></script>
   <script type="module" src="/js/model-trace.js?v=uuid-fallback-20261208"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
@@ -3256,11 +3261,11 @@
   <script src="/js/admin-policies-notify.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/core.js?v=settings-perf-20261217" defer></script>
   <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
-  <script src="/js/admin/models-00-list.js?v=model-series-icons-20261216" defer></script>
+  <script src="/js/admin/models-00-list.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=model-benchmarks-20261216" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=model-series-icons-20261217" defer></script>
-  <script src="/js/admin/models-02-batch.js?v=model-benchmarks-20261216" defer></script>
-  <script src="/js/admin/models-03-sticky-series.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=model-series-icons-20261218" defer></script>
+  <script src="/js/admin/models-02-batch.js?v=model-series-icons-20261218" defer></script>
+  <script src="/js/admin/models-03-sticky-series.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-01-form-keys.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-02-batch.js?v=refactor-20261129" defer></script>
@@ -3275,10 +3280,10 @@
   <script src="/js/admin/providers-04-quota-import-4.js?v=refactor-20261130" defer></script>
   <script src="/js/admin/providers-04-quota-import-5.js?v=refactor-20261130" defer></script>
   <script src="/js/admin/provider-tags.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/script-ai.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/script-ai.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/admin/teams-00-list.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/teams-01-members.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261216" defer></script>
+  <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/admin/testing.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-00-multidimension.js?v=cr-liquid-27" defer></script>
   <script src="/js/stats-bento-desktop.js?v=stats-quota-42" defer></script>
@@ -3297,10 +3302,10 @@
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/admin-library-i18n.js?v=cr-liquid-41" defer></script>
   <script src="/js/shared/model-library-filter-bar.js?v=watch-perf-20261217" defer></script>
-  <script src="/js/admin-library-console-view.js?v=cr-liquid-27" defer></script>
+  <script src="/js/admin-library-console-view.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/admin-model-library.js?v=stats-quota-42" defer></script>
   <script src="/js/admin-library-team-rules.js?v=admin-library-20261014" defer></script>
   <script src="/js/admin-library-integration.js?v=cr-liquid-27" defer></script>

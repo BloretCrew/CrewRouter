@@ -45,7 +45,14 @@
           const providerLabel = this.escapeHtml(String(provider || t('其他')));
           const mult = window.ModelMultiplier.format(
             window.ModelMultiplier.expected(m.expected_multiplier, m.model_multiplier));
-          html += `<blora-option value="${id}">${label} · ${providerLabel} (${mult})</blora-option>`;
+          const rawIconUrl = String(m.series_icon_url || '').trim();
+          const iconUrl = /^(?:https?:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawIconUrl)
+            && !rawIconUrl.includes('\\')
+            && !/[?#]/.test(rawIconUrl)
+            && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')
+            ? rawIconUrl : '';
+          const iconAttr = iconUrl ? ` data-icon="${this.escapeHtml(iconUrl)}"` : '';
+          html += `<blora-option value="${id}"${iconAttr}>${label} · ${providerLabel} (${mult})</blora-option>`;
         });
       }
       setHTML(select, html);
@@ -67,8 +74,7 @@
         this.modelInfo[m.id] = {
           name: m.name,
           series: m.series || '',
-          seriesIconUrl: m.series_icon_url || '',
-          iconUrl: m.icon_url || ''
+          seriesIconUrl: m.series_icon_url || ''
         };
       });
 

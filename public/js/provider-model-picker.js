@@ -1,6 +1,24 @@
 /* Shared system-provider model picker for the admin page and console quick-add. */
 const ProviderModelPicker = (() => {
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const safeIconUrl = value => {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
+    try {
+      const url = new URL(raw);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+    } catch (_) { return ''; }
+  };
+  const seriesIconHtml = (row, className = 'provider-model-series-icon') => {
+    const url = safeIconUrl(row?.series_icon_url);
+    return url ? `<img class="${className}" src="${escape(url)}" alt="" onerror="this.remove()">` : '';
+  };
   let active = null;
 
   async function open({ providerId, providerName = '', addOnly = false, onAddedModels, onChanged, showToast }) {
@@ -62,7 +80,7 @@ const ProviderModelPicker = (() => {
         item.dataset.status = row.status;
         const labels = { enabled: ['enabled-badge', t('已启用')], disabled: ['disabled-badge', t('已禁用')], new: ['new-badge', t('新模型')], stale: ['stale-badge', t('已失效')] };
         const [variant, label] = labels[row.status];
-        item.innerHTML = `<input type="checkbox" class="checkbox" value="${escape(row.id)}" id="${root.id}-model-${index}" ${selected.has(row.id) ? 'checked' : ''} ${busy || savedWithoutIds ? 'disabled' : ''}><label for="${root.id}-model-${index}"><span class="model-name">${escape(row.name || row.id)}</span>${row.name && row.name !== row.id ? `<span class="model-id">${escape(row.id)}</span>` : ''}<span class="status-badge ${variant}">${escape(t(label))}</span></label>`;
+        item.innerHTML = `<input type="checkbox" class="checkbox" value="${escape(row.id)}" id="${root.id}-model-${index}" ${selected.has(row.id) ? 'checked' : ''} ${busy || savedWithoutIds ? 'disabled' : ''}><label for="${root.id}-model-${index}"><span class="model-name">${seriesIconHtml(row)}${escape(row.name || row.id)}</span>${row.name && row.name !== row.id ? `<span class="model-id">${escape(row.id)}</span>` : ''}<span class="status-badge ${variant}">${escape(t(label))}</span></label>`;
         list.append(item);
       });
       root.querySelectorAll('[data-filter]').forEach(button => {
@@ -108,7 +126,15 @@ const ProviderModelPicker = (() => {
           if (!id || upstream.has(id)) return false;
           upstream.add(id);
           return true;
-        }).map(model => ({ ...model, id: String(model.id), status: byId.has(String(model.id)) ? (byId.get(String(model.id)).enabled ? 'enabled' : 'disabled') : 'new' }));
+        }).map(model => {
+          const existingModel = byId.get(String(model.id));
+          return {
+            ...model,
+            id: String(model.id),
+            series_icon_url: model.series_icon_url || existingModel?.series_icon_url || '',
+            status: existingModel ? (existingModel.enabled ? 'enabled' : 'disabled') : 'new'
+          };
+        });
         rows.push(...existing.filter(model => !upstream.has(String(model.id))).map(model => ({ ...model, id: String(model.id), status: 'stale' })));
         selected = new Set([...byId].filter(([, model]) => model.enabled).map(([id]) => id));
         loaded = true;
@@ -135,7 +161,10 @@ const ProviderModelPicker = (() => {
             await notifyChanged();
             return;
           }
-          addedModels = enabledModelIds.filter(id => !initialExistingIds.has(id)).map(id => confirmed.get(id));
+          addedModels = enabledModelIds.filter(id => !initialExistingIds.has(id)).map(id => {
+            const model = confirmed.get(id);
+            return { ...model, series_icon_url: model.series_icon_url || rows.find(row => row.id === id)?.series_icon_url || '' };
+          });
         }
         showToast?.(t('模型列表已保存'), 'success');
         busy = false; close();

@@ -13,6 +13,7 @@ const ROUTES_DIR = path.resolve(__dirname, '../routes');
 
 const MOUNTS = {
   'admin.js': ['/api/admin'],
+  'admin/federated-login.js': ['/api/admin'],
   'admin-model-library.js': ['/api/admin'],
   'admin-oauth-clients.js': ['/api/admin/oauth-clients'],
   'admin-popup-notices.js': ['/api/admin'],

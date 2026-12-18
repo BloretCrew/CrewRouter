@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase } = require('./shared');
+const { fillMissingModelSeries } = require('../../../utils/model-series');
 
 router.get('/providers', requireAuth, async (req, res) => {
   try {
@@ -150,6 +151,7 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
         );
         const modelColNames = modelColCheck.rows.map(r => r.column_name);
 
+        const addedModels = [];
         for (const model of models.slice(0, 50)) { // 限制最多添加50个模型
           const modelId = `${providerId}_${model.id}`;
           const upstreamModelId = model.id;
@@ -180,7 +182,9 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
               [personalTeam.id, modelId]
             );
           }
+          addedModels.push({ id: modelId, name: model.id, upstream_model_id: upstreamModelId, series: '' });
         }
+        if (addedModels.length) await fillMissingModelSeries(pool, addedModels);
 
         Logger.info(`[用户添加供应商] 用户 ${req.authUser.username} 添加了供应商 ${providerId}，自动导入了 ${Math.min(models.length, 50)} 个模型`);
       }

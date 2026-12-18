@@ -13,6 +13,7 @@ const Logger = require('../../logger');
 const proxyPool = require('../../proxy-pool');
 const { validateUrl, upstreamUrl } = require('../../utils/url-validator');
 const { encryptSecret, decryptSecret } = require('../../utils/secret-crypto');
+const { fillMissingModelSeries } = require('../../utils/model-series');
 
 const { addModelsToFrontierTeams } = require('./shared');
 
@@ -89,6 +90,7 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
           const modelsData = await modelsRes.json();
           const models = modelsData.data || [];
           const importedModelIds = [];
+          const importedModels = [];
           for (const m of models) {
             // 同一供应商下同名模型不重复添加
             const existingModel = await pool.query(
@@ -103,8 +105,10 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
               VALUES ($1, $2, $3, TRUE, 0, 0, $4)
             `, [modelUuid, m.id, effectiveProviderId, m.id]);
             importedModelIds.push(modelUuid);
+            importedModels.push({ id: modelUuid, name: m.id, upstream_model_id: m.id, series: '' });
             modelsCount++;
           }
+          if (importedModels.length > 0) await fillMissingModelSeries(pool, importedModels);
           // 新模型自动挂载到前沿 Team
           if (importedModelIds.length > 0) {
             try {

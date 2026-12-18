@@ -66,6 +66,18 @@
   min-width: 0;
   max-width: 100%;
 }
+.provider-model-picker .model-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.provider-model-series-icon {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+  border-radius: 5px;
+  object-fit: contain;
+}
 .provider-model-picker-footer {
   width: 100%;
   justify-content: space-between;

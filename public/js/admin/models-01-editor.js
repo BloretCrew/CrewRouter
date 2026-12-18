@@ -101,12 +101,18 @@
         const tpm = parseInt(model.rate_limit_tpm) || 0;
         const thinkingName = model.thinking_model_id ? (modelNameMap[model.thinking_model_id] || t('(未知)')) : null;
         const nonThinkingName = model.non_thinking_model_id ? (modelNameMap[model.non_thinking_model_id] || t('(未知)')) : null;
+        const rawSeriesIconUrl = String(model.series_icon_url || '').trim();
+        const seriesIconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawSeriesIconUrl)
+          && !rawSeriesIconUrl.includes('\\')
+          && !/[?#]/.test(rawSeriesIconUrl)
+          && !rawSeriesIconUrl.split('/').some(segment => segment === '.' || segment === '..')
+          ? rawSeriesIconUrl : '';
 
         return `
           <div class="admin-card">
             <div class="admin-card-header">
               <div style="flex:1;min-width:0;">
-                <div class="admin-card-title" title="${escapeHtml(model.upstream_model_id || model.name || '')}">${/^(?:https?:\/\/|\/icons\/)/i.test(String(model.series_icon_url || '')) ? `<img class="ml-model-series-icon" src="${escapeHtml(model.series_icon_url)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(model.upstream_model_id || model.name || model.id)}</div>
+                <div class="admin-card-title" title="${escapeHtml(model.upstream_model_id || model.name || '')}">${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(model.upstream_model_id || model.name || model.id)}</div>
                 ${model.name && model.name !== model.upstream_model_id ? `<div class="admin-card-subtitle">${escapeHtml(model.name)}</div>` : ''}
               </div>
               <span class="blora-badge" data-variant="${model.enabled ? 'success' : 'danger'}">${model.enabled ? t('启用') : t('禁用')}</span>
@@ -278,6 +284,7 @@
       document.getElementById('upstreamModelId').value = '';
       document.getElementById('upstreamModelId').disabled = false;
       document.getElementById('modelAlias').value = '';
+      document.getElementById('modelSeries').value = '';
       document.getElementById('modelDescription').value = '';
       const benchmarkEl = document.getElementById('modelBenchmarkRankings');
       if (benchmarkEl) benchmarkEl.value = '';
@@ -291,11 +298,27 @@
       const testUaEl = document.getElementById('modelTestUserAgent');
       if (testUaEl) testUaEl.value = '';
 
-      this.loadProviderOptions().then(() => {
+      const resetModelSelectors = () => {
+        const thinkingEl = document.getElementById('modelThinkingModel');
+        const nonThinkingEl = document.getElementById('modelNonThinkingModel');
+        if (thinkingEl) thinkingEl.value = '';
+        if (nonThinkingEl) nonThinkingEl.value = '';
+      };
+      const open = () => {
         document.getElementById('modelProvider').value = '';
         this.onModelProviderChange();
         this.showModal('addModelModal');
-      });
+      };
+      Promise.resolve(this.loadProviderOptions())
+        .then(() => Promise.resolve(this.loadModelOptions()))
+        .then(() => {
+          resetModelSelectors();
+          open();
+        })
+        .catch(() => {
+          resetModelSelectors();
+          open();
+        });
     },
   });
 })(window.__CR_ADMIN_PARTS = window.__CR_ADMIN_PARTS || {});

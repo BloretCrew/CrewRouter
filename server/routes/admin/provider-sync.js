@@ -35,6 +35,7 @@ const {
 
 const { purgeModelsCompletely } = require('./shared');
 const { fetchUpstreamModelsForProvider } = require('../../utils/provider-model-fetch');
+const { attachModelSeriesIcons, fillMissingModelSeries } = require('../../utils/model-series');
 
 /**
  * 从上游拉取供应商模型列表（自定义 models_url + 多路径回退）
@@ -48,24 +49,36 @@ const { fetchUpstreamModelsForProvider } = require('../../utils/provider-model-f
  * @param {Set<string>|string[]} upstreamIds
  */
 async function findStaleModelsForProvider(providerId, upstreamIds) {
+  const providerResult = await pool.query('SELECT name FROM providers WHERE id = $1', [providerId]);
+  const providerName = providerResult.rows[0]?.name || '';
   const upstreamSet = upstreamIds instanceof Set
     ? upstreamIds
     : new Set((upstreamIds || []).map(String));
   const existingResult = await pool.query(
-    'SELECT id, name, upstream_model_id, enabled FROM models WHERE provider = $1',
+    'SELECT id, name, upstream_model_id, enabled, series FROM models WHERE provider = $1',
     [providerId]
   );
-  const existingById = new Map();
-  existingResult.rows.forEach(r => {
-    const key = r.upstream_model_id || r.id;
-    existingById.set(key, { systemId: r.id, enabled: r.enabled });
-  });
   const existingModels = existingResult.rows.map(r => ({
     id: r.upstream_model_id || r.id,
     name: r.name || r.upstream_model_id || r.id,
     systemId: r.id,
-    enabled: r.enabled
+    enabled: r.enabled,
+    series: r.series || '',
+    provider_name: providerName
   }));
+  await attachModelSeriesIcons(pool, existingModels);
+  const existingModelsById = new Map(existingModels.map(model => [String(model.systemId), model]));
+  const existingById = new Map();
+  existingResult.rows.forEach(r => {
+    const key = r.upstream_model_id || r.id;
+    const model = existingModelsById.get(String(r.id));
+    existingById.set(key, {
+      systemId: r.id,
+      enabled: r.enabled,
+      name: model?.name || r.name || r.upstream_model_id || r.id,
+      series_icon_url: model?.series_icon_url || ''
+    });
+  });
   const staleModels = existingModels.filter(m => !upstreamSet.has(m.id));
   return {
     existingById,
@@ -92,16 +105,22 @@ router.get('/providers/:id/fetch-models', requireAuth, requireProviderManager, a
     }
 
     const models = fetchResult.models;
+    const enrichedModels = models.map(model => ({
+      ...model,
+      provider_name: provider.name,
+      upstream_model_id: model.id
+    }));
+    await attachModelSeriesIcons(pool, enrichedModels);
     const { existingById, existingModels, existingIds } = await findStaleModelsForProvider(
       req.params.id,
-      models.map(m => m.id)
+      enrichedModels.map(m => m.id)
     );
 
     Logger.info(
-      `[获取供应商模型] 供应商 ${provider.name}: 上游 ${models.length} 个, 已添加 ${existingIds.length} 个`
+      `[获取供应商模型] 供应商 ${provider.name}: 上游 ${enrichedModels.length} 个, 已添加 ${existingIds.length} 个`
     );
     return res.json({
-      models,
+      models: enrichedModels,
       existingIds,
       existingModels,
       existingById: Object.fromEntries(existingById),
@@ -290,13 +309,13 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
       throw Object.assign(new Error('供应商配置已变更，请刷新模型列表后重试'), { status: 409 });
     }
     const existingResult = await client.query(
-      'SELECT id, upstream_model_id, enabled FROM models WHERE provider = $1 ORDER BY id FOR UPDATE', [providerId]
+      'SELECT id, name, upstream_model_id, enabled, series FROM models WHERE provider = $1 ORDER BY id FOR UPDATE', [providerId]
     );
     const existingByUpstream = new Map();
     for (const row of existingResult.rows) {
       const key = row.upstream_model_id || row.id;
       if (existingByUpstream.has(key)) throw Object.assign(new Error('供应商存在重复上游模型映射，请先对账'), { status: 409 });
-      existingByUpstream.set(key, { systemId: row.id, enabled: row.enabled });
+      existingByUpstream.set(key, { systemId: row.id, enabled: row.enabled, name: row.name, series: row.series || '' });
     }
     const addedModels = [];
     const frontierCandidateIds = [];
@@ -313,9 +332,16 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
         const id = crypto.randomUUID();
         await client.query(`INSERT INTO models (id, name, provider, enabled, upstream_model_id)
           VALUES ($1, $2, $3, TRUE, $4)`, [id, modelId, providerId, modelId]);
-        existingByUpstream.set(modelId, { systemId: id, enabled: true });
-        addedModels.push({ id, upstream_model_id: modelId });
+        existingByUpstream.set(modelId, { systemId: id, enabled: true, name: modelId, series: '' });
+        addedModels.push({ id, upstream_model_id: modelId, name: modelId, series: '' });
         frontierCandidateIds.push(id);
+      }
+    }
+    if (addedModels.length) {
+      await fillMissingModelSeries(client, addedModels, { inTransaction: true });
+      for (const added of addedModels) {
+        const existing = existingByUpstream.get(added.upstream_model_id);
+        if (existing) existing.series = added.series || existing.series || '';
       }
     }
     const disabledIds = addOnly ? [] : [...existingByUpstream]
@@ -334,7 +360,16 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
     // other processes without relying on this process's cache eviction.
     try { invalidateModelKeyCaches(keyIds); }
     catch (error) { Logger.warn('[同步模型] 提交后缓存失效失败:', error.message); }
-    const selectedModels = selectedIds.map(upstreamId => ({ id: existingByUpstream.get(upstreamId).systemId, upstream_model_id: upstreamId }));
+    const selectedModels = selectedIds.map(upstreamId => ({
+      id: existingByUpstream.get(upstreamId).systemId,
+      upstream_model_id: upstreamId,
+      name: existingByUpstream.get(upstreamId).name || upstreamId,
+      series: existingByUpstream.get(upstreamId).series || ''
+    }));
+    await attachModelSeriesIcons(pool, addedModels);
+    await attachModelSeriesIcons(pool, selectedModels);
+    for (const model of addedModels) model.series_icon_url = model.series_icon_url || '';
+    for (const model of selectedModels) model.series_icon_url = model.series_icon_url || '';
     Logger.info(`[同步模型] 供应商 ${providerId}: 新增 ${addedModels.length}, 启用 ${enabled}, 禁用 ${disabledIds.length}`);
     return res.json({ success: true, added: addedModels.length, enabled, disabled: disabledIds.length, addedModels, selectedModels });
   } catch (error) {

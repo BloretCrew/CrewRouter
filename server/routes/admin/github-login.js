@@ -9,12 +9,34 @@ const { pool } = require('../../models/database');
 const Logger = require('../../logger');
 const { requireAuth, requireAdmin } = require('../../middleware/auth');
 const { ACTIONS, logAction } = require('../../utils/audit-log');
+const { getAuthProviders, mergeDeep, DEFAULT_AUTH_PROVIDERS } = require('../../services/account/config');
+const { buildRedirectUri, isValidRedirectUri } = require('../../utils/oauth-login-config');
 const {
   MASKED_SECRET,
   getGithubLoginConfig,
   saveGithubLoginConfig,
   toPublicGithubConfig,
 } = require('../../utils/github-login-config');
+
+async function setEnabled(enabled) {
+  const current = await getAuthProviders(pool);
+  const next = mergeDeep(DEFAULT_AUTH_PROVIDERS, current);
+  next.github = { ...(next.github || {}), enabled: enabled === true };
+  await pool.query(
+    `INSERT INTO settings (key, value) VALUES ('auth_providers', $1::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = CURRENT_TIMESTAMP`,
+    [JSON.stringify(next)]
+  );
+}
+
+function configuredView(cfg, providers, req) {
+  const view = toPublicGithubConfig(cfg);
+  view.enabled = providers.github?.enabled === true;
+  view.configured = Boolean(view.clientId && view.hasClientSecret && view.redirectUri);
+  view.clientSecretConfigured = view.hasClientSecret;
+  if (!view.redirectUri) view.redirectUri = buildRedirectUri(req, 'github');
+  return view;
+}
 
 function audit(req, { status, description, details }) {
   const actor = req.authUser || req.session?.user || {};
@@ -35,7 +57,9 @@ function audit(req, { status, description, details }) {
 
 router.get('/github-login', requireAuth, requireAdmin, async (req, res) => {
   try {
-    res.json(toPublicGithubConfig(await getGithubLoginConfig(pool)));
+    const cfg = await getGithubLoginConfig(pool);
+    const providers = await getAuthProviders(pool);
+    res.json(configuredView(cfg, providers, req));
   } catch (error) {
     Logger.error('[GitHub 配置] 读取失败:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -50,23 +74,46 @@ router.put('/github-login', requireAuth, requireAdmin, async (req, res) => {
   if (body.redirectUri !== undefined && typeof body.redirectUri !== 'string') {
     return res.status(400).json({ error: 'redirectUri 必须是字符串' });
   }
+  if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
+    return res.status(400).json({ error: 'enabled 必须是布尔值' });
+  }
   try {
-    const previous = toPublicGithubConfig(await getGithubLoginConfig(pool));
+    const current = await getGithubLoginConfig(pool);
+    const providers = await getAuthProviders(pool);
+    const previous = configuredView(current, providers, req);
+    const candidate = {
+      clientId: typeof body.clientId === 'string' ? body.clientId.trim() : previous.clientId,
+      clientSecret: typeof body.clientSecret === 'string' ? body.clientSecret.trim() : MASKED_SECRET,
+      redirectUri: typeof body.redirectUri === 'string' ? body.redirectUri.trim() : previous.redirectUri,
+    };
+    const hasSecret = Boolean(candidate.clientSecret && candidate.clientSecret !== MASKED_SECRET) || previous.hasClientSecret;
+    if (body.redirectUri !== undefined && candidate.redirectUri && !isValidRedirectUri(candidate.redirectUri)) {
+      return res.status(400).json({ error: 'GitHub 回调地址格式无效' });
+    }
+    if (body.enabled === true && (!candidate.clientId || !hasSecret || !candidate.redirectUri)) {
+      return res.status(400).json({ error: '启用 GitHub 登录前必须填写完整配置' });
+    }
+    if (body.enabled === true && !isValidRedirectUri(candidate.redirectUri)) {
+      return res.status(400).json({ error: 'GitHub 回调地址格式无效' });
+    }
     const saved = await saveGithubLoginConfig({
-      clientId: typeof body.clientId === 'string' ? body.clientId : '',
+      clientId: candidate.clientId,
       clientSecret: typeof body.clientSecret === 'string' ? body.clientSecret : MASKED_SECRET,
-      redirectUri: typeof body.redirectUri === 'string' ? body.redirectUri : '',
+      redirectUri: candidate.redirectUri,
     });
+    if (typeof body.enabled === 'boolean') await setEnabled(body.enabled);
+    const nextProviders = await getAuthProviders(pool);
+    const nextView = configuredView(saved, nextProviders, req);
     audit(req, {
       status: 200,
       description: '更新 GitHub 登录配置',
       details: {
         previous,
-        next: toPublicGithubConfig(saved),
+        next: nextView,
         secretUpdated: typeof body.clientSecret === 'string' && body.clientSecret !== MASKED_SECRET && body.clientSecret !== '',
       },
     });
-    res.json(toPublicGithubConfig(saved));
+    res.json(nextView);
   } catch (error) {
     Logger.error('[GitHub 配置] 保存失败:', error);
     res.status(500).json({ error: '服务器错误' });

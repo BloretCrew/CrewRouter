@@ -142,13 +142,15 @@
     "i18n:check": "node scripts/i18n-scan.mjs --check",
     "i18n:write": "node scripts/i18n-scan.mjs --write",
     "i18n:wrap": "node scripts/i18n-wrap.mjs --all",
-    "prebuild": "node scripts/build-fluent-icons.js"
+    "prebuild": "node scripts/build-fluent-icons.js",
+    "traffic:report": "node deploy/crewrouter-traffic-report.js"
   },
   "dependencies": {
     "@bloret-crew/blora-design": "2.1.0",
     "@simplewebauthn/server": "^13.3.3",
     "axios": "^1.20.0",
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.2",
     "connect-pg-simple": "^9.0.1",
     "dotenv": "^16.3.1",
     "exceljs": "^4.4.0",

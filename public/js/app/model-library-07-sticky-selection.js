@@ -279,6 +279,9 @@
             ? this._libraryCurrentModel.name
             : '')
           || '');
+      const modelIconUrl = bindTarget !== 'default'
+        ? safeHttpUrl(harnessBinding?.series_icon_url)
+        : this._getLibraryModelIconUrl(key, key.current_model_id);
       // 始终可点：打开 Key 工具气泡（含切换/定位/harness）
       const tip = bindTarget !== 'default'
         ? `${key.name || 'API Key'} · ${this._harnessLabel(bindTarget)}${modelName ? ' → ' + modelName : ''}${t('（点击打开菜单）')}`
@@ -290,7 +293,7 @@
           ? `<span class="blora-tag" data-variant="info">${this._harnessIconHtml(bindTarget, 12)} ${escapeHtml(this._harnessLabel(bindTarget))}</span>`
           : ''}
         ${modelName
-          ? `<span class="blora-tag" data-variant="neutral">${escapeHtml(modelName)}</span>`
+          ? `<span class="blora-tag ml-sticky-model-tag" data-variant="neutral">${modelIconUrl ? `<img class="ml-binding-inline-icon" src="${escapeHtml(modelIconUrl)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(modelName)}</span>`
           : `<span class="blora-tag" data-variant="danger">${t('未绑定')}</span>`}
         <span class="ml-sticky-key-chevron" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
       `;
@@ -590,10 +593,24 @@
         const key = this._libraryKeys.find(item => String(item.id) === String(keyId));
         const models = Array.isArray(data.models) ? data.models : [];
         const harnesses = Array.isArray(data.available_harnesses) ? data.available_harnesses : [];
-        const modelLabel = id => models.find(item => String(item.id) === String(id))?.name || String(id || '');
+        const findModel = id => models.find(item => String(item.id) === String(id));
+        const modelLabel = id => findModel(id)?.name || String(id || '');
         const harnessLabel = id => harnesses.find(item => item.id === id)?.label || String(id || '');
         const draft = (Array.isArray(data.bindings) ? data.bindings : [])
-          .map(item => ({ request_model_name: String(item.request_model_name || ''), harness: item.harness || null, model_id: String(item.model_id || ''), created_at: item.created_at || null, last_used_at: item.last_used_at || null }));
+          .map(item => {
+            const modelId = String(item.model_id || '');
+            const model = findModel(modelId);
+            return {
+              request_model_name: String(item.request_model_name || ''),
+              harness: item.harness || null,
+              model_id: modelId,
+              name: item.name || model?.name || modelId,
+              provider_name: item.provider_name || model?.provider_name || '',
+              series_icon_url: item.series_icon_url || model?.series_icon_url || '',
+              created_at: item.created_at || null,
+              last_used_at: item.last_used_at || null,
+            };
+          });
         let editIndex = editRequestModelName
           ? draft.findIndex(item => item.request_model_name.toLowerCase() === editRequestModelName.toLowerCase() && (item.harness || '') === (editHarness || ''))
           : -1;
@@ -602,7 +619,9 @@
         const harnessOptions = harnesses.map(item => `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</blora-option>`).join('');
         const modelOptions = models.map(item => {
           const display = item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id;
-          return `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(display)}</blora-option>`;
+          const iconUrl = safeHttpUrl(item.series_icon_url);
+          const iconAttr = iconUrl ? ` data-icon="${escapeHtml(iconUrl)}"` : '';
+          return `<blora-option value="${escapeHtml(item.id)}"${iconAttr}>${escapeHtml(display)}</blora-option>`;
         }).join('');
 
         const dialog = Dialog.showModal({
@@ -670,11 +689,16 @@
           const sortedDraft = this._sortLibraryRequestModelBindings(draft);
           rowsEl.innerHTML = sortedDraft.map(item => {
             const index = draft.indexOf(item);
+            const model = findModel(item.model_id);
+            const targetIconUrl = safeHttpUrl(item.series_icon_url || model?.series_icon_url);
+            const targetIcon = targetIconUrl
+              ? `<img class="ml-request-binding-target-icon" src="${escapeHtml(targetIconUrl)}" alt="" onerror="this.remove()">`
+              : '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
             return `
             <div class="ml-request-binding-row${index === editIndex ? ' is-editing' : ''}" role="listitem" data-request-binding-key="${escapeHtml(this._libraryRequestBindingKey(item))}" data-draft-index="${index}">
               <div class="ml-request-binding-main">
                 <span class="ml-request-binding-scope"><span data-fluent-icon="branch-16-regular" data-fluent-size="14" aria-hidden="true"></span>${escapeHtml(item.harness ? harnessLabel(item.harness) : t('所有 Harness'))}</span>
-                <span class="ml-request-binding-flow"><span class="ml-request-binding-name-cell"><span data-fluent-icon="code-20-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-name">${escapeHtml(item.request_model_name)}</span></span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-target-cell"><span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-target" title="${escapeHtml(modelLabel(item.model_id))}">${escapeHtml(modelLabel(item.model_id))}</span></span></span>
+                <span class="ml-request-binding-flow"><span class="ml-request-binding-name-cell"><span data-fluent-icon="code-20-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-name">${escapeHtml(item.request_model_name)}</span></span><span data-fluent-icon="arrow-right-16-regular" data-fluent-size="14" aria-hidden="true"></span><span class="ml-request-binding-target-cell">${targetIcon}<span class="ml-request-binding-target" title="${escapeHtml(modelLabel(item.model_id))}">${escapeHtml(modelLabel(item.model_id))}</span></span></span>
               </div>
               <div class="ml-request-binding-actions">
                 ${this._renderLibraryRequestBindingStatus(item)}
@@ -720,9 +744,15 @@
             && (item.harness || null) === harness);
           if (duplicate !== -1) return showError(t('该作用范围下已存在同名规则，请直接编辑那一条'));
           const previous = editIndex >= 0 ? draft[editIndex] : null;
+          const selectedModel = findModel(modelId);
+          const modelMeta = {
+            name: selectedModel?.name || modelId,
+            provider_name: selectedModel?.provider_name || '',
+            series_icon_url: selectedModel?.series_icon_url || '',
+          };
           const next = previous
-            ? { ...previous, request_model_name: name, harness, model_id: modelId }
-            : { request_model_name: name, harness, model_id: modelId, created_at: new Date().toISOString(), last_used_at: null };
+            ? { ...previous, request_model_name: name, harness, model_id: modelId, ...modelMeta }
+            : { request_model_name: name, harness, model_id: modelId, ...modelMeta, created_at: new Date().toISOString(), last_used_at: null };
           if (editIndex >= 0) draft[editIndex] = next;
           else draft.push(next);
           editIndex = -1;
@@ -754,6 +784,7 @@
                 model_id: item.modelId,
                 name: item.name || modelLabel(item.modelId),
                 provider_name: item.provider_name || item.providerName || '',
+                series_icon_url: item.series_icon_url || findModel(item.modelId)?.series_icon_url || '',
                 created_at: item.createdAt || item.created_at || null,
                 last_used_at: item.lastUsedAt || item.last_used_at || null,
               }));
@@ -797,6 +828,7 @@
             harness: harnessId,
             model_id: modelId,
             name: data.name || modelInfo.name || modelId,
+            series_icon_url: data.series_icon_url || modelInfo.series_icon_url || '',
             provider_name: data.provider_name || modelInfo.provider_name || ''
           };
           const idx = keyObj.harness_models.findIndex(h => h.harness === harnessId);
@@ -840,6 +872,7 @@
             id: selectedModel.model_id || selectedModel.id || normalizedModelId,
             name: selectedModel.name || normalizedModelId,
             provider_name: providerName || selectedModel.provider_name || '',
+            series_icon_url: selectedModel.series_icon_url || '',
             test_ok: selectedModel.test_ok ?? null,
             test_latency_ms: selectedModel.test_latency_ms ?? null,
             test_tokens_per_second: selectedModel.test_tokens_per_second ?? null,

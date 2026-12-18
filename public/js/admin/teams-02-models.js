@@ -43,7 +43,11 @@
       const isDisabled = !m.enabled;
       const isProviderDisabled = m.provider_enabled === false;
       const rawSeriesIconUrl = String(m.series_icon_url || '').trim();
-      const seriesIconUrl = /^(?:https?:\/\/|\/icons\/)/i.test(rawSeriesIconUrl) ? rawSeriesIconUrl : '';
+      const seriesIconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawSeriesIconUrl)
+        && !rawSeriesIconUrl.includes('\\')
+        && !/[?#]/.test(rawSeriesIconUrl)
+        && !rawSeriesIconUrl.split('/').some(segment => segment === '.' || segment === '..')
+        ? rawSeriesIconUrl : '';
       const benchmarkRankings = window.BenchmarkRankings?.render
         ? window.BenchmarkRankings.render(m, { t, locale: document.documentElement.lang || undefined })
         : '';
@@ -55,7 +59,6 @@
         <div class="model-library-item admin-team-model-item ${isDisabled ? 'is-disabled' : ''}" data-model-id="${escapeHtml(modelId)}" style="cursor:default;${isDisabled ? 'opacity:0.72;' : ''}">
           <div class="model-library-item-info">
             <div class="model-library-item-name">
-              ${m.icon_url ? `<img src="${escapeHtml(m.icon_url)}" onerror="this.style.display='none'" alt="">` : ''}
               ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}
               <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
                           <div class="model-item-badges">

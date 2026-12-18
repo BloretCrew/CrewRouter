@@ -1,6 +1,20 @@
 // public/js/admin/models-03-sticky-series.js — extracted model admin methods.
 (function (parts) {
   'use strict';
+  const safeSeriesIconUrl = value => {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
+    try {
+      const url = new URL(raw);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+    } catch (_) { return ''; }
+  };
   Object.assign(parts, {
     showBatchSetSeriesModal() {
       const ids = [...this.selectedModels];
@@ -10,12 +24,15 @@
 
       const listEl = document.getElementById('batchSetSeriesModelsList');
       const selectedModels = this.modelsData.filter(m => ids.includes(m.id));
-      setHTML(listEl, selectedModels.map(m => `
+      setHTML(listEl, selectedModels.map(m => {
+        const seriesIconUrl = safeSeriesIconUrl(m.series_icon_url);
+        return `
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
-          <span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span>
+          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
           <span style="color:var(--muted-foreground);">${t('当前系列:')} ${escapeHtml(m.series || t('无'))}</span>
         </div>
-      `).join(''));
+      `;
+      }).join(''));
 
       document.getElementById('batchSeriesValue').value = '';
       document.getElementById('batchSetSeriesStatus').style.display = 'none';
@@ -80,7 +97,7 @@
           if (m.series) seriesSet.add(m.series);
         });
         Array.from(seriesSet).sort().forEach(name => {
-          appendHTML(select, `<blora-option value="${name}">${name}</blora-option>`);
+          appendHTML(select, `<blora-option value="${escapeHtml(name)}">${escapeHtml(name)}</blora-option>`);
         });
       } catch (error) {
         console.error(t('加载系列列表失败:'), error);
@@ -97,21 +114,34 @@
           setHTML(listEl, '<div style="text-align:center;color:var(--muted-foreground);padding:20px;">' + t('暂无系列图标') + '</div>');
           return;
         }
-        setHTML(listEl, icons.map(icon => `
+        setHTML(listEl, icons.map((icon, index) => {
+          const iconUrl = safeSeriesIconUrl(icon.icon_url);
+          const iconName = String(icon.name ?? '');
+          return `
           <div style="display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;">
-            ${icon.icon_url ? `<img src="${icon.icon_url}" style="width:32px;height:32px;object-fit:contain;border-radius:4px;" onerror="this.style.display='none'">` : '<div style="width:32px;height:32px;background:var(--muted);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted-foreground);">' + t('无') + '</div>'}
+            ${iconUrl ? `<img src="${escapeHtml(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:4px;" onerror="this.style.display='none'">` : '<div style="width:32px;height:32px;background:var(--muted);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted-foreground);">' + t('无') + '</div>'}
             <div style="flex:1;">
-              <div style="font-weight:500;">${icon.name}</div>
-              <div style="font-size:12px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${icon.icon_url || t('未设置图标')}</div>
+              <div style="font-weight:500;">${escapeHtml(iconName)}</div>
+              <div style="font-size:12px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(iconUrl || t('未设置图标'))}</div>
             </div>
-            <button class="blora-button" title="${t('编辑')}" onclick="adminApp.editSeriesIcon('${icon.name}', '${icon.icon_url || ''}')" data-variant="secondary" data-size="icon">
+            <button type="button" class="blora-button" title="${t('编辑')}" data-series-icon-edit="${escapeHtml(iconName)}" data-series-icon-url="${escapeHtml(iconUrl)}" data-variant="secondary" data-size="icon">
               <span data-fluent-icon="edit-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
-            <button class="blora-button" title="${t('删除')}" onclick="adminApp.deleteSeriesIcon('${icon.name}')" data-variant="secondary" data-size="icon">
+            <button type="button" class="blora-button" title="${t('删除')}" data-series-icon-delete="${escapeHtml(iconName)}" data-variant="secondary" data-size="icon">
               <span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
           </div>
-        `).join(''));
+        `;
+        }).join(''));
+        listEl.querySelectorAll('[data-series-icon-edit]').forEach(button => {
+          button.addEventListener('click', () => this.editSeriesIcon(
+            button.getAttribute('data-series-icon-edit') || '',
+            button.getAttribute('data-series-icon-url') || ''
+          ));
+        });
+        listEl.querySelectorAll('[data-series-icon-delete]').forEach(button => {
+          button.addEventListener('click', () => this.deleteSeriesIcon(button.getAttribute('data-series-icon-delete') || ''));
+        });
       } catch (error) {
         console.error(t('加载系列图标失败:'), error);
       }

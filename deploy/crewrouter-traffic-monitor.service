@@ -1,0 +1,9 @@
+[Unit]
+Description=Record CrewRouter response traffic and alert on origin thresholds
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/crewrouter-traffic-monitor
+Environment=CREWROUTER_TRAFFIC_MAX_BYTES_PER_HOUR=0
+Environment=CREWROUTER_TRAFFIC_MAX_BYTES_PER_DAY=0

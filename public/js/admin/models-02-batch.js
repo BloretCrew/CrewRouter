@@ -45,7 +45,14 @@
         const options = models.map(m => {
           const label = m.name || m.upstream_model_id || m.id;
           const extra = m.alias && m.alias !== m.name ? ` (${m.alias})` : '';
-          return `<blora-option value="${m.id}">${label}${extra}</blora-option>`;
+          const rawIconUrl = String(m.series_icon_url || '').trim();
+          const iconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawIconUrl)
+            && !rawIconUrl.includes('\\')
+            && !/[?#]/.test(rawIconUrl)
+            && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')
+            ? rawIconUrl : '';
+          const icon = iconUrl ? ` data-icon="${escapeHtml(iconUrl)}"` : '';
+          return `<blora-option value="${escapeHtml(String(m.id))}"${icon}>${escapeHtml(label)}${escapeHtml(extra)}</blora-option>`;
         }).join('');
         setHTML(document.getElementById('modelThinkingModel'), '<blora-option value="">' + t('不设置（使用自身）') + '</blora-option>' + options);
         setHTML(document.getElementById('modelNonThinkingModel'), '<blora-option value="">' + t('不设置（使用自身）') + '</blora-option>' + options);
@@ -728,12 +735,20 @@
       // 显示选中的模型列表
       const listEl = document.getElementById('batchEditDescModelsList');
       const selectedModels = this.modelsData.filter(m => ids.includes(m.id));
-      setHTML(listEl, selectedModels.map(m => `
+      setHTML(listEl, selectedModels.map(m => {
+        const rawSeriesIconUrl = String(m.series_icon_url || '').trim();
+        const seriesIconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawSeriesIconUrl)
+          && !rawSeriesIconUrl.includes('\\')
+          && !/[?#]/.test(rawSeriesIconUrl)
+          && !rawSeriesIconUrl.split('/').some(segment => segment === '.' || segment === '..')
+          ? rawSeriesIconUrl : '';
+        return `
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
-          <span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span>
+          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
           <span style="color:var(--muted-foreground);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.description || '-')}</span>
         </div>
-      `).join(''));
+      `;
+      }).join(''));
 
       document.getElementById('batchDescMode').value = 'replace';
       document.getElementById('batchDescValue').value = '';

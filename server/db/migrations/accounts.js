@@ -347,6 +347,20 @@ const DEFAULT_AUTH_PROVIDERS = {
     email_collision: 'require_proof',
     force_password_setup: true,
   },
+  discord: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: true,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
+  microsoft: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: false,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
 };
 
 const DEFAULT_ACCOUNT_ONBOARDING = {

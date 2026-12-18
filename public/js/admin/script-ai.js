@@ -2,13 +2,34 @@
 // Loaded before the entry module; merged onto the shared prototype there.
 (function (parts) {
   'use strict';
+  const safeSeriesIconUrl = value => {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
+    try {
+      const url = new URL(raw);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+    } catch (_) { return ''; }
+  };
+  const seriesIconHtml = (model, esc) => {
+    const url = safeSeriesIconUrl(model?.series_icon_url);
+    return url ? `<img class="script-ai-model-series-icon" src="${esc(url)}" alt="" onerror="this.remove()">` : '';
+  };
   Object.assign(parts, {
     _getScriptAiModel() {
       try {
         const raw = localStorage.getItem(this._SCRIPT_AI_MODEL_STORAGE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.id) return parsed;
+        if (parsed && parsed.id) {
+          parsed.series_icon_url = safeSeriesIconUrl(parsed.series_icon_url);
+          return parsed;
+        }
       } catch (e) { /* ignore */ }
       return null;
     },
@@ -22,7 +43,8 @@
       const value = {
         id: String(model.id),
         name: model.name || model.id,
-        provider_name: model.provider_name || model.provider || ''
+        provider_name: model.provider_name || model.provider || '',
+        series_icon_url: safeSeriesIconUrl(model.series_icon_url)
       };
       localStorage.setItem(this._SCRIPT_AI_MODEL_STORAGE_KEY, JSON.stringify(value));
       this._scriptAiModel = value;
@@ -30,10 +52,11 @@
 
     _formatScriptAiModelLabel(model) {
       if (!model || !model.id) return t('自动选择（按系统可用模型）');
+      const icon = seriesIconHtml(model, escapeHtml);
       const name = escapeHtml(model.name || model.id);
       return model.provider_name
-        ? `${renderProviderNameTag(model.provider_name)}<span class="script-ai-model-label-arrow">→</span>${name}`
-        : name;
+        ? `${renderProviderNameTag(model.provider_name)}<span class="script-ai-model-label-arrow">→</span>${icon}${name}`
+        : `${icon}${name}`;
     },
 
     _updateScriptAiModelLabel() {
@@ -104,10 +127,11 @@
           const isActive = selectedId && String(m.id) === selectedId;
           const title = escHtml(m.name || m.id);
           const sub = `${renderProviderNameTag(m.provider_name)}${m.upstream_model_id || m.id ? `<span class="script-ai-model-id">${escHtml(m.upstream_model_id || m.id)}</span>` : ''}`;
+          const icon = seriesIconHtml(m, escHtml);
           return `
             <button type="button" class="script-ai-model-item" data-model-id="${escHtml(m.id)}"
               style="display:block;width:100%;text-align:left;padding:10px 12px;margin:4px 0;border-radius:10px;border:1px solid ${isActive ? 'var(--primary,var(--info))' : 'var(--border)'};background:${isActive ? 'rgba(59,130,246,0.08)' : 'transparent'};cursor:pointer;color:inherit;">
-              <div style="font-weight:600;font-size:13px;">${title}${isActive ? ' <span style="color:var(--primary,var(--info));font-size:11px;">' + t('当前') + '</span>' : ''}</div>
+              <div class="script-ai-model-title"><span class="script-ai-model-name">${icon}${title}</span>${isActive ? ' <span style="color:var(--primary,var(--info));font-size:11px;">' + t('当前') + '</span>' : ''}</div>
               <div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">${sub}</div>
             </button>
           `;
@@ -118,7 +142,7 @@
             const id = btn.getAttribute('data-model-id');
             const m = models.find(x => String(x.id) === String(id));
             if (!m) return;
-            const value = { id: m.id, name: m.name || m.id, provider_name: m.provider_name || '' };
+            const value = { id: m.id, name: m.name || m.id, provider_name: m.provider_name || '', series_icon_url: safeSeriesIconUrl(m.series_icon_url) };
             this._setScriptAiModel(value);
             onSelect?.(value);
             close();
@@ -139,13 +163,28 @@
             id: m.id,
             name: m.name || m.alias || m.id,
             provider_name: m.provider_name || m.provider || '',
-            upstream_model_id: m.upstream_model_id || ''
+            upstream_model_id: m.upstream_model_id || '',
+            series_icon_url: safeSeriesIconUrl(m.series_icon_url)
           }))
           .sort((a, b) => {
             const pa = (a.provider_name || '').localeCompare(b.provider_name || '', 'zh');
             if (pa !== 0) return pa;
             return (a.name || '').localeCompare(b.name || '', 'zh');
           });
+        if (selected?.id) {
+          const latest = models.find(m => String(m.id) === String(selected.id));
+          if (latest) {
+            const refreshed = {
+              id: latest.id,
+              name: latest.name || latest.id,
+              provider_name: latest.provider_name || '',
+              series_icon_url: safeSeriesIconUrl(latest.series_icon_url)
+            };
+            this._setScriptAiModel(refreshed);
+            const currentEl = document.querySelector('.script-ai-model-picker-current');
+            if (currentEl) setHTML(currentEl, `${t('当前：')}${this._formatScriptAiModelLabel(refreshed)}`);
+          }
+        }
         render();
         searchEl.focus();
       } catch (e) {

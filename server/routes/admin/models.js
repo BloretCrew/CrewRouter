@@ -16,6 +16,7 @@ const { normalizeTestUserAgent } = require('../../utils/model-test');
 const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('../../utils/billing');
 const { normalizeExternalRankings } = require('../../utils/benchmark-rankings');
 const { syncExternalBenchmarks, importExternalBenchmarks } = require('../../utils/benchmark-ranking-sync');
+const { fillMissingModelSeries, isSupportedSeriesIconUrl } = require('../../utils/model-series');
 
 const { addModelsToFrontierTeams, purgeModelsCompletely } = require('./shared');
 
@@ -93,6 +94,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
   const modelId = id || crypto.randomUUID();
   const upstreamModelId = req.body.upstream_model_id || modelId;
   const name = alias || upstreamModelId;
+  const hasSeriesField = Object.prototype.hasOwnProperty.call(req.body, 'series');
   let client;
   try {
     if (enabled === false) {
@@ -107,7 +109,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         provider = EXCLUDED.provider,
-        series = EXCLUDED.series,
+        series = CASE WHEN $30::boolean THEN EXCLUDED.series ELSE models.series END,
         description = EXCLUDED.description,
         enabled = COALESCE($6::boolean, models.enabled),
         input_price_per_1k_tokens = EXCLUDED.input_price_per_1k_tokens,
@@ -144,7 +146,10 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         benchmark_rankings = EXCLUDED.benchmark_rankings
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', thinking_model_id || '', non_thinking_model_id || '',
-      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true, JSON.stringify(normalizeExternalRankings(benchmark_rankings))]);
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true, JSON.stringify(normalizeExternalRankings(benchmark_rankings)), hasSeriesField]);
+    if (!series) {
+      await fillMissingModelSeries(client || pool, [{ id: modelId, name, alias: alias || '', upstream_model_id: upstreamModelId, series: '' }], { inTransaction: !!client });
+    }
 
     if (enabled === false) {
       const keyIds = await clearDisabledModelBindings(client, [modelId]);
@@ -278,6 +283,7 @@ router.post('/models/batch-add', requireAuth, requireProviderManager, async (req
   try {
     let added = 0;
     const newModelUuids = [];
+    const newModels = [];
     for (const modelId of modelIds) {
       // 同一供应商下同名模型不重复添加
       const existing = await pool.query(
@@ -293,8 +299,10 @@ router.post('/models/batch-add', requireAuth, requireProviderManager, async (req
         [uuid, modelId, provider, modelId]
       );
       newModelUuids.push(uuid);
+      newModels.push({ id: uuid, name: modelId, upstream_model_id: modelId, series: '' });
       added++;
     }
+    if (newModels.length) await fillMissingModelSeries(pool, newModels);
     // 新模型自动启用到前沿 Team
     if (newModelUuids.length > 0) {
       try {
@@ -499,14 +507,17 @@ router.get('/series-icons', requireAuth, requireProviderManager, async (req, res
 // 设置系列图标
 router.post('/series-icons', requireAuth, requireProviderManager, async (req, res) => {
   const { name, icon_url } = req.body;
-  if (!name) return res.status(400).json({ error: '系列名称不能为空' });
+  const seriesName = String(name ?? '').trim();
+  const iconUrl = String(icon_url ?? '').trim();
+  if (!seriesName) return res.status(400).json({ error: '系列名称不能为空' });
+  if (iconUrl && !isSupportedSeriesIconUrl(iconUrl)) return res.status(400).json({ error: '图标 URL 无效' });
   try {
     await pool.query(
       `INSERT INTO series (name, icon_url) VALUES ($1, $2)
        ON CONFLICT (name) DO UPDATE SET icon_url = $2`,
-      [name, icon_url || '']
+      [seriesName, iconUrl]
     );
-    Logger.info(`[系列图标] 设置: ${name}`);
+    Logger.info(`[系列图标] 设置: ${seriesName}`);
     res.json({ success: true });
   } catch (error) {
     Logger.error('[设置系列图标] 错误:', error);

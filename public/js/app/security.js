@@ -64,6 +64,8 @@
         x: '/auth/x?bind=1',
         openai: '/auth/openai?bind=1',
         linuxdo: '/auth/linuxdo?bind=1',
+        discord: '/auth/discord?bind=1',
+        microsoft: '/auth/microsoft?bind=1',
         feishu: '/auth/feishu?bind=1',
         passport: '/auth/passport?bind=1',
       };

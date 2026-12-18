@@ -12,6 +12,8 @@ const PROVIDER_LABELS = {
   x: 'X',
   openai: 'ChatGPT',
   linuxdo: 'LinuxDo',
+  discord: 'Discord',
+  microsoft: 'Microsoft',
 };
 
 function providerLabel(provider) {
