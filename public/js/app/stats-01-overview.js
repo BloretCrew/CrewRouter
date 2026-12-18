@@ -4,11 +4,13 @@
   Object.assign(parts, {
     async loadLiveActivity() {
       const wrap = document.getElementById('liveActivitySection');
-      if (!wrap) return;
+      if (!wrap || this.currentPage !== 'stats' || document.hidden) return;
+      const seq = (this._liveActivityLoadSeq = (this._liveActivityLoadSeq || 0) + 1);
       try {
         const res = await fetch('/api/client-events/live?window=300');
         if (!res.ok) throw new Error('live activity failed');
         const data = await res.json();
+        if (seq !== this._liveActivityLoadSeq || this.currentPage !== 'stats' || document.hidden) return;
         const sources = Array.isArray(data.sources) ? data.sources : [];
         const sessions = Array.isArray(data.sessions) ? data.sessions : [];
         const machines = data.machines && typeof data.machines === 'object' ? Object.values(data.machines) : [];

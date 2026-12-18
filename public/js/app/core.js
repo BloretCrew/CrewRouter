@@ -66,6 +66,18 @@
     _bindHashRouting() {
       if (this._hashRouteBound) return;
       this._hashRouteBound = true;
+      const isMobileViewport = () => {
+        const width = window.innerWidth || document.documentElement?.clientWidth || 0;
+        const media = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 640px)').matches : false;
+        return width <= 640 || (window.innerWidth === 0 && media);
+      };
+      let lastMobileViewport = isMobileViewport();
+      window.addEventListener('resize', () => {
+        const mobileViewport = isMobileViewport();
+        if (mobileViewport === lastMobileViewport) return;
+        lastMobileViewport = mobileViewport;
+        this._syncStatsViewport?.();
+      });
       window.addEventListener('hashchange', () => {
         if (this._ignoreHashChange) return;
         const restored = this._parseConsoleHash(location.hash);
@@ -438,34 +450,68 @@
     },
 
     async loadPage(page) {
-      // 清除统计页面的自动刷新定时器
+      // 离开页面时统一清理刷新定时器，避免后台继续请求并改写隐藏页面。
       if (this._statsRefreshTimer) {
         clearInterval(this._statsRefreshTimer);
         this._statsRefreshTimer = null;
       }
+      if (this._liveActivityTimer) {
+        clearInterval(this._liveActivityTimer);
+        this._liveActivityTimer = null;
+      }
+      this._liveActivityLoadSeq = (this._liveActivityLoadSeq || 0) + 1;
+      this._statsLoadSeq = (this._statsLoadSeq || 0) + 1;
+      if (page !== 'stats') {
+        this._setStatsLoadingState?.(false);
+      }
+      if (page !== 'projectWork') {
+        document.getElementById('projectWorkStatus')?.classList.remove('is-loading');
+      }
 
       this._pageCacheTimes = this._pageCacheTimes || {};
+      this._pageCacheLoading = this._pageCacheLoading || Object.create(null);
       const now = Date.now();
       const CACHE_TTL_MS = 30000;
       const runWithLocalCache = async (cacheKey, loader) => {
         const lastLoaded = this._pageCacheTimes[cacheKey] || 0;
+        const inFlight = this._pageCacheLoading[cacheKey];
         if (lastLoaded > 0) {
           // 已有本地渲染内容：立即保持当前视图，仅在过期时后台静默刷新
           if (now - lastLoaded >= CACHE_TTL_MS) {
-            this._pageCacheTimes[cacheKey] = now;
-            Promise.resolve(loader()).catch(() => {});
+            if (!inFlight) {
+              let task;
+              task = Promise.resolve()
+                .then(loader)
+                .then(() => { this._pageCacheTimes[cacheKey] = Date.now(); })
+                .catch(() => {})
+                .finally(() => {
+                  if (this._pageCacheLoading[cacheKey] === task) delete this._pageCacheLoading[cacheKey];
+                });
+              this._pageCacheLoading[cacheKey] = task;
+            }
             return { ranLoader: false, fresh: false };
           }
           return { ranLoader: false, fresh: true };
         }
-        this._pageCacheTimes[cacheKey] = now;
-        try {
-          await loader();
-          return { ranLoader: true, fresh: false };
-        } catch (err) {
-          this._pageCacheTimes[cacheKey] = 0;
-          throw err;
+        if (inFlight) {
+          await inFlight;
+          return { ranLoader: false, fresh: true };
         }
+        let task;
+        task = (async () => {
+          try {
+            await loader();
+            this._pageCacheTimes[cacheKey] = Date.now();
+          } catch (err) {
+            this._pageCacheTimes[cacheKey] = 0;
+            throw err;
+          } finally {
+            if (this._pageCacheLoading[cacheKey] === task) delete this._pageCacheLoading[cacheKey];
+          }
+        })();
+        this._pageCacheLoading[cacheKey] = task;
+        await task;
+        return { ranLoader: true, fresh: false };
       };
 
       switch (page) {
@@ -500,8 +546,10 @@
             await this.loadStats();
             await this.loadLiveActivity();
           });
+          this._syncStatsViewport?.();
           if (this._liveActivityTimer) clearInterval(this._liveActivityTimer);
           this._liveActivityTimer = setInterval(() => {
+            if (this.currentPage !== 'stats' || document.hidden) return;
             this.loadLiveActivity();
           }, 30000);
           break;
@@ -509,6 +557,7 @@
           await runWithLocalCache('projectWork', () => this.loadProjectWorkStats());
           if (this._statsRefreshTimer) clearInterval(this._statsRefreshTimer);
           this._statsRefreshTimer = setInterval(() => {
+            if (this.currentPage !== 'projectWork' || document.hidden) return;
             this.loadProjectWorkStats();
           }, 30000);
           break;

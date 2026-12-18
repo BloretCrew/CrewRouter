@@ -222,14 +222,17 @@
       window.CrewRouterQuotaStats?.refresh('admin');
       // 防止 3s 轮询与手动切换叠加时的乱序覆盖
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
-      this._setStatsLoadingState?.(true);
+      const days = document.getElementById('adminStatsDays')?.value || '30';
+      const queryChanged = Boolean(this.stats) && this._statsQuerySignature !== days;
+      this._statsQuerySignature = days;
+      const hasExistingData = Boolean(this.stats) && !queryChanged;
+      this._setStatsLoadingState?.(true, { preserveContent: hasExistingData });
       const details = document.getElementById('detailedStats');
       if (details) {
         details.setAttribute('aria-busy', 'true');
-        setHTML(details, pageLoadingHtml(t('加载统计数据...'), { compact: true }));
+        if (!hasExistingData) setHTML(details, pageLoadingHtml(t('加载统计数据...'), { compact: true }));
       }
       try {
-        const days = document.getElementById('adminStatsDays')?.value || '30';
         const [response] = await Promise.all([fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`), chartReady]);
         if (document.getElementById('statsTabMulti')?.style.display === 'block') {
           window.CrewRouterMultiDimension?.load('admin');
@@ -242,8 +245,9 @@
         if (seq !== this._statsLoadSeq) return; // 过期响应丢弃
         const signature = JSON.stringify(data);
         if (signature === this._statsDataSignature) {
+          const mobile = this._isMobileStatsViewport?.() ?? window.innerWidth <= 640;
           const healthHost = document.getElementById('mAdminStatsHealth');
-          if (healthHost && !healthHost.querySelector('.m-health-card') && this._mHealthData) {
+          if (mobile && healthHost && !healthHost.querySelector('.m-health-card') && this._mHealthData) {
             this._renderMobileHealthStats(this._mHealthData);
           }
           details?.removeAttribute('aria-busy');
@@ -335,10 +339,12 @@
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
         const msg = error.message || t('加载统计数据失败');
-        const el = document.getElementById('detailedStats');
-        if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)}</p>`);
-        const healthHost = document.getElementById('mAdminStatsHealth');
-        if (healthHost) setHTML(healthHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(msg)}</span></div>`);
+        if (!hasExistingData) {
+          const el = document.getElementById('detailedStats');
+          if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)}</p>`);
+          const healthHost = document.getElementById('mAdminStatsHealth');
+          if (healthHost) setHTML(healthHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(msg)}</span></div>`);
+        }
       } finally {
         if (seq === this._statsLoadSeq) {
           details?.removeAttribute('aria-busy');

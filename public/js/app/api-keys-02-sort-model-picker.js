@@ -56,10 +56,13 @@ async createKeyTag() {
     _bindApiKeyTagsResizeObserver() {
       const list = document.getElementById('apiKeysList');
       if (!list) return;
+      if (this._apiKeyTagsResizeTarget === list && this._apiKeyTagsResizeObserver) return;
       if (this._apiKeyTagsResizeObserver) {
         this._apiKeyTagsResizeObserver.disconnect();
+        this._apiKeyTagsResizeObserver = null;
       }
       if (typeof ResizeObserver === 'undefined') {
+        this._apiKeyTagsResizeTarget = list;
         if (!this._apiKeyTagsResizeBound) {
           this._apiKeyTagsResizeBound = true;
           window.addEventListener('resize', () => this._fitAllApiKeyTags());
@@ -71,6 +74,7 @@ async createKeyTag() {
         clearTimeout(timer);
         timer = setTimeout(() => this._fitAllApiKeyTags(), 50);
       });
+      this._apiKeyTagsResizeTarget = list;
       this._apiKeyTagsResizeObserver.observe(list);
     },
 

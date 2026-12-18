@@ -4,16 +4,32 @@
   Object.assign(parts, {
     async loadApiKeys() {
       const container = setBloraState('apiKeysList', 'loading');
-      if (container && !(this._lastApiKeys || []).length) {
+      const hadRenderedKeys = Boolean(container?.querySelector('.api-key-groups'));
+      if (container && !hadRenderedKeys) {
         setHTML(container, pageLoadingHtml(t('加载 API 密钥...')));
       }
-      await this.loadKeyTags();
+      const seq = (this._apiKeysLoadSeq = (this._apiKeysLoadSeq || 0) + 1);
       try {
-        const res = await fetch('/api/user/api-keys');
+        const [, res] = await Promise.all([
+          this.loadKeyTags(),
+          fetch('/api/user/api-keys')
+        ]);
+        if (seq !== this._apiKeysLoadSeq) return;
         if (!res.ok) return;
         const apiKeys = await res.json();
         if (!Array.isArray(apiKeys)) return;
+        if (seq !== this._apiKeysLoadSeq) return;
         this._lastApiKeys = apiKeys;
+
+        const signature = JSON.stringify(apiKeys);
+        const canReuseRenderedKeys = signature === this._apiKeysDataSignature
+          && hadRenderedKeys
+          && Boolean(container?.querySelector('.api-key-groups'));
+        if (canReuseRenderedKeys) {
+          setBloraState('apiKeysList', 'success');
+          this._applyKeyTagFilter();
+          return;
+        }
 
         // 计费和用量归发起者；成员仅能查看共享 Key，不能将其消费计入个人概览。
         let totalReqs = 0, totalTokens = 0, totalCost = 0;
@@ -39,6 +55,7 @@
         if (apiKeys.length === 0) {
           this._setApiKeysSearchVisible(false);
           setBloraState('apiKeysList', 'empty');
+          this._apiKeysDataSignature = signature;
           setHTML(container, '<p style="text-align:center;color:var(--muted-foreground);padding:40px;">' + t('暂无 API 密钥，点击上方按钮一键创建') + '</p>');
           return;
         }
@@ -75,12 +92,15 @@
           <p>${escapeHtml(t('试试其他关键词，或清除搜索与标签筛选'))}</p>
           <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.clearApiKeyFilters()">${escapeHtml(t('清除筛选'))}</button>
         </div>`);
+        this._apiKeysDataSignature = signature;
         this._applyKeyTagFilter();
         // 等布局完成后再计算标签溢出
         requestAnimationFrame(() => this._fitAllApiKeyTags());
         this._bindApiKeyTagsResizeObserver();
       } catch (error) {
+        if (seq !== this._apiKeysLoadSeq) return;
         console.error(t('加载API密钥失败:'), error);
+        this._apiKeysDataSignature = null;
         setBloraState('apiKeysList', 'error');
         if (container) setHTML(container, '<p style="text-align:center;color:var(--destructive);padding:40px;">' + t('加载失败，请刷新重试') + '</p>');
       }

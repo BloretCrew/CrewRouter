@@ -154,6 +154,9 @@
         ? `${t('模型队列共')}${queueLen}${t('个，悬停查看 · 失败时按顺序回退')}`
         : (hasModel ? modelDisplay : t('尚未绑定模型，可点击「模型队列」配置'));
 
+      const iconHtml = hasModel && safeHttpUrl(key.current_model_series_icon_url)
+        ? `<img class="api-key-route-pill-icon" src="${escapeHtml(safeHttpUrl(key.current_model_series_icon_url))}" alt="" onerror="this.remove()">`
+        : '';
       return `
         <div class="api-key-route-pill-wrap">
           <button type="button"
@@ -162,6 +165,7 @@
             onclick="app.showKeyModels(${key.id})"
             ${hoverAttrs}>
             <span class="api-key-route-pill-label">${t('路由')}</span>
+            ${iconHtml}
             <span class="api-key-route-pill-model">${escapeHtml(label)}</span>
             ${hasQueue ? `<span class="blora-tag api-key-route-pill-count" data-variant="neutral">${queueLen}</span>` : ''}
           </button>
@@ -193,8 +197,12 @@
           ${queue.map((item, i) => {
             const name = item.name || item.model_id || item.id || t('未知模型');
             const isPrimary = i === 0;
+            const iconHtml = safeHttpUrl(item.series_icon_url)
+              ? `<img class="api-key-route-queue-icon" src="${escapeHtml(safeHttpUrl(item.series_icon_url))}" alt="" onerror="this.remove()">`
+              : '';
             return `<li class="api-key-route-queue-tip-item${isPrimary ? ' is-primary' : ''}">
               <span class="api-key-route-queue-tip-order">${i + 1}</span>
+              ${iconHtml}
               <span class="api-key-route-queue-tip-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
               ${isPrimary ? '<span class="api-key-route-queue-tip-badge">' + t('首选') + '</span>' : ''}
             </li>`;
@@ -326,8 +334,16 @@
 
       if (container) container.style.display = 'flex';
       const html = this._renderKeyTagChipsHtml();
-      if (chips) setHTML(chips, html);
-      this._apiKeysFilterBar?.setOptions('tag', (this._keyTags || []).map(tg => ({ value: String(tg.id), label: tg.name })));
+      if (chips && this._keyTagBarHtml !== html) {
+        setHTML(chips, html);
+        this._keyTagBarHtml = html;
+      }
+      const tagOptions = (this._keyTags || []).map(tg => ({ value: String(tg.id), label: tg.name }));
+      const optionsSignature = JSON.stringify(tagOptions);
+      if (this._apiKeysFilterBar && this._keyTagOptionsSignature !== optionsSignature) {
+        this._apiKeysFilterBar.setOptions('tag', tagOptions);
+        this._keyTagOptionsSignature = optionsSignature;
+      }
     },
 
     toggleKeyTagFilter(tagId) {
@@ -399,6 +415,7 @@
 
       bar.mount();
       bar.setOptions('tag', (this._keyTags || []).map(tg => ({ value: String(tg.id), label: tg.name })));
+      this._keyTagOptionsSignature = JSON.stringify((this._keyTags || []).map(tg => ({ value: String(tg.id), label: tg.name })));
       const st = bar.getState();
       this._apiKeysSearch = st.q || '';
       this._keyTagFilter = st.tag ? Number(st.tag) : null;

@@ -103,8 +103,11 @@
         todayCost: todayCst,
         yesterdayCost: yestCst
       };
-      this._renderMobileHealthStats(this._mHealthData);
-      window.CrewRouterStatsBento?.renderAdmin(this.stats, this);
+      if (this._isMobileStatsViewport?.() ?? window.innerWidth <= 640) {
+        this._renderMobileHealthStats(this._mHealthData);
+      } else {
+        window.CrewRouterStatsBento?.renderAdmin(this.stats, this);
+      }
       if (this._mHealthMetric && this._mHealthMetric !== 'all') {
         this._renderMobileHealthDetail(this._mHealthMetric);
       }
@@ -129,6 +132,17 @@
         const arrow = isUp ? '<span data-fluent-icon="arrow-up-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="arrow-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>';
         const colorClass = isUp ? 'trend-up' : 'trend-down';
         setHTML(element, `<span class="${colorClass}">${arrow} ${Math.abs(change)}%</span>`);
+      }
+    },
+
+    _syncAdminStatsViewport() {
+      if (this.currentPage !== 'adminStats' || !this.stats) return;
+      const mobile = this._isMobileStatsViewport?.() ?? window.innerWidth <= 640;
+      if (mobile) {
+        if (this._mHealthData) this._renderMobileHealthStats(this._mHealthData);
+        if (this._mHealthMetric && this._mHealthMetric !== 'all') {
+          this._renderMobileHealthDetail(this._mHealthMetric);
+        }
       }
     },
 
@@ -252,12 +266,12 @@
       return `${Math.round(Number(value)).toLocaleString('zh-CN')}ms`;
     },
 
-    _setStatsLoadingState(loading) {
+    _setStatsLoadingState(loading, options = {}) {
       const page = document.getElementById('adminStatsPage');
       if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
       const overviewCards = document.querySelectorAll('#adminStatsPage #statsTabOverview .stats-overview-card');
       overviewCards.forEach(c => c.classList.toggle('is-stats-loading', Boolean(loading)));
-      if (!loading) return;
+      if (!loading || options.preserveContent) return;
       const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const healthHost = document.getElementById('mAdminStatsHealth');
       if (healthHost && !healthHost.querySelector('.m-health-card')) {
@@ -381,7 +395,7 @@
     _renderMobileHealthDetail(metricKey) {
       const host = document.getElementById('mAdminHealthDetailPage');
       const m = this._mHealthData;
-      if (!host) return;
+      if (!host || !this._isMobileStatsViewport?.()) return;
       if (!m) {
         setHTML(host, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载数据...'))}</span></div>`);
         return;
@@ -521,6 +535,7 @@
     _renderMobileHealthStats(m) {
       const host = document.getElementById('mAdminStatsHealth');
       if (!host) return;
+      if (!this._isMobileStatsViewport?.() && window.innerWidth > 640) return;
       host.classList.remove('is-refreshing');
       if (window.CrewRouterStatsMobile?.renderAdmin) {
         window.CrewRouterStatsMobile.renderAdmin(host, m, this);

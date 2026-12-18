@@ -14,10 +14,10 @@
       return Number(num).toLocaleString();
     },
 
-    _setStatsLoadingState(loading) {
+    _setStatsLoadingState(loading, options = {}) {
       const page = document.getElementById('statsPage');
       if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
-      if (!loading) return;
+      if (!loading || options.preserveContent) return;
       const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const mHost = document.getElementById('mStatsHealth');
       if (mHost) {
@@ -45,8 +45,15 @@
       });
     },
 
+    _isMobileStatsViewport() {
+      return window.innerWidth <= 640
+        || (window.innerWidth === 0 && document.documentElement?.clientWidth <= 640)
+        || (window.innerWidth === 0 && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 640px)').matches);
+    },
+
     _applyStatsData(data) {
       this._statsData = data;
+      this._statsDataSignature = JSON.stringify(data);
       this._renderStatsOverview();
       this._renderOverviewInsights();
       this._renderDailyCharts();
@@ -65,25 +72,42 @@
     },
 
     async _fetchStats(params) {
+      const lastParams = this._statsQuerySignature || '';
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
-      this._setStatsLoadingState(true);
+      const queryChanged = Boolean(this._statsData) && lastParams !== params;
+      this._statsQuerySignature = params;
+      const hasExistingData = Boolean(this._statsData) && !queryChanged;
+      this._setStatsLoadingState(true, { preserveContent: hasExistingData });
       const details = document.getElementById('detailedStats');
       if (details) {
         details.setAttribute('aria-busy', 'true');
-        setHTML(details, pageLoadingHtml(t('正在加载统计数据...'), { compact: true }));
+        if (!hasExistingData) setHTML(details, pageLoadingHtml(t('正在加载统计数据...'), { compact: true }));
       }
       try {
         const res = await fetch(`/api/user/stats?${params}`);
         if (!res.ok) throw new Error(t('加载失败'));
         const data = await res.json();
         if (seq !== this._statsLoadSeq) return; // 丢弃过期响应
+        const signature = JSON.stringify(data);
+        if (signature === this._statsDataSignature && this._statsData) {
+          // 相同数据不重绘图表和表格，避免定时刷新造成页面跳动。
+          if (this._isMobileStatsViewport() && this._mHealthData) {
+            const mobileHost = document.getElementById('mStatsHealth');
+            if (mobileHost && !mobileHost.querySelector('.m-health-card')) {
+              this._renderMobileHealthStats(this._mHealthData);
+            }
+          }
+          return;
+        }
         this._applyStatsData(data);
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
-        if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
-        const mHost = document.getElementById('mStatsHealth');
-        if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
+        if (!hasExistingData) {
+          if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
+          const mHost = document.getElementById('mStatsHealth');
+          if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
+        }
       } finally {
         if (seq === this._statsLoadSeq) {
           details?.removeAttribute('aria-busy');
@@ -165,15 +189,29 @@
       this._renderTrend('todayTokensTrend', todayData ? parseInt(todayData.tokens) : 0, yesterdayData ? parseInt(yesterdayData.tokens) : 0);
       this._renderTrend('todayCostTrend', todayData ? parseFloat(todayData.cost) : 0, yesterdayData ? parseFloat(yesterdayData.cost) : 0);
 
-      // 渲染移动端 Apple Health 风格摘要与提要卡片
-      this._renderMobileHealthStats({
+      this._mHealthData = {
         totalReqs, totalTokens, totalPrompt, totalCompletion, totalCached,
         totalCost, avgLatency, identifiedRate, activeSources, unknownReqs,
         days, daily, todayData, yesterdayData
-      });
+      };
+      // 统计页在 640px 处切换移动端与桌面端两套视图，只渲染实际可见的一侧。
+      if (this._isMobileStatsViewport()) {
+        this._renderMobileHealthStats(this._mHealthData);
+      } else {
+        window.CrewRouterStatsBento?.renderUser(d, this);
+      }
+    },
 
-      // 渲染桌面端模块化 Bento 统计看板
-      window.CrewRouterStatsBento?.renderUser(d, this);
+    _syncStatsViewport() {
+      if (this.currentPage !== 'stats' || !this._statsData) return;
+      const mobile = this._isMobileStatsViewport();
+      if (mobile) {
+        if (!this._mHealthData) return;
+        this._renderMobileHealthStats(this._mHealthData);
+        if (this._mHealthMetric && this._mHealthMetric !== 'all') {
+          this._renderMobileHealthDetail(this._mHealthMetric);
+        }
+      }
     },
 
     _jumpMobileStatsTab(tabName) {
@@ -282,7 +320,7 @@
     _renderMobileHealthDetail(metricKey) {
       const host = document.getElementById('mHealthDetailPage');
       const d = this._statsData;
-      if (!host) return;
+      if (!host || !this._isMobileStatsViewport()) return;
       if (!d) {
         setHTML(host, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载数据...'))}</span></div>`);
         return;
@@ -445,6 +483,7 @@
     _renderMobileHealthStats(m) {
       const host = document.getElementById('mStatsHealth');
       if (!host) return;
+      if (!this._isMobileStatsViewport()) return;
       if (window.CrewRouterStatsMobile?.renderUser) {
         window.CrewRouterStatsMobile.renderUser(host, m, this);
         return;

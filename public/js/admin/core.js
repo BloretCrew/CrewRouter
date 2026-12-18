@@ -161,6 +161,18 @@
     _bindHashRouting() {
       if (this._hashRouteBound) return;
       this._hashRouteBound = true;
+      const isMobileViewport = () => {
+        const width = window.innerWidth || document.documentElement?.clientWidth || 0;
+        const media = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 640px)').matches : false;
+        return width <= 640 || (window.innerWidth === 0 && media);
+      };
+      let lastMobileViewport = isMobileViewport();
+      window.addEventListener('resize', () => {
+        const mobileViewport = isMobileViewport();
+        if (mobileViewport === lastMobileViewport) return;
+        lastMobileViewport = mobileViewport;
+        this._syncAdminStatsViewport?.();
+      });
       window.addEventListener('hashchange', () => {
         if (this._ignoreHashChange) return;
         const restored = this._parseAdminHash(location.hash);
@@ -634,18 +646,20 @@
           this._statsRefreshTimer = null;
           return;
         }
+        if (document.hidden) return;
         if (this._statsRefreshInFlight) return;
         this._statsRefreshInFlight = true;
         Promise.resolve(this.loadStats()).finally(() => { this._statsRefreshInFlight = false; });
       }, ms);
     },
 
-      async loadPage(page, options = {}) {
+    async loadPage(page, options = {}) {
       // 清除自动刷新定时器
       if (this._statsRefreshTimer) {
         clearInterval(this._statsRefreshTimer);
         this._statsRefreshTimer = null;
       }
+      this._statsLoadSeq = (this._statsLoadSeq || 0) + 1;
 
       switch (page) {
         case 'adminStats':
