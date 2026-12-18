@@ -219,6 +219,13 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
         hasClientSecret: !!settings.openai_login.clientSecret,
       };
     }
+    if (settings.linuxdo_login && typeof settings.linuxdo_login === 'object') {
+      settings.linuxdo_login = {
+        ...settings.linuxdo_login,
+        clientSecret: settings.linuxdo_login.clientSecret ? MASKED_SECRET : '',
+        hasClientSecret: !!settings.linuxdo_login.clientSecret,
+      };
+    }
     if (settings.agent_web) {
       settings.agent_web = maskAgentWebConfig(settings.agent_web);
     }

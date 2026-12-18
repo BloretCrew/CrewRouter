@@ -11,6 +11,7 @@ const routeModules = {
   './apple-auth': () => require('./apple-auth'),
   './x-auth': () => require('./x-auth'),
   './openai-auth': () => require('./openai-auth'),
+  './linuxdo-auth': () => require('./linuxdo-auth'),
   './oauth-github': () => require('./oauth-github'),
   './feishu': () => require('./feishu'),
   './passport-auth': () => require('./passport-auth'),

@@ -93,6 +93,9 @@ function verifyIdToken(token, jwks, options = {}) {
       emailVerified: claims.email_verified === true || claims.email_verified === 'true',
       name: typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim() : null,
       picture: typeof claims.picture === 'string' && claims.picture.trim() ? claims.picture.trim() : null,
+      username: typeof claims.username === 'string' && claims.username.trim() ? claims.username.trim() : null,
+      login: typeof claims.login === 'string' && claims.login.trim() ? claims.login.trim() : null,
+      avatarUrl: typeof claims.avatar_url === 'string' && claims.avatar_url.trim() ? claims.avatar_url.trim() : null,
     },
   };
 }

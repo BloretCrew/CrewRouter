@@ -10,7 +10,7 @@ const { issueSession, saveSession } = require('./session');
 const { applyEmbeddedSessionCookie } = require('../../middleware/session-cookie');
 const Logger = require('../../logger');
 
-const LABELS = { google: 'Google', apple: 'Apple', x: 'X', openai: 'ChatGPT' };
+const LABELS = { google: 'Google', apple: 'Apple', x: 'X', openai: 'ChatGPT', linuxdo: 'LinuxDo' };
 const SHARED_CALLBACK_ERRORS = new Set(['oauth_request_failed', 'oauth_jwks_invalid']);
 const CALLBACK_ERRORS = {
   google: new Set([
@@ -36,9 +36,15 @@ const CALLBACK_ERRORS = {
     'openai_invite_exhausted', 'openai_closed', 'openai_account_disabled',
     'openai_identity_conflict', 'openai_provider_already_bound', 'openai_username_unavailable',
   ]),
+  linuxdo: new Set([
+    'linuxdo_token_failed', 'linuxdo_id_token_invalid', 'linuxdo_discovery_invalid',
+    'linuxdo_invite_required', 'linuxdo_invite_exhausted', 'linuxdo_closed',
+    'linuxdo_account_disabled', 'linuxdo_identity_conflict',
+    'linuxdo_provider_already_bound', 'linuxdo_username_unavailable',
+  ]),
 };
 const BIND_CALLBACK_ERRORS = new Set([
-  'apple_redirect_invalid', 'openai_discovery_invalid',
+  'apple_redirect_invalid', 'openai_discovery_invalid', 'linuxdo_discovery_invalid',
   'oauth_request_failed', 'oauth_jwks_invalid',
 ]);
 
@@ -68,7 +74,7 @@ function entryErrorCode(provider, error) {
   const code = typeof error?.code === 'string' ? error.code : '';
   if (code === `${provider}_not_configured` || code === `${provider}_redirect_invalid`
       || code === 'oauth_request_failed' || code === 'oauth_jwks_invalid') return code;
-  if (provider === 'openai' && code === 'openai_discovery_invalid') return code;
+  if ((provider === 'openai' || provider === 'linuxdo') && code === `${provider}_discovery_invalid`) return code;
   return null;
 }
 
@@ -80,14 +86,20 @@ function sessionUserId(req) {
 
 function safeUsername(provider, name, subject) {
   const base = String(name || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 50);
-  const prefix = provider === 'google' ? 'gg' : provider === 'apple' ? 'ap' : provider === 'x' ? 'x' : 'oa';
+  const prefix = provider === 'google' ? 'gg'
+    : provider === 'apple' ? 'ap'
+      : provider === 'x' ? 'x'
+        : provider === 'linuxdo' ? 'ld' : 'oa';
   const fallback = `${prefix}_${String(subject).replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'user'}`;
   return base.length >= 3 ? base : fallback.slice(0, 50);
 }
 
 async function allocateUsername(client, provider, name, subject) {
   const base = safeUsername(provider, name, subject);
-  const suffixTag = provider === 'google' ? 'gg' : provider === 'apple' ? 'ap' : provider === 'x' ? 'x' : 'oa';
+  const suffixTag = provider === 'google' ? 'gg'
+    : provider === 'apple' ? 'ap'
+      : provider === 'x' ? 'x'
+        : provider === 'linuxdo' ? 'ld' : 'oa';
   for (let suffix = 0; suffix < 1000; suffix++) {
     const candidate = suffix ? `${base.slice(0, 47)}_${suffixTag}${suffix}` : base;
     const found = await client.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [candidate]);

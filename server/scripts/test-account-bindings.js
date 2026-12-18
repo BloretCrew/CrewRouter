@@ -14,6 +14,7 @@ const googleState = require('../services/account/google-state');
 const appleState = require('../services/account/apple-state');
 const xState = require('../services/account/x-state');
 const openaiState = require('../services/account/openai-state');
+const linuxdoState = require('../services/account/linuxdo-state');
 const passportState = require('../utils/passport-login-state');
 
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -172,16 +173,17 @@ function testStateModules() {
     ['apple', appleState, { nonce: 'nonce-apple' }],
     ['x', xState, {}],
     ['openai', openaiState, { nonce: 'nonce-openai' }],
+    ['linuxdo', linuxdoState, { nonce: 'nonce-linuxdo', configHash: 'b'.repeat(64) }],
   ]) {
     const bindReq = { session: {}, sessionID: `session-${provider}-bind` };
     const issued = providerState.issueState(bindReq, {
-      configurationHash: configHash, codeVerifier: 'verifier', bindUserId: 44, ...extra,
+      configurationHash: extra.configHash || configHash, codeVerifier: 'verifier', bindUserId: 44, ...extra,
     });
     const consumedBind = providerState.consumeState({
       session: bindReq.session,
       sessionID: bindReq.sessionID,
       query: { state: issued, code: 'code' },
-    }, { configurationHash: configHash });
+    }, { configurationHash: extra.configHash || configHash });
     assert.equal(consumedBind.bindUserId, 44, `${provider} bind intent`);
   }
 
@@ -256,7 +258,7 @@ function testStateModules() {
        ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
       [JSON.stringify({
         github: { enabled: true }, claude: { enabled: true },
-        google: { enabled: true }, apple: { enabled: true }, x: { enabled: true }, openai: { enabled: true },
+        google: { enabled: true }, apple: { enabled: true }, x: { enabled: true }, openai: { enabled: true }, linuxdo: { enabled: true },
       })]
     );
     await pool.query(
@@ -311,6 +313,14 @@ function testStateModules() {
       })]
     );
     await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('linuxdo_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'linuxdo-client-id', clientSecret: encryptSecret('linuxdo-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/linuxdo/callback`,
+      })]
+    );
+    await pool.query(
       `INSERT INTO settings (key, value) VALUES ('feishu_login', $1::jsonb)
        ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
       [JSON.stringify({
@@ -334,7 +344,7 @@ function testStateModules() {
     assert.equal(byProvider.github.canBind, true);
     assert.equal(byProvider.claude.available, true);
     assert.equal(byProvider.claude.canBind, true);
-    for (const provider of ['google', 'apple', 'x', 'openai']) {
+    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo']) {
       assert.equal(byProvider[provider].available, true, `${provider} available`);
       assert.equal(byProvider[provider].canBind, true, `${provider} canBind`);
     }
@@ -381,7 +391,7 @@ function testStateModules() {
     assert.ok(claudeBindUrl.searchParams.get('nonce'));
     assert.equal(claudeBindUrl.searchParams.get('code_challenge_method'), 'S256');
 
-    for (const provider of ['google', 'apple', 'x', 'openai']) {
+    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo']) {
       const bound = await request(server.port, 'GET', `/auth/${provider}?bind=1`, { cookie: prepared.cookie });
       assert.equal(bound.status, 302, `${provider}: ${JSON.stringify(bound.body)}`);
     }
@@ -396,7 +406,7 @@ function testStateModules() {
       'GitHub state must carry bindUserId');
     assert.ok(stored.some(sess => sess?.claudeLogin?.bindUserId === userId),
       'Claude state must carry bindUserId');
-    for (const provider of ['google', 'apple', 'x', 'openai']) {
+    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo']) {
       assert.ok(stored.some(sess => sess?.[`${provider}Login`]?.bindUserId === userId),
         `${provider} state must carry bindUserId`);
     }

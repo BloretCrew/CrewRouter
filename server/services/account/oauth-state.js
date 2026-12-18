@@ -6,9 +6,20 @@ const crypto = require('node:crypto');
 const STATE_TTL_MS = 10 * 60 * 1000;
 const MAX_CONSUMED_STATES = 10_000;
 const consumedStates = new Map();
+const PROVIDER_LABELS = {
+  google: 'Google',
+  apple: 'Apple',
+  x: 'X',
+  openai: 'ChatGPT',
+  linuxdo: 'LinuxDo',
+};
+
+function providerLabel(provider) {
+  return PROVIDER_LABELS[provider] || '第三方';
+}
 
 function stateError(provider, message) {
-  const label = provider === 'google' ? 'Google' : provider === 'apple' ? 'Apple' : provider === 'x' ? 'X' : 'ChatGPT';
+  const label = providerLabel(provider);
   return Object.assign(new Error(message || `${label} 登录状态无效或已过期，请重新发起登录。`), {
     code: `${provider.toUpperCase()}_STATE_INVALID`,
   });
@@ -77,7 +88,7 @@ function consumeState(req, provider, { configurationHash: configHash, source = '
   }
   if (typeof input.error === 'string' && input.error) {
     delete req.session[`${provider}Login`];
-    throw Object.assign(new Error(input.error_description || `${provider === 'google' ? 'Google' : provider === 'apple' ? 'Apple' : provider === 'x' ? 'X' : 'ChatGPT'} 登录未完成`), {
+    throw Object.assign(new Error(input.error_description || `${providerLabel(provider)} 登录未完成`), {
       code: `${provider.toUpperCase()}_AUTHORIZATION_ERROR`,
       oauthError: input.error,
     });

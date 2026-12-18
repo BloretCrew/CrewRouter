@@ -28,6 +28,7 @@ const REAL_MOUNTS = [
   { id: 'apple-auth', mount: '/auth/apple', module: './apple-auth', feature: 'console', runtime: 'index' },
   { id: 'x-auth', mount: '/auth/x', module: './x-auth', feature: 'console', runtime: 'index' },
   { id: 'openai-auth', mount: '/auth/openai', module: './openai-auth', feature: 'console', runtime: 'index' },
+  { id: 'linuxdo-auth', mount: '/auth/linuxdo', module: './linuxdo-auth', feature: 'console', runtime: 'index' },
   { id: 'oauth-github-legacy', mount: '/auth/github-legacy', module: './oauth-github', feature: 'console', runtime: 'index' },
   { id: 'feishu', mount: '/auth', module: './feishu', feature: 'console', runtime: 'index' },
   { id: 'passport-auth', mount: '/auth', module: './passport-auth', feature: 'console', runtime: 'index' },

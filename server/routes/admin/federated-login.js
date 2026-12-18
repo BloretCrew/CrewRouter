@@ -1,6 +1,6 @@
 'use strict';
 
-// 管理端子路由：Google、Apple、X 与 ChatGPT 登录应用配置。
+// 管理端子路由：Google、Apple、X、ChatGPT 与 LinuxDo 登录应用配置。
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../../models/database');
@@ -13,12 +13,14 @@ const google = require('../../utils/google-login-config');
 const apple = require('../../utils/apple-login-config');
 const x = require('../../utils/x-login-config');
 const openai = require('../../utils/openai-login-config');
+const linuxdo = require('../../utils/linuxdo-login-config');
 
 const PROVIDERS = {
   google: { label: 'Google', route: '/google-login', action: ACTIONS.ADMIN_GOOGLE, get: google.getGoogleLoginConfig, save: google.saveGoogleLoginConfig, view: google.toPublicGoogleConfig, redirect: google.buildRedirectUri, fields: google.FIELDS, requiredFields: google.REQUIRED_FIELDS, httpsRedirect: false },
   apple: { label: 'Apple', route: '/apple-login', action: ACTIONS.ADMIN_APPLE, get: apple.getAppleLoginConfig, save: apple.saveAppleLoginConfig, view: apple.toPublicAppleConfig, redirect: apple.buildRedirectUri, fields: apple.FIELDS, requiredFields: apple.REQUIRED_FIELDS, httpsRedirect: true },
   x: { label: 'X', route: '/x-login', action: ACTIONS.ADMIN_X, get: x.getXLoginConfig, save: x.saveXLoginConfig, view: x.toPublicXConfig, redirect: x.buildRedirectUri, fields: x.FIELDS, requiredFields: x.REQUIRED_FIELDS, httpsRedirect: false },
   openai: { label: 'ChatGPT', route: '/openai-login', action: ACTIONS.ADMIN_OPENAI, get: openai.getOpenAILoginConfig, save: openai.saveOpenAILoginConfig, view: openai.toPublicOpenAIConfig, redirect: openai.buildRedirectUri, fields: openai.FIELDS, requiredFields: openai.REQUIRED_FIELDS, httpsRedirect: false },
+  linuxdo: { label: 'LinuxDo', route: '/linuxdo-login', action: ACTIONS.ADMIN_LINUXDO, get: linuxdo.getLinuxDoLoginConfig, save: linuxdo.saveLinuxDoLoginConfig, view: linuxdo.toPublicLinuxDoConfig, redirect: linuxdo.buildRedirectUri, fields: linuxdo.FIELDS, requiredFields: linuxdo.REQUIRED_FIELDS, httpsRedirect: false },
 };
 
 async function setEnabled(provider, enabled) {

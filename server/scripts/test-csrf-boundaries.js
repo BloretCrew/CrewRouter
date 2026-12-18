@@ -141,7 +141,7 @@ test('Apple form_post callback is exempted without weakening auth mutation CSRF'
     session: { csrfToken: TOKEN },
     headers: { origin: 'https://appleid.apple.com', 'content-type': 'application/x-www-form-urlencoded' },
   }).allowed, true);
-  for (const path of ['/auth/google/callback', '/auth/x/callback', '/auth/openai/callback', '/auth/apple/callback/extra']) {
+  for (const path of ['/auth/google/callback', '/auth/x/callback', '/auth/openai/callback', '/auth/linuxdo/callback', '/auth/apple/callback/extra']) {
     blocked({ path, headers: { origin: 'https://attacker.example', 'content-type': 'application/x-www-form-urlencoded' } });
   }
 });

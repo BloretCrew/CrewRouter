@@ -2,6 +2,12 @@
 // Loaded before the entry module; merged onto the shared prototype there.
 (function (parts) {
   'use strict';
+  document.addEventListener('click', (event) => {
+    const button = event.target?.closest?.('[data-account-unbind]');
+    if (!button || !window.app || typeof window.app.unbindAccount !== 'function') return;
+    event.preventDefault();
+    window.app.unbindAccount(button.dataset.accountUnbind);
+  });
   Object.assign(parts, {
     // ========== 账号绑定 ==========
     async loadAccountBindings() {
@@ -26,10 +32,10 @@
           let action;
           if (item.bound) {
             action = item.canUnbind
-              ? `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.unbindAccount('${escapeHtml(item.provider)}')">${escapeHtml(t('解绑'))}</button>`
+              ? `<button type="button" class="blora-button" style="color:var(--blora-button-fg);text-decoration:none;" data-variant="secondary" data-size="sm" data-account-unbind="${escapeHtml(item.provider)}">${escapeHtml(t('解绑'))}</button>`
               : `<span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(t('当前唯一登录方式'))}</span>`;
           } else if (item.canBind) {
-            action = `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.bindAccount('${escapeHtml(item.provider)}')">${escapeHtml(t('绑定'))}</button>`;
+            action = `<a class="blora-button" style="color:var(--blora-button-fg);text-decoration:none;" data-variant="secondary" data-size="sm" href="/auth/${encodeURIComponent(item.provider)}?bind=1" data-account-bind="${escapeHtml(item.provider)}">${escapeHtml(t('绑定'))}</a>`;
           } else {
             action = `<span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(t('当前不可用'))}</span>`;
           }
@@ -57,6 +63,7 @@
         apple: '/auth/apple?bind=1',
         x: '/auth/x?bind=1',
         openai: '/auth/openai?bind=1',
+        linuxdo: '/auth/linuxdo?bind=1',
         feishu: '/auth/feishu?bind=1',
         passport: '/auth/passport?bind=1',
       };

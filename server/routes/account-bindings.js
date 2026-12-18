@@ -23,6 +23,8 @@ const { getXLoginConfig } = require('../utils/x-login-config');
 const xOauth = require('../services/account/x-oauth');
 const { getOpenAILoginConfig } = require('../utils/openai-login-config');
 const openaiOauth = require('../services/account/openai-oauth');
+const { getLinuxDoLoginConfig } = require('../utils/linuxdo-login-config');
+const linuxdoOauth = require('../services/account/linuxdo-oauth');
 const { getFeishuConfig } = require('../utils/feishu-config');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { LEGACY_COLUMNS, listByUser } = require('../services/account/identity');
@@ -35,6 +37,7 @@ const PROVIDERS = [
   { provider: 'apple', label: 'Apple' },
   { provider: 'x', label: 'X' },
   { provider: 'openai', label: 'ChatGPT' },
+  { provider: 'linuxdo', label: 'LinuxDo' },
   { provider: 'feishu', label: '飞书' },
   { provider: 'passport', label: 'PassPort' },
 ];
@@ -46,6 +49,7 @@ const UNBIND_ACTIONS = {
   apple: ACTIONS.AUTH_UNBIND_APPLE,
   x: ACTIONS.AUTH_UNBIND_X,
   openai: ACTIONS.AUTH_UNBIND_OPENAI,
+  linuxdo: ACTIONS.AUTH_UNBIND_LINUXDO,
   feishu: ACTIONS.AUTH_UNBIND_FEISHU,
   passport: ACTIONS.AUTH_UNBIND_PASSPORT,
 };
@@ -103,6 +107,10 @@ async function providerAvailability(db) {
   const openaiConfig = openaiOauth.openaiConfig({ openai: await getOpenAILoginConfig(db) });
   const openai = providerAvailable('openai', { edition, runtime, authMode })
     && openaiPolicy.enabled && openaiOauth.configured(openaiConfig);
+  const linuxdoPolicy = resolveSignupPolicy(providers, 'linuxdo');
+  const linuxdoConfig = linuxdoOauth.linuxdoConfig({ linuxdo: await getLinuxDoLoginConfig(db) });
+  const linuxdo = providerAvailable('linuxdo', { edition, runtime, authMode })
+    && linuxdoPolicy.enabled && linuxdoOauth.configured(linuxdoConfig);
 
   const feishuConfig = await getFeishuConfig();
   const feishu = providerAvailable('feishu', { edition, runtime, authMode })
@@ -116,8 +124,8 @@ async function providerAvailability(db) {
 
   return {
     runtime,
-    available: { github, claude, google, apple, x, openai, feishu, passport },
-    canBind: { github, claude, google, apple, x, openai, feishu, passport: passport && runtime !== 'desktop-local' },
+    available: { github, claude, google, apple, x, openai, linuxdo, feishu, passport },
+    canBind: { github, claude, google, apple, x, openai, linuxdo, feishu, passport: passport && runtime !== 'desktop-local' },
   };
 }
 

@@ -36,6 +36,7 @@ const ACTIONS = {
   AUTH_BIND_APPLE: 'auth.bind_apple',
   AUTH_BIND_X: 'auth.bind_x',
   AUTH_BIND_OPENAI: 'auth.bind_openai',
+  AUTH_BIND_LINUXDO: 'auth.bind_linuxdo',
   AUTH_UNBIND_FEISHU: 'auth.unbind_feishu',
   AUTH_UNBIND_GITHUB: 'auth.unbind_github',
   AUTH_UNBIND_CLAUDE: 'auth.unbind_claude',
@@ -44,6 +45,7 @@ const ACTIONS = {
   AUTH_UNBIND_APPLE: 'auth.unbind_apple',
   AUTH_UNBIND_X: 'auth.unbind_x',
   AUTH_UNBIND_OPENAI: 'auth.unbind_openai',
+  AUTH_UNBIND_LINUXDO: 'auth.unbind_linuxdo',
   AUTH_SET_PASSWORD: 'auth.set_password',
   AUTH_CHANGE_PASSWORD: 'auth.change_password',
 
@@ -125,6 +127,7 @@ const ACTIONS = {
   ADMIN_APPLE: 'admin.apple',
   ADMIN_X: 'admin.x',
   ADMIN_OPENAI: 'admin.openai',
+  ADMIN_LINUXDO: 'admin.linuxdo',
   ADMIN_FEISHU: 'admin.feishu',
   ADMIN_OAUTH_CLIENT: 'admin.oauth_client',
   ADMIN_FUSION_CONFIG: 'admin.fusion_config',

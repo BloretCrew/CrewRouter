@@ -1677,6 +1677,12 @@
               "methods": [
                 "PUT"
               ],
+              "path": "/api/admin/linuxdo-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
               "path": "/api/admin/account-settings"
             },
             {
@@ -1770,6 +1776,12 @@
                 "GET"
               ],
               "path": "/api/admin/openai-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/linuxdo-login"
             },
             {
               "methods": [

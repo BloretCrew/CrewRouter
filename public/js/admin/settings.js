@@ -48,6 +48,11 @@
       get description() { return t('使用 ChatGPT 账号登录'); },
       icon: 'sparkle-20-regular',
     },
+    linuxdo: {
+      get label() { return t('LinuxDo 登录'); },
+      get description() { return t('使用 LinuxDo 账号登录'); },
+      icon: 'globe-20-regular',
+    },
   };
 
   function authLoginMethodIcon(provider) {
@@ -65,6 +70,7 @@
     apple: 'loadAppleLoginSettings',
     x: 'loadXLoginSettings',
     openai: 'loadOpenAILoginSettings',
+    linuxdo: 'loadLinuxDoLoginSettings',
   };
 
   document.addEventListener('i18n:ready', () => {
@@ -538,6 +544,7 @@
             this.loadAppleLoginSettings?.(),
             this.loadXLoginSettings?.(),
             this.loadOpenAILoginSettings?.(),
+            this.loadLinuxDoLoginSettings?.(),
             this.loadOAuthClients?.(),
           ]);
         } else if (category === 'agent') {
@@ -1252,6 +1259,7 @@
     loadAppleLoginSettings() { return this._loadFederatedLoginSettings('apple', 'apple'); },
     loadXLoginSettings() { return this._loadFederatedLoginSettings('x', 'x'); },
     loadOpenAILoginSettings() { return this._loadFederatedLoginSettings('openai', 'openai'); },
+    loadLinuxDoLoginSettings() { return this._loadFederatedLoginSettings('linuxdo', 'linuxdo'); },
 
     _authLoginMethodSnapshot(provider) {
       this._authLoginMethodData = this._authLoginMethodData || {};
@@ -1437,6 +1445,7 @@
           apple: () => this.saveAppleLoginSettings(),
           x: () => this.saveXLoginSettings(),
           openai: () => this.saveOpenAILoginSettings(),
+          linuxdo: () => this.saveLinuxDoLoginSettings(),
         };
         saveButton.disabled = true;
         setButtonLoading(saveButton, t('保存中…'));
@@ -1497,6 +1506,10 @@
         alert(t('启用 Google 登录时必须填写 Client Secret'));
         return;
       }
+      if (payload.enabled && provider === 'linuxdo' && !payload.clientSecret && !this._linuxdoHasSecret) {
+        alert(t('启用 LinuxDo 登录时必须填写 Client Secret'));
+        return;
+      }
       const button = document.getElementById(`${prefix}SaveBtn`);
       if (button) { button.disabled = true; setButtonLoading(button, t('保存中…')); }
       try {
@@ -1524,6 +1537,9 @@
     },
     saveOpenAILoginSettings() {
       return this._saveFederatedLoginSettings('openai', 'openai', [{ id: 'openaiClientId', key: 'clientId' }, { id: 'openaiClientSecret', key: 'clientSecret' }]);
+    },
+    saveLinuxDoLoginSettings() {
+      return this._saveFederatedLoginSettings('linuxdo', 'linuxdo', [{ id: 'linuxdoClientId', key: 'clientId' }, { id: 'linuxdoClientSecret', key: 'clientSecret' }]);
     },
 
     // 渲染可用模型列表标签

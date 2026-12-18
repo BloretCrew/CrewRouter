@@ -109,6 +109,7 @@
         <div id="appleLoginSection" class="login-oauth-item" style="display: none;"><a class="blora-button" href="/auth/apple" id="appleLoginLink" data-variant="outline"><span style="font-size:18px;line-height:1;" aria-hidden="true"></span><span data-i18n="使用 Apple 登录">使用 Apple 登录</span></a></div>
         <div id="xLoginSection" class="login-oauth-item" style="display: none;"><a class="blora-button" href="/auth/x" id="xLoginLink" data-variant="outline"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-6.77 7.74L23.2 22h-6.24l-4.88-6.38L6.5 22H3.37l7.24-8.28L1.2 2h6.4l4.4 5.82L18.9 2Zm-1.1 17.8h1.72L7.4 4.1H5.55L17.8 19.8Z"/></svg><span data-i18n="使用 X 登录">使用 X 登录</span></a></div>
         <div id="openaiLoginSection" class="login-oauth-item" style="display: none;"><a class="blora-button" href="/auth/openai" id="openaiLoginLink" data-variant="outline" data-oai-siwc-button><span data-i18n="使用 ChatGPT 登录">使用 ChatGPT 登录</span></a></div>
+        <div id="linuxdoLoginSection" class="login-oauth-item" style="display: none;"><a class="blora-button" href="/auth/linuxdo" id="linuxdoLoginLink" data-variant="outline"><span data-fluent-icon="globe-20-regular" data-fluent-size="18" aria-hidden="true"></span><span data-i18n="使用 LinuxDo 登录">使用 LinuxDo 登录</span></a></div>
       </div>
       <p id="passportConfigurationNotice" class="auth-simple-link" role="status" hidden><span data-i18n="PassPort 登录尚未配置，请联系实例管理员。">PassPort 登录尚未配置，请联系实例管理员。</span></p>
       <p id="localPassportNotice" class="auth-simple-link" hidden><span data-i18n="本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。">本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。</span></p>
@@ -142,6 +143,7 @@
         const apple = document.getElementById('appleLoginSection');
         const x = document.getElementById('xLoginSection');
         const openai = document.getElementById('openaiLoginSection');
+        const linuxdo = document.getElementById('linuxdoLoginSection');
         if (d.authMode === 'passport') {
           if (passport) passport.style.display = d.passportConfigured === false ? 'none' : 'block';
           if (feishu) feishu.style.display = 'none';
@@ -153,6 +155,7 @@
         if (apple && d.providers?.apple?.usable === true) apple.style.display = 'block';
         if (x && d.providers?.x?.usable === true) x.style.display = 'block';
         if (openai && d.providers?.openai?.usable === true) openai.style.display = 'block';
+        if (linuxdo && d.providers?.linuxdo?.usable === true) linuxdo.style.display = 'block';
         const loginLinks = {
           passport: document.getElementById('passportLoginLink'),
           claude: document.getElementById('claudeLoginLink'),
@@ -160,6 +163,7 @@
           apple: document.getElementById('appleLoginLink'),
           x: document.getElementById('xLoginLink'),
           openai: document.getElementById('openaiLoginLink'),
+          linuxdo: document.getElementById('linuxdoLoginLink'),
         };
         const instanceRes = await fetch('/api/instance');
         const instance = instanceRes.ok ? await instanceRes.json() : null;
@@ -603,6 +607,22 @@
         'openai_username_unavailable': t('无法生成唯一用户名，请稍后重试'),
         'oauth_request_failed': t('登录服务请求失败，请稍后重试'),
         'oauth_jwks_invalid': t('登录服务密钥配置无效，请稍后重试'),
+        'linuxdo_method_disabled': t('当前实例不支持 LinuxDo 登录'),
+        'linuxdo_disabled': t('LinuxDo 登录已关闭'),
+        'linuxdo_not_configured': t('LinuxDo 登录尚未配置'),
+        'linuxdo_state_invalid': t('LinuxDo 登录失败：安全校验不通过，请重试'),
+        'linuxdo_authorization_failed': t('LinuxDo 登录未完成，请重试'),
+        'linuxdo_discovery_invalid': t('LinuxDo 登录服务配置无效，请稍后重试'),
+        'linuxdo_token_failed': t('LinuxDo 登录失败：获取令牌失败'),
+        'linuxdo_id_token_invalid': t('LinuxDo 登录失败：身份令牌校验失败'),
+        'linuxdo_invite_required': t('LinuxDo 开户需要有效邀请'),
+        'linuxdo_invite_exhausted': t('LinuxDo 邀请已被使用'),
+        'linuxdo_closed': t('当前未开放 LinuxDo 开户'),
+        'linuxdo_account_disabled': t('当前账号不可用'),
+        'linuxdo_identity_conflict': t('该 LinuxDo 账号已绑定其他账号'),
+        'linuxdo_provider_already_bound': t('当前账号已绑定其他 LinuxDo 账号'),
+        'linuxdo_username_unavailable': t('无法生成唯一用户名，请稍后重试'),
+        'linuxdo_login_failed': t('LinuxDo 登录失败，请稍后重试'),
         'openai_login_failed': t('ChatGPT 登录失败，请稍后重试')
       };
       errorEl.textContent = errors[error] || t('登录失败：未知错误');
@@ -617,7 +637,8 @@
         'google_bound': t('Google 账号绑定成功'),
         'apple_bound': t('Apple 账号绑定成功'),
         'x_bound': t('X 账号绑定成功'),
-        'openai_bound': t('ChatGPT 账号绑定成功')
+        'openai_bound': t('ChatGPT 账号绑定成功'),
+        'linuxdo_bound': t('LinuxDo 账号绑定成功')
       };
       if (successes[success]) {
         errorEl.textContent = successes[success];

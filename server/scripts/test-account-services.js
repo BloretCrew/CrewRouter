@@ -170,6 +170,8 @@ async function main() {
     assert.equal(policy.providerAvailable('claude', { edition: 'personal' }), false);
     assert.equal(policy.providerAvailable('claude', { edition: 'team' }), true);
     assert.equal(policy.providerAvailable('claude', { edition: 'team', runtime: 'desktop-local' }), false);
+    assert.equal(policy.providerAvailable('linuxdo', { edition: 'personal' }), false);
+    assert.equal(policy.providerAvailable('linuxdo', { edition: 'team' }), true);
     assert.equal(policy.providerAvailable('password', { edition: 'personal' }), false);
     assert.equal(policy.providerAvailable('passkey', { edition: 'personal' }), true);
     assert.equal(policy.providerAvailable('passkey', { edition: 'team' }), true);

@@ -14,10 +14,15 @@ const sessionCookie = require('../middleware/session-cookie');
 const accountConfig = require('../services/account/config');
 const signupPolicy = require('../services/account/signup-policy');
 
-async function status(t, { runtime = 'server', mode = 'passport', passport, edition = 'team' } = {}) {
+async function status(t, { runtime = 'server', mode = 'passport', passport, edition = 'team', linuxdo, authProviders } = {}) {
   const config = { edition, passport };
+  const linuxdoConfig = linuxdo || { clientId: '', clientSecret: '', redirectUri: '' };
   // 状态接口只读取 auth_providers；未配置时使用默认值，不触达真实数据库。
-  const pool = { query: async sql => (String(sql).includes('FROM settings') ? { rows: [] } : { rows: [] }) };
+  const pool = {
+    query: async (sql, params) => (String(sql).includes('FROM settings')
+      ? { rows: params ? [{ value: authProviders || {} }] : [] }
+      : { rows: [] }),
+  };
   const module = { exports: {} };
   const mocks = {
     express, bcryptjs: {},
@@ -29,6 +34,10 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
     '../utils/auth-mode': { getAuthMode: async () => mode },
     '../utils/feishu-config': { isFeishuLoginAvailable: async () => false },
     '../utils/claude-login-config': { getClaudeLoginConfig: async () => ({}) },
+    '../utils/linuxdo-login-config': {
+      getLinuxDoLoginConfig: async () => linuxdoConfig,
+      isConfigured: cfg => Boolean(cfg.clientId && cfg.clientSecret && cfg.redirectUri),
+    },
     '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
     '../utils/policy/login-policy': { evaluateLoginPolicy: async () => ({ allowed: true }) },
     '../utils/policy/login-events': { recordLoginEvent() {} },
@@ -73,7 +82,7 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
   const response = await fetch(`http://127.0.0.1:${listener.address().port}/auth/status`);
   const body = await response.json();
   const serialized = JSON.stringify(body);
-  for (const value of [passport?.appId, passport?.appSecret]) {
+  for (const value of [passport?.appId, passport?.appSecret, linuxdo?.clientId, linuxdo?.clientSecret]) {
     if (typeof value === 'string' && value) assert(!serialized.includes(value), 'credentials must never be exposed');
   }
   assert(!require.cache[require.resolve('../models/database')]);
@@ -115,4 +124,26 @@ test('a different authentication mode does not advertise PassPort availability',
   assert.equal(body.passportConfigured, false);
   assert.equal(body.passportConfigurationError, undefined);
   assert(!body.auth.methods.includes('passport'));
+});
+
+test('LinuxDo is reported unavailable until complete credentials are configured', async t => {
+  const { body } = await status(t, { edition: 'team' });
+  assert.equal(body.providers.linuxdo.available, true);
+  assert.equal(body.providers.linuxdo.configured, false);
+  assert.equal(body.providers.linuxdo.usable, false);
+});
+
+test('configured LinuxDo is usable without exposing its secret', async t => {
+  const { body } = await status(t, {
+    edition: 'team',
+    authProviders: { linuxdo: { enabled: true } },
+    linuxdo: {
+      clientId: 'linuxdo-client-id',
+      clientSecret: 'linuxdo-client-secret-for-status-test',
+      redirectUri: 'https://router.example/auth/linuxdo/callback',
+    },
+  });
+  assert.equal(body.providers.linuxdo.configured, true);
+  assert.equal(body.providers.linuxdo.usable, true);
+  assert.equal(body.providers.linuxdo.requireVerifiedEmail, false);
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-// Google、Apple、X 与 ChatGPT 登录核心协议单元测试，不访问外部网络。
+// Google、Apple、X、ChatGPT 与 LinuxDo 登录核心协议单元测试，不访问外部网络。
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -10,6 +10,8 @@ const google = require('../services/account/google-oauth');
 const apple = require('../services/account/apple-oauth');
 const x = require('../services/account/x-oauth');
 const openai = require('../services/account/openai-oauth');
+const linuxdo = require('../services/account/linuxdo-oauth');
+const linuxdoState = require('../services/account/linuxdo-state');
 const state = require('../services/account/oauth-state');
 const federated = require('../services/account/federated-login');
 const { isValidAppleRedirectUri } = require('../utils/oauth-login-config');
@@ -111,6 +113,10 @@ async function publicJwk(privateKey) {
   assert.equal(federated.callbackErrorCode('apple', { code: 'apple_email_unverified' }, { bind: true }), 'apple_email_unverified');
   assert.equal(federated.entryErrorCode('google', { code: 'unexpected_internal_code' }), null);
   assert.equal(federated.entryErrorCode('openai', { code: 'openai_discovery_invalid' }), 'openai_discovery_invalid');
+  assert.equal(federated.callbackErrorCode('linuxdo', { code: 'linuxdo_discovery_invalid' }), 'linuxdo_discovery_invalid');
+  assert.equal(federated.callbackErrorCode('linuxdo', { code: 'linuxdo_token_failed' }), 'linuxdo_token_failed');
+  assert.equal(federated.callbackErrorCode('linuxdo', { code: 'linuxdo_provider_already_bound' }, { bind: true }), 'linuxdo_provider_already_bound');
+  assert.equal(federated.entryErrorCode('linuxdo', { code: 'linuxdo_discovery_invalid' }), 'linuxdo_discovery_invalid');
 
   // X：公开与机密客户端的 token 请求方式。
   const calls = [];
@@ -145,19 +151,96 @@ async function publicJwk(privateKey) {
   assert.equal(openaiCalls.at(-1).options.headers.authorization,
     `Basic ${Buffer.from('openai+client:openai+secret').toString('base64')}`);
 
+  // LinuxDo：OIDC discovery、严格主机校验、PKCE/state/nonce、client_secret_post 与 claims。
+  linuxdo.resetCacheForTests();
+  const linuxdoCalls = [];
+  const linuxdoDiscovery = {
+    issuer: 'https://connect.linux.do/',
+    authorization_endpoint: 'https://connect.linux.do/oauth2/authorize',
+    token_endpoint: 'https://connect.linux.do/oauth2/token',
+    jwks_uri: 'https://connect.linux.do/.well-known/jwks.json',
+  };
+  const linuxdoFetch = async (url, options = {}) => {
+    linuxdoCalls.push({ url: String(url), options });
+    if (String(url).includes('.well-known/openid-configuration')) return new Response(JSON.stringify(linuxdoDiscovery), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (String(url).includes('/oauth2/token')) return new Response(JSON.stringify({ id_token: 'id-token' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (String(url).includes('/.well-known/jwks.json')) return new Response(JSON.stringify({ keys: [await publicJwk(rsa.privateKey)] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    throw new Error(`unexpected ${url}`);
+  };
+  for (const bad of [
+    { ...linuxdoDiscovery, issuer: 'https://evil.test' },
+    { ...linuxdoDiscovery, token_endpoint: 'http://connect.linux.do/oauth2/token' },
+    { ...linuxdoDiscovery, authorization_endpoint: 'https://evil.test/oauth2/authorize' },
+    { ...linuxdoDiscovery, jwks_uri: 'https://connect.linux.do/other' },
+  ]) {
+    linuxdo.resetCacheForTests();
+    await assert.rejects(
+      linuxdo.getDiscovery({ fetchImpl: async () => new Response(JSON.stringify(bad), { status: 200, headers: { 'content-type': 'application/json' } }) }),
+      error => error.code === 'linuxdo_discovery_invalid'
+    );
+  }
+  linuxdo.resetCacheForTests();
+  const linuxdoAuthUrl = await linuxdo.authorizeUrl(
+    { clientId: 'linuxdo-client', clientSecret: 'linuxdo-secret', redirectUri: 'https://app.test/auth/linuxdo/callback' },
+    { state: 'state-1', nonce: 'nonce-1', challenge: 'challenge-1', fetchImpl: linuxdoFetch }
+  );
+  const parsedLinuxdoAuth = new URL(linuxdoAuthUrl);
+  assert.equal(parsedLinuxdoAuth.origin + parsedLinuxdoAuth.pathname, 'https://connect.linux.do/oauth2/authorize');
+  assert.equal(parsedLinuxdoAuth.searchParams.get('scope'), 'openid profile email');
+  assert.equal(parsedLinuxdoAuth.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(parsedLinuxdoAuth.searchParams.get('state'), 'state-1');
+  assert.equal(parsedLinuxdoAuth.searchParams.get('nonce'), 'nonce-1');
+  await linuxdo.exchangeCode(
+    { clientId: 'linuxdo-client', clientSecret: 'linuxdo-secret', redirectUri: 'https://app.test/auth/linuxdo/callback' },
+    'code-1', 'verifier-1', linuxdoFetch
+  );
+  const linuxdoTokenForm = new URLSearchParams(linuxdoCalls.at(-1).options.body);
+  assert.equal(linuxdoTokenForm.get('client_id'), 'linuxdo-client');
+  assert.equal(linuxdoTokenForm.get('client_secret'), 'linuxdo-secret');
+  assert.equal(linuxdoTokenForm.get('redirect_uri'), 'https://app.test/auth/linuxdo/callback');
+  assert.equal(linuxdoTokenForm.get('code_verifier'), 'verifier-1');
+  assert.equal(linuxdoCalls.at(-1).options.headers.authorization, undefined);
+
+  const linuxdoToken = signJwt({
+    sub: 'linuxdo-1', iss: 'https://connect.linux.do/', aud: 'linuxdo-client', iat: sec, exp: sec + 300,
+    nonce: 'nonce-1', username: 'maya', login: 'maya_login', name: 'Maya Lin', avatar_url: 'https://linux.do/avatar.png',
+  }, { privateKey: rsa.privateKey });
+  const linuxdoClaims = await linuxdo.verifyIdToken(linuxdoToken, {
+    clientId: 'linuxdo-client', nonce: 'nonce-1', now, fetchImpl: linuxdoFetch,
+  });
+  assert.equal(linuxdoClaims.username, 'maya');
+  assert.equal(linuxdoClaims.login, 'maya_login');
+  assert.equal(linuxdoClaims.avatarUrl, 'https://linux.do/avatar.png');
+  assert.equal(linuxdoClaims.emailVerified, false);
+  const linuxdoStateReq = { sessionID: 'sid-linuxdo', session: {} };
+  const linuxdoConfigHash = linuxdoState.configurationHash({ clientId: 'c', clientSecret: 's', redirectUri: 'https://app.test/auth/linuxdo/callback' });
+  const linuxdoIssued = linuxdoState.issueState(linuxdoStateReq, {
+    configurationHash: linuxdoConfigHash, codeVerifier: 'v', nonce: 'n', bindUserId: 88,
+  });
+  const linuxdoConsumed = linuxdoState.consumeState({
+    session: linuxdoStateReq.session, sessionID: linuxdoStateReq.sessionID,
+    query: { state: linuxdoIssued, code: 'code-linuxdo' },
+  }, { configurationHash: linuxdoConfigHash });
+  assert.equal(linuxdoConsumed.bindUserId, 88);
+  assert.equal(linuxdoConsumed.nonce, 'n');
+
   // 静态契约：ChatGPT 官方要求的按钮属性与四个配置接口。
   const loginHtml = fs.readFileSync(path.join(__dirname, '../../public/pages/index.html'), 'utf8');
   assert.match(loginHtml, /data-oai-siwc-button/);
   const adminRoutes = fs.readFileSync(path.join(__dirname, '../routes/admin/federated-login.js'), 'utf8');
-  for (const route of ['/google-login', '/apple-login', '/x-login', '/openai-login']) assert.match(adminRoutes, new RegExp(route.replace('/', '\\/')));
+  for (const route of ['/google-login', '/apple-login', '/x-login', '/openai-login', '/linuxdo-login']) assert.match(adminRoutes, new RegExp(route.replace('/', '\\/')));
   const inviteRoutes = fs.readFileSync(path.join(__dirname, '../routes/auth-invites.js'), 'utf8');
   assert.match(inviteRoutes, /\$\{origin\}\/\?invite=/);
   const adminShell = fs.readFileSync(path.join(__dirname, '../../public/pages/admin.html'), 'utf8');
-  for (const id of ['googleEnabled', 'applePrivateKey', 'xClientSecret', 'openaiClientId']) {
+  for (const id of ['googleEnabled', 'applePrivateKey', 'xClientSecret', 'openaiClientId', 'linuxdoEnabled', 'linuxdoClientId', 'linuxdoClientSecret']) {
     assert.match(adminShell, new RegExp(`id="${id}"`));
   }
+  const bindUi = fs.readFileSync(path.join(__dirname, '../../public/js/app/security.js'), 'utf8');
+  assert.match(bindUi, /data-account-bind/);
+  assert.match(bindUi, /href="\/auth\/\$\{encodeURIComponent\(item\.provider\)\}\?bind=1"/);
+  assert.doesNotMatch(bindUi, /onclick="app\.bindAccount/);
 
-  console.log('PASS federated login: OIDC, Apple client secret, state replay, X PKCE, ChatGPT discovery');
+  console.log('PASS federated login: OIDC, Apple client secret, state replay, X PKCE, ChatGPT and LinuxDo discovery');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

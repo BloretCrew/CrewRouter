@@ -464,11 +464,24 @@
         openai_identity_conflict: t('该 ChatGPT 账号已绑定其他账号'),
         openai_provider_already_bound: t('当前账号已绑定其他 ChatGPT 账号'),
         openai_bind_failed: t('ChatGPT 绑定失败，请稍后重试'),
+        linuxdo_bound: t('LinuxDo 账号已绑定'),
+        linuxdo_method_disabled: t('当前实例不支持 LinuxDo 登录'),
+        linuxdo_disabled: t('LinuxDo 登录已关闭'),
+        linuxdo_not_configured: t('LinuxDo 登录尚未配置'),
+        linuxdo_state_invalid: t('LinuxDo 授权已过期，请重新发起绑定'),
+        linuxdo_authorization_failed: t('LinuxDo 授权未完成，请重新发起绑定'),
+        linuxdo_discovery_invalid: t('LinuxDo 登录服务配置无效，请稍后重试'),
+        linuxdo_bind_session_expired: t('登录会话已失效，请重新发起绑定'),
+        linuxdo_account_disabled: t('当前账号不可用'),
+        linuxdo_identity_conflict: t('该 LinuxDo 账号已绑定其他账号'),
+        linuxdo_provider_already_bound: t('当前账号已绑定其他 LinuxDo 账号'),
+        linuxdo_bind_failed: t('LinuxDo 绑定失败，请稍后重试'),
         oauth_request_failed: t('登录服务请求失败，请稍后重试'),
         oauth_jwks_invalid: t('登录服务密钥配置无效，请稍后重试'),
       };
       const success = code === 'github_bound' || code === 'claude_bound' || code === 'google_bound'
         || code === 'apple_bound' || code === 'x_bound' || code === 'openai_bound'
+        || code === 'linuxdo_bound'
         || code === 'feishu_bound' || code === 'passport_bound';
       status.textContent = messages[code] || t('绑定失败（{code}）', { code });
       status.style.color = success ? 'var(--success)' : 'var(--destructive)';

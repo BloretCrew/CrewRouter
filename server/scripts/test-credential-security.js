@@ -281,6 +281,15 @@ async function main() {
     assert.match(openaiRow.clientSecret, /^aesgcm:/);
     assert.equal(openaiConfig.toPublicOpenAIConfig(await openaiConfig.getOpenAILoginConfig(pool)).clientSecret, undefined);
 
+    const linuxdoConfig = require('../utils/linuxdo-login-config');
+    const linuxdoSaved = await linuxdoConfig.saveLinuxDoLoginConfig({
+      clientId: 'linuxdo-client', clientSecret: 'linuxdo-client-secret', redirectUri: 'http://localhost/auth/linuxdo/callback',
+    }, pool);
+    const linuxdoRow = (await pool.query("SELECT value FROM settings WHERE key = 'linuxdo_login'")).rows[0].value;
+    assert.match(linuxdoRow.clientSecret, /^aesgcm:/);
+    assert.equal(linuxdoSaved.clientSecret, 'linuxdo-client-secret');
+    assert.equal(linuxdoConfig.toPublicLinuxDoConfig(await linuxdoConfig.getLinuxDoLoginConfig(pool)).clientSecret, undefined);
+
     const { getPassportConfig } = require('../store/passport');
     const sessionSecret = crypto.randomBytes(32).toString('base64url');
     const passportCfg = getPassportConfig({ store: { passport: {
@@ -296,12 +305,12 @@ async function main() {
     console.log = (...args) => captured.push(args.join(' '));
     try {
       Logger.info(`password_hash=${legacyHash} key=${rawDefaultKey} secret=aesgcm:0011:2233:4455 token=${sha256Hex('token')}`);
-      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret","googleSecret":"google-client-secret","xSecret":"x-client-secret","openaiSecret":"openai-client-secret","privateKey":"apple-private-key"}');
+      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret","googleSecret":"google-client-secret","xSecret":"x-client-secret","openaiSecret":"openai-client-secret","linuxdoSecret":"linuxdo-client-secret","privateKey":"apple-private-key"}');
     } finally {
       console.log = originalLog;
     }
     const output = captured.join('\n');
-    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|google-client-secret|x-client-secret|openai-client-secret|apple-private-key|aesgcm:0011/);
+    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|google-client-secret|x-client-secret|openai-client-secret|linuxdo-client-secret|apple-private-key|aesgcm:0011/);
     assert.doesNotMatch(output, /\$2[aby]\$10\$/);
     assert.match(output, /sk-\*\*\*/);
     assert.match(output, /aesgcm:\*\*\*/);

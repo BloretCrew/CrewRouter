@@ -88,6 +88,11 @@ const DEFAULTS = {
     clientSecret: '',
     redirectUri: '',
   },
+  linuxdo: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
   githubActionsOidc: {
     enabled: false,
     userId: null,
@@ -206,6 +211,11 @@ const ENV_MAP = {
   CR_OPENAI_CLIENT_SECRET: 'openai.clientSecret',
   CR_OPENAI_REDIRECT_URI:  'openai.redirectUri',
 
+  // LinuxDo OIDC
+  CR_LINUXDO_CLIENT_ID:     'linuxdo.clientId',
+  CR_LINUXDO_CLIENT_SECRET: 'linuxdo.clientSecret',
+  CR_LINUXDO_REDIRECT_URI:  'linuxdo.redirectUri',
+
   // email
   CR_EMAIL_ADDRESS:      'email.address',
   CR_EMAIL_PASSWORD:     'email.password',
@@ -289,7 +299,8 @@ function buildEnvOverlay() {
       || configPath === 'google.clientId' || configPath === 'google.clientSecret'
       || configPath === 'apple.servicesId' || configPath === 'apple.teamId' || configPath === 'apple.keyId' || configPath === 'apple.privateKey'
       || configPath === 'x.clientId' || configPath === 'x.clientSecret'
-      || configPath === 'openai.clientId' || configPath === 'openai.clientSecret';
+      || configPath === 'openai.clientId' || configPath === 'openai.clientSecret'
+      || configPath === 'linuxdo.clientId' || configPath === 'linuxdo.clientSecret';
     if (envValue !== undefined && (envValue !== '' || isOAuthCredential)) {
       // OAuth credentials are strings even when they contain only digits.
       // An explicit empty credential also disables a value from the config file.
