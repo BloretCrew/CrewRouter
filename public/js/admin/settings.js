@@ -17,6 +17,61 @@
     } catch { return false; }
   }
 
+  const authLoginMethods = {
+    feishu: {
+      get label() { return t('飞书登录'); },
+      get description() { return t('使用飞书企业应用登录'); },
+      icon: 'chat-20-regular',
+    },
+    claude: {
+      get label() { return t('Claude 登录'); },
+      get description() { return t('使用 Claude 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#D97757" d="M11.376 24L10.776 23.544L10.44 22.8L10.776 21.312L11.16 19.392L11.472 17.856L11.76 15.96L11.928 15.336L11.904 15.288L11.784 15.312L10.344 17.28L8.16 20.232L6.432 22.056L6.024 22.224L5.304 21.864L5.376 21.192L5.784 20.616L8.16 17.568L9.6 15.672L10.536 14.592L10.512 14.448H10.464L4.128 18.576L3 18.72L2.496 18.264L2.568 17.52L2.808 17.28L4.704 15.96L9.432 13.32L9.504 13.08L9.432 12.96H9.192L8.4 12.912L5.712 12.84L3.384 12.744L1.104 12.624L0.528 12.504L0 11.784L0.048 11.424L0.528 11.112L1.224 11.16L2.736 11.28L5.016 11.424L6.672 11.52L9.12 11.784H9.504L9.552 11.616L9.432 11.52L9.336 11.424L6.96 9.84L4.416 8.16L3.072 7.176L2.352 6.672L1.992 6.216L1.848 5.208L2.496 4.488L3.384 4.56L3.6 4.608L4.488 5.304L6.384 6.768L8.88 8.616L9.24 8.904L9.408 8.808V8.736L9.24 8.472L7.896 6.024L6.456 3.528L5.808 2.496L5.64 1.872C5.576 1.656 5.544 1.416 5.544 1.152L6.288 0.144001L6.696 0L7.704 0.144001L8.112 0.504001L8.736 1.92L9.72 4.152L11.28 7.176L11.736 8.088L11.976 8.904L12.072 9.168H12.24V9.024L12.36 7.296L12.6 5.208L12.84 2.52L12.912 1.752L13.296 0.840001L14.04 0.360001L14.616 0.624001L15.096 1.32L15.024 1.752L14.76 3.6L14.184 6.504L13.824 8.472H14.04L14.28 8.208L15.264 6.912L16.92 4.848L17.64 4.032L18.504 3.12L19.056 2.688H20.088L20.832 3.816L20.496 4.992L19.44 6.336L18.552 7.464L17.28 9.168L16.512 10.536L16.584 10.632H16.752L19.608 10.008L21.168 9.744L22.992 9.432L23.832 9.816L23.928 10.2L23.592 11.016L21.624 11.496L19.32 11.952L15.888 12.768L15.84 12.792L15.888 12.864L17.424 13.008L18.096 13.056H19.728L22.752 13.272L23.544 13.8L24 14.424L23.928 14.928L22.704 15.528L21.072 15.144L17.232 14.232L15.936 13.92H15.744V14.016L16.848 15.096L18.84 16.896L21.36 19.224L21.48 19.8L21.168 20.28L20.832 20.232L18.624 18.552L17.76 17.808L15.84 16.2H15.72V16.368L16.152 17.016L18.504 20.544L18.624 21.624L18.456 21.96L17.832 22.176L17.184 22.056L15.792 20.136L14.376 17.952L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z"/></svg>',
+    },
+    google: {
+      get label() { return t('Google 登录'); },
+      get description() { return t('使用 Google 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.35 12.23c0-.67-.06-1.31-.17-1.93H12v3.65h5.25a4.49 4.49 0 0 1-1.95 2.94v2.44h3.16c1.85-1.7 2.89-4.21 2.89-7.1Z"/><path fill="#34A853" d="M12 21.7c2.64 0 4.86-.87 6.48-2.36l-3.16-2.44c-.88.59-2 .94-3.32.94-2.55 0-4.7-1.72-5.48-4.03H3.25v2.52A9.74 9.74 0 0 0 12 21.7Z"/><path fill="#FBBC05" d="M6.52 13.81A5.86 5.86 0 0 1 6.21 12c0-.63.11-1.23.31-1.81V7.67H3.25A9.75 9.75 0 0 0 2.25 12c0 1.56.37 3.04 1 4.33l3.27-2.52Z"/><path fill="#EA4335" d="M12 6.16c1.44 0 2.72.5 3.73 1.46l2.8-2.8A9.4 9.4 0 0 0 12 2.3a9.74 9.74 0 0 0-8.75 5.37l3.27 2.52C7.3 7.88 9.45 6.16 12 6.16Z"/></svg>',
+    },
+    apple: {
+      get label() { return t('Apple 登录'); },
+      get description() { return t('使用 Apple ID 登录'); },
+      iconMarkup: '<span class="auth-method-brand-glyph" aria-hidden="true"></span>',
+    },
+    x: {
+      get label() { return t('X 登录'); },
+      get description() { return t('使用 X 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-6.77 7.74L23.2 22h-6.24l-4.88-6.38L6.5 22H3.37l7.24-8.28L1.2 2h6.4l4.4 5.82L18.9 2Zm-1.1 17.8h1.72L7.4 4.1H5.55L17.8 19.8Z"/></svg>',
+    },
+    openai: {
+      get label() { return t('ChatGPT 登录'); },
+      get description() { return t('使用 ChatGPT 账号登录'); },
+      icon: 'sparkle-20-regular',
+    },
+  };
+
+  function authLoginMethodIcon(provider) {
+    const item = authLoginMethods[provider];
+    if (!item) return '';
+    if (item.iconMarkup) return item.iconMarkup;
+    if (!item.icon) return '';
+    return `<span data-fluent-icon="${item.icon}" data-fluent-size="20" aria-hidden="true"></span>`;
+  }
+
+  const authLoginMethodLoaders = {
+    feishu: 'loadFeishuLoginSettings',
+    claude: 'loadClaudeLoginSettings',
+    google: 'loadGoogleLoginSettings',
+    apple: 'loadAppleLoginSettings',
+    x: 'loadXLoginSettings',
+    openai: 'loadOpenAILoginSettings',
+  };
+
+  document.addEventListener('i18n:ready', () => {
+    const app = window.adminApp || (typeof adminApp !== 'undefined' ? adminApp : null);
+    app?.renderLoginMethods?.();
+  });
+
   function adminSettingsShellState(shell) {
     let state = adminSettingsShellStates.get(shell);
     if (state && state.navItems.every(item => item.isConnected) && state.panels.every(panel => panel.isConnected)) {
@@ -1012,6 +1067,7 @@
         await window.CrewRouterBenchmarkRankingConfig?.load?.();
         // 自有 OAuth 应用
         await this.loadOAuthClients();
+        this.renderLoginMethods();
       } catch (error) {
         console.error(t('加载设置失败:'), error);
       }
@@ -1053,6 +1109,15 @@
           sourceEl.textContent = `${t('当前配置来源：')}${sourceLabel}`;
         }
         this._feishuHasSecret = !!data.hasAppSecret;
+        this._authLoginMethodData = this._authLoginMethodData || {};
+        this._authLoginMethodData.feishu = {
+          enabled: data.enabled === true,
+          configured: !!data.appId && !!data.hasAppSecret,
+          clientId: data.appId || '',
+          redirectUri: data.redirectUri || '',
+          source: data.source || 'settings',
+        };
+        this.renderLoginMethods();
       } catch (error) {
         console.error(t('[飞书配置] 加载异常:'), error);
       }
@@ -1079,6 +1144,15 @@
           sourceEl.textContent = `${t('当前配置来源：')}${sourceLabel}`;
         }
         this._claudeHasSecret = !!data.hasClientSecret;
+        this._authLoginMethodData = this._authLoginMethodData || {};
+        this._authLoginMethodData.claude = {
+          enabled: data.enabled === true,
+          configured: !!data.clientId && !!data.hasClientSecret,
+          clientId: data.clientId || '',
+          redirectUri: data.redirectUri || '',
+          source: data.source || 'settings',
+        };
+        this.renderLoginMethods();
       } catch (error) {
         console.error(t('[Claude 配置] 加载异常:'), error);
       }
@@ -1117,6 +1191,7 @@
         }
         alert(t('Claude 登录配置已保存'));
         await this.loadClaudeLoginSettings();
+        return true;
       } catch (error) {
         console.error(t('[Claude 配置] 保存异常:'), error);
         alert(t('保存失败'));
@@ -1162,12 +1237,236 @@
         const hint = document.getElementById(`${prefix}SecretHint`); if (hint) hint.style.display = data.clientSecretConfigured ? 'block' : 'none';
       }
       this[`_${prefix}HasSecret`] = provider === 'apple' ? !!data.privateKeyConfigured : !!data.clientSecretConfigured;
+      this._authLoginMethodData = this._authLoginMethodData || {};
+      this._authLoginMethodData[provider] = {
+        enabled: data.enabled === true,
+        configured: data.configured === true,
+        clientId: data.clientId || data.servicesId || '',
+        redirectUri: data.redirectUri || '',
+        source: data.source || 'settings',
+      };
+      this.renderLoginMethods();
     },
 
     loadGoogleLoginSettings() { return this._loadFederatedLoginSettings('google', 'google'); },
     loadAppleLoginSettings() { return this._loadFederatedLoginSettings('apple', 'apple'); },
     loadXLoginSettings() { return this._loadFederatedLoginSettings('x', 'x'); },
     loadOpenAILoginSettings() { return this._loadFederatedLoginSettings('openai', 'openai'); },
+
+    _authLoginMethodSnapshot(provider) {
+      this._authLoginMethodData = this._authLoginMethodData || {};
+      return this._authLoginMethodData[provider] || { enabled: false, configured: false, clientId: '', redirectUri: '', source: 'settings' };
+    },
+
+    renderLoginMethods() {
+      const list = document.getElementById('authMethodsList');
+      if (!list) return;
+      const providers = Object.keys(authLoginMethods);
+      const rows = providers.map(provider => {
+        const snapshot = this._authLoginMethodSnapshot(provider);
+        if (!snapshot.clientId && !snapshot.configured) return null;
+        const item = authLoginMethods[provider];
+        const status = snapshot.enabled ? t('已启用') : t('已停用');
+        const statusClass = snapshot.enabled ? 'is-enabled' : 'is-disabled';
+        const sourceLabel = snapshot.source === 'config' ? t('配置文件/环境变量') : t('数据库设置');
+        const meta = [snapshot.clientId, sourceLabel].filter(Boolean).map(value => escapeHtml(value)).join(' · ');
+        return `<article class="auth-method-card" data-auth-method-card="${provider}">
+          <div class="auth-method-card-icon auth-method-card-icon--${provider}">${authLoginMethodIcon(provider)}</div>
+          <div class="auth-method-card-main">
+            <div class="auth-method-card-title"><strong>${escapeHtml(item.label)}</strong><span class="auth-method-status ${statusClass}">${status}</span></div>
+            <p>${escapeHtml(item.description)}</p>
+            <span class="auth-method-card-meta">${meta}</span>
+          </div>
+          <div class="auth-method-card-actions">
+            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.openLoginMethodDialog('${provider}')"><span data-fluent-icon="edit-20-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('编辑')}</span></button>
+          </div>
+        </article>`;
+      }).filter(Boolean).join('');
+      list.innerHTML = rows;
+      window.FluentIcons?.mount?.(list);
+      const empty = document.getElementById('authMethodsEmpty');
+      if (empty) empty.hidden = rows.length > 0;
+    },
+
+    openLoginMethodPicker() {
+      if (this._authLoginMethodPickerLoading) return;
+      const categoryRequest = this._adminSettingsCategoryRequests?.auth;
+      const needsCategory = !this._adminSettingsCategoryLoaded?.auth
+        && typeof this._loadAdminSettingsCategory === 'function';
+      if (needsCategory && (!this._adminSettingsCategoryRequests || categoryRequest)) {
+        const pending = categoryRequest || this._loadAdminSettingsCategory('auth');
+        this._authLoginMethodPickerLoading = true;
+        Promise.resolve(pending).finally(() => {
+          this._authLoginMethodPickerLoading = false;
+          this.openLoginMethodPicker();
+        });
+        return;
+      }
+      if (!this._authLoginMethodData) {
+        this._authLoginMethodPickerLoading = true;
+        const loaders = Object.values(authLoginMethodLoaders);
+        Promise.allSettled(loaders.map(method => Promise.resolve().then(() => this[method]?.()))).finally(() => {
+          this._authLoginMethodPickerLoading = false;
+          this.openLoginMethodPicker();
+        });
+        return;
+      }
+      if (this._authLoginMethodPickerOpen) return;
+      if (document.querySelector('blora-dialog[open]')) return;
+      const modal = Dialog.showModal({ title: t('添加登录方式'), content: this._loginMethodPickerMarkup(), width: 520 });
+      window.FluentIcons?.mount?.(modal.element);
+      modal.element?.addEventListener('click', (event) => {
+        const pick = event.target.closest?.('[data-auth-pick]');
+        if (!pick) return;
+        modal.close();
+        this.openLoginMethodDialog(pick.dataset.authPick);
+      });
+      this._authLoginMethodPickerOpen = true;
+      modal.promise.then(() => {
+        this._authLoginMethodPickerOpen = false;
+      });
+    },
+
+    _loginMethodPickerMarkup() {
+      const providers = Object.keys(authLoginMethods).filter(provider => {
+        const snapshot = this._authLoginMethodSnapshot(provider);
+        return !snapshot.clientId && !snapshot.configured;
+      });
+      if (!providers.length) {
+        return `<div class="auth-method-picker-empty"><strong>${escapeHtml(t('所有登录方式都已添加'))}</strong><p>${escapeHtml(t('现在可以直接编辑已添加的登录方式。'))}</p></div>`;
+      }
+      return `<div class="auth-method-picker-grid">${providers.map(provider => {
+        const item = authLoginMethods[provider];
+        return `<button type="button" class="auth-method-picker-item" data-auth-pick="${provider}">
+          <span class="auth-method-card-icon auth-method-card-icon--${provider}">${authLoginMethodIcon(provider)}</span>
+          <span><strong>${escapeHtml(item.label)}</strong><small>${escapeHtml(item.description)}</small></span>
+          <span class="auth-method-picker-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+        </button>`;
+      }).join('')}</div>`;
+    },
+
+    async openLoginMethodDialog(provider) {
+      const item = authLoginMethods[provider];
+      const host = document.querySelector(`#authMethodForms [data-auth-method="${provider}"]`);
+      if (!item || !host) return;
+      if (document.querySelector('blora-dialog[open]')) return;
+      const loader = authLoginMethodLoaders[provider];
+      if (loader) await this[loader]?.();
+      if (document.querySelector('blora-dialog[open]')) return;
+      const form = host.querySelector('form');
+      if (!form) return;
+      host.querySelectorAll('[data-auth-save]').forEach(button => button.removeAttribute('onclick'));
+      const dialogMarkup = host.innerHTML
+        .replace(/id="([^"]+)"/g, 'id="authDialog_$1"')
+        .replace(/for="([^"]+)"/g, 'for="authDialog_$1"')
+        .replace(/onclick="[^"]*"/g, '')
+        .replace(/\s+data-auth-enabled(?:="[^"]*")?/g, '')
+        .replace(/\s+data-auth-save(?:="[^"]*")?/g, '');
+      const boundMarkup = typeof window.I18N?.applyDom === 'function'
+        ? (() => {
+            const template = document.createElement('template');
+            template.innerHTML = dialogMarkup;
+            window.I18N.applyDom(template.content);
+            return template.innerHTML;
+          })()
+        : dialogMarkup;
+      const content = `<div class="auth-login-dialog"><div class="auth-login-dialog-summary"><span class="auth-method-card-icon auth-method-card-icon--${provider}">${authLoginMethodIcon(provider)}</span><div><strong>${escapeHtml(item.label)}</strong><p>${escapeHtml(item.description)}</p></div></div>${boundMarkup}</div>`;
+      const modal = Dialog.showModal({
+        title: item.label,
+        content,
+        width: provider === 'apple' ? 620 : 560,
+      });
+      const dialog = modal.element;
+      const dialogForm = dialog?.querySelector('.auth-login-dialog');
+      if (dialog) window.FluentIcons?.mount?.(dialog);
+      const copyButton = dialogForm?.querySelector('[id$="CopyRedirectBtn"]');
+      const redirectInput = dialogForm?.querySelector('input[readonly]');
+      if (copyButton) copyButton.dataset.authCopy = '';
+      if (redirectInput) redirectInput.dataset.authRedirect = '';
+      const saveButton = dialogForm?.querySelector('[id$="SaveBtn"]');
+      if (saveButton) saveButton.dataset.authSave = '';
+      const actionRow = dialogForm?.querySelector('.form-actions');
+      if (actionRow) {
+        const cancelButton = document.createElement('button');
+        cancelButton.type = 'button';
+        cancelButton.className = 'blora-button';
+        cancelButton.dataset.variant = 'outline';
+        cancelButton.dataset.authCancel = '';
+        cancelButton.innerHTML = `<span>${escapeHtml(t('取消'))}</span>`;
+        actionRow.prepend(cancelButton);
+      }
+      const hostControls = [...host.querySelectorAll('input, textarea, select')];
+      const dialogControls = [...(dialogForm?.querySelectorAll('input, textarea, select') || [])];
+      hostControls.forEach((control, index) => {
+        const target = dialogControls[index];
+        if (!target) return;
+        if (control.type === 'checkbox') target.checked = control.checked;
+        else target.value = control.value;
+      });
+      const syncToHost = (control) => {
+        const hostControl = control.id
+          ? host.querySelector(`#${CSS.escape(control.id.replace(/^authDialog_/, ''))}`)
+          : null;
+        if (!hostControl) return;
+        if (hostControl.type === 'checkbox') hostControl.checked = control.checked;
+        else hostControl.value = control.value;
+      };
+      dialogForm?.querySelectorAll('input, textarea, select').forEach((control) => {
+        syncToHost(control);
+        control.addEventListener('input', () => syncToHost(control));
+        control.addEventListener('change', () => syncToHost(control));
+      });
+      dialog?.addEventListener('click', (event) => {
+        if (event.target.closest?.('[data-auth-cancel]')) {
+          modal.close(false);
+          return;
+        }
+        const saveButton = event.target.closest?.('[data-auth-save]');
+        if (!saveButton) return;
+        host.querySelectorAll('input, textarea, select').forEach((control) => {
+          if (!control.id) return;
+          const dialogControl = dialog.querySelector(`#${CSS.escape(`authDialog_${control.id}`)}`);
+          if (!dialogControl) return;
+          if (control.type === 'checkbox') control.checked = dialogControl.checked;
+          else control.value = dialogControl.value;
+        });
+        const saveHandlers = {
+          feishu: () => this.saveFeishuLoginSettings(),
+          claude: () => this.saveClaudeLoginSettings(),
+          google: () => this.saveGoogleLoginSettings(),
+          apple: () => this.saveAppleLoginSettings(),
+          x: () => this.saveXLoginSettings(),
+          openai: () => this.saveOpenAILoginSettings(),
+        };
+        saveButton.disabled = true;
+        setButtonLoading(saveButton, t('保存中…'));
+        Promise.resolve(saveHandlers[provider]?.()).then((saved) => {
+          clearButtonLoading(saveButton);
+          if (saved) modal.close(true);
+        }).catch((error) => {
+          console.error(error);
+          clearButtonLoading(saveButton);
+        });
+      });
+      dialog?.addEventListener('click', (event) => {
+        if (event.target.closest?.('[data-auth-copy]')) {
+          const redirect = dialog.querySelector('[data-auth-redirect]');
+          if (!redirect?.value) return;
+          const copy = () => {
+            if (navigator.clipboard?.writeText) {
+              return navigator.clipboard.writeText(redirect.value).catch(() => {
+                redirect.select();
+                document.execCommand('copy');
+              });
+            }
+            redirect.select();
+            document.execCommand('copy');
+            return Promise.resolve();
+          };
+          Promise.resolve(copy()).then(() => alert(t('回调地址已复制')));
+        }
+      });
+    },
 
     async _saveFederatedLoginSettings(provider, prefix, fields) {
       const payload = {};
@@ -1208,6 +1507,7 @@
         if (!response.ok) { alert(data.error || t('保存失败')); return; }
         alert(t('登录配置已保存'));
         await this._loadFederatedLoginSettings(provider, prefix);
+        return true;
       } catch (error) {
         console.error(error); alert(t('保存失败'));
       } finally { if (button) { button.disabled = false; clearButtonLoading(button); } }
@@ -1298,6 +1598,7 @@
         console.log(t('[飞书配置] 保存成功:'), data);
         alert(t('飞书登录配置已保存'));
         await this.loadFeishuLoginSettings();
+        return true;
       } catch (error) {
         console.error(t('[飞书配置] 保存异常:'), error);
         alert(t('保存失败'));

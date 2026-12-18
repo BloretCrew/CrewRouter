@@ -397,3 +397,177 @@
 @media (max-width: 640px) {
   .database-stats-tab-content { padding: 18px; }
 }
+
+/* 账户与认证：已添加登录方式列表与添加/编辑弹窗 */
+.blora-admin-settings-page .auth-methods-section { padding: 22px 24px; }
+.blora-admin-settings-page .auth-methods-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.blora-admin-settings-page .auth-methods-section-head h2 { margin: 0 0 6px; }
+.blora-admin-settings-page .auth-methods-section-head p { margin: 0; max-width: 62ch; }
+.blora-admin-settings-page .auth-methods-list { display: grid; gap: 10px; }
+.blora-admin-settings-page .auth-method-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--lg-divider);
+  border-radius: 14px;
+  background: var(--lg-surface);
+  box-shadow: var(--lg-rim);
+  transition: border-color var(--lg-dur-fast) var(--lg-ease), background-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease);
+}
+.blora-admin-settings-page .auth-method-card:hover {
+  border-color: var(--lg-glass-border-strong);
+  background: var(--lg-card-bg-hover);
+  box-shadow: var(--lg-rim), var(--lg-shadow-card-hover);
+}
+.blora-admin-settings-page .auth-method-card-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  flex: none;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg);
+}
+.blora-admin-settings-page .auth-method-card-icon svg { inline-size: 22px; block-size: 22px; }
+.blora-admin-settings-page .auth-method-card-icon .fluent-icon { inline-size: 22px; block-size: 22px; }
+.blora-admin-settings-page .auth-method-card-icon--feishu { color: #3370ff; }
+.blora-admin-settings-page .auth-method-card-icon--claude { color: #d97757; }
+.blora-admin-settings-page .auth-method-card-icon--apple { color: var(--lg-fg); }
+.blora-admin-settings-page .auth-method-card-icon--x { color: var(--lg-fg); }
+.auth-method-brand-glyph { font-size: 22px; line-height: 1; }
+.blora-admin-settings-page .auth-method-card-main { min-width: 0; }
+.blora-admin-settings-page .auth-method-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.blora-admin-settings-page .auth-method-card-title strong { color: var(--lg-fg); font-size: 14px; font-weight: 650; }
+.blora-admin-settings-page .auth-method-card-main p { margin: 3px 0 5px; font-size: 12.5px; }
+.blora-admin-settings-page .auth-method-card-meta {
+  display: block;
+  overflow: hidden;
+  color: var(--lg-fg-tertiary);
+  font-family: var(--lg-font-mono);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.blora-admin-settings-page .auth-method-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--lg-divider);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.blora-admin-settings-page .auth-method-status.is-enabled {
+  border-color: color-mix(in srgb, var(--lg-green) 30%, transparent);
+  background: color-mix(in srgb, var(--lg-green) 12%, transparent);
+  color: var(--lg-green-ink);
+}
+.blora-admin-settings-page .auth-method-status.is-disabled { color: var(--lg-fg-tertiary); }
+.blora-admin-settings-page .auth-method-card-actions { display: flex; align-items: center; gap: 6px; }
+.blora-admin-settings-page .auth-methods-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border: 1px dashed var(--lg-divider);
+  border-radius: 14px;
+  color: var(--lg-fg-secondary);
+  text-align: center;
+}
+.blora-admin-settings-page .auth-methods-empty[hidden] { display: none; }
+.blora-admin-settings-page .auth-methods-empty > span { color: var(--lg-fg-tertiary); }
+.blora-admin-settings-page .auth-methods-empty strong { color: var(--lg-fg); font-size: 14px; }
+.blora-admin-settings-page .auth-methods-empty p { margin: 0 0 4px; max-width: 52ch; }
+.auth-method-picker-grid { display: grid; gap: 8px; }
+.auth-method-picker-grid .auth-method-card-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  flex: none;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg);
+}
+.auth-method-picker-grid .auth-method-card-icon svg { inline-size: 22px; block-size: 22px; }
+.auth-method-picker-grid .auth-method-card-icon .fluent-icon { inline-size: 22px; block-size: 22px; }
+.auth-method-picker-grid .auth-method-card-icon--feishu { color: #3370ff; }
+.auth-method-picker-grid .auth-method-card-icon--claude { color: #d97757; }
+.auth-method-picker-grid .auth-method-card-icon--apple { color: var(--lg-fg); }
+.auth-method-picker-grid .auth-method-card-icon--x { color: var(--lg-fg); }
+.auth-method-picker-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  background: var(--lg-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.auth-method-picker-item:hover { background: var(--lg-card-bg-hover); border-color: var(--lg-glass-border-strong); }
+.auth-method-picker-item > span:nth-child(2) { display: grid; gap: 3px; }
+.auth-method-picker-item strong { color: var(--lg-fg); font-size: 13.5px; }
+.auth-method-picker-item small { color: var(--lg-fg-secondary); font-size: 12px; }
+.auth-method-picker-arrow { color: var(--lg-fg-tertiary); }
+.auth-method-picker-empty { display: grid; gap: 6px; padding: 12px 2px; color: var(--lg-fg-secondary); }
+.auth-method-picker-empty strong { color: var(--lg-fg); }
+.auth-method-picker-empty p { margin: 0; }
+.auth-login-dialog { display: grid; gap: 16px; }
+.auth-login-dialog .auth-method-card-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  flex: none;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg);
+}
+.auth-login-dialog .auth-method-card-icon svg { inline-size: 22px; block-size: 22px; }
+.auth-login-dialog .auth-method-card-icon .fluent-icon { inline-size: 22px; block-size: 22px; }
+.auth-login-dialog .auth-method-card-icon--feishu { color: #3370ff; }
+.auth-login-dialog .auth-method-card-icon--claude { color: #d97757; }
+.auth-login-dialog .auth-method-card-icon--apple { color: var(--lg-fg); }
+.auth-login-dialog .auth-method-card-icon--x { color: var(--lg-fg); }
+.auth-login-dialog-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  background: var(--lg-group-bg);
+}
+.auth-login-dialog-summary strong { color: var(--lg-fg); font-size: 14px; }
+.auth-login-dialog-summary p { margin: 3px 0 0; font-size: 12.5px; }
+.auth-login-dialog .settings-form { display: grid; gap: 14px; }
+.auth-login-dialog .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.auth-login-dialog .form-actions .blora-button { min-width: 112px; }
+@media (max-width: 640px) {
+  .blora-admin-settings-page .auth-methods-section { padding: 18px; }
+  .blora-admin-settings-page .auth-methods-section-head { flex-direction: column; align-items: stretch; }
+  .blora-admin-settings-page .auth-methods-section-head .blora-button { justify-content: center; }
+  .blora-admin-settings-page .auth-method-card { grid-template-columns: auto minmax(0, 1fr); }
+  .blora-admin-settings-page .auth-method-card-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .auth-login-dialog .form-actions { flex-wrap: wrap; }
+  .auth-login-dialog .form-actions .blora-button { flex: 1 1 120px; }
+}

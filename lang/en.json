@@ -5711,5 +5711,20 @@
   "Client Secret（可选）": "Client Secret (optional)",
   ".p8 私钥": ".p8 private key",
   "当前已配置私钥，留空则保持不变": "A private key is already configured. Leave blank to keep it.",
-  "公开客户端可留空": "Leave blank for a public client"
+  "公开客户端可留空": "Leave blank for a public client",
+  "登录方式": "Sign-in methods",
+  "添加并管理用户可用的登录方式。已添加的方式会显示在登录页。": "Add and manage sign-in methods available to users. Added methods appear on the sign-in page.",
+  "添加登录方式": "Add sign-in method",
+  "尚未添加登录方式": "No sign-in methods added",
+  "点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、飞书或 Claude。": "Click \"Add sign-in method\" to enable Google, Apple, X, ChatGPT, Feishu, or Claude on the sign-in page.",
+  "所有登录方式都已添加": "All sign-in methods have been added",
+  "现在可以直接编辑已添加的登录方式。": "You can now edit added sign-in methods directly.",
+  "使用飞书企业应用登录": "Sign in with a Feishu organization app",
+  "使用 Claude 账号登录": "Sign in with your Claude account",
+  "使用 Google 账号登录": "Sign in with your Google account",
+  "使用 Apple ID 登录": "Sign in with your Apple ID",
+  "使用 X 账号登录": "Sign in with your X account",
+  "使用 ChatGPT 账号登录": "Sign in with your ChatGPT account",
+  "Claude 登录": "Claude sign-in",
+  "配置文件/环境变量": "Config file/environment variables"
 }
