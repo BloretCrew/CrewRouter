@@ -283,9 +283,15 @@
   #bloraAgentPage .ba-activity__line,
   #bloraAgentPage .ba-tool__line,
   #bloraAgentPage .ba-thinking-detail summary {
-    min-height: 32px;
+    min-height: 30px;
     padding-inline: 7px;
     color: var(--w-muted);
+  }
+  #bloraAgentPage .ba-activity__omitted {
+    padding: 4px 7px;
+    color: var(--w-muted);
+    font-size: 10px;
+    line-height: 1.25;
   }
 
   /* Composer: one row even on a 162px-wide watch. */
@@ -447,9 +453,9 @@
     gap: 5px;
     flex-wrap: nowrap !important;
     flex: none;
-    min-height: 38px;
+    min-height: 32px;
     margin: 0 !important;
-    padding: calc(3px + env(safe-area-inset-top, 0px)) var(--w-edge) 3px !important;
+    padding: calc(2px + env(safe-area-inset-top, 0px)) var(--w-edge) 2px !important;
     border: 0 !important;
     background: var(--w-bg) !important;
     box-sizing: border-box;
@@ -460,14 +466,14 @@
     order: 0 !important;
     flex: 0 1 auto !important;
     flex-basis: auto !important;
-    min-height: 30px;
+    min-height: 26px;
     display: flex !important;
     align-items: center;
     justify-content: center;
     margin: 0 !important;
     overflow: hidden;
     color: var(--w-text) !important;
-    font: 600 12px/1.2 -apple-system, "PingFang SC", system-ui, sans-serif !important;
+    font: 600 11px/1.2 -apple-system, "PingFang SC", system-ui, sans-serif !important;
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -483,12 +489,12 @@
     display: inline-grid !important;
     place-items: center;
     box-sizing: border-box;
-    width: 30px !important;
-    min-width: 30px !important;
-    max-width: 30px !important;
-    height: 30px !important;
-    min-height: 30px !important;
-    max-height: 30px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    max-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 50% !important;
@@ -514,13 +520,13 @@
   }
   #bloraAgentPage .ba-history__item {
     display: grid !important;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    column-gap: 7px;
+    column-gap: 5px;
     align-items: center;
     flex: none;
     width: 100% !important;
-    min-height: 42px !important;
+    min-height: 32px !important;
     margin: 0 !important;
     padding: 4px 5px !important;
     border: 0 !important;
@@ -540,8 +546,8 @@
     grid-row: 1 / 3;
     display: grid !important;
     place-items: center;
-    width: 26px !important;
-    height: 26px !important;
+    width: 22px !important;
+    height: 22px !important;
     border-radius: 50% !important;
     background: #636366 !important;
     color: var(--w-text);
@@ -618,19 +624,22 @@
     width: 100% !important;
     min-width: 0 !important;
   }
-  #bloraAgentPage #baDetails :is(button, blora-select) { min-height: 34px !important; }
-  #bloraAgentPage #baDetails blora-select::part(trigger) { min-height: 34px !important; }
+  #bloraAgentPage #baDetails :is(button, blora-select) { min-height: 30px !important; }
+  #bloraAgentPage #baDetails :is(button, .ba-context-btn) { height: 30px !important; }
+  #bloraAgentPage #baDetails blora-select::part(trigger) { min-height: 30px !important; }
   #bloraAgentPage #baDetails #baModeSwitch blora-segmented { overflow: hidden !important; }
   #bloraAgentPage #baDetails #baModeSwitch .blora-segmented__item {
     flex: 1 1 0 !important;
     min-width: 0 !important;
-    min-height: 34px !important;
+    min-height: 30px !important;
     padding-inline: 2px !important;
     overflow: hidden;
     font-size: 10px !important;
     text-overflow: ellipsis;
   }
   #bloraAgentPage #baDetails #baBalance { margin: 0 !important; color: var(--w-muted) !important; text-align: center; font-size: 11px; }
+  #bloraAgentPage #baDetails #baModelPicker blora-select { height: 30px !important; min-height: 30px !important; }
+  #bloraAgentPage #baDetails #baModelPicker blora-select::part(trigger) { height: 30px !important; min-height: 30px !important; }
 
   /* Bottom sheets and menus */
   #bloraAgentPage :is(#baContextPanel:not([hidden]), #chat-tools:popover-open, .ba-bubble-menu:not([hidden])) {
@@ -645,7 +654,7 @@
     max-width: none !important;
     max-height: calc(100dvh - env(safe-area-inset-top, 0px)) !important;
     margin: 0 !important;
-    padding: 10px var(--w-edge) max(10px, env(safe-area-inset-bottom, 0px)) !important;
+    padding: 8px var(--w-edge) max(8px, env(safe-area-inset-bottom, 0px)) !important;
     border: 0 !important;
     border-radius: 14px 14px 0 0 !important;
     background: var(--w-surface) !important;
@@ -669,7 +678,7 @@
     width: 100vw !important;
     height: 100dvh !important;
     max-height: none !important;
-    padding: calc(44px + env(safe-area-inset-top, 0px)) var(--w-edge) max(10px, env(safe-area-inset-bottom, 0px)) !important;
+    padding: calc(38px + env(safe-area-inset-top, 0px)) var(--w-edge) max(8px, env(safe-area-inset-bottom, 0px)) !important;
     border-radius: 0 !important;
     background: var(--w-bg) !important;
     box-shadow: none !important;
@@ -685,12 +694,12 @@
     display: inline-grid !important;
     box-sizing: border-box;
     flex: none !important;
-    width: 30px !important;
-    min-width: 30px !important;
-    max-width: 30px !important;
-    height: 30px !important;
-    min-height: 30px !important;
-    max-height: 30px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    max-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 50% !important;
@@ -705,7 +714,7 @@
     align-items: center;
     gap: 8px !important;
     width: 100% !important;
-    min-height: 36px !important;
+    min-height: 30px !important;
     height: auto !important;
     margin: 0 !important;
     padding: 3px 6px !important;
@@ -721,8 +730,8 @@
   #bloraAgentPage #chat-tools i {
     display: grid !important;
     flex: none;
-    width: 28px !important;
-    height: 28px !important;
+    width: 24px !important;
+    height: 24px !important;
     border-radius: 50% !important;
     place-items: center;
   }
@@ -734,7 +743,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    min-height: 36px !important;
+    min-height: 30px !important;
     padding: 0 8px;
     border: 0;
     border-radius: 9px;
@@ -749,8 +758,9 @@
 
   #bloraAgentPage #baContextPanel .ba-context-panel__head { min-height: 32px; }
   #bloraAgentPage #baContextPanel .ba-context-panel__head strong { font-size: 12px; }
-  #bloraAgentPage #baContextPanel :is(.blora-button, button) { min-height: 34px !important; }
-  #bloraAgentPage #baContextPanel blora-select::part(trigger) { min-height: 34px !important; }
+  #bloraAgentPage #baContextPanel :is(.blora-button, button) { min-height: 30px !important; }
+  #bloraAgentPage #baContextPanel blora-select { height: 30px !important; min-height: 30px !important; }
+  #bloraAgentPage #baContextPanel blora-select::part(trigger) { height: 30px !important; min-height: 30px !important; }
   #bloraAgentPage #baContextPanel .ba-run-location,
   #bloraAgentPage #baContextPanel .ba-context-panel__actions {
     gap: 4px;
@@ -758,10 +768,10 @@
     font-size: 11px;
   }
   #bloraAgentPage #baContextPanel .ba-context-panel__head .blora-button {
-    width: 30px !important;
-    min-width: 30px !important;
-    height: 30px !important;
-    min-height: 30px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 50% !important;
@@ -787,7 +797,7 @@
   }
   body.ba-watch-active blora-dialog[open]::part(backdrop) { background: rgba(0, 0, 0, .72); }
   body.ba-watch-active blora-dialog[open]::part(body) { padding: 5px 8px 8px !important; overflow-y: auto !important; }
-  body.ba-watch-active blora-dialog[open] .blora-button { min-height: 34px !important; }
+  body.ba-watch-active blora-dialog[open] .blora-button { min-height: 30px !important; }
   body.ba-watch-active blora-dialog[open] :is(.modal-header, .modal-footer, [slot="header"], [slot="footer"]) {
     padding-inline: 8px !important;
   }
@@ -833,8 +843,8 @@
   body.ba-model-library-active .ba-model-library .ml-filter-shell {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 4px !important;
-    padding: 5px !important;
+    gap: 3px !important;
+    padding: 3px !important;
     overflow: hidden !important;
     border-radius: 10px !important;
     background: var(--w-surface-2) !important;
@@ -850,8 +860,8 @@
   }
   body.ba-model-library-active .ba-model-library .ml-filter-search .blora-search,
   body.ba-model-library-active .ba-model-library .ml-filter-search input {
-    min-height: 34px !important;
-    height: 34px !important;
+    min-height: 28px !important;
+    height: 28px !important;
     border-radius: 9px !important;
     background: var(--w-surface-3) !important;
     color: var(--w-text) !important;
@@ -862,14 +872,14 @@
   body.ba-model-library-active .ba-model-library .ml-filter-search .blora-search__clear {
     top: 50% !important;
     right: 0 !important;
-    width: 34px !important;
-    height: 34px !important;
+    width: 28px !important;
+    height: 28px !important;
     transform: translateY(-50%) !important;
   }
   body.ba-model-library-active .ba-model-library .ml-filter-sort-wrap { min-width: 0 !important; }
   body.ba-model-library-active .ba-model-library .ml-filter-sort-wrap blora-select { display: block !important; width: 100% !important; }
   body.ba-model-library-active .ba-model-library blora-select::part(trigger) {
-    min-height: 34px !important;
+    min-height: 28px !important;
     border-radius: 9px !important;
     background: var(--w-surface-3) !important;
     color: var(--w-text) !important;
@@ -879,7 +889,7 @@
     grid-column: 2;
     min-width: 0 !important;
     width: 100% !important;
-    min-height: 34px !important;
+    min-height: 28px !important;
     padding-inline: 5px !important;
     overflow: hidden !important;
     border: 0 !important;
@@ -899,8 +909,7 @@
   body.ba-model-library-active .ba-model-library .ml-filter-more-badge { flex: none; }
   body.ba-model-library-active .ba-model-library .ml-filter-quick-row {
     grid-column: 1 / -1 !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
+    display: none !important;
     gap: 4px !important;
   }
   body.ba-model-library-active .ba-model-library .ml-filter-chip-btn {
@@ -916,10 +925,10 @@
   body.ba-model-library-active .ba-model-library .ml-filter-chip-btn.is-active { background: var(--w-blue) !important; }
   body.ba-model-library-active .ba-model-library .ml-filter-result-bar {
     grid-column: 1 / -1 !important;
-    min-height: 28px !important;
+    min-height: 20px !important;
   }
   body.ba-model-library-active .ba-model-library .ml-filter-result-count { color: var(--w-muted) !important; font-size: 10px !important; }
-  body.ba-model-library-active .ba-model-library .ml-filter-clear-btn { min-height: 28px !important; color: var(--w-text) !important; font-size: 10px !important; }
+  body.ba-model-library-active .ba-model-library .ml-filter-clear-btn { min-height: 20px !important; color: var(--w-text) !important; font-size: 10px !important; }
   body.ba-model-library-active .ba-model-library .ml-filter-advanced {
     grid-column: 1 / -1 !important;
     max-height: 42dvh;
@@ -946,8 +955,8 @@
     gap: 1px 6px !important;
     align-items: center;
     width: 100% !important;
-    min-height: 44px !important;
-    padding: 5px 7px !important;
+    min-height: 34px !important;
+    padding: 3px 6px !important;
     border: 0 !important;
     border-radius: 9px !important;
     background: var(--w-surface-2) !important;

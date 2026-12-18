@@ -210,8 +210,41 @@
   const WATCH_THREAD_DOM_BUDGET = 180;
   const WATCH_MESSAGE_CHAR_LIMIT = 24000;
   const WATCH_PREVIEW_CHARS = 1800;
+  const WATCH_ACTIVITY_ITEM_LIMIT = 4;
   const WATCH_NODE_RE = /<[a-z][a-z0-9:-]*(?:\s|>)/gi;
   const watchNodeCount = html => (String(html || '').match(WATCH_NODE_RE) || []).length;
+  const messageText = (value) => {
+    if (typeof value === 'string') return value;
+    if (value == null) return '';
+    if (typeof value === 'object') {
+      try {
+        const serialized = JSON.stringify(value);
+        if (typeof serialized === 'string') return serialized;
+      } catch (_) {}
+    }
+    return String(value);
+  };
+  const normalizeMessage = (source, index) => {
+    if (!source || typeof source !== 'object' || typeof source.role !== 'string' || !source.role) return null;
+    const normalized = {
+      ...source,
+      content: messageText(source.content),
+      reasoning: messageText(source.reasoning),
+      _cacheOwner: source,
+      _sourceIndex: index,
+      _endSourceIndex: index,
+    };
+    normalized._cacheToolCalls = source.tool_calls && typeof source.tool_calls === 'object'
+      ? {
+        ref: source.tool_calls,
+        status: source.tool_calls.status,
+        error: source.tool_calls.error,
+        name: source.tool_calls.name,
+        arguments: source.tool_calls.arguments,
+      }
+      : null;
+    return normalized;
+  };
   const watchMarkdownNeedsPreview = (text) => {
     const value = String(text || '');
     if (value.length > WATCH_MESSAGE_CHAR_LIMIT) return true;
@@ -692,6 +725,7 @@
           if (!key) return;
           if (this._watchExpandedRows.has(key)) this._watchExpandedRows.delete(key);
           else this._watchExpandedRows.add(key);
+          this._invalidateMessageRenderCache();
           this.renderThread(true, { preserveScroll: true });
           return;
         }
@@ -2860,8 +2894,95 @@
     _resetThreadWindow() {
       const thread = document.getElementById('baThread');
       if (thread) thread._baThreadWindow = null;
+      this._invalidateMessageRenderCache();
       this._watchExpandedRows?.clear?.();
       this._watchTailAnchor = null;
+    },
+
+    _rowsForThreadWindow(thread, blocks) {
+      const state = thread?._baThreadWindow;
+      if (!state || state.blocks !== blocks || !state.cache) return null;
+      const cache = state.cache;
+      const rowBudget = Math.max(24, Number(state.limitRows) || 24);
+      const nodeBudget = Math.max(40, (Number(state.limitNodes) || WATCH_THREAD_DOM_BUDGET) - 2);
+      const rowAt = (index) => {
+        const block = blocks[index];
+        const version = Number(block?._version) || 0;
+        const key = this.blockKey(block);
+        const cached = cache.blockRows.get(index);
+        if (cached && cached.version === version && cached.key === key) return cached;
+        const rows = this.messageRowsForBlock(block);
+        const nodes = rows.reduce((sum, row) => sum + watchNodeCount(row[1]), 0);
+        const next = { rows, nodes, count: cache.counts[index], version, key };
+        cache.blockRows.set(index, next);
+        return next;
+      };
+      const range = (from, to) => {
+        const rows = [];
+        let visible = 0;
+        let nodes = 0;
+        for (let i = from; i < to; i += 1) {
+          const block = rowAt(i);
+          rows.push(...block.rows);
+          visible += block.count;
+          nodes += block.nodes;
+        }
+        return { start: from, end: to, rows, visible, nodes };
+      };
+      const tail = (end) => {
+        let start = end;
+        let visible = 0;
+        let nodes = 0;
+        while (start > 0) {
+          const block = rowAt(start - 1);
+          if (start < end && (visible + block.count > rowBudget || nodes + block.nodes > nodeBudget)) break;
+          start -= 1;
+          visible += block.count;
+          nodes += block.nodes;
+          if (visible >= rowBudget || nodes >= nodeBudget) break;
+        }
+        return range(start, end);
+      };
+      let next;
+      const previousFollow = followStateFor(thread).follow;
+      if (state.forceTail) {
+        next = tail(blocks.length);
+        state.forceTail = false;
+      } else if (previousFollow || state.start == null) {
+        next = tail(blocks.length);
+      } else {
+        const start = state.startKey != null && cache.blockIndex.has(state.startKey)
+          ? cache.blockIndex.get(state.startKey)
+          : Math.max(0, Math.min(Number(state.start) || 0, blocks.length));
+        const end = state.end != null
+          ? Math.max(start, Math.min(Number(state.end) || 0, blocks.length))
+          : blocks.length;
+        next = end < blocks.length ? range(start, end) : tail(blocks.length);
+      }
+      if (!next.rows.length) next = tail(blocks.length);
+      state.start = next.start;
+      state.end = next.end;
+      state.windowRows = next.visible;
+      state.windowNodes = next.nodes;
+      state.startKey = blocks[state.start] ? this.blockKey(blocks[state.start]) : null;
+      state.endKey = blocks[state.end] ? this.blockKey(blocks[state.end]) : null;
+      let hiddenOlder = 0;
+      for (let i = 0; i < next.start; i += 1) hiddenOlder += cache.counts[i];
+      let hiddenNewer = 0;
+      for (let i = next.end; i < cache.counts.length; i += 1) hiddenNewer += cache.counts[i];
+      return {
+        start: state.start,
+        end: state.end,
+        excludedRows: cache.totalRows - state.windowRows,
+        hiddenOlder,
+        hiddenNewer,
+        windowRows: state.windowRows,
+        windowNodes: state.windowNodes,
+        rows: next.rows,
+        previousFollow,
+        hasOlder: hiddenOlder > 0,
+        hasNewer: hiddenNewer > 0,
+      };
     },
 
     fadeThreadIn() {
@@ -3019,7 +3140,9 @@
       }
       const messages = this.displayMessages();
       const blocks = this.messageBlocks(messages);
-      const windowState = watchLayout ? this._threadWindow(thread, blocks) : null;
+      const windowState = watchLayout
+        ? (this._rowsForThreadWindow(thread, blocks) || this._threadWindow(thread, blocks))
+        : null;
       const rows = windowState ? windowState.rows : this.messageRowsFromBlocks(blocks);
       if (windowState?.hasOlder) {
         rows.unshift(['thread:load-more', `<button type="button" class="ba-thread-history" data-thread-load-more>${t('加载更早的消息')}</button>`]);
@@ -3028,7 +3151,7 @@
         rows.push(['thread:load-newer', `<button type="button" class="ba-thread-history" data-thread-load-newer>${t('最新')}</button>`]);
       }
       let html = this.localPendingHtml();
-      if (this.pendingApproval && !this.messages.some(message => message.tool_call_id === this.pendingApproval.id)) {
+      if (this.pendingApproval && !messages.some(message => message.tool_call_id === this.pendingApproval.id)) {
         html += this.toolCard(this.pendingApproval.name, JSON.stringify(this.pendingApproval.arguments || {}, null, 2), true, this.pendingApproval.preview);
       }
       if (html) {
@@ -3055,7 +3178,7 @@
           rowTop: row ? row.getBoundingClientRect().top : 0,
         };
       })() : null;
-      updateThread(thread, rows, this.streaming || this.messages.some(message => message._new));
+      updateThread(thread, rows, this.streaming || messages.some(message => message._new));
       if (thread._baThreadWindow) {
         const renderedRows = rows.length;
         const renderedNodes = thread.getElementsByTagName('*').length;
@@ -3078,7 +3201,13 @@
       const recapStar = thread.querySelector('[data-recap-star]');
       if (recapStar && !recapStar._loaderRaf) this.mountBloraLoader(recapStar, true);
       if (this.streaming) this.updateWorkStatus();
-      for (const message of this.messages) if (message._new) delete message._new;
+      for (const message of messages) if (message._new) {
+        delete message._new;
+        if (message._cacheOwner?._new) delete message._cacheOwner._new;
+      }
+      if (this._messageRenderCache?.messages === messages) {
+        this._messageRenderCache.tail = this._messageTailSnapshot(this._messageRenderCache.source);
+      }
       this._newApprovals.clear();
       this._newInputs.clear();
     },
@@ -3100,27 +3229,39 @@
         };
       }
       const state = thread._baThreadWindow;
+      state.blocks = blocks;
       const previousFollow = followStateFor(thread).follow;
-      const counts = new Array(blocks.length);
-      const blockIndex = new Map();
-      let totalRows = 0;
-      for (let i = 0; i < blocks.length; i += 1) {
-        const count = this.blockRowCount(blocks[i]);
-        counts[i] = count;
-        totalRows += count;
-        const key = this.blockKey(blocks[i]);
-        if (!blockIndex.has(key)) blockIndex.set(key, i);
+      let cache = state.cache?.blocks === blocks ? state.cache : null;
+      if (!cache) {
+        const counts = new Array(blocks.length);
+        const blockIndex = new Map();
+        let totalRows = 0;
+        for (let i = 0; i < blocks.length; i += 1) {
+          const count = this.blockRowCount(blocks[i]);
+          counts[i] = count;
+          totalRows += count;
+          const key = this.blockKey(blocks[i]);
+          if (!blockIndex.has(key)) blockIndex.set(key, i);
+        }
+        cache = { blocks, counts, blockIndex, blockRows: new Map(), totalRows };
       }
+      const { counts, blockIndex, totalRows } = cache;
       const rowBudget = Math.max(24, Number(state.limitRows) || 24);
       const nodeBudget = Math.max(40, (Number(state.limitNodes) || WATCH_THREAD_DOM_BUDGET) - 2);
-      const blockRowsCache = new Map();
+      const blockRowsCache = cache.blockRows;
       const blockRows = (index) => {
-        if (!blockRowsCache.has(index)) {
+        const block = blocks[index];
+        const version = Number(block?._version) || 0;
+        const cached = blockRowsCache.get(index);
+        const key = this.blockKey(block);
+        if (!cached || cached.version !== version || cached.key !== key) {
           const rows = this.messageRowsForBlock(blocks[index]);
           const nodes = rows.reduce((sum, row) => sum + watchNodeCount(row[1]), 0);
-          blockRowsCache.set(index, { rows, nodes, count: counts[index] });
+          const next = { rows, nodes, count: counts[index], version, key };
+          blockRowsCache.set(index, next);
+          return next;
         }
-        return blockRowsCache.get(index);
+        return cached;
       };
       const buildRange = (from, to) => {
         const rows = [];
@@ -3237,6 +3378,7 @@
         }
       }
       if (!window.rows.length) window = tailRange(blocks.length);
+      state.cache = cache;
       state.start = window.start;
       state.end = window.end;
       state.windowRows = window.visible;
@@ -3268,6 +3410,7 @@
       state.limitRows = Math.max(24, (Number(state.limitRows) || 24) + 24);
       state.loadOlder = true;
       state.forceTail = false;
+      state.cache = null;
       this.renderThread(true, {
         preserveScroll: true,
         preserveRow: state.startKey || null,
@@ -3290,39 +3433,49 @@
       this.renderThread(true);
     },
 
-    displayMessages() {
+    _invalidateMessageRenderCache() {
+      this._messageRenderCache = null;
+    },
+
+    _rebuildDisplayMessages() {
       // Older transcripts can hold an assistant row created by the first text
       // delta before the thinking that preceded it. Merge split reasoning rows
       // and put that thinking back in front of the answer it belongs to.
+      const source = Array.isArray(this.messages) ? this.messages : [];
       const messages = [];
+      const entryBySource = new WeakMap();
+      const rowIds = this._messageRowIds || (this._messageRowIds = new WeakMap());
       let assistantTexts = new Set();
-      for (let i = 0; i < this.messages.length; i += 1) {
-        const source = this.messages[i];
-        if (source.role === 'reasoning' && messages[messages.length - 1]?.role === 'reasoning') {
+      for (let i = 0; i < source.length; i += 1) {
+        const item = source[i];
+        const normalized = normalizeMessage(item, i);
+        if (!normalized) continue;
+        if (normalized.role === 'reasoning' && messages[messages.length - 1]?.role === 'reasoning') {
           const previous = messages[messages.length - 1];
-          previous.content = `${previous.content || ''}${previous.content ? '\n' : ''}${source.content || ''}`;
+          previous.content = `${previous.content || ''}${previous.content ? '\n' : ''}${normalized.content || ''}`;
+          previous._endSourceIndex = i;
           const left = Number(previous.connector_sequence);
-          const right = Number(source.connector_sequence);
+          const right = Number(normalized.connector_sequence);
           if (Number.isFinite(right) && (!Number.isFinite(left) || right < left)) previous.connector_sequence = right;
           continue;
         }
-        if (source.role === 'assistant' && !source.tool_calls && !(source.content || '').trim() && !(source.reasoning || '').trim()) {
-          continue;
-        }
-        if (source.role === 'user') assistantTexts.clear();
-        if (source.role === 'assistant' && !source.tool_calls && (source.content || '').trim() !== '') {
-          const norm = source.content.trim();
+        if (normalized.role === 'assistant' && !normalized.tool_calls
+          && !normalized.content.trim() && !normalized.reasoning.trim()) continue;
+        if (normalized.role === 'user') assistantTexts.clear();
+        if (normalized.role === 'assistant' && !normalized.tool_calls && normalized.content.trim() !== '') {
+          const norm = normalized.content.trim();
           if (assistantTexts.has(norm)) continue;
           assistantTexts.add(norm);
         }
-        const rowIds = this._messageRowIds || (this._messageRowIds = new WeakMap());
-        let rowId = rowIds.get(source);
+        let rowId = rowIds.get(item);
         if (!rowId) {
           rowId = (this._messageRowId || 0) + 1;
           this._messageRowId = rowId;
-          rowIds.set(source, rowId);
+          rowIds.set(item, rowId);
         }
-        messages.push({ ...source, _cacheOwner: source, _sourceIndex: i, _rowId: rowId });
+        normalized._rowId = rowId;
+        messages.push(normalized);
+        entryBySource.set(item, normalized);
       }
       for (let index = 0; index < messages.length - 1; index += 1) {
         const answer = messages[index];
@@ -3337,7 +3490,166 @@
           index += 1;
         }
       }
+      this._messageRenderCache = {
+        source,
+        sourceLength: source.length,
+        tail: this._messageTailSnapshot(source),
+        messages,
+        entryBySource,
+        blocks: null,
+        blocksValid: false,
+        blockByMessage: null,
+      };
       return messages;
+    },
+
+    _messageTailSnapshot(source) {
+      const values = [];
+      const start = Math.max(0, source.length - 8);
+      for (let i = start; i < source.length; i += 1) {
+        const item = source[i];
+        if (!item || typeof item !== 'object') {
+          values.push({ item, valid: false });
+          continue;
+        }
+        const meta = item.tool_calls && typeof item.tool_calls === 'object' ? item.tool_calls : null;
+        values.push({
+          item,
+          valid: true,
+          role: item.role,
+          content: item.content,
+          reasoning: item.reasoning,
+          toolName: item.tool_name,
+          toolCallId: item.tool_call_id,
+          sequence: item.connector_sequence,
+          queued: Boolean(item._queued),
+          fresh: Boolean(item._new),
+          shareOffer: Boolean(item._shareOffer),
+          shareAnswered: Boolean(item._shareAnswered),
+          shareDismissed: Boolean(item._shareDismissed),
+          attachments: item.attachments,
+          meta,
+          status: meta?.status,
+          error: meta?.error,
+          metaName: meta?.name,
+          metaArguments: meta?.arguments,
+        });
+      }
+      return values;
+    },
+
+    _tailSnapshotMatches(previous, source) {
+      if (!previous || previous.length !== Math.min(8, source.length)) return false;
+      for (let offset = 0; offset < previous.length; offset += 1) {
+        const saved = previous[offset];
+        const index = Math.max(0, source.length - 8) + offset;
+        const item = source[index];
+        if (saved.item !== item) return false;
+        if (!saved.valid) {
+          if (item && typeof item === 'object') return false;
+          continue;
+        }
+        if (!item || typeof item !== 'object' || item.role !== saved.role
+          || item.content !== saved.content || item.reasoning !== saved.reasoning
+          || item.tool_name !== saved.toolName || item.tool_call_id !== saved.toolCallId
+          || item.connector_sequence !== saved.sequence
+          || Boolean(item._queued) !== saved.queued || Boolean(item._new) !== saved.fresh
+          || Boolean(item._shareOffer) !== saved.shareOffer
+          || Boolean(item._shareAnswered) !== saved.shareAnswered
+          || Boolean(item._shareDismissed) !== saved.shareDismissed
+          || item.attachments !== saved.attachments) return false;
+        const meta = item.tool_calls && typeof item.tool_calls === 'object' ? item.tool_calls : null;
+        if ((meta === null) !== (saved.meta === null)) return false;
+        if (meta && (meta !== saved.meta || meta.status !== saved.status
+          || meta.error !== saved.error || meta.name !== saved.metaName
+          || meta.arguments !== saved.metaArguments)) return false;
+      }
+      return true;
+    },
+
+    displayMessages() {
+      const source = Array.isArray(this.messages) ? this.messages : [];
+      const cache = this._messageRenderCache;
+      if (!cache || cache.source !== source || cache.sourceLength !== source.length) {
+        return this._rebuildDisplayMessages();
+      }
+      if (this._tailSnapshotMatches(cache.tail, source)) return cache.messages;
+      // Streaming updates usually mutate only the last few source rows. Refresh
+      // those wrappers in place so 5,000-message transcripts avoid a full copy
+      // and regroup on every delta.
+      const start = Math.max(0, source.length - 8);
+      let structuralChange = false;
+      const updatedMessages = new Set();
+      for (let i = start; i < source.length; i += 1) {
+        const item = source[i];
+        if (!item || typeof item !== 'object') {
+          structuralChange = true;
+          break;
+        }
+        const entry = cache.entryBySource.get(item);
+        if (!entry) {
+          structuralChange = true;
+          break;
+        }
+        if (entry.role !== item.role) {
+          structuralChange = true;
+          break;
+        }
+        const meta = item.tool_calls && typeof item.tool_calls === 'object' ? item.tool_calls : null;
+        const savedMeta = entry._cacheToolCalls;
+        if ((meta === null) !== (savedMeta === null)) {
+          structuralChange = true;
+          break;
+        }
+        const nextContent = messageText(item.content);
+        const nextReasoning = messageText(item.reasoning);
+        if (entry.content.trim() === '' && nextContent.trim() !== ''
+          && item.role === 'assistant' && !item.tool_calls) {
+          structuralChange = true;
+          break;
+        }
+        entry.content = nextContent;
+        entry.reasoning = nextReasoning;
+        entry._queued = item._queued;
+        entry._new = item._new;
+        entry._shareOffer = item._shareOffer;
+        entry._shareAnswered = item._shareAnswered;
+        entry._shareDismissed = item._shareDismissed;
+        entry.attachments = item.attachments;
+        entry.tool_name = item.tool_name;
+        entry.tool_call_id = item.tool_call_id;
+        entry.connector_sequence = item.connector_sequence;
+        entry._cacheToolCalls = meta ? {
+          ref: meta,
+          status: meta.status,
+          error: meta.error,
+          name: meta.name,
+          arguments: meta.arguments,
+        } : null;
+        updatedMessages.add(entry);
+      }
+      if (structuralChange) return this._rebuildDisplayMessages();
+      cache.tail = this._messageTailSnapshot(source);
+      cache.blocksValid = true;
+      if (cache.blocks && cache.blockByMessage) {
+        const touched = new Set();
+        for (const message of updatedMessages) {
+          const block = cache.blockByMessage.get(message);
+          if (block) touched.add(block);
+        }
+        for (const block of touched) {
+          block._version = (block._version || 0) + 1;
+          if (block.type !== 'activity') continue;
+          const tools = block.items.filter(item => item.role === 'tool');
+          const thoughts = block.items.filter(item => item.role === 'reasoning');
+          block._tools = tools;
+          block._thoughts = thoughts;
+          block._rowCount = tools.length >= 3 || (!tools.length && thoughts.length >= 2)
+            ? 1
+            : block.items.length;
+        }
+      }
+      return cache.messages;
     },
 
     messagesHtml() {
@@ -3349,6 +3661,8 @@
     },
 
     messageBlocks(messages = this.displayMessages()) {
+      const cache = this._messageRenderCache;
+      if (messages === cache?.messages && cache.blocksValid && cache.blocks) return cache.blocks;
       // 与本机会话时间线一致：连续工具/思考折叠为摘要行，用户/助手消息作为分段边界。
       const blocks = [];
       for (const message of messages) {
@@ -3363,6 +3677,7 @@
         else blocks.push({ type: 'activity', items: [message] });
       }
       for (const block of blocks) {
+        block._version = 0;
         if (block.type === 'message') {
           block._rowCount = 1;
           block._key = `${block.message._rowId}:${block.message.role}`;
@@ -3378,6 +3693,15 @@
         if (tools.length >= 3) block._key = `${block.items[0]._rowId}:group`;
         else if (!tools.length && thoughts.length >= 2) block._key = `${block.items[0]._rowId}:thoughts`;
         else block._key = block.items.map(item => `${item._rowId}:${item.role}`).join('|');
+      }
+      if (messages === cache?.messages) {
+        cache.blocks = blocks;
+        cache.blocksValid = true;
+        cache.blockByMessage = new Map();
+        for (const block of blocks) {
+          if (block.type === 'message') cache.blockByMessage.set(block.message, block);
+          else for (const item of block.items) cache.blockByMessage.set(item, block);
+        }
       }
       return blocks;
     },
@@ -3477,6 +3801,11 @@
       const label = sentence || Dom.escapeHtml(t('执行了 {count} 次工具调用', { count: tools.length }));
       const errorTag = errors ? `<span class="ba-activity__error">${errors} ${t('项失败')}</span>` : '';
       const open = running || (this.streaming && !this.localAssistant);
+      const included = watchLayout ? items.slice(-WATCH_ACTIVITY_ITEM_LIMIT) : items;
+      const omitted = items.length - included.length;
+      const omittedHtml = omitted > 0
+        ? `<div class="ba-activity__omitted">${t('另有 {count} 项已省略', { count: omitted })}</div>`
+        : '';
       return `<details class="ba-activity${items.some(item => item._new) ? ' cr-fade-in' : ''}"${open ? ' open' : ''}>
         <summary class="ba-activity__line">
           <span class="ba-activity__dot" aria-hidden="true"></span>
@@ -3484,19 +3813,24 @@
           ${errorTag}
           <span class="ba-activity__count">${tools.length} ${t('次操作')}</span>
         </summary>
-        <div class="ba-activity__items">${items.map(item => (item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item))).join('')}</div>
+        <div class="ba-activity__items">${omittedHtml}${included.map(item => (item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item))).join('')}</div>
       </details>`;
     },
 
     thinkingSummaryHtml(thoughts) {
       const open = !!(this.streaming && !this.localAssistant);
+      const included = watchLayout ? thoughts.slice(-WATCH_ACTIVITY_ITEM_LIMIT) : thoughts;
+      const omitted = thoughts.length - included.length;
+      const omittedHtml = omitted > 0
+        ? `<div class="ba-activity__omitted">${t('另有 {count} 项已省略', { count: omitted })}</div>`
+        : '';
       return `<details class="ba-activity ba-activity--thinking${thoughts.some(item => item._new) ? ' cr-fade-in' : ''}"${open ? ' open' : ''}>
         <summary class="ba-activity__line">
           <span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span>
           <span class="ba-activity__text">${t('已深度思考')}</span>
           <span class="ba-activity__count">${thoughts.length} ${t('段思考')} · ${t('展开全部')}</span>
         </summary>
-        <div class="ba-activity__items">${thoughts.map(message => this.reasoningHtml(message)).join('')}</div>
+        <div class="ba-activity__items">${omittedHtml}${included.map(message => this.reasoningHtml(message)).join('')}</div>
       </details>`;
     },
 
@@ -3675,13 +4009,28 @@
       const watchKey = rowKey ?? `${message._rowId || ''}:${message.role}`;
       const watchExpanded = watchMode && this._watchExpandedRows?.has(watchKey);
       const cacheable = message.role === 'user' || message.role === 'assistant' || message.role === 'system';
+      const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : null;
+      const cachedMeta = cached?._meta;
       if (cacheable && cached
         && cached.role === message.role
         && cached.content === message.content
         && cached.reasoning === message.reasoning
         && cached.queued === message._queued
         && cached.new === message._new
+        && cached.shareOffer === message._shareOffer
+        && cached.shareAnswered === message._shareAnswered
+        && cached.shareDismissed === message._shareDismissed
         && cached.attachments === message.attachments
+        && cached.toolName === message.tool_name
+        && cached.toolCallId === message.tool_call_id
+        && cached.sequence === message.connector_sequence
+        && (!meta || (cachedMeta && cachedMeta.ref === meta
+          && cachedMeta.status === meta.status
+          && cachedMeta.error === meta.error
+          && cachedMeta.name === meta.name
+          && cachedMeta.arguments === meta.arguments))
+        && (Boolean(meta) === Boolean(cachedMeta))
+        && cached.watchKey === watchKey
         && cached.watchMode === watchMode
         && cached.watchExpanded === watchExpanded) {
         return cached.html;
@@ -3747,13 +4096,28 @@
       return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}${rowAttr}>${reasoning}<div class="ba-markdown">${content}</div>${watchToggle}${queuedTag}${attachments}</div>`;
       })();
       if (cacheable && cacheOwner) {
+        const currentMeta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : null;
         cacheOwner._baBubbleCache = {
           role: message.role,
           content: message.content,
           reasoning: message.reasoning,
           queued: message._queued,
           new: message._new,
+          shareOffer: message._shareOffer,
+          shareAnswered: message._shareAnswered,
+          shareDismissed: message._shareDismissed,
           attachments: message.attachments,
+          toolName: message.tool_name,
+          toolCallId: message.tool_call_id,
+          sequence: message.connector_sequence,
+          _meta: currentMeta ? {
+            ref: currentMeta,
+            status: currentMeta.status,
+            error: currentMeta.error,
+            name: currentMeta.name,
+            arguments: currentMeta.arguments,
+          } : null,
+          watchKey,
           watchMode,
           watchExpanded,
           html,
@@ -4200,6 +4564,7 @@
     offerErrorShareForNewFailures() {
       let changed = false;
       for (const message of this.messages) {
+        if (!message || typeof message !== 'object') continue;
         if (!this.toolLooksFailed(message) || message._shareOffer || message._shareAnswered) continue;
         const key = this.shareKeyOf(message);
         if (!key || this._shareOffered.has(key) || this._shareAnswered.has(key)) continue;
@@ -5139,7 +5504,7 @@
       const reasoning = message.reasoning ? String(message.reasoning) : '';
       if (reasoning && !thought) return false;
       if (thought) thought.textContent = reasoning;
-      if (watchLayout) {
+      if (watchLayout && page.streaming && !watchMarkdownNeedsPreview(content)) {
         body.classList.add('ba-markdown--streaming');
         const previous = body.textContent;
         if (previous !== content) {
