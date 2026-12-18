@@ -172,6 +172,11 @@ async function main() {
     assert.equal(policy.providerAvailable('claude', { edition: 'team', runtime: 'desktop-local' }), false);
     assert.equal(policy.providerAvailable('linuxdo', { edition: 'personal' }), false);
     assert.equal(policy.providerAvailable('linuxdo', { edition: 'team' }), true);
+    for (const provider of ['discord', 'microsoft']) {
+      assert.equal(policy.providerAvailable(provider, { edition: 'personal' }), false, `${provider} Personal unavailable`);
+      assert.equal(policy.providerAvailable(provider, { edition: 'team' }), true, `${provider} Team available`);
+      assert.equal(policy.providerAvailable(provider, { edition: 'team', runtime: 'desktop-local' }), false, `${provider} Desktop unavailable`);
+    }
     assert.equal(policy.providerAvailable('password', { edition: 'personal' }), false);
     assert.equal(policy.providerAvailable('passkey', { edition: 'personal' }), true);
     assert.equal(policy.providerAvailable('passkey', { edition: 'team' }), true);

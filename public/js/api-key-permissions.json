@@ -1689,6 +1689,18 @@
               "methods": [
                 "PUT"
               ],
+              "path": "/api/admin/discord-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/microsoft-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
               "path": "/api/admin/account-settings"
             },
             {
@@ -1788,6 +1800,18 @@
                 "GET"
               ],
               "path": "/api/admin/linuxdo-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/discord-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/microsoft-login"
             },
             {
               "methods": [

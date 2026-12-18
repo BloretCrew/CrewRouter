@@ -15,6 +15,8 @@ const appleState = require('../services/account/apple-state');
 const xState = require('../services/account/x-state');
 const openaiState = require('../services/account/openai-state');
 const linuxdoState = require('../services/account/linuxdo-state');
+const discordState = require('../services/account/discord-state');
+const microsoftState = require('../services/account/microsoft-state');
 const passportState = require('../utils/passport-login-state');
 
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -174,6 +176,8 @@ function testStateModules() {
     ['x', xState, {}],
     ['openai', openaiState, { nonce: 'nonce-openai' }],
     ['linuxdo', linuxdoState, { nonce: 'nonce-linuxdo', configHash: 'b'.repeat(64) }],
+    ['discord', discordState, { configHash: 'c'.repeat(64) }],
+    ['microsoft', microsoftState, { configHash: 'd'.repeat(64) }],
   ]) {
     const bindReq = { session: {}, sessionID: `session-${provider}-bind` };
     const issued = providerState.issueState(bindReq, {
@@ -250,6 +254,71 @@ function testStateModules() {
     const userId = loggedIn.body.id;
     const prepared = await csrf(server.port, loggedIn.cookie);
 
+    // 管理端登录方式接口：直接验证真实服务路由、策略持久化与密钥脱敏。
+    for (const [route, view] of [
+      ['/api/admin/discord-login', {
+        clientId: 'discord-admin-client', clientSecret: 'discord-admin-secret',
+        redirectUri: `http://127.0.0.1:${server.port}/auth/discord/callback`, enabled: true,
+      }],
+      ['/api/admin/microsoft-login', {
+        clientId: 'microsoft-admin-client', clientSecret: 'microsoft-admin-secret',
+        redirectUri: `http://127.0.0.1:${server.port}/auth/microsoft/callback`, enabled: true,
+      }],
+    ]) {
+      const saved = await request(server.port, 'PUT', route, {
+        body: view, cookie: prepared.cookie, csrf: prepared.token,
+      });
+      assert.equal(saved.status, 200, `${route}: ${JSON.stringify(saved.body)}`);
+      assert.equal(saved.body.clientId, view.clientId);
+      assert.equal(saved.body.enabled, true);
+      assert.ok(!JSON.stringify(saved.body).includes(view.clientSecret), `${route} must not expose clientSecret`);
+      assert.equal(saved.body.hasClientSecret ?? saved.body.clientSecretConfigured, true);
+      const reread = await request(server.port, 'GET', route, { cookie: prepared.cookie });
+      assert.equal(reread.status, 200, `${route}: ${JSON.stringify(reread.body)}`);
+      assert.equal(reread.body.clientId, view.clientId);
+      assert.equal(reread.body.configured, true);
+      assert.ok(!JSON.stringify(reread.body).includes(view.clientSecret), `${route} GET must not expose clientSecret`);
+    }
+
+    const githubAdmin = await request(server.port, 'GET', '/api/admin/github-login', { cookie: prepared.cookie });
+    assert.equal(githubAdmin.status, 200, JSON.stringify(githubAdmin.body));
+    assert.equal(githubAdmin.body.signup, 'auto');
+    assert.deepEqual(githubAdmin.body.allowedOrganizations, []);
+    assert.ok(!JSON.stringify(githubAdmin.body).includes('github-client-secret'), 'GitHub GET must not expose clientSecret');
+    const githubSaved = await request(server.port, 'PUT', '/api/admin/github-login', {
+      body: {
+        clientId: 'github-admin-client',
+        clientSecret: 'github-admin-secret',
+        redirectUri: `http://127.0.0.1:${server.port}/auth/github/callback`,
+        enabled: true,
+        signup: 'auto',
+        allowedOrganizations: ['Acme', 'acme', 'Example Org'],
+      },
+      cookie: prepared.cookie, csrf: prepared.token,
+    });
+    assert.equal(githubSaved.status, 200, JSON.stringify(githubSaved.body));
+    assert.equal(githubSaved.body.clientId, 'github-admin-client');
+    assert.equal(githubSaved.body.enabled, true);
+    assert.equal(githubSaved.body.signup, 'auto');
+    assert.deepEqual(githubSaved.body.allowedOrganizations, ['acme', 'example org']);
+    assert.ok(!JSON.stringify(githubSaved.body).includes('github-admin-secret'), 'GitHub PUT must not expose clientSecret');
+    const githubReread = await request(server.port, 'GET', '/api/admin/github-login', { cookie: prepared.cookie });
+    assert.equal(githubReread.status, 200, JSON.stringify(githubReread.body));
+    assert.equal(githubReread.body.signup, 'auto');
+    assert.deepEqual(githubReread.body.allowedOrganizations, ['acme', 'example org']);
+
+    const githubAutoSaved = await request(server.port, 'PUT', '/api/admin/github-login', {
+      body: { signup: 'auto', allowedOrganizations: [] },
+      cookie: prepared.cookie, csrf: prepared.token,
+    });
+    assert.equal(githubAutoSaved.status, 200, JSON.stringify(githubAutoSaved.body));
+    assert.equal(githubAutoSaved.body.signup, 'auto');
+    assert.deepEqual(githubAutoSaved.body.allowedOrganizations, []);
+    const authStatus = await request(server.port, 'GET', '/auth/status');
+    assert.equal(authStatus.status, 200, JSON.stringify(authStatus.body));
+    assert.equal(authStatus.body.providers.github.signup, 'closed');
+    assert.deepEqual(authStatus.body.providers.github.allowedOrganizations, []);
+
     const original = await pool.query('SELECT password_hash FROM users WHERE id = $1', [userId]);
     const originalHash = original.rows[0].password_hash;
 
@@ -257,8 +326,9 @@ function testStateModules() {
       `INSERT INTO settings (key, value) VALUES ('auth_providers', $1::jsonb)
        ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
       [JSON.stringify({
-        github: { enabled: true }, claude: { enabled: true },
-        google: { enabled: true }, apple: { enabled: true }, x: { enabled: true }, openai: { enabled: true }, linuxdo: { enabled: true },
+        github: { enabled: true, signup: 'invite', allowed_organizations: ['acme'] }, claude: { enabled: true },
+        google: { enabled: true }, apple: { enabled: true }, x: { enabled: true }, openai: { enabled: true },
+        linuxdo: { enabled: true }, discord: { enabled: true }, microsoft: { enabled: true },
       })]
     );
     await pool.query(
@@ -321,6 +391,22 @@ function testStateModules() {
       })]
     );
     await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('discord_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'discord-client-id', clientSecret: encryptSecret('discord-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/discord/callback`,
+      })]
+    );
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('microsoft_login', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
+      [JSON.stringify({
+        clientId: 'microsoft-client-id', clientSecret: encryptSecret('microsoft-client-secret'),
+        redirectUri: `http://127.0.0.1:${server.port}/auth/microsoft/callback`,
+      })]
+    );
+    await pool.query(
       `INSERT INTO settings (key, value) VALUES ('feishu_login', $1::jsonb)
        ON CONFLICT (key) DO UPDATE SET value = $1::jsonb`,
       [JSON.stringify({
@@ -344,7 +430,7 @@ function testStateModules() {
     assert.equal(byProvider.github.canBind, true);
     assert.equal(byProvider.claude.available, true);
     assert.equal(byProvider.claude.canBind, true);
-    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo']) {
+    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft']) {
       assert.equal(byProvider[provider].available, true, `${provider} available`);
       assert.equal(byProvider[provider].canBind, true, `${provider} canBind`);
     }
@@ -391,7 +477,7 @@ function testStateModules() {
     assert.ok(claudeBindUrl.searchParams.get('nonce'));
     assert.equal(claudeBindUrl.searchParams.get('code_challenge_method'), 'S256');
 
-    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo']) {
+    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft']) {
       const bound = await request(server.port, 'GET', `/auth/${provider}?bind=1`, { cookie: prepared.cookie });
       assert.equal(bound.status, 302, `${provider}: ${JSON.stringify(bound.body)}`);
     }
@@ -406,7 +492,7 @@ function testStateModules() {
       'GitHub state must carry bindUserId');
     assert.ok(stored.some(sess => sess?.claudeLogin?.bindUserId === userId),
       'Claude state must carry bindUserId');
-    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo']) {
+    for (const provider of ['google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft']) {
       assert.ok(stored.some(sess => sess?.[`${provider}Login`]?.bindUserId === userId),
         `${provider} state must carry bindUserId`);
     }

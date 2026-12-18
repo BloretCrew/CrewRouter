@@ -26,6 +26,14 @@ test('route matching is method-aware and prefers specific routes', () => {
   assert.equal(permissions.matchPermission('POST', '/api/user/api-keys/12/members')?.id, 'keys.members');
   assert.equal(permissions.matchPermission('PUT', '/api/user/api-keys/12')?.id, 'keys.write');
   assert.equal(permissions.matchPermission('GET', '/api/admin/users')?.id, 'admin.users.read');
+  for (const [method, route] of [
+    ['GET', '/api/admin/github-login'], ['PUT', '/api/admin/github-login'],
+    ['GET', '/api/admin/discord-login'], ['PUT', '/api/admin/discord-login'],
+    ['GET', '/api/admin/microsoft-login'], ['PUT', '/api/admin/microsoft-login'],
+  ]) {
+    const expected = method === 'GET' ? 'admin.settings.read' : 'admin.settings.write';
+    assert.equal(permissions.matchPermission(method, route)?.id, expected, `${method} ${route}`);
+  }
   assert.equal(permissions.matchPermission('POST', '/api/admin/users/1/refund')?.id, 'admin.users.write');
   assert.equal(permissions.matchPermission('GET', '/api/agent/manage/threads')?.id, 'agent.manage');
   assert.equal(permissions.matchPermission('GET', '/api/plugins/example/runtime')?.id, 'plugins.read');

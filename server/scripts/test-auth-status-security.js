@@ -14,9 +14,11 @@ const sessionCookie = require('../middleware/session-cookie');
 const accountConfig = require('../services/account/config');
 const signupPolicy = require('../services/account/signup-policy');
 
-async function status(t, { runtime = 'server', mode = 'passport', passport, edition = 'team', linuxdo, authProviders } = {}) {
+async function status(t, { runtime = 'server', mode = 'passport', passport, edition = 'team', linuxdo, discord, microsoft, authProviders } = {}) {
   const config = { edition, passport };
   const linuxdoConfig = linuxdo || { clientId: '', clientSecret: '', redirectUri: '' };
+  const discordConfig = discord || { clientId: '', clientSecret: '', redirectUri: '' };
+  const microsoftConfig = microsoft || { clientId: '', clientSecret: '', redirectUri: '' };
   // 状态接口只读取 auth_providers；未配置时使用默认值，不触达真实数据库。
   const pool = {
     query: async (sql, params) => (String(sql).includes('FROM settings')
@@ -36,6 +38,14 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
     '../utils/claude-login-config': { getClaudeLoginConfig: async () => ({}) },
     '../utils/linuxdo-login-config': {
       getLinuxDoLoginConfig: async () => linuxdoConfig,
+      isConfigured: cfg => Boolean(cfg.clientId && cfg.clientSecret && cfg.redirectUri),
+    },
+    '../utils/discord-login-config': {
+      getDiscordLoginConfig: async () => discordConfig,
+      isConfigured: cfg => Boolean(cfg.clientId && cfg.clientSecret && cfg.redirectUri),
+    },
+    '../utils/microsoft-login-config': {
+      getMicrosoftLoginConfig: async () => microsoftConfig,
       isConfigured: cfg => Boolean(cfg.clientId && cfg.clientSecret && cfg.redirectUri),
     },
     '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
@@ -82,7 +92,7 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
   const response = await fetch(`http://127.0.0.1:${listener.address().port}/auth/status`);
   const body = await response.json();
   const serialized = JSON.stringify(body);
-  for (const value of [passport?.appId, passport?.appSecret, linuxdo?.clientId, linuxdo?.clientSecret]) {
+  for (const value of [passport?.appId, passport?.appSecret, linuxdo?.clientId, linuxdo?.clientSecret, discord?.clientId, discord?.clientSecret, microsoft?.clientId, microsoft?.clientSecret]) {
     if (typeof value === 'string' && value) assert(!serialized.includes(value), 'credentials must never be exposed');
   }
   assert(!require.cache[require.resolve('../models/database')]);
@@ -146,4 +156,36 @@ test('configured LinuxDo is usable without exposing its secret', async t => {
   assert.equal(body.providers.linuxdo.configured, true);
   assert.equal(body.providers.linuxdo.usable, true);
   assert.equal(body.providers.linuxdo.requireVerifiedEmail, false);
+});
+
+test('Discord and Microsoft are reported unavailable until complete credentials are configured', async t => {
+  const { body } = await status(t, { edition: 'team' });
+  for (const provider of ['discord', 'microsoft']) {
+    assert.equal(body.providers[provider].available, true);
+    assert.equal(body.providers[provider].configured, false);
+    assert.equal(body.providers[provider].usable, false);
+  }
+  assert.equal(body.providers.discord.requireVerifiedEmail, true);
+  assert.equal(body.providers.microsoft.requireVerifiedEmail, false);
+});
+
+test('configured Discord and Microsoft are usable without exposing secrets', async t => {
+  const { body } = await status(t, {
+    edition: 'team',
+    authProviders: { discord: { enabled: true }, microsoft: { enabled: true } },
+    discord: {
+      clientId: 'discord-client-id',
+      clientSecret: 'discord-client-secret-for-status-test',
+      redirectUri: 'https://router.example/auth/discord/callback',
+    },
+    microsoft: {
+      clientId: 'microsoft-client-id',
+      clientSecret: 'microsoft-client-secret-for-status-test',
+      redirectUri: 'https://router.example/auth/microsoft/callback',
+    },
+  });
+  for (const provider of ['discord', 'microsoft']) {
+    assert.equal(body.providers[provider].configured, true);
+    assert.equal(body.providers[provider].usable, true);
+  }
 });

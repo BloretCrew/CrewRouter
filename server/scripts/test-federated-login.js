@@ -12,6 +12,10 @@ const x = require('../services/account/x-oauth');
 const openai = require('../services/account/openai-oauth');
 const linuxdo = require('../services/account/linuxdo-oauth');
 const linuxdoState = require('../services/account/linuxdo-state');
+const discord = require('../services/account/discord-oauth');
+const discordState = require('../services/account/discord-state');
+const microsoft = require('../services/account/microsoft-oauth');
+const microsoftState = require('../services/account/microsoft-state');
 const state = require('../services/account/oauth-state');
 const federated = require('../services/account/federated-login');
 const { isValidAppleRedirectUri } = require('../utils/oauth-login-config');
@@ -224,15 +228,134 @@ async function publicJwk(privateKey) {
   assert.equal(linuxdoConsumed.bindUserId, 88);
   assert.equal(linuxdoConsumed.nonce, 'n');
 
+  // Discord：PKCE/state、token 表单、已验证邮箱与头像地址。
+  const discordCalls = [];
+  const discordFetch = async (url, options = {}) => {
+    discordCalls.push({ url: String(url), options });
+    if (String(url).endsWith('/oauth2/token')) {
+      return new Response(JSON.stringify({ access_token: 'discord-access-token' }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (String(url).endsWith('/users/@me')) {
+      return new Response(JSON.stringify({
+        id: 'discord-1', username: 'maya_dc', global_name: 'Maya Discord',
+        email: ' Mx@Discord.Example ', verified: true, avatar: 'a_abcdef', discriminator: '0',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const discordAuthUrl = new URL(discord.authorizeUrl(
+    { clientId: 'discord-client', clientSecret: 'discord-secret', redirectUri: 'https://app.test/auth/discord/callback' },
+    { state: 'discord-state', challenge: 'discord-challenge' }
+  ));
+  assert.equal(discordAuthUrl.origin + discordAuthUrl.pathname, 'https://discord.com/oauth2/authorize');
+  assert.equal(discordAuthUrl.searchParams.get('scope'), 'identify email');
+  assert.equal(discordAuthUrl.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(discordAuthUrl.searchParams.get('state'), 'discord-state');
+  assert.equal(discordAuthUrl.searchParams.get('code_challenge'), 'discord-challenge');
+  await discord.exchangeCode(
+    { clientId: 'discord-client', clientSecret: 'discord-secret', redirectUri: 'https://app.test/auth/discord/callback' },
+    'discord-code', 'discord-verifier', discordFetch
+  );
+  const discordTokenForm = new URLSearchParams(discordCalls.at(-1).options.body);
+  assert.equal(discordTokenForm.get('client_id'), 'discord-client');
+  assert.equal(discordTokenForm.get('client_secret'), 'discord-secret');
+  assert.equal(discordTokenForm.get('grant_type'), 'authorization_code');
+  assert.equal(discordTokenForm.get('code_verifier'), 'discord-verifier');
+  const discordProfile = await discord.fetchUser('discord-access-token', discordFetch);
+  assert.equal(discordProfile.id, 'discord-1');
+  assert.equal(discordProfile.email, 'mx@discord.example');
+  assert.equal(discordProfile.emailVerified, true);
+  assert.equal(discordProfile.displayName, 'Maya Discord');
+  assert.equal(discordProfile.avatar, 'https://cdn.discordapp.com/avatars/discord-1/a_abcdef.gif');
+  const discordUnverified = await discord.fetchUser('discord-access-token', async () => new Response(JSON.stringify({
+    id: 'discord-2', username: 'unverified', email: 'not-verified@example.test', verified: false,
+  }), { status: 200, headers: { 'content-type': 'application/json' } }));
+  assert.equal(discordUnverified.email, null);
+  assert.equal(discordUnverified.emailVerified, false);
+  const discordConfigHash = discordState.configurationHash({ clientId: 'c', clientSecret: 's', redirectUri: 'https://app.test/auth/discord/callback' });
+  const discordStateReq = { sessionID: 'sid-discord', session: {} };
+  const discordIssued = discordState.issueState(discordStateReq, {
+    configurationHash: discordConfigHash, codeVerifier: 'v', bindUserId: 89,
+  });
+  const discordConsumed = discordState.consumeState({
+    session: discordStateReq.session, sessionID: discordStateReq.sessionID,
+    query: { state: discordIssued, code: 'code-discord' },
+  }, { configurationHash: discordConfigHash });
+  assert.equal(discordConsumed.bindUserId, 89);
+  assert.throws(() => discordState.consumeState({
+    session: discordStateReq.session, sessionID: discordStateReq.sessionID,
+    query: { state: discordIssued, code: 'code-discord' },
+  }, { configurationHash: discordConfigHash }), /状态无效/);
+
+  // Microsoft：Graph 邮箱优先级与未验证标记。
+  const microsoftCalls = [];
+  const microsoftFetch = async (url, options = {}) => {
+    microsoftCalls.push({ url: String(url), options });
+    const target = String(url);
+    if (target.includes('/oauth2/v2.0/token')) {
+      return new Response(JSON.stringify({ access_token: 'microsoft-access-token' }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (target.includes('graph.microsoft.com')) {
+      return new Response(JSON.stringify({
+        id: 'ms-1', displayName: 'Maya Microsoft', mail: 'maya@company.test',
+        userPrincipalName: 'maya.upn@example.test', otherMails: ['maya.other@example.test'],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const microsoftAuthUrl = new URL(microsoft.authorizeUrl(
+    { clientId: 'ms-client', clientSecret: 'ms-secret', redirectUri: 'https://app.test/auth/microsoft/callback' },
+    { state: 'ms-state', challenge: 'ms-challenge' }
+  ));
+  assert.equal(microsoftAuthUrl.origin + microsoftAuthUrl.pathname, 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
+  assert.equal(microsoftAuthUrl.searchParams.get('scope'), 'openid profile email User.Read');
+  assert.equal(microsoftAuthUrl.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(microsoftAuthUrl.searchParams.get('state'), 'ms-state');
+  await microsoft.exchangeCode(
+    { clientId: 'ms-client', clientSecret: 'ms-secret', redirectUri: 'https://app.test/auth/microsoft/callback' },
+    'ms-code', 'ms-verifier', microsoftFetch
+  );
+  const microsoftTokenForm = new URLSearchParams(microsoftCalls.at(-1).options.body);
+  assert.equal(microsoftTokenForm.get('client_id'), 'ms-client');
+  assert.equal(microsoftTokenForm.get('client_secret'), 'ms-secret');
+  assert.equal(microsoftTokenForm.get('code_verifier'), 'ms-verifier');
+  const microsoftProfile = await microsoft.fetchUser('microsoft-access-token', microsoftFetch);
+  assert.equal(microsoftProfile.id, 'ms-1');
+  assert.equal(microsoftProfile.email, 'maya@company.test');
+  assert.equal(microsoftProfile.emailVerified, false);
+  assert.equal(microsoft.pickEmail({ userPrincipalName: 'upn@example.test', otherMails: ['other@example.test'] }), 'upn@example.test');
+  assert.equal(microsoft.pickEmail({ mail: 'mail@example.test', userPrincipalName: 'upn@example.test' }), 'mail@example.test');
+  const microsoftConfigHash = microsoftState.configurationHash({ clientId: 'c', clientSecret: 's', redirectUri: 'https://app.test/auth/microsoft/callback' });
+  const microsoftStateReq = { sessionID: 'sid-microsoft', session: {} };
+  const microsoftIssued = microsoftState.issueState(microsoftStateReq, {
+    configurationHash: microsoftConfigHash, codeVerifier: 'v', bindUserId: 90,
+  });
+  const microsoftConsumed = microsoftState.consumeState({
+    session: microsoftStateReq.session, sessionID: microsoftStateReq.sessionID,
+    query: { state: microsoftIssued, code: 'code-microsoft' },
+  }, { configurationHash: microsoftConfigHash });
+  assert.equal(microsoftConsumed.bindUserId, 90);
+  assert.throws(() => microsoftState.consumeState({
+    session: microsoftStateReq.session, sessionID: microsoftStateReq.sessionID,
+    query: { state: microsoftIssued, code: 'code-microsoft' },
+  }, { configurationHash: microsoftConfigHash }), /状态无效/);
+
   // 静态契约：ChatGPT 官方要求的按钮属性与四个配置接口。
   const loginHtml = fs.readFileSync(path.join(__dirname, '../../public/pages/index.html'), 'utf8');
   assert.match(loginHtml, /data-oai-siwc-button/);
   const adminRoutes = fs.readFileSync(path.join(__dirname, '../routes/admin/federated-login.js'), 'utf8');
-  for (const route of ['/google-login', '/apple-login', '/x-login', '/openai-login', '/linuxdo-login']) assert.match(adminRoutes, new RegExp(route.replace('/', '\\/')));
+  for (const route of ['/google-login', '/apple-login', '/x-login', '/openai-login', '/linuxdo-login', '/discord-login', '/microsoft-login']) assert.match(adminRoutes, new RegExp(route.replace('/', '\\/')));
   const inviteRoutes = fs.readFileSync(path.join(__dirname, '../routes/auth-invites.js'), 'utf8');
   assert.match(inviteRoutes, /\$\{origin\}\/\?invite=/);
   const adminShell = fs.readFileSync(path.join(__dirname, '../../public/pages/admin.html'), 'utf8');
-  for (const id of ['googleEnabled', 'applePrivateKey', 'xClientSecret', 'openaiClientId', 'linuxdoEnabled', 'linuxdoClientId', 'linuxdoClientSecret']) {
+  for (const id of ['googleEnabled', 'applePrivateKey', 'xClientSecret', 'openaiClientId', 'linuxdoEnabled', 'linuxdoClientId', 'linuxdoClientSecret', 'discordEnabled', 'discordClientId', 'discordClientSecret', 'microsoftEnabled', 'microsoftClientId', 'microsoftClientSecret', 'githubEnabled', 'githubClientId', 'githubClientSecret']) {
+    assert.match(adminShell, new RegExp(`id="${id}"`));
+  }
+  for (const id of ['githubSignup', 'githubAllowedOrganizations']) {
     assert.match(adminShell, new RegExp(`id="${id}"`));
   }
   const bindUi = fs.readFileSync(path.join(__dirname, '../../public/js/app/security.js'), 'utf8');
@@ -240,7 +363,7 @@ async function publicJwk(privateKey) {
   assert.match(bindUi, /href="\/auth\/\$\{encodeURIComponent\(item\.provider\)\}\?bind=1"/);
   assert.doesNotMatch(bindUi, /onclick="app\.bindAccount/);
 
-  console.log('PASS federated login: OIDC, Apple client secret, state replay, X PKCE, ChatGPT and LinuxDo discovery');
+  console.log('PASS federated login: OIDC, Apple client secret, state replay, X PKCE, ChatGPT, LinuxDo, Discord and Microsoft OAuth');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

@@ -160,7 +160,7 @@ async function observe(env) {
     assert.equal(status.status, 200, JSON.stringify(status.body));
     assert.equal(status.body.authMode, 'passport');
     assert.ok(status.body.providers && typeof status.body.providers === 'object');
-    for (const id of ['password', 'feishu', 'passport', 'github', 'claude']) {
+    for (const id of ['password', 'feishu', 'passport', 'github', 'claude', 'discord', 'microsoft']) {
       assert.ok(status.body.providers[id], `missing provider ${id}`);
     }
     assert.equal(status.body.providers.password.enabled, true);
