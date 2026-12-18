@@ -10,6 +10,7 @@ const Logger = require('../../logger');
 const { requireAuth, requireAdmin } = require('../../middleware/auth');
 const { ACTIONS, logAction } = require('../../utils/audit-log');
 const { getAuthProviders, mergeDeep, DEFAULT_AUTH_PROVIDERS } = require('../../services/account/config');
+const { normalizeStringList, SIGNUP_MODES } = require('../../services/account/signup-policy');
 const { buildRedirectUri, isValidRedirectUri } = require('../../utils/oauth-login-config');
 const {
   MASKED_SECRET,
@@ -18,15 +19,33 @@ const {
   toPublicGithubConfig,
 } = require('../../utils/github-login-config');
 
-async function setEnabled(enabled) {
-  const current = await getAuthProviders(pool);
+async function updateGithubProviders(body, current) {
   const next = mergeDeep(DEFAULT_AUTH_PROVIDERS, current);
-  next.github = { ...(next.github || {}), enabled: enabled === true };
+  const github = { ...(next.github || {}) };
+  let changed = false;
+  if (typeof body.enabled === 'boolean' && github.enabled !== body.enabled) {
+    github.enabled = body.enabled;
+    changed = true;
+  }
+  if (typeof body.signup === 'string' && github.signup !== body.signup) {
+    github.signup = body.signup;
+    changed = true;
+  }
+  if (Array.isArray(body.allowedOrganizations)) {
+    const organizations = normalizeStringList(body.allowedOrganizations);
+    if (JSON.stringify(github.allowed_organizations || []) !== JSON.stringify(organizations)) {
+      github.allowed_organizations = organizations;
+      changed = true;
+    }
+  }
+  if (!changed) return next;
+  next.github = github;
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('auth_providers', $1::jsonb)
      ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = CURRENT_TIMESTAMP`,
     [JSON.stringify(next)]
   );
+  return next;
 }
 
 function configuredView(cfg, providers, req) {
@@ -34,6 +53,8 @@ function configuredView(cfg, providers, req) {
   view.enabled = providers.github?.enabled === true;
   view.configured = Boolean(view.clientId && view.hasClientSecret && view.redirectUri);
   view.clientSecretConfigured = view.hasClientSecret;
+  view.signup = providers.github?.signup || DEFAULT_AUTH_PROVIDERS.github.signup;
+  view.allowedOrganizations = normalizeStringList(providers.github?.allowed_organizations);
   if (!view.redirectUri) view.redirectUri = buildRedirectUri(req, 'github');
   return view;
 }
@@ -77,6 +98,14 @@ router.put('/github-login', requireAuth, requireAdmin, async (req, res) => {
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
     return res.status(400).json({ error: 'enabled 必须是布尔值' });
   }
+  if (body.signup !== undefined && !SIGNUP_MODES.has(body.signup)) {
+    return res.status(400).json({ error: 'signup 必须是 auto、invite 或 closed' });
+  }
+  if (body.allowedOrganizations !== undefined
+      && (!Array.isArray(body.allowedOrganizations)
+        || body.allowedOrganizations.some(item => typeof item !== 'string'))) {
+    return res.status(400).json({ error: 'allowedOrganizations 必须是字符串数组' });
+  }
   try {
     const current = await getGithubLoginConfig(pool);
     const providers = await getAuthProviders(pool);
@@ -101,8 +130,7 @@ router.put('/github-login', requireAuth, requireAdmin, async (req, res) => {
       clientSecret: typeof body.clientSecret === 'string' ? body.clientSecret : MASKED_SECRET,
       redirectUri: candidate.redirectUri,
     });
-    if (typeof body.enabled === 'boolean') await setEnabled(body.enabled);
-    const nextProviders = await getAuthProviders(pool);
+    const nextProviders = await updateGithubProviders(body, providers);
     const nextView = configuredView(saved, nextProviders, req);
     audit(req, {
       status: 200,

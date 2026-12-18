@@ -1767,7 +1767,7 @@
                                 <div id="authMethodsEmpty" class="auth-methods-empty" hidden>
                                   <span data-fluent-icon="shield-lock-20-regular" data-fluent-size="28" aria-hidden="true"></span>
                                   <strong data-i18n="尚未添加登录方式">尚未添加登录方式</strong>
-                                  <p data-i18n="点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、飞书或 Claude。">点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、飞书或 Claude。</p>
+                                  <p data-i18n="点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、GitHub、Discord、Microsoft、飞书或 Claude。">点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、GitHub、Discord、Microsoft、飞书或 Claude。</p>
                                   <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.openLoginMethodPicker()"><span data-fluent-icon="add-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="添加登录方式">添加登录方式</span></button>
                                 </div>
                               </div>
@@ -1886,6 +1886,35 @@
                                   <div class="form-group"><label for="linuxdoClientSecret">Client Secret</label><input type="password" id="linuxdoClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="linuxdoSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
                                   <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="linuxdoRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="linuxdoSaveBtn" data-auth-save onclick="adminApp.saveLinuxDoLoginSettings()" data-variant="primary"><span data-i18n="保存 LinuxDo 配置">保存 LinuxDo 配置</span></button></div>
+                                </form>
+                              </div>
+                              <div class="auth-login-form-host" data-auth-method="github">
+                                <form id="githubLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="githubEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 GitHub 登录">启用 GitHub 登录</span></label></div>
+                                  <div class="form-group"><label for="githubClientId">Client ID</label><input type="text" id="githubClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="githubClientSecret">Client Secret</label><input type="password" id="githubClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="githubSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="githubRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="githubRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="githubSignup"><span data-i18n="开户策略">开户策略</span></label><select id="githubSignup" class="input"><option value="auto" data-i18n="自动开户">自动开户</option><option value="invite" data-i18n="仅邀请开户">仅邀请开户</option><option value="closed" data-i18n="关闭新开户">关闭新开户</option></select><small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="自动开户必须至少配置一个允许组织，否则无法创建新账号。">自动开户必须至少配置一个允许组织，否则无法创建新账号。</span></small></div>
+                                  <div class="form-group"><label for="githubAllowedOrganizations"><span data-i18n="允许的 GitHub 组织">允许的 GitHub 组织</span></label><input type="text" id="githubAllowedOrganizations" class="input" placeholder="org1, org2" data-i18n-placeholder="org1, org2" autocomplete="off"><small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="多个组织可用逗号或换行分隔，留空则不按组织限制。">多个组织可用逗号或换行分隔，留空则不按组织限制。</span></small></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="githubSaveBtn" data-auth-save onclick="adminApp.saveGithubLoginSettings()" data-variant="primary"><span data-i18n="保存 GitHub 配置">保存 GitHub 配置</span></button></div>
+                                </form>
+                              </div>
+                              <div class="auth-login-form-host" data-auth-method="discord">
+                                <form id="discordLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="discordEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Discord 登录">启用 Discord 登录</span></label></div>
+                                  <div class="form-group"><label for="discordClientId">Client ID</label><input type="text" id="discordClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="discordClientSecret">Client Secret</label><input type="password" id="discordClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="discordSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="discordRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="discordRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="discordSaveBtn" data-auth-save onclick="adminApp.saveDiscordLoginSettings()" data-variant="primary"><span data-i18n="保存 Discord 配置">保存 Discord 配置</span></button></div>
+                                </form>
+                              </div>
+                              <div class="auth-login-form-host" data-auth-method="microsoft">
+                                <form id="microsoftLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="microsoftEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Microsoft 登录">启用 Microsoft 登录</span></label></div>
+                                  <div class="form-group"><label for="microsoftClientId">Client ID</label><input type="text" id="microsoftClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="microsoftClientSecret">Client Secret</label><input type="password" id="microsoftClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="microsoftSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="microsoftRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="microsoftRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="microsoftSaveBtn" data-auth-save onclick="adminApp.saveMicrosoftLoginSettings()" data-variant="primary"><span data-i18n="保存 Microsoft 配置">保存 Microsoft 配置</span></button></div>
                                 </form>
                               </div>
                               </div>
@@ -3298,7 +3327,7 @@
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/billing-data.js?v=settings-sidebar-20261217" defer></script>
-  <script src="/js/admin/settings.js?v=linuxdo-login-20261218" defer></script>
+  <script src="/js/admin/settings.js?v=discord-microsoft-github-login-20261218" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>

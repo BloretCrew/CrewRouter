@@ -153,6 +153,12 @@ async function main() {
     assert.equal(providers.github.enabled, false);
     assert.equal(providers.claude.enabled, false);
     assert.equal(providers.claude.signup, 'invite');
+    assert.equal(providers.discord.enabled, false);
+    assert.equal(providers.discord.signup, 'invite');
+    assert.equal(providers.discord.require_verified_email, true);
+    assert.equal(providers.microsoft.enabled, false);
+    assert.equal(providers.microsoft.signup, 'invite');
+    assert.equal(providers.microsoft.require_verified_email, false);
 
     // 幂等：重复执行不新增身份、成员或审计。
     const before = await counts(pool);

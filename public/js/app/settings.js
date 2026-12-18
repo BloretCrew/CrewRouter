@@ -384,6 +384,8 @@
         github_account_disabled: t('当前账号不可用'),
         github_identity_conflict: t('该 GitHub 账号已绑定其他账号'),
         github_provider_already_bound: t('当前账号已绑定其他 GitHub 账号'),
+        github_authorization_failed: t('GitHub 授权未完成，请重新发起绑定'),
+        github_bind_failed: t('GitHub 绑定失败，请稍后重试'),
         claude_bound: t('Claude 账号已绑定'),
         claude_method_disabled: t('当前实例不支持 Claude 登录'),
         claude_disabled: t('Claude 登录已关闭'),
@@ -456,6 +458,30 @@
         linuxdo_identity_conflict: t('该 LinuxDo 账号已绑定其他账号'),
         linuxdo_provider_already_bound: t('当前账号已绑定其他 LinuxDo 账号'),
         linuxdo_bind_failed: t('LinuxDo 绑定失败，请稍后重试'),
+        discord_bound: t('Discord 账号已绑定'),
+        discord_method_disabled: t('当前实例不支持 Discord 登录'),
+        discord_disabled: t('Discord 登录已关闭'),
+        discord_not_configured: t('Discord 登录尚未配置'),
+        discord_state_invalid: t('Discord 授权已过期，请重新发起绑定'),
+        discord_authorization_failed: t('Discord 授权未完成，请重新发起绑定'),
+        discord_bind_session_expired: t('登录会话已失效，请重新发起绑定'),
+        discord_email_unverified: t('Discord 未返回已验证的邮箱'),
+        discord_account_disabled: t('当前账号不可用'),
+        discord_identity_conflict: t('该 Discord 账号已绑定其他账号'),
+        discord_provider_already_bound: t('当前账号已绑定其他 Discord 账号'),
+        discord_bind_failed: t('Discord 绑定失败，请稍后重试'),
+        microsoft_bound: t('Microsoft 账号已绑定'),
+        microsoft_method_disabled: t('当前实例不支持 Microsoft 登录'),
+        microsoft_disabled: t('Microsoft 登录已关闭'),
+        microsoft_not_configured: t('Microsoft 登录尚未配置'),
+        microsoft_state_invalid: t('Microsoft 授权已过期，请重新发起绑定'),
+        microsoft_authorization_failed: t('Microsoft 授权未完成，请重新发起绑定'),
+        microsoft_bind_session_expired: t('登录会话已失效，请重新发起绑定'),
+        microsoft_email_unverified: t('Microsoft 未返回已验证的邮箱'),
+        microsoft_account_disabled: t('当前账号不可用'),
+        microsoft_identity_conflict: t('该 Microsoft 账号已绑定其他账号'),
+        microsoft_provider_already_bound: t('当前账号已绑定其他 Microsoft 账号'),
+        microsoft_bind_failed: t('Microsoft 绑定失败，请稍后重试'),
         oauth_request_failed: t('登录服务请求失败，请稍后重试'),
         oauth_jwks_invalid: t('登录服务密钥配置无效，请稍后重试'),
         feishu_disabled: t('当前实例不支持飞书登录'),
@@ -481,7 +507,7 @@
       };
       const success = code === 'github_bound' || code === 'claude_bound' || code === 'google_bound'
         || code === 'apple_bound' || code === 'x_bound' || code === 'openai_bound'
-        || code === 'linuxdo_bound'
+        || code === 'linuxdo_bound' || code === 'discord_bound' || code === 'microsoft_bound'
         || code === 'feishu_bound' || code === 'passport_bound';
       status.textContent = messages[code] || t('绑定失败（{code}）', { code });
       status.style.color = success ? 'var(--success)' : 'var(--destructive)';

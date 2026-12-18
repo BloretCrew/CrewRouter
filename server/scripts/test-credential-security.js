@@ -290,6 +290,24 @@ async function main() {
     assert.equal(linuxdoSaved.clientSecret, 'linuxdo-client-secret');
     assert.equal(linuxdoConfig.toPublicLinuxDoConfig(await linuxdoConfig.getLinuxDoLoginConfig(pool)).clientSecret, undefined);
 
+    const discordConfig = require('../utils/discord-login-config');
+    const discordSaved = await discordConfig.saveDiscordLoginConfig({
+      clientId: 'discord-client', clientSecret: 'discord-client-secret', redirectUri: 'http://localhost/auth/discord/callback',
+    }, pool);
+    const discordRow = (await pool.query("SELECT value FROM settings WHERE key = 'discord_login'")).rows[0].value;
+    assert.match(discordRow.clientSecret, /^aesgcm:/);
+    assert.equal(discordSaved.clientSecret, 'discord-client-secret');
+    assert.equal(discordConfig.toPublicDiscordConfig(await discordConfig.getDiscordLoginConfig(pool)).clientSecret, undefined);
+
+    const microsoftConfig = require('../utils/microsoft-login-config');
+    const microsoftSaved = await microsoftConfig.saveMicrosoftLoginConfig({
+      clientId: 'microsoft-client', clientSecret: 'microsoft-client-secret', redirectUri: 'http://localhost/auth/microsoft/callback',
+    }, pool);
+    const microsoftRow = (await pool.query("SELECT value FROM settings WHERE key = 'microsoft_login'")).rows[0].value;
+    assert.match(microsoftRow.clientSecret, /^aesgcm:/);
+    assert.equal(microsoftSaved.clientSecret, 'microsoft-client-secret');
+    assert.equal(microsoftConfig.toPublicMicrosoftConfig(await microsoftConfig.getMicrosoftLoginConfig(pool)).clientSecret, undefined);
+
     const { getPassportConfig } = require('../store/passport');
     const sessionSecret = crypto.randomBytes(32).toString('base64url');
     const passportCfg = getPassportConfig({ store: { passport: {
@@ -305,12 +323,12 @@ async function main() {
     console.log = (...args) => captured.push(args.join(' '));
     try {
       Logger.info(`password_hash=${legacyHash} key=${rawDefaultKey} secret=aesgcm:0011:2233:4455 token=${sha256Hex('token')}`);
-      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret","googleSecret":"google-client-secret","xSecret":"x-client-secret","openaiSecret":"openai-client-secret","linuxdoSecret":"linuxdo-client-secret","privateKey":"apple-private-key"}');
+      Logger.info('{"appSecret":"feishu-app-secret","clientSecret":"github-client-secret","claudeSecret":"claude-client-secret","googleSecret":"google-client-secret","xSecret":"x-client-secret","openaiSecret":"openai-client-secret","linuxdoSecret":"linuxdo-client-secret","discordSecret":"discord-client-secret","microsoftSecret":"microsoft-client-secret","privateKey":"apple-private-key"}');
     } finally {
       console.log = originalLog;
     }
     const output = captured.join('\n');
-    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|google-client-secret|x-client-secret|openai-client-secret|linuxdo-client-secret|apple-private-key|aesgcm:0011/);
+    assert.doesNotMatch(output, /correct horse|feishu-app-secret|github-client-secret|claude-client-secret|google-client-secret|x-client-secret|openai-client-secret|linuxdo-client-secret|discord-client-secret|microsoft-client-secret|apple-private-key|aesgcm:0011/);
     assert.doesNotMatch(output, /\$2[aby]\$10\$/);
     assert.match(output, /sk-\*\*\*/);
     assert.match(output, /aesgcm:\*\*\*/);

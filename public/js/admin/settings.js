@@ -53,6 +53,21 @@
       get description() { return t('使用 LinuxDo 账号登录'); },
       icon: 'globe-20-regular',
     },
+    github: {
+      get label() { return t('GitHub 登录'); },
+      get description() { return t('使用 GitHub 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.25 3.33.96.1-.74.4-1.25.72-1.54-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.7 5.41-5.27 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>',
+    },
+    discord: {
+      get label() { return t('Discord 登录'); },
+      get description() { return t('使用 Discord 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.07.04c-.21.37-.44.86-.61 1.25a18.27 18.27 0 0 0-5.5 0 12.55 12.55 0 0 0-.62-1.25.07.07 0 0 0-.07-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.07.07 0 0 0 .08-.03c.46-.63.88-1.3 1.23-2a.07.07 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.89.07.07 0 0 1 0-.12c.13-.1.25-.19.37-.3a.07.07 0 0 1 .07-.01c3.93 1.8 8.18 1.8 12.06 0a.07.07 0 0 1 .07 0c.12.1.25.21.38.31a.07.07 0 0 1-.01.12 12.3 12.3 0 0 1-1.87.89.07.07 0 0 0-.04.1c.36.7.78 1.36 1.23 1.99a.07.07 0 0 0 .08.03 19.86 19.86 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z"/></svg>',
+    },
+    microsoft: {
+      get label() { return t('Microsoft 登录'); },
+      get description() { return t('使用 Microsoft 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F25022" d="M2 2h10v10H2z"/><path fill="#7FBA00" d="M14 2h8v10h-8z"/><path fill="#00A4EF" d="M2 14h10v8H2z"/><path fill="#FFB900" d="M14 14h8v8h-8z"/></svg>',
+    },
   };
 
   function authLoginMethodIcon(provider) {
@@ -71,6 +86,9 @@
     x: 'loadXLoginSettings',
     openai: 'loadOpenAILoginSettings',
     linuxdo: 'loadLinuxDoLoginSettings',
+    github: 'loadGithubLoginSettings',
+    discord: 'loadDiscordLoginSettings',
+    microsoft: 'loadMicrosoftLoginSettings',
   };
 
   document.addEventListener('i18n:ready', () => {
@@ -545,6 +563,9 @@
             this.loadXLoginSettings?.(),
             this.loadOpenAILoginSettings?.(),
             this.loadLinuxDoLoginSettings?.(),
+            this.loadGithubLoginSettings?.(),
+            this.loadDiscordLoginSettings?.(),
+            this.loadMicrosoftLoginSettings?.(),
             this.loadOAuthClients?.(),
           ]);
         } else if (category === 'agent') {
@@ -1228,11 +1249,16 @@
       const data = await fetch(`/api/admin/${provider}-login`).then(r => r.ok ? r.json() : null).catch(() => null);
       if (!data) return;
       const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value || ''; };
+      const hasSecret = data.hasClientSecret === true || data.clientSecretConfigured === true;
       const enabled = document.getElementById(`${prefix}Enabled`);
       if (enabled) enabled.checked = data.enabled === true;
       set(`${prefix}RedirectUri`, data.redirectUri);
       set(`${prefix}ClientSecret`, '');
       set(`${prefix}PrivateKey`, '');
+      if (provider === 'github') {
+        set('githubSignup', data.signup || 'auto');
+        set('githubAllowedOrganizations', Array.isArray(data.allowedOrganizations) ? data.allowedOrganizations.join(', ') : '');
+      }
       if (provider === 'apple') {
         set('appleServicesId', data.servicesId); set('appleTeamId', data.teamId); set('appleKeyId', data.keyId);
         const hint = document.getElementById('appleSecretHint'); if (hint) hint.style.display = data.privateKeyConfigured ? 'block' : 'none';
@@ -1241,9 +1267,9 @@
         const hint = document.getElementById('googleSecretHint'); if (hint) hint.style.display = data.clientSecretConfigured ? 'block' : 'none';
       } else {
         set(`${prefix}ClientId`, data.clientId);
-        const hint = document.getElementById(`${prefix}SecretHint`); if (hint) hint.style.display = data.clientSecretConfigured ? 'block' : 'none';
+        const hint = document.getElementById(`${prefix}SecretHint`); if (hint) hint.style.display = hasSecret ? 'block' : 'none';
       }
-      this[`_${prefix}HasSecret`] = provider === 'apple' ? !!data.privateKeyConfigured : !!data.clientSecretConfigured;
+      this[`_${prefix}HasSecret`] = provider === 'apple' ? !!data.privateKeyConfigured : hasSecret;
       this._authLoginMethodData = this._authLoginMethodData || {};
       this._authLoginMethodData[provider] = {
         enabled: data.enabled === true,
@@ -1260,6 +1286,9 @@
     loadXLoginSettings() { return this._loadFederatedLoginSettings('x', 'x'); },
     loadOpenAILoginSettings() { return this._loadFederatedLoginSettings('openai', 'openai'); },
     loadLinuxDoLoginSettings() { return this._loadFederatedLoginSettings('linuxdo', 'linuxdo'); },
+    loadGithubLoginSettings() { return this._loadFederatedLoginSettings('github', 'github'); },
+    loadDiscordLoginSettings() { return this._loadFederatedLoginSettings('discord', 'discord'); },
+    loadMicrosoftLoginSettings() { return this._loadFederatedLoginSettings('microsoft', 'microsoft'); },
 
     _authLoginMethodSnapshot(provider) {
       this._authLoginMethodData = this._authLoginMethodData || {};
@@ -1446,6 +1475,9 @@
           x: () => this.saveXLoginSettings(),
           openai: () => this.saveOpenAILoginSettings(),
           linuxdo: () => this.saveLinuxDoLoginSettings(),
+          github: () => this.saveGithubLoginSettings(),
+          discord: () => this.saveDiscordLoginSettings(),
+          microsoft: () => this.saveMicrosoftLoginSettings(),
         };
         saveButton.disabled = true;
         setButtonLoading(saveButton, t('保存中…'));
@@ -1510,6 +1542,12 @@
         alert(t('启用 LinuxDo 登录时必须填写 Client Secret'));
         return;
       }
+      for (const secretProvider of ['discord', 'microsoft']) {
+        if (payload.enabled && provider === secretProvider && !payload.clientSecret && !this[`_${secretProvider}HasSecret`]) {
+          alert(t('启用登录时必须填写 Client Secret'));
+          return;
+        }
+      }
       const button = document.getElementById(`${prefix}SaveBtn`);
       if (button) { button.disabled = true; setButtonLoading(button, t('保存中…')); }
       try {
@@ -1540,6 +1578,59 @@
     },
     saveLinuxDoLoginSettings() {
       return this._saveFederatedLoginSettings('linuxdo', 'linuxdo', [{ id: 'linuxdoClientId', key: 'clientId' }, { id: 'linuxdoClientSecret', key: 'clientSecret' }]);
+    },
+    saveGithubLoginSettings() {
+      const payload = {
+        clientId: (document.getElementById('githubClientId')?.value || '').trim(),
+        clientSecret: (document.getElementById('githubClientSecret')?.value || '').trim(),
+        redirectUri: (document.getElementById('githubRedirectUri')?.value || '').trim(),
+        enabled: document.getElementById('githubEnabled')?.checked === true,
+        signup: document.getElementById('githubSignup')?.value || 'auto',
+        allowedOrganizations: (document.getElementById('githubAllowedOrganizations')?.value || '')
+          .split(/[,\n]/).map(item => item.trim()).filter(Boolean),
+      };
+      return this._saveGithubLoginSettings(payload);
+    },
+
+    async _saveGithubLoginSettings(payload) {
+      if (payload.enabled && !payload.clientId) {
+        alert(t('启用登录前请填写必填配置'));
+        return;
+      }
+      if (payload.enabled && !payload.redirectUri) {
+        alert(t('启用登录前必须填写 OAuth 回调地址'));
+        return;
+      }
+      if (payload.enabled && !payload.clientSecret && !this._githubHasSecret) {
+        alert(t('启用登录时必须填写 Client Secret'));
+        return;
+      }
+      if (payload.enabled && payload.signup === 'auto' && payload.allowedOrganizations.length === 0) {
+        alert(t('GitHub 自动开户需要至少配置一个允许组织'));
+        return;
+      }
+      const button = document.getElementById('githubSaveBtn');
+      if (button) { button.disabled = true; setButtonLoading(button, t('保存中…')); }
+      try {
+        const response = await fetch('/api/admin/github-login', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) { alert(data.error || t('保存失败')); return; }
+        alert(t('登录配置已保存'));
+        await this._loadFederatedLoginSettings('github', 'github');
+        return true;
+      } catch (error) {
+        console.error(error); alert(t('保存失败'));
+      } finally {
+        if (button) { button.disabled = false; clearButtonLoading(button); }
+      }
+    },
+    saveDiscordLoginSettings() {
+      return this._saveFederatedLoginSettings('discord', 'discord', [{ id: 'discordClientId', key: 'clientId' }, { id: 'discordClientSecret', key: 'clientSecret' }]);
+    },
+    saveMicrosoftLoginSettings() {
+      return this._saveFederatedLoginSettings('microsoft', 'microsoft', [{ id: 'microsoftClientId', key: 'clientId' }, { id: 'microsoftClientSecret', key: 'clientSecret' }]);
     },
 
     // 渲染可用模型列表标签

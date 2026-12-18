@@ -446,6 +446,9 @@
 .blora-admin-settings-page .auth-method-card-icon--apple { color: var(--lg-fg); }
 .blora-admin-settings-page .auth-method-card-icon--x { color: var(--lg-fg); }
 .blora-admin-settings-page .auth-method-card-icon--linuxdo { color: #2563eb; }
+.blora-admin-settings-page .auth-method-card-icon--github { color: var(--lg-fg); }
+.blora-admin-settings-page .auth-method-card-icon--discord { color: #5865f2; }
+.blora-admin-settings-page .auth-method-card-icon--microsoft { color: #0078d4; }
 .auth-method-brand-glyph { font-size: 22px; line-height: 1; }
 .blora-admin-settings-page .auth-method-card-main { min-width: 0; }
 .blora-admin-settings-page .auth-method-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -509,6 +512,9 @@
 .auth-method-picker-grid .auth-method-card-icon--apple { color: var(--lg-fg); }
 .auth-method-picker-grid .auth-method-card-icon--x { color: var(--lg-fg); }
 .auth-method-picker-grid .auth-method-card-icon--linuxdo { color: #2563eb; }
+.auth-method-picker-grid .auth-method-card-icon--github { color: var(--lg-fg); }
+.auth-method-picker-grid .auth-method-card-icon--discord { color: #5865f2; }
+.auth-method-picker-grid .auth-method-card-icon--microsoft { color: #0078d4; }
 .auth-method-picker-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -551,6 +557,9 @@
 .auth-login-dialog .auth-method-card-icon--apple { color: var(--lg-fg); }
 .auth-login-dialog .auth-method-card-icon--x { color: var(--lg-fg); }
 .auth-login-dialog .auth-method-card-icon--linuxdo { color: #2563eb; }
+.auth-login-dialog .auth-method-card-icon--github { color: var(--lg-fg); }
+.auth-login-dialog .auth-method-card-icon--discord { color: #5865f2; }
+.auth-login-dialog .auth-method-card-icon--microsoft { color: #0078d4; }
 .auth-login-dialog-summary {
   display: flex;
   align-items: center;
