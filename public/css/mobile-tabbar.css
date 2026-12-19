@@ -75,6 +75,10 @@
   :is(.lg-page, .lg-scope) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
     font-size: max(16px, 1em);
   }
+  /* 与 liquid-glass.css 的 .blora-search input 规则同权重并后置，避免搜索框仍为 13.5px 触发 iOS 聚焦缩放 */
+  :is(.lg-page, .lg-scope) .blora-search input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]) {
+    font-size: 16px;
+  }
 
   /* ------------------------------------------------------------------
      Navigation bar — transparent at rest; a soft scroll-edge blur

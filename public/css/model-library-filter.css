@@ -89,6 +89,11 @@ blora-search.ml-filter-search {
   width: auto;
 }
 
+/* 搜索图标仅作装饰：命中区域交给底层输入框，避免触屏点击图标只聚焦按钮 */
+blora-search .blora-search__icon {
+  pointer-events: none;
+}
+
 blora-search.ml-filter-search .blora-search,
 blora-search.ml-filter-search input {
   width: 100%;

@@ -482,6 +482,12 @@
           return;
         }
       }
+      const searchIcon = e.target?.closest?.('.blora-search__icon');
+      if (searchIcon) {
+        const searchEl = searchIcon.closest('[data-ml-filter="q"]');
+        searchEl?.querySelector('input')?.focus();
+        return;
+      }
       const chip = e.target?.closest?.('[data-ml-chip]');
       if (chip) {
         const key = chip.dataset.mlChipKey;
