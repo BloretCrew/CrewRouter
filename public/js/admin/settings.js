@@ -220,7 +220,14 @@
           return;
         }
         const sources = Array.isArray(data.sources) ? data.sources : [];
-        setStatus(sources.map(source => {
+        const enabled = data.settings.enabled === true;
+        const pendingCount = Number(data.pending_preview?.model_count) || 0;
+        const stateText = enabled
+          ? '自动倍率：已启用'
+          : (pendingCount > 0
+            ? '自动倍率：未启用，已有待确认预览（' + pendingCount + ' 个模型），点击“确认并启用自动倍率”后生效'
+            : '自动倍率：未启用，请先生成并确认倍率预览');
+        const sourceText = sources.map(source => {
         const detail = source.error ? '，' + source.error : '';
         const sourceName = source.provider_id ? (source.provider_name || source.source) : ({ openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source);
         const sourceStatus = {
@@ -230,9 +237,12 @@
           error: '抓取失败',
         }[source.status] || source.status;
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
-        }).join(' · '));
+        }).join(' · ');
+        setStatus(stateText + (sourceText ? ' · ' + sourceText : ''));
+        const enable = document.getElementById('enableAutomaticBillingRates');
+        if (enable) enable.hidden = enabled || pendingCount === 0;
         const disable = document.getElementById('disableAutomaticBillingRates');
-        if (disable) disable.hidden = data.settings.enabled !== true;
+        if (disable) disable.hidden = enabled !== true;
       } catch (error) {
         console.error(t('加载自动倍率状态失败:'), error);
         setStatus('自动倍率状态加载失败，其他设置不受影响');

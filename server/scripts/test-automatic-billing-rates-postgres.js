@@ -17,8 +17,8 @@ async function main() {
     const ensureBillingRatesSchema = new Function('pool', 'Logger', `${migrationSource.slice(migrationSource.indexOf('async function ensureBillingRatesSchema()'), migrationSource.indexOf('\n}\n') + 3)}; return ensureBillingRatesSchema;`)({ query: (...args) => pool.query(...args) }, {});
     await cluster.assertIsolation(pool);
     await pool.query(`
-      CREATE TABLE models (id varchar(100) PRIMARY KEY, name text, upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric(14,6) DEFAULT 1, cache_multiplier numeric(8,4) DEFAULT 1, image_ratio numeric(8,4) DEFAULT 1);
-      CREATE TABLE providers (id text PRIMARY KEY, name text, enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text DEFAULT 'order', models_dev_provider_id text);
+      CREATE TABLE models (id varchar(100) PRIMARY KEY, name text, alias text DEFAULT '', series text DEFAULT '', icon_url text DEFAULT '', upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric(14,6) DEFAULT 1, cache_multiplier numeric(8,4) DEFAULT 1, image_ratio numeric(8,4) DEFAULT 1);
+      CREATE TABLE providers (id text PRIMARY KEY, name text, base_url text DEFAULT '', enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text DEFAULT 'order', models_dev_provider_id text);
       CREATE TABLE settings (key text PRIMARY KEY, value jsonb, updated_at timestamptz DEFAULT now());
       CREATE TABLE usage_records (model_id varchar(100), prompt_tokens bigint, completion_tokens bigint, cached_tokens bigint, image_tokens bigint, weighted_tokens bigint, request_type text, created_at timestamptz DEFAULT now());
     `);
