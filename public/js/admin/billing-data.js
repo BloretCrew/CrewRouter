@@ -117,10 +117,11 @@
       if (data.models) {
         this._automaticBillingDataLoaded = false;
         if (this.currentPage === 'adminStats') await this.reloadAutomaticBillingData();
+        else await this.loadAutomaticBillingRatesSettings();
       } else {
         this.renderAutomaticBillingRatesPreview(data, null);
       }
-      if (status) status.textContent = '预览已生成，请检查后确认应用';
+      if (status) status.textContent = '预览已生成，请点击“确认并启用自动倍率”或在“计费数据”中检查后确认应用';
     },
 
     async saveAutomaticBillingRatesSettings() {
@@ -138,15 +139,15 @@
       }
       const refresh = data.source_refresh;
       const refreshMessage = refresh?.error
-        ? '，来源立即刷新失败：' + refresh.error
+        ? '失败：' + refresh.error
         : refresh?.skipped === 'locked'
-          ? '，已有价格同步任务运行中，请稍后检查来源状态'
+          ? '已有价格同步任务运行中，请稍后检查来源状态'
           : refresh?.failedSources?.length
-            ? '，来源抓取失败：' + refresh.failedSources.map(source => source.source + (source.error ? '（' + source.error + '）' : '')).join('、')
+            ? '来源抓取失败：' + refresh.failedSources.map(source => source.source + (source.error ? '（' + source.error + '）' : '')).join('、')
           : refresh?.updatedSources?.length
-            ? '，已刷新来源：' + refresh.updatedSources.join('、')
-            : '';
-      if (status) status.textContent = response.ok ? '自动倍率设置已保存' + refreshMessage : (data.error || '设置保存失败');
+            ? '已刷新来源：' + refresh.updatedSources.join('、')
+            : '当前没有配置供应商价格源，已使用内置 OpenRouter 与 models.dev 来源';
+      if (status) status.textContent = response.ok ? refreshMessage : (data.error || '设置保存失败');
       if (response.ok && this.currentPage === 'adminStats') await this.reloadAutomaticBillingData();
     },
 
