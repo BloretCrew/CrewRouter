@@ -34,7 +34,25 @@ The first start pairs the connector and writes
 `/var/lib/cr-cloud-agent/home/.config/blora/connector.json`. Later starts reuse
 it. The container runs with a read-only root filesystem, no host mounts other
 than the agent home and workspace, dropped capabilities, `no-new-privileges`,
+an independent host UID/GID mapping per worker, a 0700 host directory tree,
 768 MiB memory and one CPU.
+
+## Modes and workspace quota
+
+CrewRouter provisions two modes:
+
+- `light`: enables network tools (`BLORA_NETWORK=1`) and writes a Blora user
+  permission rule file (`/data/home/permissions.json`) that denies local
+  file, shell, execution, automation and MCP/plugin tools. Deny rules still
+  apply in `bypassPermissions`.
+- `sandbox`: writes an empty rule file so file and command tools are allowed.
+
+`workspace_quota_mb > 0` enforces the workspace cap with an XFS project quota
+on the worker host; `0` means unlimited. The host must have an XFS filesystem
+mounted with `prjquota`/`pquota`, the `xfs_quota` tool installed, and project
+IDs `1000000 + userId` left free. Provisioning fails with an explicit error if
+the quota cannot be applied. Provisioning also removes stale connector and
+provider secret files and teardown deletes them from the worker host.
 
 ## Run as a service
 
@@ -67,7 +85,10 @@ environment file after the connector config has been written.
   runtime when users are not mutually trusted.
 - The agent can read its own home, including the connector and provider
   credentials. Use a scoped, revocable API key and a dedicated connector; do not
-  reuse a personal OAuth token.
+  reuse a personal OAuth token. Teardown removes the connector and provider
+  files from disk, but the agent still shares its UID inside its own container.
 - Run one worker per trust boundary. Do not share a workspace between users.
+  Each worker maps container uid 1000 to a distinct host uid range so host
+  directories are not mutually readable.
 - The agent has network access by default. Add egress filtering before exposing
   this to untrusted users.

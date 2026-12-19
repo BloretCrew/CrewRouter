@@ -325,18 +325,21 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
     await client.query('COMMIT');
     require('../api').invalidateUserApiKeyCache(Number(userId));
 
-    // 云端 Worker 生命周期与授权状态同步：开启即创建专属 Worker，关闭即回收。
-    if (cloudAgentEnabled !== undefined) {
-      const wasEnabled = target.rows[0].cloud_agent_enabled === true;
-      const mode = cloudAgentMode || target.rows[0].cloud_agent_mode || 'light';
-      const quotaMb = cloudAgentWorkspaceQuotaMb ?? target.rows[0].cloud_agent_workspace_quota_mb ?? 512;
-      if (cloudAgentEnabled && !wasEnabled) {
-        cloudWorkers.provisionCloudWorker(Number(userId), { mode, quotaMb })
-          .catch(error => Logger.error(`[云端 Worker] 开通异常 user=${userId}: ${error.message}`));
-      } else if (!cloudAgentEnabled && wasEnabled) {
-        cloudWorkers.teardownCloudWorker(Number(userId))
-          .catch(error => Logger.error(`[云端 Worker] 回收异常 user=${userId}: ${error.message}`));
-      }
+    // 云端 Worker 生命周期与授权状态同步：开启即创建专属 Worker，关闭即回收；
+    // 已开通时修改模式或工作区配额也会重建 Worker 使配置生效。
+    const wasEnabled = target.rows[0].cloud_agent_enabled === true;
+    const prevMode = target.rows[0].cloud_agent_mode || 'light';
+    const prevQuota = target.rows[0].cloud_agent_workspace_quota_mb ?? 512;
+    const nextEnabled = cloudAgentEnabled !== undefined ? cloudAgentEnabled : wasEnabled;
+    const mode = cloudAgentMode || prevMode;
+    const quotaMb = cloudAgentWorkspaceQuotaMb ?? prevQuota;
+    const workerConfigChanged = mode !== prevMode || Number(quotaMb) !== Number(prevQuota);
+    if (nextEnabled && (!wasEnabled || workerConfigChanged)) {
+      cloudWorkers.provisionCloudWorker(Number(userId), { mode, quotaMb })
+        .catch(error => Logger.error(`[云端 Worker] 开通异常 user=${userId}: ${error.message}`));
+    } else if (!nextEnabled && wasEnabled) {
+      cloudWorkers.teardownCloudWorker(Number(userId))
+        .catch(error => Logger.error(`[云端 Worker] 回收异常 user=${userId}: ${error.message}`));
     }
     res.json({ success: true });
     } catch (error) {

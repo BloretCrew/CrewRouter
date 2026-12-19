@@ -326,7 +326,8 @@
     async provisionCloudAgent() {
       const userId = document.getElementById('editUserId').value;
       const mode = document.getElementById('editUserCloudAgentMode')?.value === 'sandbox' ? 'sandbox' : 'light';
-      const quotaMb = parseInt(document.getElementById('editUserCloudAgentQuotaMb')?.value, 10) || 512;
+      const parsedQuota = parseInt(document.getElementById('editUserCloudAgentQuotaMb')?.value, 10);
+      const quotaMb = Number.isInteger(parsedQuota) && parsedQuota >= 0 ? parsedQuota : 512;
       const statusEl = document.getElementById('editUserCloudAgentStatus');
       if (statusEl) statusEl.textContent = t('正在开通云端 Worker...');
       try {
@@ -380,7 +381,7 @@
       const modeSelect = document.getElementById('editUserCloudAgentMode');
       if (modeSelect) modeSelect.value = mode === 'sandbox' ? 'sandbox' : 'light';
       const quota = document.getElementById('editUserCloudAgentQuotaMb');
-      if (quota) quota.value = Number.isFinite(quotaMb) && quotaMb > 0 ? quotaMb : 512;
+      if (quota) quota.value = Number.isFinite(quotaMb) && quotaMb >= 0 ? quotaMb : 512;
     },
 
     async _toggleCloudAgentFields(event) {
@@ -390,7 +391,7 @@
       const modeSelect = document.getElementById('editUserCloudAgentMode');
       if (enabled && modeSelect && !modeSelect.value) modeSelect.value = 'light';
       const quota = document.getElementById('editUserCloudAgentQuotaMb');
-      if (enabled && quota && !Number(quota.value)) quota.value = 512;
+      if (enabled && quota && quota.value === '') quota.value = 512;
     },
 
     async loadTeamsForUserSelect(selectedTeamId) {
