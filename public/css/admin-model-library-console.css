@@ -947,3 +947,41 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   #adminModelLibraryPage .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: none; }
   #adminModelLibraryPage .ml-uptime-seg-wrap:hover > .ml-uptime-seg { transform: none; }
 }
+
+
+/* 榜单单行展示 + Arena 图标深色适配 */
+:is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-item {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+:is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 5px;
+}
+:is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-category {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lg-fg-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+:is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-meta .ml-benchmark-rank-wrap { align-self: center; }
+:root.dark :is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-theme="dark"] :is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-blora-color-scheme="dark"] :is(#adminModelLibraryPage, #adminModelsPage, .blora-admin-models-page, #adminTeamsPage, .blora-admin-teams-page) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon {
+  filter: brightness(0) invert(1);
+  opacity: .92;
+}

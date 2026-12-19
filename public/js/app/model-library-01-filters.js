@@ -34,11 +34,7 @@
           starred: '星标',
           free: '价格'
         },
-        quickChips: [
-          { id: 'starred', key: 'starred', value: '1', label: '仅看星标', groupLabel: '星标' },
-          { id: 'test-pass', key: 'test', value: 'pass', label: '测试通过', groupLabel: '测试' },
-          { id: 'free', key: 'free', value: '1', label: '免费模型', groupLabel: '价格' }
-        ],
+        quickChips: [],
         sortOptions: [
           { value: 'default', label: '默认 / 自定义排序' },
           { value: 'price_asc', label: '价格低→高' },
