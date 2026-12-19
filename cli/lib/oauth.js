@@ -1,5 +1,6 @@
 'use strict';
 
+const os = require('node:os');
 const { request } = require('./http');
 const { isLoopbackBase } = require('./config');
 
@@ -38,4 +39,8 @@ function requestOAuthForm(url, fields, timeoutMs) {
     body: new URLSearchParams(fields).toString(), timeoutMs });
 }
 
-module.exports = { CLIENT_ID, DEVICE_GRANT, LOW_SCOPE, CLI_SCOPE, discoverOAuth, sameOrigin, requestOAuthForm };
+function localDevice() {
+  return { device_name: String(os.hostname() || 'unknown').slice(0, 120), device_id: '' };
+}
+
+module.exports = { CLIENT_ID, DEVICE_GRANT, LOW_SCOPE, CLI_SCOPE, discoverOAuth, sameOrigin, requestOAuthForm, localDevice };

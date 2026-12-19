@@ -45,7 +45,7 @@
 
   // 把授权请求原参数回填为表单隐藏域，approve 端点据此二次校验并落库
   function fillHiddenFields(csrfToken) {
-    ['client_id', 'redirect_uri', 'response_type', 'state', 'scope', 'code_challenge', 'code_challenge_method', '_csrf'].forEach(function (key) {
+    ['client_id', 'redirect_uri', 'response_type', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'device_name', 'device_id', '_csrf'].forEach(function (key) {
       var value = key === '_csrf' ? csrfToken : qs.get(key);
       if (value == null) return;
       var input = document.createElement('input');

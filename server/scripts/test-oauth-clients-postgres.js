@@ -98,7 +98,7 @@ function loadOAuth(pool) {
       },
     },
   };
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(file, 'utf8') + '\nmodule.exports._test = { migrateLegacyAuthorizations };', {
     module,
     exports: module.exports,
     Buffer,
@@ -110,7 +110,7 @@ function loadOAuth(pool) {
       return name.startsWith('.') ? require(path.resolve(path.dirname(file), name)) : require(name);
     },
   }, { filename: file });
-  return { ensureOAuthTables: module.exports.ensureOAuthTables, routes };
+  return { ensureOAuthTables: module.exports.ensureOAuthTables, routes, ...module.exports._test };
 }
 
 function loadAdmin(pool, ensureOAuthTables) {
@@ -364,8 +364,55 @@ async function main() {
       state: 'state-public',
       code_challenge: challenge,
       code_challenge_method: 'S256',
+      device_name: 'Build Laptop',
+      device_id: 'build-laptop-01',
     };
     await verifyApprovalFactors(pool, oauthCall, publicParams);
+    const legacyClient = (await admin.call('POST', '/', {
+      body: { name: 'Legacy Merged App', type: 'public', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },
+    })).body.client.client_id;
+    const merged = (await pool.query(`
+      INSERT INTO oauth_authorizations (user_id, client_id, created_at, legacy_merged)
+      VALUES (1, $1, now() - interval '4 days', FALSE) RETURNING id`, [legacyClient])).rows[0].id;
+    await pool.query(`
+      INSERT INTO oauth_tokens
+        (token_hash, user_id, client_id, scope, kind, expires_at, authorization_id, created_at)
+      VALUES ('legacy-merged-a', 1, $1, 'gateway:invoke', 'refresh', now() + interval '30 days', $2, now() - interval '4 days'),
+             ('legacy-merged-b', 1, $1, 'gateway:invoke', 'refresh', now() + interval '30 days', $2, now() - interval '3 days')`,
+      [legacyClient, merged]);
+    await oauth.migrateLegacyAuthorizations();
+    const migrationResult = await pool.query(`
+      SELECT authorization_id, count(*) AS count FROM oauth_tokens
+       WHERE token_hash IN ('legacy-merged-a', 'legacy-merged-b') GROUP BY authorization_id`);
+    assert.equal(migrationResult.rowCount, 2);
+    assert.ok(migrationResult.rows.every(row => Number(row.count) === 1));
+    assert.equal(Number((await pool.query('SELECT count(*) AS count FROM oauth_authorizations WHERE user_id = 1 AND client_id = $1', [legacyClient])).rows[0].count), 2);
+    await pool.query('DELETE FROM oauth_authorizations WHERE user_id = 1 AND client_id = $1', [legacyClient]);
+
+    const legacyMergedClient = (await admin.call('POST', '/', {
+      body: { name: 'Legacy All Devices App', type: 'public', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },
+    })).body.client.client_id;
+    const legacyMerged = (await pool.query(`
+      INSERT INTO oauth_authorizations (user_id, client_id, created_at, legacy_merged)
+      VALUES (1, $1, now() - interval '2 days', TRUE) RETURNING id`, [legacyMergedClient])).rows[0].id;
+    const legacyOther = (await pool.query(`
+      INSERT INTO oauth_authorizations (user_id, client_id, created_at, legacy_merged)
+      VALUES (1, $1, now() - interval '1 day', FALSE) RETURNING id`, [legacyMergedClient])).rows[0].id;
+    await pool.query(`
+      INSERT INTO oauth_tokens
+        (token_hash, user_id, client_id, scope, kind, expires_at, authorization_id, created_at)
+      VALUES ('legacy-all-a', 1, $1, 'gateway:invoke', 'refresh', now() + interval '30 days', $2, now() - interval '2 days'),
+             ('legacy-all-b', 1, $1, 'gateway:invoke', 'refresh', now() + interval '30 days', $3, now() - interval '1 day')`,
+      [legacyMergedClient, legacyMerged, legacyOther]);
+    assert.equal((await oauthCall('POST', '/oauth/authorizations/revoke', { body: { id: `app:${legacyMerged}` } })).statusCode, 200);
+    const legacyRevoked = await pool.query(`
+      SELECT a.id, a.legacy_merged, a.revoked_at, t.token_hash, t.revoked
+        FROM oauth_authorizations a JOIN oauth_tokens t ON t.authorization_id = a.id
+       WHERE a.client_id = $1 ORDER BY t.token_hash`, [legacyMergedClient]);
+    assert.equal(legacyRevoked.rowCount, 2);
+    assert.ok(legacyRevoked.rows.every(row => row.revoked === true && row.revoked_at != null));
+    await pool.query('DELETE FROM oauth_authorizations WHERE client_id = $1', [legacyMergedClient]);
+
     const deniedStart = await oauthCall('POST', '/oauth/device/code', {
       body: { client_id: publicId, scope: 'gateway:invoke' }, session: {},
     });
@@ -389,7 +436,7 @@ async function main() {
     assert.equal(expiredPoll.body.error, 'expired_token');
 
     const deviceStart = await oauthCall('POST', '/oauth/device/code', {
-      body: { client_id: publicId, scope: 'gateway:invoke' },
+      body: { client_id: publicId, scope: 'gateway:invoke', device_name: 'CLI Workstation', device_id: 'cli-workstation-01' },
       session: {},
     });
     assert.equal(deviceStart.statusCode, 200);
@@ -398,8 +445,11 @@ async function main() {
     assert.equal(deviceStart.body.interval, 5);
     assert.match(deviceStart.body.user_code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
     const deviceStored = (await pool.query('SELECT * FROM oauth_device_codes WHERE user_code = $1', [deviceStart.body.user_code])).rows[0];
+    assert.equal(deviceStored.device_name, 'CLI Workstation');
+    assert.equal(deviceStored.device_id, 'cli-workstation-01');
     const deviceApprovalPage = await oauthCall('GET', '/oauth/device', { query: { user_code: deviceStart.body.user_code }, session: { user: { id: 1, username: 'alice' } } });
     assert.match(deviceApprovalPage.body, /Public App/);
+    assert.match(deviceApprovalPage.body, /CLI Workstation/);
     assert.match(deviceApprovalPage.body, /gateway:invoke/);
     assert.doesNotMatch(deviceApprovalPage.body, /name="api_key_id"/);
     assert.match(deviceApprovalPage.body, /name="_csrf" value="test-csrf-token"/);
@@ -414,6 +464,11 @@ async function main() {
     });
     assert.equal(deviceApproval.statusCode, 200);
     assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [deviceStart.body.user_code])).rows[0].api_key_id, null);
+    const approvedDeviceAuthorization = (await pool.query(`
+      SELECT a.device_name, a.device_id FROM oauth_authorizations a
+        JOIN oauth_device_codes d ON d.authorization_id = a.id WHERE d.user_code = $1`, [deviceStart.body.user_code])).rows[0];
+    assert.equal(approvedDeviceAuthorization.device_name, 'CLI Workstation');
+    assert.equal(approvedDeviceAuthorization.device_id, 'cli-workstation-01');
 
     // 账户存在启用 Key 时，设备授权必须显式绑定本人 Key（用于模型路由）。
     await pool.query("INSERT INTO api_keys (user_id, enabled, name) VALUES (1, TRUE, 'Work Key'), (2, TRUE, 'Foreign Key')");
@@ -484,6 +539,8 @@ async function main() {
     assert.equal(publicInfo.statusCode, 200);
     assert.equal(publicInfo.body.client.type, 'public');
     assert.equal(publicInfo.body.client.first_party, false);
+    assert.equal(publicInfo.body.device.name, 'Build Laptop');
+    assert.equal(publicInfo.body.device.id, 'build-laptop-01');
     const publicApprove = await oauthCall('POST', '/oauth/authorize/approve', {
       body: { ...publicParams, decision: 'approve', api_key_id: '1' },
     });
@@ -513,7 +570,8 @@ async function main() {
       WHERE token_hash = ANY($1::text[])`, [[publicToken.body.access_token, secondDevice.body.access_token].map(oauthClients.sha256Hex)]);
     assert.equal(appTokens.rowCount, 2);
     assert.ok(appTokens.rows[0].authorization_id);
-    assert.equal(appTokens.rows[0].authorization_id, appTokens.rows[1].authorization_id);
+    assert.ok(appTokens.rows[1].authorization_id);
+    assert.notEqual(appTokens.rows[0].authorization_id, appTokens.rows[1].authorization_id);
     assert.ok(appTokens.rows.every(row => row.api_key_id === null));
 
     // 回调地址不匹配必须拒绝。
@@ -562,10 +620,6 @@ async function main() {
       body: { grant_type: 'refresh_token', refresh_token: publicToken.body.refresh_token, client_id: publicId },
     });
     assert.equal(publicRefresh.statusCode, 200);
-    const reusedPublicRefresh = await oauthCall('POST', '/oauth/token', {
-      body: { grant_type: 'refresh_token', refresh_token: publicToken.body.refresh_token, client_id: publicId },
-    });
-    assert.equal(reusedPublicRefresh.statusCode, 400);
     const confidentialRefresh = await oauthCall('POST', '/oauth/token', {
       body: { grant_type: 'refresh_token', refresh_token: confidentialToken.body.refresh_token },
       headers: { authorization: 'Basic ' + Buffer.from(`${confidentialId}:${secret}`).toString('base64') },
@@ -573,13 +627,25 @@ async function main() {
     assert.equal(confidentialRefresh.statusCode, 200);
 
     const listedApps = await oauthCall('GET', '/oauth/authorizations');
-    const app = listedApps.body.authorizations.find(item => item.client_id === publicId && item.id.startsWith('app:'));
+    const publicApps = listedApps.body.authorizations.filter(item => item.client_id === publicId && item.id.startsWith('app:'));
+    assert.equal(publicApps.length, 2);
+    assert.equal(new Set(publicApps.map(item => item.device_label)).size, 2);
+    assert.ok(publicApps.some(item => item.device_name === 'Build Laptop' && item.device_id === 'build-laptop-01'));
+    assert.ok(publicApps.some(item => item.device_name === 'CLI Workstation' && item.device_id === 'cli-workstation-01'));
+    const app = publicApps.find(item => Number(item.id.slice(4)) === Number(appTokens.rows[0].authorization_id));
     assert.ok(app);
     assert.equal((await oauthCall('POST', '/oauth/authorizations/revoke', { body: { id: app.id } })).statusCode, 200);
-    for (const refresh_token of [publicRefresh.body.refresh_token, secondDevice.body.refresh_token]) {
-      const after = await oauthCall('POST', '/oauth/token', { body: { grant_type: 'refresh_token', client_id: publicId, refresh_token } });
-      assert.equal(after.body.error, 'invalid_grant');
-    }
+    const revokedRefresh = await oauthCall('POST', '/oauth/token', { body: { grant_type: 'refresh_token', client_id: publicId, refresh_token: publicRefresh.body.refresh_token } });
+    assert.equal(revokedRefresh.body.error, 'invalid_grant');
+    const reusedPublicRefresh = await oauthCall('POST', '/oauth/token', {
+      body: { grant_type: 'refresh_token', refresh_token: publicToken.body.refresh_token, client_id: publicId },
+    });
+    assert.equal(reusedPublicRefresh.statusCode, 400);
+    const liveRefresh = await oauthCall('POST', '/oauth/token', { body: { grant_type: 'refresh_token', client_id: publicId, refresh_token: secondDevice.body.refresh_token } });
+    assert.equal(liveRefresh.statusCode, 200);
+    assert.match(liveRefresh.body.access_token, /^crh_/);
+    const afterPartialRevoke = await oauthCall('GET', '/oauth/authorizations');
+    assert.equal(afterPartialRevoke.body.authorizations.filter(item => item.client_id === publicId).length, 1);
     assert.equal((await pool.query('SELECT revoked FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(confidentialRefresh.body.access_token)])).rows[0].revoked, false);
 
     // 清理授权流程产生的令牌，便于下面精确验证停用吊销数量。

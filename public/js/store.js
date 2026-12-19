@@ -105,6 +105,7 @@
   }
 
   function renderHelperLoginTargets(targets, nonce, redirectUri, clientId, scope, challenge, challengeMethod) {
+    var params = new URLSearchParams(location.search);
     var html = '<div class="store-modal-mask" id="storeHelperLoginMask"><div class="store-modal">';
     html += '<div class="store-modal__head"><h3>' + esc(t('选择要登录的 CrewRouter')) + '</h3></div>';
     html += '<p style="color:var(--muted-foreground);font-size:13px;margin:0 0 14px;">' + esc(t('请选择你要登录的 CrewRouter，登录完成后会回到桌面应用。')) + '</p>';
@@ -114,11 +115,16 @@
       html += '<div class="store-modal__list">' + targets.map(function (target) {
         var routerUrl = 'https://' + target.domain;
         var targetState = base64UrlJson({ nonce: nonce, router_url: routerUrl });
-        var authorizeUrl = routerUrl + '/oauth/authorize?' + new URLSearchParams({
+        var authorizeParams = new URLSearchParams({
           client_id: clientId, response_type: 'code', scope: scope,
           redirect_uri: redirectUri, state: targetState,
           code_challenge: challenge, code_challenge_method: challengeMethod
-        }).toString();
+        });
+        var deviceName = params.get('device_name') || params.get('deviceName');
+        var deviceId = params.get('device_id') || params.get('deviceId');
+        if (deviceName) authorizeParams.set('device_name', deviceName);
+        if (deviceId) authorizeParams.set('device_id', deviceId);
+        var authorizeUrl = routerUrl + '/oauth/authorize?' + authorizeParams.toString();
         return '<a class="store-target store-target--ok" href="' + esc(authorizeUrl) + '">' +
           '<div class="store-target__domain">' + esc(target.domain) + '</div>' +
           '<div class="store-target__meta">' + esc(fmtDate(target.lastLogin)) + ' · ' + esc(String(target.logins)) + ' ' + esc(t('次登录')) + '</div></a>';

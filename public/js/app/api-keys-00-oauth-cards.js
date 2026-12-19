@@ -125,7 +125,7 @@
         }
         setHTML(container, `<div class="api-key-groups">${list.map(a => this._renderAuthorizationCard(a)).join('')}</div>`);
         container.querySelectorAll('[data-revoke-app]').forEach(button => {
-          button.addEventListener('click', () => this.revokeAuthorization(button.dataset.revokeApp));
+          button.addEventListener('click', () => this.revokeAuthorization(button.dataset.revokeApp, button.dataset.revokeLabel));
         });
       } catch {
         setHTML(container, `<p role="alert">${escapeHtml(t('加载授权应用失败，请刷新重试。'))}</p>`);
@@ -134,8 +134,14 @@
       }
     },
 
-    async revokeAuthorization(id) {
-      if (!await confirm(t(String(id).startsWith('app:') ? t('撤销此应用的授权？该应用的所有设备将立即失效。') : t('撤销此旧版授权？这条授权下的令牌将立即失效。')))) return;
+    async revokeAuthorization(id, label = '') {
+      const isLegacyMerged = Boolean(this._lastAuthorizations?.find(item => String(item.id) === String(id))?.legacy_merged);
+      const message = String(id).startsWith('app:')
+        ? (isLegacyMerged
+          ? t('撤销此应用的授权？该应用的所有设备将立即失效。')
+          : (label ? `${t('撤销此设备的授权？')}` + `“${label}” · ` + t('对应设备的令牌将立即失效。') : t('撤销此设备的授权？对应设备的令牌将立即失效。')))
+        : t('撤销此旧版授权？这条授权下的令牌将立即失效。');
+      if (!await confirm(message)) return;
       try {
         const res = await fetch('/oauth/authorizations/revoke', {
           method: 'POST',
@@ -167,18 +173,28 @@
         : this._renderApiKeyChip(t('有效'), 'ok');
       const scopeChips = String(a.scope || '').split(/\s+/).filter(Boolean)
         .map(s => this._renderApiKeyChip(s, 'info')).join('');
+      const fallbackId = String(a.id || '').replace(/^app:/, '').slice(-6);
+      const deviceLabel = a.device_name || a.device_label || (fallbackId ? `${t('设备')} #${fallbackId}` : t('未知设备'));
+      const deviceTarget = a.device_id || (a.device_name && fallbackId ? `#${fallbackId}` : '');
+      const deviceLine = String(a.id).startsWith('app:')
+        ? `<div class="ak-auth-device"><span>${t('设备')}</span><strong>${escapeHtml(deviceLabel)}</strong>${deviceTarget ? `<code>${escapeHtml(deviceTarget)}</code>` : ''}</div>`
+        : '';
+      const revokeLabel = String(a.id).startsWith('app:')
+        ? (a.legacy_merged ? t('撤销此应用') : t('仅撤销此设备'))
+        : t('撤销');
       return `
         <section class="api-key-group api-key-group-normal">
           <div class="api-key-group-header">
             <div>
               <h3 class="api-key-group-title">${window.OAuthClientIcon.markup(a.logo_uri)} ${escapeHtml(a.client_name || a.client_id)}</h3>
-              <p class="api-key-group-hint"><code>${escapeHtml(a.client_id)}</code></p>
+              <p class="api-key-group-hint">${deviceLine}<code>${escapeHtml(a.client_id)}</code></p>
             </div>
-            <button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke-app="${escapeHtml(String(a.id))}">${t('撤销')}</button>
+            <button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke-app="${escapeHtml(String(a.id))}" data-revoke-label="${escapeHtml(deviceTarget ? `${deviceLabel} · ${deviceTarget}` : deviceLabel)}">${escapeHtml(revokeLabel)}</button>
           </div>
           <div style="padding:12px 16px;">
             ${statusChip} ${scopeChips}
             <div style="margin-top:10px;font-size:12px;color:var(--muted-foreground);line-height:1.9;">
+              <div>${t('授权时间')}：${escapeHtml(this._formatOAuthTime(a.authorized_at || a.created_at))}</div>
               <div>${t('最后使用')}：${escapeHtml(this._formatOAuthTime(a.last_used_at, t('从未使用')))}</div>
               <div>${t('过期时间')}：${escapeHtml(this._formatOAuthTime(a.expires_at))}</div>
             </div>
