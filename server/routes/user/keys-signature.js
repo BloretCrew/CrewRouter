@@ -268,7 +268,7 @@ router.get('/api-keys/:id/config', requireAuth, async (req, res) => {
     }
     const key_value = keyResult.rows[0].key_value;
     if (!key_value) {
-      return res.status(410).json({ error: '该 Key 无明文记录（哈希化时代的旧 Key），请重新生成 Key' });
+      return res.status(410).json({ error: '该 Key 未保存明文（出于安全考虑，完整密钥仅在创建时显示一次），无法生成配置；请重新创建 Key 并保存完整密钥' });
     }
 
     // 构建服务器 URL

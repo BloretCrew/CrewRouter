@@ -12,9 +12,13 @@
         : tokens >= 1000 ? (tokens / 1000).toFixed(1) + 'K' : String(tokens);
       const isOwner = key.is_owner !== false;
       const fullKey = isOwner ? (key.key_value || '') : '';
+      const keyPrefix = String(key.key_prefix || '');
       const maskedKey = fullKey
         ? (fullKey.length > 16 ? fullKey.slice(0, 10) + ' ··· ' + fullKey.slice(-4) : fullKey.slice(0, 12) + '····')
-        : (isOwner ? '—' : t('仅发起者可见'));
+        : (isOwner ? (keyPrefix ? `${keyPrefix}…` : '—') : t('仅发起者可见'));
+      const keyValueTitle = fullKey
+        ? t('点击显示/隐藏完整密钥')
+        : (isOwner && keyPrefix ? t('完整密钥仅在创建时显示一次') : '');
       const permissionCount = Array.isArray(key.permissions) ? key.permissions.length : 0;
       const modelDisplay = key.current_model_name || '';
       const queue = Array.isArray(key.model_queue) ? key.model_queue : [];
@@ -121,7 +125,7 @@
 
           <div class="api-key-prefix">
             <code class="api-key-value" data-visible="false" data-fullkey="${escapeHtml(fullKey)}"
-                  ${fullKey ? `onclick="app.toggleKeyVisibility(this)" title="${t('点击显示/隐藏完整密钥')}"` : ''}>${escapeHtml(maskedKey)}</code>
+                  ${fullKey ? `onclick="app.toggleKeyVisibility(this)"` : ''}${keyValueTitle ? ` title="${escapeHtml(keyValueTitle)}"` : ''}>${escapeHtml(maskedKey)}</code>
             ${fullKey ? `<div class="api-key-secret-actions">
               <button type="button" class="blora-button copy-btn" data-variant="ghost" data-size="icon" aria-label="${t('显示/隐藏')}" onclick="app.toggleKeyVisibility(this.closest('.api-key-prefix').querySelector('.api-key-value'))" title="${t('显示/隐藏')}">
                 <span data-fluent-icon="eye-16-regular" data-fluent-size="16" aria-hidden="true"></span>

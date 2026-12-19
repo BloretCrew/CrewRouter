@@ -1923,6 +1923,23 @@
   </div>
 
   <!-- 创建API密钥模态框 -->
+  <blora-dialog id="apiKeyCreatedModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="apiKeyCreatedModalTitle">
+    <span slot="title" id="apiKeyCreatedModalTitle" data-i18n="API 密钥已创建">API 密钥已创建</span>
+    <div class="ak-dialog-stack">
+      <p class="ak-dialog-note" data-i18n="出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。">出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。</p>
+      <div class="api-key-prefix">
+        <code id="apiKeyCreatedValue" class="api-key-value" style="white-space:normal;word-break:break-all;user-select:all;cursor:text;"></code>
+        <button type="button" class="blora-button copy-btn" data-variant="primary" data-size="sm" onclick="app.copyFullKey(document.getElementById('apiKeyCreatedValue').textContent, this)" title="复制密钥">
+          <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+          <span data-i18n="复制">复制</span>
+        </button>
+      </div>
+    </div>
+    <div slot="footer" class="ak-dialog-actions">
+      <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="我已保存">我已保存</span></button>
+    </div>
+  </blora-dialog>
+
   <blora-dialog id="createApiKeyModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="createApiKeyModalTitle">
     <span slot="title" id="createApiKeyModalTitle" data-i18n="创建 API 密钥">创建 API 密钥</span>
     <div class="ak-dialog-stack">

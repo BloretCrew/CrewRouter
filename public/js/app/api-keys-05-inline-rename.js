@@ -456,12 +456,19 @@
         if (res.ok) {
           this.closeModals();
           this.loadApiKeys();
+          if (data.key) this.showCreatedApiKey(data.key);
         } else {
           alert(t('创建失败: ') + (data.error || t('未知错误')));
         }
       } catch (error) {
         alert(t('创建失败'));
       }
+    },
+
+    showCreatedApiKey(key) {
+      const valueEl = document.getElementById('apiKeyCreatedValue');
+      if (valueEl) valueEl.textContent = key;
+      this.showModal('apiKeyCreatedModal');
     },
 
     async showKeyMembers(keyId) {
