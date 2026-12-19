@@ -136,15 +136,17 @@
         ? `<a class="ml-benchmark-source-link" href="${escape(item.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escape(translate('查看榜单'))}</a>`
         : '';
       return `<div class="ml-benchmark-item" data-benchmark-source="${escape(item.source)}" data-benchmark-category="${escape(item.category)}">
-        <span class="ml-benchmark-head">${icon}<span class="ml-benchmark-source">${escape(item.source_label)}</span></span>
-        <span class="ml-benchmark-line"><span>${escape(item.category)}</span><span class="ml-benchmark-score">${escape(translate(item.score_label))} ${escape(score)}</span></span>
-        <span class="ml-benchmark-rank-wrap blora-tooltip" tabindex="0">
-          <span class="ml-benchmark-rank">${escape(rankText)}</span>
-          <span class="blora-tooltip__bubble ml-benchmark-tip" role="tooltip">
-            <span class="ml-benchmark-tip-title">${escape(item.source_label)} · ${escape(item.category)}</span>
-            ${details}
-            ${sourceLink}
+        <span class="ml-benchmark-head">${icon}<span class="ml-benchmark-source">${escape(item.source_label)}</span><span class="ml-benchmark-category">${escape(item.category)}</span></span>
+        <span class="ml-benchmark-meta">
+          <span class="ml-benchmark-rank-wrap blora-tooltip" tabindex="0">
+            <span class="ml-benchmark-rank">${escape(rankText)}</span>
+            <span class="blora-tooltip__bubble ml-benchmark-tip" role="tooltip">
+              <span class="ml-benchmark-tip-title">${escape(item.source_label)} · ${escape(item.category)}</span>
+              ${details}
+              ${sourceLink}
+            </span>
           </span>
+          <span class="ml-benchmark-score">${escape(translate(item.score_label))} ${escape(score)}</span>
         </span>
       </div>`;
     }).join('');

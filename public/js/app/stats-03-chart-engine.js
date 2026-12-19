@@ -527,7 +527,7 @@
           key: 'cost',
           tone: 'orange',
           color: '#ff9500',
-          icon: 'flame-20-regular',
+          icon: 'fire-20-regular',
           title: t('总积分消耗'),
           sub: `${t('日均 ')}${avgDailyCost} ${t('积分')}`,
           value: m.totalCost.toFixed(4),
@@ -643,7 +643,7 @@
         </div>
         <div class="m-health-list">
           ${renderCompare({
-            key: 'requests', tone: 'orange', color: '#ff9500', icon: 'flame-20-regular',
+            key: 'requests', tone: 'orange', color: '#ff9500', icon: 'fire-20-regular',
             title: t('请求对比'), insight: reqInsight,
             curVal: todayReqs, curText: todayReqs.toLocaleString(),
             prevVal: yesterdayReqs, prevText: yesterdayReqs.toLocaleString(),

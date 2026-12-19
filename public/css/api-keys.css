@@ -738,3 +738,41 @@
   .ak-perm-toolbar--sidebar .ak-perm-count { grid-column: 1 / -1; justify-self: end; }
 }
 #createApiKeyModal .ak-perm-list { max-block-size: 300px; overflow-y: auto; }
+
+
+/* 榜单单行展示 + Arena 图标深色适配 */
+#keyModelsModal .ml-benchmark-item {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#keyModelsModal .ml-benchmark-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 5px;
+}
+#keyModelsModal .ml-benchmark-category {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lg-fg-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#keyModelsModal .ml-benchmark-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+#keyModelsModal .ml-benchmark-meta .ml-benchmark-rank-wrap { align-self: center; }
+:root.dark #keyModelsModal .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-theme="dark"] #keyModelsModal .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-blora-color-scheme="dark"] #keyModelsModal .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon {
+  filter: brightness(0) invert(1);
+  opacity: .92;
+}

@@ -1173,3 +1173,49 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   .lg-scope .ml-batch-bind__grid { grid-template-columns: minmax(0, 1fr); }
   .lg-scope .ml-batch-bind__list { max-block-size: 30vh; }
 }
+
+
+/* 榜单单行展示 + Arena 图标深色适配 */
+#modelLibraryPage .ml-benchmark-item {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#modelLibraryPage .ml-benchmark-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 5px;
+}
+#modelLibraryPage .ml-benchmark-category {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lg-fg-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#modelLibraryPage .ml-benchmark-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+#modelLibraryPage .ml-benchmark-meta .ml-benchmark-rank-wrap { align-self: center; }
+:root.dark #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-theme="dark"] #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-blora-color-scheme="dark"] #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon {
+  filter: brightness(0) invert(1);
+  opacity: .92;
+}
+
+/* Key 切换胶囊中的模型名称完整显示，不再截断 */
+#modelLibraryPage .ml-key-choice:has(.ml-key-choice-model) { max-inline-size: 100%; }
+#modelLibraryPage .ml-key-choice-model { max-inline-size: none; flex: 0 0 auto; }
+@media (max-width: 640px) {
+  #modelLibraryPage .ml-key-choice:has(.ml-key-choice-model) { max-width: 100%; }
+  #modelLibraryPage .ml-key-choice-model { max-width: none; }
+}
