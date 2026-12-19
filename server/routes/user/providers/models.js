@@ -102,7 +102,16 @@ router.post('/providers/:id/refresh-models', requireAuth, async (req, res) => {
       }
 
       addedCount++;
-      addedModels.push({ id: modelId, name: model.id, upstream_model_id: upstreamModelId, series: '' });
+      addedModels.push({
+        id: modelId,
+        name: model.id,
+        upstream_model_id: upstreamModelId,
+        series: '',
+        alias: '',
+        icon_url: '',
+        provider_name: provider.name || '',
+        provider_base_url: provider.base_url || ''
+      });
     }
     if (addedModels.length) await fillMissingModelSeries(pool, addedModels);
 
@@ -140,12 +149,14 @@ router.get('/providers/:id/models', requireAuth, async (req, res) => {
 
     // 获取该供应商下的模型
     const result = await pool.query(
-      `SELECT id, name, upstream_model_id, alias, series, description, enabled, icon_url, benchmark_rankings,
-              input_price_per_1k_tokens, output_price_per_1k_tokens,
-              cached_output_price_per_1k_tokens, model_multiplier
-       FROM models
-       WHERE provider = $1
-       ORDER BY name`,
+      `SELECT m.id, m.name, m.upstream_model_id, m.alias, m.series, m.description, m.enabled, m.icon_url, m.benchmark_rankings,
+              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
+              m.cached_output_price_per_1k_tokens, m.model_multiplier,
+              p.name AS provider_name, p.base_url AS provider_base_url
+       FROM models m
+       JOIN providers p ON p.id = m.provider
+       WHERE m.provider = $1
+       ORDER BY m.name`,
       [providerId]
     );
 

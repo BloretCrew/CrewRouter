@@ -71,7 +71,8 @@ function buildLibraryQuery(options) {
     FROM providers p ${providerWhere.length ? `WHERE ${providerWhere.join(' AND ')}` : ''}
   ), filtered_models AS (
     SELECT m.id AS model_id, m.name, m.provider AS provider_id, p.name AS provider_name,
-           m.upstream_model_id, m.alias, COALESCE(s.name, TRIM(m.series)) AS series, m.description, m.icon_url,
+           m.upstream_model_id, m.alias, COALESCE(s.name, TRIM(m.series)) AS series, m.description,
+           m.icon_url, s.icon_url AS series_icon_url,
            m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.model_multiplier,
            m.rate_limit_rpm, m.rate_limit_tpm,
            COALESCE(m.enabled AND p.provider_enabled AND (${team}::int IS NULL OR tm.enabled), FALSE) AS effective_available,
@@ -128,7 +129,7 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
     if (options.view === 'models') await attachBenchmarkRankings(pool, items.rows);
     if (options.view === 'models') await attachModelSeriesIcons(pool, items.rows);
     const seriesQuery = buildLibraryQuery({ ...options, series: '' });
-    const series = await pool.query(`${seriesQuery.cte} SELECT DISTINCT series FROM filtered_models WHERE COALESCE(series, '') <> '' ORDER BY series`, seriesQuery.params);
+    const series = await pool.query(`${seriesQuery.cte} SELECT DISTINCT series, series_icon_url FROM filtered_models WHERE COALESCE(series, '') <> '' ORDER BY series`, seriesQuery.params);
     const optionsQuery = buildLibraryQuery({
       view: 'providers', teamId: options.teamId, q: '', provider: '', series: '', tag: '',
       format: '', free: null, test: '', systemEnabled: null, teamEnabled: null, sort: 'name', page: 1, limit: 50
@@ -142,7 +143,12 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
       })) : items.rows, total: options.view === 'models' ? stats.model_count : stats.provider_count,
       page: options.page, limit: options.limit, stats, providers: providers.rows,
       provider_options: providerOptions.rows,
-      series: series.rows.map(row => row.series) });
+      series: series.rows.map(row => row.series),
+      series_options: series.rows.map(row => ({
+        value: row.series,
+        label: row.series,
+        series_icon_url: row.series_icon_url || ''
+      })) });
   } catch (error) {
     Logger.error('[管理模型库] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

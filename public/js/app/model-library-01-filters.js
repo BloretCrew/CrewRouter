@@ -128,7 +128,20 @@
     },
 
     _rebuildSeriesFilter() {
-      const series = new Set(this._libraryData?.available_series || []);
+      const series = new Map();
+      for (const option of this._libraryData?.available_series_options || []) {
+        if (!option) continue;
+        const value = typeof option === 'string' ? option : String(option.value || option.name || option.label || '');
+        if (!value) continue;
+        series.set(value, {
+          value,
+          label: typeof option === 'string' ? option : String(option.label || option.name || value),
+          series_icon_url: typeof option === 'object' ? (option.series_icon_url || option.icon_url || '') : ''
+        });
+      }
+      for (const name of this._libraryData?.available_series || []) {
+        if (name && !series.has(name)) series.set(name, { value: name, label: name, series_icon_url: '' });
+      }
       if (this._libraryData) {
         const selectedProvider = this.libraryProviderFilter;
         const selectedTeam = this.libraryTeamFilter;
@@ -138,7 +151,13 @@
             if (selectedProvider && selectedProvider !== 'all' && p.provider_name !== selectedProvider) continue;
             if (p.models_loaded) {
               for (const m of p.models || []) {
-                if (m.series) series.add(m.series);
+                if (m.series && !series.has(m.series)) {
+                  series.set(m.series, {
+                    value: m.series,
+                    label: m.series,
+                    series_icon_url: m.series_icon_url || m.icon_url || ''
+                  });
+                }
               }
             }
           }
@@ -146,8 +165,8 @@
       }
       const bar = this._ensureLibraryFilterBar();
       if (bar) {
-        const sorted = [...series].sort();
-        bar.setOptions('series', sorted.map(s => ({ value: s, label: s })));
+        const sorted = [...series.values()].sort((a, b) => a.label.localeCompare(b.label));
+        bar.setOptions('series', sorted);
       }
     },
 

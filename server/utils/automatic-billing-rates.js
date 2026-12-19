@@ -8,6 +8,7 @@ const { validateUrl } = require('./url-validator');
 const { normalizeProviderKeyEntries } = require('./provider-keys');
 const { normalizeCacheMultiplier } = require('./billing');
 const { ensureBillingRatesSchema } = require('../db/migrations/billing-rates');
+const { buildSeriesIndex, resolveModelSeriesIcon } = require('./model-series');
 const CURRENCY_CODES = new Set('AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD GBP GEL GHS GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'.split(' '));
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
@@ -411,13 +412,29 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
 }
 
 async function calculateModelTargets(db, settings) {
-  const modelsResult = await db.query("SELECT m.id,m.name,m.provider AS provider_id,COALESCE(p.name,'') AS provider_name,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
+  const modelsResult = await db.query("SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
+  let seriesIndex = new Map();
+  try {
+    const seriesResult = await db.query('SELECT name, icon_url FROM series');
+    seriesIndex = buildSeriesIndex(seriesResult.rows || []);
+  } catch (_) {}
   const sourceStatusResult = await db.query('SELECT source,status,error,last_checked_at FROM billing_rate_source_status');
   const sourceStatuses = new Map(sourceStatusResult.rows.map(row => [row.source, row.status]));
   const previews = [];
   for (const model of modelsResult.rows) {
     const currentMultiplier = model.model_multiplier == null ? 1 : Number(model.model_multiplier);
     const currentCacheMultiplier = normalizeCacheMultiplier(model.cache_multiplier);
+    const modelIdentity = {
+      id: model.id,
+      name: model.name,
+      alias: model.alias || '',
+      series: model.series || '',
+      icon_url: model.icon_url || '',
+      upstream_model_id: model.upstream_model_id || '',
+      provider_name: model.provider_name || '',
+      provider_base_url: model.provider_base_url || ''
+    };
+    const seriesIconUrl = resolveModelSeriesIcon(modelIdentity, { seriesIndex });
     const quoteRows = await db.query("SELECT DISTINCT ON (q.source) q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id WHERE q.model_id=$1 AND q.fetched_at >= NOW()-INTERVAL '14 days' AND ((q.provider_id=$2 AND p.enabled=TRUE AND COALESCE(p.billing_rates_url,'') <> '') OR (q.provider_id IS NULL AND q.source = ANY($3::varchar[]))) ORDER BY q.source,q.fetched_at DESC", [model.id, model.provider_id, PRICE_SOURCES.map(source => source.id)]);
     const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows));
     const selected = selectQuote(quoteRows.rows, exchangeRates, sourceStatuses);
@@ -451,12 +468,12 @@ async function calculateModelTargets(db, settings) {
         };
       });
     if (!selected) {
-      previews.push({ model_id: model.id, name: model.name, status: 'missing_price', reason: '没有新鲜且可换算的完整报价', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null, quotes: availableQuotes });
+      previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_price', reason: '没有新鲜且可换算的完整报价', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null, quotes: availableQuotes });
       continue;
     }
     const selectedRate = selected.rate;
     if (!Number.isFinite(selectedRate) || selectedRate <= 0) {
-      previews.push({ model_id: model.id, name: model.name, status: 'missing_price', reason: '报价币种缺少有效汇率', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null, quotes: availableQuotes });
+      previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_price', reason: '报价币种缺少有效汇率', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null, quotes: availableQuotes });
       continue;
     }
     const windowDays = settings.billing_rates_window_days;
@@ -483,7 +500,7 @@ async function calculateModelTargets(db, settings) {
     const weightedTokens = Number(usage.weighted_tokens) || 0;
     const targetFromUsage = calculateTargetMultiplier(upstreamCostCny, weightedTokens);
     if (weightedTokens <= 0 && prompt + completion > 0) {
-      previews.push({ model_id: model.id, name: model.name, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null });
+      previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null });
       continue;
     }
     let target = null;
@@ -493,7 +510,7 @@ async function calculateModelTargets(db, settings) {
       target = inputPriceCny / 2 + outputPriceCny / 2;
       estimate = '50_50_initial';
     }
-    if (target == null || !Number.isFinite(target) || target < 0 || target > 10000) { previews.push({ model_id: model.id, name: model.name, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null }); continue; }
+    if (target == null || !Number.isFinite(target) || target < 0 || target > 10000) { previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null }); continue; }
     const current = currentMultiplier;
     const isInitial = model.automatic_billing_rates_managed !== true;
     const proposedCacheMultiplier = calculateCacheMultiplier(quote);
@@ -504,6 +521,8 @@ async function calculateModelTargets(db, settings) {
     previews.push({
       model_id: model.id,
       name: model.name,
+      ...modelIdentity,
+      series_icon_url: seriesIconUrl,
       status: 'ready',
       source: selected.source.id,
       source_label: selected.source.label,

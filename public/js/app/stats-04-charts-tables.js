@@ -217,7 +217,7 @@
         const cacheRate = promptTokens > 0 ? (cachedTokens / promptTokens * 100).toFixed(1) : '0.0';
         const cacheColor = cachedTokens > 0 ? 'var(--success)' : 'var(--muted-foreground)';
         return `<tr>
-          <td style="padding:8px;border-bottom:1px solid var(--border);font-size:12px;">${m.model_name || t('(已删除)')}</td>
+          <td style="padding:8px;border-bottom:1px solid var(--border);font-size:12px;">${window.ModelIcon?.modelDisplayHtml?.(m, m.model_name || t('(已删除)'), { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(m.model_name || t('(已删除)'))}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);">${parseInt(m.requests).toLocaleString()}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);" title="${promptTokens.toLocaleString()}">${this._formatBigNumber(promptTokens)}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);" title="${parseInt(m.completion_tokens || 0).toLocaleString()}">${this._formatBigNumber(parseInt(m.completion_tokens || 0))}</td>
@@ -393,7 +393,7 @@
         const modelLabel = r.model_name || r.model_id || t('(未知)');
         return `<tr>
           <td style="padding:8px;border-bottom:1px solid var(--border);">${this._usageRequestSourceBadge(r.request_source)}</td>
-          <td style="padding:8px;border-bottom:1px solid var(--border);">${escapeHtml(String(modelLabel))}</td>
+          <td style="padding:8px;border-bottom:1px solid var(--border);">${window.ModelIcon?.modelDisplayHtml?.(r, String(modelLabel), { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(String(modelLabel))}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;">${parseInt(r.requests || 0, 10).toLocaleString()}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;" title="${parseInt(r.tokens || 0, 10).toLocaleString()}">${this._formatBigNumber(parseInt(r.tokens || 0, 10))}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;">${parseFloat(r.cost || 0).toFixed(4)}</td>

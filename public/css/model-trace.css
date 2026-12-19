@@ -2,6 +2,12 @@
 .trace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .trace-task { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; margin-bottom: 10px; overflow-wrap: anywhere; }
 .trace-task p { margin: 6px 0; }
+.trace-task-model, .trace-result-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; }
+.trace-task-model > span, .trace-result-name > strong { min-inline-size: 0; overflow-wrap: anywhere; }
+.trace-model-icon { inline-size: 18px; block-size: 18px; flex: none; border-radius: 5px; object-fit: contain; }
+.trace-result li .trace-model-icon { inline-size: 16px; block-size: 16px; border-radius: 4px; }
+.trace-select.blora-input { width: 100%; }
+blora-select.trace-select { width: 100%; }
 .trace-task small, .trace-latest { color: var(--muted-foreground); font-size: 12px; }
 .trace-latest:empty { display: none; }
 /* Blora cards establish containment; lift the open menu above following cards. */

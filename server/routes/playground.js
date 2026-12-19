@@ -269,6 +269,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         response = await quotaFetch(urlCheck.url.toString(), {
           quotaProvider: { ...provider, api_key: apiKey },
           quotaKey: apiKey,
+          quotaModel: modelConfig,
           quotaObserveParsedStream: isStream,
           method: 'POST',
           headers,

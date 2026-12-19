@@ -528,12 +528,7 @@
       const rpm = parseInt(model.rate_limit_rpm) || 0;
       const tpm = parseInt(model.rate_limit_tpm) || 0;
       const idAttr = escapeHtml(modelId);
-      const rawSeriesIconUrl = String(model.series_icon_url || '').trim();
-      const seriesIconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawSeriesIconUrl)
-        && !rawSeriesIconUrl.includes('\\')
-        && !/[?#]/.test(rawSeriesIconUrl)
-        && !rawSeriesIconUrl.split('/').some(segment => segment === '.' || segment === '..')
-        ? rawSeriesIconUrl : '';
+      const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(model) || safeHttpUrl(model.series_icon_url);
 
       let testBadgeHtml = '';
       if (model.test_ok === true) {
@@ -554,7 +549,7 @@
                   ? '<span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span>'
                   : ''}
               </span>
-              ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}
+              ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}
               <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
               <div class="model-item-badges">
                 ${testBadgeHtml}

@@ -104,9 +104,7 @@
     const benchmarkRankings = window.BenchmarkRankings?.render
       ? window.BenchmarkRankings.render(model, { t: text, locale: document.documentElement.lang || undefined })
       : '';
-    const seriesIcon = safeHttpUrl(model.series_icon_url)
-      ? `<img class="ml-model-series-icon" src="${esc(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">`
-      : '';
+    const seriesIcon = window.ModelIcon?.modelIconHtml(model, { className: 'ml-model-series-icon', escape: esc }) || '';
     const testBadge = passed
       ? `<span class="blora-tag ml-model-test-badge pass" data-variant="neutral">${esc(latency != null ? `${latency}ms` : text(testLabel))}${speed != null ? ` · ${esc(speed)} t/s` : ''}</span>`
       : failed

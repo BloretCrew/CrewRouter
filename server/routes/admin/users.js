@@ -560,7 +560,7 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
       LEFT JOIN providers p ON m.provider = p.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id`;
     const selectCols = `
-      SELECT m.*, p.name AS provider_name,
+      SELECT m.*, p.name AS provider_name, p.base_url AS provider_base_url,
              COALESCE(p.test_user_agent, '') AS provider_test_user_agent,
              mtr.ok AS test_ok, mtr.latency_ms AS test_latency_ms,
              mtr.tokens_per_second AS test_tokens_per_second,

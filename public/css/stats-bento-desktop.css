@@ -1053,12 +1053,20 @@
   }
 
   .cr-health-dist-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 600;
     color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-dist-name > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .cr-health-dist-val {

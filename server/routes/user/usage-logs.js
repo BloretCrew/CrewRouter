@@ -9,7 +9,7 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
-const { buildUserUsageLogsFilter, readUsageLogsPage, usageLogsPageParams } = require('../../utils/usage-logs-filter');
+const { buildUserUsageLogsFilter, readUsageLogsPage, usageLogsPageParams, attachModelIcons } = require('../../utils/usage-logs-filter');
 const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
 const { readUserUsageFilterOptions } = require('../../utils/user-usage-filter-options');
 const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
@@ -41,6 +41,11 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         ak.key_prefix,
         ak.name as key_name,
         m.series,
+        m.icon_url,
+        s.icon_url AS series_icon_url,
+        m.alias,
+        m.provider AS provider_id,
+        p.base_url AS provider_base_url,
         COALESCE(
           m.name,
           CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
@@ -53,7 +58,7 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         p.name as provider_name
     `, limit, offset);
 
-    res.json({ total, page, logs });
+    res.json({ total, page, logs: await attachModelIcons(pool, logs) });
   } catch (error) {
     Logger.error('[用户调用记录] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -116,6 +121,11 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
         ak.key_prefix,
         ak.name as key_name,
         m.series,
+        m.icon_url,
+        s.icon_url AS series_icon_url,
+        m.alias,
+        m.provider AS provider_id,
+        p.base_url AS provider_base_url,
         COALESCE(
           m.name,
           CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
@@ -131,7 +141,8 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
     `, [id, userId]);
 
     if (!result.rows.length) return res.status(404).json({ error: '记录不存在' });
-    res.json({ log: result.rows[0] });
+    const [log] = await attachModelIcons(pool, result.rows);
+    res.json({ log });
   } catch (error) {
     Logger.error('[用户调用详情] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

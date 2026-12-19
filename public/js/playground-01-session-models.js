@@ -45,13 +45,16 @@
           const providerLabel = this.escapeHtml(String(provider || t('其他')));
           const mult = window.ModelMultiplier.format(
             window.ModelMultiplier.expected(m.expected_multiplier, m.model_multiplier));
-          const rawIconUrl = String(m.series_icon_url || '').trim();
-          const iconUrl = /^(?:https?:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawIconUrl)
-            && !rawIconUrl.includes('\\')
-            && !/[?#]/.test(rawIconUrl)
-            && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')
-            ? rawIconUrl : '';
-          const iconAttr = iconUrl ? ` data-icon="${this.escapeHtml(iconUrl)}"` : '';
+          const iconAttr = window.ModelIcon?.modelIconOptionAttr(m, this.escapeHtml)
+            || (() => {
+              const rawIconUrl = String(m.series_icon_url || '').trim();
+              const iconUrl = /^(?:https?:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawIconUrl)
+                && !rawIconUrl.includes('\\')
+                && !/[?#]/.test(rawIconUrl)
+                && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')
+                ? rawIconUrl : '';
+              return iconUrl ? ` data-icon="${this.escapeHtml(iconUrl)}"` : '';
+            })();
           html += `<blora-option value="${id}"${iconAttr}>${label} · ${providerLabel} (${mult})</blora-option>`;
         });
       }
@@ -72,9 +75,17 @@
             : window.ModelMultiplier.number(m.cache_multiplier)
         };
         this.modelInfo[m.id] = {
+          id: m.id,
+          model_id: m.model_id || m.id,
           name: m.name,
           series: m.series || '',
-          seriesIconUrl: m.series_icon_url || ''
+          alias: m.alias || '',
+          upstream_model_id: m.upstream_model_id || '',
+          provider_name: m.provider_name || '',
+          provider_base_url: m.provider_base_url || '',
+          icon_url: m.icon_url || '',
+          series_icon_url: m.series_icon_url || '',
+          seriesIconUrl: window.ModelIcon?.resolveModelIconUrl(m) || m.series_icon_url || ''
         };
       });
 

@@ -101,18 +101,13 @@
         const tpm = parseInt(model.rate_limit_tpm) || 0;
         const thinkingName = model.thinking_model_id ? (modelNameMap[model.thinking_model_id] || t('(未知)')) : null;
         const nonThinkingName = model.non_thinking_model_id ? (modelNameMap[model.non_thinking_model_id] || t('(未知)')) : null;
-        const rawSeriesIconUrl = String(model.series_icon_url || '').trim();
-        const seriesIconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawSeriesIconUrl)
-          && !rawSeriesIconUrl.includes('\\')
-          && !/[?#]/.test(rawSeriesIconUrl)
-          && !rawSeriesIconUrl.split('/').some(segment => segment === '.' || segment === '..')
-          ? rawSeriesIconUrl : '';
+        const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(model) || safeHttpUrl(model.series_icon_url);
 
         return `
           <div class="admin-card">
             <div class="admin-card-header">
               <div style="flex:1;min-width:0;">
-                <div class="admin-card-title" title="${escapeHtml(model.upstream_model_id || model.name || '')}">${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(model.upstream_model_id || model.name || model.id)}</div>
+                <div class="admin-card-title" title="${escapeHtml(model.upstream_model_id || model.name || '')}">${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}${escapeHtml(model.upstream_model_id || model.name || model.id)}</div>
                 ${model.name && model.name !== model.upstream_model_id ? `<div class="admin-card-subtitle">${escapeHtml(model.name)}</div>` : ''}
               </div>
               <span class="blora-badge" data-variant="${model.enabled ? 'success' : 'danger'}">${model.enabled ? t('启用') : t('禁用')}</span>

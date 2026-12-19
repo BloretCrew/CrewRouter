@@ -124,7 +124,20 @@
       if (!libraryData?.teams) return;
 
       const providers = new Set();
-      const series = new Set(libraryData.available_series || []);
+      const series = new Map();
+      for (const option of libraryData.available_series_options || []) {
+        if (!option) continue;
+        const value = typeof option === 'string' ? option : String(option.value || option.name || option.label || '');
+        if (!value) continue;
+        series.set(value, {
+          value,
+          label: typeof option === 'string' ? option : String(option.label || option.name || value),
+          series_icon_url: typeof option === 'object' ? (option.series_icon_url || option.icon_url || '') : ''
+        });
+      }
+      for (const name of libraryData.available_series || []) {
+        if (name && !series.has(name)) series.set(name, { value: name, label: name, series_icon_url: '' });
+      }
       const teams = [];
 
       libraryData.teams.forEach(team => {
@@ -134,7 +147,13 @@
           providers.add(p.provider_name);
           (p.models || []).forEach(m => {
             if (!this.libraryShowHidden && m.is_hidden) return;
-            if (m.series) series.add(m.series);
+            if (m.series && !series.has(m.series)) {
+              series.set(m.series, {
+                value: m.series,
+                label: m.series,
+                series_icon_url: m.series_icon_url || m.icon_url || ''
+              });
+            }
           });
         });
       });
@@ -147,7 +166,7 @@
       if (bar) {
         bar.setOptions('team', teams);
         bar.setOptions('provider', [...providers].sort().map(p => ({ value: p, label: p })));
-        bar.setOptions('series', [...series].sort().map(s => ({ value: s, label: s })));
+        bar.setOptions('series', [...series.values()].sort((a, b) => a.label.localeCompare(b.label)));
         if (bar.getState().provider !== keepProvider) {
           bar.setState({ provider: keepProvider }, { silent: true, syncHash: false });
         }

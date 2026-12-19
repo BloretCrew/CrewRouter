@@ -8,6 +8,7 @@ const { allocateUsage } = require('./quota-usage-allocation');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
 const { readUpstreamBodyMetadata } = require('./upstream-body-metadata');
 const { validateUrl } = require('./url-validator');
+const { resolveModelSeriesIcon } = require('./model-series');
 const storage = new AsyncLocalStorage();
 
 function recordSkip(state, reason, metadata = {}) {
@@ -153,12 +154,49 @@ function requestMiddleware(req, res, next) {
   storage.run(state, next);
 }
 
+function modelContextFrom(model) {
+  if (!model || typeof model !== 'object') return {};
+  const provider = model._quotaProvider || {};
+  const identity = {
+    id: model.id,
+    model_id: model.model_id || model.id,
+    name: model.name || '',
+    upstream_model_id: model.upstream_model_id || '',
+    alias: model.alias || '',
+    series: model.series || model.model_series || '',
+    icon_url: model.icon_url || '',
+    series_icon_url: model.series_icon_url || model.model_series_icon_url || '',
+    provider_name: model.provider_name || provider.name || '',
+    provider_base_url: model.provider_base_url || model.base_url || provider.base_url || '',
+  };
+  return {
+    model_id: safeText(identity.model_id == null ? null : String(identity.model_id), 256),
+    model_series: safeText(identity.series, 256),
+    model_alias: safeText(identity.alias, 256),
+    model_upstream_model_id: safeText(identity.upstream_model_id, 256),
+    model_provider_name: safeText(identity.provider_name, 256),
+    model_provider_base_url: safeText(identity.provider_base_url, 512),
+    model_icon_url: safeText(identity.icon_url, 512),
+    model_series_icon_url: safeText(resolveModelSeriesIcon(identity), 512),
+  };
+}
+
 function contextFor(state, options, bodyMetadata = readUpstreamBodyMetadata(options.body)) {
   const req = state?.req || {};
   const user = req.apiUser || req.authUser || req.session?.user || {};
   const { clientMetaFromReq } = require('./request-source');
   const source = clientMetaFromReq(req).requestSource;
   const identity = require('./session-identity').extractRequestIdentity(req, { requestSource: source });
+  const quotaModel = options.quotaModel || options.requestContext?.quotaModel || options.quotaProvider?._quotaModel;
+  const provider = options.quotaProvider || {};
+  const modelContext = quotaModel
+    ? modelContextFrom({
+      ...quotaModel,
+      _quotaProvider: provider,
+      provider_name: quotaModel.provider_name || provider.name || '',
+      provider_base_url: quotaModel.provider_base_url || provider.base_url || '',
+    })
+    : {};
   return {
     logical_request_id: state?.id || options.requestContext?.requestId || randomUUID(),
     user_id: user.userId ?? user.id ?? null,
@@ -171,6 +209,7 @@ function contextFor(state, options, bodyMetadata = readUpstreamBodyMetadata(opti
     requested_model: safeText(req._requestedModel || req.body?.model, 256),
     model: safeText(bodyMetadata.model, 256),
     streaming: bodyMetadata.streaming,
+    ...modelContext,
     started_at: new Date()
   };
 }
@@ -229,7 +268,7 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   const config = await safely(() => capture().getCaptureConfig?.(), 'read_config');
   attempt.deadline = config?.mode === 'strict' ? STRICT_DEADLINE_MS : ASYNC_DEADLINE_MS;
   attempt.persistence = tracked(async () => {
-    attempt.id = await capture().beginAttempt(contextFor(state, options, bodyMetadata), provider, options.quotaKey ?? provider.api_key ?? '');
+    attempt.id = await capture().beginAttempt(contextFor(state, { ...options, quotaModel }, bodyMetadata), provider, options.quotaKey ?? provider.api_key ?? '');
     return attempt.id;
   }, 'begin_attempt');
   await bounded(attempt.persistence, 'begin_attempt', attempt.deadline);

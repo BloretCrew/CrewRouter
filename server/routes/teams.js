@@ -351,7 +351,8 @@ router.get('/teams/:id/models', requireAuth, requireAdmin, async (req, res) => {
              mtr.ok AS test_ok, mtr.latency_ms AS test_latency_ms,
              mtr.tokens_per_second AS test_tokens_per_second,
              mtr.error AS test_error, mtr.tested_at AS test_tested_at,
-             p.id AS provider_id, p.name AS provider_name, p.enabled AS provider_enabled
+             p.id AS provider_id, p.name AS provider_name, p.base_url AS provider_base_url,
+             p.enabled AS provider_enabled
       FROM models m
       LEFT JOIN team_models tm ON tm.model_id = m.id AND tm.team_id = $1
       LEFT JOIN providers p ON m.provider = p.id

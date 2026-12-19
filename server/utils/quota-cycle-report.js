@@ -1,6 +1,7 @@
 'use strict';
 
 const { toMoneyMicros, moneyMicrosToString } = require('./money');
+const { resolveModelSeriesIcon } = require('./model-series');
 
 const DIMENSIONS = ['user', 'team', 'model', 'project', 'client', 'key', 'session'];
 const dimensionColumns = { user: 'user_id', team: 'team_id', model: 'model', project: 'project_id', client: 'source', key: 'api_key_id', session: 'session_id' };
@@ -8,6 +9,8 @@ const tokenFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cach
 const numericFields = [...tokenFields, 'points'];
 const SUMMARY_SNAPSHOT_FIELDS = ['logical_request_id', 'started_at', 'ended_at', 'status', 'usage_quality', 'streaming',
   'termination_quality', ...numericFields];
+const MODEL_IDENTITY_FIELDS = ['model_id', 'model_series', 'model_alias', 'model_upstream_model_id',
+  'model_provider_name', 'model_provider_base_url', 'model_icon_url', 'model_series_icon_url'];
 const FACT_FILTERS = { user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' };
 const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'running']);
 const LATENCY_PERCENTILES = [['p50', .5], ['p95', .95], ['p99', .99]];
@@ -142,12 +145,21 @@ function buildReport(cycle, quota, rows, { userId, dimension, coverage = capture
   const readPoints = cacheConversion(toMoneyMicros);
   const overall = createSummary();
   const dimensions = {};
-  const grouped = (dimension ? [dimension] : DIMENSIONS).map(name => ({ name, column: dimensionColumns[name], groups: new Map() }));
+  const grouped = (dimension ? [dimension] : DIMENSIONS).map(name => ({ name, column: dimensionColumns[name], groups: new Map(), identities: new Map() }));
   for (const row of rows) {
     const fact = prepareFact(row, readTimestamp, readPoints);
     overall.add(fact);
-    for (const { column, groups } of grouped) {
+    for (const { name, column, groups, identities } of grouped) {
       const key = row.snapshot[column] ?? null;
+      if (name === 'model') {
+        const identity = identities.get(key) || {};
+        for (const field of MODEL_IDENTITY_FIELDS) {
+          if ((identity[field] == null || identity[field] === '') && row.snapshot[field] != null && row.snapshot[field] !== '') {
+            identity[field] = row.snapshot[field];
+          }
+        }
+        identities.set(key, identity);
+      }
       const group = groups.get(key);
       if (!group) groups.set(key, fact);
       else if (group.add) group.add(fact);
@@ -160,14 +172,50 @@ function buildReport(cycle, quota, rows, { userId, dimension, coverage = capture
     }
   }
   const summary = overall.finish();
-  for (const { name, groups } of grouped) {
+  for (const { name, groups, identities } of grouped) {
     dimensions[name] = Array.from(groups, ([key, group]) => {
       const accumulator = group.finish ? group : createSummary();
       if (!group.finish) accumulator.add(group);
       const value = accumulator.finish();
-      return { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
+      const row = { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
         token_share: summary.total_tokens > 0 ? (value.total_tokens || 0) / summary.total_tokens : null,
         points_share: summary.points > 0 ? (value.points || 0) / summary.points : null };
+      if (name === 'model') {
+        const identity = identities.get(key) || {};
+        const model = {
+          id: identity.model_id || key || '',
+          model_id: identity.model_id || key || '',
+          name: key || '',
+          upstream_model_id: identity.model_upstream_model_id || key || '',
+          alias: identity.model_alias || '',
+          series: identity.model_series || '',
+          provider_name: identity.model_provider_name || '',
+          provider_base_url: identity.model_provider_base_url || '',
+          icon_url: identity.model_icon_url || '',
+        };
+        const seriesIcon = resolveModelSeriesIcon({
+          ...model,
+          series_icon_url: identity.model_series_icon_url || '',
+        });
+        Object.assign(row, {
+          series_icon_url: seriesIcon,
+          model_series_icon_url: seriesIcon,
+          model_id: model.model_id,
+          model_series: model.series,
+          model_alias: model.alias,
+          model_upstream_model_id: model.upstream_model_id,
+          model_provider_name: model.provider_name,
+          model_provider_base_url: model.provider_base_url,
+          model_icon_url: model.icon_url,
+          series: model.series,
+          alias: model.alias,
+          upstream_model_id: model.upstream_model_id,
+          provider_name: model.provider_name,
+          provider_base_url: model.provider_base_url,
+          icon_url: model.icon_url,
+        });
+      }
+      return row;
     }).sort((a, b) => b.attempts - a.attempts);
   }
   return { cycle, summary, dimensions, quota, contribution_scope: userId == null ? 'all_authorized_requests' : 'self',
@@ -175,7 +223,7 @@ function buildReport(cycle, quota, rows, { userId, dimension, coverage = capture
     caveats: ['额度为区间观测，不是单请求账单；可能包含平台外使用。', '请求、Token和积分贡献比例不代表上游额度分摊。'] };
 }
 
-const REPORT_SNAPSHOT_FIELDS = [...SUMMARY_SNAPSHOT_FIELDS, ...Object.values(dimensionColumns)];
+const REPORT_SNAPSHOT_FIELDS = [...SUMMARY_SNAPSHOT_FIELDS, ...Object.values(dimensionColumns), ...MODEL_IDENTITY_FIELDS];
 
 module.exports = { DIMENSIONS, FACT_FILTERS, SUMMARY_SNAPSHOT_FIELDS, REPORT_SNAPSHOT_FIELDS, numericFields, summarize, filterFacts,
   captureCoverage, buildReport };

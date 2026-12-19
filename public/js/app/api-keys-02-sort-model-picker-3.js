@@ -74,15 +74,29 @@ copyFullKey(key, btnEl) {
           keyId,
           data: libraryData,
           queue: queue.map(m => ({
+            ...m,
             id: String(m.model_id || m.id),
             name: m.name || m.model_id || m.id,
-            series_icon_url: m.series_icon_url || ''
+            series: m.series || '',
+            alias: m.alias || '',
+            upstream_model_id: m.upstream_model_id || '',
+            provider_base_url: m.provider_base_url || m.base_url || '',
+            icon_url: m.icon_url || '',
+            series_icon_url: m.series_icon_url || '',
+            provider_name: m.provider_name || ''
           })),
           currentModel: selectedModel
             ? {
+              ...selectedModel,
               id: selectedModel.id || selectedModel.model_id,
               name: selectedModel.name || selectedModel.id || selectedModel.model_id,
-              series_icon_url: selectedModel.series_icon_url || ''
+              series: selectedModel.series || '',
+              alias: selectedModel.alias || '',
+              upstream_model_id: selectedModel.upstream_model_id || '',
+              provider_base_url: selectedModel.provider_base_url || selectedModel.base_url || '',
+              icon_url: selectedModel.icon_url || '',
+              series_icon_url: selectedModel.series_icon_url || '',
+              provider_name: selectedModel.provider_name || ''
             }
             : null,
           assignedModelIds: new Set(queue.map(m => String(m.model_id || m.id))),
@@ -183,10 +197,17 @@ copyFullKey(key, btnEl) {
         return payload.queue.map((item, idx) => {
           const id = item.model_id || item.id;
           return {
+            ...item,
             model_id: id,
             id,
             name: pickName(item, id),
+            series: item.series || '',
+            alias: item.alias || '',
+            upstream_model_id: item.upstream_model_id || '',
+            provider_base_url: item.provider_base_url || item.base_url || '',
+            icon_url: item.icon_url || '',
             series_icon_url: item.series_icon_url || '',
+            provider_name: item.provider_name || '',
             sort_order: item.sort_order != null ? item.sort_order : idx
           };
         });
@@ -198,10 +219,17 @@ copyFullKey(key, btnEl) {
       return assigned.map((m, idx) => {
         const id = m.model_id || m.id;
         return {
+          ...m,
           model_id: id,
           id,
           name: pickName(m, id),
+          series: m.series || '',
+          alias: m.alias || '',
+          upstream_model_id: m.upstream_model_id || '',
+          provider_base_url: m.provider_base_url || m.base_url || '',
+          icon_url: m.icon_url || '',
           series_icon_url: m.series_icon_url || '',
+          provider_name: m.provider_name || '',
           sort_order: m.sort_order != null ? m.sort_order : idx
         };
       });

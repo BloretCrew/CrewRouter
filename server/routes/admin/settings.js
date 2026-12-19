@@ -12,6 +12,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { normalizeModelSyncInterval } = require('../../utils/provider-model-sync');
+const { attachModelSeriesIcons } = require('../../utils/model-series');
 
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const {
@@ -162,17 +163,23 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
     const pending = settings.billing_rates_pending_preview || null;
 
     if (!hasPagingQuery) {
-      const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
+      const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,m.series,m.icon_url,m.alias,
+        model_providers.name AS provider_name,model_providers.base_url AS provider_base_url,
+        series_icons.icon_url AS series_icon_url,
+        q.source,q.upstream_model_id,q.currency,q.unit,
       q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
-      COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,p.name AS provider_name,q.provider_id,
-      (s.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
+      COALESCE(statuses.status,'unknown') AS source_status,statuses.error AS source_error,q.provider_id,
+      (statuses.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
       x.cny_per_unit AS exchange_rate
       FROM billing_rate_quotes q JOIN models m ON m.id=q.model_id
-      LEFT JOIN billing_rate_source_status s ON s.source=q.source
+      LEFT JOIN providers model_providers ON model_providers.id=m.provider
+      LEFT JOIN series series_icons ON LOWER(TRIM(series_icons.name)) = LOWER(TRIM(m.series))
+      LEFT JOIN billing_rate_source_status statuses ON statuses.source=q.source
       LEFT JOIN providers p ON p.id=q.provider_id
       LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
         WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
       ORDER BY m.name,q.source`);
+      await attachModelSeriesIcons(pool, quotes.rows);
       return res.json({
         settings: rateSettings,
         sources: statuses.rows,
@@ -194,17 +201,23 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
     if (view === 'quotes') {
       const totalResult = await pool.query('SELECT COUNT(*)::int AS count FROM billing_rate_quotes');
       const total = totalResult.rows[0]?.count || 0;
-      const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,q.source,q.upstream_model_id,q.currency,q.unit,
+      const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,m.series,m.icon_url,m.alias,
+        model_providers.name AS provider_name,model_providers.base_url AS provider_base_url,
+        series_icons.icon_url AS series_icon_url,
+        q.source,q.upstream_model_id,q.currency,q.unit,
         q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
-        COALESCE(s.status,'unknown') AS source_status,s.error AS source_error,p.name AS provider_name,q.provider_id,
-        (s.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
+        COALESCE(statuses.status,'unknown') AS source_status,statuses.error AS source_error,q.provider_id,
+        (statuses.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
         x.cny_per_unit AS exchange_rate
         FROM billing_rate_quotes q JOIN models m ON m.id=q.model_id
-        LEFT JOIN billing_rate_source_status s ON s.source=q.source
+        LEFT JOIN providers model_providers ON model_providers.id=m.provider
+        LEFT JOIN series series_icons ON LOWER(TRIM(series_icons.name)) = LOWER(TRIM(m.series))
+        LEFT JOIN billing_rate_source_status statuses ON statuses.source=q.source
         LEFT JOIN providers p ON p.id=q.provider_id
         LEFT JOIN LATERAL (SELECT cny_per_unit FROM billing_rate_exchange_rates
           WHERE currency=q.currency ORDER BY fetched_at DESC LIMIT 1) x ON TRUE
         ORDER BY m.name, q.source, q.id LIMIT $1 OFFSET $2`, [paging.pageSize, paging.offset]);
+      await attachModelSeriesIcons(pool, quotes.rows);
       return res.json({
         settings: rateSettings,
         quotes: quotes.rows,

@@ -61,8 +61,14 @@
       if (key?.current_model_id) {
         this._libraryCurrentModel = {
           id: key.current_model_id,
+          model_id: key.current_model_id,
           name: key.current_model_name || key.current_model_id,
+          series: key.current_model_series || '',
+          alias: key.current_model_alias || '',
+          upstream_model_id: key.current_model_upstream_model_id || '',
           provider_name: key.current_model_provider_name || '',
+          provider_base_url: key.current_model_provider_base_url || '',
+          icon_url: key.current_model_icon_url || '',
           series_icon_url: key.current_model_series_icon_url || '',
           test_ok: key.current_model_test_ok ?? null,
           test_latency_ms: key.current_model_test_latency_ms ?? null,
@@ -78,7 +84,12 @@
       if (!target || !info) return;
       target.current_model_id = info.id || target.current_model_id || null;
       target.current_model_name = info.name || target.current_model_name || '';
+      target.current_model_series = info.series || target.current_model_series || '';
+      target.current_model_alias = info.alias || target.current_model_alias || '';
+      target.current_model_upstream_model_id = info.upstream_model_id || target.current_model_upstream_model_id || '';
       target.current_model_provider_name = info.provider_name || '';
+      target.current_model_provider_base_url = info.provider_base_url || '';
+      target.current_model_icon_url = info.icon_url || '';
       target.current_model_series_icon_url = info.series_icon_url || '';
       target.current_model_test_ok = info.test_ok ?? null;
       target.current_model_test_latency_ms = info.test_latency_ms ?? null;
@@ -97,25 +108,77 @@
     },
 
     _renderLibrarySeriesIcon(model, className = 'ml-binding-model-icon') {
-      const iconUrl = safeHttpUrl(model?.series_icon_url);
+      const hasModelIdentity = !!(model && typeof model === 'object' && (
+        model.id || model.model_id || model.name || model.current_model_id || model.current_model_name
+        || model.upstream_model_id || model.series || model.provider_name
+        || model.series_icon_url || model.icon_url
+      ));
+      const rendered = window.ModelIcon?.modelIconHtml(model, {
+        className,
+        fallback: hasModelIdentity,
+        escape: escapeHtml
+      });
+      if (rendered) return rendered;
+      if (window.ModelIcon) return '';
+      const modelIconUrl = model?.series_icon_url ? safeHttpUrl(model.series_icon_url) : '';
+      const iconUrl = modelIconUrl || safeHttpUrl(model?.icon_url);
       return iconUrl
-        ? `<img class="${className}" src="${escapeHtml(iconUrl)}" alt="" onerror="this.remove()">`
+        ? `<img class="${className}" src="${escapeHtml(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
         : '';
     },
 
     _getLibraryModelIconUrl(key, modelId = '') {
-      if (!key) return '';
-      if (key.current_model_series_icon_url) return safeHttpUrl(key.current_model_series_icon_url);
-      if (this._libraryCurrentModel?.series_icon_url
-        && String(this._libraryCurrentModel.id || '') === String(key.current_model_id || modelId || '')) {
-        return safeHttpUrl(this._libraryCurrentModel.series_icon_url);
+      const model = this._getLibraryModelIconModel(key, modelId);
+      if (!model) return '';
+      return window.ModelIcon?.resolveModelIconUrl(model)
+        || window.ModelIcon?.GENERIC_MODEL_ICON
+        || '';
+    },
+
+    _getLibraryModelIconModel(key, modelId = '') {
+      if (!key) return null;
+      const resolvedModelId = String(modelId || key.current_model_id || '');
+      const hasBoundModel = Boolean(key.current_model_id || key.current_model_name || resolvedModelId);
+      if (!hasBoundModel) return null;
+      const indexed = resolvedModelId
+        ? this._getLibraryModelInfoLookup?.()?.get(resolvedModelId)?.model
+        : null;
+      const current = String(this._libraryCurrentModel?.id || '') === String(key.current_model_id || modelId || '')
+        ? this._libraryCurrentModel
+        : null;
+      return {
+        ...(indexed || {}),
+        ...(current || {}),
+        id: resolvedModelId || key.current_model_id || key.current_model_name || '',
+        model_id: resolvedModelId || key.current_model_id || '',
+        name: key.current_model_name || current?.name || indexed?.name || resolvedModelId,
+        series: key.current_model_series || current?.series || indexed?.series || '',
+        alias: key.current_model_alias || current?.alias || indexed?.alias || '',
+        upstream_model_id: key.current_model_upstream_model_id || current?.upstream_model_id || indexed?.upstream_model_id || '',
+        provider_name: key.current_model_provider_name || current?.provider_name || indexed?.provider_name || '',
+        provider_base_url: key.current_model_provider_base_url || current?.provider_base_url || indexed?.provider_base_url || '',
+        icon_url: key.current_model_icon_url || current?.icon_url || indexed?.icon_url || '',
+        series_icon_url: key.current_model_series_icon_url || current?.series_icon_url || indexed?.series_icon_url || ''
+      };
+    },
+
+    _renderLibraryRequestModelIcon(model) {
+      const iconModel = model && typeof model === 'object' ? model : {};
+      const hasModelIdentity = !!(iconModel.id || iconModel.model_id || iconModel.name
+        || iconModel.current_model_id || iconModel.current_model_name
+        || iconModel.upstream_model_id || iconModel.series || iconModel.provider_name
+        || iconModel.series_icon_url || iconModel.icon_url);
+      if (!window.ModelIcon) {
+        const iconUrl = safeHttpUrl(iconModel.series_icon_url) || safeHttpUrl(iconModel.icon_url);
+        return iconUrl
+          ? `<img class="ml-request-model-icon" src="${escapeHtml(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
+          : '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
       }
-      const lookupId = String(modelId || key.current_model_id || '');
-      if (lookupId) {
-        const indexed = this._getLibraryModelInfoLookup?.()?.get(lookupId)?.model;
-        if (indexed?.series_icon_url) return safeHttpUrl(indexed.series_icon_url);
-      }
-      return '';
+      if (!hasModelIdentity) return '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
+      return window.ModelIcon.modelIconHtml(model, {
+        className: 'ml-request-model-icon',
+        escape: escapeHtml
+      }) || '';
     },
 
     _getLibraryKeyServerSyncSignature(key) {
@@ -129,6 +192,7 @@
         current_model_id: key.current_model_id || null,
         current_model_name: key.current_model_name || null,
         current_model_provider_name: key.current_model_provider_name || null,
+        current_model_icon_url: key.current_model_icon_url || null,
         current_model_series_icon_url: key.current_model_series_icon_url || null,
         current_model_test_ok: key.current_model_test_ok ?? null,
         current_model_test_latency_ms: key.current_model_test_latency_ms ?? null,
@@ -263,6 +327,12 @@
       const harnessBinding = this._getKeyHarnessBinding(key, bindTarget);
       const boundName = harnessBinding?.name || '';
       const iconHtml = this._harnessIconHtml(bindTarget, 16);
+      const defaultIconHtml = boundName ? '' : (() => {
+        const currentModel = (key.current_model_id || key.current_model_name) ? {
+          ...this._getLibraryModelIconModel(key, key.current_model_id || '')
+        } : null;
+        return currentModel ? this._renderLibrarySeriesIcon(currentModel, 'ml-binding-inline-icon') : '';
+      })();
       const harnessHtml = `
         <div class="binding-active binding-harness-mode">
           <div class="binding-mode-banner">
@@ -275,7 +345,9 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('Harness'), `<span class="blora-tag binding-harness-tag" data-variant="neutral">${this._harnessIconHtml(bindTarget, 12)}${escapeHtml(harnessMeta.label)}</span>`)}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
-            ${item(t('模型'), boundName ? `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(harnessBinding)}${escapeHtml(boundName)}</span></span>` : `<span class="binding-model-unset">${t('跟随默认 · 点击下方模型单独绑定')}</span>`)}
+            ${item(t('模型'), boundName
+              ? `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(harnessBinding)}${escapeHtml(boundName)}</span></span>`
+              : `<span class="binding-model-unset">${defaultIconHtml}<span>${t('跟随默认 · 点击下方模型单独绑定')}</span></span>`)}
           </div>
           <div class="binding-hint">${t('点击列表中的模型，仅影响')} ${escapeHtml(harnessMeta.label)}${t('；请求名映射可在当前 Key 菜单中管理。')}</div>
         </div>`;
@@ -298,7 +370,7 @@
       const providerName = key.current_model_provider_name
         || (currentMatchesKey ? (this._libraryCurrentModel.provider_name || '') : '')
         || '';
-      const modelSeriesIconUrl = this._getLibraryModelIconUrl(key, modelId);
+      const modelSeriesIconModel = this._getLibraryModelIconModel(key, modelId);
       const harnessChips = this._renderLibraryBindingHarnessChips(key);
       if (!modelName) {
         return `
@@ -331,7 +403,7 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('供应商'), providerName ? renderProviderNameTag(providerName) : '')}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
-            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon({ series_icon_url: modelSeriesIconUrl })}${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${this._renderBindingSpeedMeta(key)}</span>`)}
+            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(modelSeriesIconModel)}${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${this._renderBindingSpeedMeta(key)}</span>`)}
           </div>
           ${requestModelSummary}
           ${uptimeHtml}
@@ -386,13 +458,13 @@
       const providerName = key.current_model_provider_name
         || (currentMatchesKey ? (this._libraryCurrentModel.provider_name || '') : '')
         || '';
-      const modelSeriesIconUrl = this._getLibraryModelIconUrl(key, modelId);
+      const modelSeriesIconModel = this._getLibraryModelIconModel(key, modelId);
 
       this._applyLibraryBindingRegion(providerHost, 'mlBindingProvider', providerName ? renderProviderNameTag(providerName) : '');
 
       const modelNameEl = modelLine.querySelector('.binding-model-name');
       if (modelNameEl) {
-        const iconHtml = this._renderLibrarySeriesIcon({ series_icon_url: modelSeriesIconUrl });
+        const iconHtml = this._renderLibrarySeriesIcon(modelSeriesIconModel);
         const nextHtml = `${iconHtml}${escapeHtml(modelName || '')}`;
         if (modelNameEl._crModelNameHtml !== nextHtml) {
           setHTML(modelNameEl, nextHtml);
@@ -587,11 +659,21 @@
         const scope = escapeHtml(harnessLabel(binding.harness));
         const name = escapeHtml(binding.request_model_name || '');
         const target = escapeHtml(modelLabel(binding));
-        const targetIconUrl = safeHttpUrl(binding.series_icon_url)
-          || safeHttpUrl(this._getLibraryModelInfoLookup?.()?.get(String(binding.model_id || ''))?.model?.series_icon_url);
-        const targetIcon = targetIconUrl
-          ? `<img class="ml-request-model-icon" src="${escapeHtml(targetIconUrl)}" alt="" onerror="this.remove()">`
-          : '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
+        const indexedTarget = this._getLibraryModelInfoLookup?.()?.get(String(binding.model_id || ''))?.model;
+        const targetModel = (indexedTarget || binding.model_id || binding.series_icon_url || binding.icon_url) ? {
+          ...(indexedTarget || {}),
+          id: binding.model_id || indexedTarget?.id || '',
+          model_id: binding.model_id || indexedTarget?.model_id || '',
+          name: binding.name || indexedTarget?.name || '',
+          series: binding.series || indexedTarget?.series || '',
+          alias: binding.alias || indexedTarget?.alias || '',
+          upstream_model_id: binding.upstream_model_id || indexedTarget?.upstream_model_id || '',
+          provider_name: binding.provider_name || indexedTarget?.provider_name || '',
+          provider_base_url: binding.provider_base_url || indexedTarget?.provider_base_url || '',
+          series_icon_url: binding.series_icon_url || indexedTarget?.series_icon_url || '',
+          icon_url: binding.icon_url || indexedTarget?.icon_url || ''
+        } : null;
+        const targetIcon = this._renderLibraryRequestModelIcon(targetModel);
         const title = escapeHtml(binding.last_used_at ? `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)} · ${t('最近命中')} ${CRTime.formatTime(binding.last_used_at)}` : `${harnessLabel(binding.harness)} → ${binding.request_model_name} → ${modelLabel(binding)}`);
         return `<div class="ml-request-model-row${recent ? ' is-recent' : ''}" data-request-model-row="${bindingKey}" data-request-model-recent="${recent}" title="${title}">
           ${this._renderLibraryRequestBindingStatus(binding)}
@@ -687,7 +769,8 @@
               : value === 'medium' ? t('中')
                 : value === 'high' ? t('高') : t(value);
         const modelOptions = models.map(model => {
-          const icon = safeHttpUrl(model.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(model.series_icon_url))}"` : '';
+          const icon = window.ModelIcon?.modelIconOptionAttr(model, escapeHtml)
+            || (safeHttpUrl(model.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(model.series_icon_url))}"` : '');
           const label = model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id;
           return `<blora-option value="${escapeHtml(String(model.id))}"${icon}>${escapeHtml(label)}</blora-option>`;
         }).join('');
@@ -870,8 +953,8 @@
           const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
           const isRecentlyActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
           const selected = withState && String(key.id) === selectedId;
-          const modelIconUrl = this._getLibraryModelIconUrl(key, key.current_model_id || '');
-          return `<button type="button" class="ml-key-choice${selected ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${selected}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${this._renderLibrarySeriesIcon({ series_icon_url: modelIconUrl }, 'ml-binding-inline-icon')}${escapeHtml(String(modelName))}</span></button>`;
+          const modelIconModel = this._getLibraryModelIconModel(key, key.current_model_id || '');
+          return `<button type="button" class="ml-key-choice${selected ? ' is-selected' : ''}" data-key-id="${escapeHtml(String(key.id))}" aria-pressed="${selected}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${this._renderLibrarySeriesIcon(modelIconModel, 'ml-binding-inline-icon')}${escapeHtml(String(modelName))}</span></button>`;
         }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
       </div>`;
       const signature = buildHtml(false);
@@ -903,8 +986,8 @@
         const modelEl = button.querySelector('.ml-key-choice-model');
         if (modelEl) {
           const modelText = String(modelName);
-          const modelIconUrl = this._getLibraryModelIconUrl(key, key.current_model_id || '');
-          const nextHtml = `${this._renderLibrarySeriesIcon({ series_icon_url: modelIconUrl }, 'ml-binding-inline-icon')}${escapeHtml(modelText)}`;
+          const modelIconModel = this._getLibraryModelIconModel(key, key.current_model_id || '');
+          const nextHtml = `${this._renderLibrarySeriesIcon(modelIconModel, 'ml-binding-inline-icon')}${escapeHtml(modelText)}`;
           if (modelEl._crModelChipHtml !== nextHtml) {
             setHTML(modelEl, nextHtml);
             modelEl._crModelChipHtml = nextHtml;
@@ -977,7 +1060,7 @@
                       ${isActive ? '<span class="ml-key-choice-activity" aria-hidden="true"></span>' : ''}
                       <span class="m-key-picker__name">${escapeHtml(keyName)}</span>
                     </span>
-                    <span class="m-key-picker__model${modelName ? '' : ' is-unbound'}">${this._renderLibrarySeriesIcon({ series_icon_url: this._getLibraryModelIconUrl(key, key.current_model_id || '') }, 'ml-binding-inline-icon')}${escapeHtml(modelName || t('未绑定'))}</span>
+                    <span class="m-key-picker__model${modelName ? '' : ' is-unbound'}">${this._renderLibrarySeriesIcon(this._getLibraryModelIconModel(key, key.current_model_id || ''), 'ml-binding-inline-icon')}${escapeHtml(modelName || t('未绑定'))}</span>
                   </span>
                   ${isSelected ? '<span class="m-key-picker__check" aria-hidden="true">✓</span>' : ''}
                 </button>`;

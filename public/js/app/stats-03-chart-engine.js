@@ -698,11 +698,13 @@
           const top3 = d.byModel.slice(0, 3);
           setHTML(topModelsContainer, top3.map((m, i) => {
             const modelName = m.model_name || t('(已删除)');
+            const modelDisplay = window.ModelIcon?.modelDisplayHtml?.(m, modelName, { className: 'model-inline-icon', escape: escapeHtml })
+              || escapeHtml(modelName);
             const requests = parseInt(m.requests || 0);
             const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉';
             return `<div class="stats-insight-item">
               <span class="stats-insight-rank">${medal}</span>
-              <span class="stats-insight-name">${modelName}</span>
+              <span class="stats-insight-name">${modelDisplay}</span>
               <span class="stats-insight-value">${requests.toLocaleString()} ${t('次')}</span>
             </div>`;
           }).join(''));

@@ -72,6 +72,44 @@ function usage(job) {
 }
 function resultHTML(result, valid) {
   if (!result) return `<p>${esc(tr('暂无归因结果'))}</p>`;
+  const genericIcon = '/icons/series/generic-model.svg';
+  const safeIcon = (value) => {
+    const shared = globalThis.ModelIcon?.safeIconUrl?.(value);
+    if (shared) return shared;
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
+    try {
+      const url = new URL(raw);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+    } catch (_) {
+      return '';
+    }
+  };
+  const normalizeIdentity = (value) => String(value ?? '').trim().toLowerCase();
+  const candidates = Array.isArray(bankSummary?.candidates) ? bankSummary.candidates : [];
+  const iconUrlFor = (entry) => {
+    const explicit = safeIcon(entry?.series_icon_url)
+      || safeIcon(entry?.icon_url)
+      || safeIcon(entry?.model_icon_url);
+    if (explicit) return explicit;
+    const identities = [entry?.model, entry?.model_id, entry?.id, entry?.display_name, entry?.model_name, entry?.name, entry?.family]
+      .map(normalizeIdentity)
+      .filter(Boolean);
+    const matched = candidates.find(candidate => {
+      const candidateIds = [candidate?.id, candidate?.name, candidate?.family]
+        .map(normalizeIdentity)
+        .filter(Boolean);
+      return candidateIds.some(id => identities.includes(id));
+    });
+    return safeIcon(matched?.series_icon_url) || safeIcon(matched?.icon_url) || genericIcon;
+  };
+  const iconHTML = (entry) => `<img class="trace-model-icon" src="${esc(iconUrlFor(entry))}" alt="" loading="lazy" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
   const versionOf = (value) => typeof value === 'string' ? value : value?.bank_hash || value?.algorithm_version || value?.source_commit;
   const version = versionOf(result.bank_version) || versionOf(result.version) || versionOf(result.metadata) || versionOf(bankSummary?.bank_version) || versionOf(bankSummary?.version) || versionOf(bankSummary);
   const models = ranking(result);
@@ -81,11 +119,33 @@ function resultHTML(result, valid) {
     const probability = entry.probability ?? entry.prob;
     const p = probability == null ? NaN : Number(probability);
     const similarity = entry.profile_similarity ?? entry.similarity ?? entry.distribution_similarity;
-    return `<li><strong>${esc(entry.display_name || entry.model || entry.model_name || entry.family || entry.name || entry.label)}</strong><span>${Number.isFinite(p) ? `${(p * 100).toFixed(2)}%` : '—'}${similarity == null ? '' : ` · ${esc(tr('分布相似度'))} ${Number.isFinite(Number(similarity)) ? `${(Number(similarity) * 100).toFixed(2)}%` : '—'}`}</span></li>`;
+    return `<li><span class="trace-result-name">${iconHTML(entry)}<strong>${esc(entry.display_name || entry.model || entry.model_name || entry.family || entry.name || entry.label)}</strong></span><span>${Number.isFinite(p) ? `${(p * 100).toFixed(2)}%` : '—'}${similarity == null ? '' : ` · ${esc(tr('分布相似度'))} ${Number.isFinite(Number(similarity)) ? `${(Number(similarity) * 100).toFixed(2)}%` : '—'}`}</span></li>`;
   };
   return `<div class="trace-result">${result.evidence?.reason ? `<p class="trace-notice">${esc(tr(result.evidence.reason))}</p>` : ''}<p>${esc(tr('候选库内概率'))} · ${esc(tr('有效挑战'))} ${Number(valid) || 0}/3${Number(valid) < 3 ? ` · ${esc(tr('有效回答不足三份，仅提供未校准排名'))}` : ''}</p>${familyRows.length ? `<h4>${esc(tr('家族归因'))}</h4><ol>${familyRows.map(row).join('')}</ol>` : ''}<h4>${esc(tr('候选模型排行'))}</h4><ol>${models.map(row).join('') || `<li>${esc(tr('暂无候选数据'))}</li>`}</ol><p>${esc(tr('指纹库版本'))}：${esc(version || '—')}</p></div>`;
 }
 function taskHTML(job) {
+  const target = jobTarget(job);
+  const genericIcon = '/icons/series/generic-model.svg';
+  const safeIcon = (value) => {
+    const shared = globalThis.ModelIcon?.safeIconUrl?.(value);
+    if (shared) return shared;
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
+    try {
+      const url = new URL(raw);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+    } catch (_) {
+      return '';
+    }
+  };
+  const taskIconUrl = safeIcon(target.series_icon_url) || safeIcon(target.icon_url) || genericIcon;
+  const taskIcon = `<img class="trace-model-icon" src="${esc(taskIconUrl)}" alt="" loading="lazy" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
   const result = job.result;
   const first = ranking(result)[0];
   const values = result?.family_probabilities || result?.family_ranking || result?.families || [];
@@ -94,7 +154,7 @@ function taskHTML(job) {
   const percent = (value) => value != null && Number.isFinite(Number(value)) ? `${(Number(value) * 100).toFixed(2)}%` : '—';
   const familyName = result?.family_prediction_name || family?.display_name || family?.name || family?.family || result?.family_prediction;
   const attribution = result ? `<p>${esc(tr('家族归因'))}：${esc(familyName || '—')} · ${percent(result.family_probability ?? family?.probability)}<br>${esc(tr('最近候选'))}：${esc(best(job) || result.prediction_name || result.prediction || '—')} · ${percent(first?.probability ?? result.probability)} (${esc(tr('候选库内概率'))})</p>` : '';
-  return `<article class="blora-card trace-task" data-variant="flat"><div><strong>${esc(tr(states[job.status] || job.status))}</strong><p>${esc(label(job))}</p><small>${esc(usage(job))}</small>${attribution}</div><div class="trace-actions">${button('view', active(job) ? t('查看进度') : t('查看结果'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('dismiss', t('关闭通知'), `data-job-id="${esc(job.id)}"`)}</div></article>`;
+  return `<article class="blora-card trace-task" data-variant="flat"><div><strong>${esc(tr(states[job.status] || job.status))}</strong><p class="trace-task-model">${taskIcon}<span>${esc(label(job))}</span></p><small>${esc(usage(job))}</small>${attribution}</div><div class="trace-actions">${button('view', active(job) ? t('查看进度') : t('查看结果'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('dismiss', t('关闭通知'), `data-job-id="${esc(job.id)}"`)}</div></article>`;
 }
 function updateBar() {
   const root = document.getElementById('modelTraceTaskBar');
@@ -185,12 +245,21 @@ function renderSelection(state, modelId, providerId, parentJobId) {
   const selected = choices.find(target => targetId(target) === String(modelId)) || choices[0];
   state.parentJobId = parentJobId;
   state.choices = choices;
-  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p>${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><label>${esc(tr('目标模型'))}<select class="blora-input trace-select" data-trace-model>${choices.map(target => `<option value="${esc(targetId(target))}" ${target === selected ? 'selected' : ''}>${esc(target.model_name || target.name)} · ${esc(target.provider_name)}</option>`).join('')}</select></label><label>${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；无自动重试。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p>${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'))}${button('close', t('关闭'))}</div>`);
-  state.body.querySelector('[data-trace-model]').addEventListener('change', () => updateKeys(state));
+  const modelOptions = choices.map(target => {
+    const iconAttr = globalThis.ModelIcon?.modelIconOptionAttr?.(target, esc)
+      || ` data-icon="${esc(target.series_icon_url || target.icon_url || globalThis.ModelIcon?.GENERIC_MODEL_ICON || '/icons/series/generic-model.svg')}"`;
+    return `<blora-option value="${esc(targetId(target))}"${iconAttr}>${esc(target.model_name || target.name)} · ${esc(target.provider_name)}</blora-option>`;
+  }).join('');
+  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p>${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><label>${esc(tr('目标模型'))}<blora-select class="trace-select" data-trace-model aria-label="${esc(tr('目标模型'))}" value="${esc(selected ? targetId(selected) : '')}">${modelOptions}</blora-select></label><label>${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；无自动重试。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p>${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'))}${button('close', t('关闭'))}</div>`);
+  const modelControl = state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]');
+  modelControl.addEventListener('change', () => updateKeys(state));
+  window.BloraSelectIcons?.scan?.(state.body);
+  window.FluentIcons?.mount?.(state.body);
   updateKeys(state);
 }
 function updateKeys(state) {
-  const target = state.choices.find(item => targetId(item) === state.body.querySelector('[data-trace-model]').value);
+  const modelControl = state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]');
+  const target = state.choices.find(item => targetId(item) === String(modelControl?.value ?? ''));
   const keys = (target?.keys || []).filter(key => key.enabled !== false && key.is_enabled !== false);
   put(state.body.querySelector('[data-trace-key]'), keys.map(key => `<option value="${esc(key.key_id ?? key.id)}">${esc(key.key_label || key.label || key.masked_key || key.name || tr('已授权 Key'))}</option>`).join(''));
   state.body.querySelector('[data-trace-action="start"]').disabled = !keys.length;
@@ -211,16 +280,22 @@ async function open(modelId, options = {}) {
 }
 async function start(state) {
   if (state.submitting || state.jobId) return;
-  const modelId = state.body.querySelector('[data-trace-model]').value;
+  const modelControl = state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]');
+  const modelId = modelControl?.value;
   const keyId = state.body.querySelector('[data-trace-key]').value;
   if (!modelId || !keyId) return;
   const confirmed = await Dialog.confirm(tr('确认模型归因'), tr('此操作最多发送 3 次真实挑战请求，并消耗积分及上游额度。补测也是独立付费任务。是否继续？'));
   if (!confirmed || dialogState !== state || state.submitting) return;
-  if (state.body.querySelector('[data-trace-model]').value !== modelId || state.body.querySelector('[data-trace-key]').value !== keyId) return;
+  if (state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]')?.value !== modelId || state.body.querySelector('[data-trace-key]').value !== keyId) return;
   state.submitting = true;
   state.idempotencyKey ||= randomUUID();
-  const controls = [...state.body.querySelectorAll('select, [data-trace-action="start"]')];
-  controls.forEach(node => { node.disabled = true; });
+  const controls = [...state.body.querySelectorAll('select, blora-select, [data-trace-action="start"]')];
+  const setDisabled = (node, disabled) => {
+    if (!node) return;
+    node.disabled = disabled;
+    if (node.tagName === 'BLORA-SELECT') disabled ? node.setAttribute('disabled', '') : node.removeAttribute('disabled');
+  };
+  controls.forEach(node => setDisabled(node, true));
   try {
     const job = unwrap(await request('/jobs', { model_id: modelId, key_id: keyId, idempotency_key: state.idempotencyKey, ...(state.parentJobId ? { parent_job_id: state.parentJobId } : {}) }));
     if (dialogState === state) state.jobId = String(job.id);
@@ -229,13 +304,17 @@ async function start(state) {
     if (dialogState === state) state.body.querySelector('[data-trace-error]').textContent = `${error.message} · ${tr('未自动重发；再次确认使用同一幂等标识查询创建结果。')}`;
   } finally {
     state.submitting = false;
-    if (dialogState === state && !state.jobId) controls.forEach(node => { node.disabled = false; });
+    if (dialogState === state && !state.jobId) controls.forEach(node => setDisabled(node, false));
   }
 }
 function renderJob(job) {
   const state = dialogState;
   if (!state || state.jobId !== String(job.id)) return;
-  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><h3>${esc(label(job))}</h3><p><strong>${esc(tr(states[job.status] || job.status))}</strong> · ${esc(job.created_at)}</p><p>${esc(usage(job))}</p>${active(job) ? `<progress max="3" value="${Math.min(3, Number(job.attempted) || 0)}"></progress><p>${esc(tr('关闭只隐藏对话框，后台继续执行。取消可停止后续挑战，但远端是否停止推理由上游决定。'))}</p>` : resultHTML(job.result ? { ...job.result, bank_version: job.version || job.result.bank_version } : null, job.valid_outputs)}<ul class="trace-probes">${(job.probes || []).map((probe, index) => `<li>${index + 1}. ${esc(probe.status || '')} · ${esc(tr('有效数字'))} ${esc(probe.valid_numbers ?? probe.number_count ?? probe.numbers_count ?? '—')}${probe.error ? ` · ${esc(typeof probe.error === 'object' ? probe.error.message : probe.error)}` : ''}</li>`).join('')}</ul>${job.error ? `<p class="trace-error">${esc(typeof job.error === 'object' ? job.error.message : job.error)}</p>` : ''}<div class="trace-actions">${button('refresh-job', t('刷新状态'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('retest', t('补测（新任务）'), `data-job-id="${esc(job.id)}"`)}${button('close', t('关闭'))}</div><div data-trace-error role="alert"></div>`);
+  const target = jobTarget(job);
+  const iconUrl = globalThis.ModelIcon?.resolveModelIconUrl?.(target)
+    || (globalThis.ModelIcon?.safeIconUrl?.(target.series_icon_url) || globalThis.ModelIcon?.safeIconUrl?.(target.icon_url) || '/icons/series/generic-model.svg');
+  const jobIcon = `<img class="trace-model-icon" src="${esc(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
+  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><h3 class="trace-task-model">${jobIcon}<span>${esc(label(job))}</span></h3><p><strong>${esc(tr(states[job.status] || job.status))}</strong> · ${esc(job.created_at)}</p><p>${esc(usage(job))}</p>${active(job) ? `<progress max="3" value="${Math.min(3, Number(job.attempted) || 0)}"></progress><p>${esc(tr('关闭只隐藏对话框，后台继续执行。取消可停止后续挑战，但远端是否停止推理由上游决定。'))}</p>` : resultHTML(job.result ? { ...job.result, bank_version: job.version || job.result.bank_version } : null, job.valid_outputs)}<ul class="trace-probes">${(job.probes || []).map((probe, index) => `<li>${index + 1}. ${esc(probe.status || '')} · ${esc(tr('有效数字'))} ${esc(probe.valid_numbers ?? probe.number_count ?? probe.numbers_count ?? '—')}${probe.error ? ` · ${esc(typeof probe.error === 'object' ? probe.error.message : probe.error)}` : ''}</li>`).join('')}</ul>${job.error ? `<p class="trace-error">${esc(typeof job.error === 'object' ? job.error.message : job.error)}</p>` : ''}<div class="trace-actions">${button('refresh-job', t('刷新状态'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('retest', t('补测（新任务）'), `data-job-id="${esc(job.id)}"`)}${button('close', t('关闭'))}</div><div data-trace-error role="alert"></div>`);
 }
 async function view(id) {
   const state = makeDialog(); state.jobId = String(id);

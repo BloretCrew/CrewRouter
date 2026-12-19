@@ -1146,7 +1146,8 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lg-scope .ml-batch-key-card__model { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-key-card__model { display: inline-flex; align-items: center; gap: 5px; min-inline-size: 0; overflow: hidden; color: var(--lg-fg-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-key-card__model > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-scope .ml-batch-key-card__model.is-unbound { color: var(--lg-red-ink); }
 
 .lg-scope .ml-batch-model-row {

@@ -5,6 +5,11 @@
   const rows = value => Array.isArray(value) ? value : [];
   const num = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString(window.I18N?.lang === 'en' ? 'en-US' : 'zh-CN', { maximumFractionDigits: 2 });
   const date = value => !value || Number.isNaN(new Date(value).getTime()) ? '—' : CRTime.formatTime(value);
+  const modelDisplay = (value, model = {}) => {
+    const identity = { ...model, name: value ?? model.name ?? model.model ?? model.model_id ?? '' };
+    const rendered = window.ModelIcon?.modelDisplayHtml?.(identity, identity.name || '—', { className: 'model-inline-icon', escape: esc });
+    return rendered || esc(identity.name || '—');
+  };
   const statusLabels = { complete: t('完整周期'), partial: t('部分周期'), pending: t('待对账'), pending_reconciliation: t('待对账'), open: t('进行中'), active: t('进行中'), exhausted_pending_reconciliation: t('待对账'), reset_before_exhaustion: t('重置前未耗尽'), adjusted: t('额度调整'), invalidated: t('报告失效'), adjustment: t('额度调整'), topup: t('充值'), unchanged: t('额度未变化'), unknown: t('状态未提供'), cancelled: t('已取消'), rate_limited: t('采集限流'), unsupported: t('不支持采集'), running: t('进行中'), certain: t('确定关联'), candidate: t('候选关联'), reset: t('重置'), exhausted: t('额度耗尽'), increase: t('额度增加'), consumption: t('观测消耗'), initial: t('首次观测'), correction: t('观测修订'), gap: t('采样缺口'), success: t('正常'), failed: t('查询失败'), error: t('查询失败') };
   const windowLabel = value => tr(({ rolling: t('滚动窗口'), monthly: t('每月'), weekly: t('每周'), daily: t('每日'), primary: t('主要窗口'), secondary: t('次要窗口'), seven_day: t('7 天'), five_hour: t('5 小时'), percent: t('使用率') })[value] || value || '—');
   const label = value => tr(statusLabels[value] || t('状态未提供'));
@@ -123,7 +128,12 @@
   function renderContributors(state) {
     const names = { user: t('用户'), team: 'Team', model: t('模型'), project: t('项目'), client: t('客户端'), key: '平台 Key', session: t('会话') };
     const entries = rows(state.dimensions[state.dimension]).slice().sort((a, b) => Number(b[state.rank] || 0) - Number(a[state.rank] || 0));
-    state.root.querySelector('.cycle-contributors').innerHTML = table([names[state.dimension], t('相关请求'), 'Token', t('积分'), t('请求占比'), t('Token 占比'), t('积分占比')], entries.map(r => [esc(r.key ?? '—'), esc(num(r.attempts)), esc(num(r.total_tokens)), esc(num(r.points)), ...['request_share', 'token_share', 'points_share'].map(key => r[key] == null ? '—' : esc(num(r[key] * 100)) + '%')]));
+    state.root.querySelector('.cycle-contributors').innerHTML = table([names[state.dimension], t('相关请求'), 'Token', t('积分'), t('请求占比'), t('Token 占比'), t('积分占比')], entries.map(r => {
+      const label = state.dimension === 'model'
+        ? modelDisplay(r.key ?? r.model_name ?? r.model, r)
+        : esc(r.key ?? '—');
+      return [label, esc(num(r.attempts)), esc(num(r.total_tokens)), esc(num(r.points)), ...['request_share', 'token_share', 'points_share'].map(key => r[key] == null ? '—' : esc(num(r[key] * 100)) + '%')];
+    }));
   }
   function requestSamples(state, attemptId) {
     const row = state.attemptRows.find(r => String(r.attempt_id || r.snapshot?.id) === attemptId);
@@ -213,7 +223,23 @@
   }
   function renderRequests(state, data) {
     state.requestPage = Number(data.page) || state.requestPage; state.attemptRows = rows(data.rows);
-    state.root.querySelector('.cycle-requests').innerHTML = table([t('请求时间'), t('尝试 / 关联'), t('用户'), t('模型'), t('状态'), 'Token', t('积分'), t('详情')], rows(data.rows).map(row => { const r = { ...row, ...row.snapshot }; return [esc(date(r.started_at || r.created_at)), esc(r.attempt_id || r.id || '—') + `<small>${esc(label(r.relation))}</small>`, esc(r.user_name || r.username || r.user_id || r.key || '—'), esc(r.model_name || r.model || r.model_id || '—'), esc(label(r.status)), esc(num(r.total_tokens ?? r.tokens)), esc(num(r.cost ?? r.points)), button('attempt-samples', t('请求前后样本'), `data-attempt="${esc(row.attempt_id || row.snapshot?.id)}"`)]; })) + pager('requests', data) + '<div class="cycle-attempt-samples"></div>';
+    state.root.querySelector('.cycle-requests').innerHTML = table([t('请求时间'), t('尝试 / 关联'), t('用户'), t('模型'), t('状态'), 'Token', t('积分'), t('详情')], rows(data.rows).map(row => {
+      const r = { ...row, ...row.snapshot };
+      const modelLabel = r.model_name || r.model || r.model_id || '—';
+      const modelIdentity = {
+        ...r,
+        name: modelLabel,
+        model_id: r.model_id || r.model,
+        series: r.model_series || r.series,
+        alias: r.model_alias || r.alias,
+        upstream_model_id: r.model_upstream_model_id || r.upstream_model_id,
+        provider_name: r.model_provider_name || r.provider_name,
+        provider_base_url: r.model_provider_base_url || r.provider_base_url,
+        icon_url: r.model_icon_url || r.icon_url,
+        series_icon_url: r.model_series_icon_url || r.series_icon_url,
+      };
+      return [esc(date(r.started_at || r.created_at)), esc(r.attempt_id || r.id || '—') + `<small>${esc(label(r.relation))}</small>`, esc(r.user_name || r.username || r.user_id || r.key || '—'), modelDisplay(modelLabel, modelIdentity), esc(label(r.status)), esc(num(r.total_tokens ?? r.tokens)), esc(num(r.cost ?? r.points)), button('attempt-samples', t('请求前后样本'), `data-attempt="${esc(row.attempt_id || row.snapshot?.id)}"`)];
+    })) + pager('requests', data) + '<div class="cycle-attempt-samples"></div>';
   }
   function requests(state) {
     state.root.querySelector('.cycle-requests').replaceChildren();

@@ -257,7 +257,7 @@ router.get('/my-team-models', requireAuth, async (req, res) => {
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.benchmark_rankings, m.created_by,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier,
              m.upstream_model_id, m.thinking_model_id, m.non_thinking_model_id,
-             p.name AS provider_name,
+             p.name AS provider_name, p.base_url AS provider_base_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS display_upstream_id
       FROM team_models tm
       JOIN models m ON tm.model_id = m.id

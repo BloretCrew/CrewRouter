@@ -45,12 +45,7 @@
         const options = models.map(m => {
           const label = m.name || m.upstream_model_id || m.id;
           const extra = m.alias && m.alias !== m.name ? ` (${m.alias})` : '';
-          const rawIconUrl = String(m.series_icon_url || '').trim();
-          const iconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawIconUrl)
-            && !rawIconUrl.includes('\\')
-            && !/[?#]/.test(rawIconUrl)
-            && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')
-            ? rawIconUrl : '';
+          const iconUrl = window.ModelIcon?.resolveModelIconUrl(m) || safeHttpUrl(m.series_icon_url);
           const icon = iconUrl ? ` data-icon="${escapeHtml(iconUrl)}"` : '';
           return `<blora-option value="${escapeHtml(String(m.id))}"${icon}>${escapeHtml(label)}${escapeHtml(extra)}</blora-option>`;
         }).join('');
@@ -736,15 +731,10 @@
       const listEl = document.getElementById('batchEditDescModelsList');
       const selectedModels = this.modelsData.filter(m => ids.includes(m.id));
       setHTML(listEl, selectedModels.map(m => {
-        const rawSeriesIconUrl = String(m.series_icon_url || '').trim();
-        const seriesIconUrl = /^(?:https:\/\/[^\s]+|http:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawSeriesIconUrl)
-          && !rawSeriesIconUrl.includes('\\')
-          && !/[?#]/.test(rawSeriesIconUrl)
-          && !rawSeriesIconUrl.split('/').some(segment => segment === '.' || segment === '..')
-          ? rawSeriesIconUrl : '';
+        const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(m) || safeHttpUrl(m.series_icon_url);
         return `
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
-          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
+          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
           <span style="color:var(--muted-foreground);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.description || '-')}</span>
         </div>
       `;

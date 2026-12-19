@@ -135,8 +135,12 @@
       ];
       setHTML(document.getElementById('latencySummaryCards'), cards.join(''));
 
-      const modelRows = (data.byModel || []).map(row => `<tr>
-        <td>${escapeHtml(row.name || row.id || '-')}</td>
+      const modelRows = (data.byModel || []).map(row => {
+        const modelLabel = row.name || row.id || '-';
+        const modelDisplay = window.ModelIcon?.modelDisplayHtml?.(row, modelLabel, { className: 'model-inline-icon', escape: escapeHtml })
+          || escapeHtml(modelLabel);
+        return `<tr>
+        <td>${modelDisplay}</td>
         <td style="text-align:right;">${Number(row.requests || 0).toLocaleString('zh-CN')}</td>
         <td style="text-align:right;">${Number(row.measuredRequests || 0).toLocaleString('zh-CN')}</td>
         <td style="text-align:right;">${this._latencyMs(row.ttft?.p50)}</td>
@@ -147,7 +151,8 @@
         <td style="text-align:right;">${this._latencyTps(row.outputTps?.p50)}</td>
         <td style="text-align:right;">${this._latencyMs(row.e2e?.p95)}</td>
         <td style="text-align:right;">${this._latencyPercent(row.cacheHitRate)}</td>
-      </tr>`).join('');
+      </tr>`;
+      }).join('');
       setHTML(document.getElementById('latencyModelTableBody'), modelRows || `<tr><td colspan="11" style="text-align:center;padding:18px;color:var(--muted-foreground);">${t('暂无数据')}</td></tr>`);
 
       const rateRows = (data.rateLimits || []).map(row => {
@@ -251,7 +256,10 @@
         const data = await res.json();
         const bar = this._ensureStatsFilterBar();
         if (bar) {
-          if (data.models) bar.setOptions('model_id', data.models.map(m => ({ value: m.model_id, label: m.name })));
+          if (data.models) bar.setOptions('model_id', data.models.map(m => ({
+            value: m.model_id, label: m.name,
+            series_icon_url: m.series_icon_url || '', icon_url: m.icon_url || '', series: m.series || ''
+          })));
           if (data.providers) bar.setOptions('provider_id', data.providers.map(p => ({ value: p.provider_id, label: p.name })));
           if (data.teams) bar.setOptions('team_id', data.teams.map(tm => ({ value: String(tm.id), label: tm.name })));
         }

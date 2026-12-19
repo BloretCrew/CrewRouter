@@ -19,6 +19,7 @@ const { usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { usageSourceFilterSql } = require('../../utils/usage-request-source-sql');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
+const { attachModelSeriesIcons } = require('../../utils/model-series');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -89,7 +90,9 @@ router.get('/stats/latency', requireAuth, async (req, res) => {
     const { cachedStatsQuery } = require('../../utils/stats-cache');
     const { queryLatencyStats } = require('../../utils/latency-stats');
     const cacheKey = `user:${req.authUser.id}:latency:${req.query.days || ''}:${req.query.start || ''}:${req.query.end || ''}:${req.query.model_id || ''}:${req.query.provider_id || ''}:${req.query.request_source || ''}`;
-    res.json(await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'user', req.authUser.id)));
+    const payload = await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'user', req.authUser.id));
+    await attachModelSeriesIcons(pool, payload.byModel || []);
+    res.json(payload);
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ error: error.message });
     if (error.status === 503) return res.status(503).json({ error: error.message });
@@ -171,14 +174,18 @@ router.get('/stats', requireAuth, async (req, res) => {
         }
       }
 
+      const byModel = mergeUserModelUsage(overview.byModel, archive.byModel);
+      const bySourceModel = mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel);
+      await attachModelSeriesIcons(pool, byModel);
+      await attachModelSeriesIcons(pool, bySourceModel);
       return {
         daily,
-        byModel: mergeUserModelUsage(overview.byModel, archive.byModel),
+        byModel,
         hourly: overview.hourly,
         byApiKey: mergeUserApiKeyUsage(overview.byApiKey, archive.byApiKey),
         bySource,
         dailyBySource: mergeUsageDailyRows(overview.dailyBySource, archive.dailyBySource, { bySource: true }),
-        bySourceModel: mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel),
+        bySourceModel,
         byPlugin: overview.byPlugin,
         sourceSummary,
         summary

@@ -52,7 +52,9 @@
       byDate[date].cost += Number.parseFloat(item.cost) || 0;
       byDate[date].requests += requests;
       const modelName = item.model_name || translate('(已删除)');
-      byDate[date].models[modelName] = (byDate[date].models[modelName] || 0) + requests;
+      const key = modelName;
+      const model = byDate[date].models[key] ||= { name: modelName, count: 0, model: item };
+      model.count += requests;
     });
 
     const rows = Object.entries(byDate).map(([date, data]) => `
@@ -61,7 +63,7 @@
         <td>${data.requests.toLocaleString()}</td>
         <td title="${data.tokens.toLocaleString()}">${formatBigNumber(data.tokens)}</td>
         <td>${data.cost.toFixed(4)}</td>
-        <td><div class="usage-model-list">${Object.entries(data.models).map(([model, count]) => `<span class="usage-model-tag">${escapeHtml(model)} (${count})</span>`).join('')}</div></td>
+        <td><div class="usage-model-list">${Object.values(data.models).map(({ name, count, model }) => `<span class="usage-model-tag">${window.ModelIcon?.modelDisplayHtml?.(model, name, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(name)} (${count})</span>`).join('')}</div></td>
       </tr>
     `).join('');
 

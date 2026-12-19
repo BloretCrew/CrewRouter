@@ -4,6 +4,7 @@ const { randomUUID, createHash } = require('crypto');
 const { calculateCost, normalizeModelMultiplier, normalizeCacheMultiplier } = require('./billing');
 const { moneyToString } = require('./money');
 const { checkQuotaRules } = require('./points-deduct');
+const { attachModelSeriesIcons } = require('./model-series');
 const MAX_OUTPUT_TOKENS = 4096;
 const MAX_INPUT_TOKENS = 4096;
 const ACTIVE = ['pending', 'running'];
@@ -22,6 +23,8 @@ function configurationHash(model) {
   const copy = { ...model };
   delete copy.api_key;
   delete copy.api_keys;
+  delete copy.series_icon_url;
+  delete copy.icon_url;
   return createHash('sha256').update(JSON.stringify(copy)).digest('hex');
 }
 
@@ -54,7 +57,9 @@ function createStore({ pool, getKeys }) {
         AND COALESCE(p.key_mode, 'fixed') = 'fixed'
         AND ($2::text IS NULL OR m.id = $2)
       ORDER BY m.name`, [userId, modelId]);
-    return result.rows.filter(row => ['openai', 'anthropic', 'responses', 'gemini'].includes(row.format || 'openai'));
+    const rows = result.rows.filter(row => ['openai', 'anthropic', 'responses', 'gemini'].includes(row.format || 'openai'));
+    await attachModelSeriesIcons(db, rows);
+    return rows;
   }
 
   async function resolve(userId, modelId, selectedKey, db = pool) {
@@ -111,6 +116,7 @@ function createStore({ pool, getKeys }) {
       if (Number(counts.active) >= 1 || Number(counts.supplier) >= 2 || Number(counts.daily) >= 20 || Number(counts.recent) >= 2) fail('检测任务已达到并发或频率限制', 429);
       await checkFunds(db, user, model, model.team_id);
       const target = { model_id: model.id, model_name: model.name, upstream_model_id: model.upstream_model_id || model.name || model.id,
+        series_icon_url: model.series_icon_url || '',
         provider_id: model.provider_id, provider_name: model.provider_name, key_id,
         key_label: entry.label || `Key ${getKeys(model).findIndex(item => keyId(item.key) === key_id) + 1}`,
         protocol: model.format || 'openai', model_multiplier: normalizeModelMultiplier(model.model_multiplier),
@@ -220,6 +226,27 @@ function createStore({ pool, getKeys }) {
   async function get(userId, id) {
     const job = (await pool.query('SELECT * FROM model_trace_jobs WHERE id=$1 AND user_id=$2', [id, userId])).rows[0];
     if (!job) fail('任务不存在', 404);
+    if (job.target && typeof job.target === 'object') {
+      const targetSnapshot = { ...job.target };
+      const modelId = targetSnapshot.model_id || job.model_id;
+      if (!targetSnapshot.series_icon_url) {
+        let modelRow = null;
+        if (modelId) {
+          try {
+            modelRow = (await pool.query('SELECT id, name, upstream_model_id, series FROM models WHERE id=$1', [modelId])).rows[0] || null;
+          } catch (_) { modelRow = null; }
+        }
+        const iconTarget = {
+          ...targetSnapshot,
+          series: modelRow?.series ?? targetSnapshot.series ?? '',
+          upstream_model_id: targetSnapshot.upstream_model_id || modelRow?.upstream_model_id || '',
+          name: targetSnapshot.model_name || modelRow?.name || ''
+        };
+        await attachModelSeriesIcons(pool, [iconTarget]);
+        targetSnapshot.series_icon_url = iconTarget.series_icon_url || '';
+      }
+      job.target = targetSnapshot;
+    }
     const probes = (await pool.query(`SELECT ordinal,status,sent,valid,number_count,expected_count,cost,total_tokens,usage_unknown,response_model,error FROM model_trace_probes WHERE job_id=$1 ORDER BY ordinal`, [id])).rows;
     return { id: job.id, status: job.status, target: job.target, attempted: job.attempted, valid_outputs: job.valid_outputs,
       probes: probes.map(p => ({ ...p, cost: p.cost == null ? null : Number(p.cost) })), result: job.result,

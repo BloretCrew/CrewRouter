@@ -438,10 +438,19 @@
         value: providerId(p),
         label: p.provider_name ?? p.name ?? p.provider
       }));
-      const seriesItems = (data.series || []).map(item => {
-        const name = typeof item === 'string' ? item : item.name ?? item.series;
-        return { value: name, label: name };
-      });
+      const seriesItems = (data.series_options || []).length
+        ? data.series_options.map(item => {
+          const name = typeof item === 'string' ? item : item.value ?? item.name ?? item.series;
+          return {
+            value: name,
+            label: name,
+            series_icon_url: typeof item === 'object' ? (item.series_icon_url || item.icon_url || '') : ''
+          };
+        })
+        : (data.series || []).map(item => {
+          const name = typeof item === 'string' ? item : item.name ?? item.series;
+          return { value: name, label: name, series_icon_url: typeof item === 'object' ? (item.series_icon_url || item.icon_url || '') : '' };
+        });
       const tags = new Map();
       providers.forEach(p => (p.tags || []).forEach(tg => tags.set(String(tg.id), tg.name)));
       const tagItems = [...tags].map(([id, name]) => ({ value: id, label: name }));

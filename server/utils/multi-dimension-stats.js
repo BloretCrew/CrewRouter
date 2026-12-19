@@ -1,5 +1,7 @@
 'use strict';
 
+const { buildSeriesIndex, resolveModelSeriesIcon } = require('./model-series');
+
 function projectDimension(column) {
   const path = `NULLIF(TRIM(${column}), '')`;
   return { label: '项目', value: `COALESCE(${path}, '__unknown__')`, name: `COALESCE(${path}, '未识别项目')` };
@@ -10,7 +12,18 @@ const DIMENSIONS = Object.freeze({
   team: { label: 'Team', value: 'usr.team_id', name: "COALESCE(t.name, '未分配 Team')" },
   project: projectDimension('uma.workspace_path'),
   source: { label: '客户端', value: "COALESCE(NULLIF(u.request_source, ''), 'unknown')", name: "COALESCE(NULLIF(u.request_source, ''), 'unknown')" },
-  model: { label: '模型', value: 'u.model_id', name: "COALESCE(NULLIF(COALESCE(exact_model.name, upstream_model.name), ''), u.model_id, '未知模型')" },
+  model: {
+    label: '模型',
+    value: 'u.model_id',
+    name: "COALESCE(NULLIF(COALESCE(exact_model.name, upstream_model.name), ''), u.model_id, '未知模型')",
+    series: 'COALESCE(exact_model.series, upstream_model.series)',
+    iconUrl: 'COALESCE(exact_model.icon_url, upstream_model.icon_url)',
+    seriesIconUrl: 'COALESCE(exact_series.icon_url, upstream_series.icon_url)',
+    upstreamModelId: 'COALESCE(exact_model.upstream_model_id, upstream_model.upstream_model_id)',
+    alias: 'COALESCE(exact_model.alias, upstream_model.alias)',
+    providerName: "COALESCE(exact_provider.name, upstream_provider.name)",
+    providerBaseUrl: 'COALESCE(exact_provider.base_url, upstream_provider.base_url)'
+  },
   provider: { label: '供应商', value: 'u.provider_id', name: "COALESCE(NULLIF(p.name, ''), '未知供应商')" },
   key: { label: '密钥', value: 'u.api_key_id', name: "COALESCE(NULLIF(ak.name, ''), '未识别密钥')" }
 });
@@ -125,13 +138,24 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   const project = association ? projectDimension('u.workspace_path') : DIMENSIONS.project;
   const includeWorkspace = dimensions.includes('project') || Boolean(filters.workspace_path);
   const selected = dimensions.map((key, index) => {
-    const { value, name } = key === 'project' ? project : DIMENSIONS[key];
-    return { value, name, index };
+    const { value, name, series, iconUrl, seriesIconUrl, upstreamModelId, alias, providerName, providerBaseUrl } = key === 'project' ? project : DIMENSIONS[key];
+    return { key, value, name, series, iconUrl, seriesIconUrl, upstreamModelId, alias, providerName, providerBaseUrl, index };
   });
-  const columns = selected.flatMap(({ value, name, index }) => [
-    `${value} AS value_${index}`, `${name} AS name_${index}`
+  const modelIndexes = selected.filter(item => item.series || item.iconUrl || item.seriesIconUrl).map(item => item.index);
+  const columns = selected.flatMap(({ value, name, series, iconUrl, seriesIconUrl, upstreamModelId, alias, providerName, providerBaseUrl, index }) => [
+    `${value} AS value_${index}`,
+    `${name} AS name_${index}`,
+    ...(series ? [`${series} AS model_series_${index}`] : []),
+    ...(iconUrl ? [`${iconUrl} AS model_icon_url_${index}`] : []),
+    ...(seriesIconUrl ? [`${seriesIconUrl} AS model_series_icon_url_${index}`] : []),
+    ...(upstreamModelId ? [`${upstreamModelId} AS model_upstream_model_id_${index}`] : []),
+    ...(alias ? [`${alias} AS model_alias_${index}`] : []),
+    ...(providerName ? [`${providerName} AS model_provider_name_${index}`] : []),
+    ...(providerBaseUrl ? [`${providerBaseUrl} AS model_provider_base_url_${index}`] : [])
   ]);
-  const groups = [...new Set(selected.flatMap(({ value, name }) => [value, name]))];
+  const groups = [...new Set(selected.flatMap(({ value, name, series, iconUrl, seriesIconUrl, upstreamModelId, alias, providerName, providerBaseUrl }) => [
+    value, name, series, iconUrl, seriesIconUrl, upstreamModelId, alias, providerName, providerBaseUrl
+  ].filter(Boolean)))];
   const conditions = association ? [] : start
     ? ["u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')"]
     : ["u.created_at >= NOW() - ($1::int * INTERVAL '1 day')"];
@@ -164,11 +188,17 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   if (dimensions.includes('key')) joins.push('LEFT JOIN api_keys ak ON ak.id = u.api_key_id AND ak.user_id = u.user_id');
   if (dimensions.includes('model')) joins.push(`LEFT JOIN models exact_model ON exact_model.id = u.model_id
     LEFT JOIN LATERAL (
-      SELECT candidate.name FROM models candidate
+      SELECT candidate.id, candidate.name, candidate.series, candidate.icon_url,
+        candidate.upstream_model_id, candidate.alias, candidate.provider
+      FROM models candidate
       WHERE exact_model.id IS NULL AND candidate.provider = u.provider_id AND candidate.upstream_model_id = u.model_id
       ORDER BY candidate.id
       LIMIT 1
-    ) upstream_model ON TRUE`);
+    ) upstream_model ON TRUE
+    LEFT JOIN series exact_series ON LOWER(TRIM(exact_series.name)) = LOWER(TRIM(exact_model.series))
+    LEFT JOIN series upstream_series ON LOWER(TRIM(upstream_series.name)) = LOWER(TRIM(upstream_model.series))
+    LEFT JOIN providers exact_provider ON exact_provider.id = exact_model.provider
+    LEFT JOIN providers upstream_provider ON upstream_provider.id = upstream_model.provider`);
   if (!association && includeWorkspace) joins.push('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id');
   const usageSql = `
     SELECT ${columns.join(', ')}, ${requestCount}::int AS requests,
@@ -209,15 +239,55 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
       quotaMode.caveat = '估算组合达到 10000 条安全上限，结果可能不完整；请按 Team、供应商或项目缩小筛选范围。';
     }
   }
+  const rows = result.rows.map(row => ({
+    labels: selected.map(({ index }) => row[`name_${index}`]),
+    values: selected.map(({ index }) => row[`value_${index}`]),
+    ...(modelIndexes.some(index => row[`model_series_${index}`] || row[`model_icon_url_${index}`] || row[`model_series_icon_url_${index}`]) ? {
+      modelIcons: Object.fromEntries(modelIndexes.map(index => {
+        const model = {
+          id: row[`value_${index}`],
+          model_id: row[`value_${index}`],
+          name: row[`name_${index}`],
+          series: row[`model_series_${index}`],
+          icon_url: row[`model_icon_url_${index}`] || '',
+          series_icon_url: row[`model_series_icon_url_${index}`] || '',
+          upstream_model_id: row[`model_upstream_model_id_${index}`] || '',
+          alias: row[`model_alias_${index}`] || '',
+          provider_name: row[`model_provider_name_${index}`] || '',
+          provider_base_url: row[`model_provider_base_url_${index}`] || ''
+        };
+        return [index, {
+          id: model.id,
+          model_id: model.model_id,
+          name: model.name,
+          series: model.series,
+          icon_url: model.icon_url,
+          series_icon_url: model.series_icon_url,
+          upstream_model_id: model.upstream_model_id,
+          alias: model.alias,
+          provider_name: model.provider_name,
+          provider_base_url: model.provider_base_url
+        }];
+      }))
+    } : {}),
+    requests: Number(row.requests), tokens: Number(row.tokens), cost: Number(row.cost)
+  }));
+  const iconModels = rows.flatMap(row => Object.values(row.modelIcons || {}));
+  if (iconModels.length) {
+    let seriesIndex = new Map();
+    try {
+      const seriesResult = await pool.query('SELECT name, icon_url FROM series');
+      seriesIndex = buildSeriesIndex(seriesResult.rows || []);
+    } catch (_) {}
+    for (const model of iconModels) {
+      model.series_icon_url = resolveModelSeriesIcon(model, { seriesIndex });
+    }
+  }
   return {
     ...(quota ? { data_source: source, provider_quota: quota, quota_context: 'independent_provider_accounts_not_additive' } : {}),
     ...(quotaMode ? { quota_mode: 'member_estimate', quota_estimates: Array.isArray(quotaMode) ? quotaMode : [], quota_estimate_status: quotaMode.truncated ? 'truncated' : 'ok', quota_estimate_caveat: quotaMode.caveat } : {}),
     dimensions, metric,
-    rows: result.rows.map(row => ({
-      labels: selected.map(({ index }) => row[`name_${index}`]),
-      values: selected.map(({ index }) => row[`value_${index}`]),
-      requests: Number(row.requests), tokens: Number(row.tokens), cost: Number(row.cost)
-    }))
+    rows
   };
 }
 

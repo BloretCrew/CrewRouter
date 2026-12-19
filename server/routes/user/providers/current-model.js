@@ -19,7 +19,11 @@ router.get('/current-model', requireAuth, async (req, res) => {
 
     // 获取模型详情
     const modelResult = await pool.query(
-      'SELECT id, name, provider, series, description, alias, upstream_model_id, icon_url, benchmark_rankings FROM models WHERE id = $1',
+      `SELECT m.id, m.name, m.provider, m.series, m.description, m.alias, m.upstream_model_id, m.icon_url,
+              m.benchmark_rankings, p.name AS provider_name, p.base_url AS provider_base_url
+       FROM models m
+       LEFT JOIN providers p ON p.id = m.provider
+       WHERE m.id = $1`,
       [currentModelId]
     );
     const currentModel = modelResult.rows[0] || null;
@@ -49,7 +53,9 @@ router.put('/current-model', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE
   try {
     // 验证模型存在且启用，且供应商已启用
     const modelCheck = await pool.query(
-      `SELECT m.id, m.name, m.provider, m.series, m.description, m.alias, m.upstream_model_id, m.icon_url, m.benchmark_rankings, p.enabled AS provider_enabled
+      `SELECT m.id, m.name, m.provider, m.series, m.description, m.alias, m.upstream_model_id, m.icon_url,
+              m.benchmark_rankings, p.enabled AS provider_enabled, p.name AS provider_name,
+              p.base_url AS provider_base_url
        FROM models m JOIN providers p ON m.provider = p.id
        WHERE m.id = $1 AND m.enabled = TRUE`,
       [modelId]

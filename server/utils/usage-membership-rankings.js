@@ -23,24 +23,30 @@ function adminUsageOverviewSql(groupedSql) {
       LIMIT 100
     ), usage_report AS (
     SELECT dimensions, date, request_source, requests, tokens, prompt_tokens, completion_tokens,
-      cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name, NULL::text AS model_id
+      cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name, NULL::text AS model_id,
+      NULL::text AS model_series, NULL::text AS model_icon_url, NULL::text AS model_alias,
+      NULL::text AS model_upstream_model_id, NULL::text AS model_provider_name, NULL::text AS model_provider_base_url
     FROM grouped_usage WHERE dimensions IN ('daily', 'source', 'daily_source')
     UNION ALL
     SELECT 'user', NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost,
       latency_total::numeric / NULLIF(latency_samples, 0) AS avg_latency,
-      top_users.user_id, COALESCE(users.username, '未知成员'), NULL
+      top_users.user_id, COALESCE(users.username, '未知成员'), NULL,
+      NULL::text, NULL::text, NULL::text, NULL::text, NULL::text, NULL::text
     FROM top_users
     LEFT JOIN users ON users.id = top_users.user_id
     UNION ALL
-    SELECT 'team', NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name, NULL
+    SELECT 'team', NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name, NULL,
+      NULL::text, NULL::text, NULL::text, NULL::text, NULL::text, NULL::text
     FROM top_teams
     UNION ALL
     SELECT dimensions, NULL, request_source, requests, tokens, NULL, NULL, cached_tokens, cost,
-      NULL, NULL, name, model_id FROM (${usageCatalogRankingsSql()}) catalog
+      NULL, NULL, name, model_id, model_series, model_icon_url, model_alias,
+      model_upstream_model_id, model_provider_name, model_provider_base_url
+    FROM (${usageCatalogRankingsSql()}) catalog
     )
     SELECT usage_report.*, NULL::jsonb AS catalog_counts FROM usage_report
     UNION ALL
-    SELECT 'catalog_counts', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+    SELECT 'catalog_counts', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
       jsonb_build_object(
         'users', (SELECT COUNT(*) FROM users),
         'models', (SELECT COUNT(*) FROM models WHERE enabled = TRUE),

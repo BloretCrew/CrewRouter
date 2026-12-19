@@ -54,7 +54,7 @@
                   : '-';
                 return `
                   <tr>
-                    <td>${escapeHtml(m.model_name || t('(已删除)'))}</td>
+                    <td>${window.ModelIcon?.modelDisplayHtml?.(m, m.model_name || t('(已删除)'), { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(m.model_name || t('(已删除)'))}</td>
                     <td>${(m.requests || 0).toLocaleString()}</td>
                     <td>${reqPercent}%</td>
                     <td title="${(m.tokens || 0).toLocaleString()}">${this._formatBigNumber(m.tokens || 0)}</td>
@@ -410,7 +410,7 @@
                 const modelLabel = r.model_name || r.model_id || t('(未知)');
                 return `<tr>
                   <td>${this._usageRequestSourceBadge(r.request_source)}</td>
-                  <td>${escapeHtml(String(modelLabel))}</td>
+                  <td>${window.ModelIcon?.modelDisplayHtml?.(r, String(modelLabel), { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(String(modelLabel))}</td>
                   <td style="text-align:right;font-variant-numeric:tabular-nums;">${parseInt(r.requests || 0, 10).toLocaleString()}</td>
                   <td style="text-align:right;font-variant-numeric:tabular-nums;" title="${parseInt(r.tokens || 0, 10).toLocaleString()}">${this._formatBigNumber(parseInt(r.tokens || 0, 10))}</td>
                   <td style="text-align:right;font-variant-numeric:tabular-nums;">${parseFloat(r.cost || 0).toFixed(4)}</td>

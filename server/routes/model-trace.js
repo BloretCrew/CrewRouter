@@ -4,6 +4,7 @@ const express = require('express');
 const { createStore, keyId, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } = require('../utils/model-trace-store');
 const { normalizeModelMultiplier } = require('../utils/billing');
 const { createRunner } = require('../utils/model-trace-runner');
+const { attachModelSeriesIcons } = require('../utils/model-series');
 
 function uuid(value) { return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value); }
 
@@ -30,8 +31,16 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
 
   router.get('/bank', action(async (req, res) => {
     const { bank, metadata } = await loadBank();
+    const candidates = bank.models.map(model => ({
+      id: model.id,
+      name: model.display_name,
+      family: model.family,
+      series: model.family || model.series || '',
+      upstream_model_id: model.upstream_model_id || model.id || ''
+    }));
+    await attachModelSeriesIcons(pool, candidates).catch(() => candidates);
     res.json({ ...metadata, version: metadata.algorithm_version, bank_version: metadata.bank_hash,
-      candidates: bank.models.map(model => ({ id: model.id, name: model.display_name, family: model.family })),
+      candidates: candidates.map(model => ({ ...model, series_icon_url: model.series_icon_url || '' })),
       notice: '候选库内概率仅供实验参考；库外模型、系统提示词及采集环境会影响结果' });
   }));
 
@@ -39,6 +48,7 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
     const models = await store.targets(req.session.user.id);
     res.json({ targets: models.map(model => ({ model_id: model.id, model_name: model.name,
       provider_id: model.provider_id, provider_name: model.provider_name, protocol: model.format || 'openai',
+      series_icon_url: model.series_icon_url || '',
       keys: getKeys(model).map((entry, index) => ({ id: keyId(entry.key), key_id: keyId(entry.key), label: entry.label || `Key ${index + 1}`, enabled: entry.enabled !== false })).filter(entry => entry.enabled),
       budget: 3, max_output_tokens: MAX_OUTPUT_TOKENS, max_input_tokens: MAX_INPUT_TOKENS, timeout_ms: 60000,
       estimated_max_points_per_probe: Math.ceil((MAX_INPUT_TOKENS + MAX_OUTPUT_TOKENS) * normalizeModelMultiplier(model.model_multiplier) / 100) / 10000 })) });

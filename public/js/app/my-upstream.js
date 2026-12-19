@@ -661,7 +661,7 @@
         <div class="blora-card model-check-item" data-model-id="${escapeHtml(String(model.id))}" data-model-name="${escapeHtml(model.name || '')}">
           <input type="checkbox" class="blora-input manage-model-checkbox" id="manageModel_${index}" value="${escapeHtml(String(model.id))}" onchange="app._updateManageModelsBatchBar()">
           <label for="manageModel_${index}" style="flex:1;cursor:pointer;">
-            <span class="manage-model-title">${safeHttpUrl(model.series_icon_url) ? `<img class="manage-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">` : ''}<span style="font-weight:500;">${escapeHtml(model.name || model.id)}</span></span>
+            <span class="manage-model-title">${window.ModelIcon?.modelIconHtml(model, { className: 'manage-model-series-icon', escape: escapeHtml }) || (safeHttpUrl(model.series_icon_url) ? `<img class="manage-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '')}<span style="font-weight:500;">${escapeHtml(model.name || model.id)}</span></span>
             ${model.name && model.name !== model.id ? `<span style="font-size:12px;color:var(--muted-foreground);margin-left:8px;">${escapeHtml(model.id)}</span>` : ''}
             ${model.series ? `<span style="font-size:11px;background:var(--muted);padding:2px 6px;border-radius:4px;margin-left:8px;">${escapeHtml(model.series)}</span>` : ''}
             ${model.enabled === false ? '<span style="font-size:11px;color:var(--destructive);margin-left:8px;">' + t('已禁用') + '</span>' : ''}

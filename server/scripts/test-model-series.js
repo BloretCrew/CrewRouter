@@ -9,7 +9,8 @@ const {
   buildSeriesIndex,
   lookupSeriesIcon,
   attachModelSeriesIcons,
-  fillMissingModelSeries
+  fillMissingModelSeries,
+  resolvePlatformSeriesIcon
 } = require('../utils/model-series');
 
 test('模型系列前缀覆盖新接入的供应商系列', () => {
@@ -91,7 +92,59 @@ test('attachModelSeriesIcons 为模型补充系列图标且不会清掉已解析
   }, models);
   assert.equal(models[0].series_icon_url, '/icons/series/claude.svg');
   assert.equal(models[1].series_icon_url, '/icons/series/gpt.svg');
-  assert.equal(models[2].series_icon_url, '');
+  assert.equal(models[2].series_icon_url, '/icons/series/openrouter.png');
+});
+
+test('平台兜底图标与通用图标可供无品牌模型使用', async () => {
+  const models = [
+    { upstream_model_id: 'openrouter/auto-code', provider_name: 'OpenRouter' },
+    { upstream_model_id: 'stealth/ox-alpha', provider_name: 'OpenRouter' },
+    { upstream_model_id: 'iceman-contributor-free', provider_name: 'OpenCode Go' },
+    { upstream_model_id: 'auto/chat:free', provider_name: 'FreeAI.com' },
+    { upstream_model_id: 'egg-alpha-004', provider_name: '基元律动' },
+    { upstream_model_id: 'unknown-model', provider_name: '未知平台' }
+  ];
+  await attachModelSeriesIcons({ query: async () => ({ rows: [] }) }, models);
+  assert.deepEqual(models.map(model => model.series_icon_url), [
+    '/icons/series/openrouter.png',
+    '/icons/series/generic-model.svg',
+    '/icons/series/opencode.svg',
+    '/icons/series/freeai.svg',
+    '/icons/series/token-rhythm.png',
+    '/icons/series/generic-model.svg'
+  ]);
+  assert.equal(resolvePlatformSeriesIcon({ provider_name: 'OpenRouter' }), '/icons/series/openrouter.png');
+  assert.equal(resolvePlatformSeriesIcon({ provider_name: 'stealth' }), '/icons/series/generic-model.svg');
+});
+
+test('系列表查询失败时仍应用平台图标与通用兜底', async () => {
+  const models = [
+    { upstream_model_id: 'openrouter/auto-code', provider_name: 'OpenRouter' },
+    { upstream_model_id: 'unknown-model', provider_name: '未知平台' },
+    { upstream_model_id: 'unknown-model', provider_name: '未知平台', icon_url: '/icons/series/custom.svg' }
+  ];
+  await attachModelSeriesIcons({
+    query: async () => { throw new Error('series table unavailable'); }
+  }, models);
+  assert.equal(models[0].series_icon_url, '/icons/series/openrouter.png');
+  assert.equal(models[1].series_icon_url, '/icons/series/generic-model.svg');
+  assert.equal(models[2].series_icon_url, '/icons/series/custom.svg');
+});
+
+test('已有合法系列图标不会被平台兜底覆盖，非法值会回退', async () => {
+  const models = [
+    { upstream_model_id: 'openrouter/auto-code', provider_name: 'OpenRouter', series_icon_url: '/icons/series/custom.svg' },
+    { upstream_model_id: 'openrouter/auto-code', provider_name: 'OpenRouter', series_icon_url: 'javascript:alert(1)' }
+  ];
+  await attachModelSeriesIcons({ query: async () => ({ rows: [] }) }, models);
+  assert.equal(models[0].series_icon_url, '/icons/series/custom.svg');
+  assert.equal(models[1].series_icon_url, '/icons/series/openrouter.png');
+});
+
+test('平台兜底图标资源均存在', () => {
+  for (const file of ['openrouter.png', 'opencode.svg', 'freeai.svg', 'token-rhythm.png', 'generic-model.svg']) {
+    assert.ok(fs.existsSync(path.join(__dirname, '../../public/icons/series', file)), `缺少 ${file}`);
+  }
 });
 
 test('系列默认图标均存在，且旧失效外链迁移会改为本地文件', () => {

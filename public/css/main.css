@@ -3202,6 +3202,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.model-test-row-model-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.model-test-row-model-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.model-test-row-model-icon {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+  border-radius: 5px;
+  object-fit: contain;
+}
+.model-name-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.model-name-with-icon > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.model-inline-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  border-radius: 4px;
+  object-fit: contain;
+}
 .model-test-row-model .provider-tag {
   font-weight: 400;
   font-size: 11px;
@@ -3288,6 +3322,12 @@
     white-space: normal;
     overflow: visible;
     overflow-wrap: anywhere;
+  }
+  .model-test-row-model-line {
+    align-items: flex-start;
+  }
+  .model-test-row-model-line > span {
+    flex: 1;
   }
   .model-test-row-model .model-provider-name,
   .model-test-provider-url {
