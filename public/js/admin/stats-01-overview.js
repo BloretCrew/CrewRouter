@@ -183,6 +183,9 @@
       if (tab === 'latency') {
         this.loadLatencyStats();
       }
+      if (tab === 'traffic') {
+        window.CrewRouterTraffic?.load();
+      }
       if (tab === 'logs' && !this._usageLogsLoaded) {
         this.loadUsageLogs(1);
         this._usageLogsLoaded = true;

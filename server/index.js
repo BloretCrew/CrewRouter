@@ -556,12 +556,6 @@ app.get('/admin', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'pages/admin.html'));
 });
 
-app.get('/traffic', (req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, 'pages/traffic.html'), (error) => {
-    if (error && !res.headersSent) res.status(error.statusCode || 404).end();
-  });
-});
-
 app.get('/playground', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'pages/playground.html'));
 });

@@ -699,3 +699,117 @@
 @media (max-width: 640px) {
   .lg-page .today-yesterday-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 统计信息 · 流量标签页 */
+#statsTabTraffic .traffic-tab-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+#statsTabTraffic .traffic-tab-source {
+  margin: 0;
+  color: var(--lg-fg-secondary, var(--blora-color-text-muted));
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+#statsTabTraffic .traffic-tab-state {
+  padding: 24px 0;
+  color: var(--lg-fg-secondary, var(--blora-color-text-muted));
+  font-size: 13px;
+}
+#statsTabTraffic .traffic-tab-state:empty { display: none; }
+#statsTabTraffic .traffic-tab-state.error { color: var(--blora-color-status-danger, #d93e3e); }
+#statsTabTraffic .traffic-tab-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-block-end: 16px;
+}
+#statsTabTraffic .traffic-tab-stat,
+#statsTabTraffic .traffic-tab-panel {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--lg-glass-border, var(--blora-color-border-subtle));
+  border-radius: 20px;
+  background-color: var(--lg-card-bg, var(--blora-color-surface-default));
+  background-image: var(--lg-sheen, none);
+  box-shadow: var(--lg-rim, none), var(--lg-shadow-card, var(--blora-shadow-1));
+}
+#statsTabTraffic .traffic-tab-stat span {
+  display: block;
+  color: var(--lg-fg-secondary, var(--blora-color-text-muted));
+  font-size: 12px;
+}
+#statsTabTraffic .traffic-tab-stat strong {
+  display: block;
+  margin-block-start: 7px;
+  color: var(--lg-fg, var(--blora-color-text-primary));
+  font-family: var(--lg-font-display, inherit);
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#statsTabTraffic .traffic-tab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 16px;
+}
+#statsTabTraffic .traffic-tab-panel h4 { margin: 0 0 16px; }
+#statsTabTraffic .traffic-tab-chart {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 178px;
+  padding-top: 12px;
+  border-bottom: 1px solid var(--lg-glass-border, var(--blora-color-border-subtle));
+}
+#statsTabTraffic .traffic-tab-bar {
+  flex: 1 1 0;
+  min-width: 3px;
+  border-radius: 5px 5px 0 0;
+  background: var(--lg-accent, var(--blora-color-action-primary-default, #1456f0));
+  opacity: 0.78;
+}
+#statsTabTraffic .traffic-tab-bar:hover { opacity: 1; }
+#statsTabTraffic .traffic-tab-hours {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 7px;
+  color: var(--lg-fg-secondary, var(--blora-color-text-muted));
+  font-size: 10px;
+}
+#statsTabTraffic .traffic-tab-table { width: 100%; border-collapse: collapse; }
+#statsTabTraffic .traffic-tab-table th,
+#statsTabTraffic .traffic-tab-table td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--lg-glass-border, var(--blora-color-border-subtle));
+  color: var(--lg-fg, var(--blora-color-text-primary));
+  font-size: 12px;
+  text-align: left;
+}
+#statsTabTraffic .traffic-tab-table th {
+  color: var(--lg-fg-secondary, var(--blora-color-text-muted));
+  font-weight: 500;
+}
+#statsTabTraffic .traffic-tab-table th:last-child,
+#statsTabTraffic .traffic-tab-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+#statsTabTraffic .traffic-tab-table td:first-child { overflow-wrap: anywhere; }
+#statsTabTraffic .traffic-tab-note {
+  margin: 18px 0 0;
+  color: var(--lg-fg-secondary, var(--blora-color-text-muted));
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 920px) {
+  #statsTabTraffic .traffic-tab-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  #statsTabTraffic .traffic-tab-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #statsTabTraffic .traffic-tab-grid { grid-template-columns: minmax(0, 1fr); }
+}

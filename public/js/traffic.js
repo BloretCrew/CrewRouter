@@ -1,8 +1,6 @@
 (function () {
   'use strict';
 
-  const stateEl = document.getElementById('trafficState');
-  const content = document.getElementById('trafficContent');
   const bytes = value => {
     const n = Number(value) || 0;
     if (n >= 1073741824) return `${(n / 1073741824).toFixed(2)} GiB`;
@@ -34,14 +32,20 @@
     return new Date(timestamp).toLocaleString('zh-CN');
   };
 
+  let loading = false;
+
   async function load() {
-    stateEl.className = 'traffic-state';
+    const stateEl = document.getElementById('trafficState');
+    const content = document.getElementById('trafficContent');
+    if (!stateEl || !content) return;
+    stateEl.className = 'traffic-tab-state';
     stateEl.textContent = '正在刷新…';
+    loading = true;
     try {
       const response = await fetch('/api/admin/traffic', { credentials: 'same-origin', cache: 'no-store' });
       if (response.status === 401 || response.status === 403) {
-        stateEl.className = 'traffic-state error';
-        stateEl.innerHTML = '需要管理员登录。<a href="/">返回登录</a>';
+        stateEl.className = 'traffic-tab-state error';
+        stateEl.textContent = '需要管理员登录。';
         content.hidden = true;
         return;
       }
@@ -69,7 +73,7 @@
       publicEl.title = checkedAt ? `最近探测：${checkedAt}` : '';
       const hours = Array.isArray(summary.hours) ? summary.hours : [];
       const max = Math.max(1, ...hours.map(item => Number(item.bytes) || 0));
-      document.getElementById('trafficChart').innerHTML = hours.map(item => `<span class="traffic-bar" title="${escapeHtml(formatHour(item.hour))} · ${bytes(item.bytes)}" style="height:${Math.max(2, Number(item.bytes) / max * 100)}%"></span>`).join('');
+      document.getElementById('trafficChart').innerHTML = hours.map(item => `<span class="traffic-tab-bar" title="${escapeHtml(formatHour(item.hour))} · ${bytes(item.bytes)}" style="height:${Math.max(2, Number(item.bytes) / max * 100)}%"></span>`).join('');
       document.getElementById('trafficHours').innerHTML = hours.length
         ? `<span>${escapeHtml(formatClock(hours[0].hour))}</span><span>${escapeHtml(formatClock(hours[hours.length - 1].hour))}</span>`
         : '<span>暂无小时数据</span>';
@@ -80,12 +84,17 @@
       content.hidden = false;
       stateEl.textContent = '';
     } catch (error) {
-      stateEl.className = 'traffic-state error';
+      stateEl.className = 'traffic-tab-state error';
       stateEl.textContent = error.message || '读取流量数据失败';
       content.hidden = true;
+    } finally {
+      loading = false;
     }
   }
 
-  document.getElementById('refreshTraffic').addEventListener('click', load);
-  load();
+  document.getElementById('refreshTraffic')?.addEventListener('click', () => {
+    if (!loading) load();
+  });
+
+  window.CrewRouterTraffic = { load };
 }());
