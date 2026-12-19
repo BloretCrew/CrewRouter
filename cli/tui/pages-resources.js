@@ -1681,8 +1681,28 @@ function keysPage(runtime) {
           },
           {
             title: 'OAuth 授权',
-            description: authorizations.length ? `${authorizations.length} 个客户端具有活跃授权。` : (authorizationsResult.status === 'rejected' ? '当前会话无法读取 OAuth 授权列表。' : '暂无活跃授权。'),
-            rows: authorizations.map(auth => ({ label: `${auth.client_name || auth.name || 'OAuth 客户端'} · ${auth.client_id || ''}`, detail: `授权时间 ${formatTime(auth.created_at || auth.authorized_at)} · 范围 ${(auth.scopes || []).join(', ') || '默认'}`, run: async ctx => { if (!await ctx.confirm('吊销 OAuth 授权', `${auth.client_name || auth.name || auth.client_id}\n吊销后该客户端的所有访问令牌立即失效。`)) return; await runtime.client.post('/oauth/authorizations/revoke', { id: String(auth.id).startsWith('app:') ? auth.id : Number(auth.id) }); ctx.notify('OAuth 授权已吊销。'); await ctx.refresh(); } })),
+            description: authorizations.length ? `${authorizations.length} 个应用或设备具有活跃授权。` : (authorizationsResult.status === 'rejected' ? '当前会话无法读取 OAuth 授权列表。' : '暂无活跃授权。'),
+            rows: authorizations.map(auth => {
+              const app = auth.client_name || auth.name || auth.client_id || 'OAuth 客户端';
+              const fallbackId = String(auth.id || '').replace(/^app:/, '').slice(-6);
+              const device = auth.device_label || auth.device_name || (fallbackId ? `设备 #${fallbackId}` : '设备');
+              const id = auth.device_id ? ` · ${auth.device_id}` : (auth.device_name && fallbackId ? ` · #${fallbackId}` : '');
+              const scopes = Array.isArray(auth.scopes)
+                ? auth.scopes
+                : String(auth.scopes || auth.scope || '').split(/\s+/).filter(Boolean);
+              return {
+                label: `${app} · ${device}${id}`,
+                detail: `授权时间 ${formatTime(auth.authorized_at || auth.created_at)} · 范围 ${scopes.join(', ') || '默认'}`,
+                run: async ctx => {
+                  const allDevices = auth.legacy_merged === true || !String(auth.id || '').startsWith('app:');
+                  const warning = allDevices ? '该应用的所有访问令牌立即失效。' : '该设备的访问令牌立即失效。';
+                  if (!await ctx.confirm('吊销 OAuth 授权', `${app}${allDevices ? '' : ` · ${device}${id}`}\n${warning}`)) return;
+                  await runtime.client.post('/oauth/authorizations/revoke', { id: String(auth.id).startsWith('app:') ? auth.id : Number(auth.id) });
+                  ctx.notify('OAuth 授权已吊销。');
+                  await ctx.refresh();
+                },
+              };
+            }),
           },
         ],
         actions: [

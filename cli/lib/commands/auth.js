@@ -11,7 +11,7 @@ const {
   isLoopbackBase,
 } = require('../config');
 const { createContext, persistClientSession, ensureAuthenticated, openBrowser } = require('../context');
-const { CLIENT_ID, DEVICE_GRANT, LOW_SCOPE, CLI_SCOPE, discoverOAuth, sameOrigin, requestOAuthForm } = require('../oauth');
+const { CLIENT_ID, DEVICE_GRANT, LOW_SCOPE, CLI_SCOPE, discoverOAuth, sameOrigin, requestOAuthForm, localDevice } = require('../oauth');
 const { loginPassword, completeTwoFactor, loginApiKey, logout, verifyOAuth, TwoFactorRequired } = require('../auth');
 const { probeHealth } = require('../service');
 const { ask, askSecret, readAll } = require('../input');
@@ -44,7 +44,7 @@ async function loginDeviceCode(context, { json = false, lowScope = false, maxPol
   const discovery = await discoverOAuth(base, context.client.timeoutMs);
   if (!lowScope && !discovery.account) throw new Error('该实例只支持旧版网关 OAuth，请使用 --oauth-low-scope。');
   const scope = lowScope ? LOW_SCOPE : CLI_SCOPE;
-  const started = await requestOAuthForm(discovery.deviceEndpoint, { client_id: CLIENT_ID, scope });
+  const started = await requestOAuthForm(discovery.deviceEndpoint, { client_id: CLIENT_ID, scope, ...localDevice() });
   if (started.statusCode < 200 || started.statusCode >= 300 || !started.json?.device_code || !started.json?.user_code || !started.json?.verification_uri) {
     throw new Error(`设备授权申请失败：${started.json?.error_description || started.json?.error || `HTTP ${started.statusCode}`}`);
   }

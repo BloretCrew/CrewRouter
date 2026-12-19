@@ -63,6 +63,132 @@ const PUBLIC_DIR = (() => {
 const { sha256Hex } = require('../utils/key-hash');
 const { isValidPkceChallenge, isValidPkceVerifier } = oauthClients;
 
+function cleanDeviceText(value, max = 120) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+    : '';
+}
+
+function describeUserAgent(value) {
+  const ua = cleanDeviceText(value, 500);
+  if (!ua) return '';
+  const os = /iPhone|iPad|iPod/i.test(ua) ? 'iOS'
+    : /Android/i.test(ua) ? 'Android'
+      : /Windows/i.test(ua) ? 'Windows'
+        : /Mac OS X|Macintosh/i.test(ua) ? 'macOS'
+          : /Linux/i.test(ua) ? 'Linux' : '';
+  const app = /crewrouter-cli/i.test(ua) ? 'CrewRouter CLI'
+    : /crewrouter-helper/i.test(ua) ? 'CrewRouter Helper'
+      : /Edg\//i.test(ua) ? 'Edge'
+        : /(?:Chrome|CriOS)\//i.test(ua) ? 'Chrome'
+          : /(?:Firefox|FxiOS)\//i.test(ua) ? 'Firefox'
+            : /Safari\//i.test(ua) ? 'Safari' : '';
+  return [app, os].filter(Boolean).join(' · ') || ua.slice(0, 80);
+}
+
+function deviceFromRequest(req) {
+  const body = req.body || {};
+  return {
+    name: cleanDeviceText(body.device_name ?? body.deviceName ?? req.headers?.['x-crewrouter-device-name'])
+      || cleanDeviceText(req.headers?.['x-crewrouter-client'])
+      || describeUserAgent(req.headers?.['user-agent']),
+    id: cleanDeviceText(body.device_id ?? body.deviceId ?? req.headers?.['x-crewrouter-device-id'], 120),
+  };
+}
+
+function deviceFromAuthorizationQuery(value = {}) {
+  return {
+    name: cleanDeviceText(value.device_name ?? value.deviceName),
+    id: cleanDeviceText(value.device_id ?? value.deviceId, 120),
+  };
+}
+
+function deviceLabel(row, fallbackId) {
+  return cleanDeviceText(row?.device_name) || `设备 #${String(row?.id || fallbackId || '').slice(-6)}`;
+}
+
+function authorizationDeviceLabel(row) {
+  const explicit = cleanDeviceText(row?.device_name);
+  if (explicit) return explicit;
+  const id = String(row?.root_id || '').replace(/^app:/, '');
+  return id ? `设备 #${id.slice(-6)}` : '设备';
+}
+
+async function ensureOAuthTables() {
+  if (tablesReady) return;
+  await createOAuthTables();
+  await migrateLegacyAuthorizations();
+  tablesReady = true;
+}
+
+async function migrateLegacyAuthorizations() {
+  await withOAuthTransaction(async conn => {
+    await conn.query("SELECT pg_advisory_xact_lock(hashtext('crewrouter-oauth-legacy-authorizations'))");
+    const connectorTable = await conn.query("SELECT to_regclass('public.agent_connectors') AS name");
+    const rows = await conn.query(`
+      SELECT a.*
+        FROM oauth_authorizations a
+       WHERE a.revoked_at IS NULL AND a.legacy_merged = FALSE
+         AND (SELECT count(*) FROM oauth_tokens t
+               WHERE t.authorization_id = a.id AND t.kind = 'refresh' AND t.rotated_from IS NULL)
+             + (SELECT count(*) FROM oauth_auth_codes c
+                 WHERE c.authorization_id = a.id AND NOT c.used)
+             + (SELECT count(*) FROM oauth_device_codes d
+                 WHERE d.authorization_id = a.id AND d.status = 'approved') > 1
+       ORDER BY a.id`);
+    for (const row of rows.rows) {
+      // Connector rows cannot be attributed to one of the merged chains, so
+      // keep those rare legacy rows bound to the old all-devices revoke path.
+      if (connectorTable.rows[0]?.name) {
+        const connectors = await conn.query('SELECT 1 FROM agent_connectors WHERE authorization_id = $1 LIMIT 1', [row.id]);
+        if (connectors.rowCount) {
+          await conn.query('UPDATE oauth_authorizations SET legacy_merged = TRUE WHERE id = $1', [row.id]);
+          continue;
+        }
+      }
+      const roots = await conn.query(`
+        WITH RECURSIVE tree AS (
+          SELECT id AS root_id, id AS token_id, created_at
+            FROM oauth_tokens
+           WHERE authorization_id = $1 AND kind = 'refresh' AND rotated_from IS NULL
+          UNION
+          SELECT tree.root_id, t.id, tree.created_at
+            FROM tree JOIN oauth_tokens t ON t.rotated_from = tree.token_id
+           WHERE t.authorization_id = $1
+        )
+        SELECT root_id, min(created_at) AS created_at, array_agg(DISTINCT token_id) AS token_ids
+          FROM tree GROUP BY root_id ORDER BY min(created_at), root_id`, [row.id]);
+      // 旧版 oauth_auth_codes 没有 created_at 列，按 10 分钟有效期反推签发时间。
+      const codes = await conn.query(`SELECT code, expires_at - interval '10 minutes' AS created_at FROM oauth_auth_codes
+        WHERE authorization_id = $1 AND NOT used ORDER BY expires_at, code`, [row.id]);
+      const devices = await conn.query(`SELECT device_code_hash, created_at, device_name, device_id FROM oauth_device_codes
+        WHERE authorization_id = $1 AND status = 'approved' ORDER BY created_at, device_code_hash`, [row.id]);
+      const units = [
+        ...roots.rows.map(item => ({ type: 'tokens', createdAt: item.created_at, ids: item.token_ids })),
+        ...codes.rows.map(item => ({ type: 'code', createdAt: item.created_at, id: item.code })),
+        ...devices.rows.map(item => ({ type: 'device', createdAt: item.created_at, id: item.device_code_hash,
+          deviceName: item.device_name, deviceId: item.device_id })),
+      ].sort((left, right) => new Date(left.createdAt) - new Date(right.createdAt));
+      for (const unit of units.slice(1)) {
+        const inserted = await conn.query(`
+          INSERT INTO oauth_authorizations
+            (user_id, client_id, created_at, mfa_method, mfa_verified_at, device_name, device_id, legacy_merged)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE) RETURNING id`,
+        [row.user_id, row.client_id, unit.createdAt, row.mfa_method, row.mfa_verified_at,
+          unit.deviceName || '', unit.deviceId || '']);
+        const authorizationId = inserted.rows[0].id;
+        if (unit.type === 'tokens') {
+          await conn.query('UPDATE oauth_tokens SET authorization_id = $1 WHERE id = ANY($2::bigint[])', [authorizationId, unit.ids]);
+        } else if (unit.type === 'code') {
+          await conn.query('UPDATE oauth_auth_codes SET authorization_id = $1 WHERE code = $2', [authorizationId, unit.id]);
+        } else {
+          await conn.query('UPDATE oauth_device_codes SET authorization_id = $1 WHERE device_code_hash = $2', [authorizationId, unit.id]);
+        }
+      }
+    }
+  });
+}
+
 function randomToken() {
   return OAUTH_TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');
 }
@@ -102,9 +228,7 @@ function appendQuery(uri, params) {
 // ---------- 建表（懒执行一次；并发下 CREATE IF NOT EXISTS 幂等） ----------
 let tablesReady = false;
 
-async function ensureOAuthTables() {
-  if (tablesReady) return;
-
+async function createOAuthTables() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS oauth_clients (
       client_id      TEXT PRIMARY KEY,
@@ -191,6 +315,8 @@ async function ensureOAuthTables() {
     )
   `);
   await pool.query(`ALTER TABLE oauth_device_codes ADD COLUMN IF NOT EXISTS api_key_id INTEGER`);
+  await pool.query(`ALTER TABLE oauth_device_codes ADD COLUMN IF NOT EXISTS device_name TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE oauth_device_codes ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT ''`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_oauth_device_codes_expires ON oauth_device_codes (expires_at)`);
 
   await pool.query(`CREATE TABLE IF NOT EXISTS oauth_authorizations (
@@ -200,10 +326,17 @@ async function ensureOAuthTables() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     revoked_at TIMESTAMPTZ,
     mfa_method TEXT,
-    mfa_verified_at TIMESTAMPTZ
+    mfa_verified_at TIMESTAMPTZ,
+    device_name TEXT NOT NULL DEFAULT '',
+    device_id TEXT NOT NULL DEFAULT '',
+    legacy_merged BOOLEAN NOT NULL DEFAULT FALSE
   )`);
-  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_oauth_active_application
-    ON oauth_authorizations (user_id, client_id) WHERE revoked_at IS NULL`);
+  await pool.query(`DROP INDEX IF EXISTS idx_oauth_active_application`);
+  await pool.query(`ALTER TABLE oauth_authorizations ADD COLUMN IF NOT EXISTS device_name TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE oauth_authorizations ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE oauth_authorizations ADD COLUMN IF NOT EXISTS legacy_merged BOOLEAN NOT NULL DEFAULT FALSE`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_oauth_authorizations_user_created
+    ON oauth_authorizations (user_id, created_at DESC)`);
   for (const table of ['oauth_auth_codes', 'oauth_device_codes', 'oauth_tokens']) {
     await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS authorization_id BIGINT
       REFERENCES oauth_authorizations(id) ON DELETE CASCADE`);
@@ -239,7 +372,6 @@ async function ensureOAuthTables() {
   await pool.query(`DELETE FROM oauth_approval_challenges WHERE expires_at < now();
     DELETE FROM oauth_approval_attempts WHERE attempt_window < floor(extract(epoch FROM now()) / 300)::bigint - 1;
     DELETE FROM oauth_approval_totp WHERE time_step < floor(extract(epoch FROM now()) / 30)::bigint - 2`);
-  tablesReady = true;
 }
 
 // ---------- authorize 参数校验（GET 页面 / info / approve 共用） ----------
@@ -261,6 +393,7 @@ async function validateAuthorizeParams(query) {
     scope,
     codeChallenge: challenge,
     state: String(query.state || ''),
+    device: deviceFromAuthorizationQuery(query),
   };
 }
 
@@ -325,6 +458,7 @@ router.get('/oauth/authorize/info', requireAuth, async (req, res) => {
     scopes: scope.split(/\s+/),
     redirectUri: v.redirectUri,
     state: v.state,
+    device: { name: cleanDeviceText(v.device?.name), id: cleanDeviceText(v.device?.id, 120) },
   });
 });
 
@@ -349,6 +483,12 @@ router.post('/oauth/authorize/approve', requireAuth, csrfProtection, asyncRoute(
   const code = randomCode();
   const outcome = await withOAuthTransaction(async conn => {
     const userId = req.session.user.id;
+    // 浏览器确认请求必须继续携带授权链接中的设备身份；不能以确认页
+    // 请求自身的 User-Agent 覆盖它，否则同一应用的多个客户端会被归到同一设备。
+    const device = {
+      name: cleanDeviceText(v.device?.name) || cleanDeviceText(deviceFromRequest(req).name),
+      id: cleanDeviceText(v.device?.id, 120) || cleanDeviceText(deviceFromRequest(req).id, 120),
+    };
     await lockTokenPrincipal(conn, userId, v.client.client_id);
     const user = await authorizationUser(conn, userId, true);
     if (!user) return { ok: false };
@@ -356,7 +496,7 @@ router.post('/oauth/authorize/approve', requireAuth, csrfProtection, asyncRoute(
     if (!scope) return { ok: false };
     const proof = await stepUp.approveStepUp(conn, req, user, scope, approveHash(v, scope));
     if (!proof.ok) return proof;
-    const authorizationId = await authorizeApplication(conn, userId, v.client.client_id, proof.method);
+    const authorizationId = await authorizeApplication(conn, userId, v.client.client_id, proof.method, device);
     await conn.query(
       `INSERT INTO oauth_auth_codes (code, client_id, user_id, authorization_id, scope, redirect_uri, code_challenge, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' seconds')::interval)`,
@@ -395,15 +535,15 @@ async function withOAuthTransaction(operation) {
   } finally { conn.release(); }
 }
 
-async function authorizeApplication(conn, userId, clientId, method = null) {
+async function authorizeApplication(conn, userId, clientId, method = null, device = null) {
   await lockTokenPrincipal(conn, userId, clientId);
+  const deviceName = cleanDeviceText(device?.device_name ?? device?.deviceName ?? device?.name);
+  const deviceId = cleanDeviceText(device?.device_id ?? device?.deviceId ?? device?.id, 120);
   const result = await conn.query(
-    `INSERT INTO oauth_authorizations (user_id, client_id, mfa_method, mfa_verified_at)
-     VALUES ($1, $2, $3::text, CASE WHEN $3::text IS NOT NULL THEN now() END)
-     ON CONFLICT (user_id, client_id) WHERE revoked_at IS NULL DO UPDATE SET
-       mfa_method = coalesce(EXCLUDED.mfa_method, oauth_authorizations.mfa_method),
-       mfa_verified_at = coalesce(EXCLUDED.mfa_verified_at, oauth_authorizations.mfa_verified_at)
-     RETURNING id`, [userId, clientId, method]);
+    `INSERT INTO oauth_authorizations
+       (user_id, client_id, mfa_method, mfa_verified_at, device_name, device_id)
+     VALUES ($1, $2, $3::text, CASE WHEN $3::text IS NOT NULL THEN now() END, $4, $5)
+     RETURNING id`, [userId, clientId, method, deviceName, deviceId]);
   return result.rows[0].id;
 }
 
@@ -562,10 +702,12 @@ router.post('/oauth/device/code', async (req, res) => {
     }
     if (!userCode) throw new Error('unable to allocate user code');
     const deviceCode = randomToken();
+    const device = deviceFromRequest(req);
     await pool.query(
-      `INSERT INTO oauth_device_codes (device_code_hash, user_code, client_id, scope, expires_at, interval_seconds)
-       VALUES ($1, $2, $3, $4, now() + ($5 || ' seconds')::interval, $6)`,
-      [sha256Hex(deviceCode), userCode, clientId, scope, String(DEVICE_CODE_TTL_SEC), DEVICE_CODE_INTERVAL_SEC]
+      `INSERT INTO oauth_device_codes
+         (device_code_hash, user_code, client_id, scope, expires_at, interval_seconds, device_name, device_id)
+       VALUES ($1, $2, $3, $4, now() + ($5 || ' seconds')::interval, $6, $7, $8)`,
+      [sha256Hex(deviceCode), userCode, clientId, scope, String(DEVICE_CODE_TTL_SEC), DEVICE_CODE_INTERVAL_SEC, device.name, device.id]
     );
     const verificationUri = `${configIssuer(req)}/oauth/device`;
     res.set('Cache-Control', 'no-store');
@@ -663,6 +805,8 @@ function renderDeviceShell(body, subtitle = '设备授权') {
     .od-code-input { width: 100%; box-sizing: border-box; text-align: center; font-family: var(--blora-font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; padding: 10px 14px; }
     .od-select { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: var(--blora-radius-md, 10px); }
     .od-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .od-device { margin: -6px 0 12px; color: var(--lg-fg-secondary); font-size: 12px; }
+    .od-device code { padding: 1px 6px; border-radius: 6px; background: var(--lg-chip-bg); font-family: var(--lg-font-mono); }
   </style>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
@@ -714,7 +858,7 @@ router.get('/oauth/device', async (req, res) => {
     return page(`<div class="blora-message" data-variant="danger" role="alert">用户码无效或已过期。</div><div class="auth-actions"><a class="blora-button" data-variant="outline" href="/oauth/device">重新输入设备码</a></div>`);
   }
   const found = await pool.query(
-    `SELECT d.user_code, d.client_id, d.scope FROM oauth_device_codes d
+    `SELECT d.user_code, d.client_id, d.scope, d.device_name, d.device_id FROM oauth_device_codes d
       WHERE d.user_code = $1 AND d.status = 'pending' AND d.expires_at > now()`, [userCode]
   );
   const row = found.rows[0];
@@ -727,6 +871,7 @@ router.get('/oauth/device', async (req, res) => {
   const scopes = accountScopes(row.scope, user);
   if (!scopes.length) return page('<p role="alert">当前账户无法授予该请求的权限。</p>');
   const verification = stepUp.methods(user, scopes.join(' '));
+  const deviceName = deviceLabel(row);
   // 绑定 Key 用于模型路由：只列出本人启用中的 Key。账户没有 Key 时允许不绑定，
   // 以兼容只做管理/域名登录的客户端（如 crewrouter-cli）；有 Key 时必须选择。
   const apiKeys = await pool.query(
@@ -761,6 +906,7 @@ router.get('/oauth/device', async (req, res) => {
       <p class="oc-sub" style="margin:0;"><img data-oauth-icon src="${esc(client.logo_uri || '/icons/oauth-app.svg')}" width="32" height="32" alt=""> <strong>${esc(client.name || row.client_id)}</strong> <span>正在请求授权</span></p>
       <span class="od-code-badge">${esc(row.user_code)}</span>
     </div>
+    <div class="od-device">${esc(deviceName)}${row.device_id ? ` · <code>${esc(row.device_id)}</code>` : ''}</div>
     <div class="oc-section-label">申请的权限</div>
     <ul class="blora-list oc-scopes">${scopeList}</ul>
     <form method="post" action="/oauth/device/authorize" data-oauth-approval
@@ -821,7 +967,7 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
       if (!scope) return { rowCount: 0 };
       const proof = await stepUp.approveStepUp(conn, req, user, scope, deviceHash(device, scope));
       if (!proof.ok) return { proof };
-      authorizationId = await authorizeApplication(conn, userId, device.client_id, proof.method);
+      authorizationId = await authorizeApplication(conn, userId, device.client_id, proof.method, device);
     }
     return conn.query(`UPDATE oauth_device_codes SET status = $2, user_id = $3, authorization_id = $4, scope = $5, api_key_id = $6
       WHERE user_code = $1 RETURNING client_id`,
@@ -1109,6 +1255,7 @@ router.get('/oauth/authorizations', requireAuth, async (req, res) => {
     );
 
     const apps = await pool.query(`SELECT 'app:' || a.id AS root_id, a.client_id, a.created_at AS authorized_at,
+      a.device_name, a.device_id, a.legacy_merged,
       string_agg(DISTINCT scopes.name, ' ') AS scope,
       max(t.last_used_at) AS last_used_at,
       max(t.expires_at) AS refresh_expires_at
@@ -1134,6 +1281,10 @@ router.get('/oauth/authorizations', requireAuth, async (req, res) => {
       client_name: clients.get(row.client_id)?.name || row.client_id,
       logo_uri: clients.get(row.client_id)?.logo_uri || null,
       scope: row.scope || '',
+      device_name: row.device_name || '',
+      device_label: authorizationDeviceLabel(row),
+      device_id: row.device_id || null,
+      legacy_merged: row.legacy_merged === true,
       authorized_at: row.authorized_at,
       last_used_at: row.last_used_at,
       expires_at: row.refresh_expires_at,
@@ -1157,15 +1308,25 @@ router.post('/oauth/authorizations/revoke', requireAuth, async (req, res) => {
       const userId = (req.authUser || req.session.user).id;
       const { revokeConnectors, disconnectConnectors } = require('../utils/agent-connector-authorization');
       const outcome = await withOAuthTransaction(async conn => {
-        const found = await conn.query('SELECT client_id FROM oauth_authorizations WHERE id = $1 AND user_id = $2', [appId, userId]);
+        const found = await conn.query('SELECT client_id, legacy_merged FROM oauth_authorizations WHERE id = $1 AND user_id = $2', [appId, userId]);
         const app = found.rows[0];
         if (!app) return null;
         await lockTokenPrincipal(conn, userId, app.client_id);
         await conn.query('UPDATE oauth_authorizations SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [appId]);
-        await conn.query(`UPDATE oauth_tokens SET revoked = TRUE WHERE user_id = $1 AND client_id = $2
-          AND (authorization_id = $3 OR authorization_id IS NULL) AND NOT revoked`, [userId, app.client_id, appId]);
+        const connectorFilter = app.legacy_merged === true
+          ? { clientId: app.client_id, userId }
+          : { authorizationId: appId };
+        if (app.legacy_merged === true) {
+          await conn.query(`UPDATE oauth_tokens SET revoked = TRUE WHERE user_id = $1 AND client_id = $2
+            AND NOT revoked`, [userId, app.client_id]);
+          await conn.query(`UPDATE oauth_authorizations SET revoked_at = now()
+            WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL`, [userId, app.client_id]);
+        } else {
+          await conn.query(`UPDATE oauth_tokens SET revoked = TRUE WHERE user_id = $1
+            AND authorization_id = $2 AND NOT revoked`, [userId, appId]);
+        }
         // 该 OAuth 授权自助注册的连接器一并撤销，并在提交后断开在线连接。
-        const connectorIds = await revokeConnectors(conn, { authorizationId: appId });
+        const connectorIds = await revokeConnectors(conn, connectorFilter);
         return { connectorIds };
       });
       if (!outcome) return res.status(404).json({ ok: false, error: 'authorization not found' });

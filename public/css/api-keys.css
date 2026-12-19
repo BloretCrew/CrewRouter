@@ -263,9 +263,13 @@
   & .api-key-more .blora-button[data-variant="outline"]:hover { --blora-button-bg: var(--lg-chip-hover); box-shadow: none; }
   & .api-key-card:has(.blora-dropdown[data-open], blora-select[data-open]) { position: relative; z-index: var(--blora-z-dropdown, 1000); }
 
-  /* 授权管理：每个客户端为一行分组卡片 */
+  /* 授权管理：每次设备授权为一行分组卡片 */
   & #oauthAuthorizationsList .api-key-group { gap: 0; padding: 14px 16px; border-radius: 18px; background: var(--lg-group-bg); }
   & #oauthAuthorizationsList .api-key-group-header { padding-inline: 0; }
+  & #oauthAuthorizationsList .api-key-group-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  & #oauthAuthorizationsList .ak-auth-device { display: inline-flex; align-items: center; gap: 5px; color: var(--lg-fg); }
+  & #oauthAuthorizationsList .ak-auth-device > span { color: var(--lg-fg-secondary); font-size: 12px; }
+  & #oauthAuthorizationsList .ak-auth-device code { padding: 1px 6px; border-radius: 6px; background: var(--lg-chip-bg); font-family: var(--lg-font-mono); font-size: 11px; }
   & #oauthAuthorizationsList .api-key-group > div:not(.api-key-group-header) { padding: 8px 0 0 !important; }
   & #oauthAuthorizationsList .api-key-group-header .blora-button { --blora-button-height: 30px; min-height: 30px; padding-inline: 14px; font-size: 12.5px; }
   & .section-header .blora-button[data-size="sm"] { --blora-button-height: 32px; min-height: 32px; padding-inline: 14px; }

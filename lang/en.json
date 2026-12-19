@@ -5826,5 +5826,14 @@
   "GitHub 开户需要有效邀请": "Creating an account with GitHub requires a valid invite",
   "GitHub 邀请已被使用": "The GitHub invite has already been used",
   "当前未开放 GitHub 开户": "Creating accounts with GitHub is currently disabled",
-  "GitHub 自动开户需要至少配置一个允许组织": "GitHub automatic signup requires at least one allowed organization"
+  "GitHub 自动开户需要至少配置一个允许组织": "GitHub automatic signup requires at least one allowed organization",
+  "未知设备": "Unknown device",
+  "设备": "Device",
+  "撤销此应用": "Revoke app",
+  "仅撤销此设备": "Revoke this device only",
+  "授权时间": "Authorized",
+  "撤销此设备的授权？对应设备的令牌将立即失效。": "Revoke this device? Its tokens will be invalidated immediately.",
+  "按设备和应用管理 OAuth 授权；撤销后仅对应设备的令牌立即失效。": "Manage OAuth authorizations by device and app. Revoking one immediately invalidates that device’s tokens.",
+  "撤销此设备的授权？": "Revoke this device?",
+  "对应设备的令牌将立即失效。": "Its tokens will be invalidated immediately."
 }
