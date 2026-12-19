@@ -8,6 +8,7 @@ const { buildKeyAttemptOrder, getPrimaryApiKey } = require('./provider-keys');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('./url-validator');
 const proxyPool = require('../proxy-pool');
 const { canRetryUpstreamError } = require('./upstream-retry-policy');
+const { attachModelSeriesIcons } = require('./model-series');
 
 /** 模型测试用 UA：去换行、截断，避免请求头注入 */
 function normalizeTestUserAgent(value) {
@@ -199,10 +200,13 @@ function failResult(modelMeta, error) {
   return {
     ok: false,
     error,
+    model_id: modelMeta?.id || null,
     model: modelMeta?.name || modelMeta?.id || null,
     provider: modelMeta?.provider_name || null,
     provider_id: modelMeta?.provider_id || null,
     provider_url: modelMeta?.base_url ? String(modelMeta.base_url).replace(/\/+$/, '') : null,
+    series_icon_url: modelMeta?.series_icon_url || modelMeta?.icon_url || '',
+    icon_url: modelMeta?.icon_url || ''
   };
 }
 
@@ -225,7 +229,7 @@ async function testModel(modelId, userId, options = {}) {
   // 先查模型元信息（不限 enabled），失败时也能返回模型名
   const metaResult = await pool.query(
     `SELECT m.id, m.name, m.upstream_model_id, m.enabled AS model_enabled, m.model_multiplier, m.cache_multiplier,
-            m.image_ratio, m.automatic_billing_rates_enabled,
+            m.image_ratio, m.automatic_billing_rates_enabled, m.series, m.icon_url,
             p.id AS provider_id, p.name AS provider_name, p.enabled AS provider_enabled,
             p.base_url, p.api_key, p.api_keys, p.api_key_select_mode, p.format,
             p.test_user_agent, p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system, p.proxy_pool
@@ -246,10 +250,14 @@ async function testModel(modelId, userId, options = {}) {
   const modelMeta = {
     id: model.id,
     name: model.name || model.id,
+    upstream_model_id: model.upstream_model_id || '',
     provider_name: model.provider_name || null,
     provider_id: model.provider_id || null,
     base_url: baseUrl || null,
+    series: model.series || '',
+    icon_url: model.icon_url || ''
   };
+  await attachModelSeriesIcons(pool, [modelMeta]);
 
   if (!model.model_enabled) {
     const r = failResult(modelMeta, '模型已禁用');
@@ -404,6 +412,7 @@ async function testModel(modelId, userId, options = {}) {
 
   const r = {
     ok: true,
+    model_id: model.id,
     model: model.name,
     provider: model.provider_name,
     provider_id: model.provider_id,
@@ -414,7 +423,9 @@ async function testModel(modelId, userId, options = {}) {
     prompt_tokens: promptTokens,
     completion_tokens: completionTokens,
     content_preview: content.slice(0, 100),
-    cost: usage.pointsToDeduct
+    cost: usage.pointsToDeduct,
+    series_icon_url: modelMeta.series_icon_url || '',
+    icon_url: modelMeta.icon_url || ''
   };
 
   return finish(r);

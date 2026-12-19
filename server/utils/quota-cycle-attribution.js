@@ -8,6 +8,8 @@ const snapshotFields = [
   'id', 'logical_request_id', 'user_id', 'team_id', 'api_key_id', 'project_id', 'session_id', 'source', 'platform',
   'model', 'requested_model', 'streaming', 'provider_id', 'account_id', 'started_at', 'ended_at', 'status',
   'error_class', 'usage_record_id', ...numericFields, 'usage_quality', 'capture_status',
+  'model_id', 'model_series', 'model_alias', 'model_upstream_model_id', 'model_provider_name', 'model_provider_base_url',
+  'model_icon_url', 'model_series_icon_url',
 ];
 const metadataFields = [...snapshotFields, 'termination_quality'];
 const metadataKeys = metadataFields.map(field => `'${field}'`).join(',');

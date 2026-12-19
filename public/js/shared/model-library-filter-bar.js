@@ -5,6 +5,50 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
+  const safeIcon = (value) => {
+    if (typeof global.ModelIcon?.safeIconUrl === 'function') return global.ModelIcon.safeIconUrl(value);
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+    if (raw.startsWith('/')) {
+      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+    }
+    if (!/^https?:\/\//i.test(raw)) return '';
+    try {
+      const url = new URL(raw);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+    } catch (_) {
+      return '';
+    }
+  };
+  const optionIcon = (item) => {
+    if (!item || typeof item !== 'object') return '';
+    const resolved = global.ModelIcon?.resolveModelIconUrl?.(item, { fallback: false });
+    if (resolved) return safeIcon(resolved);
+    return safeIcon(item.icon)
+      || safeIcon(item.series_icon_url)
+      || safeIcon(item.model_series_icon_url)
+      || safeIcon(item.seriesIconUrl)
+      || safeIcon(item.modelSeriesIconUrl)
+      || safeIcon(item.model_icon_url)
+      || safeIcon(item.icon_url)
+      || safeIcon(item.current_model_series_icon_url)
+      || safeIcon(item.current_model_icon_url)
+      || '';
+  };
+  const hasModelIdentity = (item) => !!item && typeof item === 'object' && [
+    item.id, item.model_id, item.modelId, item.name, item.alias,
+    item.current_model_id, item.current_model_name, item.upstream_model_id,
+    item.series, item.model_series, item.provider_name, item.provider_base_url
+  ].some(Boolean);
+  const optionIconAttr = (item, options = {}) => {
+    const icon = optionIcon(item)
+      || (options.fallback && hasModelIdentity(item)
+        ? safeIcon(global.ModelIcon?.GENERIC_MODEL_ICON) || '/icons/series/generic-model.svg'
+        : '');
+    return icon ? ` data-icon="${esc(icon)}"` : '';
+  };
 
   class ModelLibraryFilterBar {
     /**
@@ -114,15 +158,19 @@
         ...this.optionsMap[key].map(item => {
           const val = typeof item === 'string' ? item : String(item.value ?? '');
           const lbl = typeof item === 'string' ? item : String(item.label ?? val);
-          return `<blora-option value="${esc(val)}">${esc(lbl)}</blora-option>`;
+          return `<blora-option value="${esc(val)}"${optionIconAttr(item, { fallback: key === 'model_id' || key === 'series' })}>${esc(lbl)}</blora-option>`;
         })
       ];
       // 保留当前选中值（即使暂不在列表内也不丢失）
       const cur = String(this.state[key] ?? '');
       if (cur && cur !== String(allValue) && !this.optionsMap[key].some(i => String(typeof i === 'string' ? i : i.value) === cur)) {
-        opts.push(`<blora-option value="${esc(cur)}">${esc(cur)}</blora-option>`);
+        const fallbackIcon = key === 'model_id' || key === 'series'
+          ? ` data-icon="${safeIcon(global.ModelIcon?.GENERIC_MODEL_ICON) || '/icons/series/generic-model.svg'}"`
+          : '';
+        opts.push(`<blora-option value="${esc(cur)}"${fallbackIcon}>${esc(cur)}</blora-option>`);
       }
       select.innerHTML = opts.join('');
+      global.BloraSelectIcons?.setOptions?.(select, this.optionsMap[key]);
       const currentOption = [...select.querySelectorAll('blora-option')].find(opt => opt.getAttribute('value') === cur);
       select.setAttribute('placeholder', currentOption?.textContent.trim() || allLabel);
       select.value = cur;
@@ -196,7 +244,7 @@
       if (!this.container) return;
       const t = this.t;
       const sortOpts = (this.config.sortOptions || []).map(opt =>
-        `<blora-option value="${esc(opt.value)}">${esc(t(opt.label))}</blora-option>`
+        `<blora-option value="${esc(opt.value)}"${optionIconAttr(opt)}>${esc(t(opt.label))}</blora-option>`
       ).join('');
       const showSearch = !this.config.hideSearch;
       const showSort = (this.config.sortOptions || []).length > 0;
@@ -238,7 +286,7 @@
         const defaultVal = this.defaults[field.key] ?? '';
         const baseOpts = [
           `<blora-option value="${esc(defaultVal)}">${esc(t(field.allLabel || '全部'))}</blora-option>`,
-          ...(field.options || []).map(o => `<blora-option value="${esc(o.value)}">${esc(t(o.label))}</blora-option>`)
+          ...(field.options || []).map(o => `<blora-option value="${esc(o.value)}"${optionIconAttr(o)}>${esc(t(o.label))}</blora-option>`)
         ].join('');
         return `
           <div class="ml-filter-field" data-ml-field-wrap="${esc(field.key)}" ${hiddenAttr}>

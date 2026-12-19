@@ -182,7 +182,7 @@ function mapSummary(row) {
 }
 
 function mapGroupRow(row, labelField) {
-  return {
+  const mapped = {
     id: row[labelField],
     name: row[`${labelField === 'model_id' ? 'model_name' : 'provider_name'}`] || row[labelField] || null,
     requests: toNumber(row.requests) || 0,
@@ -198,6 +198,16 @@ function mapGroupRow(row, labelField) {
       ? (toNumber(row.cached_tokens) || 0) / (toNumber(row.prompt_tokens) || 1)
       : null,
   };
+  if (labelField === 'model_id') {
+    if (row.model_series) mapped.series = row.model_series;
+    if (row.model_icon_url) mapped.icon_url = row.model_icon_url;
+    if (row.model_series_icon_url) mapped.series_icon_url = row.model_series_icon_url;
+    if (row.model_upstream_model_id) mapped.upstream_model_id = row.model_upstream_model_id;
+    if (row.model_alias) mapped.alias = row.model_alias;
+    if (row.provider_name) mapped.provider_name = row.provider_name;
+    if (row.provider_base_url) mapped.provider_base_url = row.provider_base_url;
+  }
+  return mapped;
 }
 
 function mapDailyRow(row) {
@@ -322,7 +332,42 @@ async function loadLatencyStats(db, parsed, scope, userId) {
     FROM measured_usage ur
   `;
 
-  const groupSql = (labelField, table, nameField) => `
+  const groupSql = (labelField, table, nameField) => labelField === 'model_id' ? `
+    SELECT
+      ranked.*,
+      COALESCE(catalog.name, ranked.model_id) AS model_name,
+      catalog.series AS model_series,
+      catalog.icon_url AS model_icon_url,
+      catalog.series_icon_url AS model_series_icon_url,
+      catalog.upstream_model_id AS model_upstream_model_id,
+      catalog.alias AS model_alias,
+      catalog.provider_name,
+      catalog.provider_base_url
+    FROM (
+      SELECT
+        ur.model_id,
+        COUNT(*) AS requests,
+        COUNT(ur.e2e_ms) AS measured,
+        ${percentileSelect('ttft_ms')},
+        ${percentileSelect('e2e_ms')},
+        ${percentileSelect('tpot_ms')},
+        ${percentileSelect('output_tps')},
+        SUM(ur.prompt_tokens) AS prompt_tokens,
+        SUM(ur.cached_tokens) AS cached_tokens
+      FROM measured_usage ur
+      GROUP BY ur.model_id
+      ORDER BY requests DESC, ur.model_id
+      LIMIT 50
+    ) ranked
+    LEFT JOIN (
+      SELECT models.id, models.name, models.series, models.icon_url, series.icon_url AS series_icon_url,
+        models.upstream_model_id, models.alias,
+        providers.name AS provider_name, providers.base_url AS provider_base_url
+      FROM models
+      LEFT JOIN series ON LOWER(TRIM(series.name)) = LOWER(TRIM(models.series))
+      LEFT JOIN providers ON providers.id = models.provider
+    ) catalog ON catalog.id = ranked.model_id
+  ` : `
     SELECT
       ranked.*,
       COALESCE(catalog.name, ranked.${labelField}) AS ${nameField}

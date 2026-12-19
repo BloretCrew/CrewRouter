@@ -35,9 +35,16 @@
   }
 
   function modelSeriesIconHtml(model, escape) {
-    const iconUrl = safeSeriesIconUrl(model?.series_icon_url);
+    const rendered = window.ModelIcon?.modelIconHtml?.(model, {
+      className: 'ba-model-series-icon',
+      escape
+    });
+    if (rendered) return rendered;
+    const iconUrl = safeSeriesIconUrl(model?.series_icon_url)
+      || safeSeriesIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON)
+      || '/icons/series/generic-model.svg';
     return iconUrl
-      ? `<img class="ba-model-series-icon" src="${escape(iconUrl)}" alt="" onerror="this.remove()">`
+      ? `<img class="ba-model-series-icon" src="${escape(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
       : '';
   }
 
@@ -211,8 +218,9 @@
     }
   }
 
-  const watchScrollerQuery = window.matchMedia?.('(max-width: 380px) and (max-height: 520px)');
+  const watchScrollerQuery = window.matchMedia?.('(max-width: 430px) and (max-height: 520px)');
   const WATCH_THREAD_DOM_BUDGET = 180;
+  const WATCH_LIST_PAGE_SIZE = 24;
   const WATCH_MESSAGE_CHAR_LIMIT = 24000;
   const WATCH_PREVIEW_CHARS = 1800;
   const WATCH_ACTIVITY_ITEM_LIMIT = 4;
@@ -284,6 +292,10 @@
       thread.classList.toggle('ba-thread--watch', watchLayout);
     }
     window.BloraAgentPage?.renderThread?.(true);
+    const history = window.BloraAgentPage?._lastHistoryArgs;
+    if (history && document.getElementById('baHistoryList')?.childElementCount) {
+      window.BloraAgentPage.renderHistory(history.items, history.titleOf, history.metaOf);
+    }
   });
   const watchPageActive = () => watchLayout
     && !!document.getElementById('bloraAgentPage')?.classList.contains('active');
@@ -337,6 +349,9 @@
   function updateThread(thread, rows, live) {
     const scrollState = followStateFor(thread);
     const compactWatch = watchLayout || thread.classList.contains('ba-thread--watch');
+    if (compactWatch && thread.childElementCount > 48) {
+      thread.replaceChildren();
+    }
     const old = new Map();
     for (let node = thread.firstElementChild; node; node = node.nextElementSibling) {
       if (!node.dataset.exiting && node._rowKey) old.set(node._rowKey, node);
@@ -1653,17 +1668,32 @@
           labelEl = button.querySelector('.ba-model-picker-label');
         }
         if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
-        const iconUrl = safeSeriesIconUrl(model?.series_icon_url);
+        const iconUrl = safeSeriesIconUrl(window.ModelIcon?.resolveModelIconUrl(model))
+          || safeSeriesIconUrl(model?.series_icon_url)
+          || safeSeriesIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON)
+          || '/icons/series/generic-model.svg';
         if (button._crModelIconUrl !== iconUrl) {
           if (!iconUrl) {
             iconEl?.remove();
           } else if (iconEl) {
+            iconEl.dataset.usedGenericFallback = '';
             iconEl.src = iconUrl;
           } else if (labelEl) {
             iconEl = document.createElement('img');
             iconEl.className = 'ba-model-series-icon';
             iconEl.alt = '';
-            iconEl.addEventListener('error', () => iconEl.remove(), { once: true });
+            iconEl.addEventListener('error', () => {
+              if (window.ModelIcon?.handleImageError) {
+                window.ModelIcon.handleImageError(iconEl);
+                return;
+              }
+              if (iconEl.dataset.usedGenericFallback === '1') {
+                iconEl.remove();
+                return;
+              }
+              iconEl.dataset.usedGenericFallback = '1';
+              iconEl.src = window.ModelIcon?.GENERIC_MODEL_ICON || '/icons/series/generic-model.svg';
+            });
             iconEl.src = iconUrl;
             button.insertBefore(iconEl, labelEl);
           }
@@ -1718,7 +1748,7 @@
       const passLabel = t('通过');
       const iconCache = new Map();
       const cardIconHtml = (model) => {
-        const raw = String(model?.series_icon_url || '');
+        const raw = String(window.ModelIcon?.resolveModelIconUrl(model) || model?.series_icon_url || '');
         if (!iconCache.has(raw)) iconCache.set(raw, modelSeriesIconHtml(model, escape));
         return iconCache.get(raw);
       };
@@ -1731,7 +1761,6 @@
       };
       const compactViewport = typeof window.matchMedia === 'function'
         && window.matchMedia('(max-width: 430px)').matches;
-      const chunkSize = watchLayout ? 24 : (compactViewport ? 40 : 140);
       let renderToken = 0;
       let loadMoreObserver = null;
       let loadMoreEl = null;
@@ -1753,6 +1782,11 @@
         if (html) list.insertAdjacentHTML('beforeend', html);
       };
 
+      const replaceModels = (slice, selectedId) => {
+        setHTML(list, slice.map(model => cardHtml(model, selectedId)).join(''));
+        list.scrollTop = 0;
+      };
+
       const createLoadMore = (getMore, selectedId, token, hasMore) => {
         disconnectLoadMore();
         const more = document.createElement('div');
@@ -1771,7 +1805,8 @@
             return;
           }
           more.remove();
-          appendModels(slice, selectedId);
+          if (watchLayout) replaceModels(slice, selectedId);
+          else appendModels(slice, selectedId);
           if (hasMore()) {
             list.appendChild(more);
             if (loadMoreObserver) {
@@ -1799,7 +1834,7 @@
         return more;
       };
 
-      const renderVisibleModels = (models, selectedId, token) => {
+      const renderVisibleModels = (models, selectedId, token, chunkSize) => {
         if (!models.length) {
           disconnectLoadMore();
           setHTML(list, `<p role="status">${t('暂无可用模型')}</p>`);
@@ -1820,6 +1855,9 @@
 
       const render = (state) => {
         const st = state || filterBar?.getState?.() || {};
+        const chunkSize = watchLayout
+          ? WATCH_LIST_PAGE_SIZE
+          : (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 430px)').matches ? 40 : 140);
         const keyword = (st.q || '').trim().toLowerCase();
         const provider = st.provider || '';
         const team = st.team || '';
@@ -1849,7 +1887,7 @@
           return;
         }
         const selectedId = this.selectedModel();
-        renderVisibleModels(models, selectedId, token);
+        renderVisibleModels(models, selectedId, token, chunkSize);
       };
 
       list.addEventListener('click', (event) => {
@@ -1900,6 +1938,16 @@
         this.modelLibraryDialog = null;
         document.body.classList.remove('ba-model-library-active');
         document.getElementById('baModelPicker')?.focus();
+      });
+      const renderForViewport = () => render();
+      const compactViewportQuery = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(max-width: 430px)')
+        : null;
+      watchScrollerQuery?.addEventListener?.('change', renderForViewport, { passive: true });
+      compactViewportQuery?.addEventListener?.('change', renderForViewport, { passive: true });
+      modal.promise.finally(() => {
+        watchScrollerQuery?.removeEventListener?.('change', renderForViewport);
+        compactViewportQuery?.removeEventListener?.('change', renderForViewport);
       });
       document.body.classList.add('ba-model-library-active');
       render();
@@ -2510,7 +2558,8 @@
       try {
         if (this.mode === 'chat' && this.runLocation === 'cloud') {
           const response = await fetch('/api/conversations', { credentials: 'same-origin' });
-          this.conversations = response.ok ? await response.json() : [];
+          const data = response.ok ? await response.json() : [];
+          this.conversations = Array.isArray(data) ? data : [];
           this.renderHistory(this.conversations, item => item.title || t('新对话'), item => item.preview || item.model || '');
         } else if (this.mode === 'chat' && this.runLocation === 'local') {
           // Show every session on the local daemon, not only threads created
@@ -2521,7 +2570,8 @@
               ? fetch(`/api/connectors/${encodeURIComponent(this.connectorId)}/sessions`, { credentials: 'same-origin' }).catch(() => null)
               : Promise.resolve(null),
           ]);
-          const allThreads = threadsResponse.ok ? await threadsResponse.json() : [];
+          const threadData = threadsResponse.ok ? await threadsResponse.json() : [];
+          const allThreads = Array.isArray(threadData) ? threadData : [];
           const bound = allThreads.filter(thread => thread.connectorId === this.connectorId);
           const boundSessions = new Set(bound.map(thread => thread.daemonSessionId));
           let unbound = [];
@@ -2543,13 +2593,15 @@
         } else if (this.mode === 'imagine') {
           const response = await fetch('/api/agent/images', { credentials: 'same-origin' });
           if (response.status === 404) return this.showUnavailable();
-          this.images = response.ok ? await response.json() : [];
+          const imageData = response.ok ? await response.json() : [];
+          this.images = Array.isArray(imageData) ? imageData : [];
           this.renderHistory(this.images, item => (item.prompt || t('图片')).slice(0, 42), item => item.model_id || '');
         } else {
           const response = await fetch('/api/agent/manage/threads', { credentials: 'same-origin' });
           if (response.status === 403) return this.showUnavailable();
           if (response.status === 404) return this.showUnavailable();
-          this.threads = response.ok ? await response.json() : [];
+          const threadData = response.ok ? await response.json() : [];
+          this.threads = Array.isArray(threadData) ? threadData : [];
           this.renderHistory(this.threads, item => item.title || t('新对话'), item => item.model_id || '');
         }
       } catch (_) {
@@ -2558,9 +2610,10 @@
     },
 
     renderHistory(items, titleOf, metaOf) {
+      const historyItems = Array.isArray(items) ? items : [];
       this._disconnectHistoryLoadMore();
-      this._lastHistoryArgs = { items, titleOf, metaOf };
-      const active = items.find(item => !item.unbound && Number(item.id) === Number(this.activeId));
+      this._lastHistoryArgs = { items: historyItems, titleOf, metaOf };
+      const active = historyItems.find(item => !item.unbound && Number(item.id) === Number(this.activeId));
       document.getElementById('baChatName').textContent = active ? titleOf(active) : this.mode === 'chat' ? 'Blora Agent' : this.mode;
       const now = new Date();
       const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -2599,8 +2652,8 @@
       }
       const kw = (searchEl?.value || '').trim().toLowerCase();
       const filtered = kw
-        ? items.filter(item => `${titleOf(item)} ${metaOf(item)}`.toLowerCase().includes(kw))
-        : items;
+        ? historyItems.filter(item => `${titleOf(item)} ${metaOf(item)}`.toLowerCase().includes(kw))
+        : historyItems;
 
       const list = document.getElementById('baHistoryList');
       if (!filtered.length) {
@@ -2621,7 +2674,7 @@
         </button>
       `;
       };
-      const chunkSize = watchLayout ? 24 : 120;
+      const chunkSize = watchLayout ? WATCH_LIST_PAGE_SIZE : 120;
       const initial = filtered.slice(0, chunkSize);
       setHTML(list, initial.map(itemHtml).join(''));
       if (filtered.length > initial.length) {
@@ -2648,16 +2701,18 @@
       this._historyLoadMoreObserver?.disconnect?.();
       this._historyLoadMoreObserver = null;
       if (this._historyLoadMoreScroll) {
-        document.getElementById('baHistory')?.removeEventListener('scroll', this._historyLoadMoreScroll);
+        this._historyLoadMoreRoot?.removeEventListener('scroll', this._historyLoadMoreScroll);
         this._historyLoadMoreScroll = null;
       }
+      this._historyLoadMoreRoot = null;
       this._historyLoadMoreEl?.remove?.();
       this._historyLoadMoreEl = null;
     },
 
     _mountHistoryLoadMore(list, items, start, chunkSize, itemHtml) {
-      const root = document.getElementById('baHistory');
+      const root = list;
       if (!root) return;
+      this._historyLoadMoreRoot = root;
       const marker = document.createElement('div');
       marker.className = 'ba-history__load-more';
       marker.setAttribute('aria-hidden', 'true');
@@ -2671,7 +2726,14 @@
         const next = items.slice(index, index + chunkSize);
         index += next.length;
         marker.remove();
-        if (next.length) list.insertAdjacentHTML('beforeend', next.map(itemHtml).join(''));
+        if (next.length) {
+          if (watchLayout) {
+            setHTML(list, next.map(itemHtml).join(''));
+            list.scrollTop = 0;
+          } else {
+            list.insertAdjacentHTML('beforeend', next.map(itemHtml).join(''));
+          }
+        }
         if (index < items.length) {
           list.appendChild(marker);
           if (this._historyLoadMoreObserver) {
@@ -2907,6 +2969,8 @@
     _rowsForThreadWindow(thread, blocks) {
       const state = thread?._baThreadWindow;
       if (!state || state.blocks !== blocks || !state.cache) return null;
+      state.limitRows = watchLayout ? 24 : 80;
+      state.limitNodes = watchLayout ? WATCH_THREAD_DOM_BUDGET : 1800;
       const cache = state.cache;
       const rowBudget = Math.max(24, Number(state.limitRows) || 24);
       const nodeBudget = Math.max(40, (Number(state.limitNodes) || WATCH_THREAD_DOM_BUDGET) - 2);
@@ -3368,6 +3432,7 @@
       } else if (state.loadOlder && state.start > 0) {
         window = extendOlder(state.start, state.end ?? blocks.length);
         state.loadOlder = false;
+        state.limitRows = rowBudget;
       } else {
         state.loadOlder = false;
         const startIndex = state.startKey != null && blockIndex.has(state.startKey)
@@ -3412,7 +3477,7 @@
     _loadMoreThreadHistory(thread) {
       const state = thread?._baThreadWindow;
       if (!state || state.start === null || state.start <= 0) return;
-      state.limitRows = Math.max(24, (Number(state.limitRows) || 24) + 24);
+      state.limitRows = watchLayout ? 24 : Math.max(80, (Number(state.limitRows) || 80) + 80);
       state.loadOlder = true;
       state.forceTail = false;
       state.cache = null;
@@ -4012,7 +4077,8 @@
       const cached = cacheOwner?._baBubbleCache;
       const watchMode = watchLayout && message.role !== 'system';
       const watchKey = rowKey ?? `${message._rowId || ''}:${message.role}`;
-      const watchExpanded = watchMode && this._watchExpandedRows?.has(watchKey);
+      const watchExpanded = watchMode && this._watchExpandedRows?.has(watchKey)
+        && String(message.content || '').length <= WATCH_MESSAGE_CHAR_LIMIT;
       const cacheable = message.role === 'user' || message.role === 'assistant' || message.role === 'system';
       const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : null;
       const cachedMeta = cached?._meta;
@@ -4085,7 +4151,7 @@
         } else {
           content = role === 'user' ? Dom.escapeHtml(raw) : this.renderRich(raw);
         }
-        if (shouldPreview) {
+        if (shouldPreview && !preview.truncated) {
           const label = watchExpanded ? t('收起') : t('展开全部');
           watchToggle = `<button type="button" class="ba-watch-expand" data-watch-expand="${Dom.escapeHtml(watchKey)}" aria-expanded="${String(watchExpanded)}">${label}</button>`;
         }

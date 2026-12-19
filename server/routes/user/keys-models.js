@@ -62,10 +62,11 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
 
     // 有序队列
     const queueResult = await pool.query(
-      `SELECT akm.model_id, akm.sort_order, m.name, m.provider, m.series, m.icon_url,
+      `SELECT akm.model_id, akm.sort_order, m.name, m.provider, p.name AS provider_name, p.base_url AS provider_base_url, m.series, m.icon_url,
               m.upstream_model_id, m.alias, m.benchmark_rankings
        FROM api_key_models akm
        LEFT JOIN models m ON m.id = akm.model_id
+       LEFT JOIN providers p ON p.id = m.provider
        WHERE akm.api_key_id = $1 AND akm.enabled IS DISTINCT FROM FALSE
        ORDER BY akm.sort_order ASC, akm.id ASC`,
       [apiKeyId]
@@ -75,6 +76,8 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
       id: row.model_id,
       name: row.name || row.model_id,
       provider: row.provider,
+      provider_name: row.provider_name || '',
+      provider_base_url: row.provider_base_url || '',
       series: row.series,
       icon_url: row.icon_url,
       upstream_model_id: row.upstream_model_id,
@@ -100,7 +103,7 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
     // 获取所有 Team 可用的模型（去重），并标记当前 Key 队列中的模型
     const placeholders = teamIds.map((_, i) => `$${i + 2}`).join(', ');
     const result = await pool.query(`
-      SELECT DISTINCT m.id, m.name, m.provider, p.name AS provider_name, m.series, m.description, m.enabled, m.icon_url,
+      SELECT DISTINCT m.id, m.name, m.provider, p.name AS provider_name, p.base_url AS provider_base_url, m.series, m.description, m.enabled, m.icon_url,
              m.upstream_model_id, m.alias, m.benchmark_rankings,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
              COALESCE(akm.model_id IS NOT NULL, FALSE) AS assigned,
@@ -215,7 +218,7 @@ router.get('/api-keys/:id/harness-models', requireAuth, async (req, res) => {
     if (!keyAccess) return res.status(404).json({ error: '密钥不存在' });
 
     const result = await pool.query(
-      `SELECT akhm.harness, akhm.model_id, m.name, m.series, m.icon_url, m.upstream_model_id, m.alias, m.benchmark_rankings, p.name AS provider_name
+      `SELECT akhm.harness, akhm.model_id, m.name, m.series, m.icon_url, m.upstream_model_id, m.alias, m.benchmark_rankings, p.name AS provider_name, p.base_url AS provider_base_url
        FROM api_key_harness_models akhm
        LEFT JOIN models m ON m.id = akhm.model_id
        LEFT JOIN providers p ON m.provider = p.id
@@ -234,6 +237,7 @@ router.get('/api-keys/:id/harness-models', requireAuth, async (req, res) => {
       alias: r.alias,
       benchmark_rankings: r.benchmark_rankings,
       provider_name: r.provider_name || '',
+      provider_base_url: r.provider_base_url || '',
       label: sourceLabel(r.harness),
     }));
     await attachBenchmarkRankings(pool, harnessModels);
@@ -321,6 +325,7 @@ router.put('/api-keys/:id/harness-models', requireAuth, auditMiddleware(ACTIONS.
         series_icon_url: model.series_icon_url || '',
         benchmark_rankings: model.benchmark_rankings || [],
         provider_name: model.provider_name || '',
+        provider_base_url: model.base_url || '',
         label: sourceLabel(harness),
         cleared: false,
       });
@@ -337,13 +342,13 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     const access = await getApiKeyAccess(pool, req.params.id, req.authUser.id);
     if (!access) return res.status(404).json({ error: '密钥不存在' });
     const [bindingRows, modelRows] = await Promise.all([
-      pool.query(`SELECT b.request_model_name, b.harness, b.model_id, m.name, m.series, m.icon_url, m.upstream_model_id, m.alias, m.benchmark_rankings, p.name AS provider_name,
+      pool.query(`SELECT b.request_model_name, b.harness, b.model_id, m.name, m.series, m.icon_url, m.upstream_model_id, m.alias, m.benchmark_rankings, p.name AS provider_name, p.base_url AS provider_base_url,
                  b.created_at, b.last_used_at
         FROM api_key_request_model_bindings b
         LEFT JOIN models m ON m.id = b.model_id
         LEFT JOIN providers p ON p.id = m.provider
         WHERE b.api_key_id = $1 ORDER BY b.request_model_name, b.harness NULLS FIRST`, [req.params.id]),
-      pool.query(`SELECT DISTINCT m.id, m.name, m.alias, m.upstream_model_id, m.series, m.icon_url, m.benchmark_rankings
+      pool.query(`SELECT DISTINCT m.id, m.name, m.alias, m.upstream_model_id, m.series, m.icon_url, m.benchmark_rankings, p.name AS provider_name, p.base_url AS provider_base_url
         FROM models m
         JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
         JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
@@ -368,6 +373,7 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
       alias: row.alias,
       benchmark_rankings: row.benchmark_rankings,
       provider_name: row.provider_name || '',
+      provider_base_url: row.provider_base_url || '',
       providerName: row.provider_name || '',
       created_at: row.created_at,
       createdAt: row.created_at,
@@ -415,6 +421,7 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
           providerName: check.row.provider_name || '',
           series: check.row.series,
           icon_url: check.row.icon_url,
+          provider_base_url: check.row.base_url || '',
           upstream_model_id: check.row.upstream_model_id,
           alias: check.row.alias,
           benchmark_rankings: check.row.benchmark_rankings,
@@ -457,6 +464,7 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
           series_icon_url: target?.series_icon_url || '',
           benchmark_rankings: target?.benchmark_rankings || [],
           provider_name: target?.providerName || '',
+          provider_base_url: target?.provider_base_url || '',
           providerName: target?.providerName || '',
           createdAt: row.created_at,
           created_at: row.created_at,
@@ -641,6 +649,7 @@ router.get(routeParametersPath, requireAuth, async (req, res) => {
       upstream_model_id: row.upstream_model_id,
       benchmark_rankings: row.benchmark_rankings,
       provider_name: row.provider_name,
+      provider_base_url: row.base_url || '',
       options: configuredRouteParameterOptions(row),
       settings: row.settings || {},
     }));
@@ -691,7 +700,10 @@ router.put(routeParametersPath, requireAuth, auditMiddleware(ACTIONS.API_KEY_MOD
         model_id: model.id,
         name: model.name || model.id,
         series: model.series,
+        icon_url: model.icon_url || '',
         series_icon_url: model.series_icon_url || '',
+        provider_name: model.provider_name || '',
+        provider_base_url: model.provider_base_url || model.base_url || '',
         benchmark_rankings: model.benchmark_rankings || [],
       });
     });

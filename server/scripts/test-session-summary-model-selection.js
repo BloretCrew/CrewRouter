@@ -51,12 +51,20 @@ const requestNameBindings = {
 };
 assert.deepStrictEqual(
   resolveModelQueueForRequest(requestNameBindings, { headers: { 'x-crewrouter-client': 'codex' }, body: { model: 'FAST-CHAT' } }),
-  { queue: ['model-codex-special'], requestSource: 'codex', harnessOverride: false, requestModelOverride: true, requestModelName: 'FAST-CHAT', mappingDenied: false },
+  {
+    queue: ['model-codex-special'], requestSource: 'codex', harnessOverride: false,
+    requestModelOverride: true, requestModelName: 'FAST-CHAT',
+    requestModelBindingKey: '["codex","fast-chat"]', requestModelKeyId: 501, mappingDenied: false
+  },
   'Harness 专属请求名映射应覆盖通用映射且名称比较不区分大小写'
 );
 assert.deepStrictEqual(
   resolveModelQueueForRequest(requestNameBindings, { headers: { 'x-crewrouter-client': 'claude_code' }, body: { model: 'fast-chat' } }),
-  { queue: ['model-general'], requestSource: 'claude_code', harnessOverride: false, requestModelOverride: true, requestModelName: 'fast-chat', mappingDenied: false },
+  {
+    queue: ['model-general'], requestSource: 'claude_code', harnessOverride: false,
+    requestModelOverride: true, requestModelName: 'fast-chat',
+    requestModelBindingKey: '[null,"fast-chat"]', requestModelKeyId: 501, mappingDenied: false
+  },
   '通用映射应适用于未设置专属映射的 Harness'
 );
 assert.deepStrictEqual(

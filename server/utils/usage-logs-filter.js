@@ -29,7 +29,9 @@ function normalizeRequestSource(raw) {
  */
 const MODELS_LATERAL_JOIN = `
       LEFT JOIN LATERAL (
-        SELECT chosen.id, chosen.name, chosen.upstream_model_id, chosen.alias, chosen.series
+        SELECT chosen.id, chosen.name, chosen.upstream_model_id, chosen.alias, chosen.series, chosen.icon_url,
+               chosen.provider AS provider_id, chosen_provider.name AS provider_name,
+               chosen_provider.base_url AS provider_base_url
         FROM (VALUES (u.model_id, u.provider_id)) AS logged(model_id, provider_id)
         LEFT JOIN models exact ON exact.id = logged.model_id
         LEFT JOIN LATERAL (
@@ -43,6 +45,7 @@ const MODELS_LATERAL_JOIN = `
           LIMIT 1
         ) upstream ON TRUE
         JOIN models chosen ON chosen.id = COALESCE(upstream.id, exact.id)
+        LEFT JOIN providers chosen_provider ON chosen_provider.id = chosen.provider
       ) m ON TRUE`;
 
 const MODEL_NAME_SELECT = `
@@ -62,6 +65,7 @@ function usageLogsSources({ admin = false, userQ, modelQ, providerQ }) {
     admin && USER_JOIN,
     'LEFT JOIN api_keys ak ON u.api_key_id = ak.id',
     MODELS_LATERAL_JOIN,
+    'LEFT JOIN series s ON LOWER(TRIM(s.name)) = LOWER(TRIM(m.series))',
     PROVIDER_JOIN,
   ].filter(Boolean).join('\n');
   return {
@@ -115,6 +119,12 @@ async function readUsageLogsPage(db, filter, columns, limit, offset) {
   const total = Number(rows[0].total);
   const logs = rows.filter(row => row.id != null).map(({ total: ignored, ...log }) => log);
   return { total, logs };
+}
+
+async function attachModelIcons(db, rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  const { attachModelSeriesIcons } = require('./model-series');
+  return attachModelSeriesIcons(db, rows);
 }
 
 /**
@@ -234,6 +244,7 @@ module.exports = {
   MODEL_NAME_SELECT,
   readUsageLogsExport,
   readUsageLogsPage,
+  attachModelIcons,
   usageLogsPageParams,
   normalizeRequestType,
   normalizeRequestSource,

@@ -61,6 +61,7 @@ router.get('/models', requireAuth, async (req, res) => {
         m.benchmark_rankings,
         m.provider,
         p.name AS provider_name,
+        p.base_url AS provider_base_url,
         m.input_price_per_1k_tokens,
         m.output_price_per_1k_tokens,
         m.model_multiplier,
@@ -122,6 +123,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         m.icon_url AS current_model_icon_url,
         m.benchmark_rankings AS current_model_benchmark_rankings,
         p.name AS current_model_provider_name,
+        p.base_url AS current_model_provider_base_url,
         mtr.ok AS current_model_test_ok,
         mtr.latency_ms AS current_model_test_latency_ms,
         mtr.tokens_per_second AS current_model_test_tokens_per_second,
@@ -174,11 +176,14 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                    'upstream_model_id', qm.upstream_model_id,
                    'alias', qm.alias,
                    'benchmark_rankings', qm.benchmark_rankings,
+                   'provider_name', qp.name,
+                   'provider_base_url', qp.base_url,
                    'sort_order', akm.sort_order
                  ) ORDER BY akm.sort_order ASC, akm.id ASC
                ) AS model_queue
         FROM api_key_models akm
         LEFT JOIN models qm ON qm.id = akm.model_id
+        LEFT JOIN providers qp ON qp.id = qm.provider
         WHERE akm.enabled IS DISTINCT FROM FALSE
         GROUP BY akm.api_key_id
       ) queue_agg ON queue_agg.api_key_id = ak.id
@@ -194,7 +199,8 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                    'upstream_model_id', hm.upstream_model_id,
                    'alias', hm.alias,
                    'benchmark_rankings', hm.benchmark_rankings,
-                   'provider_name', hp.name
+                   'provider_name', hp.name,
+                   'provider_base_url', hp.base_url
                  ) ORDER BY akhm.harness ASC
                ) AS harness_models
         FROM api_key_harness_models akhm
@@ -215,6 +221,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  'alias', bm.alias,
                  'benchmark_rankings', bm.benchmark_rankings,
                  'provider_name', bp.name,
+                 'provider_base_url', bp.base_url,
                  'created_at', b.created_at,
                  'last_used_at', b.last_used_at
                ) ORDER BY b.request_model_name, b.harness NULLS FIRST) AS request_model_bindings
@@ -251,31 +258,41 @@ router.get('/api-keys', requireAuth, async (req, res) => {
       permissions: Array.isArray(row.permissions) ? row.permissions : [],
       key_value: row.is_owner === true && canSeeSecret ? row.key_value : null,
     }));
-    for (const row of rows) {
+    const pendingRows = rows.map(row => {
       const currentModel = row.current_model_name ? {
+        id: row.current_model_id,
+        model_id: row.current_model_id,
         name: row.current_model_name,
         series: row.current_model_series,
         upstream_model_id: row.current_model_upstream_model_id,
         alias: row.current_model_alias,
         icon_url: row.current_model_icon_url,
+        provider_name: row.current_model_provider_name || '',
+        provider_base_url: row.current_model_provider_base_url || '',
         benchmark_rankings: row.current_model_benchmark_rankings
       } : null;
-      const queues = [
+      const models = [
         currentModel,
         ...(Array.isArray(row.model_queue) ? row.model_queue : []),
         ...(Array.isArray(row.harness_models) ? row.harness_models : []),
         ...(Array.isArray(row.request_model_bindings) ? row.request_model_bindings : [])
       ].filter(Boolean);
-      if (queues.length) {
-        await attachBenchmarkRankings(pool, queues);
-        await attachModelSeriesIcons(pool, queues);
-      }
+      return { row, currentModel, models };
+    });
+    const allModels = pendingRows.flatMap(item => item.models);
+    if (allModels.length) {
+      await attachBenchmarkRankings(pool, allModels);
+      await attachModelSeriesIcons(pool, allModels);
+    }
+    for (const { row, currentModel, models } of pendingRows) {
       if (currentModel) {
         row.current_model_series_icon_url = currentModel.series_icon_url || '';
         row.current_model_benchmark_rankings = currentModel.benchmark_rankings || [];
       } else {
         row.current_model_series_icon_url = '';
       }
+      const shared = models.find(model => !Object.prototype.hasOwnProperty.call(model, 'harness'));
+      if (shared) row.current_model_series_icon_url ||= shared.series_icon_url || '';
     }
     res.json(rows);
   } catch (error) {
@@ -631,18 +648,29 @@ router.get('/api-keys/:id/usage', requireAuth, async (req, res) => {
       SELECT
         DATE(ur.created_at) AS date,
         ur.model_id,
+        m.id AS model_record_id,
         m.name as model_name,
+        m.series,
+        m.alias,
+        m.upstream_model_id,
+        m.icon_url,
+        s.icon_url AS series_icon_url,
+        p.name AS provider_name,
+        p.base_url AS provider_base_url,
         SUM(ur.tokens_used) AS tokens,
         SUM(ur.cost) AS cost,
         COUNT(*) AS requests
       FROM usage_records ur
       LEFT JOIN models m ON ur.model_id = m.id
+      LEFT JOIN series s ON LOWER(TRIM(s.name)) = LOWER(TRIM(m.series))
+      LEFT JOIN providers p ON p.id = m.provider
       WHERE ur.api_key_id = $1
-      GROUP BY DATE(ur.created_at), ur.model_id, m.name
+      GROUP BY DATE(ur.created_at), ur.model_id, m.id, m.name, m.series, m.alias,
+        m.upstream_model_id, m.icon_url, s.icon_url, p.name, p.base_url
       ORDER BY date DESC
       LIMIT 100
     `, [req.params.id]);
-    res.json(result.rows);
+    res.json(await attachModelSeriesIcons(pool, result.rows));
   } catch (error) {
     Logger.error('[获取密钥用量] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

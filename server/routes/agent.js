@@ -74,7 +74,8 @@ function redactError(text) {
 
 async function loadUsableModel(userId, modelId) {
   const result = await pool.query(
-    `SELECT m.id, m.name, m.provider, m.enabled,
+    `SELECT m.id, m.name, m.provider, m.enabled, m.series, m.alias,
+            m.icon_url,
             COALESCE(m.output_kind, 'chat') AS output_kind,
             COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
             m.model_multiplier
@@ -223,6 +224,7 @@ async function callManageModel(model, messages) {
     const response = await quotaFetch(urlCheck.url.toString(), {
       quotaProvider: provider,
       quotaKey: attempts[i],
+      quotaModel: model,
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -384,6 +386,7 @@ router.post('/images', requireAuth, async (req, res) => {
         const response = await quotaFetch(urlCheck.url.toString(), {
           quotaProvider: provider,
           quotaKey: attempts[i],
+          quotaModel: model,
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attempts[i]}` },
           body: JSON.stringify({

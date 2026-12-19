@@ -336,18 +336,26 @@
     let modelIconHtml = '';
     if (role === 'assistant' && meta) {
       modelName = meta.modelDisplayName || meta.model || t('助手');
-      const modelInfo = this.modelInfo?.[meta.model];
-      if (modelInfo?.seriesIconUrl) {
-        const rawIconUrl = String(modelInfo.seriesIconUrl || '').trim();
-        let iconUrl = '';
-        if (/^https?:\/\//i.test(rawIconUrl)) {
-          try { iconUrl = new URL(rawIconUrl).href; } catch (_) {}
-        } else if (/^\/icons\/[a-z0-9_./-]+$/i.test(rawIconUrl)
-          && !/[?#]/.test(rawIconUrl)
-          && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')) {
-          iconUrl = rawIconUrl;
+      const modelId = String(meta.model || '');
+      const modelInfo = (modelId && (this.modelInfo?.[modelId] || this.models?.find(model => String(model.id) === modelId))) || null;
+      const iconModel = modelInfo || (modelId ? {} : null);
+      if (iconModel) {
+        modelIconHtml = window.ModelIcon?.modelIconHtml(iconModel, {
+          className: 'pg-msg-avatar-icon',
+          escape: this.escapeHtml
+        }) || '';
+        if (!modelIconHtml) {
+          const rawIconUrl = String(modelInfo?.seriesIconUrl || modelInfo?.series_icon_url || modelInfo?.icon_url || '').trim();
+          let iconUrl = '';
+          if (/^https?:\/\//i.test(rawIconUrl)) {
+            try { iconUrl = new URL(rawIconUrl).href; } catch (_) {}
+          } else if (/^\/icons\/[a-z0-9_./-]+$/i.test(rawIconUrl)
+            && !/[?#]/.test(rawIconUrl)
+            && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')) {
+            iconUrl = rawIconUrl;
+          }
+          if (iconUrl) modelIconHtml = `<img src="${this.escapeHtml(iconUrl)}" alt="" class="pg-msg-avatar-icon" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
         }
-        if (iconUrl) modelIconHtml = `<img src="${this.escapeHtml(iconUrl)}" alt="" class="pg-msg-avatar-icon">`;
       }
     }
 

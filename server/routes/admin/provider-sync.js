@@ -49,22 +49,28 @@ const { attachModelSeriesIcons, fillMissingModelSeries } = require('../../utils/
  * @param {Set<string>|string[]} upstreamIds
  */
 async function findStaleModelsForProvider(providerId, upstreamIds) {
-  const providerResult = await pool.query('SELECT name FROM providers WHERE id = $1', [providerId]);
+  const providerResult = await pool.query('SELECT name, base_url FROM providers WHERE id = $1', [providerId]);
   const providerName = providerResult.rows[0]?.name || '';
+  const providerBaseUrl = providerResult.rows[0]?.base_url || '';
   const upstreamSet = upstreamIds instanceof Set
     ? upstreamIds
     : new Set((upstreamIds || []).map(String));
   const existingResult = await pool.query(
-    'SELECT id, name, upstream_model_id, enabled, series FROM models WHERE provider = $1',
+    'SELECT id, name, upstream_model_id, alias, enabled, series, icon_url FROM models WHERE provider = $1',
     [providerId]
   );
   const existingModels = existingResult.rows.map(r => ({
     id: r.upstream_model_id || r.id,
+    model_id: r.id,
     name: r.name || r.upstream_model_id || r.id,
+    alias: r.alias || '',
     systemId: r.id,
     enabled: r.enabled,
     series: r.series || '',
-    provider_name: providerName
+    icon_url: r.icon_url || '',
+    upstream_model_id: r.upstream_model_id || '',
+    provider_name: providerName,
+    provider_base_url: providerBaseUrl
   }));
   await attachModelSeriesIcons(pool, existingModels);
   const existingModelsById = new Map(existingModels.map(model => [String(model.systemId), model]));
@@ -73,10 +79,18 @@ async function findStaleModelsForProvider(providerId, upstreamIds) {
     const key = r.upstream_model_id || r.id;
     const model = existingModelsById.get(String(r.id));
     existingById.set(key, {
+      id: r.id,
+      model_id: r.id,
+      upstream_model_id: r.upstream_model_id || '',
       systemId: r.id,
       enabled: r.enabled,
       name: model?.name || r.name || r.upstream_model_id || r.id,
-      series_icon_url: model?.series_icon_url || ''
+      alias: model?.alias || '',
+      series: model?.series || '',
+      icon_url: model?.icon_url || '',
+      series_icon_url: model?.series_icon_url || '',
+      provider_name: providerName,
+      provider_base_url: providerBaseUrl
     });
   });
   const staleModels = existingModels.filter(m => !upstreamSet.has(m.id));
@@ -108,6 +122,7 @@ router.get('/providers/:id/fetch-models', requireAuth, requireProviderManager, a
     const enrichedModels = models.map(model => ({
       ...model,
       provider_name: provider.name,
+      provider_base_url: provider.base_url || '',
       upstream_model_id: model.id
     }));
     await attachModelSeriesIcons(pool, enrichedModels);
@@ -308,14 +323,27 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
     if (fingerprint(locked.rows[0]) !== expected) {
       throw Object.assign(new Error('供应商配置已变更，请刷新模型列表后重试'), { status: 409 });
     }
+    const provider = locked.rows[0];
     const existingResult = await client.query(
-      'SELECT id, name, upstream_model_id, enabled, series FROM models WHERE provider = $1 ORDER BY id FOR UPDATE', [providerId]
+      'SELECT id, name, upstream_model_id, alias, enabled, series, icon_url FROM models WHERE provider = $1 ORDER BY id FOR UPDATE', [providerId]
     );
     const existingByUpstream = new Map();
     for (const row of existingResult.rows) {
       const key = row.upstream_model_id || row.id;
       if (existingByUpstream.has(key)) throw Object.assign(new Error('供应商存在重复上游模型映射，请先对账'), { status: 409 });
-      existingByUpstream.set(key, { systemId: row.id, enabled: row.enabled, name: row.name, series: row.series || '' });
+      existingByUpstream.set(key, {
+        id: row.id,
+        model_id: row.id,
+        upstream_model_id: row.upstream_model_id || '',
+        systemId: row.id,
+        enabled: row.enabled,
+        name: row.name,
+        alias: row.alias || '',
+        series: row.series || '',
+        icon_url: row.icon_url || '',
+        provider_name: provider.name || '',
+        provider_base_url: provider.base_url || ''
+      });
     }
     const addedModels = [];
     const frontierCandidateIds = [];
@@ -332,8 +360,19 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
         const id = crypto.randomUUID();
         await client.query(`INSERT INTO models (id, name, provider, enabled, upstream_model_id)
           VALUES ($1, $2, $3, TRUE, $4)`, [id, modelId, providerId, modelId]);
-        existingByUpstream.set(modelId, { systemId: id, enabled: true, name: modelId, series: '' });
-        addedModels.push({ id, upstream_model_id: modelId, name: modelId, series: '' });
+        const added = {
+          id,
+          model_id: id,
+          upstream_model_id: modelId,
+          name: modelId,
+          alias: '',
+          series: '',
+          icon_url: '',
+          provider_name: provider.name || '',
+          provider_base_url: provider.base_url || ''
+        };
+        existingByUpstream.set(modelId, added);
+        addedModels.push(added);
         frontierCandidateIds.push(id);
       }
     }
@@ -362,9 +401,14 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
     catch (error) { Logger.warn('[同步模型] 提交后缓存失效失败:', error.message); }
     const selectedModels = selectedIds.map(upstreamId => ({
       id: existingByUpstream.get(upstreamId).systemId,
+      model_id: existingByUpstream.get(upstreamId).systemId,
       upstream_model_id: upstreamId,
       name: existingByUpstream.get(upstreamId).name || upstreamId,
-      series: existingByUpstream.get(upstreamId).series || ''
+      alias: existingByUpstream.get(upstreamId).alias || '',
+      series: existingByUpstream.get(upstreamId).series || '',
+      icon_url: existingByUpstream.get(upstreamId).icon_url || '',
+      provider_name: existingByUpstream.get(upstreamId).provider_name || provider.name || '',
+      provider_base_url: existingByUpstream.get(upstreamId).provider_base_url || provider.base_url || ''
     }));
     await attachModelSeriesIcons(pool, addedModels);
     await attachModelSeriesIcons(pool, selectedModels);

@@ -16,8 +16,8 @@ const ProviderModelPicker = (() => {
     } catch (_) { return ''; }
   };
   const seriesIconHtml = (row, className = 'provider-model-series-icon') => {
-    const url = safeIconUrl(row?.series_icon_url);
-    return url ? `<img class="${className}" src="${escape(url)}" alt="" onerror="this.remove()">` : '';
+    const url = window.ModelIcon?.resolveModelIconUrl(row) || safeIconUrl(row?.series_icon_url) || safeIconUrl(row?.icon_url);
+    return url ? `<img class="${className}" src="${escape(url)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '';
   };
   let active = null;
 
@@ -131,11 +131,32 @@ const ProviderModelPicker = (() => {
           return {
             ...model,
             id: String(model.id),
+            model_id: existingModel?.model_id || existingModel?.systemId || '',
+            systemId: existingModel?.systemId || existingModel?.model_id || '',
+            upstream_model_id: model.upstream_model_id || existingModel?.upstream_model_id || String(model.id),
+            alias: model.alias || existingModel?.alias || '',
+            series: model.series || existingModel?.series || '',
+            provider_name: model.provider_name || existingModel?.provider_name || data.provider_name || providerName || '',
+            provider_base_url: model.provider_base_url || existingModel?.provider_base_url || '',
+            icon_url: model.icon_url || existingModel?.icon_url || '',
             series_icon_url: model.series_icon_url || existingModel?.series_icon_url || '',
             status: existingModel ? (existingModel.enabled ? 'enabled' : 'disabled') : 'new'
           };
         });
-        rows.push(...existing.filter(model => !upstream.has(String(model.id))).map(model => ({ ...model, id: String(model.id), status: 'stale' })));
+        rows.push(...existing.filter(model => !upstream.has(String(model.id))).map(model => ({
+          ...model,
+          id: String(model.id),
+          model_id: model.model_id || model.systemId || '',
+          systemId: model.systemId || model.model_id || '',
+          upstream_model_id: model.upstream_model_id || String(model.id),
+          alias: model.alias || '',
+          series: model.series || '',
+          provider_name: model.provider_name || data.provider_name || providerName || '',
+          provider_base_url: model.provider_base_url || '',
+          icon_url: model.icon_url || '',
+          series_icon_url: model.series_icon_url || '',
+          status: 'stale'
+        })));
         selected = new Set([...byId].filter(([, model]) => model.enabled).map(([id]) => id));
         loaded = true;
         find('[data-provider-name]').textContent = data.provider_name || providerName;
@@ -163,7 +184,19 @@ const ProviderModelPicker = (() => {
           }
           addedModels = enabledModelIds.filter(id => !initialExistingIds.has(id)).map(id => {
             const model = confirmed.get(id);
-            return { ...model, series_icon_url: model.series_icon_url || rows.find(row => row.id === id)?.series_icon_url || '' };
+            const row = rows.find(item => item.id === id);
+            return {
+              ...model,
+              model_id: model.model_id || model.systemId || row?.model_id || row?.systemId || '',
+              systemId: model.systemId || model.model_id || row?.systemId || row?.model_id || '',
+              upstream_model_id: model.upstream_model_id || row?.upstream_model_id || id,
+              alias: model.alias || row?.alias || '',
+              series: model.series || row?.series || '',
+              provider_name: model.provider_name || row?.provider_name || providerName || '',
+              provider_base_url: model.provider_base_url || row?.provider_base_url || '',
+              icon_url: model.icon_url || row?.icon_url || '',
+              series_icon_url: model.series_icon_url || row?.series_icon_url || ''
+            };
           });
         }
         showToast?.(t('模型列表已保存'), 'success');

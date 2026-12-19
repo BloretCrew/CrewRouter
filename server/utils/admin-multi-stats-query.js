@@ -50,14 +50,18 @@ async function readAdminMultiStats(db, query, { start, end }) {
   const modelJoin = `
     LEFT JOIN models exact ON exact.id = logged.model_id
     LEFT JOIN LATERAL (
-      SELECT candidate.id, candidate.name
+      SELECT candidate.id, candidate.name, candidate.alias, candidate.series, candidate.icon_url,
+        candidate.upstream_model_id,
+        candidate_provider.name AS provider_name, candidate_provider.base_url AS provider_base_url
       FROM models candidate
+      LEFT JOIN providers candidate_provider ON candidate_provider.id = candidate.provider
       WHERE exact.id IS NULL
         AND candidate.provider = logged.provider_id
         AND candidate.upstream_model_id = logged.model_id
       ORDER BY candidate.id
       LIMIT 1
-    ) upstream ON TRUE`;
+    ) upstream ON TRUE
+    LEFT JOIN providers exact_provider ON exact_provider.id = exact.provider`;
   const { rows: statsRows } = await db.query(`
     WITH details AS (
       SELECT u.user_id, usr.username, usr.team_id, t.name AS team_name,
@@ -89,7 +93,14 @@ async function readAdminMultiStats(db, query, { start, end }) {
       ORDER BY requests DESC
       LIMIT 500
     ), combinations AS (
-      SELECT logged.*, COALESCE(NULLIF(CASE WHEN exact.id IS NOT NULL THEN exact.name ELSE upstream.name END, ''), '未知模型') AS model_name
+      SELECT logged.*,
+        COALESCE(NULLIF(CASE WHEN exact.id IS NOT NULL THEN exact.name ELSE upstream.name END, ''), '未知模型') AS model_name,
+        CASE WHEN exact.id IS NOT NULL THEN exact.alias ELSE upstream.alias END AS model_alias,
+        CASE WHEN exact.id IS NOT NULL THEN exact.series ELSE upstream.series END AS model_series,
+        CASE WHEN exact.id IS NOT NULL THEN exact.icon_url ELSE upstream.icon_url END AS model_icon_url,
+        COALESCE(exact.upstream_model_id, upstream.upstream_model_id) AS model_upstream_model_id,
+        COALESCE(exact_provider.name, upstream.provider_name, NULLIF(p.name, '')) AS model_provider_name,
+        COALESCE(exact_provider.base_url, upstream.provider_base_url, p.base_url) AS model_provider_base_url
       FROM top_combinations logged
       ${modelJoin}
     ), active_models AS (
@@ -106,8 +117,26 @@ async function readAdminMultiStats(db, query, { start, end }) {
         COUNT(DISTINCT provider_id)::int AS active_providers, COUNT(DISTINCT request_source)::int AS active_sources
       FROM grouped
     )
-    SELECT to_jsonb(summary) AS summary, combinations.*, combinations.requests IS NOT NULL AS has_combination
+    SELECT to_jsonb(summary) AS summary,
+      combinations.*,
+      CASE WHEN exact.id IS NOT NULL THEN exact.name ELSE upstream.name END AS selected_model_name,
+      CASE WHEN exact.id IS NOT NULL THEN exact.alias ELSE upstream.alias END AS selected_model_alias,
+      CASE WHEN exact.id IS NOT NULL THEN exact.series ELSE upstream.series END AS selected_model_series,
+      CASE WHEN exact.id IS NOT NULL THEN exact.icon_url ELSE upstream.icon_url END AS selected_model_icon_url,
+      COALESCE(exact.upstream_model_id, upstream.upstream_model_id) AS selected_model_upstream_model_id,
+      COALESCE(exact_provider.name, upstream.provider_name, NULLIF(p.name, '')) AS selected_model_provider_name,
+      COALESCE(exact_provider.base_url, upstream.provider_base_url, p.base_url) AS selected_model_provider_base_url,
+      combination_series.icon_url AS selected_model_series_icon_url,
+      combinations.requests IS NOT NULL AS has_combination
     FROM summary LEFT JOIN combinations ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT series.icon_url
+      FROM series
+      WHERE combinations.model_series IS NOT NULL
+        AND LOWER(TRIM(series.name)) = LOWER(TRIM(combinations.model_series))
+        AND NULLIF(TRIM(series.icon_url), '') IS NOT NULL
+      LIMIT 1
+    ) combination_series ON TRUE
     ORDER BY combinations.requests DESC
   `, params);
   const { summary } = statsRows[0];

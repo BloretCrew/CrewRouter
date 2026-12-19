@@ -134,8 +134,18 @@ async function testTraceReads() {
 
 function testSessionMerging() {
   const source = read('routes/sessions-view.js');
-  const context = { crypto: require('crypto'), parseMessagesToEvents: () => [{ type: 'text', role: 'user', text: 'same' }], truncStr: value => value, LIMIT_THINKING: 300, LIMIT_TEXT: 2000, MAX_EVENTS_PER_RECORD: 120 };
+  const context = {
+    crypto: require('crypto'),
+    parseMessagesToEvents: () => [{ type: 'text', role: 'user', text: 'same' }],
+    truncStr: value => value,
+    LIMIT_THINKING: 300,
+    LIMIT_TEXT: 2000,
+    MAX_EVENTS_PER_RECORD: 120,
+  };
   vm.createContext(context);
+  for (const name of ['cleanDisplayText', 'isSystemTextEvent', 'appendResponseEvents', 'matchCommonPrefix', 'isSameMessageEvents']) {
+    vm.runInContext(functionSource(source, name), context);
+  }
   vm.runInContext(functionSource(source, 'buildDetailRecords'), context);
   const records = context.buildDetailRecords([row, { ...row, id: 8, response_model: 'other' }]);
   assert.strictEqual(records.length, 1);
@@ -173,7 +183,11 @@ async function testIndependentWrites() {
   stream.push('data: {"model":"up');
   stream.push('stream"}\r\n\r\ndata: [DONE]\n\n');
   stream.finish();
-  await context.recordUsage(41, 'local', 12, 12, 0.125, [], 'text', { promptTokens: 8, completionTokens: 4 }, null, {}, 'stop', { body: {} }, identity.snapshot());
+  await context.recordUsage(
+    41, 'local', 12, 12, 0, 0, 0.125,
+    [], 'text', { promptTokens: 8, completionTokens: 4 },
+    null, {}, 'stop', { body: {} }, identity.snapshot(), undefined
+  );
   assert.strictEqual(calls.length, 1);
   const [call] = calls;
   for (const field of MODEL_IDENTITY_COLUMNS) assert(call.sql.includes(field));
@@ -335,11 +349,13 @@ async function testUsagePagination(client) {
       request_source TEXT, user_agent TEXT, latency_ms INT, ip_address TEXT, plugin_meta JSONB,
       cost NUMERIC, created_at TIMESTAMPTZ, requested_model TEXT, resolved_model TEXT, response_model TEXT,
       is_stream BOOLEAN, ttft_ms INT, tpot_ms NUMERIC, output_tps NUMERIC, e2e_ms INT,
-      upstream_processing_ms INT, service_tier TEXT
+      upstream_processing_ms INT, service_tier TEXT,
+      oauth_authorization_id BIGINT, oauth_client_id TEXT
     );
     CREATE TEMP TABLE users (id INTEGER PRIMARY KEY, username TEXT);
     CREATE TEMP TABLE api_keys (id INTEGER PRIMARY KEY, key_prefix TEXT, name TEXT);
-    CREATE TEMP TABLE models (id TEXT PRIMARY KEY, name TEXT, provider TEXT, upstream_model_id TEXT, alias TEXT, series TEXT);
+    CREATE TEMP TABLE models (id TEXT PRIMARY KEY, name TEXT, provider TEXT, upstream_model_id TEXT, alias TEXT, series TEXT, icon_url TEXT);
+    CREATE TEMP TABLE series (name TEXT PRIMARY KEY, icon_url TEXT);
     CREATE TEMP TABLE providers (id TEXT PRIMARY KEY, name TEXT);
     INSERT INTO users VALUES (41, 'Alice'), (42, 'Bob');
     INSERT INTO providers VALUES ('primary', 'Primary');
@@ -450,7 +466,7 @@ async function testUsageExport(client) {
     const [header, ...limited] = await exportLines({ limit: '2' });
     assert.equal(header, [
       '时间', ...(admin ? ['用户名', '用户ID'] : []), '模型', '上游模型ID', '系列', '供应商',
-      'Key前缀', 'Key名称', '请求类型', '客户端', '总Token', '输入Token', '输出Token', '缓存Token',
+      'Key前缀', 'Key名称', 'OAuth 客户端', 'OAuth 授权 ID', '请求类型', '客户端', '总Token', '输入Token', '输出Token', '缓存Token',
       '积分', '延迟ms', '流式', 'TTFTms', 'TPOTms', '输出TPS', 'E2Ems', '上游处理ms', '服务层级',
       'IP', ...(admin ? ['自定义提示词文件'] : []), '客户端请求模型', '路由模型', '上游响应模型',
     ].join(','));
@@ -467,7 +483,7 @@ async function testUsageExport(client) {
     assert.equal(filtered.length, 1);
     assert.equal(filtered[0], [
       '2026-10-21 12:00:00', ...(admin ? ['Alice', '41'] : []), 'Resolved model', 'upstream', 'series',
-      'Primary', 'sk-test', '"key,""quoted"""', '', 'Codex', '0', '0', '0', '0', '0', '0', '否',
+      'Primary', 'sk-test', '"key,""quoted"""', '', '', '', 'Codex', '0', '0', '0', '0', '0', '0', '否',
       '0', '1.25', '80', '120', '90', 'priority', '127.0.0.1', ...(admin ? ['"notes.md,guide.md"'] : []),
       "'=client", 'route', 'response-1',
     ].join(','));

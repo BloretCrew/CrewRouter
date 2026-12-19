@@ -1,20 +1,22 @@
 // public/js/admin/models-03-sticky-series.js — extracted model admin methods.
 (function (parts) {
   'use strict';
-  const safeSeriesIconUrl = value => {
-    const raw = String(value ?? '').trim();
-    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
-    if (raw.startsWith('/')) {
-      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
-      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
-      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
-    }
-    if (!/^https?:\/\//i.test(raw)) return '';
-    try {
-      const url = new URL(raw);
-      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
-    } catch (_) { return ''; }
-  };
+    const safeSeriesIconUrl = value => {
+      const shared = window.ModelIcon?.safeIconUrl?.(value);
+      if (shared) return shared;
+      const raw = String(value ?? '').trim();
+      if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
+      if (raw.startsWith('/')) {
+        if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
+        if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
+        return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
+      }
+      if (!/^https?:\/\//i.test(raw)) return '';
+      try {
+        const url = new URL(raw);
+        return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
+      } catch (_) { return ''; }
+    };
   Object.assign(parts, {
     showBatchSetSeriesModal() {
       const ids = [...this.selectedModels];
@@ -25,10 +27,10 @@
       const listEl = document.getElementById('batchSetSeriesModelsList');
       const selectedModels = this.modelsData.filter(m => ids.includes(m.id));
       setHTML(listEl, selectedModels.map(m => {
-        const seriesIconUrl = safeSeriesIconUrl(m.series_icon_url);
+        const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(m) || safeSeriesIconUrl(m.series_icon_url);
         return `
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
-          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
+          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
           <span style="color:var(--muted-foreground);">${t('当前系列:')} ${escapeHtml(m.series || t('无'))}</span>
         </div>
       `;

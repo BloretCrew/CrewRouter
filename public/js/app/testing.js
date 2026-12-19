@@ -565,6 +565,18 @@
       `;
 
       const rowsHtml = results.map(r => {
+        const modelIdentity = String(r.modelId || r.model_id || '');
+        const lookupModel = modelIdentity ? (this._findLibraryModel?.(modelIdentity)
+          || this._getLibraryModelTestLookup?.()?.get(modelIdentity)?.[0]?.model
+          || null) : null;
+        const iconModel = lookupModel || {
+          series_icon_url: r.series_icon_url || '',
+          icon_url: r.icon_url || ''
+        };
+        const modelIcon = window.ModelIcon?.modelIconHtml(iconModel, {
+          className: 'model-test-row-model-icon',
+          escape: escapeHtml
+        }) || '';
         if (r.ok) {
           const modelLabel = r.model || r.modelId || t('未知模型');
           const providerLabel = r.provider
@@ -577,7 +589,7 @@
             <div class="model-test-row">
               <div class="model-test-row-icon model-test-result-pass">&#10003;</div>
               <div class="model-test-row-model">
-                ${escapeHtml(modelLabel)}
+                <span class="model-test-row-model-line">${modelIcon}<span>${escapeHtml(modelLabel)}</span></span>
                 <div style="font-size:11px;color:var(--muted-foreground);margin-top:1px;">${providerLabel}</div>
               </div>
               <div class="model-test-row-stats">
@@ -605,7 +617,7 @@
           return `
             <div class="model-test-row">
               <div class="model-test-row-icon model-test-result-fail">&#10007;</div>
-              <div class="model-test-row-model">${escapeHtml(modelLabel)}${providerLabel}</div>
+              <div class="model-test-row-model"><span class="model-test-row-model-line">${modelIcon}<span>${escapeHtml(modelLabel)}</span></span>${providerLabel}</div>
               <div class="model-test-row-error-wrap">
                 <div class="model-test-row-error" title="${escapeHtml(errorText)}">${escapeHtml(errorText)}</div>
                 <button type="button" class="blora-button model-test-row-error-toggle" data-variant="ghost" data-size="sm" aria-expanded="false" onclick="app.toggleModelTestError(this)">${t('展开')}</button>

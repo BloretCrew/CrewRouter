@@ -119,8 +119,12 @@
         card(t('吞吐达标率'), thresholdText)
       ].join(''));
 
-      const modelRows = (data.byModel || []).map(row => `<tr>
-        <td>${escapeHtml(row.name || row.id || '-')}</td>
+      const modelRows = (data.byModel || []).map(row => {
+        const modelLabel = row.name || row.id || '-';
+        const modelDisplay = window.ModelIcon?.modelDisplayHtml?.(row, modelLabel, { className: 'model-inline-icon', escape: escapeHtml })
+          || escapeHtml(modelLabel);
+        return `<tr>
+        <td>${modelDisplay}</td>
         <td style="text-align:right;">${Number(row.requests || 0).toLocaleString('zh-CN')}</td>
         <td style="text-align:right;">${Number(row.measuredRequests || 0).toLocaleString('zh-CN')}</td>
         <td style="text-align:right;">${this._latencyMs(row.ttft?.p50)}</td>
@@ -131,7 +135,8 @@
         <td style="text-align:right;">${this._latencyTps(row.outputTps?.p50)}</td>
         <td style="text-align:right;">${this._latencyMs(row.e2e?.p95)}</td>
         <td style="text-align:right;">${this._latencyPercent(row.cacheHitRate)}</td>
-      </tr>`).join('');
+      </tr>`;
+      }).join('');
       setHTML(document.getElementById('adminLatencyModelTableBody'), modelRows || `<tr><td colspan="11" style="text-align:center;padding:18px;color:var(--muted-foreground);">${t('暂无数据')}</td></tr>`);
 
       const providerRows = (data.byProvider || []).map(row => `<tr>

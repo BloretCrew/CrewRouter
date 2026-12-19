@@ -96,11 +96,13 @@
                 const finalTag = log.is_final
                   ? ''
                   : '<span style="margin-left:4px;font-size:10px;padding:1px 5px;border-radius:4px;background:var(--muted);color:var(--muted-foreground);">' + t('重试') + '</span>';
+                const modelLabel = log.model_name || log.model_id || '-';
+                const modelHtml = window.ModelIcon?.modelDisplayHtml?.(log, modelLabel, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(modelLabel);
                 return `
                 <tr style="cursor:pointer;" onclick="adminApp.showErrorDetail(${idx})">
                   <td style="white-space:nowrap;">${CRTime.formatTime(log.created_at)}</td>
                   <td>${escapeHtml(log.username || String(log.user_id || '-'))}</td>
-                  <td>${escapeHtml(log.model_name || log.model_id || '-')}${finalTag}</td>
+                  <td>${modelHtml}${finalTag}</td>
                   <td>${renderProviderNameTag(log.provider_name || log.provider_id) || '<span class="model-provider-missing">-</span>'}</td>
                   <td>${statusBadge(log.status_code)}</td>
                   <td style="font-size:12px;">${escapeHtml(log.error_type || '-')}</td>
@@ -140,7 +142,7 @@
       const rows = [
         [t('时间'), CRTime.formatTime(log.created_at)],
         [t('用户'), escapeHtml(log.username || (log.user_id != null ? `ID: ${log.user_id}` : '-'))],
-        [t('模型'), escapeHtml(log.model_name || log.model_id || '-')],
+        [t('模型'), window.ModelIcon?.modelDisplayHtml?.(log, log.model_name || log.model_id || '-', { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(log.model_name || log.model_id || '-')],
         [t('系列'), escapeHtml(log.series || '-')],
         [t('上游模型 ID'), escapeHtml(log.upstream_model_id || log.model_id || '-')],
         [t('供应商'), renderProviderNameTag(log.provider_name || log.provider_id) || '<span class="model-provider-missing">-</span>'],

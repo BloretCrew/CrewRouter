@@ -106,7 +106,7 @@ async _expandLibraryProvidersInitial(container) {
         <div class="model-library-item-info">
           <div class="model-library-item-name">
             ${isKeyPicker ? '' : `<button type="button" class="blora-button model-star-btn ${isStarred ? 'starred' : ''}" data-variant="ghost" data-size="icon" title="${isStarred ? t('取消星标') : t('星标此模型')}" aria-label="${isStarred ? t('取消星标') : t('星标此模型')}" aria-pressed="${isStarred ? 'true' : 'false'}" onclick="event.stopPropagation();app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})">${this._libIcon(isStarred ? 'star.fill' : 'star', 14)}</button>`}
-            ${safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">` : ''}
+            ${window.ModelIcon?.modelIconHtml(model, { className: 'ml-model-series-icon', escape: escapeHtml }) || (safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '')}
             <span>${escapeHtml(model.name)}</span>
             <div class="model-item-badges">
               ${testBadgeHtml}
@@ -217,7 +217,7 @@ async _expandLibraryProvidersInitial(container) {
         <div class="model-library-item-info">
           <div class="model-library-item-name">
             <button type="button" class="blora-button ml-model-star-btn ${isStarred ? 'starred' : ''}" data-variant="ghost" data-size="icon" title="${isStarred ? t('取消星标') : t('星标此模型')}" aria-label="${isStarred ? t('取消星标') : t('星标此模型')}" aria-pressed="${isStarred ? 'true' : 'false'}" onclick="event.stopPropagation();app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})">${isStarred ? '<span data-fluent-icon="star-16-filled" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="star-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</button>
-            ${safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="this.remove()">` : ''}
+            ${window.ModelIcon?.modelIconHtml(model, { className: 'ml-model-series-icon', escape: escapeHtml }) || (safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '')}
             <span class="ml-model-name" title="${modelName}">${modelName}</span>
             ${this._renderModelMultiplierTip(model, { showPrices: true })}
           </div>

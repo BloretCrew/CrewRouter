@@ -144,6 +144,14 @@ async function ensureRequestQuotaSchema(db) {
     ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS termination_quality JSONB NOT NULL DEFAULT '{}';
     CREATE INDEX IF NOT EXISTS idx_request_attempt_running_owner ON request_attempts(owner_id) WHERE status='running';
     ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS capture_mode TEXT NOT NULL DEFAULT 'async';
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_id TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_series TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_alias TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_upstream_model_id TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_provider_name TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_provider_base_url TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_icon_url TEXT;
+    ALTER TABLE request_attempts ADD COLUMN IF NOT EXISTS model_series_icon_url TEXT;
     ALTER TABLE request_quota_samples ADD COLUMN IF NOT EXISTS normalized_snapshot JSONB NOT NULL DEFAULT '{}';
     UPDATE request_quota_samples s SET normalized_snapshot=jsonb_build_object(
       'account_id',o.account_id,'observed_at',o.observed_at,'checked_at',o.checked_at,'status',o.status,'quality',o.quality,
@@ -241,12 +249,15 @@ async function beginAttempt(context = {}, provider, key, options = {}) {
     const text = field => context[field] == null ? null : history.safeText(context[field], provider);
     await client.query(`INSERT INTO request_attempts(id,logical_request_id,user_id,team_id,api_key_id,project_id,session_id,
       source,platform,model,requested_model,streaming,provider_id,account_id,credential_identity,config_version,started_at,status,capture_status,
-      capture_mode,owner_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'running',$18,$19,$20)`,
+      capture_mode,owner_id,model_id,model_series,model_alias,model_upstream_model_id,model_provider_name,model_provider_base_url,
+      model_icon_url,model_series_icon_url)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'running',$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
     [id, context.logical_request_id || crypto.randomUUID(), context.user_id || null, context.team_id || null, context.api_key_id || null,
       text('project_id'), text('session_id'), text('source'), text('platform'), text('model'), text('requested_model'), !!context.streaming,
       provider.id, accountId, identity?.identity || null, identity ? configIdentity(provider, identity.identity) : null, started,
-      reason ? 'unsupported' : 'pending', strict ? 'strict' : 'async', ownerId]);
+      reason ? 'unsupported' : 'pending', strict ? 'strict' : 'async', ownerId,
+      text('model_id'), text('model_series'), text('model_alias'), text('model_upstream_model_id'),
+      text('model_provider_name'), text('model_provider_base_url'), text('model_icon_url'), text('model_series_icon_url')]);
     const baseline = accountId && !reason && !strict ? await findReusableBaseline(client, accountId, started) : null;
     if (baseline) {
       const { observation, snapshot } = baseline;

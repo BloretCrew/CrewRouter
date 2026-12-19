@@ -166,6 +166,7 @@
                 const totalTokens = parseInt(log.tokens_used || 0, 10);
                 const cacheRate = promptTokens > 0 ? (cachedTokens / promptTokens * 100).toFixed(1) : '0.0';
                 const modelLabel = this._formatUsageModelLabel(log);
+                const modelHtml = window.ModelIcon?.modelDisplayHtml?.(log, modelLabel, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(modelLabel);
                 const providerLabel = this._formatUsageProviderLabel(log);
                 const costVal = parseFloat(log.cost || 0);
                 const costDisplay = (costVal === 0 && totalTokens > 0)
@@ -187,7 +188,7 @@
                   <td style="white-space:nowrap;">${escapeHtml(CRTime.formatTime(log.created_at))}</td>
                   <td class="cell-clip-sm" title="${escapeHtml(log.username || String(log.user_id || ''))}">${escapeHtml(log.username || String(log.user_id || '-'))}</td>
                   <td style="white-space:normal;overflow-wrap:anywhere;" title="${escapeHtml(modelLabel)}">
-                    <div style="font-weight:500;">${escapeHtml(modelLabel)}</div>
+                    <div style="font-weight:500;">${modelHtml}</div>
                     ${ModelIdentity.summary(log)}
                     ${seriesLine}
                     ${keyHint}
@@ -365,6 +366,7 @@
         : '0';
 
       const modelLabel = this._formatUsageModelLabel(log);
+      const modelHtml = window.ModelIcon?.modelDisplayHtml?.(log, modelLabel, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(modelLabel);
       const providerLabel = this._formatUsageProviderLabel(log);
       const typeMeta = this._usageRequestTypeMeta(log.request_type);
       const costVal = parseFloat(log.cost || 0);
@@ -375,7 +377,7 @@
       const rows = [
         [t('调用时间'), escapeHtml(CRTime.formatTime(log.created_at))],
         [t('用户'), escapeHtml(log.username || (log.user_id != null ? `ID: ${log.user_id}` : '-'))],
-        [t('模型'), escapeHtml(modelLabel)],
+        [t('模型'), modelHtml],
         [t('系列'), escapeHtml(log.series || '-')],
         [t('上游模型 ID'), escapeHtml(log.upstream_model_id || log.model_id || '-')],
         [t('供应商'), renderProviderNameTag(providerLabel) || '<span class="model-provider-missing">-</span>'],

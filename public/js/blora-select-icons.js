@@ -3,9 +3,23 @@
 
   const ICON_CLASS = 'blora-select-icon';
   const STYLE_ATTRIBUTE = 'data-blora-select-icons-style';
+  const GENERIC_MODEL_ICON = '/icons/series/generic-model.svg';
+  const MODEL_ICON_KEYS = [
+    'id', 'model_id', 'modelId', 'current_model_id', 'current_model_name',
+    'name', 'alias', 'model_name', 'upstream_model_id', 'series', 'model_series',
+    'provider_name', 'provider', 'provider_base_url', 'base_url',
+    'series_icon_url', 'model_series_icon_url', 'current_model_series_icon_url',
+    'icon_url', 'model_icon_url', 'current_model_icon_url'
+  ];
   const FALLBACK_ICON = '';
+  const ICON_KEYS = [
+    'icon', 'series_icon_url', 'model_series_icon_url', 'seriesIconUrl', 'modelSeriesIconUrl',
+    'current_model_series_icon_url', 'model_icon_url', 'current_model_icon_url', 'icon_url'
+  ];
 
   function sanitizeIconUrl(value) {
+    const shared = window.ModelIcon?.safeIconUrl?.(value);
+    if (shared) return shared;
     const raw = String(value ?? '').trim();
     if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return FALLBACK_ICON;
     if (raw.startsWith('/')) {
@@ -47,28 +61,108 @@
     return matched?.iconUrl || '';
   }
 
+  function optionIconFromData(option) {
+    if (window.ModelIcon?.resolveModelIconUrl && option && typeof option === 'object') {
+      const resolved = window.ModelIcon.resolveModelIconUrl(option, { fallback: false });
+      if (resolved) return resolved;
+    }
+    for (const key of ICON_KEYS) {
+      const icon = sanitizeIconUrl(option?.[key]);
+      if (icon) return icon;
+    }
+    return '';
+  }
+
+  function optionHasModelIdentity(option) {
+    if (!option || typeof option !== 'object') return false;
+    return MODEL_ICON_KEYS.some(field => Boolean(option[field]));
+  }
+
+  function explicitOptionIcon(option) {
+    const icon = optionIconFromData(option);
+    if (icon) return icon;
+    const resolved = window.ModelIcon?.resolveModelIconUrl?.(option, { fallback: false });
+    return sanitizeIconUrl(resolved);
+  }
+
+  function cacheOptionIcons(host, records) {
+    if (!host || !(host._crOptionIcons instanceof Map)) return;
+    for (const record of records) {
+      if (record.iconUrl) host._crOptionIcons.set(record.value, record.iconUrl);
+    }
+  }
+
   function syncOptionIcons(host) {
     const records = readOptionIcons(host);
+    if (!(host._crOptionIcons instanceof Map)) host._crOptionIcons = new Map();
+    cacheOptionIcons(host, records);
     if (!Array.isArray(host._options)) return records;
     host._options.forEach((option, index) => {
-      const next = records[index]?.value === String(option.value)
-        ? records[index].iconUrl
-        : findOptionIcon(records, option.value, index);
-      if ((option.icon || '') !== next) option.icon = next;
+      const key = String(option.value ?? '');
+      const domRecord = records[index]?.value === key ? records[index] : null;
+      const domIcon = domRecord?.iconUrl || findOptionIcon(records, key, index);
+      const cached = host._crOptionIcons.get(key) || '';
+      const existing = explicitOptionIcon(option);
+      const fallback = optionHasModelIdentity(option)
+        ? sanitizeIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON)
+        : '';
+      const next = existing || domIcon || cached || fallback;
+      if (next) host._crOptionIcons.set(key, next);
+      if (next && !existing) option.icon = next;
     });
     return records;
+  }
+
+  function optionIconForValue(host, records, value, index) {
+    const key = String(value ?? '');
+    const domIcon = records[index]?.value === key
+      ? records[index].iconUrl
+      : findOptionIcon(records, key, index);
+    if (domIcon) {
+      host._crOptionIcons?.set?.(key, domIcon);
+      return domIcon;
+    }
+    const option = Array.isArray(host._options)
+      ? host._options.find(item => String(item.value ?? '') === key)
+      : null;
+    const optionIcon = explicitOptionIcon(option) || sanitizeIconUrl(option?.icon);
+    if (optionIcon) {
+      if (!host._crOptionIcons) host._crOptionIcons = new Map();
+      host._crOptionIcons.set(key, optionIcon);
+      return optionIcon;
+    }
+    if (optionHasModelIdentity(option)) {
+      const generic = window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON;
+      if (!host._crOptionIcons) host._crOptionIcons = new Map();
+      host._crOptionIcons.set(key, generic);
+      return generic;
+    }
+    const cached = host._crOptionIcons?.get?.(key) || '';
+    if (cached) return cached;
+    return '';
   }
 
   function createIcon(iconUrl, className) {
     const img = document.createElement('img');
     img.className = `${ICON_CLASS} ${className || ''}`.trim();
-    img.src = iconUrl;
     img.alt = '';
     img.setAttribute('aria-hidden', 'true');
     img.loading = 'eager';
     img.decoding = 'async';
     img.draggable = false;
-    img.addEventListener('error', () => img.remove(), { once: true });
+    img.addEventListener('error', () => {
+      if (window.ModelIcon?.handleImageError) {
+        window.ModelIcon.handleImageError(img);
+        return;
+      }
+      if (img.dataset.usedGenericFallback === '1') {
+        img.remove();
+        return;
+      }
+      img.dataset.usedGenericFallback = '1';
+      img.src = GENERIC_MODEL_ICON;
+    });
+    img.src = iconUrl;
     return img;
   }
 
@@ -166,7 +260,7 @@
       const tags = Array.from(valueEl.querySelectorAll('.blora-tag--removable'));
       tags.forEach((tag, index) => {
         const item = selected[index];
-        const iconUrl = item ? (item.icon ? sanitizeIconUrl(item.icon) : findOptionIcon(optionRecords, item.value, index)) : '';
+        const iconUrl = item ? optionIconForValue(host, optionRecords, item.value, index) : '';
         const oldIcon = tag.querySelector(`.${ICON_CLASS}`);
         if (!iconUrl) {
           if (oldIcon) oldIcon.remove();
@@ -192,7 +286,7 @@
     }
 
     const item = selected[0];
-    const iconUrl = item ? (item.icon ? sanitizeIconUrl(item.icon) : findOptionIcon(optionRecords, item.value, 0)) : '';
+    const iconUrl = item ? optionIconForValue(host, optionRecords, item.value, 0) : '';
     setSingleDisplayIcon(valueEl, iconUrl);
   }
 
@@ -204,10 +298,7 @@
     rendered.forEach((option, index) => {
       const optionIndex = Number(option.dataset.index);
       const recordIndex = Number.isInteger(optionIndex) && optionIndex >= 0 ? optionIndex : index;
-      const record = records[recordIndex];
-      const iconUrl = record && record.value === String(option.dataset.value ?? '')
-        ? record.iconUrl
-        : findOptionIcon(records, option.dataset.value ?? '', recordIndex);
+      const iconUrl = optionIconForValue(host, records, option.dataset.value ?? '', recordIndex);
       enhanceOption(option, iconUrl);
     });
     enhanceDisplay(host, records);
@@ -239,10 +330,7 @@
         rendered.forEach((option, index) => {
           const optionIndex = Number(option.dataset.index);
           const recordIndex = Number.isInteger(optionIndex) && optionIndex >= 0 ? optionIndex : index;
-          const record = records[recordIndex];
-          const iconUrl = record && record.value === String(option.dataset.value ?? '')
-            ? record.iconUrl
-            : findOptionIcon(records, option.dataset.value ?? '', recordIndex);
+          const iconUrl = optionIconForValue(this, records, option.dataset.value ?? '', recordIndex);
           enhanceOption(option, iconUrl);
         });
       }
@@ -318,7 +406,38 @@
     observe();
   }
 
-  window.BloraSelectIcons = { sanitizeIconUrl, scan, enhanceSelect };
+  window.BloraSelectIcons = {
+    sanitizeIconUrl,
+    scan,
+    enhanceSelect,
+    GENERIC_MODEL_ICON,
+    setOptionIcon(host, value, iconUrl, options = {}) {
+      if (!host) return;
+      if (!(host._crOptionIcons instanceof Map)) host._crOptionIcons = new Map();
+      const key = String(value ?? '');
+      const icon = sanitizeIconUrl(iconUrl) || (options.fallback === false ? '' : GENERIC_MODEL_ICON);
+      host._crOptionIcons.set(key, icon);
+      if (Array.isArray(host._options)) {
+        const option = host._options.find(item => String(item.value ?? '') === key);
+        if (option) option.icon = icon;
+      }
+    },
+    setOptions(host, items = []) {
+      if (!host) return;
+      if (!(host._crOptionIcons instanceof Map)) host._crOptionIcons = new Map();
+      for (const item of items) {
+        const value = typeof item === 'string' ? item : item?.value;
+        if (value == null) continue;
+        const key = String(value);
+        const icon = explicitOptionIcon(item) || sanitizeIconUrl(item?.icon);
+        if (optionHasModelIdentity(item)) {
+          host._crOptionIcons.set(key, icon || window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON);
+          continue;
+        }
+        if (icon) host._crOptionIcons.set(key, icon);
+      }
+    }
+  };
   if (typeof customElements !== 'undefined' && typeof customElements.whenDefined === 'function') {
     customElements.whenDefined('blora-select').then(start).catch(start);
   } else {

@@ -22,8 +22,25 @@ function aggregate(rows, field) {
     const name = row[LABEL_FIELDS[field] || field];
     const id = row[field] ?? `unknown:${name}`;
     const key = String(id);
-    if (!groups.has(key)) groups.set(key, { id, name, requests: 0, tokens: 0, cost: 0 });
-    addMetrics(groups.get(key), row);
+    if (!groups.has(key)) {
+      const group = { id, name, requests: 0, tokens: 0, cost: 0 };
+      if (field === 'model_id') {
+        if (row.model_id != null) group.model_id = row.model_id;
+        if (row.model_series) group.model_series = row.model_series;
+        if (row.model_icon_url) group.model_icon_url = row.model_icon_url;
+        if (row.model_upstream_model_id) group.model_upstream_model_id = row.model_upstream_model_id;
+        if (row.model_alias) group.model_alias = row.model_alias;
+        if (row.model_provider_name) group.model_provider_name = row.model_provider_name;
+        if (row.model_provider_base_url) group.model_provider_base_url = row.model_provider_base_url;
+        if (row.series_icon_url) group.series_icon_url = row.series_icon_url;
+      }
+      groups.set(key, group);
+    }
+    const group = groups.get(key);
+    if (field === 'model_id') {
+      if (row.series_icon_url && !group.series_icon_url) group.series_icon_url = row.series_icon_url;
+    }
+    addMetrics(group, row);
   }
   return rank(groups, 20);
 }
@@ -38,11 +55,42 @@ function relation(rows, leftField, rightField) {
   for (const row of rows) {
     const left = relationLabel(row, leftField);
     const right = relationLabel(row, rightField);
-    const key = JSON.stringify([left, right]);
-    if (!groups.has(key)) groups.set(key, { left, right, requests: 0, tokens: 0, cost: 0 });
-    addMetrics(groups.get(key), row);
+    const leftKey = leftField === 'model_id' ? String(row.model_id ?? `unknown:${left}`) : left;
+    const rightKey = rightField === 'model_id' ? String(row.model_id ?? `unknown:${right}`) : right;
+    const key = JSON.stringify([leftKey, rightKey]);
+    if (!groups.has(key)) {
+      const group = {
+        left, right, requests: 0, tokens: 0, cost: 0,
+        ...((leftField === 'model_id' || rightField === 'model_id') && row.series_icon_url ? { series_icon_url: row.series_icon_url } : {}),
+        ...(leftField === 'model_id' && row.series_icon_url ? { leftIconUrl: row.series_icon_url } : {}),
+        ...(rightField === 'model_id' && row.series_icon_url ? { rightIconUrl: row.series_icon_url } : {})
+      };
+      if (leftField === 'model_id' && hasRelationModelMeta(row)) {
+        if (row.model_id != null) group.leftId = row.model_id;
+        if (row.model_series) group.leftSeries = row.model_series;
+        if (row.series_icon_url || row.model_icon_url) group.leftSeriesIconUrl = row.series_icon_url || row.model_icon_url;
+      }
+      if (rightField === 'model_id' && hasRelationModelMeta(row)) {
+        if (row.model_id != null) group.rightId = row.model_id;
+        if (row.model_series) group.rightSeries = row.model_series;
+        if (row.series_icon_url || row.model_icon_url) group.rightSeriesIconUrl = row.series_icon_url || row.model_icon_url;
+      }
+      groups.set(key, group);
+    }
+    const group = groups.get(key);
+    if ((leftField === 'model_id' || rightField === 'model_id') && row.series_icon_url && !group.series_icon_url) {
+      group.series_icon_url = row.series_icon_url;
+    }
+    if (leftField === 'model_id' && row.series_icon_url && !group.leftIconUrl) group.leftIconUrl = row.series_icon_url;
+    if (rightField === 'model_id' && row.series_icon_url && !group.rightIconUrl) group.rightIconUrl = row.series_icon_url;
+    addMetrics(group, row);
   }
   return rank(groups, 50);
+}
+
+function hasRelationModelMeta(row) {
+  return Boolean(row.model_series || row.model_icon_url || row.series_icon_url || row.model_alias
+    || row.model_upstream_model_id || row.model_provider_name || row.model_provider_base_url);
 }
 
 function attachQuotaAccounts(rows, accounts) {

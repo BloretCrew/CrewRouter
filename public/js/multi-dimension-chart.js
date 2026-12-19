@@ -41,7 +41,12 @@
     }
     const format = row => { const value = quota ? row.value : row[result.metric]; return value == null ? tr('未知') : Number(value).toLocaleString(undefined, {maximumFractionDigits: quota ? (['used_percent', 'percent_change'].includes(result.metric) ? 0 : 2) : (result.metric === 'cost' ? 4 : 0)}) + (quota ? ' ' + (['used_percent','percent_change'].includes(result.metric) ? (result.metric === 'percent_change' ? tr('百分点') : '%') : row.unit || tr('未知单位')) : ''); };
     const names = rows.map(row => (row.labels || []).map((label, index) => displayLabel(result.dimensions[index], label)).join(' / '));
-    const requestTable = `<div class="multi-dimension-table-wrap"><table><thead><tr><th>${escape(result.dimensions.map(key => tr(dimensions[key] || key)).join(' / '))}</th><th>${escape(tr(metrics[result.metric]))}</th><th>${escape(tr('数据质量'))}</th></tr></thead><tbody>${rows.map((row,i) => `<tr><td>${escape(names[i])}</td><td>${escape(format(row))}</td><td>${escape(tr(({reset:t('周期重置'),gap:t('采样缺口'),backfill:t('历史回补'),adjustment:t('额度调整'),initial:t('首次观测'),window_change:t('窗口变化'),observed_consumption:t('观测消耗'),success:t('正常'),partial:t('部分成功'),failed:t('查询失败')})[row.quality?.last_event || row.quality?.event || row.status] || '—'))}</td></tr>`).join('')}</tbody></table></div>`;
+    const cellHtml = (row, index) => {
+      const label = displayLabel(result.dimensions[index], row.labels?.[index]);
+      const iconModel = result.dimensions[index] === 'model' ? row.modelIcons?.[index] : null;
+      return window.ModelIcon?.modelDisplayHtml?.(iconModel, label, { className: 'model-inline-icon', escape }) || escape(label);
+    };
+    const requestTable = `<div class="multi-dimension-table-wrap"><table><thead><tr><th>${escape(result.dimensions.map(key => tr(dimensions[key] || key)).join(' / '))}</th><th>${escape(tr(metrics[result.metric]))}</th><th>${escape(tr('数据质量'))}</th></tr></thead><tbody>${rows.map((row,i) => `<tr><td>${(row.labels || []).map((_, index) => cellHtml(row, index)).join(' / ')}</td><td>${escape(format(row))}</td><td>${escape(tr(({reset:t('周期重置'),gap:t('采样缺口'),backfill:t('历史回补'),adjustment:t('额度调整'),initial:t('首次观测'),window_change:t('窗口变化'),observed_consumption:t('观测消耗'),success:t('正常'),partial:t('部分成功'),failed:t('查询失败')})[row.quality?.last_event || row.quality?.event || row.status] || '—'))}</td></tr>`).join('')}</tbody></table></div>`;
     container.innerHTML = requestTable;
     if (!window.Chart) return;
     const quotaRows = (result.provider_quota?.accounts || []).filter(row => row.kind !== 'status').map(row => {

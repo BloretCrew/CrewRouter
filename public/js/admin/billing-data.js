@@ -61,7 +61,8 @@
         const sourceStatus = quote.eligible_for_fit === true
           ? '当前可用于拟合'
           : (quote.source_status === 'ok' ? '报价已超过 14 天有效期' : '当前来源状态 ' + (quote.source_status || 'unknown')) + '，此报价不用于倍率拟合' + (quote.source_error ? '：' + quote.source_error : '');
-        return '<tr><td>' + escape(quote.model_name) + '</td><td>' + escape(quote.provider_name || quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
+        const modelCell = window.ModelIcon?.modelDisplayHtml?.(quote, quote.model_name || '', { className: 'model-inline-icon', escape }) || escape(quote.model_name);
+        return '<tr><td>' + modelCell + '</td><td>' + escape(quote.provider_name || quote.source) + '<br>' + escape(sourceStatus) + '</td><td>' + escape(prices) + '</td><td>' + escape(rate) + '</td><td>' + escape(new Date(quote.fetched_at).toLocaleString()) + '</td></tr>';
       }).join('');
       box.innerHTML = '<table class="data-table"><thead><tr><th>模型</th><th>来源</th><th>原始报价</th><th>人民币汇率</th><th>抓取时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
       this._renderBillingPagination(box, data.pagination, '报价', nextPage => this.loadAutomaticBillingRatesQuotes(nextPage));
@@ -183,7 +184,8 @@
           return escape(quote.source_label + '，上游模型 ' + quote.upstream_model_id + '（' + quote.unit + '）' + prices + converted + fetched + fitStatus);
         }).join(' · ');
         const fallback = item.image_price_fallback ? ' · 图片价按普通输入价回退' : '';
-        return '<tr><td>' + escape(item.name) + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier + cacheMultiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
+        const modelCell = window.ModelIcon?.modelDisplayHtml?.(item, item.name || '', { className: 'model-inline-icon', escape }) || escape(item.name);
+        return '<tr><td>' + modelCell + '</td><td>' + escape(modelStatus) + '</td><td>' + escape(multiplier + cacheMultiplier) + '</td><td>' + escape(item.source || '—') + (sourceLabel ? '<br>' + sourceLabel : '') + escape(fallback) + '</td><td>' + price + '</td><td>' + escape(item.window_days ? item.window_days + ' 天' : '—') + '</td></tr>';
       }).join('');
       const reviewNotice = preview.zero_multiplier_preserved
         ? '<p role="status">零倍率表示该模型不扣积分。自动更新已保留这些模型的零倍率，其他模型仍按计划更新。</p>'

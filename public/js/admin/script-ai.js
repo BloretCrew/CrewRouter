@@ -3,6 +3,8 @@
 (function (parts) {
   'use strict';
   const safeSeriesIconUrl = value => {
+    const shared = window.ModelIcon?.safeIconUrl?.(value);
+    if (shared) return shared;
     const raw = String(value ?? '').trim();
     if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
     if (raw.startsWith('/')) {
@@ -17,8 +19,16 @@
     } catch (_) { return ''; }
   };
   const seriesIconHtml = (model, esc) => {
-    const url = safeSeriesIconUrl(model?.series_icon_url);
-    return url ? `<img class="script-ai-model-series-icon" src="${esc(url)}" alt="" onerror="this.remove()">` : '';
+    if (!model || typeof model !== 'object') return '';
+    if (window.ModelIcon?.modelIconHtml) {
+      return window.ModelIcon.modelIconHtml(model, { className: 'script-ai-model-series-icon', escape: esc });
+    }
+    const resolvedUrl = safeSeriesIconUrl(model.series_icon_url)
+      || safeSeriesIconUrl(model.icon_url)
+      || '/icons/series/generic-model.svg';
+    return resolvedUrl
+      ? `<img class="script-ai-model-series-icon" src="${esc(resolvedUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
+      : '';
   };
   Object.assign(parts, {
     _getScriptAiModel() {
@@ -28,6 +38,10 @@
         const parsed = JSON.parse(raw);
         if (parsed && parsed.id) {
           parsed.series_icon_url = safeSeriesIconUrl(parsed.series_icon_url);
+          parsed.icon_url = safeSeriesIconUrl(parsed.icon_url);
+          parsed.series_icon_url = window.ModelIcon?.resolveModelIconUrl(parsed)
+            || parsed.series_icon_url
+            || '/icons/series/generic-model.svg';
           return parsed;
         }
       } catch (e) { /* ignore */ }
@@ -42,9 +56,15 @@
       }
       const value = {
         id: String(model.id),
+        model_id: String(model.model_id || model.id),
         name: model.name || model.id,
+        series: model.series || '',
+        alias: model.alias || '',
+        upstream_model_id: model.upstream_model_id || '',
         provider_name: model.provider_name || model.provider || '',
-        series_icon_url: safeSeriesIconUrl(model.series_icon_url)
+        provider_base_url: model.provider_base_url || model.base_url || '',
+        icon_url: safeSeriesIconUrl(model.icon_url),
+        series_icon_url: safeSeriesIconUrl(model.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(model) || '/icons/series/generic-model.svg')
       };
       localStorage.setItem(this._SCRIPT_AI_MODEL_STORAGE_KEY, JSON.stringify(value));
       this._scriptAiModel = value;
@@ -142,7 +162,18 @@
             const id = btn.getAttribute('data-model-id');
             const m = models.find(x => String(x.id) === String(id));
             if (!m) return;
-            const value = { id: m.id, name: m.name || m.id, provider_name: m.provider_name || '', series_icon_url: safeSeriesIconUrl(m.series_icon_url) };
+            const value = {
+              id: m.id,
+              model_id: m.model_id || m.id,
+              name: m.name || m.id,
+              series: m.series || '',
+              alias: m.alias || '',
+              upstream_model_id: m.upstream_model_id || '',
+              provider_name: m.provider_name || '',
+              provider_base_url: m.provider_base_url || '',
+              icon_url: safeSeriesIconUrl(m.icon_url),
+              series_icon_url: safeSeriesIconUrl(m.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(m) || '/icons/series/generic-model.svg')
+            };
             this._setScriptAiModel(value);
             onSelect?.(value);
             close();
@@ -161,10 +192,15 @@
           .filter(m => m && m.enabled !== false)
           .map(m => ({
             id: m.id,
+            model_id: m.model_id || m.id,
             name: m.name || m.alias || m.id,
-            provider_name: m.provider_name || m.provider || '',
+            series: m.series || '',
+            alias: m.alias || '',
             upstream_model_id: m.upstream_model_id || '',
-            series_icon_url: safeSeriesIconUrl(m.series_icon_url)
+            provider_name: m.provider_name || m.provider || '',
+            provider_base_url: m.provider_base_url || m.base_url || '',
+            icon_url: safeSeriesIconUrl(m.icon_url),
+            series_icon_url: safeSeriesIconUrl(m.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(m) || '/icons/series/generic-model.svg')
           }))
           .sort((a, b) => {
             const pa = (a.provider_name || '').localeCompare(b.provider_name || '', 'zh');
@@ -176,9 +212,15 @@
           if (latest) {
             const refreshed = {
               id: latest.id,
+              model_id: latest.model_id || latest.id,
               name: latest.name || latest.id,
+              series: latest.series || '',
+              alias: latest.alias || '',
+              upstream_model_id: latest.upstream_model_id || '',
               provider_name: latest.provider_name || '',
-              series_icon_url: safeSeriesIconUrl(latest.series_icon_url)
+              provider_base_url: latest.provider_base_url || '',
+              icon_url: safeSeriesIconUrl(latest.icon_url),
+              series_icon_url: safeSeriesIconUrl(latest.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(latest) || '/icons/series/generic-model.svg')
             };
             this._setScriptAiModel(refreshed);
             const currentEl = document.querySelector('.script-ai-model-picker-current');

@@ -10,12 +10,13 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
-const { buildUsageLogsFilter, readUsageLogsPage, usageLogsPageParams } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter, readUsageLogsPage, usageLogsPageParams, attachModelIcons } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
 const { buildAdminMultiStatsResponse } = require('../../utils/admin-multi-stats-response');
 const { readAdminMultiStats } = require('../../utils/admin-multi-stats-query');
 const { readMessageAnalysisStats } = require('../../utils/message-analysis-store');
+const { attachModelSeriesIcons, resolveModelSeriesIcon } = require('../../utils/model-series');
 
 // 多维统计筛选选项
 router.get('/stats/multi/filters', requireAuth, requireAdmin, async (req, res) => {
@@ -23,16 +24,22 @@ router.get('/stats/multi/filters', requireAuth, requireAdmin, async (req, res) =
     const [users, teams, models, providers, sources, projects] = await Promise.all([
       pool.query('SELECT id, username AS name FROM users ORDER BY username'),
       pool.query('SELECT id, name FROM teams ORDER BY name'),
-      pool.query('SELECT id, name FROM models ORDER BY name'),
+      pool.query(`SELECT m.id, m.name, m.series, m.icon_url, s.icon_url AS series_icon_url,
+          m.upstream_model_id, m.alias, p.name AS provider_name, p.base_url AS provider_base_url
+        FROM models m
+        LEFT JOIN series s ON LOWER(TRIM(s.name)) = LOWER(TRIM(m.series))
+        LEFT JOIN providers p ON p.id = m.provider
+        ORDER BY m.name`),
       pool.query('SELECT id, name FROM providers ORDER BY name'),
       pool.query(`SELECT DISTINCT ${normalizedUsageSourceSql('request_source')} AS id FROM usage_records ORDER BY id`),
       pool.query("SELECT DISTINCT workspace_path AS id, workspace_path AS name FROM usage_message_analysis WHERE NULLIF(TRIM(workspace_path), '') IS NOT NULL ORDER BY name LIMIT 500")
     ]);
     const { sourceLabel } = require('../../utils/request-source');
+    const modelOptions = await attachModelSeriesIcons(pool, models.rows);
     res.json({
       users: users.rows,
       teams: teams.rows,
-      models: models.rows,
+      models: modelOptions,
       providers: providers.rows,
       sources: sources.rows.map(row => ({ id: row.id, name: sourceLabel(row.id) })),
       projects: projects.rows
@@ -57,6 +64,44 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
       return res.json(await queryQuotaDimensions(pool, req.query, 'admin'));
     }
     const { summary, rows } = await readAdminMultiStats(pool, req.query, quotaOptions);
+    for (const row of rows) {
+      const selectedIcon = row.selected_model_icon_url;
+      const selectedSeries = row.selected_model_series;
+      const selectedSeriesIcon = row.selected_model_series_icon_url;
+      const selectedName = row.selected_model_name;
+      const selectedAlias = row.selected_model_alias;
+      const selectedUpstream = row.selected_model_upstream_model_id;
+      const selectedProvider = row.selected_model_provider_name;
+      const selectedProviderBase = row.selected_model_provider_base_url;
+      const modelIdentity = {
+        id: row.model_id,
+        model_id: row.model_id,
+        name: row.model_name || selectedName,
+        alias: row.model_alias || selectedAlias,
+        series: row.model_series || selectedSeries,
+        icon_url: selectedIcon || row.model_icon_url,
+        series_icon_url: row.series_icon_url || selectedSeriesIcon,
+        upstream_model_id: row.model_upstream_model_id || selectedUpstream,
+        provider_name: row.model_provider_name || selectedProvider,
+        provider_base_url: row.model_provider_base_url || selectedProviderBase
+      };
+      row.series_icon_url = resolveModelSeriesIcon(modelIdentity);
+      row.model_name = modelIdentity.name;
+      row.model_alias = modelIdentity.alias;
+      row.model_series = modelIdentity.series;
+      row.model_icon_url = modelIdentity.icon_url;
+      row.model_upstream_model_id = modelIdentity.upstream_model_id;
+      row.model_provider_name = modelIdentity.provider_name;
+      row.model_provider_base_url = modelIdentity.provider_base_url;
+      delete row.selected_model_name;
+      delete row.selected_model_alias;
+      delete row.selected_model_series;
+      delete row.selected_model_icon_url;
+      delete row.selected_model_series_icon_url;
+      delete row.selected_model_upstream_model_id;
+      delete row.selected_model_provider_name;
+      delete row.selected_model_provider_base_url;
+    }
     const providerQuota = req.query.data_source === 'association'
       ? await queryProviderQuotaOverview(pool, req.query, 'admin') : null;
     res.json(buildAdminMultiStatsResponse(summary, rows, providerQuota));
@@ -73,7 +118,9 @@ router.get('/stats/latency', requireAuth, requireAdmin, async (req, res) => {
     const { cachedStatsQuery } = require('../../utils/stats-cache');
     const { queryLatencyStats } = require('../../utils/latency-stats');
     const cacheKey = `admin:latency:${req.query.days || ''}:${req.query.start || ''}:${req.query.end || ''}:${req.query.user_id || ''}:${req.query.model_id || ''}:${req.query.provider_id || ''}`;
-    res.json(await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'admin', null)));
+    const payload = await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'admin', null));
+    await attachModelSeriesIcons(pool, payload.byModel || []);
+    res.json(payload);
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ error: error.message });
     if (error.status === 503) return res.status(503).json({ error: error.message });
@@ -103,6 +150,8 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
 
       const overview = await readUsageOverview(pool, whereUsage, baseParams, { admin: true });
       const { catalogCounts, byModel, byProvider, bySourceModel, byUser, byTeam } = overview;
+      await attachModelSeriesIcons(pool, byModel);
+      await attachModelSeriesIcons(pool, bySourceModel);
 
       const { buildSourceStats } = require('../../utils/source-stats');
       const { bySource, sourceSummary } = buildSourceStats(overview.sources);
@@ -174,6 +223,9 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         ak.key_prefix,
         ak.name as key_name,
         m.series,
+        m.alias,
+        m.icon_url,
+        s.icon_url AS series_icon_url,
         COALESCE(
           m.name,
           CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
@@ -183,10 +235,11 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.requested_model,
         u.resolved_model,
         u.response_model,
-        p.name as provider_name
+        p.name as provider_name,
+        p.base_url as provider_base_url
     `, limit, offset);
 
-    res.json({ total, page, logs });
+    res.json({ total, page, logs: await attachModelIcons(pool, logs) });
   } catch (error) {
     Logger.error('[获取用量日志] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

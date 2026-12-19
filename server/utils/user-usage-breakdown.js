@@ -10,21 +10,30 @@ function userUsageBreakdownSql(detailSql, groupedSql, limitSourceModels) {
       (SELECT * FROM grouped_usage WHERE dimensions = 'source_model'
        ${limitSourceModels ? `ORDER BY requests DESC, request_source ASC, model_id ASC LIMIT ${SOURCE_MODEL_LIMIT}` : ''})
     )
-    SELECT usage.*, models.name, NULL AS key_prefix
+    SELECT usage.*, models.name, NULL AS key_prefix,
+      COALESCE(models.series, '') AS model_series,
+      COALESCE(models.icon_url, '') AS model_icon_url,
+      COALESCE(models.alias, '') AS model_alias,
+      COALESCE(models.upstream_model_id, '') AS model_upstream_model_id,
+      COALESCE(model_providers.name, '') AS model_provider_name,
+      COALESCE(model_providers.base_url, '') AS model_provider_base_url
     FROM model_usage usage
     LEFT JOIN models ON models.id = usage.model_id
+    LEFT JOIN providers model_providers ON model_providers.id = models.provider
     UNION ALL
-    SELECT usage.*, api_keys.name, api_keys.key_prefix
+    SELECT usage.*, api_keys.name, api_keys.key_prefix, NULL AS model_series, NULL AS model_icon_url, NULL AS model_alias,
+      NULL AS model_upstream_model_id, NULL AS model_provider_name, NULL AS model_provider_base_url
     FROM grouped_usage usage
     JOIN api_keys ON api_keys.id = usage.api_key_id
     WHERE usage.dimensions = 'api_key'
     UNION ALL
-    SELECT usage.*, NULL AS name, NULL AS key_prefix FROM grouped_usage usage
+    SELECT usage.*, NULL AS name, NULL AS key_prefix, NULL AS model_series, NULL AS model_icon_url, NULL AS model_alias,
+      NULL AS model_upstream_model_id, NULL AS model_provider_name, NULL AS model_provider_base_url FROM grouped_usage usage
     WHERE dimensions IN ('daily', 'source', 'daily_source', 'hourly', 'summary')
     UNION ALL
     (SELECT 'plugin', NULL, NULL, NULL, NULL, NULL,
         COUNT(*), SUM(usage.tokens_used), NULL, NULL, NULL, SUM(usage.cost), NULL, NULL, NULL, NULL, NULL,
-        plugin.plugin_dim, NULL
+        plugin.plugin_dim, NULL, NULL, NULL, NULL, NULL, NULL, NULL
      FROM filtered_usage usage
      CROSS JOIN LATERAL jsonb_object_keys(
        CASE WHEN jsonb_typeof(usage.plugin_meta) = 'object' THEN usage.plugin_meta END
@@ -42,6 +51,8 @@ function splitUserUsageBreakdown(rows) {
   const byPlugin = [];
   for (const {
     dimensions, model_id, request_source, api_key_id, name, key_prefix,
+    model_series, model_icon_url, model_alias,
+    model_upstream_model_id, model_provider_name, model_provider_base_url,
     requests, tokens, prompt_tokens, completion_tokens, cached_tokens, cost, avg_latency, latency_total, latency_samples
   } of rows) {
     const totals = { requests, tokens, cost };
@@ -50,10 +61,28 @@ function splitUserUsageBreakdown(rows) {
         byPlugin.push({ plugin_dim: name, ...totals });
         break;
       case 'model':
-        byModel.push({ model_id, model_name: name, ...totals, prompt_tokens, completion_tokens, cached_tokens, avg_latency, latency_total, latency_samples });
+        byModel.push({
+          model_id, model_name: name,
+          ...(model_series ? { series: model_series } : {}),
+          ...(model_icon_url ? { icon_url: model_icon_url } : {}),
+          ...(model_alias ? { alias: model_alias } : {}),
+          ...(model_upstream_model_id ? { upstream_model_id: model_upstream_model_id } : {}),
+          ...(model_provider_name ? { provider_name: model_provider_name } : {}),
+          ...(model_provider_base_url ? { provider_base_url: model_provider_base_url } : {}),
+          ...totals, prompt_tokens, completion_tokens, cached_tokens, avg_latency, latency_total, latency_samples
+        });
         break;
       case 'source_model':
-        bySourceModel.push({ request_source, model_id, model_name: name, ...totals });
+        bySourceModel.push({
+          request_source, model_id, model_name: name,
+          ...(model_series ? { series: model_series } : {}),
+          ...(model_alias ? { alias: model_alias } : {}),
+          ...(model_icon_url ? { icon_url: model_icon_url } : {}),
+          ...(model_upstream_model_id ? { upstream_model_id: model_upstream_model_id } : {}),
+          ...(model_provider_name ? { provider_name: model_provider_name } : {}),
+          ...(model_provider_base_url ? { provider_base_url: model_provider_base_url } : {}),
+          ...totals
+        });
         break;
       case 'api_key':
         byApiKey.push({ key_id: api_key_id, key_name: name, key_prefix, ...totals, cached_tokens });
@@ -80,7 +109,15 @@ function mergeUserModelUsage(detail, archived) {
   const models = new Map();
   for (const row of [...detail, ...archived]) {
     const id = row.model_id || null;
-    const model = models.get(id) ?? { model_id: id, model_name: row.model_name };
+    const model = models.get(id) ?? {
+      model_id: id, model_name: row.model_name,
+      ...(row.series ? { series: row.series } : {}),
+      ...(row.alias ? { alias: row.alias } : {}),
+      ...(row.icon_url ? { icon_url: row.icon_url } : {}),
+      ...(row.upstream_model_id ? { upstream_model_id: row.upstream_model_id } : {}),
+      ...(row.provider_name ? { provider_name: row.provider_name } : {}),
+      ...(row.provider_base_url ? { provider_base_url: row.provider_base_url } : {})
+    };
     addUsageFields(model, row, ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'latency_total', 'latency_samples']);
     models.set(id, model);
   }
@@ -104,10 +141,18 @@ function mergeUserSourceModelUsage(detail, archived) {
   if (!archived.length) return detail;
   const combinations = new Map();
   for (const row of [...detail, ...archived]) {
-    const { request_source, model_name } = row;
+    const { request_source, model_name, series, alias, icon_url, upstream_model_id, provider_name, provider_base_url } = row;
     const model_id = row.model_id || null;
     const id = JSON.stringify([request_source, model_id]);
-    const combination = combinations.get(id) ?? { request_source, model_id, model_name };
+    const combination = combinations.get(id) ?? {
+      request_source, model_id, model_name,
+      ...(series ? { series } : {}),
+      ...(alias ? { alias } : {}),
+      ...(icon_url ? { icon_url } : {}),
+      ...(upstream_model_id ? { upstream_model_id } : {}),
+      ...(provider_name ? { provider_name } : {}),
+      ...(provider_base_url ? { provider_base_url } : {})
+    };
     addUsageFields(combination, row, ['requests', 'tokens', 'cost']);
     combinations.set(id, combination);
   }

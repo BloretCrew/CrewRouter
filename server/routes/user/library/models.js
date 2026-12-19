@@ -128,12 +128,17 @@ router.get('/model-library', requireAuth, async (req, res) => {
 
     // 聚合可用系列（供筛选下拉，无需展开供应商）
     let availableSeries = [];
+    let availableSeriesOptions = [];
     let totalModels = 0;
     try {
       const metaResult = await pool.query(`
         SELECT
           COUNT(*)::int AS total_models,
-          ARRAY_REMOVE(ARRAY_AGG(DISTINCT COALESCE(s.name, TRIM(m.series))), NULL) AS series_list
+          ARRAY_REMOVE(ARRAY_AGG(DISTINCT COALESCE(s.name, TRIM(m.series))), NULL) AS series_list,
+          ARRAY_REMOVE(ARRAY_AGG(DISTINCT jsonb_build_object(
+            'name', COALESCE(s.name, TRIM(m.series)),
+            'icon_url', s.icon_url
+          )) FILTER (WHERE COALESCE(s.name, TRIM(m.series)) IS NOT NULL), NULL) AS series_options
         FROM team_models tm
         JOIN models m ON tm.model_id = m.id
         JOIN user_teams ut ON ut.team_id = tm.team_id
@@ -154,6 +159,24 @@ router.get('/model-library', requireAuth, async (req, res) => {
         .filter(s => s && String(s).trim())
         .map(s => String(s))
         .sort((a, b) => a.localeCompare(b));
+      if (Array.isArray(metaResult.rows[0]?.series_options)) {
+        const byName = new Map();
+        for (const rawOption of metaResult.rows[0].series_options) {
+          if (!rawOption || typeof rawOption !== 'object') continue;
+          const name = String(rawOption.name ?? '').trim();
+          if (!name) continue;
+          const iconUrl = String(rawOption.icon_url ?? '').trim();
+          if (!byName.has(name) || (!byName.get(name) && iconUrl)) byName.set(name, iconUrl);
+        }
+        availableSeriesOptions = [...availableSeries].map(name => ({
+          value: name,
+          label: name,
+          series_icon_url: byName.get(name) || '',
+          icon_url: byName.get(name) || ''
+        }));
+      } else {
+        availableSeriesOptions = availableSeries.map(name => ({ value: name, label: name, series_icon_url: '', icon_url: '' }));
+      }
     } catch (_) { /* 聚合失败不影响主体 */ }
 
     let starredModels = [];
@@ -169,7 +192,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
                brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
                COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
                m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
-               p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
+               p.name AS provider_name, p.base_url AS provider_base_url, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
                s.icon_url AS series_icon_url,
                COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
                t.id AS team_id, t.name AS team_name, t.is_personal, t.is_default,
@@ -228,6 +251,8 @@ router.get('/model-library', requireAuth, async (req, res) => {
         upstream_model_id: row.upstream_model_id,
         provider_id: row.provider,
         provider_name: row.provider_name,
+        provider_base_url: row.provider_base_url || '',
+        provider_icon_url: row.series_icon_url,
         provider_notes: row.provider_notes || '',
         provider_enabled: row.provider_enabled,
         team_id: row.team_id,
@@ -256,6 +281,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
       teams: teamsWithModels,
       starred_models: starredModels,
       available_series: availableSeries,
+      available_series_options: availableSeriesOptions,
       total_models: totalModels
     });
   } catch (error) {
@@ -413,7 +439,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
              brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
              m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
-             p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
+             p.name AS provider_name, p.base_url AS provider_base_url, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
              t.id AS team_id, t.name AS team_name, t.is_personal, t.is_default,
@@ -480,6 +506,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       upstream_model_id: row.upstream_model_id,
       provider_id: row.provider,
       provider_name: row.provider_name,
+      provider_base_url: row.provider_base_url || '',
       provider_format: row.provider_format || '',
       provider_notes: row.provider_notes || '',
       provider_enabled: row.provider_enabled,
@@ -621,7 +648,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
              brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
              m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
-             p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
+             p.name AS provider_name, p.base_url AS provider_base_url, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
              mtr.ok AS test_ok, mtr.latency_ms AS test_latency_ms,
@@ -691,6 +718,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       upstream_model_id: row.upstream_model_id,
       provider_id: row.provider,
       provider_name: row.provider_name,
+      provider_base_url: row.provider_base_url || '',
       custom_order: row.custom_sort_order != null,
       is_hidden: !!row.is_hidden,
       is_starred: !!row.is_starred,

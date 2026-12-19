@@ -224,6 +224,19 @@ function namespaceOf(value) {
   return raw.slice(0, slash).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+function modelIdentityNames(model) {
+  if (!model || typeof model !== 'object') return [];
+  return [
+    model.upstream_model_id,
+    model.name,
+    model.model_name,
+    model.alias,
+    model.model_alias,
+    model.model,
+    model.model_id
+  ];
+}
+
 function normalizeKey(value) {
   return stripModelPrefix(value)
     .toLowerCase()
@@ -302,6 +315,199 @@ const MULTI_TOKEN_PREFIX_ALIASES = {
 
 const UNBRANDED_NAMESPACE_PREFIXES = ['openrouter', 'stealth'];
 
+const GENERIC_SERIES_ICON_URL = '/icons/series/generic-model.svg';
+const DEFAULT_SERIES_ICON_ENTRIES = [
+  ['Claude', '/icons/series/claude.svg'],
+  ['GPT', '/icons/series/gpt.svg'],
+  ['Gemini', '/icons/series/gemini.svg'],
+  ['DeepSeek', '/icons/series/deepseek.svg'],
+  ['GLM', '/icons/series/glm.svg'],
+  ['MiniMax', '/icons/series/minimax.svg'],
+  ['Qwen', '/icons/series/qwen.svg'],
+  ['Xiaomi Mimo', '/icons/series/xiaomi-mimo.svg'],
+  ['hunyuan', '/icons/series/hunyuan.svg'],
+  ['OpenCode', '/icons/series/opencode.svg'],
+  ['CrewRouter', '/icons/series/crewrouter.png'],
+  ['Grok', '/icons/series/grok.svg'],
+  ['Gemma', '/icons/series/gemma.svg'],
+  ['Kimi', '/icons/series/kimi.svg'],
+  ['Meta', '/icons/series/meta.svg'],
+  ['NVIDIA', '/icons/series/nvidia.svg'],
+  ['Mistral', '/icons/series/mistral.svg'],
+  ['Step', '/icons/series/stepfun.svg'],
+  ['ByteDance', '/icons/series/bytedance.svg'],
+  ['Baidu', '/icons/series/baidu.svg'],
+  ['Alibaba', '/icons/series/alibaba.svg'],
+  ['LongCat', '/icons/series/longcat.svg'],
+  ['Perplexity', '/icons/series/perplexity.svg'],
+  ['Midjourney', '/icons/series/midjourney.svg'],
+  ['Cohere', '/icons/series/cohere.svg'],
+  ['AI2', '/icons/series/ai2.svg'],
+  ['Aion', '/icons/series/aion.svg'],
+  ['Arcee', '/icons/series/arcee.svg'],
+  ['AWS', '/icons/series/aws.svg'],
+  ['BAAI', '/icons/series/baai.svg'],
+  ['Baichuan', '/icons/series/baichuan.svg'],
+  ['DBRX', '/icons/series/dbrx.svg'],
+  ['DeepCogito', '/icons/series/deepcogito.svg'],
+  ['Dots', '/icons/series/dots.svg'],
+  ['ElevenLabs', '/icons/series/elevenlabs.ico'],
+  ['Fastino', '/icons/series/fastino.png'],
+  ['Fireworks', '/icons/series/fireworks.svg'],
+  ['Flux', '/icons/series/flux.svg'],
+  ['HappyHorse', '/icons/series/happyhorse.svg'],
+  ['IBM', '/icons/series/ibm.svg'],
+  ['Inception', '/icons/series/inception.svg'],
+  ['Inference', '/icons/series/inference.svg'],
+  ['InternLM', '/icons/series/internlm.svg'],
+  ['Kling', '/icons/series/kling.svg'],
+  ['Kolors', '/icons/series/kolors.svg'],
+  ['Kwaipilot', '/icons/series/kwaipilot.svg'],
+  ['Ling', '/icons/series/ling.svg'],
+  ['Liquid', '/icons/series/liquid.svg'],
+  ['Microsoft', '/icons/series/microsoft.svg'],
+  ['Morph', '/icons/series/morph.svg'],
+  ['Particle', '/icons/series/particle.png'],
+  ['Perceptron', '/icons/series/perceptron.svg'],
+  ['PixVerse', '/icons/series/pixverse.svg'],
+  ['Poolside', '/icons/series/poolside.svg'],
+  ['Prism', '/icons/series/prism.png'],
+  ['Reflection', '/icons/series/reflection.svg'],
+  ['Reka', '/icons/series/reka.svg'],
+  ['Relace', '/icons/series/relace.svg'],
+  ['Sakana', '/icons/series/sakana.svg'],
+  ['ScaleDown', '/icons/series/scaledown.png'],
+  ['SenseNova', '/icons/series/sensenova.svg'],
+  ['Snowflake', '/icons/series/snowflake.svg'],
+  ['Spark', '/icons/series/spark.svg'],
+  ['SubQ', '/icons/series/subq.svg'],
+  ['Suno', '/icons/series/suno.svg'],
+  ['Thinking Machines', '/icons/series/thinkingmachines.png'],
+  ['TypeSafe', '/icons/series/typesafe.svg'],
+  ['Upstage', '/icons/series/upstage.svg'],
+  ['Vidu', '/icons/series/vidu.svg'],
+  ['Motif', '/icons/series/motif.png'],
+  ['RadixArk', '/icons/series/radixark.png'],
+  ['Recursive', '/icons/series/recursive.png'],
+  ['Ricursive', '/icons/series/ricursiveai.png'],
+  ['NeoHorse', '/icons/series/neohorse.png'],
+  ['KT', '/icons/series/kt.ico'],
+  ['XingChen', '/icons/series/xingchen.png'],
+  ['Moondream', '/icons/series/moondream.png'],
+  ['Nex', '/icons/series/nex.svg'],
+  ['BigCode', '/icons/series/bigcode.svg'],
+  ['NetEase Youdao', '/icons/series/netease.png'],
+  ['Writer', '/icons/series/writer.png'],
+  ['TeleAI', '/icons/series/teleai.ico'],
+  ['Mancer', '/icons/series/mancer.svg'],
+  ['Unbiased', '/icons/series/unbiased.svg'],
+  ['Apodex', '/icons/series/apodex.png'],
+  ['Elorian', '/icons/series/elorian.svg'],
+  ['FunAudioLLM', '/icons/series/funaudio.png'],
+  ['Sao10K', '/icons/series/sao10k.png'],
+  ['TheDrummer', '/icons/series/thedrummer.png'],
+  ['MiniCPM', '/icons/series/minicpm.svg'],
+  ['Agnes', '/icons/series/agnes.svg']
+];
+const PLATFORM_SERIES_ICON_RULES = [
+  {
+    iconUrl: '/icons/series/opencode.svg',
+    providerNames: ['opencode go', 'opencode'],
+    namespaces: ['opencode'],
+    providerHosts: ['opencode.ai']
+  },
+  {
+    iconUrl: '/icons/series/openrouter.png',
+    providerNames: ['openrouter'],
+    namespaces: ['openrouter'],
+    providerHosts: ['openrouter.ai']
+  },
+  {
+    iconUrl: '/icons/series/freeai.svg',
+    providerNames: ['freeai.com', 'freeai'],
+    providerHosts: ['freeai.com']
+  },
+  {
+    iconUrl: '/icons/series/token-rhythm.png',
+    providerNames: ['基元律动', 'token rhythm', 'tokenrhythm'],
+    providerHosts: ['tokenrhythm.studio']
+  }
+];
+
+function normalizePlatformIdentity(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/\/+$/, '');
+}
+
+function providerHostOf(value) {
+  const normalized = normalizePlatformIdentity(value);
+  if (!normalized) return '';
+  try {
+    const candidate = /^https?:\/\//i.test(String(value).trim())
+      ? new URL(String(value).trim())
+      : new URL(`https://${normalized}`);
+    return candidate.hostname.toLowerCase().replace(/^www\./, '');
+  } catch (_) {
+    return '';
+  }
+}
+
+function resolvePlatformSeriesIcon(model) {
+  if (!model || typeof model !== 'object') return '';
+  const qualifiedNames = modelIdentityNames(model)
+    .map(namespaceOf)
+    .filter(Boolean);
+  // Stealth models publish no stable brand. Keep the neutral model icon even
+  // when they are routed through an aggregator such as OpenRouter.
+  if (qualifiedNames.includes('stealth')) return GENERIC_SERIES_ICON_URL;
+
+  const workspaceNamespaces = modelIdentityNames(model)
+    .map(namespaceOf)
+    .filter(Boolean);
+  const providerNames = [model.provider_name, model.provider]
+    .map(normalizePlatformIdentity)
+    .filter(Boolean);
+  const providerHosts = [model.provider_base_url, model.base_url]
+    .map(providerHostOf)
+    .filter(Boolean);
+
+  for (const rule of PLATFORM_SERIES_ICON_RULES) {
+    if ((rule.namespaces || []).some(namespace => workspaceNamespaces.includes(namespace))) return rule.iconUrl;
+    if (providerNames.some(name => rule.providerNames.includes(name))) return rule.iconUrl;
+    if (providerHosts.some(host => rule.providerHosts.some(expected => host === expected || host.endsWith(`.${expected}`)))) {
+      return rule.iconUrl;
+    }
+  }
+  return GENERIC_SERIES_ICON_URL;
+}
+
+function isStealthModel(model) {
+  if (!model || typeof model !== 'object') return false;
+  return modelIdentityNames(model)
+    .some(value => namespaceOf(value) === 'stealth');
+}
+
+function hasExplicitPlatformIcon(model) {
+  if (!model || typeof model !== 'object') return false;
+  const qualified = modelIdentityNames(model)
+    .flatMap(value => {
+      const ns = namespaceOf(value);
+      return ns ? [ns] : [];
+    });
+  if (qualified.some(ns => UNBRANDED_NAMESPACE_PREFIXES.includes(ns))) return true;
+  const names = [model.provider_name, model.provider].map(normalizePlatformIdentity).filter(Boolean);
+  const hosts = [model.provider_base_url, model.base_url].map(providerHostOf).filter(Boolean);
+  return PLATFORM_SERIES_ICON_RULES.some(rule =>
+    (rule.namespaces || []).some(ns => qualified.includes(ns))
+    || (rule.providerNames || []).some(name => names.includes(name))
+    || (rule.providerHosts || []).some(expected => hosts.some(host => host === expected || host.endsWith(`.${expected}`)))
+  );
+}
+
 function resolveCompactKey(value) {
   const compact = normalizeKey(value).replace(/-/g, '');
   if (!compact) return '';
@@ -323,25 +529,26 @@ function isUnbrandedNamespace(value) {
 }
 
 function detectSeriesKey(model) {
-  const explicit = normalizeKey(model?.series);
+  const explicit = normalizeKey(model?.series || model?.model_series);
   if (explicit) {
     const resolved = resolveCanonicalSeriesKey(explicit)
       || resolveMultiTokenPrefix(explicit)
       || resolveCompactKey(explicit);
     if (resolved) return resolved;
   }
-  for (const raw of [model?.upstream_model_id, model?.name, model?.alias]) {
+  const names = modelIdentityNames(model);
+  for (const raw of names) {
     if (isUnbrandedNamespace(raw)) return '';
   }
-  for (const raw of [model?.upstream_model_id, model?.name, model?.alias]) {
+  for (const raw of names) {
     const fromNamespace = resolveNamespaceKey(raw);
     if (fromNamespace && SERIES_ALIASES[fromNamespace]) return fromNamespace;
   }
-  for (const raw of [model?.upstream_model_id, model?.name, model?.alias]) {
+  for (const raw of names) {
     const resolved = resolveMultiTokenPrefix(raw);
     if (resolved) return resolved;
   }
-  const candidates = [model?.upstream_model_id, model?.name, model?.alias]
+  const candidates = names
     .flatMap(modelTokens);
   for (const token of candidates) {
     const resolved = resolveSeriesKey(token)
@@ -349,7 +556,7 @@ function detectSeriesKey(model) {
       || resolveCompactKey(token);
     if (resolved) return resolved;
   }
-  for (const raw of [model?.upstream_model_id, model?.name, model?.alias]) {
+  for (const raw of names) {
     const resolved = resolveCompactKey(raw);
     if (resolved) return resolved;
   }
@@ -398,11 +605,42 @@ function buildSeriesIndex(rows = []) {
   return index;
 }
 
+const DEFAULT_SERIES_ICON_INDEX = buildSeriesIndex(
+  DEFAULT_SERIES_ICON_ENTRIES.map(([name, icon_url]) => ({ name, icon_url }))
+);
+
+function resolveSeriesIndex(option) {
+  if (option instanceof Map) return option;
+  if (Array.isArray(option)) return buildSeriesIndex(option);
+  return null;
+}
+
+function mergeSeriesIndexes(...indexes) {
+  const merged = new Map();
+  for (const index of indexes) {
+    if (!(index instanceof Map)) continue;
+    for (const [key, value] of index) merged.set(key, value);
+  }
+  return merged;
+}
+
 function lookupSeriesIcon(index, modelOrKey) {
   if (!index) return '';
   if (modelOrKey && typeof modelOrKey === 'object') {
-    const explicitSeries = normalizeKey(modelOrKey.series);
+    const explicitSeries = normalizeKey(modelOrKey.series || modelOrKey.model_series);
     if (explicitSeries && index.has(explicitSeries)) return index.get(explicitSeries);
+    if (explicitSeries) {
+    for (const alias of SERIES_ALIASES[explicitSeries] || []) {
+      const normalizedAlias = normalizeKey(alias);
+      if (index.has(normalizedAlias)) return index.get(normalizedAlias);
+    }
+      const canonical = resolveCanonicalSeriesKey(explicitSeries);
+      if (canonical && index.has(canonical)) return index.get(canonical);
+      for (const alias of SERIES_ALIASES[canonical] || []) {
+        const normalizedAlias = normalizeKey(alias);
+        if (index.has(normalizedAlias)) return index.get(normalizedAlias);
+      }
+    }
   }
   const key = typeof modelOrKey === 'string'
     ? (resolveCanonicalSeriesKey(modelOrKey) || detectSeriesKey({ upstream_model_id: modelOrKey }))
@@ -414,6 +652,53 @@ function lookupSeriesIcon(index, modelOrKey) {
     if (index.has(normalized)) return index.get(normalized);
   }
   return '';
+}
+
+function resolveModelSeriesIcon(model, options = {}) {
+  if (!model || typeof model !== 'object') return GENERIC_SERIES_ICON_URL;
+  // Stealth models intentionally hide their manufacturer, so always keep the
+  // neutral model icon even if a platform fallback or legacy model icon exists.
+  if (isStealthModel(model)) return GENERIC_SERIES_ICON_URL;
+
+  const explicit = [
+    model.series_icon_url,
+    model.model_series_icon_url,
+    model.seriesIconUrl,
+    model.modelSeriesIconUrl,
+    model.current_model_series_icon_url,
+    options.fallbackIconUrl
+  ]
+    .map(candidate => String(candidate ?? '').trim())
+    .find(candidate => candidate && isSupportedSeriesIconUrl(candidate) && candidate !== GENERIC_SERIES_ICON_URL)
+    || '';
+  if (explicit) return explicit;
+
+  const providedIndex = resolveSeriesIndex(options.seriesIndex ?? options.seriesRows);
+  const seriesIndex = providedIndex
+    ? mergeSeriesIndexes(DEFAULT_SERIES_ICON_INDEX, providedIndex)
+    : DEFAULT_SERIES_ICON_INDEX;
+  const seriesIcon = lookupSeriesIcon(seriesIndex, model) || lookupSeriesIcon(seriesIndex, detectSeriesKey(model));
+  if (seriesIcon) return seriesIcon;
+
+  const platformIcon = hasExplicitPlatformIcon(model) ? resolvePlatformSeriesIcon(model) : '';
+  if (isSupportedSeriesIconUrl(platformIcon) && platformIcon !== GENERIC_SERIES_ICON_URL) return platformIcon;
+
+  const modelIcon = model.model_icon_url || model.current_model_icon_url || model.icon_url;
+  if (isSupportedSeriesIconUrl(modelIcon)) return String(modelIcon).trim();
+  return GENERIC_SERIES_ICON_URL;
+}
+
+function attachModelSeriesIconsInMemory(models, options = {}) {
+  if (!Array.isArray(models) || models.length === 0) return models;
+  const providedIndex = resolveSeriesIndex(options.seriesIndex ?? options.seriesRows);
+  const seriesIndex = providedIndex
+    ? mergeSeriesIndexes(DEFAULT_SERIES_ICON_INDEX, providedIndex)
+    : DEFAULT_SERIES_ICON_INDEX;
+  for (const model of models) {
+    if (!model || typeof model !== 'object') continue;
+    model.series_icon_url = resolveModelSeriesIcon(model, { ...options, seriesIndex });
+  }
+  return models;
 }
 
 async function resolveCanonicalSeriesNames(db) {
@@ -496,25 +781,50 @@ async function runOptionalRead(db, run, inTransaction) {
 
 function attachModelSeriesIcons(db, models, options = {}) {
   if (!Array.isArray(models) || models.length === 0) return Promise.resolve(models);
+  let index = DEFAULT_SERIES_ICON_INDEX;
   return runOptionalRead(db, async () => {
     const result = await db.query('SELECT name, icon_url FROM series');
-    const index = buildSeriesIndex(result.rows || []);
-    for (const model of models) {
-      const existing = String(model.series_icon_url || '').trim();
-      const iconUrl = lookupSeriesIcon(index, model) || existing;
-      model.series_icon_url = isSupportedSeriesIconUrl(iconUrl) ? iconUrl : '';
-    }
-  }, options.inTransaction).then(() => models);
+    index = mergeSeriesIndexes(DEFAULT_SERIES_ICON_INDEX, buildSeriesIndex(result.rows || []));
+  }, options.inTransaction).then(() => {
+    return attachModelSeriesIconsInMemory(models, { ...options, seriesIndex: index });
+  });
+}
+
+async function attachModelSeriesIconMap(db, models, options = {}) {
+  if (!Array.isArray(models) || models.length === 0) return {};
+  const entries = models
+    .filter(model => model && typeof model === 'object' && model.id != null)
+    .map(model => ({
+      id: String(model.id),
+      upstream_model_id: model.id,
+      name: model.name,
+      alias: model.alias,
+      series: model.series,
+      provider: model.provider,
+      provider_name: model.provider_name,
+      icon_url: model.icon_url,
+      series_icon_url: model.series_icon_url
+    }));
+  if (entries.length === 0) return {};
+  await attachModelSeriesIcons(db, entries, options);
+  return Object.fromEntries(entries.map(model => [model.id, model.series_icon_url]));
 }
 
 module.exports = {
   SERIES_ALIASES,
   NAMESPACE_ALIASES,
   MULTI_TOKEN_PREFIX_ALIASES,
+  GENERIC_SERIES_ICON_URL,
+  DEFAULT_SERIES_ICON_ENTRIES,
+  DEFAULT_SERIES_ICON_INDEX,
   attachModelSeriesIcons,
+  attachModelSeriesIconsInMemory,
+  attachModelSeriesIconMap,
   fillMissingModelSeries,
   detectSeriesKey,
   resolveCanonicalSeriesKey,
+  resolveModelSeriesIcon,
+  resolvePlatformSeriesIcon,
   buildSeriesIndex,
   lookupSeriesIcon,
   isSupportedSeriesIconUrl

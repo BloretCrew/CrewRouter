@@ -21,7 +21,12 @@
       configs.forEach(([id, rows, placeholder]) => {
         const el = document.getElementById(id);
         if (!el) return;
-        setHTML(el, `<blora-option value="">${placeholder}</blora-option>${(rows || []).map(row => `<blora-option value="${escapeHtml(row.id)}">${escapeHtml(row.name || row.id)}</blora-option>`).join('')}`);
+        setHTML(el, `<blora-option value="">${placeholder}</blora-option>${(rows || []).map(row => {
+          const isModelOptions = id === 'multiStatsModel';
+          const icon = isModelOptions ? (window.ModelIcon?.resolveModelIconUrl(row) || '') : '';
+          const iconAttr = icon ? ` data-icon="${escapeHtml(icon)}"` : '';
+          return `<blora-option value="${escapeHtml(row.id)}"${iconAttr}>${escapeHtml(row.name || row.id)}</blora-option>`;
+        }).join('')}`);
       });
       this._multiStatsFiltersLoaded = true;
     },
@@ -126,9 +131,27 @@
       const summaryEl = document.getElementById('adminStatsMultiSummary');
       if (summaryEl) setHTML(summaryEl, cards.map(([label, value]) => `<div class="stats-overview-card multi-stats-metric-card"><div class="stats-overview-content"><span class="stats-overview-label">${label}</span><span class="stats-overview-value">${value}</span></div></div>`).join(''));
       const relation = data.relationships || {};
-      const relationLabel = (item) => `${escapeHtml(item.left || t('未知'))} → ${escapeHtml(item.right || t('未知'))} <strong>${Number(item.requests || 0).toLocaleString()}</strong>`;
-      const list = (items, empty = t('暂无关联数据')) => items?.length ? `<div class="stats-relation-items">${items.slice(0, 8).map(item => `<div class="stats-relation-item"><span>${relationLabel(item)}</span><b>${this._formatBigNumber(Number(item.tokens || 0))} Token</b></div>`).join('')}</div>` : `<p class="stats-insight-empty">${empty}</p>`;
-      const renderRelation = (id, items, emptyText = t('暂无关联数据')) => {
+      const relationLabel = (item, leftIsModel = false, rightIsModel = false) => {
+        const leftLabel = escapeHtml(item.left || t('未知'));
+        const rightLabel = escapeHtml(item.right || t('未知'));
+        const leftModel = leftIsModel ? {
+          id: item.leftId || '',
+          name: item.left || '',
+          series: item.leftSeries || item.series || '',
+          series_icon_url: item.leftSeriesIconUrl || item.leftIconUrl || item.series_icon_url || ''
+        } : null;
+        const rightModel = rightIsModel ? {
+          id: item.rightId || '',
+          name: item.right || '',
+          series: item.rightSeries || item.series || '',
+          series_icon_url: item.rightSeriesIconUrl || item.rightIconUrl || item.series_icon_url || ''
+        } : null;
+        const left = leftModel && window.ModelIcon?.modelDisplayHtml?.(leftModel, item.left || t('未知'), { className: 'model-inline-icon', escape: escapeHtml }) || leftLabel;
+        const right = rightModel && window.ModelIcon?.modelDisplayHtml?.(rightModel, item.right || t('未知'), { className: 'model-inline-icon', escape: escapeHtml }) || rightLabel;
+        return `${left} → ${right} <strong>${Number(item.requests || 0).toLocaleString()}</strong>`;
+      };
+      const list = (items, empty = t('暂无关联数据'), leftIsModel = false, rightIsModel = false) => items?.length ? `<div class="stats-relation-items">${items.slice(0, 8).map(item => `<div class="stats-relation-item"><span>${relationLabel(item, leftIsModel, rightIsModel)}</span><b>${this._formatBigNumber(Number(item.tokens || 0))} Token</b></div>`).join('')}</div>` : `<p class="stats-insight-empty">${empty}</p>`;
+      const renderRelation = (id, items, emptyText = t('暂无关联数据'), leftIsModel = false, rightIsModel = false) => {
         const element = document.getElementById(id);
         if (!element) return;
         const values = Array.isArray(items) ? items : [];
@@ -142,13 +165,13 @@
         }
         if (element.dataset.statsSignature === valuesSignature) return;
         element.dataset.statsSignature = valuesSignature;
-        setHTML(element, list(values, emptyText));
+        setHTML(element, list(values, emptyText, leftIsModel, rightIsModel));
       };
       renderRelation('adminStatsRelationOverview', relation.user_project);
-      renderRelation('adminStatsUserModel', relation.user_model);
-      renderRelation('adminStatsOrgMember', relation.team_model);
+      renderRelation('adminStatsUserModel', relation.user_model, t('暂无关联数据'), false, true);
+      renderRelation('adminStatsOrgMember', relation.team_model, t('暂无关联数据'), false, true);
       renderRelation('adminStatsProjectSource', relation.project_source);
-      renderRelation('adminStatsModelProvider', relation.model_provider);
+      renderRelation('adminStatsModelProvider', relation.model_provider, t('暂无关联数据'), true, false);
       if (document.getElementById('statsTabMulti')?.style.display === 'block') {
         this.renderMultiStatsChart(data.dimensions || {});
       }
@@ -214,7 +237,22 @@
       if (!el) return;
       if (!rows.length) { setHTML(el, '<blora-empty title="' + t('当前筛选条件下暂无组合数据') + '"></blora-empty>'); return; }
       const sourceLabel = (source) => this._usageRequestSourceMeta(source).label;
-      setHTML(el, `<div class="blora-table-wrap multi-stats-combination-table-wrap"><table class="blora-table multi-stats-combination-table"><colgroup><col class="multi-stats-col-member"><col class="multi-stats-col-team"><col class="multi-stats-col-project"><col class="multi-stats-col-source"><col class="multi-stats-col-model"><col class="multi-stats-col-provider"><col class="multi-stats-col-requests"><col class="multi-stats-col-tokens"><col class="multi-stats-col-cost"><col class="multi-stats-col-latency"></colgroup><thead><tr><th>${t('成员')}</th><th>Team</th><th>${t('项目')}</th><th>${t('客户端')}</th><th>${t('模型')}</th><th>${t('供应商')}</th><th>${t('请求')}</th><th>Token</th><th>${t('积分')}</th><th>${t('平均延迟')}</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.user_name || t('未知成员'))}</td><td>${escapeHtml(row.team_name || t('未分配 Team'))}</td><td>${escapeHtml(row.workspace_path === '__unknown__' ? t('未识别项目') : (row.workspace_path || t('未识别项目')))}</td><td>${escapeHtml(sourceLabel(row.request_source))}</td><td>${escapeHtml(row.model_name || t('未知模型'))}</td><td>${renderProviderNameTag(row.provider_name) || '<span class="model-provider-missing">' + t('未知供应商') + '</span>'}</td><td>${Number(row.requests || 0).toLocaleString()}</td><td title="${Number(row.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(row.tokens || 0))}</td><td>${Number(row.cost || 0).toFixed(4)}</td><td>${row.avg_latency == null ? '-' : `${Math.round(Number(row.avg_latency))}ms`}</td></tr>`).join('')}</tbody></table></div>`);
+      setHTML(el, `<div class="blora-table-wrap multi-stats-combination-table-wrap"><table class="blora-table multi-stats-combination-table"><colgroup><col class="multi-stats-col-member"><col class="multi-stats-col-team"><col class="multi-stats-col-project"><col class="multi-stats-col-source"><col class="multi-stats-col-model"><col class="multi-stats-col-provider"><col class="multi-stats-col-requests"><col class="multi-stats-col-tokens"><col class="multi-stats-col-cost"><col class="multi-stats-col-latency"></colgroup><thead><tr><th>${t('成员')}</th><th>Team</th><th>${t('项目')}</th><th>${t('客户端')}</th><th>${t('模型')}</th><th>${t('供应商')}</th><th>${t('请求')}</th><th>Token</th><th>${t('积分')}</th><th>${t('平均延迟')}</th></tr></thead><tbody>${rows.map(row => {
+        const modelLabel = row.model_name || t('未知模型');
+        const modelHtml = window.ModelIcon?.modelDisplayHtml?.({
+          id: row.model_id || '',
+          model_id: row.model_id || '',
+          name: row.model_name || '',
+          series_icon_url: row.series_icon_url || '',
+          icon_url: row.model_icon_url || '',
+          series: row.model_series || '',
+          upstream_model_id: row.model_upstream_model_id || '',
+          alias: row.model_alias || '',
+          provider_name: row.model_provider_name || row.provider_name || '',
+          provider_base_url: row.model_provider_base_url || ''
+        }, modelLabel, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(modelLabel);
+        return `<tr><td>${escapeHtml(row.user_name || t('未知成员'))}</td><td>${escapeHtml(row.team_name || t('未分配 Team'))}</td><td>${escapeHtml(row.workspace_path === '__unknown__' ? t('未识别项目') : (row.workspace_path || t('未识别项目')))}</td><td>${escapeHtml(sourceLabel(row.request_source))}</td><td>${modelHtml}</td><td>${renderProviderNameTag(row.provider_name) || '<span class="model-provider-missing">' + t('未知供应商') + '</span>'}</td><td>${Number(row.requests || 0).toLocaleString()}</td><td title="${Number(row.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(row.tokens || 0))}</td><td>${Number(row.cost || 0).toFixed(4)}</td><td>${row.avg_latency == null ? '-' : `${Math.round(Number(row.avg_latency))}ms`}</td></tr>`;
+      }).join('')}</tbody></table></div>`);
     },
 
     async loadStats() {

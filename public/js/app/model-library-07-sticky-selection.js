@@ -272,15 +272,18 @@
       const keyName = escapeHtml(key.name || 'API Key');
       const bindTarget = this._libraryBindTarget || 'default';
       const harnessBinding = bindTarget !== 'default' ? this._getKeyHarnessBinding(key, bindTarget) : null;
+      const currentModel = this._libraryCurrentModel && String(this._libraryCurrentModel.id) === String(key.current_model_id)
+        ? this._libraryCurrentModel
+        : null;
       const modelName = bindTarget !== 'default'
         ? (harnessBinding?.name || t('跟随默认'))
         : (key.current_model_name
-          || (this._libraryCurrentModel && String(this._libraryCurrentModel.id) === String(key.current_model_id)
-            ? this._libraryCurrentModel.name
-            : '')
+          || (currentModel ? currentModel.name : '')
           || '');
       const modelIconUrl = bindTarget !== 'default'
-        ? safeHttpUrl(harnessBinding?.series_icon_url)
+        ? (harnessBinding
+          ? window.ModelIcon?.resolveModelIconUrl(harnessBinding) || safeHttpUrl(harnessBinding?.series_icon_url) || window.ModelIcon?.GENERIC_MODEL_ICON || '/icons/series/generic-model.svg'
+          : this._getLibraryModelIconUrl(key, key.current_model_id))
         : this._getLibraryModelIconUrl(key, key.current_model_id);
       // 始终可点：打开 Key 工具气泡（含切换/定位/harness）
       const tip = bindTarget !== 'default'
@@ -293,7 +296,7 @@
           ? `<span class="blora-tag" data-variant="info">${this._harnessIconHtml(bindTarget, 12)} ${escapeHtml(this._harnessLabel(bindTarget))}</span>`
           : ''}
         ${modelName
-          ? `<span class="blora-tag ml-sticky-model-tag" data-variant="neutral">${modelIconUrl ? `<img class="ml-binding-inline-icon" src="${escapeHtml(modelIconUrl)}" alt="" onerror="this.remove()">` : ''}${escapeHtml(modelName)}</span>`
+          ? `<span class="blora-tag ml-sticky-model-tag" data-variant="neutral">${modelIconUrl ? `<img class="ml-binding-inline-icon" src="${escapeHtml(modelIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}${escapeHtml(modelName)}</span>`
           : `<span class="blora-tag" data-variant="danger">${t('未绑定')}</span>`}
         <span class="ml-sticky-key-chevron" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
       `;
@@ -596,17 +599,25 @@
         const findModel = id => models.find(item => String(item.id) === String(id));
         const modelLabel = id => findModel(id)?.name || String(id || '');
         const harnessLabel = id => harnesses.find(item => item.id === id)?.label || String(id || '');
+        const findIndexedModel = id => this._getLibraryModelInfoLookup?.()?.get(String(id || ''))?.model || null;
         const draft = (Array.isArray(data.bindings) ? data.bindings : [])
           .map(item => {
             const modelId = String(item.model_id || '');
             const model = findModel(modelId);
+            const indexedModel = findIndexedModel(modelId);
             return {
               request_model_name: String(item.request_model_name || ''),
               harness: item.harness || null,
+              id: modelId,
               model_id: modelId,
               name: item.name || model?.name || modelId,
+              series: item.series || model?.series || indexedModel?.series || '',
+              alias: item.alias || model?.alias || indexedModel?.alias || '',
+              upstream_model_id: item.upstream_model_id || model?.upstream_model_id || indexedModel?.upstream_model_id || '',
               provider_name: item.provider_name || model?.provider_name || '',
-              series_icon_url: item.series_icon_url || model?.series_icon_url || '',
+              provider_base_url: item.provider_base_url || model?.provider_base_url || '',
+              icon_url: item.icon_url || model?.icon_url || indexedModel?.icon_url || '',
+              series_icon_url: item.series_icon_url || model?.series_icon_url || indexedModel?.series_icon_url || '',
               created_at: item.created_at || null,
               last_used_at: item.last_used_at || null,
             };
@@ -619,8 +630,8 @@
         const harnessOptions = harnesses.map(item => `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</blora-option>`).join('');
         const modelOptions = models.map(item => {
           const display = item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id;
-          const iconUrl = safeHttpUrl(item.series_icon_url);
-          const iconAttr = iconUrl ? ` data-icon="${escapeHtml(iconUrl)}"` : '';
+          const iconAttr = window.ModelIcon?.modelIconOptionAttr(item, escapeHtml)
+            || (safeHttpUrl(item.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(item.series_icon_url))}"` : '');
           return `<blora-option value="${escapeHtml(item.id)}"${iconAttr}>${escapeHtml(display)}</blora-option>`;
         }).join('');
 
@@ -690,10 +701,19 @@
           rowsEl.innerHTML = sortedDraft.map(item => {
             const index = draft.indexOf(item);
             const model = findModel(item.model_id);
-            const targetIconUrl = safeHttpUrl(item.series_icon_url || model?.series_icon_url);
-            const targetIcon = targetIconUrl
-              ? `<img class="ml-request-binding-target-icon" src="${escapeHtml(targetIconUrl)}" alt="" onerror="this.remove()">`
-              : '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
+            const targetModel = {
+              id: item.model_id,
+              model_id: item.model_id,
+              name: item.name || model?.name || item.model_id,
+              series: item.series || model?.series || '',
+              alias: item.alias || model?.alias || '',
+              upstream_model_id: item.upstream_model_id || model?.upstream_model_id || '',
+              provider_name: item.provider_name || model?.provider_name || '',
+              provider_base_url: item.provider_base_url || model?.provider_base_url || '',
+              series_icon_url: item.series_icon_url || model?.series_icon_url || '',
+              icon_url: item.icon_url || model?.icon_url || ''
+            };
+            const targetIcon = this._renderLibraryRequestModelIcon(targetModel);
             return `
             <div class="ml-request-binding-row${index === editIndex ? ' is-editing' : ''}" role="listitem" data-request-binding-key="${escapeHtml(this._libraryRequestBindingKey(item))}" data-draft-index="${index}">
               <div class="ml-request-binding-main">
@@ -745,10 +765,19 @@
           if (duplicate !== -1) return showError(t('该作用范围下已存在同名规则，请直接编辑那一条'));
           const previous = editIndex >= 0 ? draft[editIndex] : null;
           const selectedModel = findModel(modelId);
+          const selectedIndexedModel = this._getLibraryModelInfoLookup?.()?.get(String(modelId || ''))?.model;
+          const iconModel = selectedModel || selectedIndexedModel;
           const modelMeta = {
-            name: selectedModel?.name || modelId,
-            provider_name: selectedModel?.provider_name || '',
-            series_icon_url: selectedModel?.series_icon_url || '',
+            id: modelId,
+            model_id: modelId,
+            name: selectedModel?.name || iconModel?.name || modelId,
+            series: selectedModel?.series || iconModel?.series || '',
+            alias: selectedModel?.alias || iconModel?.alias || '',
+            upstream_model_id: selectedModel?.upstream_model_id || iconModel?.upstream_model_id || '',
+            provider_name: selectedModel?.provider_name || iconModel?.provider_name || '',
+            provider_base_url: selectedModel?.provider_base_url || iconModel?.provider_base_url || '',
+            icon_url: iconModel?.icon_url || '',
+            series_icon_url: iconModel?.series_icon_url || '',
           };
           const next = previous
             ? { ...previous, request_model_name: name, harness, model_id: modelId, ...modelMeta }
@@ -778,16 +807,27 @@
             if (!res.ok) throw new Error(result.error || t('保存失败'));
             const saved = Array.isArray(result.bindings) ? result.bindings : [];
             if (key) {
-              key.request_model_bindings = saved.map(item => ({
-                request_model_name: item.requestModelName,
-                harness: item.harness || null,
-                model_id: item.modelId,
-                name: item.name || modelLabel(item.modelId),
-                provider_name: item.provider_name || item.providerName || '',
-                series_icon_url: item.series_icon_url || findModel(item.modelId)?.series_icon_url || '',
-                created_at: item.createdAt || item.created_at || null,
-                last_used_at: item.lastUsedAt || item.last_used_at || null,
-              }));
+              key.request_model_bindings = saved.map(item => {
+                const modelId = item.modelId;
+                const model = findModel(modelId);
+                const indexedModel = findIndexedModel(modelId);
+                return {
+                  request_model_name: item.requestModelName,
+                  harness: item.harness || null,
+                  id: modelId,
+                  model_id: modelId,
+                  name: item.name || model?.name || modelLabel(modelId),
+                  series: item.series || model?.series || indexedModel?.series || '',
+                  alias: item.alias || model?.alias || indexedModel?.alias || '',
+                  upstream_model_id: item.upstream_model_id || model?.upstream_model_id || indexedModel?.upstream_model_id || '',
+                  provider_name: item.provider_name || item.providerName || model?.provider_name || '',
+                  provider_base_url: item.provider_base_url || model?.provider_base_url || '',
+                  icon_url: item.icon_url || model?.icon_url || indexedModel?.icon_url || '',
+                  series_icon_url: item.series_icon_url || model?.series_icon_url || indexedModel?.series_icon_url || '',
+                  created_at: item.createdAt || item.created_at || null,
+                  last_used_at: item.lastUsedAt || item.last_used_at || null,
+                };
+              });
             }
             this._updateLibraryBindingBar();
             this.showToast(t('请求模型名映射已保存'), 'success');
@@ -826,10 +866,16 @@
           if (!Array.isArray(keyObj.harness_models)) keyObj.harness_models = [];
           const entry = {
             harness: harnessId,
+            id: modelId,
             model_id: modelId,
             name: data.name || modelInfo.name || modelId,
+            series: data.series || modelInfo.series || '',
+            alias: data.alias || modelInfo.alias || '',
+            upstream_model_id: data.upstream_model_id || modelInfo.upstream_model_id || '',
+            icon_url: data.icon_url || modelInfo.icon_url || '',
             series_icon_url: data.series_icon_url || modelInfo.series_icon_url || '',
-            provider_name: data.provider_name || modelInfo.provider_name || ''
+            provider_name: data.provider_name || modelInfo.provider_name || '',
+            provider_base_url: data.provider_base_url || modelInfo.provider_base_url || ''
           };
           const idx = keyObj.harness_models.findIndex(h => h.harness === harnessId);
           if (idx >= 0) keyObj.harness_models[idx] = entry;
@@ -870,15 +916,21 @@
       return selectedModel
         ? {
             id: selectedModel.model_id || selectedModel.id || normalizedModelId,
+            model_id: selectedModel.model_id || selectedModel.id || normalizedModelId,
             name: selectedModel.name || normalizedModelId,
+            series: selectedModel.series || '',
+            alias: selectedModel.alias || '',
+            upstream_model_id: selectedModel.upstream_model_id || '',
             provider_name: providerName || selectedModel.provider_name || '',
+            provider_base_url: selectedModel.provider_base_url || '',
+            icon_url: selectedModel.icon_url || '',
             series_icon_url: selectedModel.series_icon_url || '',
             test_ok: selectedModel.test_ok ?? null,
             test_latency_ms: selectedModel.test_latency_ms ?? null,
             test_tokens_per_second: selectedModel.test_tokens_per_second ?? null,
             test_tested_at: selectedModel.test_tested_at ?? null
           }
-        : { id: normalizedModelId, name: normalizedModelId, provider_name: '' };
+        : { id: normalizedModelId, model_id: normalizedModelId, name: normalizedModelId, series: '', alias: '', upstream_model_id: '', provider_name: '', provider_base_url: '', icon_url: '', series_icon_url: '' };
     },
 
     _invalidateLibraryModelInfoLookup() {

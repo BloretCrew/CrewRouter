@@ -9,7 +9,7 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
-const { buildUsageLogsFilter } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter, attachModelIcons } = require('../../utils/usage-logs-filter');
 const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
 const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
@@ -75,7 +75,9 @@ function buildErrorLogsFilter(query) {
       LEFT JOIN users us ON e.user_id = us.id
       LEFT JOIN api_keys ak ON e.api_key_id = ak.id
       LEFT JOIN models m ON e.model_id = m.id
-      LEFT JOIN providers p ON e.provider_id = p.id`;
+      LEFT JOIN series s ON LOWER(TRIM(s.name)) = LOWER(TRIM(m.series))
+      LEFT JOIN providers p ON e.provider_id = p.id
+      LEFT JOIN providers model_providers ON model_providers.id = m.provider`;
 
   return { where, params, idx, fromSql };
 }
@@ -118,6 +120,11 @@ router.get('/error-logs', requireAuth, requireAdmin, async (req, res) => {
         ak.key_prefix,
         ak.name as key_name,
         m.series,
+        m.icon_url,
+        s.icon_url AS series_icon_url,
+        m.alias,
+        m.provider AS model_provider_id,
+        model_providers.base_url AS provider_base_url,
         m.name as model_name,
         m.upstream_model_id,
         p.name as provider_name
@@ -132,7 +139,7 @@ router.get('/error-logs', requireAuth, requireAdmin, async (req, res) => {
       page,
       limit,
       retention_days: RETENTION_DAYS,
-      logs: result.rows
+      logs: await attachModelIcons(pool, result.rows)
     });
   } catch (error) {
     Logger.error('[获取错误记录] 错误:', error);
@@ -195,6 +202,11 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
         ak.key_prefix,
         ak.name as key_name,
         m.series,
+        m.icon_url,
+        s.icon_url AS series_icon_url,
+        m.alias,
+        m.provider AS model_provider_id,
+        p.base_url AS provider_base_url,
         COALESCE(
           m.name,
           CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
@@ -210,7 +222,7 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
     `, [...params, id]);
 
     if (!result.rows.length) return res.status(404).json({ error: '记录不存在' });
-    const log = result.rows[0];
+    const [log] = await attachModelIcons(pool, result.rows);
     // 读取消息中实际存在的上下文字段/区块；不使用客户端识别结果替代原文分析。
     res.json({ log: { ...log, message_analysis: analyzeMessages(log.messages) } });
   } catch (error) {
