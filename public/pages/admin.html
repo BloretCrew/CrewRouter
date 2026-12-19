@@ -176,10 +176,6 @@
             <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="统计信息">统计信息</span></span>
           </div>
-          <div class="nav-item" onclick="window.location.href='/traffic'">
-            <span data-fluent-icon="arrow-trending-up-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-            <span><span data-i18n="流量">流量</span></span>
-          </div>
           <div class="nav-item" data-page="adminErrorLogs">
             <span data-fluent-icon="warning-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="调用错误">调用错误</span></span>
@@ -759,6 +755,10 @@
               <span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="延迟与吞吐">
               延迟与吞吐
             </span></button>
+            <button onclick="adminApp.switchStatsTab('traffic')">
+              <span data-fluent-icon="arrow-trending-up-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="流量">
+              流量
+            </span></button>
             <button onclick="adminApp.switchStatsTab('multi')">
               <span data-fluent-icon="share-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="多维分析">
               多维分析
@@ -1269,6 +1269,36 @@
               <button id="usageLogPrevBtn" class="blora-button" onclick="adminApp.loadUsageLogs(adminApp.usageLogPage - 1)" disabled data-variant="secondary"><span data-i18n="上一页">上一页</span></button>
               <span id="usageLogPageInfo" style="padding: 8px 12px; color: var(--muted-foreground);"></span>
               <button id="usageLogNextBtn" class="blora-button" onclick="adminApp.loadUsageLogs(adminApp.usageLogPage + 1)" data-variant="secondary"><span data-i18n="下一页">下一页</span></button>
+            </div>
+          </div>
+
+          <!-- 流量监测 -->
+          <div id="statsTabTraffic" class="stats-tab-content" style="display:none;">
+            <div class="traffic-tab-head">
+              <p id="trafficSource" class="traffic-tab-source">正在读取源站监测数据…</p>
+              <button id="refreshTraffic" type="button" class="blora-button" data-variant="secondary" data-size="sm" data-i18n="刷新">刷新</button>
+            </div>
+            <div id="trafficState" class="traffic-tab-state" aria-live="polite">加载中…</div>
+            <div id="trafficContent" hidden>
+              <div class="traffic-tab-stats">
+                <article class="traffic-tab-stat"><span data-i18n="最近 1 小时">最近 1 小时</span><strong id="trafficHour">—</strong></article>
+                <article class="traffic-tab-stat"><span data-i18n="最近 24 小时">最近 24 小时</span><strong id="trafficDay">—</strong></article>
+                <article class="traffic-tab-stat"><span data-i18n="请求数（24 小时）">请求数（24 小时）</span><strong id="trafficRequests">—</strong></article>
+                <article class="traffic-tab-stat"><span data-i18n="源站状态">源站状态</span><strong id="trafficOrigin">—</strong></article>
+                <article class="traffic-tab-stat"><span data-i18n="公网 ESA 状态">公网 ESA 状态</span><strong id="trafficPublic">—</strong></article>
+              </div>
+              <div class="traffic-tab-grid">
+                <div class="chart-card traffic-tab-panel">
+                  <h4 data-i18n="按小时">按小时</h4>
+                  <div id="trafficChart" class="traffic-tab-chart" role="img" aria-label="最近 24 小时源站响应流量"></div>
+                  <div id="trafficHours" class="traffic-tab-hours"></div>
+                </div>
+                <div class="chart-card traffic-tab-panel">
+                  <h4 data-i18n="占用最高的路径">占用最高的路径</h4>
+                  <table class="traffic-tab-table"><thead><tr><th data-i18n="路径">路径</th><th data-i18n="响应字节">响应字节</th></tr></thead><tbody id="trafficPaths"></tbody></table>
+                </div>
+              </div>
+              <p class="traffic-tab-note" data-i18n="这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计。ESA 的缓存命中、TLS 和请求头不会到达源站，因此此数字不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。">这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计。ESA 的缓存命中、TLS 和请求头不会到达源站，因此此数字不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。</p>
             </div>
           </div>
 
@@ -3322,6 +3352,7 @@
   <script src="/js/admin/stats-02-message-latency.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-04-chart-tables.js?v=refactor-20261129" defer></script>
+  <script src="/js/traffic.js?v=stats-traffic-tab-20261219" defer></script>
   <script src="/js/admin/logs-00-error-logs.js?v=refactor-20261129" defer></script>
   <script src="/js/shared/harness-icons.js" defer></script>
   <script src="/js/admin/logs-01-usage-logs.js?v=model-series-icons-20261219b" defer></script>
