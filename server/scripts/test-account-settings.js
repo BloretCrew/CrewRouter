@@ -132,6 +132,7 @@ async function main() {
         id serial PRIMARY KEY,
         user_id int REFERENCES users(id) ON DELETE CASCADE,
         key_value text,
+        key_encrypted text,
         key_hash text UNIQUE NOT NULL,
         key_prefix text,
         name text,
