@@ -159,4 +159,14 @@ const cleanupBlock = workerSource.slice(workerSource.indexOf('async function cle
 assert.match(cleanupBlock, /secretCleanupCommand\(root\)/, 'failed provisioning cleanup must delete remote secret files');
 assert.match(adminUsersSource, /workerConfigChanged/, 'mode or quota changes must reprovision the worker');
 
+// rootless 宿主（非 root SSH 用户）使用 keep-id 映射，不做任意宿主 chown。
+process.env.CR_CLOUD_AGENT_ROOTLESS = '1';
+const rootlessCommand = buildStartCommand('/home/detrital/cr-cloud-agent/users/u7', 'cr-cloud-agent-u7', 7);
+delete process.env.CR_CLOUD_AGENT_ROOTLESS;
+assert.match(rootlessCommand, /--userns=keep-id/, 'rootless worker must map the host user into the container');
+assert.doesNotMatch(rootlessCommand, /--uidmap|--gidmap/, 'rootless worker must not use arbitrary host uid maps');
+assert.doesNotMatch(rootlessCommand, /chown -R/, 'rootless worker cannot chown to another host uid');
+assert.match(rootlessCommand, /chmod 700 .* && podman run -d/, 'rootless worker must still lock down directories');
+assert.match(workerSource, /CR_CLOUD_AGENT_ROOTLESS/, 'rootless host mode must be configurable');
+
 console.log('Cloud agent worker contract: isolation flags, pairing, scoped credentials and secret handling verified.');

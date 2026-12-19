@@ -54,6 +54,12 @@ IDs `1000000 + userId` left free. Provisioning fails with an explicit error if
 the quota cannot be applied. Provisioning also removes stale connector and
 provider secret files and teardown deletes them from the worker host.
 
+For a non-root SSH host user (for example `detrital@detrital-cloud`), set
+`CR_CLOUD_AGENT_ROOTLESS=1` and point `CR_CLOUD_AGENT_ROOT` at a directory the
+user owns. Rootless workers use `podman --userns=keep-id` instead of per-worker
+host UID maps and cannot apply XFS project quota, so set the workspace quota to
+`0` (unlimited) on such hosts.
+
 ## Run as a service
 
 Install the scripts under `/opt/cr-cloud-agent`, then:
