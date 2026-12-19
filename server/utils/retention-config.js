@@ -6,8 +6,8 @@ const DEFAULT_DETAIL_WINDOW_DAYS = 90;
 const DEFAULT_COMPRESS_DAYS = 14;
 const CONFIG_TTL_MS = 30000;
 const SETTINGS = {
-  compressDays: ['compress_days', DEFAULT_COMPRESS_DAYS, 3650, 0],
-  purgeDays: ['purge_days', DEFAULT_DETAIL_WINDOW_DAYS, 3650, 0],
+  compressDays: ['compress_days', DEFAULT_COMPRESS_DAYS, 3650],
+  purgeDays: ['purge_days', DEFAULT_DETAIL_WINDOW_DAYS, 3650],
   compressSizeGb: ['compress_size_gb', 0, 1024],
   purgeSizeGb: ['purge_size_gb', 0, 1024],
   aggEnabled: ['agg_enabled', true],

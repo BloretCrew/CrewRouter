@@ -35,7 +35,7 @@ test('保留配置批量读取和原子保存，旧客户端保留额度明细�
   } });
   const initial = await getRetentionConfig();
   assert.deepEqual({ ...initial }, {
-    compressDays: 14, purgeDays: 0, compressSizeGb: 0, purgeSizeGb: 0, aggEnabled: false, providerQuotaDays: 0,
+    compressDays: 14, purgeDays: 90, compressSizeGb: 0, purgeSizeGb: 0, aggEnabled: false, providerQuotaDays: 0,
   });
   assert.equal(await getRetentionConfig(), initial);
   assert.equal(calls.length, 1);
@@ -63,8 +63,8 @@ test('并发缓存未命中共享查询，保存后旧读取不能覆盖新缓�
   await saveRetentionConfig({ purgeDays: 90 });
   assert.equal((await getRetentionConfig()).purgeDays, 90);
   finishOldRead({ rows: [] });
-  assert.equal((await previous).purgeDays, 0);
-  assert.equal((await concurrent).purgeDays, 0);
+  assert.equal((await previous).purgeDays, 90);
+  assert.equal((await concurrent).purgeDays, 90);
   assert.equal((await getRetentionConfig()).purgeDays, 90);
   assert.equal(reads, 2);
 });
@@ -79,4 +79,24 @@ test('读取失败明确报错，恢复后重新查询配置', async () => {
   await assert.rejects(getRetentionConfig(), error);
   assert.equal((await getRetentionConfig()).purgeDays, 120);
   assert.equal(reads, 2);
+});
+
+test('未保存的保留配置使用默认值，显式保存 0 会关闭对应阈值', async () => {
+  let stored = [];
+  const { getRetentionConfig, saveRetentionConfig } = loadConfig({ async query(sql, params) {
+    if (sql.startsWith('SELECT')) return { rows: stored };
+    stored = Object.entries(JSON.parse(params[0])).map(([key, value]) => ({ key, value }));
+    return { rows: [] };
+  } });
+
+  assert.deepEqual({ ...await getRetentionConfig() }, {
+    compressDays: 14, purgeDays: 90, compressSizeGb: 0, purgeSizeGb: 0,
+    aggEnabled: true, providerQuotaDays: 90,
+  });
+
+  await saveRetentionConfig({ compressDays: 0, purgeDays: 0 });
+  assert.deepEqual({ ...await getRetentionConfig() }, {
+    compressDays: 0, purgeDays: 0, compressSizeGb: 0, purgeSizeGb: 0,
+    aggEnabled: true, providerQuotaDays: 90,
+  });
 });
