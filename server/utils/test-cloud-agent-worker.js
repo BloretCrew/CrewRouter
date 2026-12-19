@@ -35,6 +35,11 @@ assert.doesNotMatch(runner, /--volume\s+\/(?:\s|:)/, 'worker must not mount the 
 assert.match(runner, /--volume "\$WORKER_ROOT\/home:/, 'only the agent home is mounted');
 assert.match(runner, /--volume "\$WORKER_ROOT\/workspace:/, 'only the agent workspace is mounted');
 
+assert.match(runner, /--uidmap "0:\$\{UID_BASE\}:65536"/, 'run-worker.sh must isolate the container UID range');
+assert.match(runner, /--gidmap "0:\$\{UID_BASE\}:65536"/, 'run-worker.sh must isolate the container GID range');
+assert.match(runner, /--env BLORA_NETWORK=1/, 'run-worker.sh must enable network tools explicitly');
+assert.match(runner, /chmod 700/, 'run-worker.sh must lock down host directories');
+
 assert.match(provisioner, /defaultPermissions\(\)/, 'provisioner must grant scoped gateway permissions');
 assert.match(provisioner, /mode: 0o600/, 'provisioner must write secrets with 0600');
 assert.match(provisioner, /sha256\(rawKey\)/, 'provisioner must store only the key hash');
@@ -64,7 +69,7 @@ assert.match(
   'edit-user handler must restore the saved cloud-agent entitlement'
 );
 assert.match(read('public/pages/admin.html'), /admin\/users\.js\?v=cloud-agent-1/, 'admin user script must be versioned');
-assert.match(read('public/pages/admin.html'), /admin\/core\.js\?v=cloud-agent-1/, 'admin core script must be versioned');
+assert.match(read('public/pages/admin.html'), /admin\/core\.js\?v=[^"]+/, 'admin core script must be versioned');
 
 // 一键开通：保存授权即自动创建专属 Worker，停用即回收。
 const workerSource = read('server/utils/cloud-agent-workers.js');
@@ -80,15 +85,59 @@ assert.match(adminUsersSource, /provisionCloudWorker\(Number\(userId\)/, 'saving
 assert.match(adminUsersSource, /teardownCloudWorker\(Number\(userId\)/, 'revoking the entitlement must tear the worker down');
 
 // podman run 的参数必须同属一条命令：拆开会被 && 切成多条命令而缺少镜像。
-const { buildStartCommand } = require('../utils/cloud-agent-workers');
-const startCommand = buildStartCommand('/var/lib/cr-cloud-agent/users/u7', 'cr-cloud-agent-u7', 512);
+const {
+  buildStartCommand,
+  permissionRules,
+  secretCleanupCommand,
+  workerHostUid,
+} = require('../utils/cloud-agent-workers');
+const startCommand = buildStartCommand('/var/lib/cr-cloud-agent/users/u7', 'cr-cloud-agent-u7', 7);
 assert.ok(startCommand.includes('podman run -d --name cr-cloud-agent-u7'), 'run command must start with podman run');
 assert.ok(startCommand.endsWith('cr-cloud-agent:local'), 'run command must end with the worker image');
 assert.doesNotMatch(startCommand, /&&[^-]*--tmpfs/, 'podman flags must not be split into separate commands');
-assert.match(startCommand, /mkdir -p .* && chown -R .* && podman run -d/, 'only the steps may be joined with &&');
+assert.match(startCommand, /mkdir -p .* && chown -R .* && chmod 700 .* && podman run -d/, 'only the steps may be joined with &&');
 assert.match(startCommand, /--read-only/, 'worker container must stay read-only');
 assert.match(startCommand, /--cap-drop=ALL/, 'worker container must drop capabilities');
 assert.match(startCommand, /--security-opt no-new-privileges/, 'worker container must disable privilege escalation');
 assert.match(startCommand, /--memory=768m/, 'worker container must be memory limited');
+// 每个 Worker 映射到独立宿主 UID 区间，避免共享宿主 1000。
+assert.equal(workerHostUid(7), 1508328, 'worker 7 must map to its dedicated host uid');
+assert.match(startCommand, /--uidmap 0:1507328:65536/, 'worker container must map its own uid range');
+assert.match(startCommand, /--gidmap 0:1507328:65536/, 'worker container must map its own gid range');
+assert.match(startCommand, /chown -R 1508328:1508328/, 'worker volumes must be owned by the mapped host uid');
+assert.match(startCommand, /chmod 700 /, 'worker host directories must be owner-only');
+assert.match(startCommand, /--env BLORA_NETWORK=1/, 'worker must explicitly enable network tools');
+
+// 模式必须真正落地：light 写入拒绝规则，sandbox 清空规则。
+const lightRules = JSON.parse(permissionRules('light'));
+const sandboxRules = JSON.parse(permissionRules('sandbox'));
+assert.equal(lightRules.version, 1);
+assert.equal(sandboxRules.version, 1);
+assert.ok(sandboxRules.rules.length === 0, 'sandbox mode must not restrict tools');
+for (const denied of ['shell', 'write_file', 'apply_patch', 'execute_code', 'read_file', 'mcp_*']) {
+  assert.ok(
+    lightRules.rules.some(rule => rule.effect === 'deny' && rule.target.kind === 'tool' && rule.target.pattern === denied),
+    `light mode must deny ${denied}`
+  );
+}
+for (const allowed of ['web_search', 'web_fetch', 'update_plan', 'ask_user']) {
+  assert.ok(
+    !lightRules.rules.some(rule => rule.target.pattern === allowed),
+    `light mode must keep ${allowed}`
+  );
+}
+assert.match(workerSource, /permissions\.json/, 'mode rules must be written to Blora user permissions');
+assert.match(workerSource, /xfs_quota/, 'workspace quota must be enforced with XFS project quota');
+assert.match(workerSource, /project -s -p/, 'workspace quota must mark the workspace tree');
+assert.match(workerSource, /bhard=/, 'workspace quota must set a hard limit');
+const cleanupCommand = secretCleanupCommand('/var/lib/cr-cloud-agent/users/u7');
+assert.ok(cleanupCommand.includes("'/var/lib/cr-cloud-agent/users/u7/home/.config/blora/connector.json'"), 'cleanup must remove connector secret');
+assert.ok(cleanupCommand.includes("'/var/lib/cr-cloud-agent/users/u7/home/.config/blora/crewrouter.json'"), 'cleanup must remove provider secret');
+assert.ok(cleanupCommand.includes("'/var/lib/cr-cloud-agent/users/u7/home/permissions.json'"), 'cleanup must remove mode rules');
+const teardownBlock = workerSource.slice(workerSource.indexOf('async function teardownCloudWorker'));
+assert.match(teardownBlock, /secretCleanupCommand\(root\)/, 'teardown must delete remote secret files');
+const cleanupBlock = workerSource.slice(workerSource.indexOf('async function cleanupFailedWorker'), workerSource.indexOf('async function teardownCloudWorker'));
+assert.match(cleanupBlock, /secretCleanupCommand\(root\)/, 'failed provisioning cleanup must delete remote secret files');
+assert.match(adminUsersSource, /workerConfigChanged/, 'mode or quota changes must reprovision the worker');
 
 console.log('Cloud agent worker contract: isolation flags, pairing, scoped credentials and secret handling verified.');

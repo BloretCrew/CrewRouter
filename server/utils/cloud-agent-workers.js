@@ -24,6 +24,64 @@ const WORKER_STATUS = Object.freeze({
   DISABLED: 'disabled',
 });
 
+// 每个 Worker 在宿主上使用独立的 UID/GID 区间：容器内 1000 映射到
+// WORKER_UID_BASE + userId * 65536 + 1000，避免不同 Worker 以同一宿主 UID
+// 访问彼此的持久目录。1<<20 起避开系统用户与 rootless subuid 区间。
+const WORKER_UID_BASE = 1048576;
+const WORKER_UID_SPAN = 65536;
+const QUOTA_PROJECT_ID_BASE = 1000000;
+
+// light 模式（网页搜索/抓取/计划/提问）拒绝一切本地文件、命令与自动化工具。
+// Blora 的用户级权限规则 deny 优先级最高，即使会话处于 bypassPermissions
+// 也会生效；sandbox 模式写入空规则保持完整能力。
+const LIGHT_DENY_TOOLS = Object.freeze([
+  'read_file', 'write_file', 'view_image', 'list_dir', 'search', 'grep', 'glob', 'read_document',
+  'shell', 'process', 'apply_patch', 'execute_code', 'notebook_edit',
+  'lsp', 'artifact', 'browser', 'computer',
+  'git_status', 'git_diff', 'git_log', 'git_branch', 'git_worktree',
+  'generate_image', 'edit_image', 'generate_video', 'text_to_speech', 'vision_analyze',
+  'subagent', 'agent_message', 'delegate', 'handoff', 'skill', 'skill_manage', 'session_search',
+  'workflow', 'goal', 'team', 'team_task', 'schedule', 'schedule_task',
+  'mcp_*', 'plugin_*',
+]);
+
+function permissionRules(mode) {
+  const rules = mode === 'light'
+    ? LIGHT_DENY_TOOLS.map(pattern => ({ effect: 'deny', target: { kind: 'tool', pattern } }))
+    : [];
+  return JSON.stringify({ version: 1, rules });
+}
+
+function workerUidBase(userId) {
+  const id = Number(userId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error(`无效的用户标识：${userId}`);
+  return WORKER_UID_BASE + id * WORKER_UID_SPAN;
+}
+
+function workerHostUid(userId) {
+  return workerUidBase(userId) + 1000;
+}
+
+function quotaProjectId(userId) {
+  return QUOTA_PROJECT_ID_BASE + Number(userId);
+}
+
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+function workerSecretPaths(root) {
+  return [
+    `${root}/home/.config/blora/connector.json`,
+    `${root}/home/.config/blora/crewrouter.json`,
+    `${root}/home/permissions.json`,
+  ];
+}
+
+function secretCleanupCommand(root) {
+  return `rm -f ${workerSecretPaths(root).map(shellQuote).join(' ')}`;
+}
+
 function workerHost() {
   const raw = String(process.env.CR_CLOUD_AGENT_HOST || '').trim();
   return raw && !raw.includes('..') ? raw : '';
@@ -164,25 +222,81 @@ function providerConfig(origin, apiKey, model) {
   });
 }
 
-async function prepareWorkerDirs(host, root) {
-  // 先建目录再写文件：直接在缺失的目录里重定向会失败。
-  return runSsh(
-    host,
-    `mkdir -p ${root}/home/.config/blora ${root}/workspace && chown -R 1000:1000 ${root}/home ${root}/workspace`
-  );
+async function prepareWorkerDirs(host, root, userId) {
+  const hostUid = workerHostUid(userId);
+  // 先建目录再写文件：直接在缺失的目录里重定向会失败。容器内用户可以控制
+  // home/workspace，因此逐级拒绝符号链接，避免 root 写入时跟随到宿主路径。
+  const dirs = [
+    root,
+    `${root}/home`,
+    `${root}/home/.config`,
+    `${root}/home/.config/blora`,
+    `${root}/workspace`,
+  ];
+  const command = [
+    'set -eu',
+    ...dirs.map(dir => `if [ -L ${shellQuote(dir)} ]; then echo ${shellQuote(`refusing symlink path: ${dir}`)} >&2; exit 24; fi`),
+    `mkdir -p ${root}/home/.config/blora ${root}/workspace`,
+    ...dirs.map(dir => `if [ -L ${shellQuote(dir)} ] || [ ! -d ${shellQuote(dir)} ]; then echo ${shellQuote(`unsafe worker path: ${dir}`)} >&2; exit 25; fi`),
+    `chown -R ${hostUid}:${hostUid} ${root}/home ${root}/workspace`,
+    `chmod 700 ${root} ${root}/home ${root}/home/.config ${root}/home/.config/blora ${root}/workspace`,
+  ].join('\n');
+  return runSsh(host, command);
 }
 
 async function writeWorkerFile(host, path, content) {
-  return runSsh(host, `umask 077 && cat > ${path}`, content);
+  const quoted = shellQuote(path);
+  // 删除旧文件后用 noclobber 创建，避免跟随符号链接覆盖宿主任意文件。
+  return runSsh(host, `rm -f ${quoted} && umask 077 && (set -C; cat > ${quoted}) && chmod 600 ${quoted}`, content);
 }
 
-function buildStartCommand(root, name, quotaMb) {
-  const memory = quotaMb >= 1024 ? '1024m' : '768m';
+function workspaceQuotaCommand(root, quotaMb, userId) {
+  const projectId = quotaProjectId(userId);
+  const workspace = shellQuote(`${root}/workspace`);
+  if (quotaMb === 0) {
+    // 0 表示不限制：尽力清除旧的项目配额；宿主不支持时忽略。
+    return [
+      'if command -v xfs_quota >/dev/null 2>&1; then',
+      `  workspace=${workspace}`,
+      '  mnt=$(findmnt -no TARGET -T "$workspace" 2>/dev/null || true)',
+      '  if [ -n "$mnt" ] && findmnt -no OPTIONS -T "$workspace" 2>/dev/null | grep -Eq \'(^|,)(prjquota|pquota)(,|$)\'; then',
+      `    xfs_quota -x -c "limit -p bhard=0 bsoft=0 ${projectId}" "$mnt" >/dev/null 2>&1 || true`,
+      '  fi',
+      'fi',
+    ].join('\n');
+  }
+  return [
+    'set -eu',
+    `workspace=${workspace}`,
+    'command -v xfs_quota >/dev/null 2>&1 || { echo "xfs_quota is not installed on worker host" >&2; exit 21; }',
+    'fstype=$(findmnt -no FSTYPE -T "$workspace" 2>/dev/null || true)',
+    'if [ "$fstype" != "xfs" ]; then echo "workspace filesystem is ${fstype:-unknown}, XFS project quota required" >&2; exit 22; fi',
+    'if ! findmnt -no OPTIONS -T "$workspace" 2>/dev/null | grep -Eq \'(^|,)(prjquota|pquota)(,|$)\'; then echo "workspace filesystem is not mounted with prjquota/pquota" >&2; exit 23; fi',
+    'mnt=$(findmnt -no TARGET -T "$workspace")',
+    `xfs_quota -x -c "project -s -p $workspace ${projectId}" "$mnt" >/dev/null`,
+    `xfs_quota -x -c "limit -p bhard=${quotaMb}m bsoft=${quotaMb}m ${projectId}" "$mnt" >/dev/null`,
+  ].join('\n');
+}
+
+async function applyWorkspaceQuota(host, root, quotaMb, userId) {
+  const command = workspaceQuotaCommand(root, quotaMb, userId);
+  if (quotaMb === 0) {
+    await runSsh(host, command);
+    return { ok: true };
+  }
+  return runSsh(host, command);
+}
+
+function buildStartCommand(root, name, userId) {
+  const uidBase = workerUidBase(userId);
+  const hostUid = uidBase + 1000;
   // podman run 的所有参数必须属于同一条命令；只有步骤之间才用 && 连接。
   const runCommand = [
     'podman run -d',
     `--name ${name}`,
     '--user 1000:1000',
+    `--uidmap 0:${uidBase}:${WORKER_UID_SPAN}`,
+    `--gidmap 0:${uidBase}:${WORKER_UID_SPAN}`,
     '--read-only',
     '--tmpfs /tmp:rw,size=256m',
     '--tmpfs /run:rw,size=64m',
@@ -192,7 +306,8 @@ function buildStartCommand(root, name, quotaMb) {
     '--env BLORA_HOME=/data/home',
     '--env XDG_CONFIG_HOME=/data/home/.config',
     '--env BLORA_CONNECTOR_CONFIG=/data/home/.config/blora/connector.json',
-    `--memory=${memory}`,
+    '--env BLORA_NETWORK=1',
+    '--memory=768m',
     '--cpus=1',
     '--pids-limit=256',
     '--cap-drop=ALL',
@@ -202,13 +317,14 @@ function buildStartCommand(root, name, quotaMb) {
   return [
     `podman rm -f ${name} >/dev/null 2>&1 || true`,
     `mkdir -p ${root}/home/.config/blora ${root}/workspace`,
-    `chown -R 1000:1000 ${root}/home ${root}/workspace`,
+    `chown -R ${hostUid}:${hostUid} ${root}/home ${root}/workspace`,
+    `chmod 700 ${root} ${root}/home ${root}/home/.config ${root}/home/.config/blora ${root}/workspace`,
     runCommand,
   ].join(' && ');
 }
 
-async function startWorkerContainer(host, root, name, quotaMb) {
-  return runSsh(host, buildStartCommand(root, name, quotaMb));
+async function startWorkerContainer(host, root, name, userId) {
+  return runSsh(host, buildStartCommand(root, name, userId));
 }
 
 async function setStatus(userId, status, error = '', extra = {}) {
@@ -254,15 +370,20 @@ async function ensureWorkerRow(userId, mode, quotaMb, db = pool) {
 }
 
 async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = {}) {
+  const normalizedMode = mode === 'sandbox' ? 'sandbox' : 'light';
+  const quotaValue = Number(quotaMb);
+  const normalizedQuota = Number.isInteger(quotaValue) && quotaValue >= 0 && quotaValue <= 65536
+    ? quotaValue
+    : 512;
   const host = workerHost();
   if (!host) {
     await ensureCloudAgentSchema();
-    await ensureWorkerRow(userId, mode, quotaMb);
+    await ensureWorkerRow(userId, normalizedMode, normalizedQuota);
     await setStatus(userId, WORKER_STATUS.FAILED, '未配置云端 Worker 主机（CR_CLOUD_AGENT_HOST）');
     return { ok: false, error: '未配置云端 Worker 主机' };
   }
   await ensureCloudAgentSchema();
-  await ensureWorkerRow(userId, mode, quotaMb);
+  await ensureWorkerRow(userId, normalizedMode, normalizedQuota);
   const origin = publicOrigin();
   if (!origin) {
     await setStatus(userId, WORKER_STATUS.FAILED, '未配置对外地址（CR_PUBLIC_ORIGIN）');
@@ -282,17 +403,19 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
     host,
     containerName: containerName(userId),
     rootDir: workerRoot(userId),
-    mode,
-    quotaMb,
+    mode: normalizedMode,
+    quotaMb: normalizedQuota,
   });
 
   try {
     const root = workerRoot(userId);
     const name = containerName(userId);
-    // 重建前先回收上一次遗留的连接器与 Key，避免同一用户出现多条记录。
+    // 重建前先回收上一次遗留的连接器、Key 与远端密钥文件，避免残留。
     await cleanupFailedWorker(userId);
-    const prepared = await prepareWorkerDirs(host, root);
+    const prepared = await prepareWorkerDirs(host, root, userId);
     if (!prepared.ok) throw new Error(`准备 Worker 目录失败：${prepared.error}`);
+    const quota = await applyWorkspaceQuota(host, root, normalizedQuota, userId);
+    if (!quota.ok) throw new Error(`配置工作区磁盘配额失败：${quota.error}`);
 
     const connector = await createConnector(user);
     const apiKey = await createApiKey(user, model);
@@ -313,14 +436,18 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
       providerConfig(origin, apiKey, model)
     );
     if (!provider.ok) throw new Error(`写入模型配置失败：${provider.error}`);
-    const started = await startWorkerContainer(host, root, name, quotaMb);
+    // 模式通过 Blora 用户级权限规则落地：light 拒绝本地文件/命令工具，
+    // sandbox 写入空规则；每次重建都重写，避免旧规则残留。
+    const rules = await writeWorkerFile(host, `${root}/home/permissions.json`, permissionRules(normalizedMode));
+    if (!rules.ok) throw new Error(`写入权限规则失败：${rules.error}`);
+    const started = await startWorkerContainer(host, root, name, userId);
     if (!started.ok) throw new Error(`启动 Worker 容器失败：${started.error}`);
 
     await setStatus(userId, WORKER_STATUS.READY, '', {
       connectorId: connector.id,
       apiKeyId: apiKey.id,
     });
-    return { ok: true, connectorId: connector.id, containerName: name, rootDir: root, modelId: model.id };
+    return { ok: true, connectorId: connector.id, containerName: name, rootDir: root, modelId: model.id, mode: normalizedMode };
   } catch (error) {
     Logger.error(`[云端 Worker] 开通失败 user=${userId}: ${error.message}`);
     // 失败时回收已经生成的连接器与 Key，避免留下不可用的连接器条目。
@@ -332,9 +459,18 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
 
 async function cleanupFailedWorker(userId) {
   try {
-    const row = await pool.query('SELECT connector_id, api_key_id FROM agent_cloud_workers WHERE user_id = $1', [userId]);
+    const row = await pool.query(
+      'SELECT host, root_dir, container_name, connector_id, api_key_id FROM agent_cloud_workers WHERE user_id = $1',
+      [userId]
+    );
     const record = row.rows[0];
     if (!record) return;
+    const host = record.host || workerHost();
+    if (host) {
+      const root = record.root_dir || workerRoot(userId);
+      const name = record.container_name || containerName(userId);
+      await runSsh(host, `(podman rm -f ${name} >/dev/null 2>&1 || true); ${secretCleanupCommand(root)}`);
+    }
     if (record.connector_id) {
       await pool.query(
         `UPDATE agent_connectors SET status = 'revoked', revoked_at = now() WHERE id = $1 AND user_id = $2`,
@@ -356,7 +492,9 @@ async function teardownCloudWorker(userId) {
   if (!record) return { ok: true };
   const host = record.host || workerHost();
   if (host) {
-    await runSsh(host, `podman rm -f ${record.container_name || containerName(userId)} >/dev/null 2>&1 || true`);
+    const root = record.root_dir || workerRoot(userId);
+    const name = record.container_name || containerName(userId);
+    await runSsh(host, `(podman rm -f ${name} >/dev/null 2>&1 || true); ${secretCleanupCommand(root)}`);
   }
   if (record.connector_id) {
     await pool.query(
@@ -386,13 +524,19 @@ async function cloudWorkerStatus(userId) {
 
 module.exports = {
   WORKER_STATUS,
+  LIGHT_DENY_TOOLS,
   ensureCloudAgentSchema,
   provisionCloudWorker,
   teardownCloudWorker,
   cloudWorkerStatus,
   cleanupFailedWorker,
   buildStartCommand,
+  permissionRules,
+  quotaProjectId,
+  secretCleanupCommand,
+  workspaceQuotaCommand,
   workerHost,
+  workerHostUid,
   workerImage,
   workerRoot,
   containerName,
