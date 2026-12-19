@@ -22,6 +22,7 @@ const {
 } = require('../../utils/api-signature');
 
 const { getApiKeyAccess, validateSignatureSettings, withApiKeyWrite } = require('./shared');
+const { revealApiKeySecret } = require('../../utils/api-key-secret');
 
 function keySignatureResponse(key) {
   const config = resolveSignatureConfig({ key, user: key });
@@ -260,15 +261,15 @@ router.get('/api-keys/:id/config', requireAuth, async (req, res) => {
     if (!access) return res.status(404).json({ error: '密钥不存在' });
     if (access.is_owner !== true) return res.status(403).json({ error: '仅发起者可查看密钥明文' });
     const keyResult = await pool.query(
-      'SELECT key_value, current_model_id FROM api_keys WHERE id = $1',
+      'SELECT key_value, key_encrypted, current_model_id FROM api_keys WHERE id = $1',
       [req.params.id]
     );
     if (keyResult.rows.length === 0) {
       return res.status(404).json({ error: '密钥不存在' });
     }
-    const key_value = keyResult.rows[0].key_value;
+    const key_value = revealApiKeySecret(keyResult.rows[0]);
     if (!key_value) {
-      return res.status(410).json({ error: '该 Key 未保存明文（出于安全考虑，完整密钥仅在创建时显示一次），无法生成配置；请重新创建 Key 并保存完整密钥' });
+      return res.status(410).json({ error: '该 Key 未保存可恢复的密钥明文（旧版哈希 Key 或主密钥不匹配），请重新创建 Key' });
     }
 
     // 构建服务器 URL

@@ -7,15 +7,17 @@ const { upsertIdentity } = require('./identity');
 
 async function createDefaultApiKey(client, userId) {
   const rawKey = `sk-${crypto.randomBytes(24).toString('hex')}`;
+  const { encryptApiKeySecret } = require('../../utils/api-key-secret');
   await client.query(
     `INSERT INTO api_keys
-       (user_id, key_hash, key_prefix, name, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions)
-     VALUES ($1, $2, $3, 'CrewRouter', 'claude-fable-5', FALSE, FALSE, $4::jsonb)`,
+       (user_id, key_hash, key_prefix, name, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions, key_encrypted)
+     VALUES ($1, $2, $3, 'CrewRouter', 'claude-fable-5', FALSE, FALSE, $4::jsonb, $5)`,
     [
       userId,
       require('../../utils/key-hash').sha256Hex(rawKey),
       rawKey.substring(0, 12),
       JSON.stringify(require('../../utils/api-key-permissions').defaultPermissions()),
+      encryptApiKeySecret(rawKey),
     ]
   );
   return rawKey;

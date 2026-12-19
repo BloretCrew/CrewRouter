@@ -69,6 +69,7 @@ async function main() {
         user_id int REFERENCES users(id) ON DELETE CASCADE,
         key_hash text UNIQUE,
         key_value text UNIQUE,
+        key_encrypted text,
         key_prefix text,
         name text,
         enabled boolean DEFAULT true,
@@ -112,9 +113,11 @@ async function main() {
     } finally {
       client.release();
     }
-    const stored = (await pool.query('SELECT key_hash, key_value FROM api_keys WHERE user_id = 1')).rows[0];
+    const stored = (await pool.query('SELECT key_hash, key_value, key_encrypted FROM api_keys WHERE user_id = 1')).rows[0];
     assert.equal(stored.key_value, null);
     assert.equal(stored.key_hash, sha256Hex(rawDefaultKey));
+    assert.match(stored.key_encrypted, /^aesgcm:/);
+    assert.equal(decryptSecret(stored.key_encrypted), rawDefaultKey);
     const coreSource = fs.readFileSync(path.join(__dirname, '../routes/user/keys-core.js'), 'utf8');
     assert.doesNotMatch(coreSource, /\(user_id, key_hash, key_value,/);
     assert.match(coreSource, /\(user_id, key_hash, key_prefix,/);

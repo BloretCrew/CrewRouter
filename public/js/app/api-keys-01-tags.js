@@ -18,7 +18,7 @@
         : (isOwner ? (keyPrefix ? `${keyPrefix}…` : '—') : t('仅发起者可见'));
       const keyValueTitle = fullKey
         ? t('点击显示/隐藏完整密钥')
-        : (isOwner && keyPrefix ? t('完整密钥仅在创建时显示一次') : '');
+        : (isOwner && keyPrefix ? t('该 Key 未保存可恢复明文，请重新创建') : '');
       const permissionCount = Array.isArray(key.permissions) ? key.permissions.length : 0;
       const modelDisplay = key.current_model_name || '';
       const queue = Array.isArray(key.model_queue) ? key.model_queue : [];

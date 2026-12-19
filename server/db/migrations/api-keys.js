@@ -520,6 +520,18 @@ async function ensureApiKeyGroupsColumn() {
   await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS key_group VARCHAR(100) NOT NULL DEFAULT ''`);
 }
 
+// ========== 自动迁移：API Key 可恢复明文（AES-256-GCM 密文列） ==========
+async function ensureApiKeyEncryptedSecretColumn() {
+  try {
+    if (!(await tableExists('api_keys'))) return;
+    await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS key_encrypted TEXT`);
+    Logger.info('[迁移] api_keys 表 key_encrypted 字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] API Key 密文列迁移失败: ${err.message}`);
+    throw err;
+  }
+}
+
 // ========== 自动迁移：旧 API Key 明文回填哈希 ==========
 // 只补 key_hash，不删除 key_value；旧 Key 在宽限期内仍可按明文鉴权。
 async function ensureApiKeyHashBackfill() {
@@ -549,4 +561,4 @@ async function tableExists(name) {
   return result.rows.length > 0;
 }
 
-module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
+module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };

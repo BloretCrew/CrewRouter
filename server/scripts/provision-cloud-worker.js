@@ -48,12 +48,13 @@ async function main() {
   if (!user.rows[0]) throw new Error(`user ${userId} does not exist`);
 
   const rawKey = `sk-${crypto.randomBytes(24).toString('hex')}`;
+  const { encryptApiKeySecret } = require('../utils/api-key-secret');
   const keyId = await pool.query(
     `INSERT INTO api_keys
-       (user_id, key_hash, key_prefix, name, permissions, custom_model_name)
-     VALUES ($1, $2, $3, $4, $5::jsonb, 'claude-fable-5')
+       (user_id, key_hash, key_prefix, name, permissions, custom_model_name, key_encrypted)
+     VALUES ($1, $2, $3, $4, $5::jsonb, 'claude-fable-5', $6)
      RETURNING id`,
-    [userId, sha256(rawKey), rawKey.slice(0, 12), 'Cloud Agent Worker', JSON.stringify(defaultPermissions())]
+    [userId, sha256(rawKey), rawKey.slice(0, 12), 'Cloud Agent Worker', JSON.stringify(defaultPermissions()), encryptApiKeySecret(rawKey)]
   );
 
   const providerFile = writeSecret(providerOut, JSON.stringify({

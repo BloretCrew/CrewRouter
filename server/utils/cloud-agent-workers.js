@@ -123,10 +123,11 @@ async function createConnector(user, db = pool) {
 
 async function createApiKey(user, model, db = pool) {
   const raw = `sk-${crypto.randomBytes(24).toString('hex')}`;
+  const { encryptApiKeySecret } = require('./api-key-secret');
   const inserted = await db.query(
     `INSERT INTO api_keys
-       (user_id, key_hash, key_prefix, name, permissions, custom_model_name, current_model_id)
-     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+       (user_id, key_hash, key_prefix, name, permissions, custom_model_name, current_model_id, key_encrypted)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
      RETURNING id`,
     [
       user.id,
@@ -136,6 +137,7 @@ async function createApiKey(user, model, db = pool) {
       JSON.stringify(defaultPermissions()),
       model.name,
       model.id,
+      encryptApiKeySecret(raw),
     ]
   );
   return { id: inserted.rows[0].id, raw };

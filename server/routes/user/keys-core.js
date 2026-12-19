@@ -16,6 +16,7 @@ const { attachModelSeriesIcons } = require('../../utils/model-series');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 
 const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
+const { encryptApiKeySecret, revealApiKeySecret } = require('../../utils/api-key-secret');
 
 // 模型调用可用率（平台全局，近 N 天日聚合）
 router.get('/models/uptime', requireAuth, async (req, res) => {
@@ -95,6 +96,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         COALESCE(ak.key_group, '') AS key_group,
         ak.key_prefix,
         ak.key_value,
+        ak.key_encrypted,
         ak.permissions,
         ak.custom_model_name,
         ak.current_model_id,
@@ -253,11 +255,15 @@ router.get('/api-keys', requireAuth, async (req, res) => {
     const actor = req.authActor;
     const canSeeSecret = actor?.type === 'oauth_app' ? actor.scopes.includes('keys:manage')
       : actor?.type !== 'api_key' || (actor.key?.permissions || []).includes('keys.secret');
-    const rows = result.rows.map(row => ({
-      ...row,
-      permissions: Array.isArray(row.permissions) ? row.permissions : [],
-      key_value: row.is_owner === true && canSeeSecret ? row.key_value : null,
-    }));
+    const rows = result.rows.map(row => {
+      const { key_encrypted, ...rest } = row;
+      const canReveal = rest.is_owner === true && canSeeSecret;
+      return {
+        ...rest,
+        permissions: Array.isArray(rest.permissions) ? rest.permissions : [],
+        key_value: canReveal ? revealApiKeySecret({ key_value: rest.key_value, key_encrypted }) : null,
+      };
+    });
     const pendingRows = rows.map(row => {
       const currentModel = row.current_model_name ? {
         id: row.current_model_id,
@@ -397,10 +403,10 @@ router.post('/api-keys', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREATE, {
 
     const result = await pool.query(
       `INSERT INTO api_keys
-         (user_id, key_hash, key_prefix, name, expires_at, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions, key_group)
-       VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, $7::jsonb, $8)
+         (user_id, key_hash, key_prefix, name, expires_at, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions, key_group, key_encrypted)
+       VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, $7::jsonb, $8, $9)
        RETURNING id, name, key_prefix, custom_model_name, created_at, expires_at, permissions, key_group`,
-      [req.authUser.id, keyHash, keyPrefix, name || 'API Key', expiresAt, customModelName || 'claude-fable-5', JSON.stringify(grant.value), typeof req.body?.key_group === 'string' ? req.body.key_group.trim().slice(0, 100) : '']
+      [req.authUser.id, keyHash, keyPrefix, name || 'API Key', expiresAt, customModelName || 'claude-fable-5', JSON.stringify(grant.value), typeof req.body?.key_group === 'string' ? req.body.key_group.trim().slice(0, 100) : '', encryptApiKeySecret(rawKey)]
     );
 
     // 插件 apikey:created 钩子：创建后回调（异步、错误隔离）
