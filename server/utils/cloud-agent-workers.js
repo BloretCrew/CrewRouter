@@ -87,6 +87,13 @@ function workerHost() {
   return raw && !raw.includes('..') ? raw : '';
 }
 
+// 非 root 的 SSH 用户使用 rootless Podman：不能 chown 任意宿主 UID，也不能
+// 配置 XFS 项目配额；容器通过 --userns=keep-id 把宿主用户映射为容器内 1000。
+function rootlessHost() {
+  const raw = String(process.env.CR_CLOUD_AGENT_ROOTLESS || '').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
 function workerRoot(userId) {
   const base = String(process.env.CR_CLOUD_AGENT_ROOT || '/var/lib/cr-cloud-agent/users').trim();
   return `${base.replace(/\/+$/, '')}/u${userId}`;
@@ -238,7 +245,7 @@ async function prepareWorkerDirs(host, root, userId) {
     ...dirs.map(dir => `if [ -L ${shellQuote(dir)} ]; then echo ${shellQuote(`refusing symlink path: ${dir}`)} >&2; exit 24; fi`),
     `mkdir -p ${root}/home/.config/blora ${root}/workspace`,
     ...dirs.map(dir => `if [ -L ${shellQuote(dir)} ] || [ ! -d ${shellQuote(dir)} ]; then echo ${shellQuote(`unsafe worker path: ${dir}`)} >&2; exit 25; fi`),
-    `chown -R ${hostUid}:${hostUid} ${root}/home ${root}/workspace`,
+    ...(rootlessHost() ? [] : [`chown -R ${hostUid}:${hostUid} ${root}/home ${root}/workspace`]),
     `chmod 700 ${root} ${root}/home ${root}/home/.config ${root}/home/.config/blora ${root}/workspace`,
   ].join('\n');
   return runSsh(host, command);
@@ -279,15 +286,16 @@ function workspaceQuotaCommand(root, quotaMb, userId) {
 }
 
 async function applyWorkspaceQuota(host, root, quotaMb, userId) {
-  const command = workspaceQuotaCommand(root, quotaMb, userId);
-  if (quotaMb === 0) {
-    await runSsh(host, command);
-    return { ok: true };
+  if (rootlessHost()) {
+    if (quotaMb === 0) return { ok: true };
+    return { ok: false, error: 'rootless Worker 主机不支持 XFS 项目配额，请将工作区配额设为 0（不限制）' };
   }
+  const command = workspaceQuotaCommand(root, quotaMb, userId);
   return runSsh(host, command);
 }
 
 function buildStartCommand(root, name, userId) {
+  const rootless = rootlessHost();
   const uidBase = workerUidBase(userId);
   const hostUid = uidBase + 1000;
   // podman run 的所有参数必须属于同一条命令；只有步骤之间才用 && 连接。
@@ -295,8 +303,12 @@ function buildStartCommand(root, name, userId) {
     'podman run -d',
     `--name ${name}`,
     '--user 1000:1000',
-    `--uidmap 0:${uidBase}:${WORKER_UID_SPAN}`,
-    `--gidmap 0:${uidBase}:${WORKER_UID_SPAN}`,
+    ...(rootless
+      ? ['--userns=keep-id']
+      : [
+          `--uidmap 0:${uidBase}:${WORKER_UID_SPAN}`,
+          `--gidmap 0:${uidBase}:${WORKER_UID_SPAN}`,
+        ]),
     '--read-only',
     '--tmpfs /tmp:rw,size=256m',
     '--tmpfs /run:rw,size=64m',
@@ -317,7 +329,7 @@ function buildStartCommand(root, name, userId) {
   return [
     `podman rm -f ${name} >/dev/null 2>&1 || true`,
     `mkdir -p ${root}/home/.config/blora ${root}/workspace`,
-    `chown -R ${hostUid}:${hostUid} ${root}/home ${root}/workspace`,
+    ...(rootless ? [] : [`chown -R ${hostUid}:${hostUid} ${root}/home ${root}/workspace`]),
     `chmod 700 ${root} ${root}/home ${root}/home/.config ${root}/home/.config/blora ${root}/workspace`,
     runCommand,
   ].join(' && ');
