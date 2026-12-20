@@ -297,7 +297,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .binding-empty-title { color: var(--lg-fg); font-size: 15px; font-weight: 600; }
 #modelLibraryPage .binding-empty-desc { color: var(--lg-fg-secondary); font-size: 13px; }
 
-#modelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .model-library-sticky-bar, .model-library-team, .ml-library-reorder-toolbar, .model-library-empty)::before {
+#modelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .model-library-sticky-bar, .model-library-team, .ml-model-quota-section, .ml-library-reorder-toolbar, .model-library-empty)::before {
   content: none;
 }
 #modelLibraryPage .model-library-empty { position: relative; }
@@ -496,7 +496,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 
 /* 菜单打开时提升所在层，避免被后面的卡片或分组盖住 */
 #modelLibraryPage :is(.model-library-team, .model-library-provider, .model-library-item):has(.blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
-#modelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar):has(:focus-within, .blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
+#modelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):has(:focus-within, .blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
 
 /* ---------- 5. 模型卡：HTML-Clock .font-card 的玻璃卡片 ---------- */
 #modelLibraryPage .model-library-item {
@@ -853,7 +853,13 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .ml-uptime-seg-wrap:nth-child(-n+8) > .blora-tooltip__bubble { inset-inline-start: 0; transform: none; }
 #modelLibraryPage .ml-uptime-seg-wrap:nth-last-child(-n+8) > .blora-tooltip__bubble { inset-inline-start: auto; inset-inline-end: 0; transform: none; }
 
-/* ---------- 7. 排序、空态、加载、分页、拖拽 ---------- */
+/* ---------- 7. 额度、排序、空态、加载、分页、拖拽 ---------- */
+#modelLibraryPage .ml-model-quota-section {
+  position: relative;
+  z-index: 2;
+  margin-block-end: var(--ml-section-gap);
+  padding: 18px;
+}
 #modelLibraryPage .ml-library-reorder-toolbar {
   position: relative;
   z-index: 2;
@@ -1012,7 +1018,8 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
 @media (max-width: 768px) {
   #modelLibraryPage { --ml-section-gap: 16px; --ml-card-min: 240px; }
   #modelLibraryPage .model-library-binding-bar { padding: 16px; border-radius: 22px; }
-  #modelLibraryPage .model-library-team,
+  #modelLibraryPage .model-library-team { padding: 12px; border-radius: 22px; }
+  #modelLibraryPage .ml-model-quota-section { padding: 12px; border-radius: 22px; }
   #modelLibraryPage .model-library-provider .model-library-list { padding: 2px 8px 8px; }
   #modelLibraryPage .model-library-provider-header { flex-wrap: wrap; padding-inline: 12px 8px; }
   #modelLibraryPage .model-library-item { gap: 10px; padding: 14px; border-radius: 18px; }

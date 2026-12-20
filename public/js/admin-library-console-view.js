@@ -72,6 +72,7 @@
           ${menu([['edit-provider', '编辑', id], ['sync-provider', '同步模型', id], ['test-provider', '连通性', id], ['quota-provider', '额度 / 刷新', id], ['trace-provider', '模型归因', id], ...(library.teamId ? [['enable-provider', '全部授权', id], ['disable-provider', '全部取消授权', id]] : []), ['provider-manager', '完整管理', id]])}
         </div>
       </div>
+      <div class="ml-provider-quota-summary aml-provider-quota-summary" data-provider-quota-summary data-provider-id="${esc(id)}" hidden></div>
       <div class="aml-provider-content" ${expanded ? '' : 'hidden'}>
         <div class="model-library-list aml-model-grid"></div>
         <div class="aml-model-pages"></div>

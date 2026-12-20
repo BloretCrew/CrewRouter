@@ -142,6 +142,8 @@ function fixture() {
     if (req.path === '/api/user/model-library') return res.json({ teams: [], personalProviders: [] });
     if (req.path === '/api/user/current-model') return res.json({ currentModel: null });
     if (req.path === '/api/user/providers/quota') return res.json({ providers: [] });
+    if (req.path === '/api/user/stats/provider-quota') return res.json({ accounts: [], summary: {}, trend: [], usage_trend: [], coverage: {} });
+    if (req.path === '/api/user/stats/provider-quota/cycles') return res.json({ rows: [], total: 0, page: 1, limit: 20 });
     if (req.path === '/api/plugins/runtime') return res.json({ plugins: [], defaultTheme: '' });
     if (req.path === '/api/plugins/user-theme') return res.json({ themeId: '' });
     if (req.path === '/api/user/trace-sessions') return res.json({ sessions: [] });

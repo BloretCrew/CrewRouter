@@ -117,6 +117,7 @@
                     <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
                   </div>
                 </div>
+                <div class="ml-provider-quota-summary" data-provider-quota-summary data-provider-id="${escapeHtml(String(provider.provider_id))}" hidden></div>
                 <div class="model-library-list">
                     ${hasModels
                       ? `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
@@ -134,6 +135,7 @@
       }).join(''));
       // 动态渲染后补齐 Fluent 图标
       window.FluentIcons?.mount(container);
+      window.CrewRouterQuotaStats?.syncSummaries?.('user');
       // page2-step2b：供应商默认展开，进页即加载模型卡片
       this._expandLibraryProvidersInitial(container);
       this.refreshModelTestResults?.();

@@ -161,6 +161,12 @@
 .admin-model-library .aml-selection.ml-library-reorder-toolbar { display: flex; }
 .admin-model-library .aml-selection[hidden] { display: none !important; }
 
+/* 额度模块复用 provider-quota-stats 原生结构；宿主不制造滚动区。 */
+.admin-model-library .ml-model-quota-section .stats-quota-overview { display: block; min-width: 0; }
+.admin-model-library .ml-model-quota-section .quota-provider-grid { align-items: start; }
+.admin-model-library .ml-model-quota-section .quota-provider-card { align-self: start; }
+.admin-model-library .aml-provider-quota-summary { margin-inline: 12px; }
+
 .admin-model-library .aml-check {
   display: inline-flex;
   flex: none;

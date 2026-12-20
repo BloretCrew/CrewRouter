@@ -455,7 +455,6 @@
       const tabContent = document.getElementById('statsTab' + tab.charAt(0).toUpperCase() + tab.slice(1));
       if (tabContent) tabContent.style.display = 'block';
 
-      if (tab === 'multi' || tab === 'overview') window.CrewRouterQuotaStats?.refresh('user');
       if (tab === 'multi') {
         window.CrewRouterMultiDimension?.load('user');
       }

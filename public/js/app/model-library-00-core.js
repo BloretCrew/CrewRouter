@@ -64,6 +64,8 @@
         window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
         this._initLibraryStickyBar();
         this._syncLibraryStickyControlsFromState();
+        if (document.getElementById('providerQuotaGrid')) setBloraState('providerQuotaGrid', 'loading');
+        window.CrewRouterQuotaStats?.refresh('user');
         await this.refreshModelTestResults?.();
       } catch (error) {
         console.error(t('加载模型库失败:'), error);

@@ -73,10 +73,16 @@
       this.renderSelection();
       window.FluentIcons?.mount(this.container);
       window.CrewRouterLiquid?.scan?.();
+      window.CrewRouterQuotaStats?.syncSummaries?.('admin');
     }
 
     canManageTeams() {
       return this.app._instance?.capabilities?.teamAdmin !== false;
+    }
+
+    loadQuotaOverview() {
+      const host = this.container?.querySelector('[data-quota-scope="admin"][data-quota-context="overview"]');
+      if (host && this.container?.closest?.('.page.active')) window.CrewRouterQuotaStats?.refresh('admin');
     }
 
     mount(container) {
@@ -115,6 +121,9 @@
             <span class="aml-team-error" role="status"></span>
           </div>
         </section>
+        <section class="ml-model-quota-section aml-quota-overview model-quota-section" data-liquid-surface="panel" aria-label="${html(tr('供应商额度'))}">
+          <section class="stats-quota-overview" data-quota-scope="admin" data-quota-context="overview" tabindex="-1"></section>
+        </section>
         <div class="aml-selection ml-library-reorder-toolbar" hidden>
           <div class="ml-library-reorder-toolbar-main">
             <span data-selection-count>${html(tr('未选择模型'))}</span>
@@ -142,6 +151,7 @@
       document.addEventListener?.('i18n:ready', this._language);
       this.renderTeams();
       this.syncControls();
+      this.loadQuotaOverview();
       this.loadTeams();
       window.FluentIcons?.mount(container);
       window.CrewRouterLiquid?.scan?.();
@@ -482,6 +492,7 @@
       directory.innerHTML = this.providers.map(provider => window.AdminLibraryConsoleView.provider(this, provider)).join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
       window.FluentIcons?.mount(directory);
+      window.CrewRouterQuotaStats?.syncSummaries?.('admin');
     }
 
     providerElement(id) {
@@ -653,6 +664,7 @@
       if (options.teams) await this.loadTeams();
       if (options.clearSelection) this.selected.clear();
       await this.load();
+      this.loadQuotaOverview();
     }
 
     onInput(event) {
@@ -731,6 +743,8 @@
         else if (action === 'trace-provider') window.ModelTrace?.open(null, { providerId: id });
         else if (action === 'uptime-model') await this.app.showModelUptimeDetail(id, this.findModel(id)?.name || id);
         else if (action === 'quota-provider') { await this.app.checkProviderQuota(id); }
+        else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
+        else if (action === 'refresh-quotas') window.CrewRouterQuotaStats?.refresh('admin');
         else if (action === 'toggle-provider') {
           if (this._toggleLock) return;
           this._toggleLock = true;

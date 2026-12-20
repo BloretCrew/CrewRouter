@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const states = new WeakMap();
+  const summaryRows = new Map();
   const tr = (key, vars) => window.I18N?.t(key, vars) || key.replace(/\{(\w+)\}/g, (_, name) => vars?.[name] ?? `{${name}}`);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const finite = value => value !== null && value !== undefined && value !== '' && typeof value !== 'boolean' && Number.isFinite(Number(value));
@@ -355,6 +356,14 @@
       message.textContent = tr(state.context === 'dialog' ? t('查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。') : state.context === 'multi' ? t('选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。') : t('最后有效观测，非实时余额；查询失败时可能保留旧值。'));
       if (state.context === 'dialog') { await history(root); return; }
       if (state.context === 'overview') {
+        if (root.closest('#modelLibraryPage, #adminModelLibraryPage')) {
+          const section = root.closest('.ml-model-quota-section');
+          if (section) section.hidden = !accounts.length;
+          const grid = root.closest('#providerQuotaGrid');
+          if (grid) window.setBloraState?.('providerQuotaGrid', accounts.length ? 'success' : 'empty');
+        }
+        summaryRows.set(state.scope, accounts);
+        syncSummaries(state.scope);
         const summary = data.summary || {};
         root.querySelector('.quota-summary').innerHTML = [['success', t('正常')], ['low', t('低额度')], ['failed', t('查询失败')], ['stale', t('已过期')]].map(([key, label]) => {
           const count = summary[key] ?? summary[key + '_count'];
@@ -370,7 +379,13 @@
     } catch (error) {
       if (seq !== state.seq) return;
       clear(root);
-      if (state.context === 'overview') root.querySelector('.quota-overview-details').hidden = true;
+      if (state.context === 'overview') {
+        summaryRows.set(state.scope, []);
+        syncSummaries(state.scope);
+        const grid = root.closest('#providerQuotaGrid');
+        if (grid) window.setBloraState?.('providerQuotaGrid', 'error');
+        root.querySelector('.quota-overview-details').hidden = true;
+      }
       message.textContent = error.message;
     }
   }
@@ -460,24 +475,47 @@
       control.removeAttribute('aria-busy');
     }
   }
-  const overviewSelector = '.stats-quota-overview';
-  const desktop = matchMedia('(min-width: 641px)');
-  function dockOverview(root) {
-    const page = root.closest('.lg-page');
-    if (!page) return;
-    const home = page.querySelector('.stats-quota-home');
-    const target = page.querySelector(desktop.matches ? '[data-stats-quota-slot]' : '[data-stats-quota-mobile-slot]') || home;
-    if (target && root.parentElement !== target) target.append(root);
+  function summaryHtml(providerId, rows, scope) {
+    const name = rows[0]?.provider_name || tr('供应商名称未提供');
+    const lines = rows.slice(0, 3).map(row => {
+      const window = isWindow(row);
+      const label = window ? windowLabel(row) : `${tr('剩余额度')} · ${friendly(row.unit || 'unknown')}`;
+      const rawPercent = finite(row.used_percent) ? row.used_percent
+        : !window && Number(row.total) > 0 && finite(row.used) ? Number(row.used) / Number(row.total) * 100 : null;
+      const value = window ? percent(rawPercent) : number(row.remaining, 2);
+      const progress = window && finite(rawPercent)
+        ? `<progress class="quota-overview-progress" data-level="${Number(rawPercent) >= 90 ? 'high' : Number(rawPercent) >= 70 ? 'warn' : 'normal'}" max="100" value="${Math.max(0, Math.min(100, Number(rawPercent)))}" aria-label="${esc(`${label} · ${tr('已用')}`)}"></progress>` : '';
+      const meta = !['success', 'ok'].includes(row.status) || row.stale ? `<span class="quota-note">${esc(status(row))}</span>` : '';
+      return `<div class="quota-summary-line"><span>${esc(label)}</span><strong>${esc(value)}</strong>${meta}${progress}</div>`;
+    }).join('');
+    const more = rows.length > 3 ? `<span class="quota-note">${esc(tr('+ {count} 项', { count: rows.length - 3 }))}</span>` : '';
+    return `<div class="quota-summary-card"><button type="button" class="quota-summary-provider" data-quota-summary-history data-provider="${esc(providerId)}" data-scope="${esc(scope)}" title="${esc(tr('查看额度历史：{name}', { name }))}">${esc(name)}</button><div class="quota-summary-lines">${lines}</div>${more}</div>`;
   }
-  desktop.addEventListener('change', () => document.querySelectorAll(overviewSelector).forEach(dockOverview));
+  function syncSummaries(scope) {
+    const rows = summaryRows.get(scope);
+    if (!rows) return;
+    const grouped = new Map(groups(rows));
+    document.querySelectorAll(`[data-provider-quota-summary][data-provider-id]`).forEach(host => {
+      const page = host.closest(scope === 'admin' ? '#adminModelLibraryPage' : '#modelLibraryPage');
+      if (!page) return;
+      const id = String(host.dataset.providerId || '');
+      const matches = grouped.get(id) || [];
+      host.innerHTML = matches.length ? summaryHtml(id, matches, scope) : '';
+      host.hidden = !matches.length;
+    });
+  }
+  document.addEventListener('click', event => {
+    const control = event.target.closest('[data-quota-summary-history]');
+    if (control) open(control.dataset.scope, control.dataset.provider || '');
+  });
   function refresh(scope) {
     document.querySelectorAll(`[data-quota-scope="${scope}"]`).forEach(root => {
-      if (root.matches(overviewSelector)) dockOverview(root);
       if (root.hidden || !root.closest('.page.active') || root.closest('.stats-tab-content')?.style.display === 'none') return;
       mount(root, scope);
       const state = states.get(root);
-      const selectedProvider = scope === 'user' ? document.getElementById('statsProviderFilter')?.value
-        : state.context === 'multi' ? document.getElementById('multiStatsProvider')?.value : undefined;
+      const inStatsPage = !!root.closest(`#${scope === 'admin' ? 'adminStatsPage' : 'statsPage'}`);
+      const selectedProvider = inStatsPage && scope === 'user' ? document.getElementById('statsProviderFilter')?.value
+        : inStatsPage && state.context === 'multi' ? document.getElementById('multiStatsProvider')?.value : undefined;
       if (state.context !== 'dialog' && selectedProvider !== undefined && state.externalProvider !== selectedProvider) {
         root.querySelector('[name="provider_id"]').value = selectedProvider;
         root.querySelector('[name="account_id"]').value = '';
@@ -526,5 +564,5 @@
       root.querySelectorAll('[data-quota-action="cycles"]').forEach(el => el.addEventListener('click', () => window.CrewRouterQuotaCycleReport?.open(scope, new URLSearchParams({ days: '30', provider_id: el.dataset.provider }), rows)));
     } catch (error) { if (Number(root.dataset.quotaSeq) === seq) root.textContent = error.message; }
   }
-  window.CrewRouterQuotaStats = { refresh, open, detail, dockOverview };
+  window.CrewRouterQuotaStats = { refresh, open, detail, syncSummaries };
 })();
