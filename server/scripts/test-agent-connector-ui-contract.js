@@ -72,6 +72,14 @@ assert.match(agentSource, /workspace\.default === true/, 'the picker must fall b
 assert.match(agentSource, /workspaces\/browse/, 'the add-project dialog must browse folders');
 assert.match(agentSource, /ba-folder-picker/, 'the folder picker markup is missing');
 assert.match(agentCss, /\.ba-folder-picker__list\s*\{[^}]*overflow:\s*auto/, 'folder picker list must scroll');
+assert.match(agentSource, /<input id="baWorkspacePath"[^>]*class="[^"]*ba-folder-picker__path/, 'folder picker address bar must be an editable input');
+assert.match(agentSource, /data-folder-go/, 'folder picker needs a go button for typed paths');
+assert.match(agentSource, /pathInput\.addEventListener\('keydown'/, 'pressing Enter in the address bar must navigate');
+assert.match(agentCss, /\.ba-folder-picker__address\s*\{[^}]*display:\s*flex/, 'address bar and go button must share a row');
+
+// Device cards expose rename next to rotate inside the manage details block.
+assert.match(agentSource, /data-rename="\$\{id\}"[^>]*>\$\{t\('重命名设备'\)\}/, 'connector card rename action is missing');
+assert.match(agentSource, /postWithSudo\(`\/api\/connectors\/\$\{encodeURIComponent\(connector\.id\)\}`[^)]*'PATCH'\)/, 'rename must PATCH the connector route');
 const routesSourceEarly = fs.readFileSync(path.join(root, 'server/routes/connectors.js'), 'utf8');
 assert.match(routesSourceEarly, /router\.get\('\/:id\/workspaces\/browse'/, 'workspace browse route is missing');
 assert.match(routesSourceEarly, /SELECT connector_sequence, plan FROM agent_threads/, 'thread must return the stored plan');

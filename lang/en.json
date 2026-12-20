@@ -5865,5 +5865,10 @@
   "{count} 次请求": "{count} requests",
   "{days} 天": "{days} days",
   "{month} 月 · {count} 次请求": "Month {month} · {count} requests",
-  "{year} 年各月请求分布": "{year} monthly requests"
+  "{year} 年各月请求分布": "{year} monthly requests",
+  "重命名设备": "Rename device",
+  "设备名称已更新": "Device name updated",
+  "文件夹路径": "Folder path",
+  "输入文件夹路径": "Enter a folder path",
+  "前往": "Go"
 }

@@ -413,6 +413,29 @@ router.get('/', requireAuth, async (req, res) => {
   }));
 });
 
+router.patch('/:id', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
+  before: (req, res) => rateLimit(req, res, 'connector-rename', 30, 10 * 60_000),
+}), async (req, res) => {
+  const userId = userIdOf(req);
+  if (typeof req.body?.name !== 'string') return fail(res, 400, 'invalid_name', '请输入连接器设备名称');
+  const name = normalizeConnectorName(req.body.name);
+  if (!name) return fail(res, 400, 'invalid_name', '请输入连接器设备名称');
+  const connector = await ownedConnector(userId, req.params.id);
+  if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  if (name === connector.name) return res.json({ id: connector.id, name });
+  await pool.query(
+    `UPDATE agent_connectors SET name = $1 WHERE id = $2 AND user_id = $3`,
+    [name, connector.id, userId]
+  );
+  await audit(req, ACTIONS.CONNECTOR_RENAME, connector.id, `重命名连接器 ${connector.name} → ${name}`, {
+    previousName: connector.name,
+    name,
+    tokenPrefix: connector.token_prefix,
+    sudoMethod: req.sudo?.method || null,
+  });
+  return res.json({ id: connector.id, name });
+});
+
 router.post('/:id/revoke', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
   before: (req, res) => rateLimit(req, res, 'connector-revoke', 10, 10 * 60_000),
 }), async (req, res) => {

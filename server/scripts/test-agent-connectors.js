@@ -22,7 +22,7 @@ function exportedHandler(dependencies = {}) {
         const express = () => {
           const routes = [];
           const api = { routes };
-          for (const method of ['get', 'post', 'put']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
+          for (const method of ['get', 'post', 'put', 'patch']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
           router = api;
           return api;
         };
@@ -181,6 +181,43 @@ async function main() {
     assert.equal(response.payload[0].online, true);
     assert.equal(response.payload[0].version, '27.0.0-beta.5');
     assert.equal(response.payload[0].supportsModelPin, true);
+
+    // Device rename: validated, scoped to the owner, and persisted.
+    const renameRoute = handlerFor(router, 'patch', '/:id');
+    response = res();
+    await renameRoute(req({ params: { id: 'conn_test' }, body: { name: '  Studio Mac  ' } }), response);
+    assert.equal(response.statusCode, 200, JSON.stringify(response.payload));
+    assert.deepEqual(JSON.parse(JSON.stringify(response.payload)), { id: 'conn_test', name: 'Studio Mac' });
+    assert.equal((await pool.query('SELECT name FROM agent_connectors WHERE id = $1', ['conn_test'])).rows[0].name, 'Studio Mac');
+
+    // Same name is an idempotent no-op.
+    response = res();
+    await renameRoute(req({ params: { id: 'conn_test' }, body: { name: 'Studio Mac' } }), response);
+    assert.equal(response.statusCode, 200, JSON.stringify(response.payload));
+    assert.equal(response.payload.name, 'Studio Mac');
+
+    // Blank, oversized (by UTF-8 bytes) and non-string names are rejected.
+    for (const body of [{ name: '   ' }, {}, { name: 'x'.repeat(101) }, { name: '汉'.repeat(34) }, { name: 42 }]) {
+      response = res();
+      await renameRoute(req({ params: { id: 'conn_test' }, body }), response);
+      assert.equal(response.statusCode, 400, JSON.stringify(response.payload));
+      assert.equal(response.payload.code, 'invalid_name');
+    }
+    assert.equal((await pool.query('SELECT name FROM agent_connectors WHERE id = $1', ['conn_test'])).rows[0].name, 'Studio Mac');
+
+    // Another user cannot rename the connector, and unknown ids are 404.
+    response = res();
+    await renameRoute(req({ authUser: { id: 2, username: 'two' }, session: { user: { id: 2, username: 'two' } }, params: { id: 'conn_test' }, body: { name: 'Hijack' } }), response);
+    assert.equal(response.statusCode, 404);
+    assert.equal((await pool.query('SELECT name FROM agent_connectors WHERE id = $1', ['conn_test'])).rows[0].name, 'Studio Mac');
+    response = res();
+    await renameRoute(req({ params: { id: 'conn_missing' }, body: { name: 'Ghost' } }), response);
+    assert.equal(response.statusCode, 404);
+
+    // The list endpoint reflects the renamed device.
+    response = res();
+    await listRoute(req(), response);
+    assert.equal(response.payload[0].name, 'Studio Mac');
 
     // Thread binding fields are repeatable and enforce per-connector daemon-session uniqueness.
     await pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id) VALUES (1,'local','conn_test','ses_1')`);
