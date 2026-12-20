@@ -583,3 +583,27 @@
   .auth-login-dialog .form-actions { flex-wrap: wrap; }
   .auth-login-dialog .form-actions .blora-button { flex: 1 1 120px; }
 }
+
+/* Automatic billing rates: simplified management card */
+.automatic-rates-card { display: grid; gap: 14px; }
+.automatic-rates-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.automatic-rates-head h3 { margin: 0; }
+.automatic-rates-subtitle { margin: 4px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
+.automatic-rates-head .status-pill { flex: none; padding: 4px 10px; font-size: 12px; }
+.automatic-rates-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
+.automatic-rates-metrics > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); min-width: 0; }
+.automatic-rates-metrics dt { color: var(--muted-foreground); font-size: 12px; margin: 0 0 4px; }
+.automatic-rates-metrics dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
+.automatic-rates-status { margin: 0; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.6; }
+.automatic-rates-status:empty { display: none; }
+.automatic-rates-preview-summary { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--primary) 7%, var(--card)); color: var(--foreground); font-size: 13px; line-height: 1.6; }
+.automatic-rates-preview-summary strong { display: block; margin-bottom: 2px; }
+.automatic-rates-preview-summary .automatic-rates-preview-hint { color: var(--muted-foreground); font-size: 12px; }
+.automatic-rates-actions { margin-top: 0; align-items: center; }
+.automatic-rates-help { margin-top: 2px; color: var(--muted-foreground); font-size: 12.5px; }
+.automatic-rates-help summary { cursor: pointer; color: var(--muted-foreground); }
+.automatic-rates-help ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; line-height: 1.6; }
+@media (max-width: 640px) {
+  .automatic-rates-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .automatic-rates-actions .blora-button { flex: 1 1 auto; justify-content: center; }
+}

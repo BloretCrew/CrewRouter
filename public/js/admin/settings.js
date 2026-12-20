@@ -221,12 +221,97 @@
         }
         const sources = Array.isArray(data.sources) ? data.sources : [];
         const enabled = data.settings.enabled === true;
-        const pendingCount = Number(data.pending_preview?.model_count) || 0;
+        const pending = data.pending_preview || null;
+        const pendingCount = Number(pending?.model_count) || 0;
+        const schedule = data.schedule || {};
+        const coverage = data.coverage || {};
+        const formatTime = value => {
+          if (!value) return '—';
+          const date = new Date(value);
+          return Number.isFinite(date.getTime()) ? date.toLocaleString() : '—';
+        };
+        const text = (id, value) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = value;
+        };
+        const badge = document.getElementById('automaticBillingRatesBadge');
+        if (badge) {
+          badge.className = 'status-pill ' + (enabled ? 'status-pill-on' : 'status-pill-off');
+          badge.textContent = enabled ? '已启用' : '未启用';
+        }
+        const coverageValue = Number.isFinite(Number(coverage.enabled_models)) && Number(coverage.enabled_models) > 0
+          ? (Number(coverage.auto_models) || 0) + ' / ' + Number(coverage.enabled_models) + ' 个启用模型'
+          : '—';
+        text('automaticBillingRatesCoverage', coverageValue);
+        text('automaticBillingRatesLastRun', schedule.last_run_at ? formatTime(schedule.last_run_at) : '尚未调整');
+        text('automaticBillingRatesNextRun', enabled ? (schedule.next_run_at ? formatTime(schedule.next_run_at) : '按 7 天周期执行') : '未启用');
+        text('automaticBillingRatesLastSync', schedule.last_price_sync_at ? formatTime(schedule.last_price_sync_at) : '尚未同步');
+        const createBtn = document.getElementById('createAutomaticBillingRatesPreview');
+        const enable = document.getElementById('enableAutomaticBillingRates');
+        const disable = document.getElementById('disableAutomaticBillingRates');
+        const summary = document.getElementById('automaticBillingRatesPreviewSummary');
+        if (enabled) {
+          if (enable) enable.hidden = true;
+          if (disable) disable.hidden = false;
+          if (createBtn) createBtn.hidden = true;
+        } else if (pendingCount > 0) {
+          if (enable) enable.hidden = false;
+          if (disable) disable.hidden = true;
+          if (createBtn) {
+            createBtn.hidden = false;
+            createBtn.textContent = '重新生成预览';
+            createBtn.dataset.variant = 'outline';
+          }
+        } else {
+          if (enable) enable.hidden = true;
+          if (disable) disable.hidden = true;
+          if (createBtn) {
+            createBtn.hidden = false;
+            createBtn.textContent = '开启自动倍率';
+            createBtn.dataset.variant = 'primary';
+          }
+        }
+        if (summary) {
+          if (enabled && pending?.scheduled && pendingCount > 0) {
+            const skipped = Number(pending.skipped_model_count) || Number(pending.skipped_count) || 0;
+            summary.hidden = false;
+            summary.innerHTML = '';
+            const title = document.createElement('strong');
+            title.textContent = '上次自动调整保留了 ' + pendingCount + ' 个模型未更新';
+            const hint = document.createElement('span');
+            hint.className = 'automatic-rates-preview-hint';
+            hint.textContent = '缺少报价、汇率或可用用量的模型保持原倍率' + (skipped ? '（其中无法计算 ' + skipped + ' 个）' : '') + '，可在“查看报价与预览明细”中核对。';
+            summary.append(title, hint);
+          } else if (!enabled && pendingCount > 0) {
+            const ready = Number(pending.ready_count) || 0;
+            const changed = Number(pending.changed_count) || 0;
+            const skipped = Number(pending.skipped_count) || Math.max(pendingCount - ready, 0);
+            const zeroPreserved = Number(pending.zero_preserved_count) || 0;
+            const missingPrice = Number(pending.missing_price_count) || 0;
+            const missingUsage = Number(pending.missing_usage_count) || 0;
+            const parts = [];
+            if (changed > 0) parts.push(changed + ' 个倍率会变化');
+            if (ready > changed) parts.push((ready - changed) + ' 个倍率不变');
+            if (zeroPreserved > 0) parts.push(zeroPreserved + ' 个现有零倍率模型保持不扣积分');
+            if (skipped > 0) parts.push(skipped + ' 个无法计算（缺少报价 ' + missingPrice + ' / 缺少可用用量 ' + missingUsage + '），保持原倍率');
+            summary.hidden = false;
+            summary.innerHTML = '';
+            const title = document.createElement('strong');
+            title.textContent = '待确认预览：可更新 ' + ready + ' / ' + pendingCount + ' 个模型' + (pending.generated_at ? '（生成于 ' + formatTime(pending.generated_at) + '）' : '');
+            const hint = document.createElement('span');
+            hint.className = 'automatic-rates-preview-hint';
+            hint.textContent = parts.join('；') + (parts.length ? '。' : '') + '点击“确认并启用自动倍率”应用。';
+            summary.append(title, hint);
+          } else {
+            summary.hidden = true;
+            summary.textContent = '';
+          }
+        }
         const stateText = enabled
-          ? '自动倍率：已启用'
+          ? '自动倍率已启用，调度器会按计划自动调整；关闭后价格同步继续运行。'
           : (pendingCount > 0
-            ? '自动倍率：未启用，已有待确认预览（' + pendingCount + ' 个模型），点击“确认并启用自动倍率”后生效'
-            : '自动倍率：未启用，请先生成并确认倍率预览');
+            ? '已生成待确认预览，确认后才会启用自动倍率。'
+            : '尚未启用，点击“开启自动倍率”生成预览。');
         const sourceText = sources.map(source => {
         const detail = source.error ? '，' + source.error : '';
         const sourceName = source.provider_id ? (source.provider_name || source.source) : ({ openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source);
@@ -239,10 +324,6 @@
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
         }).join(' · ');
         setStatus(stateText + (sourceText ? ' · ' + sourceText : ''));
-        const enable = document.getElementById('enableAutomaticBillingRates');
-        if (enable) enable.hidden = enabled || pendingCount === 0;
-        const disable = document.getElementById('disableAutomaticBillingRates');
-        if (disable) disable.hidden = enabled !== true;
       } catch (error) {
         console.error(t('加载自动倍率状态失败:'), error);
         setStatus('自动倍率状态加载失败，其他设置不受影响');

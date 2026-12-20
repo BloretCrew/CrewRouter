@@ -143,7 +143,59 @@ function paginationMeta(page, pageSize, total) {
 function summarizePendingPreview(preview) {
   if (!preview || typeof preview !== 'object') return null;
   const { models, ...metadata } = preview;
-  return { ...metadata, model_count: Array.isArray(models) ? models.length : 0 };
+  const list = Array.isArray(models) ? models : [];
+  const ready = list.filter(item => item && item.status === 'ready');
+  return {
+    ...metadata,
+    model_count: list.length,
+    ready_count: ready.length,
+    changed_count: ready.filter(item => {
+      const proposed = Number(item.proposed_multiplier);
+      const current = Number(item.current_multiplier);
+      return Number.isFinite(proposed) && Number.isFinite(current) && proposed !== current;
+    }).length,
+    zero_preserved_count: ready.filter(item => item.zero_multiplier_requires_confirmation === true).length,
+    skipped_count: list.filter(item => !item || item.status !== 'ready').length,
+    missing_price_count: list.filter(item => item && item.status === 'missing_price').length,
+    missing_usage_count: list.filter(item => item && item.status === 'missing_usage').length,
+  };
+}
+
+function parseSettingJson(value) {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return value; }
+}
+
+async function readAutomaticBillingSchedule(db, enabled) {
+  const result = await db.query(
+    "SELECT key, value FROM settings WHERE key = ANY($1::text[])",
+    [['billing_rates_last_run_at', 'billing_rates_last_price_sync_at']]
+  );
+  const values = new Map((result.rows || []).map(row => [row.key, parseSettingJson(row.value)]));
+  const toTime = value => {
+    const time = value ? new Date(value).getTime() : NaN;
+    return Number.isFinite(time) ? time : null;
+  };
+  const lastRunAt = toTime(values.get('billing_rates_last_run_at'));
+  const lastPriceSyncAt = toTime(values.get('billing_rates_last_price_sync_at'));
+  return {
+    last_run_at: lastRunAt == null ? null : new Date(lastRunAt).toISOString(),
+    next_run_at: enabled && lastRunAt != null ? new Date(lastRunAt + 7 * 86400000).toISOString() : null,
+    last_price_sync_at: lastPriceSyncAt == null ? null : new Date(lastPriceSyncAt).toISOString(),
+    interval_days: 7,
+  };
+}
+
+async function readAutomaticBillingCoverage(db) {
+  try {
+    const result = await db.query(
+      "SELECT COUNT(*) FILTER (WHERE enabled)::int AS enabled_total, COUNT(*) FILTER (WHERE enabled AND automatic_billing_rates_enabled)::int AS auto_total FROM models"
+    );
+    const row = (result.rows || [])[0] || {};
+    return { enabled_models: Number(row.enabled_total) || 0, auto_models: Number(row.auto_total) || 0 };
+  } catch (_) {
+    return null;
+  }
 }
 
 router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
@@ -161,6 +213,8 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
     };
     const statuses = await pool.query(`SELECT s.source,p.id AS provider_id,p.name AS provider_name,s.status,s.error,s.last_checked_at,s.quote_count FROM billing_rate_source_status s LEFT JOIN providers p ON s.source='p:' || p.id ORDER BY s.source`);
     const pending = settings.billing_rates_pending_preview || null;
+
+    const schedule = await readAutomaticBillingSchedule(pool, rateSettings.enabled);
 
     if (!hasPagingQuery) {
       const quotes = await pool.query(`SELECT q.model_id,m.name AS model_name,m.series,m.icon_url,m.alias,
@@ -185,16 +239,20 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
         sources: statuses.rows,
         quotes: quotes.rows,
         pending_preview: pending,
+        schedule,
       });
     }
 
     if (view === 'summary') {
       const quoteCount = await pool.query('SELECT COUNT(*)::int AS count FROM billing_rate_quotes');
+      const coverage = await readAutomaticBillingCoverage(pool);
       return res.json({
         settings: rateSettings,
         sources: statuses.rows,
         pending_preview: summarizePendingPreview(pending),
         quote_count: quoteCount.rows[0]?.count || 0,
+        schedule,
+        coverage,
       });
     }
 

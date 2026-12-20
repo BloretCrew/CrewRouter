@@ -110,18 +110,24 @@
 
     async createAutomaticBillingRatesPreview() {
       const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = '正在抓取价格并计算预览…';
-      const response = await fetch('/api/admin/billing-rates/preview', { method: 'POST' });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { if (status) status.textContent = data.error || '预览生成失败'; return; }
-      if (data.models) {
-        this._automaticBillingDataLoaded = false;
-        if (this.currentPage === 'adminStats') await this.reloadAutomaticBillingData();
-        else await this.loadAutomaticBillingRatesSettings();
-      } else {
-        this.renderAutomaticBillingRatesPreview(data, null);
+      const button = document.getElementById('createAutomaticBillingRatesPreview');
+      if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+      if (status) status.textContent = '正在抓取价格并计算预览，可能需要十几秒…';
+      try {
+        const response = await fetch('/api/admin/billing-rates/preview', { method: 'POST' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) { if (status) status.textContent = data.error || '预览生成失败'; return; }
+        if (data.models) {
+          this._automaticBillingDataLoaded = false;
+          if (this.currentPage === 'adminStats') await this.reloadAutomaticBillingData();
+          else await this.loadAutomaticBillingRatesSettings();
+        } else {
+          this.renderAutomaticBillingRatesPreview(data, null);
+        }
+        if (status) status.textContent = '预览已生成，请查看摘要并点击“确认并启用自动倍率”';
+      } finally {
+        if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
       }
-      if (status) status.textContent = '预览已生成，请点击“确认并启用自动倍率”或在“计费数据”中检查后确认应用';
     },
 
     async saveAutomaticBillingRatesSettings() {
@@ -207,14 +213,22 @@
     },
 
     async approveAutomaticBillingRates() {
-      const response = await fetch('/api/admin/billing-rates/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) });
-      const data = await response.json();
       const status = document.getElementById('automaticBillingRatesStatus');
-      if (status) status.textContent = response.ok ? '倍率已应用，自动更新已启用' : (data.error || '应用失败');
-      if (response.ok) {
-        this._automaticBillingRatesPage = 1;
-        await this.loadAutomaticBillingRatesSettings();
-        if (this.currentPage === 'adminStats') await this.reloadAutomaticBillingData();
+      const button = document.getElementById('enableAutomaticBillingRates');
+      if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+      try {
+        const response = await fetch('/api/admin/billing-rates/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok) {
+          this._automaticBillingRatesPage = 1;
+          await this.loadAutomaticBillingRatesSettings();
+          if (this.currentPage === 'adminStats') await this.reloadAutomaticBillingData();
+          if (status) status.textContent = '倍率已应用，自动更新已启用';
+        } else if (status) {
+          status.textContent = (data.error || '应用失败') + (/预览/.test(data.error || '') ? '：请点击“重新生成预览”后再确认' : '');
+        }
+      } finally {
+        if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
       }
     },
 
