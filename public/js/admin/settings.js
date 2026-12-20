@@ -225,11 +225,13 @@
         const pendingCount = Number(pending?.model_count) || 0;
         const schedule = data.schedule || {};
         const coverage = data.coverage || {};
-        const formatTime = value => {
-          if (!value) return '—';
-          const date = new Date(value);
-          return Number.isFinite(date.getTime()) ? date.toLocaleString() : '—';
+        const validTime = value => {
+          if (!value) return null;
+          const leadingTimestamp = /^(\d{13})(?:-|$)/.exec(String(value));
+          const date = new Date(leadingTimestamp ? Number(leadingTimestamp[1]) : value);
+          return Number.isFinite(date.getTime()) ? date.toLocaleString() : null;
         };
+        const formatTime = value => validTime(value) || '—';
         const text = (id, value) => {
           const el = document.getElementById(id);
           if (el) el.textContent = value;
@@ -297,7 +299,8 @@
             summary.hidden = false;
             summary.innerHTML = '';
             const title = document.createElement('strong');
-            title.textContent = '待确认预览：可更新 ' + ready + ' / ' + pendingCount + ' 个模型' + (pending.generated_at ? '（生成于 ' + formatTime(pending.generated_at) + '）' : '');
+            const generatedAt = validTime(pending.generated_at);
+            title.textContent = '待确认预览：可更新 ' + ready + ' / ' + pendingCount + ' 个模型' + (generatedAt ? '（生成于 ' + generatedAt + '）' : '');
             const hint = document.createElement('span');
             hint.className = 'automatic-rates-preview-hint';
             hint.textContent = parts.join('；') + (parts.length ? '。' : '') + '点击“确认并启用自动倍率”应用。';
