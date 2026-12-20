@@ -129,14 +129,10 @@ async function main() {
       await cdp.evaluate(`(${fixture.toString()})();void ${app}.navigateTo('${scope==='user'?'modelLibrary':'adminModelLibrary'}')`);
       await waitFor(cdp,`document.querySelector('.page.active')?.id===${JSON.stringify(scope==='user'?'modelLibraryPage':'adminModelLibraryPage')}`,'模型库页面');
       await cdp.evaluate(`CrewRouterQuotaStats.refresh('${scope}')`);
-      const root=`[data-quota-scope="${scope}"][data-quota-context="overview"]`;
-      await waitFor(cdp,`document.querySelector('${root} .quota-cycle-summary summary')?.textContent.includes('23')`,'周期摘要');
-      await waitFor(cdp,`cycleCalls.some(s=>s.includes('/cycles?')&&s.includes('days=30'))`,'默认 30 天周期摘要');
-      assert.equal(await cdp.evaluate(`document.querySelector('${root} .quota-cycle-summary').open`),false,'摘要默认折叠');
-      assert.ok(await cdp.click(root+' .quota-cycle-summary summary'),'真实展开周期摘要');
-      assert.ok(await cdp.evaluate(`document.querySelector('${root} .quota-cycle-summary').textContent.includes('完整周期')`),'摘要展示状态');
-      assert.ok(await cdp.click(root+' .quota-cycle-summary [data-quota-action="cycles"]'),'真实查看周期入口');
-      await waitFor(cdp,`document.querySelector('#quotaCycleDialog .cycle-list')?.textContent.includes('待对账')`,'账户周期列表');
+      await waitFor(cdp, `document.querySelector('[data-quota-scope="${scope}"][data-quota-context="overview"] .quota-provider-card')`, '模型库额度概览');
+      await cdp.evaluate(`CrewRouterQuotaCycleReport.open('${scope}', new URLSearchParams({ days: '30', provider_id: 'p1' }), [{ provider_id: 'p1', provider_name: '周期测试供应商', account_id: 'a1', label: '订阅账户', window_key: 'monthly' }])`);
+      await waitFor(cdp, `document.querySelector('#quotaCycleDialog .cycle-list')?.textContent.includes('待对账')`, '账户周期列表');
+      assert.ok(await cdp.evaluate(`cycleCalls.some(s=>s.includes('/cycles?')&&s.includes('days=30'))`), '默认 30 天周期查询');
       assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="list-next"]'),'周期列表分页');
       await waitFor(cdp,`document.querySelector('#quotaCycleDialog .cycle-pagination')?.textContent.includes('第 2 页')`,'周期列表第二页');
       assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="report"]'),'真实打开周期报告');

@@ -600,7 +600,6 @@
     padding: 12px 14px;
     border-radius: 22px;
   }
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section .quota-overview-details > details[open] { flex-basis: 100%; }
 
   /* Search & filters: search field on its own row, filters as chips below */
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar {

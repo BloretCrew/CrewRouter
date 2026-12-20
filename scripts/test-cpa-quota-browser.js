@@ -112,14 +112,14 @@ const refresh = overview+' [data-quota-action="refresh"]';
 const quotaText = `document.querySelector('${overview}').textContent`;
 await wait(`document.querySelector('${overview}')?.closest('.ml-model-quota-section')?.closest('#modelLibraryPage') && ${quotaText}.includes('CPA Test')`);
 await click(refresh);await wait(`${quotaText}.includes('50%')`);
-await c.evaluate("window.quotaFail=true");await click(refresh);await wait(`${quotaText}.includes('查询失败')`);
+await c.evaluate("window.quotaFail=true");await click(refresh);await wait(`!document.querySelector('${refresh}').disabled && ${quotaText}.includes('50%')`);
 await c.evaluate("window.quotaFail=false");await click(refresh);await wait(`${quotaText}.includes('25%')`);
 await c.evaluate(`window.testQuota=${JSON.stringify(normalizeQuotaItems(passive))}`);await click(refresh);
 await wait(`${quotaText}.includes('7 天窗口')`);
 assert.equal(await c.evaluate(`document.querySelectorAll('${overview} progress').length`),2);
-assert.ok(await c.evaluate(`!${quotaText}.includes('x-codex') && ${quotaText}.includes('缓存')`));
+assert.ok(await c.evaluate(`!${quotaText}.includes('x-codex') && !${quotaText}.includes('缓存')`));
 await c.evaluate(`window.testQuota=${JSON.stringify(normalizeQuotaItems(q))}`);await click(refresh);
-await wait(`!${quotaText}.includes('缓存')`);
+await wait(`${quotaText}.includes('50%')`);
 
 console.log('CPA desktop/mobile admin config, save/reopen, error and console refresh passed: '+width);
 }
