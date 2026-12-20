@@ -80,6 +80,7 @@
   <script src="/js/liquid-glass.js?v=cr-liquid-52" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=automatic-billing-concise-20261220">
+  <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-1">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
@@ -274,6 +275,9 @@
         <div id="modelLibraryTaskBar" style="display:none;margin-bottom:12px;"><div id="sessionSummaryTaskBar"></div><div id="modelTestTaskBar" hidden></div><div id="modelTraceTaskBar" hidden></div></div>
 
         <div id="traceReportsBanner" class="ml-trace-reports-banner" style="display:none;"></div>
+
+        <!-- 年度回顾卡（模型库顶部；由 year-recap.js 按年度用量渲染） -->
+        <section id="yearRecapCard" class="yr-card" data-liquid-surface="panel" aria-labelledby="yearRecapTitle" hidden></section>
 
         <!-- 顶部速览胶囊栏（桌面端） -->
         <div id="userModelLibraryPills" class="cr-library-pills-host"></div>
@@ -2752,6 +2756,7 @@
   <script src="/js/app/model-library-06-key-binding.js?v=model-series-icons-20261219b" defer></script>
   <script src="/js/app/model-library-07-sticky-selection.js?v=model-series-icons-20261219b" defer></script>
   <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/year-recap.js?v=year-recap-1" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>

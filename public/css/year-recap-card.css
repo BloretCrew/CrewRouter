@@ -1,0 +1,498 @@
+/* =========================================================================
+   模型库顶部 · 年度回顾卡（晶液 Liquid Glass）
+   外层面板沿用 liquid-material.css 的 [data-liquid-surface="panel"] 透镜；
+   本文件负责本卡布局、数据纸面（--lg-inset-surface）与装饰光线。
+   ========================================================================= */
+
+#yearRecapCard.yr-card {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: block;
+  margin-block-end: var(--ml-section-gap, 20px);
+  padding: 22px 24px 18px;
+  border: 0;
+  border-radius: var(--lg-radius-panel, 28px);
+  background: var(--g-tint, rgba(255, 255, 255, .55));
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback, blur(16px)));
+  backdrop-filter: var(--lens, var(--g-fallback, blur(16px)));
+  box-shadow: var(--g-depth), var(--shadow-win, var(--lg-shadow-panel, 0 20px 44px -22px rgba(0, 0, 0, .28)));
+  color: var(--lg-fg, var(--text, inherit));
+  font-family: var(--lg-font, var(--font-sans, inherit));
+}
+
+#yearRecapCard.yr-card[hidden] { display: none !important; }
+
+#yearRecapCard .yr-aurora {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+#yearRecapCard .yr-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(46px);
+  opacity: .52;
+  will-change: transform;
+  animation: yr-orb-drift 18s var(--ease-out, ease-in-out) infinite alternate;
+}
+
+#yearRecapCard .yr-orb--a {
+  inline-size: 300px;
+  block-size: 300px;
+  inset-inline-start: -90px;
+  inset-block-start: -190px;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--lg-teal, #3fb6c7) 54%, transparent), transparent 70%);
+}
+
+#yearRecapCard .yr-orb--b {
+  inline-size: 280px;
+  block-size: 280px;
+  inset-inline-end: 4%;
+  inset-block-start: -170px;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--lg-purple, #8d6ee0) 44%, transparent), transparent 70%);
+  animation-delay: -7s;
+}
+
+#yearRecapCard .yr-orb--c {
+  inline-size: 260px;
+  block-size: 260px;
+  inset-inline-start: 42%;
+  inset-block-end: -200px;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--lg-accent, #5b7fff) 42%, transparent), transparent 70%);
+  animation-delay: -12s;
+}
+
+@keyframes yr-orb-drift {
+  from { transform: translate3d(-10px, 0, 0) scale(1); }
+  to { transform: translate3d(18px, 12px, 0) scale(1.08); }
+}
+
+#yearRecapCard .yr-year-mark {
+  position: absolute;
+  inset-inline-end: 22px;
+  inset-block-start: -10px;
+  z-index: 0;
+  color: color-mix(in srgb, var(--lg-fg) 7%, transparent);
+  font: 800 clamp(78px, 11vw, 132px)/1 var(--font-display, var(--lg-font-display, sans-serif));
+  letter-spacing: -.07em;
+  pointer-events: none;
+  user-select: none;
+}
+
+#yearRecapCard .yr-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+#yearRecapCard .yr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+#yearRecapCard .yr-heading {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  gap: 7px;
+  min-inline-size: 0;
+}
+
+#yearRecapCard .yr-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--lg-accent-ink, var(--accent-ink, #3f5fd6));
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+#yearRecapCard .yr-sparkle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 50%;
+  background: var(--lg-accent-tint, rgba(91, 127, 255, .13));
+  color: var(--lg-accent);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45);
+}
+
+#yearRecapCard .yr-title {
+  margin: 0;
+  color: var(--lg-fg);
+  font-family: var(--font-display, var(--lg-font-display, inherit));
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.18;
+}
+
+#yearRecapCard .yr-lead {
+  max-inline-size: 66ch;
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+#yearRecapCard .yr-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 8px 14px 8px 10px;
+  border-radius: var(--lg-radius-pill, 999px);
+  background: var(--lg-accent-tint, rgba(91, 127, 255, .13));
+  color: var(--lg-accent-ink, var(--accent-ink, #3f5fd6));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .38);
+}
+
+#yearRecapCard .yr-badge-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lg-accent) 16%, transparent);
+}
+
+#yearRecapCard .yr-badge-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-inline-size: 0;
+  line-height: 1.15;
+}
+
+#yearRecapCard .yr-badge-label {
+  color: color-mix(in srgb, var(--lg-accent-ink) 70%, transparent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+#yearRecapCard .yr-badge-value {
+  overflow: hidden;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#yearRecapCard .yr-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+@media (min-width: 1100px) {
+  #yearRecapCard .yr-grid {
+    grid-template-columns: repeat(var(--yr-tile-cols, 6), minmax(0, 1fr));
+  }
+}
+
+#yearRecapCard .yr-tile {
+  --yr-tone: var(--lg-accent, #5b7fff);
+  --yr-tone-ink: var(--lg-accent-ink, #3f5fd6);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-inline-size: 0;
+  padding: 13px 14px 12px;
+  border-radius: var(--lg-radius-card, 16px);
+  background: var(--lg-inset-surface, var(--lg-group-bg, rgba(127, 127, 127, .08)));
+  box-shadow: var(--lg-inset-rim, inset 0 1px 1px rgba(255, 255, 255, .3));
+}
+
+#yearRecapCard .yr-tile[data-tone="teal"] { --yr-tone: var(--lg-teal, #3fb6c7); --yr-tone-ink: var(--lg-teal-ink, #2c8a99); }
+#yearRecapCard .yr-tile[data-tone="orange"] { --yr-tone: var(--lg-orange, #d99a2b); --yr-tone-ink: var(--lg-orange-ink, #a66f13); }
+#yearRecapCard .yr-tile[data-tone="purple"] { --yr-tone: var(--lg-purple, #8d6ee0); --yr-tone-ink: var(--lg-purple-ink, #684ed0); }
+#yearRecapCard .yr-tile[data-tone="green"] { --yr-tone: var(--lg-green, #2e9e6b); --yr-tone-ink: var(--lg-green-ink, #227a52); }
+#yearRecapCard .yr-tile[data-tone="pink"] { --yr-tone: var(--lg-pink, #d85b8f); --yr-tone-ink: var(--lg-pink-ink, #b03c70); }
+
+#yearRecapCard .yr-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+}
+
+#yearRecapCard .yr-tile-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--yr-tone) 16%, transparent);
+  color: var(--yr-tone-ink);
+}
+
+#yearRecapCard .yr-tile-icon > .harness-tool-icon,
+#yearRecapCard .yr-tile-icon > img {
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 5px;
+  object-fit: contain;
+}
+
+#yearRecapCard .yr-tile-icon .library-key-bubble-dot {
+  inline-size: 10px !important;
+  block-size: 10px !important;
+}
+
+#yearRecapCard .yr-tile-label {
+  overflow: hidden;
+  color: var(--lg-fg-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#yearRecapCard .yr-tile-value {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--lg-fg);
+  font-family: var(--font-display, var(--lg-font-display, inherit));
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+#yearRecapCard .yr-tile-sub {
+  overflow: hidden;
+  color: var(--lg-fg-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#yearRecapCard .yr-model-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+#yearRecapCard .yr-model-icon {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+#yearRecapCard .yr-tile--model .yr-tile-value { font-size: 19px; }
+
+#yearRecapCard .yr-model-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#yearRecapCard .yr-months-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-radius: var(--lg-radius-card, 16px);
+  background: var(--lg-inset-surface, var(--lg-group-bg, rgba(127, 127, 127, .08)));
+  box-shadow: var(--lg-inset-rim, inset 0 1px 1px rgba(255, 255, 255, .3));
+}
+
+#yearRecapCard .yr-months-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+#yearRecapCard .yr-months-title {
+  color: var(--lg-fg-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+#yearRecapCard .yr-months-meta {
+  color: var(--lg-fg-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+#yearRecapCard .yr-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+  min-block-size: 54px;
+}
+
+#yearRecapCard .yr-month {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+#yearRecapCard .yr-month-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  inline-size: 100%;
+  block-size: 38px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--lg-fg) 5%, transparent);
+  overflow: hidden;
+}
+
+#yearRecapCard .yr-month-bar {
+  display: block;
+  inline-size: 100%;
+  block-size: var(--yr-month-fill, 0%);
+  border-radius: 6px 6px 4px 4px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--lg-teal, #3fb6c7) 85%, white 15%),
+    color-mix(in srgb, var(--lg-accent, #5b7fff) 80%, transparent));
+  transition: block-size .4s var(--ease-out, ease);
+}
+
+#yearRecapCard .yr-month-label {
+  color: var(--lg-fg-tertiary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+#yearRecapCard .yr-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+#yearRecapCard .yr-foot-note {
+  color: var(--lg-fg-tertiary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+#yearRecapCard .yr-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px 5px 10px;
+  border: 0;
+  border-radius: var(--lg-radius-pill, 999px);
+  background: transparent;
+  color: var(--lg-accent-ink, var(--accent-ink, #3f5fd6));
+  font: 600 12.5px/1.2 var(--lg-font, inherit);
+  cursor: pointer;
+  transition: background-color var(--lg-dur-fast, .15s) var(--lg-ease, ease), transform var(--lg-dur-fast, .15s) var(--lg-ease, ease);
+}
+
+#yearRecapCard .yr-link:hover {
+  background: var(--lg-accent-tint, rgba(91, 127, 255, .13));
+}
+
+#yearRecapCard .yr-link:active {
+  transform: scale(.96);
+}
+
+#yearRecapCard .yr-link:focus-visible {
+  outline: 2px solid var(--lg-accent, #5b7fff);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  #yearRecapCard.yr-card {
+    padding: 16px 16px 14px;
+    border-radius: 22px;
+  }
+
+  #yearRecapCard .yr-content { gap: 12px; }
+
+  #yearRecapCard .yr-heading { flex-basis: 100%; }
+
+  #yearRecapCard .yr-title { font-size: 21px; }
+
+  #yearRecapCard .yr-lead { font-size: 13px; }
+
+  #yearRecapCard .yr-badge { padding: 6px 12px 6px 8px; }
+
+  #yearRecapCard .yr-badge-icon { inline-size: 28px; block-size: 28px; }
+
+  #yearRecapCard .yr-year-mark {
+    inset-inline-end: 10px;
+    inset-block-start: 0;
+    font-size: 78px;
+  }
+
+  #yearRecapCard .yr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  #yearRecapCard .yr-tile { padding: 11px 12px 10px; }
+
+  #yearRecapCard .yr-tile-value { font-size: 19px; }
+
+  #yearRecapCard .yr-tile--model { grid-column: span 2; }
+
+  #yearRecapCard .yr-tile--model .yr-tile-value { font-size: 18px; }
+
+  #yearRecapCard .yr-months-wrap { padding: 10px 12px 8px; }
+
+  #yearRecapCard .yr-months { gap: 4px; }
+
+  #yearRecapCard .yr-month-track { block-size: 34px; }
+
+  #yearRecapCard .yr-month-label { font-size: 9px; }
+
+  #yearRecapCard .yr-foot { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+
+@media (max-width: 380px) {
+  #yearRecapCard .yr-grid { grid-template-columns: minmax(0, 1fr); }
+  #yearRecapCard .yr-tile--model { grid-column: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #yearRecapCard .yr-orb { animation: none; }
+  #yearRecapCard .yr-month-bar { transition: none; }
+  #yearRecapCard .yr-link { transition: none; }
+}
