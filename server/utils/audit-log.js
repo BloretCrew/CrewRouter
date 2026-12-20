@@ -101,6 +101,7 @@ const ACTIONS = {
   CONNECTOR_PAIR: 'connector.pair',
   CONNECTOR_REVOKE: 'connector.revoke',
   CONNECTOR_ROTATE: 'connector.rotate',
+  CONNECTOR_RENAME: 'connector.rename',
   CONNECTOR_TERMINAL: 'connector.terminal',
 
   // 管理员

@@ -40,7 +40,7 @@ function loadRouter({ pool, hub, requireAuth = (_req, _res, next) => next() }) {
         const express = () => {
           const routes = [];
           const api = { routes };
-          for (const method of ['get', 'post', 'put']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
+          for (const method of ['get', 'post', 'put', 'patch']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
           router = api;
           return api;
         };

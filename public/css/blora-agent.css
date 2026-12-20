@@ -312,6 +312,9 @@
 .ba-connector-card__actions details[open] summary { margin-bottom: 4px; }
 .ba-connector-management pre code { font-size: 12px; letter-spacing: normal; }
 .ba-connector-management .ba-connector-pairing { overflow-wrap: anywhere; min-width: 0; }
+.ba-connector-rename { display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
+.ba-connector-rename .form-group { margin-bottom: 0; }
+.ba-connector-rename [hidden] { display: none !important; }
 
 .ba-thread > * { flex-shrink: 0; }
 .ba-markdown { min-width: 0; overflow-wrap: anywhere; overflow-x: auto; }
@@ -762,7 +765,10 @@
   gap: 10px;
 }
 
+.ba-folder-picker__address { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ba-folder-picker__path {
+  flex: 1;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--blora-color-border, var(--border));
   border-radius: 8px;
@@ -770,7 +776,6 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
 
 .ba-folder-picker__list {
@@ -2888,6 +2893,31 @@ body:has(#bloraAgentPage.active) .mobile-bottom-tabbar {
     margin-top: 0;
     padding-block: 0;
     transform: translateY(10px);
+  }
+}
+/* A row that replaces several individual rows must not grow while those old
+   rows are still collapsing; that overlap makes short timelines visibly jump. */
+#bloraAgentPage #baThread > .ba-activity[data-entered-group="true"] {
+  transition: opacity 180ms ease;
+}
+@starting-style {
+  #bloraAgentPage #baThread > .ba-activity[data-entered-group="true"] {
+    opacity: 0;
+    block-size: auto;
+    margin-top: 12px;
+    padding-block: 0;
+    transform: none;
+  }
+}
+#bloraAgentPage #baThread > .ba-activity[data-entered-group="true"] .ba-activity__items > * {
+  transition: none;
+}
+@starting-style {
+  #bloraAgentPage #baThread > .ba-activity[data-entered-group="true"] .ba-activity__items > * {
+    opacity: 1;
+    block-size: auto;
+    margin-top: 2px;
+    transform: none;
   }
 }
 #bloraAgentPage #baThread > :is(.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail)[data-exiting="true"],

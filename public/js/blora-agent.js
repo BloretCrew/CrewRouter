@@ -365,6 +365,7 @@
       }
     }
     let cursor = thread.firstElementChild;
+    let addedActivity = null;
     for (const [key, html, identity, message] of rows) {
       let row = old.get(key);
       const source = identity || (html.includes(' cr-fade-in') ? html.replace(/ cr-fade-in"/g, '"') : html);
@@ -419,6 +420,7 @@
         } else {
           row = fresh;
           if (!compactWatch) row.classList.add('cr-fade-in');
+          if (row.matches('.ba-activity')) addedActivity = row;
           const items = row.querySelector('.ba-activity__items');
           if (items) [...items.children].forEach((item, i) => {
             item._rowKey = item.dataset.call || `item:${i}`;
@@ -432,10 +434,16 @@
       while (cursor && cursor.dataset.exiting) cursor = cursor.nextElementSibling;
       cursor = row.nextElementSibling;
     }
+    let replacedByGroup = 0;
     while (cursor) {
       const next = cursor.nextElementSibling;
       if (!cursor.dataset.exiting) {
-        if (motion() && !compactWatch && cursor.matches?.('.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail')) {
+        const activityRow = cursor.matches?.('.ba-tool, .ba-activity, .ba-tool-wrap, .ba-thinking-detail');
+        if (addedActivity && activityRow) {
+          // 摘要组取代旧条目：旧条目立即让位，新组以整高淡入，避免两组高度动画叠加产生回弹。
+          cursor.remove();
+          replacedByGroup += 1;
+        } else if (motion() && !compactWatch && activityRow) {
           const exiting = cursor;
           exiting.dataset.exiting = 'true';
           setTimeout(() => exiting.remove(), 260);
@@ -445,6 +453,7 @@
       }
       cursor = next;
     }
+    if (addedActivity && replacedByGroup) addedActivity.dataset.enteredGroup = 'true';
     pinToBottom(thread, scrollState);
   }
 
@@ -1109,7 +1118,10 @@
         title: t('添加项目'),
         width: 640,
         content: `<div class="ba-folder-picker">`
-          + `<div class="ba-folder-picker__path" id="baWorkspacePath" role="status" aria-live="polite">${Dom.escapeHtml(t('正在读取文件夹...'))}</div>`
+          + `<div class="ba-folder-picker__address">`
+          + `<input id="baWorkspacePath" class="blora-input input ba-folder-picker__path" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-label="${Dom.escapeHtml(t('文件夹路径'))}" placeholder="${Dom.escapeHtml(t('输入文件夹路径'))}">`
+          + `<button type="button" class="blora-button" data-variant="outline" data-folder-go>${Dom.escapeHtml(t('前往'))}</button>`
+          + `</div>`
           + `<div class="ba-folder-picker__list" id="baWorkspaceList" role="listbox" aria-label="${Dom.escapeHtml(t('文件夹'))}"></div>`
           + `<p class="ba-question__hint" id="baWorkspaceHint"></p>`
           + '</div>',
@@ -1117,7 +1129,7 @@
           + `<button type="button" class="blora-button" data-variant="primary" data-workspace-save disabled>${Dom.escapeHtml(t('选择此文件夹'))}</button>`
       });
       const element = modal.element;
-      const pathLabel = element.querySelector('#baWorkspacePath');
+      const pathInput = element.querySelector('#baWorkspacePath');
       const list = element.querySelector('#baWorkspaceList');
       const hint = element.querySelector('#baWorkspaceHint');
       const save = element.querySelector('[data-workspace-save]');
@@ -1137,6 +1149,7 @@
         const seq = ++browseSeq;
         save.disabled = true;
         current = null;
+        pathInput.disabled = true;
         showMessage(t('正在读取文件夹...'));
         try {
           const query = path ? `?path=${encodeURIComponent(path)}` : '';
@@ -1145,7 +1158,8 @@
           if (seq !== browseSeq) return;
           if (!response.ok) throw new Error(data.error || t('读取文件夹失败'));
           current = data.path;
-          pathLabel.textContent = data.path;
+          pathInput.value = data.path;
+          pathInput.disabled = false;
           hint.removeAttribute('data-tone');
           hint.textContent = Array.isArray(data.roots) && data.roots.length
             ? `${t('可选范围')}：${data.roots.join('、')}`
@@ -1175,7 +1189,7 @@
         } catch (error) {
           if (seq !== browseSeq) return;
           current = null;
-          pathLabel.textContent = '';
+          pathInput.disabled = false;
           showMessage(error.message, 'danger');
         }
       };
@@ -1203,6 +1217,15 @@
           hint.dataset.tone = 'danger';
           save.disabled = false;
         }
+      });
+      const navigateToPath = () => {
+        const path = pathInput.value.trim();
+        if (path) load(path);
+        else load('');
+      };
+      element.querySelector('[data-folder-go]')?.addEventListener('click', navigateToPath);
+      pathInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); navigateToPath(); }
       });
       load('');
     },
@@ -2347,6 +2370,7 @@
                 : `<button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${id}">${t('移除')}</button>
                   <details><summary>${t('管理')}</summary>
                     <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${id}">${t('轮换')}</button>
+                    <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rename="${id}">${t('重命名设备')}</button>
                   </details>`}
             </div></article>`;
         }).join(''));
@@ -2401,9 +2425,9 @@
         }
       };
 
-      const postWithSudo = async (url, body) => {
+      const postWithSudo = async (url, body, method = 'POST') => {
         const sendWithHeaders = async () => fetch(url, {
-          method: 'POST', credentials: 'same-origin',
+          method, credentials: 'same-origin',
           headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(body || {}),
         });
@@ -2512,6 +2536,53 @@
         await refreshSudo();
       });
 
+      const openRenameDialog = connector => {
+        const modal = Dialog.showModal({
+          title: t('重命名设备'),
+          width: 420,
+          content: `<div class="ba-connector-rename">
+            <div class="form-group">
+              <label for="baRenameDeviceInput">${t('设备名称')}</label>
+              <input id="baRenameDeviceInput" class="blora-input input" maxlength="100" autocomplete="off" value="${escape(connector.name || '')}">
+            </div>
+            <div class="ba-step-up__error" data-rename-error hidden></div>
+          </div>`,
+          footer: `<button type="button" class="blora-button" data-variant="outline" data-rename-device-cancel>${t('取消')}</button><button type="button" class="blora-button" data-variant="primary" data-rename-device-save>${t('保存')}</button>`,
+        });
+        const input = modal.element.querySelector('#baRenameDeviceInput');
+        const errorHost = modal.element.querySelector('[data-rename-error]');
+        const saveButton = modal.element.querySelector('[data-rename-device-save]');
+        const showError = message => {
+          if (!errorHost) return;
+          errorHost.textContent = message || '';
+          errorHost.hidden = !message;
+        };
+        input?.focus();
+        input?.select();
+        modal.element.querySelector('[data-rename-device-cancel]')?.addEventListener('click', () => modal.close(false));
+        const submit = async () => {
+          const name = (input?.value || '').trim();
+          if (!name) { showError(t('请输入设备名称')); input?.focus(); return; }
+          if (name === connector.name) { modal.close(false); return; }
+          if (saveButton) saveButton.disabled = true;
+          showError('');
+          try {
+            const data = await postWithSudo(`/api/connectors/${encodeURIComponent(connector.id)}`, { name }, 'PATCH');
+            if (!data) return;
+            modal.close(true);
+            await this.loadConnectors();
+            if (!closed) render();
+            window.app?.showToast?.(t('设备名称已更新'), 'success');
+          } catch (error) {
+            showError(error.message || t('重命名失败'));
+          } finally {
+            if (saveButton) saveButton.disabled = false;
+          }
+        };
+        modal.element.querySelector('[data-rename-device-save]')?.addEventListener('click', submit);
+        input?.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); submit(); } });
+      };
+
       list.addEventListener('click', async (event) => {
         const use = event.target.closest('[data-use-device]');
         if (use) {
@@ -2522,10 +2593,16 @@
         }
         const revoke = event.target.closest('[data-revoke]');
         const rotate = event.target.closest('[data-rotate]');
-        if (!revoke && !rotate) return;
-        const id = (revoke || rotate).dataset.revoke || (revoke || rotate).dataset.rotate;
+        const rename = event.target.closest('[data-rename]');
+        if (!revoke && !rotate && !rename) return;
+        const target = revoke || rotate || rename;
+        const id = target.dataset.revoke || target.dataset.rotate || target.dataset.rename;
         const connector = this.connectorById(id);
         if (!connector || connector.isCloudSandbox || connector.source === 'cloud-worker') return;
+        if (rename) {
+          openRenameDialog(connector);
+          return;
+        }
         if (revoke && !await Dialog.confirm(t('移除设备'), `${escape(connector.name)}：${t('连接将断开，再次使用需要重新配对。')}`, { danger: true, confirmText: t('移除') })) return;
         if (closed || !(await ensureSudo())) return;
         try {
