@@ -403,6 +403,23 @@
       }
 
       const expandedState = this._captureLibraryExpandedState();
+      const nextModelIds = new Set([
+        ...(filtered.starred_models || []).map(model => `${model.team_id}::${model.provider_id || model.provider || ''}::${model.model_id || model.id || ''}`),
+        ...(filtered.teams || []).flatMap(team => (team.providers || []).flatMap(provider => (provider.models || []).map(model => `${team.team_id}::${provider.provider_id}::${model.model_id || model.id || ''}`)))
+      ]);
+      const removingCards = [...document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]')]
+        .filter(card => !nextModelIds.has(`${card.dataset.teamId}::${card.dataset.providerId}::${card.dataset.modelId}`));
+      if (removingCards.length && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        const renderSeq = this._libraryRenderSeq = (this._libraryRenderSeq || 0) + 1;
+        removingCards.forEach(card => card.classList.add('ml-content-removing'));
+        setTimeout(() => {
+          if (this._libraryRenderSeq !== renderSeq) return;
+          this.renderModelLibrary(filtered, currentModel);
+          this._restoreLibraryExpandedState(expandedState);
+        }, 180);
+        return;
+      }
+      this._libraryRenderSeq = (this._libraryRenderSeq || 0) + 1;
       this.renderModelLibrary(filtered, currentModel);
       this._restoreLibraryExpandedState(expandedState);
     },
