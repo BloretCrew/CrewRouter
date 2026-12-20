@@ -5,7 +5,8 @@
 async _expandLibraryProvidersInitial(container) {
       if (!container) return;
       const providerEls = Array.from(container.querySelectorAll('.model-library-provider:not(.collapsed)'));
-      await Promise.all(providerEls.map(async (providerEl) => {
+      // Preserve document order so bulk expansion requests begin at the top of the page.
+      for (const providerEl of providerEls) {
         const teamId = providerEl.getAttribute('data-team-id');
         const providerId = providerEl.getAttribute('data-provider-id');
         const { team, provider } = this._findLibraryTeamProvider(teamId, providerId);
@@ -15,7 +16,7 @@ async _expandLibraryProvidersInitial(container) {
         } else {
           this._renderProviderModelsInto(providerEl, provider, team);
         }
-      }));
+      }
       await this.refreshModelTestResults?.();
     },
 

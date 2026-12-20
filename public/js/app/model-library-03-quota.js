@@ -83,17 +83,20 @@
     _restoreLibraryExpandedState(state) {
       if (!state) return;
       document.querySelectorAll('.model-library-team').forEach(el => {
-        if (state.collapsedTeams?.has(String(el.getAttribute('data-team-id')))) el.classList.add('collapsed');
+        if (state.collapsedTeams?.has(String(el.getAttribute('data-team-id')))) this._collapseLibrarySection(el, 'team');
       });
       document.querySelectorAll('.model-library-provider').forEach(el => {
         const key = `${el.getAttribute('data-team-id')}::${el.getAttribute('data-provider-id')}`;
-        if (!state.expandedProviders?.has(key)) return;
-        el.classList.remove('collapsed');
+        if (!state.expandedProviders?.has(key)) {
+          this._collapseLibrarySection(el, 'provider');
+          return;
+        }
+        this._expandLibrarySection(el, 'provider');
         const team = (this._libraryData?.teams || []).find(t => String(t.team_id) === String(el.getAttribute('data-team-id')));
         const provider = team?.providers?.find(p => String(p.provider_id) === String(el.getAttribute('data-provider-id')));
         // 未加载（或加载中/上次失败）也要走渲染函数：它会对未加载供应商触发按需加载，
         // 否则重建后卡片停留在「点击展开以加载模型」，必须折叠再展开才能出内容
-        if (team && provider) this._renderProviderModelsInto(el, provider, team);
+        if (team && provider && provider.models_loaded) this._renderProviderModelsInto(el, provider, team);
       });
     },
 

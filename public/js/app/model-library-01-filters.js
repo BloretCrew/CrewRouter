@@ -343,10 +343,6 @@
       const tagFilter = this.libraryProviderTagFilter || 'all';
       const showHidden = this.libraryShowHidden;
 
-      if (provider !== 'all') {
-        this._ensureProviderModelsLoadedByName(provider);
-      }
-
       const matchesTag = (tags) => {
         if (!tagFilter || tagFilter === 'all' || !tagFilter.startsWith('tag:')) return true;
         const filterTagId = parseInt(tagFilter.replace('tag:', ''), 10);
