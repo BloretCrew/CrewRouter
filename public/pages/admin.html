@@ -2087,6 +2087,65 @@
                                   <p role="status" id="agentWebStatus" aria-live="polite" style="white-space:pre-wrap;"></p>
                                 </form>
                               </div>
+                              <div class="content-section admin-settings-section" id="cloudAgentHostWizardSection">
+                                <h2><span data-i18n="云端沙箱宿主">云端沙箱宿主</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="配置运行 Blora Agent 云端 Worker 的远端宿主机。保存后立即生效，无需重启服务。">配置运行 Blora Agent 云端 Worker 的远端宿主机。保存后立即生效，无需重启服务。</span></p>
+                                <p id="cloudAgentHostSource" style="font-size:12px;color:var(--muted-foreground);"></p>
+                                <div class="form-group">
+                                  <label for="cloudAgentHostSsh"><span data-i18n="SSH 主机">SSH 主机</span></label>
+                                  <input type="text" id="cloudAgentHostSsh" class="input" placeholder="detrital@detrital-cloud" autocomplete="off">
+                                  <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="使用 user@host 形式；需在服务端配置好该用户的 SSH 免密登录。">使用 user@host 形式；需在服务端配置好该用户的 SSH 免密登录。</span></small>
+                                </div>
+                                <div class="form-group">
+                                  <label for="cloudAgentHostRootDir"><span data-i18n="工作区根目录">工作区根目录</span></label>
+                                  <input type="text" id="cloudAgentHostRootDir" class="input" placeholder="/home/detrital/cr-cloud-agent/users" autocomplete="off">
+                                </div>
+                                <div class="form-group">
+                                  <label for="cloudAgentHostImage"><span data-i18n="Worker 镜像">Worker 镜像</span></label>
+                                  <input type="text" id="cloudAgentHostImage" class="input" placeholder="cr-cloud-agent:queue-4" autocomplete="off">
+                                </div>
+                                <div class="form-group">
+                                  <blora-checkbox id="cloudAgentHostRootless" name="rootless" label="rootless Podman（普通用户，keep-id 映射）" data-i18n-label="rootless Podman（普通用户，keep-id 映射）"></blora-checkbox>
+                                  <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="rootless 宿主不支持 XFS 磁盘配额，工作区配额需设为 0（不限制）。">rootless 宿主不支持 XFS 磁盘配额，工作区配额需设为 0（不限制）。</span></small>
+                                </div>
+                                <div class="form-group">
+                                  <label for="cloudAgentHostBloraBin"><span data-i18n="Blora 二进制路径（服务端）">Blora 二进制路径（服务端）</span></label>
+                                  <input type="text" id="cloudAgentHostBloraBin" class="input" list="cloudAgentHostBloraBins" placeholder="/data/Blora-Agent/target/debug/blora" autocomplete="off">
+                                  <datalist id="cloudAgentHostBloraBins"></datalist>
+                                </div>
+                                <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+                                  <button type="button" id="cloudAgentHostProbeBtn" class="blora-button" data-variant="secondary" data-size="sm">探测主机</button>
+                                  <button type="button" id="cloudAgentHostSaveBtn" class="blora-button" data-variant="primary" data-size="sm">保存配置</button>
+                                  <button type="button" id="cloudAgentHostVerifyBtn" class="blora-button" data-variant="secondary" data-size="sm">验证运行环境</button>
+                                  <button type="button" id="cloudAgentHostBuildBtn" class="blora-button" data-variant="secondary" data-size="sm">构建 Worker 镜像</button>
+                                </div>
+                                <p id="cloudAgentHostWizardStatus" role="status" aria-live="polite" style="white-space:pre-wrap;font-size:13px;"></p>
+                                <pre id="cloudAgentHostProbeResult" style="white-space:pre-wrap;font-size:12px;background:var(--muted);padding:10px;border-radius:8px;max-height:220px;overflow:auto;"></pre>
+                                <div id="cloudAgentHostKeyPanel" hidden style="margin-top:10px;">
+                                  <p style="font-size:13px;"><span data-i18n="请核对主机密钥指纹后确认信任：">请核对主机密钥指纹后确认信任：</span></p>
+                                  <div id="cloudAgentHostKeyList"></div>
+                                  <button type="button" id="cloudAgentHostTrustKeyBtn" class="blora-button" data-variant="primary" data-size="sm">确认信任主机密钥</button>
+                                </div>
+                                <div id="cloudAgentHostBuildPanel" style="margin-top:12px;">
+                                  <p id="cloudAgentHostBuildStatus" role="status" aria-live="polite" style="font-size:13px;"></p>
+                                  <pre id="cloudAgentHostBuildLog" style="white-space:pre-wrap;font-size:12px;background:var(--muted);padding:10px;border-radius:8px;max-height:240px;overflow:auto;"></pre>
+                                </div>
+                                <div style="margin-top:16px;">
+                                  <h3 style="font-size:14px;margin-bottom:8px;"><span data-i18n="已启用云端 Agent 的用户">已启用云端 Agent 的用户</span></h3>
+                                  <p id="cloudAgentHostWorkersSummary" style="font-size:13px;color:var(--muted-foreground);"></p>
+                                  <div style="overflow:auto;">
+                                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                                      <thead><tr><th style="text-align:left;padding:6px;">用户</th><th style="text-align:left;padding:6px;">模式</th><th style="text-align:left;padding:6px;">配额</th><th style="text-align:left;padding:6px;">状态</th><th style="text-align:left;padding:6px;">宿主</th><th style="text-align:left;padding:6px;">容器</th></tr></thead>
+                                      <tbody id="cloudAgentHostWorkersBody"></tbody>
+                                    </table>
+                                  </div>
+                                  <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                                    <button type="button" id="cloudAgentHostReprovisionBtn" class="blora-button" data-variant="secondary" data-size="sm">重建全部已启用用户的 Worker</button>
+                                  </div>
+                                  <p id="cloudAgentHostReprovisionStatus" role="status" aria-live="polite" style="font-size:13px;"></p>
+                                  <pre id="cloudAgentHostReprovisionLog" style="white-space:pre-wrap;font-size:12px;background:var(--muted);padding:10px;border-radius:8px;max-height:240px;overflow:auto;"></pre>
+                                </div>
+                              </div>
                     </section>
                     <section class="settings-panel admin-settings-panel settings-category-data" data-admin-settings-panel="data" aria-labelledby="admin-settings-heading-data" tabindex="-1">
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-data">数据管理</h2></header>
@@ -3376,6 +3435,7 @@
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/billing-data.js?v=automatic-billing-simple-20261220" defer></script>
   <script src="/js/admin/settings.js?v=automatic-billing-simple-20261220b" defer></script>
+  <script src="/js/admin/cloud-agent-host.js?v=cloud-agent-wizard-1" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>

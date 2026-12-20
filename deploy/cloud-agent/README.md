@@ -98,3 +98,7 @@ environment file after the connector config has been written.
   directories are not mutually readable.
 - The agent has network access by default. Add egress filtering before exposing
   this to untrusted users.
+
+## 管理后台向导
+
+管理员可在「系统设置 → Blora Agent → 云端沙箱宿主」完成宿主配置：输入 SSH 主机、探测系统与 Podman、确认主机密钥指纹、保存配置、构建 Worker 镜像、验证容器运行环境，并可一键重建已启用用户的 Worker。宿主配置保存在 `settings.cloud_agent_host`，保存后立即生效；未保存时继续使用 `CR_CLOUD_AGENT_*` 环境变量。

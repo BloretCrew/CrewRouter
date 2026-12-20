@@ -15,6 +15,10 @@ const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { connectorId, connectorToken, tokenPrefix, sha256 } = require('./agent-connector-security');
 const { defaultPermissions } = require('./api-key-permissions');
+const {
+  currentCloudAgentHostConfig,
+  loadCloudAgentHostConfig,
+} = require('./cloud-agent-host-config');
 
 const WORKER_STATUS = Object.freeze({
   PENDING: 'pending',
@@ -83,19 +87,19 @@ function secretCleanupCommand(root) {
 }
 
 function workerHost() {
-  const raw = String(process.env.CR_CLOUD_AGENT_HOST || '').trim();
+  const raw = String(currentCloudAgentHostConfig().host || '').trim();
   return raw && !raw.includes('..') ? raw : '';
 }
 
 // 非 root 的 SSH 用户使用 rootless Podman：不能 chown 任意宿主 UID，也不能
 // 配置 XFS 项目配额；容器通过 --userns=keep-id 把宿主用户映射为容器内 1000。
 function rootlessHost() {
-  const raw = String(process.env.CR_CLOUD_AGENT_ROOTLESS || '').trim().toLowerCase();
-  return raw === '1' || raw === 'true' || raw === 'yes';
+  return currentCloudAgentHostConfig().rootless === true;
 }
 
 function workerRoot(userId) {
-  const base = String(process.env.CR_CLOUD_AGENT_ROOT || '/var/lib/cr-cloud-agent/users').trim();
+  const configured = String(currentCloudAgentHostConfig().rootDir || '').trim();
+  const base = configured || '/var/lib/cr-cloud-agent/users';
   return `${base.replace(/\/+$/, '')}/u${userId}`;
 }
 
@@ -104,7 +108,7 @@ function containerName(userId) {
 }
 
 function workerImage() {
-  return String(process.env.CR_CLOUD_AGENT_IMAGE || 'cr-cloud-agent:local').trim() || 'cr-cloud-agent:local';
+  return String(currentCloudAgentHostConfig().image || 'cr-cloud-agent:local').trim() || 'cr-cloud-agent:local';
 }
 
 function publicOrigin() {
@@ -382,6 +386,7 @@ async function ensureWorkerRow(userId, mode, quotaMb, db = pool) {
 }
 
 async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = {}) {
+  await loadCloudAgentHostConfig();
   const normalizedMode = mode === 'sandbox' ? 'sandbox' : 'light';
   const quotaValue = Number(quotaMb);
   const normalizedQuota = Number.isInteger(quotaValue) && quotaValue >= 0 && quotaValue <= 65536
@@ -498,6 +503,7 @@ async function cleanupFailedWorker(userId) {
 }
 
 async function teardownCloudWorker(userId) {
+  await loadCloudAgentHostConfig();
   await ensureCloudAgentSchema();
   const row = await pool.query('SELECT * FROM agent_cloud_workers WHERE user_id = $1', [userId]);
   const record = row.rows[0];

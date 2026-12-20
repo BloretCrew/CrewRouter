@@ -167,6 +167,7 @@ assert.match(rootlessCommand, /--userns=keep-id/, 'rootless worker must map the 
 assert.doesNotMatch(rootlessCommand, /--uidmap|--gidmap/, 'rootless worker must not use arbitrary host uid maps');
 assert.doesNotMatch(rootlessCommand, /chown -R/, 'rootless worker cannot chown to another host uid');
 assert.match(rootlessCommand, /chmod 700 .* && podman run -d/, 'rootless worker must still lock down directories');
-assert.match(workerSource, /CR_CLOUD_AGENT_ROOTLESS/, 'rootless host mode must be configurable');
+assert.match(read('server/utils/cloud-agent-host-config.js'), /CR_CLOUD_AGENT_ROOTLESS/, 'rootless host mode must be configurable');
+assert.match(workerSource, /currentCloudAgentHostConfig\(\)/, 'worker must resolve host config from settings with env fallback');
 
 console.log('Cloud agent worker contract: isolation flags, pairing, scoped credentials and secret handling verified.');
