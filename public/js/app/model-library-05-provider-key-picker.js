@@ -46,15 +46,30 @@
       });
     },
 
-    async showModelUptimeDetail(modelId, modelName) {
+    async showModelUptimeDetail(modelId, modelOrName) {
       const title = document.getElementById('modelUptimeModalTitle');
       const body = document.getElementById('modelUptimeModalBody');
       if (!body) return;
-      if (title) title.textContent = `${modelName || modelId}${t('· 调用状态（近 24 小时）')}`;
+      const indexed = this._getLibraryModelInfoLookup?.()?.get(String(modelId || ''))?.model || null;
+      const model = modelOrName && typeof modelOrName === 'object'
+        ? modelOrName
+        : (indexed || this._libraryCurrentModel || null);
+      const modelName = typeof modelOrName === 'string'
+        ? modelOrName
+        : (model?.name || model?.upstream_model_id || modelId);
+      const renderTitle = (resolvedModel, resolvedName) => {
+        if (!title) return;
+        const label = resolvedName || resolvedModel?.name || resolvedModel?.upstream_model_id || resolvedModel?.model_id || modelId;
+        const icon = window.ModelIcon?.modelIconHtml?.(resolvedModel, { className: 'model-inline-icon', escape: escapeHtml }) || '';
+        setHTML(title, `${icon}<span>${escapeHtml(label)}</span>${escapeHtml(t('· 调用状态（近 24 小时）'))}`);
+      };
+      renderTitle(model, modelName);
       setHTML(body, pageLoadingHtml(t('加载中...'), { compact: true }));
       this.showModal('modelUptimeModal');
       try {
-        const res = await fetch(`/api/user/models/${encodeURIComponent(modelId)}/uptime?days=${this._uptimeDays}`);
+        const providerId = model?.provider || model?.provider_id || '';
+        const providerQuery = providerId ? `&provider_id=${encodeURIComponent(providerId)}` : '';
+        const res = await fetch(`/api/user/models/${encodeURIComponent(modelId)}/uptime?days=${this._uptimeDays}${providerQuery}`);
         if (!res.ok) throw new Error(t('加载失败'));
         const data = await res.json();
         if (!this._uptimeCache) this._uptimeCache = {};
@@ -67,13 +82,15 @@
         };
         this._uptimeCacheFetchedAt = Date.now();
         this._applyUptimeCacheToDom([modelId]);
-        setHTML(body, this._renderModelUptimeDetailHtml(data, modelName || modelId));
+        const detailModel = data.model || model;
+        renderTitle(detailModel, modelName);
+        setHTML(body, this._renderModelUptimeDetailHtml(data, modelName || modelId, detailModel));
       } catch (e) {
         setHTML(body, `${'<div class="empty-state"><p style="color:var(--destructive);">' + t('加载失败：')}${escapeHtml(e.message || e)}</p></div>`);
       }
     },
 
-    _renderModelUptimeDetailHtml(data, modelName) {
+    _renderModelUptimeDetailHtml(data, modelName, model = null) {
       const days = data.days || [];
       const granularity = data.granularity || (days.length > 31 ? '15m' : (days.length <= 24 ? 'hour' : 'day'));
       const timeMode = this._isUptimeTimeGranularity(granularity, days.length);
@@ -93,11 +110,14 @@
         : `<span class="model-uptime-check ${checkClass}">${this._libIcon('checkmark', 10)}</span>`;
       const rangeLeft = timeMode ? t('24 小时前') : t('开始');
       const rangeRight = timeMode ? t('现在') : t('今天');
+      const titleModel = model || data.model || { model_id: data.model_id };
+      const displayName = modelName || titleModel.name || titleModel.upstream_model_id || data.model_id || t('模型');
+      const titleHtml = window.ModelIcon?.modelDisplayHtml?.(titleModel, displayName, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(displayName);
       return `
         <div class="model-uptime-detail">
           <div class="model-uptime-detail-header">
             <div class="model-uptime-detail-title">
-              <span>${escapeHtml(modelName || data.model_id || t('模型'))}</span>
+              <span>${titleHtml}</span>
               <span class="model-uptime-detail-help" title="${t('基于近 24 小时真实代理调用成功/失败统计（每 15 分钟聚合）。鉴权失败、本端限流与参数错误不计入。数据约每 15 分钟刷新。')}">?</span>
             </div>
             ${check}
@@ -233,13 +253,17 @@
       element._libraryCollapseTimer = null;
       element.classList.remove('collapsed', 'collapsing');
       const list = type === 'team' ? element.querySelector('.model-library-team-content') : element.querySelector('.model-library-list');
-      if (list) list.removeAttribute('aria-hidden');
+      if (list) {
+        list.removeAttribute('aria-hidden');
+        void list.offsetHeight;
+      }
     },
 
     _collapseLibrarySection(element, type) {
-      if (!element || element.classList.contains('collapsed')) return;
+      if (!element || element.classList.contains('collapsed') || element.classList.contains('collapsing')) return;
       clearTimeout(element._libraryCollapseTimer);
       element.classList.add('collapsing');
+      void element.offsetHeight;
       const list = type === 'team'
         ? element.querySelector('.model-library-team-content')
         : element.querySelector('.model-library-list');

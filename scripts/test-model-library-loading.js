@@ -12,6 +12,8 @@ const animation = source('public/css/model-library-console.css');
 assert.match(render, /class="model-library-provider collapsed/);
 assert.doesNotMatch(render, /this\._expandLibraryProvidersInitial\(container\)/);
 assert.match(animation, /@keyframes ml-content-enter/);
+assert.match(animation, /@keyframes ml-content-exit/);
+assert.match(animation, /collapsing \.model-library-list/);
 assert.match(animation, /prefers-reduced-motion/);
 const context = { t: value => value, fetch: async () => ({ ok: true, json: async () => ({ models: [], pagination: {} }) }), window: { __CR_CONSOLE_PARTS: {}, matchMedia: () => ({ matches: false }) }, document: { querySelectorAll: () => [] }, setTimeout, clearTimeout, CSS: { escape: s => s }, URLSearchParams, console, requestAnimationFrame: fn => setTimeout(fn, 0) };
 vm.runInNewContext(bulk, context);
