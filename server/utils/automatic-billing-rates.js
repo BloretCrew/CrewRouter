@@ -125,9 +125,70 @@ function createPreviewId() {
   return Date.now() + '-' + require('crypto').randomUUID();
 }
 
-function quoteMatchesModel(quoteModelId, model) {
+const MODEL_VENDOR_ALIASES = new Map([
+  ['minimaxai', 'minimax'],
+  ['moonshotai', 'moonshot'],
+]);
+
+function canonicalModelName(name) {
+  return String(name || '').trim().toLowerCase()
+    .replace(/(?<=\d)[_-](?=\d)/g, '.');
+}
+
+function parseModelIdentifier(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const isAlias = raw.startsWith('~');
+  const normalized = raw.toLowerCase().replace(/^~/, '');
+  const colon = normalized.indexOf(':');
+  const core = colon >= 0 ? normalized.slice(0, colon) : normalized;
+  const variant = colon >= 0 ? normalized.slice(colon + 1) : '';
+  const slash = core.lastIndexOf('/');
+  const vendor = slash >= 0 ? core.slice(0, slash) : '';
+  const name = slash >= 0 ? core.slice(slash + 1) : core;
+  return { vendor, name: canonicalModelName(name), variant, isAlias };
+}
+
+function normalizedVendor(vendor) {
+  const key = String(vendor || '').toLowerCase();
+  return MODEL_VENDOR_ALIASES.get(key) || key;
+}
+
+function quoteVendorsByName(entries, source) {
+  const vendors = new Map();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const id = String(entry.model_id || entry.id || entry.model || '').trim();
+    const parsed = parseModelIdentifier(id);
+    if (!parsed || parsed.isAlias || parsed.variant || !parsed.name) continue;
+    const set = vendors.get(parsed.name) || new Set();
+    set.add(normalizedVendor(parsed.vendor));
+    vendors.set(parsed.name, set);
+  }
+  return vendors;
+}
+
+function quoteMatchesModel(quoteModelId, model, vendorsByName = null) {
   const exactIds = [model.upstream_model_id, model.id].filter(Boolean).map(String);
-  return exactIds.includes(String(quoteModelId));
+  const quoteId = String(quoteModelId);
+  if (exactIds.includes(quoteId)) return true;
+  if (exactIds.some(id => id.toLowerCase() === quoteId.toLowerCase())) return true;
+  const quote = parseModelIdentifier(quoteId);
+  if (!quote || !quote.name || quote.isAlias || quote.variant) return false;
+  return exactIds.some(id => {
+    const local = parseModelIdentifier(id);
+    if (!local || !local.name || local.isAlias || local.variant) return false;
+    if (local.name !== quote.name) return false;
+    if (local.vendor && quote.vendor) {
+      return normalizedVendor(local.vendor) === normalizedVendor(quote.vendor);
+    }
+    if (local.vendor) return true;
+    if (vendorsByName) {
+      const vendors = vendorsByName.get(quote.name);
+      return !vendors || vendors.size <= 1;
+    }
+    return true;
+  });
 }
 
 function normalizePerMillion(value, unit) {
@@ -186,15 +247,19 @@ function mapModelsDevModels(models, index, resolveMetadata = resolveModelMetadat
 }
 
 function quoteRowsFromPayload(source, payload, models) {
+  const entries = parseJsonPayload(payload);
+  const vendorsByName = quoteVendorsByName(entries, source);
   const rows = [];
   const matchedIds = new Set();
-  for (const entry of parseJsonPayload(payload)) {
+  for (const entry of entries) {
     const quote = normalizeQuote(source, entry);
     if (!quote) continue;
-    const model = models.find(item => quoteMatchesModel(quote.model_id, item));
-    if (!model || matchedIds.has(model.id)) continue;
-    matchedIds.add(model.id);
-    rows.push({ ...quote, model_id: model.id });
+    for (const model of models) {
+      if (matchedIds.has(model.id)) continue;
+      if (!quoteMatchesModel(quote.model_id, model, vendorsByName)) continue;
+      matchedIds.add(model.id);
+      rows.push({ ...quote, model_id: model.id });
+    }
   }
   return rows;
 }

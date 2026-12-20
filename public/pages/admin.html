@@ -80,7 +80,7 @@
   <link rel="stylesheet" href="/css/admin-error-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-audit-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-prompts-blora.css?v=lg-1">
-  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=settings-sidebar-20261217">
+  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=automatic-billing-simple-20261220">
   <link rel="stylesheet" href="/css/admin-plugins-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-dialogs-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
@@ -1604,22 +1604,37 @@
                           </div>
                         </form>
                       </div>
-                                <section class="chart-card" style="margin-top:20px;">
-                                  <h3>自动价格与倍率</h3>
-                                  <p>优先读取模型所属供应商的价格目录，再参考 OpenRouter 和 models.dev。首次应用前请生成预览并确认。</p>
-                                  <p style="margin:12px 0;">价格持续同步。自动倍率将在预览确认后启用，之后可通过本页关闭。</p>
-                                  <div class="responsive-grid-2">
-                                    <p>系统标准：每 7 天调整一次，每次最多变化 10%，按近 30 天用量计算。</p>
+                                <section class="chart-card automatic-rates-card" style="margin-top:20px;" aria-labelledby="automaticBillingRatesHeading">
+                                  <div class="automatic-rates-head">
+                                    <div>
+                                      <h3 id="automaticBillingRatesHeading">自动倍率</h3>
+                                      <p class="automatic-rates-subtitle">根据价格来源与近 30 天用量，每 7 天自动更新模型倍率（单次最多 ±10%）。</p>
+                                    </div>
+                                    <span id="automaticBillingRatesBadge" class="status-pill status-pill-off">读取中</span>
                                   </div>
-                                  <p>供应商价格 JSON 每项需含 id、currency、input、output，可选 cached_input、image_input、unit。unit 支持 per_token、per_1k_tokens、per_million_tokens，省略时按每百万 Token 解释。</p>
-                                  <p id="automaticBillingRatesStatus" role="status" style="margin-top:10px;"></p>
-                                  <div class="settings-actions">
-                                    <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">刷新供应商价格源</button>
-                                    <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.createAutomaticBillingRatesPreview()">抓取报价并生成倍率预览</button>
+                                  <dl class="automatic-rates-metrics">
+                                    <div><dt>自动管理模型</dt><dd id="automaticBillingRatesCoverage">—</dd></div>
+                                    <div><dt>上次调整</dt><dd id="automaticBillingRatesLastRun">—</dd></div>
+                                    <div><dt>下次自动调整</dt><dd id="automaticBillingRatesNextRun">—</dd></div>
+                                    <div><dt>上次价格同步</dt><dd id="automaticBillingRatesLastSync">—</dd></div>
+                                  </dl>
+                                  <p id="automaticBillingRatesStatus" role="status" class="automatic-rates-status"></p>
+                                  <div id="automaticBillingRatesPreviewSummary" class="automatic-rates-preview-summary" hidden></div>
+                                  <div class="settings-actions automatic-rates-actions">
+                                    <button type="button" id="createAutomaticBillingRatesPreview" class="blora-button" data-variant="primary" onclick="adminApp.createAutomaticBillingRatesPreview()">开启自动倍率</button>
                                     <button type="button" id="enableAutomaticBillingRates" class="blora-button" data-variant="primary" onclick="adminApp.approveAutomaticBillingRates()" hidden>确认并启用自动倍率</button>
                                     <button type="button" id="disableAutomaticBillingRates" class="blora-button" data-variant="outline" onclick="adminApp.disableAutomaticBillingRates()" hidden>关闭自动倍率</button>
-                                    <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.openAdminStatsTab('billing')">在统计信息中查看报价与预览</button>
+                                    <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">刷新供应商价格源</button>
+                                    <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.openAdminStatsTab('billing')">查看报价与预览明细</button>
                                   </div>
+                                  <details class="automatic-rates-help">
+                                    <summary>规则与配置说明</summary>
+                                    <ul>
+                                      <li>价格来源优先级：供应商价格目录 → OpenRouter → models.dev。供应商价格目录需为 JSON 数组，每项含 id、currency、input、output，可选 cached_input、image_input、unit（per_token / per_1k_tokens / per_million_tokens，默认每百万 Token）。</li>
+                                      <li>没有匹配报价、有效汇率或窗口内可用用量的模型会保持当前倍率；零倍率模型保持不扣积分。</li>
+                                      <li>启用后价格来源每 6 小时自动同步；关闭自动倍率不会停止价格同步。</li>
+                                    </ul>
+                                  </details>
                                 </section>
                     </section>
                     <section class="settings-panel admin-settings-panel settings-category-models" data-admin-settings-panel="models" aria-labelledby="admin-settings-heading-models" tabindex="-1">
@@ -3359,8 +3374,8 @@
   <script src="/js/admin/logs-01-usage-logs.js?v=model-series-icons-20261219b" defer></script>
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/billing-data.js?v=automatic-billing-confirm-20261219" defer></script>
-  <script src="/js/admin/settings.js?v=automatic-billing-confirm-20261219" defer></script>
+  <script src="/js/admin/billing-data.js?v=automatic-billing-simple-20261220" defer></script>
+  <script src="/js/admin/settings.js?v=automatic-billing-simple-20261220" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=refactor-20261129" defer></script>

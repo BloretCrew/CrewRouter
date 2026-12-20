@@ -710,3 +710,32 @@ test('bridge and native proxy agree on reported image tokens across upstream dia
     assert.equal(normalizeUsageTokens(usage, format).imageTokens, expected, format);
   }
 });
+
+test('normalized quote matching covers prefixed vendor ids while skipping variants and vendor mismatches', () => {
+  const models = [
+    { id: 'm1', upstream_model_id: 'claude-haiku-5-5' },
+    { id: 'm2', upstream_model_id: 'deepseek-v4-pro' },
+    { id: 'm3', upstream_model_id: 'minimaxai/minimax-m3.1-flash' },
+    { id: 'm4', upstream_model_id: 'cheaperinference/toolcall' },
+    { id: 'm5', upstream_model_id: 'toolcall' },
+  ];
+  const payload = [
+    { id: 'anthropic/claude-haiku-5.5', pricing: { prompt: '0.000001', completion: '0.000002' } },
+    { id: 'deepseek/deepseek-v4-pro', pricing: { prompt: '0.000001', completion: '0.000002' } },
+    { id: 'minimax/minimax-m3.1-flash', pricing: { prompt: '0.000001', completion: '0.000002' } },
+    { id: 'scaledown/toolcall:free', pricing: { prompt: '0', completion: '0' } },
+  ];
+  const quotes = quoteRowsFromPayload('openrouter', payload, models);
+  assert.deepEqual(quotes.map(quote => quote.model_id).sort(), ['m1', 'm2', 'm3']);
+});
+
+test('one public quote can serve multiple local models sharing the same upstream model', () => {
+  const models = [
+    { id: 'local-a', upstream_model_id: 'deepseek-v4-pro' },
+    { id: 'local-b', upstream_model_id: 'deepseek/deepseek-v4-pro' },
+  ];
+  const quotes = quoteRowsFromPayload('openrouter', [
+    { id: 'deepseek/deepseek-v4-pro', pricing: { prompt: '0.000001', completion: '0.000002' } },
+  ], models);
+  assert.deepEqual(quotes.map(quote => quote.model_id).sort(), ['local-a', 'local-b']);
+});
