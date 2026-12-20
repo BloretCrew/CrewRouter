@@ -526,6 +526,7 @@
             this._initLibraryStickyBar?.();
             if (!document.hidden) this.refreshLibraryRequestModelState?.().catch(() => {});
           }
+          if (page === 'modelLibrary') this.loadYearRecapCard?.().catch(() => {});
           break;
         case 'myUpstream':
         case 'myProviders':
