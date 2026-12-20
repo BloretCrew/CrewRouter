@@ -107,3 +107,23 @@ test('buildGroupModelMessages 按字符预算截断最旧历史但保留最后�
   assert.match(users[0].content, /消息20/);
   assert.ok(users[0].content.length <= 200 + 50, '最后一条消息必须保留');
 });
+
+test('resolveGroupTrigger 支持群内多个 Agent：@ 到哪个由哪个回复', () => {
+  const agents = [
+    { ...CLOUD_AGENT, id: 10 },
+    { id: 11, kind: 'connector', mentionKey: 'coder', displayName: '代码助手', isDefault: false }
+  ];
+  assert.equal(resolveGroupTrigger({ triggerMode: 'mention', text: '大家好', agents: null }), null);
+  assert.equal(resolveGroupTrigger({ triggerMode: 'mention', text: '@blora 你好', agents: null }).mentionKey, 'blora');
+  assert.equal(resolveGroupTrigger({ triggerMode: 'mention', text: '@Blora 你好', agents }).mentionKey, 'blora');
+  assert.equal(resolveGroupTrigger({ triggerMode: 'mention', text: '你好 @coder 看一下', agents }).id, 11);
+  assert.equal(resolveGroupTrigger({ triggerMode: 'mention', text: '@blora 和 @coder 都看看', agents }).id, 10, '多个 @ 时按出现顺序取第一个');
+  assert.equal(resolveGroupTrigger({ triggerMode: 'mention', text: 'email@coder.com', agents }), null, '邮箱地址里的 @ 不算提及');
+  assert.equal(resolveGroupTrigger({ triggerMode: 'always', text: '普通消息', agents }).mentionKey, 'blora', 'always 默认仍由默认 Agent 回复');
+});
+
+test('parseMentions 对重复提及与大小写去重', () => {
+  const agents = [{ mentionKey: 'coder' }, { mentionKey: 'blora' }];
+  const matched = parseMentions('@Coder 帮我看，@coder 再看，@Blora 也来', agents);
+  assert.deepEqual(matched.map(agent => agent.mentionKey), ['coder', 'blora']);
+});

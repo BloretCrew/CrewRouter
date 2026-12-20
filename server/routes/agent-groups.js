@@ -1,6 +1,6 @@
 'use strict';
 
-// Blora Agent 群聊（第一期：云端群聊）
+// Blora Agent 群聊（第一期：云端群聊；第二期：连接器 Agent 群聊）
 // 群、成员、邀请码、消息、运行取消、SSE 实时事件。
 // 所有接口仅限浏览器会话登录（API Key 不可访问，见 constants/route-access.js）。
 
@@ -10,8 +10,14 @@ const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { requireAuth } = require('../middleware/auth');
 const { bus } = require('../utils/agent-group-bus');
-const { CLOUD_AGENT, resolveGroupTrigger, displayNameForUser } = require('../utils/agent-group-logic');
+const { CLOUD_AGENT, resolveGroupTrigger, displayNameForUser, normalizeMentionKey } = require('../utils/agent-group-logic');
 const { enqueueGroup, abortActiveRun } = require('../utils/agent-group-runner');
+const { hub } = require('../utils/agent-connector-hub');
+const { isSafeId } = require('../utils/agent-connector-protocol');
+const {
+  ensureGroupBridge, detachThreadBridge, cancelConnectorGroupRun,
+  listGroupApprovals, canResolveApproval, loadAgentRuntime, agentRuntimeProblem
+} = require('../utils/agent-group-connector');
 const { canConsumePoints } = require('../utils/points-deduct');
 const { resolveAuthorizedModelConfig } = require('../utils/resolved-model-access');
 
@@ -160,6 +166,7 @@ function mapMessage(row) {
     content: row.content || '',
     reasoning: row.reasoning || null,
     replyToMessageId: row.reply_to_message_id != null ? Number(row.reply_to_message_id) : null,
+    agentId: row.agent_id != null ? Number(row.agent_id) : null,
     modelId: row.model_id || null,
     status: row.status || 'complete',
     error: row.error || null,
@@ -186,13 +193,72 @@ function mapRun(row) {
     assistantMessageId: row.assistant_message_id != null ? Number(row.assistant_message_id) : null,
     userId: Number(row.user_id),
     modelId: row.model_id || '',
-    requestId: row.request_id
+    requestId: row.request_id,
+    agentId: row.agent_id != null ? Number(row.agent_id) : null
   };
+}
+
+function mapAgent(row) {
+  const kind = row.kind;
+  const connectorId = row.connector_id || null;
+  let online = true;
+  if (kind === 'connector') {
+    online = Boolean(connectorId) && hub.isOnline(connectorId);
+  }
+  return {
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    kind,
+    ownerUserId: Number(row.owner_user_id),
+    ownerName: row.owner_name || '',
+    connectorId,
+    threadId: row.thread_id != null ? Number(row.thread_id) : null,
+    displayName: row.display_name,
+    mentionKey: row.mention_key,
+    isDefault: row.is_default === true,
+    approvalPolicy: row.approval_policy || 'owner',
+    status: row.status || 'active',
+    online,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function cleanDisplayName(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  if (!name || [...name].length > 60 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+  return name;
+}
+
+function cleanMentionKey(value) {
+  if (typeof value !== 'string') return '';
+  const key = normalizeMentionKey(value);
+  if (!key || [...key].length > 60 || !/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(key)) return '';
+  return key;
+}
+
+const AGENT_SELECT = `
+  SELECT a.id, a.group_id, a.kind, a.owner_user_id, a.connector_id, a.thread_id,
+         a.display_name, a.mention_key, a.is_default, a.approval_policy, a.status,
+         a.created_at, a.updated_at,
+         COALESCE(NULLIF(u.display_name, ''), u.username) AS owner_name
+  FROM agent_group_agents a
+  LEFT JOIN users u ON u.id = a.owner_user_id`;
+
+async function loadActiveAgents(groupId, db = pool) {
+  const result = await db.query(
+    `${AGENT_SELECT}
+     WHERE a.group_id = $1 AND a.status = 'active'
+     ORDER BY (a.kind = 'cloud') DESC, a.created_at ASC, a.id ASC`,
+    [Number(groupId)]
+  );
+  return result.rows;
 }
 
 const MESSAGE_SELECT = `
   SELECT m.id, m.group_id, m.sender_type, m.sender_user_id, m.content, m.reasoning,
-         m.reply_to_message_id, m.model_id, m.status, m.error, m.created_at, m.updated_at,
+         m.reply_to_message_id, m.model_id, m.status, m.error, m.created_at, m.updated_at, m.agent_id,
          COALESCE(NULLIF(u.display_name, ''), u.username) AS sender_name
   FROM agent_group_messages m
   LEFT JOIN users u ON u.id = m.sender_user_id`;
@@ -205,7 +271,7 @@ async function findIdempotentMessage(groupId, clientMessageId) {
   );
   if (!existing.rows[0]) return null;
   const runResult = await pool.query(
-    `SELECT id, status, trigger_message_id, assistant_message_id, user_id, model_id, request_id
+    `SELECT id, status, trigger_message_id, assistant_message_id, user_id, model_id, request_id, agent_id
      FROM agent_group_runs WHERE group_id = $1 AND trigger_message_id = $2 ORDER BY id LIMIT 1`,
     [groupId, existing.rows[0].id]
   );
@@ -366,6 +432,11 @@ router.post('/', requireAuth, wrap(async (req, res) => {
       `INSERT INTO agent_group_members (group_id, user_id, role) VALUES ($1, $2, 'owner')`,
       [group.id, userId]
     );
+    await client.query(
+      `INSERT INTO agent_group_agents (group_id, kind, owner_user_id, display_name, mention_key, is_default, approval_policy)
+       VALUES ($1, 'cloud', $2, 'Blora', 'blora', TRUE, 'owner')`,
+      [group.id, userId]
+    );
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -382,7 +453,7 @@ router.get('/:id', requireAuth, wrap(async (req, res) => {
   const userId = userIdOf(req);
   const group = await membership(req.params.id, userId);
   if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
-  const [membersResult, runsResult, invitesResult] = await Promise.all([
+  const [membersResult, runsResult, invitesResult, agentsResult] = await Promise.all([
     pool.query(
       `SELECT m.user_id, m.role, m.joined_at, u.username, u.display_name
        FROM agent_group_members m JOIN users u ON u.id = m.user_id
@@ -390,7 +461,7 @@ router.get('/:id', requireAuth, wrap(async (req, res) => {
       [group.id]
     ),
     pool.query(
-      `SELECT id, status, trigger_message_id, assistant_message_id, user_id, model_id, request_id
+      `SELECT id, status, trigger_message_id, assistant_message_id, user_id, model_id, request_id, agent_id
        FROM agent_group_runs WHERE group_id = $1 AND status IN ('queued', 'running') ORDER BY id`,
       [group.id]
     ),
@@ -402,12 +473,16 @@ router.get('/:id', requireAuth, wrap(async (req, res) => {
          AND i.revoked_at IS NULL AND i.used_at IS NULL AND i.expires_at > now()
        ORDER BY i.created_at DESC LIMIT 50`,
       [group.id, group.role === 'owner', userId]
-    )
+    ),
+    loadActiveAgents(group.id)
   ]);
+  // 群详情打开时顺带挂上连接器 Agent 的事件桥
+  void ensureGroupBridge(group.id);
   res.json({
     group: mapGroup(group),
     members: membersResult.rows.map(mapMember),
     runs: runsResult.rows.map(mapRun),
+    agents: agentsResult.map(mapAgent),
     invites: invitesResult.rows.map(row => ({
       id: Number(row.id),
       createdBy: Number(row.created_by),
@@ -469,8 +544,21 @@ router.delete('/:id', requireAuth, wrap(async (req, res) => {
   const group = await membership(req.params.id, userId);
   if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
   if (group.role !== 'owner') return fail(res, 403, 'forbidden', '只有群主可以删除群聊');
-  const running = await pool.query(`SELECT id FROM agent_group_runs WHERE group_id = $1 AND status = 'running'`, [group.id]);
-  for (const row of running.rows) abortActiveRun(row.id);
+  const running = await pool.query(
+    `SELECT r.id, r.request_id, r.agent_id, a.kind AS agent_kind
+     FROM agent_group_runs r LEFT JOIN agent_group_agents a ON a.id = r.agent_id
+     WHERE r.group_id = $1 AND r.status = 'running'`,
+    [group.id]
+  );
+  for (const row of running.rows) {
+    if (row.agent_kind === 'connector') await cancelConnectorGroupRun(group.id, row).catch(() => {});
+    else abortActiveRun(row.id);
+  }
+  const bridgeRows = await pool.query(
+    `SELECT thread_id FROM agent_group_agents WHERE group_id = $1 AND thread_id IS NOT NULL`,
+    [group.id]
+  );
+  for (const row of bridgeRows.rows) detachThreadBridge(row.thread_id);
   const deleted = await pool.query(`DELETE FROM agent_groups WHERE id = $1 RETURNING id`, [group.id]);
   if (!deleted.rows[0]) return fail(res, 404, 'group_not_found', '群聊不存在');
   bus.publish(group.id, { kind: 'group.deleted', groupId: Number(group.id) });
@@ -618,6 +706,247 @@ router.delete('/:id/invites/:inviteId', requireAuth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ============ 群内 Agent（第二期：连接器 Agent） ============
+
+function connectorFailure(res, error) {
+  if (error?.code === 'connector_offline') return fail(res, 409, 'agent_offline', 'Agent 当前离线，无法运行');
+  if (error?.code === 'request_timeout') return fail(res, 504, 'agent_timeout', 'Agent 响应超时，请稍后重试');
+  const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 ? error.status : 502;
+  const code = typeof error?.code === 'string' && /^[a-z0-9_]+$/.test(error.code) ? error.code : 'agent_error';
+  return fail(res, status, code, status === 400 ? 'Agent 请求无效' : 'Agent 请求失败');
+}
+
+const APPROVAL_POLICIES = ['owner', 'trigger', 'any'];
+const MAX_GROUP_AGENTS = 20;
+
+router.get('/:id/approvals', requireAuth, wrap(async (req, res) => {
+  const group = await membership(req.params.id, userIdOf(req));
+  if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
+  const approvals = await listGroupApprovals(group.id);
+  res.json({ approvals });
+}));
+
+router.post('/:id/approvals/:approvalId', requireAuth, wrap(async (req, res) => {
+  const userId = userIdOf(req);
+  const group = await membership(req.params.id, userId);
+  if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
+  if (!rateLimit(req, res, 'agent-group-approval', 60, 60_000)) return;
+  const approvalId = req.params.approvalId;
+  if (!isSafeId(approvalId)) return fail(res, 400, 'invalid_approval', '审批标识无效');
+  const decision = req.body?.decision;
+  if (!['allow', 'deny'].includes(decision)) return fail(res, 400, 'invalid_decision', '审批决定无效');
+  const agentId = Number(req.body?.agentId);
+  if (!Number.isSafeInteger(agentId) || agentId < 1) return fail(res, 400, 'invalid_agent', 'Agent 无效');
+  const connectorRunId = typeof req.body?.connectorRunId === 'string' && isSafeId(req.body.connectorRunId)
+    ? req.body.connectorRunId : '';
+  if (!connectorRunId) return fail(res, 400, 'invalid_run', '运行标识无效');
+
+  const agentResult = await pool.query(
+    `${AGENT_SELECT} WHERE a.id = $1 AND a.group_id = $2 AND a.status = 'active'`,
+    [agentId, group.id]
+  );
+  const agentRow = agentResult.rows[0];
+  if (!agentRow || agentRow.kind !== 'connector') return fail(res, 404, 'agent_not_found', 'Agent 不在群中');
+  const policy = agentRow.approval_policy || 'owner';
+  const check = await canResolveApproval(group.id, agentId, policy, userId, { connectorRunId });
+  if (!check.allowed) {
+    return fail(res, 403, 'forbidden', '只有 Agent 主人或被授权的成员可以处理该审批');
+  }
+  const runtime = check.runtime;
+  if (!hub.isOnline(agentRow.connector_id)) return fail(res, 409, 'agent_offline', 'Agent 当前离线，无法处理审批');
+  try {
+    const result = await hub.request(agentRow.connector_id, 'approval.resolve', {
+      sessionId: runtime.daemon_session_id,
+      runId: connectorRunId,
+      approvalId,
+      allow: decision === 'allow'
+    });
+    return res.json({ ok: true, result });
+  } catch (error) {
+    return connectorFailure(res, error);
+  }
+}));
+
+router.post('/:id/agents', requireAuth, wrap(async (req, res) => {
+  const userId = userIdOf(req);
+  const group = await membership(req.params.id, userId);
+  if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
+  if (!rateLimit(req, res, 'agent-group-agents', 20, 60_000)) return;
+  const connectorId = typeof req.body?.connectorId === 'string' ? req.body.connectorId.trim() : '';
+  if (!isSafeId(connectorId)) return fail(res, 400, 'invalid_connector', '连接器无效');
+  const approvalPolicy = req.body?.approvalPolicy === undefined ? 'owner' : req.body.approvalPolicy;
+  if (!APPROVAL_POLICIES.includes(approvalPolicy)) return fail(res, 400, 'invalid_approval_policy', '审批策略无效');
+
+  const connectorResult = await pool.query(
+    `SELECT id, user_id, name, status FROM agent_connectors WHERE id = $1 AND user_id = $2`,
+    [connectorId, userId]
+  );
+  const connector = connectorResult.rows[0];
+  if (!connector) return fail(res, 404, 'connector_not_found', '连接器不存在或不属于你');
+  if (connector.status !== 'active') return fail(res, 409, 'connector_inactive', '连接器已停用');
+  if (!hub.isOnline(connector.id)) return fail(res, 409, 'agent_offline', '连接器当前离线，请先启动 Blora Agent 连接器');
+
+  const displayName = req.body?.displayName === undefined || req.body?.displayName === ''
+    ? String(connector.name || 'Agent').trim().slice(0, 60)
+    : cleanDisplayName(req.body.displayName);
+  if (!displayName) return fail(res, 400, 'invalid_display_name', 'Agent 名称不能为空且不超过 60 字');
+  const mentionKey = req.body?.mentionKey === undefined || req.body?.mentionKey === ''
+    ? cleanMentionKey(displayName)
+    : cleanMentionKey(req.body.mentionKey);
+  if (!mentionKey) return fail(res, 400, 'invalid_mention_key', '请填写有效的 @ 名称（字母、数字、中文、_ . - 组成）');
+  if (mentionKey === CLOUD_AGENT.mentionKey) return fail(res, 409, 'mention_taken', '该 @ 名称已被占用');
+
+  const activeAgents = await loadActiveAgents(group.id);
+  if (activeAgents.length >= MAX_GROUP_AGENTS) return fail(res, 400, 'too_many_agents', '群内 Agent 数量已达上限');
+  const keyTaken = await pool.query(
+    `SELECT 1 FROM agent_group_agents WHERE group_id = $1 AND mention_key = $2 LIMIT 1`,
+    [group.id, mentionKey]
+  );
+  if (keyTaken.rows[0]) return fail(res, 409, 'mention_taken', '该 @ 名称已被占用');
+
+  // 1) 在连接器上创建专属会话（工作区/模型沿用连接器默认设置）
+  let daemon;
+  try {
+    daemon = await hub.request(connector.id, 'sessions.create', {
+      title: `群聊 ${group.name} · ${displayName}`.slice(0, 200)
+    });
+  } catch (error) {
+    return connectorFailure(res, error);
+  }
+  if (!isSafeId(daemon?.sessionId)) return fail(res, 502, 'invalid_connector_response', '连接器返回无效会话');
+
+  // 2) 绑定线程 + Agent 成员行
+  const client = await pool.connect();
+  let createdAgentId = null;
+  let createdThreadId = null;
+  try {
+    await client.query('BEGIN');
+    const thread = await client.query(
+      `INSERT INTO agent_threads (user_id, mode, title, model_id, connector_id, daemon_session_id, connector_sequence, kind, parent_thread_id, group_id)
+       VALUES ($1, 'local', $2, '', $3, $4, 0, 'main', NULL, $5)
+       RETURNING id`,
+      [userId, String(daemon.title || `群聊 ${group.name} · ${displayName}`).slice(0, 200), connector.id, daemon.sessionId, group.id]
+    );
+    createdThreadId = Number(thread.rows[0].id);
+    const agent = await client.query(
+      `INSERT INTO agent_group_agents (group_id, kind, owner_user_id, connector_id, thread_id, display_name, mention_key, is_default, approval_policy)
+       VALUES ($1, 'connector', $2, $3, $4, $5, $6, FALSE, $7)
+       RETURNING id`,
+      [group.id, userId, connector.id, createdThreadId, displayName, mentionKey, approvalPolicy]
+    );
+    createdAgentId = Number(agent.rows[0].id);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (error.code === '23505') return fail(res, 409, 'mention_taken', '该 @ 名称已被占用');
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  ensureThreadBridge(group.id, createdThreadId, createdAgentId, connector.id);
+  const agentResult = await pool.query(`${AGENT_SELECT} WHERE a.id = $1`, [createdAgentId]);
+  const agent = mapAgent(agentResult.rows[0]);
+  bus.publish(group.id, { kind: 'agents.changed', groupId: Number(group.id), action: 'added', agentId: createdAgentId, agent });
+  res.status(201).json({ agent });
+}));
+
+router.patch('/:id/agents/:agentId', requireAuth, wrap(async (req, res) => {
+  const userId = userIdOf(req);
+  const group = await membership(req.params.id, userId);
+  if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
+  const agentId = Number(req.params.agentId);
+  if (!Number.isSafeInteger(agentId) || agentId < 1) return fail(res, 400, 'invalid_agent', 'Agent 无效');
+  const agentResult = await pool.query(
+    `${AGENT_SELECT} WHERE a.id = $1 AND a.group_id = $2 AND a.status = 'active'`,
+    [agentId, group.id]
+  );
+  const row = agentResult.rows[0];
+  if (!row) return fail(res, 404, 'agent_not_found', 'Agent 不在群中');
+  const canEdit = row.kind === 'cloud' ? group.role === 'owner' : Number(row.owner_user_id) === userId;
+  if (!canEdit) return fail(res, 403, 'forbidden', row.kind === 'cloud' ? '只有群主可以修改默认 Agent' : '只有 Agent 主人可以修改该 Agent');
+
+  const updates = [];
+  const values = [];
+  const set = (column, value) => { values.push(value); updates.push(`${column} = $${values.length}`); };
+  if (req.body?.displayName !== undefined) {
+    const displayName = cleanDisplayName(req.body.displayName);
+    if (!displayName) return fail(res, 400, 'invalid_display_name', 'Agent 名称不能为空且不超过 60 字');
+    set('display_name', displayName);
+  }
+  if (req.body?.mentionKey !== undefined) {
+    const mentionKey = cleanMentionKey(req.body.mentionKey);
+    if (!mentionKey) return fail(res, 400, 'invalid_mention_key', '请填写有效的 @ 名称（字母、数字、中文、_ . - 组成）');
+    if (mentionKey === CLOUD_AGENT.mentionKey && row.kind !== 'cloud') return fail(res, 409, 'mention_taken', '该 @ 名称已被占用');
+    if (mentionKey !== row.mention_key) {
+      const taken = await pool.query(
+        `SELECT 1 FROM agent_group_agents WHERE group_id = $1 AND mention_key = $2 AND id <> $3 LIMIT 1`,
+        [group.id, mentionKey, agentId]
+      );
+      if (taken.rows[0]) return fail(res, 409, 'mention_taken', '该 @ 名称已被占用');
+      set('mention_key', mentionKey);
+    }
+  }
+  if (req.body?.approvalPolicy !== undefined) {
+    if (!APPROVAL_POLICIES.includes(req.body.approvalPolicy)) return fail(res, 400, 'invalid_approval_policy', '审批策略无效');
+    set('approval_policy', req.body.approvalPolicy);
+  }
+  if (!updates.length) return fail(res, 400, 'no_changes', '没有需要更新的内容');
+  values.push(agentId, group.id);
+  let updated;
+  try {
+    updated = await pool.query(
+      `UPDATE agent_group_agents SET ${updates.join(', ')}, updated_at = now()
+       WHERE id = $${values.length - 1} AND group_id = $${values.length} RETURNING id`,
+      values
+    );
+  } catch (error) {
+    if (error.code === '23505') return fail(res, 409, 'mention_taken', '该 @ 名称已被占用');
+    throw error;
+  }
+  if (!updated.rows[0]) return fail(res, 404, 'agent_not_found', 'Agent 不在群中');
+  const fresh = await pool.query(`${AGENT_SELECT} WHERE a.id = $1`, [agentId]);
+  const agent = mapAgent(fresh.rows[0]);
+  bus.publish(group.id, { kind: 'agents.changed', groupId: Number(group.id), action: 'updated', agentId, agent });
+  res.json({ agent });
+}));
+
+router.delete('/:id/agents/:agentId', requireAuth, wrap(async (req, res) => {
+  const userId = userIdOf(req);
+  const group = await membership(req.params.id, userId);
+  if (!group) return fail(res, 404, 'group_not_found', '群聊不存在');
+  const agentId = Number(req.params.agentId);
+  if (!Number.isSafeInteger(agentId) || agentId < 1) return fail(res, 400, 'invalid_agent', 'Agent 无效');
+  const agentResult = await pool.query(
+    `${AGENT_SELECT} WHERE a.id = $1 AND a.group_id = $2 AND a.status = 'active'`,
+    [agentId, group.id]
+  );
+  const row = agentResult.rows[0];
+  if (!row) return fail(res, 404, 'agent_not_found', 'Agent 不在群中');
+  if (row.kind === 'cloud') return fail(res, 400, 'cannot_remove_default', '默认 Agent 不能移除');
+  if (Number(row.owner_user_id) !== userId && group.role !== 'owner') {
+    return fail(res, 403, 'forbidden', '只有 Agent 主人或群主可以移除该 Agent');
+  }
+  const busy = await pool.query(
+    `SELECT 1 FROM agent_group_runs WHERE group_id = $1 AND agent_id = $2 AND status IN ('queued', 'running') LIMIT 1`,
+    [group.id, agentId]
+  );
+  if (busy.rows[0]) return fail(res, 409, 'agent_busy', 'Agent 正在回复，请等待完成或取消后再移除');
+  // 保留行以维持历史消息的 Agent 归属，但释放 @ 名称并解除群关联
+  await pool.query(
+    `UPDATE agent_group_agents
+     SET status = 'removed', mention_key = '~removed-' || id, updated_at = now()
+     WHERE id = $1 AND group_id = $2`,
+    [agentId, group.id]
+  );
+  if (row.thread_id != null) {
+    await pool.query(`UPDATE agent_threads SET group_id = NULL WHERE id = $1`, [row.thread_id]).catch(() => {});
+    detachThreadBridge(row.thread_id);
+  }
+  bus.publish(group.id, { kind: 'agents.changed', groupId: Number(group.id), action: 'removed', agentId });
+  res.json({ ok: true });
+}));
+
 // ============ 消息与运行 ============
 
 router.get('/:id/messages', requireAuth, wrap(async (req, res) => {
@@ -670,14 +999,34 @@ router.post('/:id/messages', requireAuth, wrap(async (req, res) => {
   const duplicate = await findIdempotentMessage(group.id, clientMessageId);
   if (duplicate) return res.json(duplicate);
 
-  const triggered = Boolean(resolveGroupTrigger({
+  const agents = await loadActiveAgents(group.id);
+  const targetAgent = resolveGroupTrigger({
     triggerMode: group.trigger_mode,
     text: content,
-    agents: [CLOUD_AGENT]
-  }));
+    agents: agents.map(row => ({
+      id: Number(row.id),
+      kind: row.kind,
+      mentionKey: row.mention_key,
+      displayName: row.display_name,
+      isDefault: row.is_default === true
+    }))
+  });
+  const triggered = Boolean(targetAgent);
 
   let modelConfig = null;
-  if (triggered) {
+  let runModelId = '';
+  if (triggered && targetAgent.kind === 'connector') {
+    // 连接器 Agent：费用由 Agent 主人（连接器持有者）承担，这里只校验在线与可用性。
+    const runtime = await loadAgentRuntime(targetAgent.id, group.id).catch(() => null);
+    const problem = agentRuntimeProblem(runtime);
+    if (problem) {
+      const code = problem.startsWith('Agent 离线') ? 'agent_offline'
+        : problem.startsWith('连接器') ? 'connector_inactive'
+          : problem === 'Agent 会话不可用' ? 'agent_unavailable' : 'agent_unavailable';
+      return fail(res, problem.startsWith('Agent 离线') ? 409 : 409, code, problem);
+    }
+    runModelId = typeof runtime.thread_model_id === 'string' ? runtime.thread_model_id.trim() : '';
+  } else if (triggered) {
     const providedModel = req.body?.model === undefined ? '' : cleanModelId(req.body.model);
     if (providedModel === null) return fail(res, 400, 'invalid_model', '模型标识无效');
     const modelId = providedModel || String(group.default_model_id || '').trim();
@@ -685,6 +1034,7 @@ router.post('/:id/messages', requireAuth, wrap(async (req, res) => {
     const resolved = await resolveGroupModel(userId, modelId);
     if (resolved.error) return fail(res, ...resolved.error);
     modelConfig = resolved.config;
+    runModelId = modelConfig.id;
     const userResult = await pool.query('SELECT balance, team_id FROM users WHERE id = $1', [userId]);
     const account = userResult.rows[0];
     if (!account || !await canConsumePoints({ userId, teamId: account.team_id, balance: account.balance })) {
@@ -706,10 +1056,10 @@ router.post('/:id/messages', requireAuth, wrap(async (req, res) => {
     messageRow = inserted.rows[0];
     if (triggered) {
       const createdRun = await client.query(
-        `INSERT INTO agent_group_runs (group_id, trigger_message_id, user_id, model_id, request_id, status)
-         VALUES ($1, $2, $3, $4, $5, 'queued')
-         RETURNING id, status, trigger_message_id, assistant_message_id, user_id, model_id, request_id`,
-        [group.id, messageRow.id, userId, modelConfig.id, `gr-${crypto.randomUUID()}`]
+        `INSERT INTO agent_group_runs (group_id, trigger_message_id, user_id, model_id, request_id, status, agent_id)
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6)
+         RETURNING id, status, trigger_message_id, assistant_message_id, user_id, model_id, request_id, agent_id`,
+        [group.id, messageRow.id, userId, runModelId, `gr-${crypto.randomUUID()}`, targetAgent.id ?? null]
       );
       runRow = createdRun.rows[0];
     }
@@ -747,15 +1097,20 @@ router.post('/:id/runs/:runId/cancel', requireAuth, wrap(async (req, res) => {
   const runId = Number(req.params.runId);
   if (!Number.isSafeInteger(runId) || runId < 1) return fail(res, 400, 'invalid_run', '运行无效');
   const runResult = await pool.query(
-    `SELECT id, status, user_id, trigger_message_id, assistant_message_id
-     FROM agent_group_runs WHERE id = $1 AND group_id = $2`,
+    `SELECT r.id, r.status, r.user_id, r.trigger_message_id, r.assistant_message_id, r.request_id, r.agent_id,
+            a.kind AS agent_kind, a.owner_user_id AS agent_owner_id
+     FROM agent_group_runs r
+     LEFT JOIN agent_group_agents a ON a.id = r.agent_id
+     WHERE r.id = $1 AND r.group_id = $2`,
     [runId, group.id]
   );
   const run = runResult.rows[0];
   if (!run) return fail(res, 404, 'run_not_found', '回复不存在');
   if (!['queued', 'running'].includes(run.status)) return fail(res, 409, 'run_not_active', '回复已结束');
-  if (Number(run.user_id) !== userId && group.role !== 'owner') {
-    return fail(res, 403, 'forbidden', '只有触发者或群主可以取消回复');
+  const isTriggerer = Number(run.user_id) === userId;
+  const isAgentOwner = run.agent_kind === 'connector' && run.agent_owner_id != null && Number(run.agent_owner_id) === userId;
+  if (!isTriggerer && group.role !== 'owner' && !isAgentOwner) {
+    return fail(res, 403, 'forbidden', '只有触发者、Agent 主人或群主可以取消回复');
   }
   if (run.status === 'queued') {
     const cancelled = await pool.query(
@@ -769,9 +1124,15 @@ router.post('/:id/runs/:runId/cancel', requireAuth, wrap(async (req, res) => {
       groupId: Number(group.id),
       runId,
       triggerMessageId: run.trigger_message_id != null ? Number(run.trigger_message_id) : null,
+      agentId: run.agent_id != null ? Number(run.agent_id) : null,
       status: 'cancelled'
     });
     return res.json({ ok: true, status: 'cancelled' });
+  }
+  if (run.agent_kind === 'connector') {
+    const result = await cancelConnectorGroupRun(group.id, run);
+    if (!result.ok) return fail(res, result.status, result.code, result.message);
+    return res.json({ ok: true, status: result.status });
   }
   if (!abortActiveRun(runId)) return fail(res, 409, 'run_not_active', '回复状态已变化，请刷新');
   res.json({ ok: true, status: 'cancelling' });
@@ -821,6 +1182,7 @@ router.get('/:id/events', requireAuth, async (req, res) => {
 
   let closed = false;
   const groupId = Number(group.id);
+  void ensureGroupBridge(groupId);
   const unsubscribers = [];
   let keepalive = null;
 

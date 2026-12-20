@@ -13,6 +13,7 @@ const { buildGroupModelMessages, CLOUD_AGENT } = require('./agent-group-logic');
 const { streamChatReply } = require('./playground-chat-core');
 const { recordAgentUsage, logAgentError } = require('./agent-billing');
 const { resolveAuthorizedModelConfig } = require('./resolved-model-access');
+const { ensureGroupBridge, startConnectorGroupRun } = require('./agent-group-connector');
 
 const GROUP_AGENTS = [CLOUD_AGENT];
 const RUN_ADVISORY_NAMESPACE = 7301; // pg_advisory_xact_lock 的固定命名空间
@@ -95,9 +96,9 @@ async function claimNextRun(groupId) {
     }
     const run = next.rows[0];
     const created = await client.query(
-      `INSERT INTO agent_group_messages (group_id, sender_type, content, status, reply_to_message_id, model_id)
-       VALUES ($1, 'assistant', '', 'streaming', $2, $3) RETURNING id`,
-      [groupId, run.trigger_message_id, run.model_id]
+      `INSERT INTO agent_group_messages (group_id, sender_type, content, status, reply_to_message_id, model_id, agent_id)
+       VALUES ($1, 'assistant', '', 'streaming', $2, $3, $4) RETURNING id`,
+      [groupId, run.trigger_message_id, run.model_id, run.agent_id ?? null]
     );
     const assistantMessageId = Number(created.rows[0].id);
     const claimed = await client.query(
@@ -147,6 +148,7 @@ async function finalizeStopped(groupId, run, assistantMessageId, { status, conte
     messageId: Number(assistantMessageId),
     runId: Number(run.id),
     triggerMessageId: run.trigger_message_id != null ? Number(run.trigger_message_id) : null,
+    agentId: run.agent_id != null ? Number(run.agent_id) : null,
     status: messageStatus,
     content: content || '',
     reasoning: reasoning || '',
@@ -154,8 +156,62 @@ async function finalizeStopped(groupId, run, assistantMessageId, { status, conte
   });
 }
 
+async function loadGroupAgent(groupId, agentId) {
+  if (agentId == null) return null;
+  const result = await pool.query(
+    `SELECT id, group_id, kind, display_name, mention_key, owner_user_id, connector_id, thread_id
+     FROM agent_group_agents WHERE id = $1 AND group_id = $2`,
+    [Number(agentId), Number(groupId)]
+  );
+  return result.rows[0] || null;
+}
+
+// 连接器 Agent 的运行由连接器 daemon 执行（工具/工作区/审批都在主人环境内），
+// 群 runner 只负责启动、镜像事件和终态落库；模型费用由 Agent 主人的连接器承担。
+async function executeConnectorRun(groupId, run, assistantMessageId, agent) {
+  const gid = Number(groupId);
+  // 占位：同一群的队列由 agent_group_runs 唯一索引保证串行
+  activeRuns.set(Number(run.id), new AbortController());
+  try {
+    await ensureGroupBridge(gid);
+    await startConnectorGroupRun({ groupId: gid, run, assistantMessageId, agent });
+  } catch (error) {
+    logAgentError('group connector run', error);
+    const raw = error?.userFacing ? error.message : 'Agent 启动失败';
+    await finalizeStopped(gid, run, assistantMessageId, {
+      status: 'failed', content: '', reasoning: '', error: redactErrorText(raw)
+    });
+  } finally {
+    activeRuns.delete(Number(run.id));
+  }
+}
+
 async function executeRun(groupId, run, assistantMessageId) {
   const gid = Number(groupId);
+  let agentRow = null;
+  try {
+    agentRow = await loadGroupAgent(gid, run.agent_id);
+  } catch (error) {
+    logAgentError('group agent load', error);
+  }
+  const agentId = agentRow ? Number(agentRow.id) : null;
+  const agentName = agentRow ? agentRow.display_name : null;
+  publish(gid, {
+    kind: 'assistant.started',
+    groupId: gid,
+    messageId: Number(assistantMessageId),
+    runId: Number(run.id),
+    triggerMessageId: run.trigger_message_id != null ? Number(run.trigger_message_id) : null,
+    userId: Number(run.user_id),
+    modelId: run.model_id,
+    agentId,
+    agentName
+  });
+  if (agentRow && agentRow.kind === 'connector') {
+    await executeConnectorRun(gid, run, assistantMessageId, agentRow);
+    return;
+  }
+
   const controller = new AbortController();
   activeRuns.set(Number(run.id), controller);
 
@@ -177,6 +233,7 @@ async function executeRun(groupId, run, assistantMessageId) {
       groupId: gid,
       messageId: Number(assistantMessageId),
       runId: Number(run.id),
+      agentId: agentId ?? null,
       content: nextContent,
       reasoning: nextReasoning
     });
@@ -186,16 +243,6 @@ async function executeRun(groupId, run, assistantMessageId) {
     flushTimer = setTimeout(flushDeltas, DELTA_FLUSH_MS);
     flushTimer.unref?.();
   };
-
-  publish(gid, {
-    kind: 'assistant.started',
-    groupId: gid,
-    messageId: Number(assistantMessageId),
-    runId: Number(run.id),
-    triggerMessageId: run.trigger_message_id != null ? Number(run.trigger_message_id) : null,
-    userId: Number(run.user_id),
-    modelId: run.model_id
-  });
 
   try {
     if (!run.trigger_message_id) throw Object.assign(new Error('触发消息已不存在'), { userFacing: true });
@@ -273,6 +320,8 @@ async function executeRun(groupId, run, assistantMessageId) {
         messageId: Number(assistantMessageId),
         runId: Number(run.id),
         triggerMessageId: run.trigger_message_id != null ? Number(run.trigger_message_id) : null,
+        agentId: agentId ?? null,
+        agentName: agentName ?? null,
         modelId: run.model_id,
         content,
         reasoning,

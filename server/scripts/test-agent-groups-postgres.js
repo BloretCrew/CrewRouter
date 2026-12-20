@@ -162,6 +162,17 @@ async function main() {
   pool = new Pool({ ...cluster.connection, max: 8 });
   installMocks();
   const { ensureAgentGroupSchema } = require('../utils/agent-group-schema');
+  // 第二期：群路由/runner 引用连接器 hub 与桥接模块，离线环境无 ws 时给出最小桩，
+  // 保证第一期用例只走云端路径。
+  mock('utils/agent-connector-hub.js', {
+    hub: {
+      isOnline: () => false,
+      subscribe: () => () => {},
+      publish: () => {},
+      watchRun: async () => null,
+      request: async () => { throw Object.assign(new Error('连接器当前离线'), { code: 'connector_offline', status: 409 }); }
+    }
+  });
   const express = require('express');
   const groupsRouter = require('../routes/agent-groups');
   const runner = require('../utils/agent-group-runner');
@@ -170,7 +181,9 @@ async function main() {
     CREATE TABLE users (
       id SERIAL PRIMARY KEY,
       username VARCHAR(100) NOT NULL,
-      display_name VARCHAR(255)
+      display_name VARCHAR(255),
+      balance INTEGER NOT NULL DEFAULT 1000,
+      team_id INTEGER
     );
     INSERT INTO users (id, username, display_name) VALUES
       (1, 'alice', 'Alice'), (2, 'bob', NULL), (3, 'carol', NULL), (4, 'dave', NULL), (5, 'erin', NULL);

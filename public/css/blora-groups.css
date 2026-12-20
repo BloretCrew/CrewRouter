@@ -608,6 +608,115 @@
   color: var(--lg-fg-tertiary, var(--muted-foreground));
 }
 
+/* ---------- 第二期：群内 Agent、工具调用与审批 ---------- */
+.bg-avatar--agent {
+  background: linear-gradient(135deg, var(--primary, #6366f1), var(--primary-hover, #4f46e5));
+  color: #fff;
+}
+
+.bg-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--lg-border, rgba(148, 163, 184, 0.2));
+  border-radius: var(--lg-radius-md, 10px);
+  flex-wrap: wrap;
+}
+
+.bg-agent-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.bg-agent-main small {
+  font-size: 12px;
+  color: var(--lg-fg-tertiary, var(--muted-foreground));
+}
+
+.bg-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--lg-fg-secondary, var(--muted-foreground));
+}
+
+.bg-online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lg-fg-tertiary, #94a3b8);
+  display: inline-block;
+}
+
+.bg-online-dot.is-online { background: #22c55e; }
+
+.bg-agent-policy {
+  max-width: 180px;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.bg-add-agent-form {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.bg-add-agent-form .blora-input { min-width: 120px; flex: 1; }
+
+.bg-tool-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--lg-fg-secondary, var(--muted-foreground));
+}
+
+.bg-run-status {
+  flex-wrap: wrap;
+}
+
+.bg-approval {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--lg-radius-md, 10px);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.bg-approval__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bg-approval__label {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--lg-fg-tertiary, var(--muted-foreground));
+}
+
+.bg-approval__summary {
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.bg-approval__actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 900px) {
   .blora-groups-page.page.active {

@@ -85,6 +85,10 @@
     _reconnectTimer: null,
     _pendingGroupId: null,
     _selectedModelByGroup: new Map(),
+    approvals: [],            // 待处理审批：{ agentId, agentName, approvalId, connectorRunId, triggerUserId, capability, summary }
+    _tools: new Map(),        // runId -> Map(callId -> { tool, status })
+    connectors: [],
+    _connectorsLoaded: false,
     user: null,
     isOwner: false,
 
@@ -165,6 +169,7 @@
 
       $('bgSettingsBody')?.addEventListener('click', (event) => this.onSettingsAction(event));
       $('bgSettingsBody')?.addEventListener('submit', (event) => this.onSettingsSubmit(event));
+      $('bgSettingsBody')?.addEventListener('change', (event) => this.onSettingsChange(event));
       $('bgInviteBody')?.addEventListener('click', (event) => this.onInviteAction(event));
       $('bgMessages')?.addEventListener('scroll', () => { /* 滚动仅影响自动贴底 */ });
       if (!this._visibilityBound) {
@@ -189,6 +194,18 @@
       }
       this.modelsLoaded = true;
       this.renderModelSelect();
+    },
+
+    async loadConnectors() {
+      try {
+        const response = await fetch('/api/connectors', { credentials: 'same-origin' });
+        const data = response.ok ? await response.json() : [];
+        this.connectors = Array.isArray(data) ? data : [];
+      } catch (_) {
+        this.connectors = [];
+      }
+      this._connectorsLoaded = true;
+      return this.connectors;
     },
 
     async loadGroups() {
@@ -243,6 +260,8 @@
       this.messageById = new Map();
       this.cursor = 0;
       this.runs.clear();
+      this.approvals = [];
+      this._tools.clear();
       this.isOwner = false;
       if (window.app) window.app._groupExtra = String(id);
       window.app?._writeConsoleHash?.('bloraGroups', { groupExtra: String(id) });
@@ -267,6 +286,7 @@
       this.scheduleRead();
       if (!silent) this.renderAll();
       this.resumeEvents(id);
+      this.refreshApprovals();
     },
 
     leaveActive() {
@@ -277,6 +297,8 @@
       this.messageById = new Map();
       this.cursor = 0;
       this.runs.clear();
+      this.approvals = [];
+      this._tools.clear();
       if (window.app) window.app._groupExtra = null;
       window.app?._writeConsoleHash?.('bloraGroups');
       document.getElementById('bgMessages').innerHTML = '';
@@ -390,6 +412,7 @@
       switch (event.kind) {
         case 'ready':
           this._reconnectDelay = 1000;
+          this.refreshApprovals();
           return;
         case 'message.snapshot':
           if (event.message) { this.upsertMessage(event.message, { silent: true }); this.scheduleRender(); }
@@ -412,7 +435,9 @@
             userId: event.userId != null ? Number(event.userId) : run.userId,
             triggerMessageId: event.triggerMessageId != null ? Number(event.triggerMessageId) : run.triggerMessageId,
             messageId: Number(event.messageId),
-            modelId: event.modelId || run.modelId
+            modelId: event.modelId || run.modelId,
+            agentId: event.agentId != null ? Number(event.agentId) : (run.agentId ?? null),
+            agentName: event.agentName || run.agentName || null
           });
           this.upsertMessage({
             id: Number(event.messageId),
@@ -422,6 +447,7 @@
             reasoning: '',
             status: 'streaming',
             modelId: event.modelId || null,
+            agentId: event.agentId != null ? Number(event.agentId) : null,
             replyToMessageId: event.triggerMessageId != null ? Number(event.triggerMessageId) : null,
             createdAt: new Date().toISOString()
           });
@@ -432,8 +458,10 @@
         case 'assistant.delta': {
           const message = this.messageById.get(Number(event.messageId));
           if (!message) return;
-          message.content = (message.content || '') + (event.content || '');
+          if (event.replace) message.content = event.content || '';
+          else message.content = (message.content || '') + (event.content || '');
           message.reasoning = (message.reasoning || '') + (event.reasoning || '');
+          if (event.agentId != null) message.agentId = Number(event.agentId);
           this.scheduleRender();
           return;
         }
@@ -451,12 +479,14 @@
             status: 'complete',
             error: null,
             modelId: event.modelId || message.modelId || null,
+            agentId: event.agentId != null ? Number(event.agentId) : (message.agentId ?? null),
             replyToMessageId: event.triggerMessageId != null ? Number(event.triggerMessageId) : message.replyToMessageId ?? null
           });
           this.upsertMessage(message);
-          this.runs.delete(Number(event.runId));
+          this.clearRunArtifacts(Number(event.runId));
           this.scheduleRender();
           this.renderRunStatus();
+          if (this.approvals.length) this.refreshApprovals();
           if (!document.hidden) this.scheduleRead();
           return;
         }
@@ -473,10 +503,11 @@
             reasoning: event.reasoning || message.reasoning || '',
             status: event.status === 'cancelled' ? 'cancelled' : 'failed',
             error: event.error || null,
+            agentId: event.agentId != null ? Number(event.agentId) : (message.agentId ?? null),
             replyToMessageId: event.triggerMessageId != null ? Number(event.triggerMessageId) : message.replyToMessageId ?? null
           });
           this.upsertMessage(message);
-          this.runs.delete(Number(event.runId));
+          this.clearRunArtifacts(Number(event.runId));
           this.scheduleRender();
           this.renderRunStatus();
           if (!document.hidden) this.scheduleRead();
@@ -484,9 +515,50 @@
         }
         case 'run.status': {
           if (event.status === 'cancelled') {
-            this.runs.delete(Number(event.runId));
+            this.clearRunArtifacts(Number(event.runId));
             this.renderRunStatus();
           }
+          return;
+        }
+        case 'agent.tool': {
+          const runId = Number(event.runId);
+          let map = this._tools.get(runId);
+          if (!map) { map = new Map(); this._tools.set(runId, map); }
+          const key = event.callId || event.tool || `tool-${map.size}`;
+          const previous = map.get(key) || {};
+          map.set(key, {
+            tool: event.tool || previous.tool || 'tool',
+            status: event.status || previous.status || 'running'
+          });
+          this.renderRunStatus();
+          return;
+        }
+        case 'agent.approval': {
+          if (!event.approvalId) return;
+          const agent = this.agentById(event.agentId);
+          const item = {
+            agentId: Number(event.agentId),
+            agentName: agent?.displayName || '',
+            approvalId: event.approvalId,
+            connectorRunId: event.connectorRunId || null,
+            runId: event.runId != null ? Number(event.runId) : null,
+            triggerUserId: event.triggerUserId != null ? Number(event.triggerUserId) : null,
+            capability: event.capability || '',
+            summary: event.summary || ''
+          };
+          this.approvals = this.approvals.filter(entry => entry.approvalId !== item.approvalId).concat(item);
+          this.renderRunStatus();
+          return;
+        }
+        case 'agent.approval.resolved': {
+          if (!event.approvalId) return;
+          this.approvals = this.approvals.filter(entry => entry.approvalId !== event.approvalId);
+          this.renderRunStatus();
+          return;
+        }
+        case 'agents.changed': {
+          this.scheduleDetailRefresh();
+          this.loadGroups();
           return;
         }
         case 'group.updated': {
@@ -509,6 +581,55 @@
         }
         default:
           return;
+      }
+    },
+
+    clearRunArtifacts(runId) {
+      this.runs.delete(Number(runId));
+      this._tools.delete(Number(runId));
+      this.approvals = this.approvals.filter(entry => entry.runId == null || Number(entry.runId) !== Number(runId));
+    },
+
+    agentById(agentId) {
+      if (agentId == null) return null;
+      const agents = this.detail?.agents || [];
+      return agents.find(agent => Number(agent.id) === Number(agentId)) || null;
+    },
+
+    async refreshApprovals() {
+      if (!this.activeId) return;
+      const gid = Number(this.activeId);
+      try {
+        const data = await api(`/${gid}/approvals`);
+        if (Number(this.activeId) !== gid) return;
+        const list = Array.isArray(data.approvals) ? data.approvals : [];
+        this.approvals = list;
+        this.renderRunStatus();
+      } catch (_) { /* 审批列表读取失败不影响时间线 */ }
+    },
+
+    canResolveApproval(item) {
+      const agent = this.agentById(item.agentId);
+      const me = Number(this.user?.id);
+      if (agent && Number(agent.ownerUserId) === me) return true;
+      const policy = agent?.approvalPolicy || 'owner';
+      if (policy === 'any') return true;
+      if (policy === 'trigger') return item.triggerUserId != null && Number(item.triggerUserId) === me;
+      return false;
+    },
+
+    async resolveApproval(approvalId, decision, agentId, connectorRunId) {
+      if (!this.activeId) return;
+      try {
+        await api(`/${Number(this.activeId)}/approvals/${encodeURIComponent(approvalId)}`, {
+          method: 'POST',
+          body: { decision, agentId: Number(agentId), connectorRunId }
+        });
+        this.approvals = this.approvals.filter(entry => entry.approvalId !== approvalId);
+        this.renderRunStatus();
+      } catch (error) {
+        this.notice(error.message, true);
+        this.refreshApprovals();
       }
     },
 
@@ -612,7 +733,10 @@
         const body = message.content
           ? renderRich(message.content)
           : (streaming ? '<span class="bg-typing" aria-hidden="true">···</span>' : '');
-        const modelLabel = message.modelId ? `Blora · ${esc(message.modelId)}` : 'Blora Agent';
+        const agent = message.agentId != null ? this.agentById(message.agentId) : null;
+        const modelLabel = agent && agent.kind === 'connector'
+          ? `${esc(agent.displayName)} · ${esc(t('连接器 Agent'))}`
+          : (message.modelId ? `Blora · ${esc(message.modelId)}` : 'Blora Agent');
         let tag = '';
         if (failed) tag = `<span class="bg-tag bg-tag--error">${esc(message.error || t('回复失败'))}</span>`;
         else if (cancelled) tag = `<span class="bg-tag">${esc(t('已取消'))}</span>`;
@@ -799,6 +923,8 @@
         const parts = [];
         const members = this.detail?.members;
         if (Array.isArray(members)) parts.push(`${members.length} ${t('位成员')}`);
+        const agents = this.detail?.agents;
+        if (Array.isArray(agents) && agents.length > 1) parts.push(`${agents.length} ${t('个 Agent')}`);
         const mode = group?.triggerMode || entry?.triggerMode;
         if (mode === 'always') parts.push(t('每条消息都会回复'));
         else parts.push(t('@Blora 触发回复'));
@@ -841,7 +967,8 @@
       const input = document.getElementById('bgInput');
       if (input) input.disabled = !this.activeId;
       if (!host) return;
-      if (!this.activeId || !this.runs.size) {
+      const approvals = this.activeId ? this.approvals : [];
+      if (!this.activeId || (!this.runs.size && !approvals.length)) {
         host.hidden = true;
         host.innerHTML = '';
         return;
@@ -849,10 +976,19 @@
       const list = [...this.runs.values()].sort((a, b) => Number(a.id) - Number(b.id));
       const running = list.find(run => run.status === 'running');
       const queued = list.filter(run => run.status !== 'running');
-      const canCancel = run => Number(run.userId) === Number(this.user?.id) || this.isOwner;
+      const canCancel = (run) => {
+        if (Number(run.userId) === Number(this.user?.id) || this.isOwner) return true;
+        const agent = run.agentId != null ? this.agentById(run.agentId) : null;
+        return Boolean(agent && Number(agent.ownerUserId) === Number(this.user?.id));
+      };
       const parts = [];
       if (running) {
-        parts.push(`<span class="bg-run-chip bg-run-chip--active"><span class="bg-run-spin" aria-hidden="true">✦</span>${esc(t('Blora 正在回复…'))}`
+        const agent = running.agentId != null ? this.agentById(running.agentId) : null;
+        const who = running.agentName || agent?.displayName || 'Blora';
+        const tools = this._tools.get(Number(running.id));
+        const activeTool = tools ? [...tools.values()].find(tool => tool.status === 'running') : null;
+        parts.push(`<span class="bg-run-chip bg-run-chip--active"><span class="bg-run-spin" aria-hidden="true">✦</span>${esc(who)} ${esc(t('正在回复…'))}`
+          + `${activeTool ? `<span class="bg-run-tool">${esc(t('调用工具'))}：${esc(activeTool.tool)}</span>` : ''}`
           + `${canCancel(running) ? `<button type="button" class="bg-run-cancel" data-cancel-run="${Number(running.id)}">${esc(t('停止'))}</button>` : ''}</span>`);
       }
       if (queued.length) {
@@ -865,10 +1001,36 @@
         }
         parts.push('</span>');
       }
+      if (approvals.length) {
+        for (const item of approvals) {
+          const agent = this.agentById(item.agentId);
+          const agentName = item.agentName || agent?.displayName || t('Agent');
+          const canResolve = this.canResolveApproval(item);
+          const connectorRunId = item.connectorRunId || item.runId || '';
+          const actions = canResolve && connectorRunId
+            ? `<button type="button" class="blora-button" data-approval-decision="allow" data-approval-id="${esc(item.approvalId)}" data-agent-id="${Number(item.agentId)}" data-connector-run="${esc(connectorRunId)}" data-variant="primary" data-size="sm">${esc(t('允许'))}</button>`
+              + `<button type="button" class="blora-button" data-approval-decision="deny" data-approval-id="${esc(item.approvalId)}" data-agent-id="${Number(item.agentId)}" data-connector-run="${esc(connectorRunId)}" data-variant="ghost" data-size="sm">${esc(t('拒绝'))}</button>`
+            : `<span class="bg-muted">${esc(t('等待 Agent 主人或授权成员处理'))}</span>`;
+          parts.push(`<div class="bg-approval" data-approval-id="${esc(item.approvalId)}">`
+            + `<div class="bg-approval__head"><span class="bg-avatar bg-avatar--sm bg-avatar--agent" aria-hidden="true">✦</span>`
+            + `<strong>${esc(agentName)}</strong>${item.capability ? `<span class="bg-tag">${esc(item.capability)}</span>` : ''}`
+            + `<span class="bg-approval__label">${esc(t('请求审批'))}</span></div>`
+            + `<div class="bg-approval__summary">${esc(item.summary || t('Agent 请求执行需要确认的操作'))}</div>`
+            + `<div class="bg-approval__actions">${actions}</div></div>`);
+        }
+      }
       host.hidden = false;
       host.innerHTML = parts.join('');
       for (const button of host.querySelectorAll('[data-cancel-run]')) {
         button.addEventListener('click', () => this.cancelRun(Number(button.dataset.cancelRun)));
+      }
+      for (const button of host.querySelectorAll('[data-approval-decision]')) {
+        button.addEventListener('click', () => this.resolveApproval(
+          button.dataset.approvalId,
+          button.dataset.approvalDecision,
+          Number(button.dataset.agentId),
+          button.dataset.connectorRun
+        ));
       }
     },
 
@@ -967,6 +1129,7 @@
       this.renderSettingsBody();
       document.getElementById('bgSettingsDialog')?.show?.();
       this.loadDetail(this.activeId, { silent: true }).then(() => { if (this._settingsOpen) this.renderSettingsBody(); });
+      this.loadConnectors().then(() => { if (this._settingsOpen) this.renderSettingsBody(); });
     },
 
     renderSettingsBody() {
@@ -1009,12 +1172,48 @@
       const membersBlock = '<div class="bg-section"><div class="bg-section-title">' + esc(t('成员')) + `（${members.length}）</div>`
         + `<form id="bgAddMemberForm" class="bg-inline-form"><input class="blora-input" name="username" placeholder="${esc(t('输入用户名拉人入群'))}" autocomplete="off"><button type="submit" class="blora-button" data-variant="secondary" data-size="sm">${esc(t('添加'))}</button></form>`
         + '<div class="bg-member-list">' + (memberRows || `<div class="bg-muted">${esc(t('暂无成员'))}</div>`) + '</div></div>';
+      const agents = detail?.agents || [];
+      const policyText = policy => (policy === 'trigger' ? t('仅触发者可审批')
+        : policy === 'any' ? t('任意成员可审批') : t('仅 Agent 主人可审批'));
+      const agentRows = agents.map((agent) => {
+        const isCloud = agent.kind === 'cloud';
+        const mine = Number(agent.ownerUserId) === myId;
+        const canEditPolicy = !isCloud && mine;
+        const canRemove = !isCloud && (mine || isOwner);
+        const policyControl = canEditPolicy
+          ? `<select class="blora-input bg-agent-policy" data-agent-policy="${Number(agent.id)}" aria-label="${esc(t('审批策略'))}">`
+            + ['owner', 'trigger', 'any'].map(value => `<option value="${value}"${agent.approvalPolicy === value ? ' selected' : ''}>${esc(policyText(value))}</option>`).join('')
+            + '</select>'
+          : `<span class="bg-tag">${esc(policyText(agent.approvalPolicy || 'owner'))}</span>`;
+        const removeButton = canRemove
+          ? `<button type="button" class="blora-button" data-bg-action="remove-agent" data-agent-id="${Number(agent.id)}" data-variant="ghost" data-size="sm">${esc(t('移除'))}</button>`
+          : '';
+        return `<div class="bg-agent-row"><span class="bg-avatar bg-avatar--sm bg-avatar--agent" aria-hidden="true">✦</span>`
+          + `<span class="bg-agent-main"><strong>${esc(agent.displayName)}</strong><small>@${esc(agent.mentionKey)} · ${esc(agent.ownerName || t('成员'))}${isCloud ? ` · ${esc(t('云端 Agent'))}` : ''}</small></span>`
+          + `<span class="bg-agent-state"><span class="bg-online-dot${agent.online ? ' is-online' : ''}" title="${esc(agent.online ? t('在线') : t('离线'))}"></span>${esc(isCloud ? t('内置') : (agent.online ? t('在线') : t('离线')))}</span>`
+          + policyControl + removeButton + '</div>';
+      }).join('');
+      const myOnlineConnectors = (this.connectors || []).filter(connector => connector && connector.status === 'active' && connector.online);
+      const connectorOptions = myOnlineConnectors.length
+        ? myOnlineConnectors.map(connector => `<option value="${esc(connector.id)}">${esc(connector.name || connector.id)}</option>`).join('')
+        : `<option value="">${esc(t('没有在线的连接器'))}</option>`;
+      const addAgentForm = '<form id="bgAddAgentForm" class="bg-inline-form bg-add-agent-form">'
+        + `<select class="blora-input" name="connectorId" aria-label="${esc(t('连接器'))}"${myOnlineConnectors.length ? '' : ' disabled'}>${connectorOptions}</select>`
+        + `<input class="blora-input" name="displayName" maxlength="60" placeholder="${esc(t('Agent 名称（可选）'))}" autocomplete="off">`
+        + `<input class="blora-input" name="mentionKey" maxlength="60" placeholder="${esc(t('@ 名称（可选）'))}" autocomplete="off">`
+        + `<select class="blora-input" name="approvalPolicy" aria-label="${esc(t('审批策略'))}">${['owner', 'trigger', 'any'].map(value => `<option value="${value}"${value === 'owner' ? ' selected' : ''}>${esc(policyText(value))}</option>`).join('')}</select>`
+        + `<button type="submit" class="blora-button" data-variant="secondary" data-size="sm"${myOnlineConnectors.length ? '' : ' disabled'}>${esc(t('添加 Agent'))}</button>`
+        + '</form>'
+        + (myOnlineConnectors.length ? '' : `<div class="bg-muted">${esc(t('请先在 Blora Agent 中启动在线连接器，再把它加入群聊。'))}</div>`);
+      const agentsBlock = '<div class="bg-section"><div class="bg-section-title">' + esc(t('Agent 成员')) + `（${agents.length}）</div>`
+        + '<div class="bg-member-list">' + (agentRows || `<div class="bg-muted">${esc(t('暂无 Agent'))}</div>`) + '</div>'
+        + addAgentForm + '</div>';
       const danger = '<div class="bg-section bg-section--danger">'
         + (isOwner
           ? `<button type="button" class="blora-button" data-bg-action="delete-group" data-variant="danger">${esc(t('删除群聊'))}</button>`
           : `<button type="button" class="blora-button" data-bg-action="leave-group" data-variant="danger">${esc(t('退出群聊'))}</button>`)
         + '</div>';
-      host.innerHTML = general + membersBlock + danger;
+      host.innerHTML = general + membersBlock + agentsBlock + danger;
     },
 
     async onSettingsSubmit(event) {
@@ -1030,6 +1229,24 @@
           await this.loadDetail(this.activeId, { silent: true });
           this.renderSettingsBody();
           this.loadGroups();
+        } catch (error) { this.notice(error.message, true); }
+        return;
+      }
+      if (form.id === 'bgAddAgentForm') {
+        event.preventDefault();
+        const connectorId = String(form.connectorId?.value || '');
+        if (!connectorId) return;
+        const body = { connectorId, approvalPolicy: form.approvalPolicy?.value || 'owner' };
+        const displayName = String(form.displayName?.value || '').trim();
+        const mentionKey = String(form.mentionKey?.value || '').trim();
+        if (displayName) body.displayName = displayName;
+        if (mentionKey) body.mentionKey = mentionKey;
+        try {
+          await api(`/${Number(this.activeId)}/agents`, { method: 'POST', body });
+          this.notice(t('已添加 Agent'));
+          await this.loadDetail(this.activeId, { silent: true });
+          this.loadConnectors();
+          this.renderSettingsBody();
         } catch (error) { this.notice(error.message, true); }
         return;
       }
@@ -1066,6 +1283,13 @@
           await api(`/${Number(this.activeId)}/members/${memberId}/owner`, { method: 'POST' });
           await this.loadDetail(this.activeId, { silent: true });
           this.renderSettingsBody();
+        } else if (action === 'remove-agent') {
+          const agentId = Number(button.dataset.agentId);
+          const ok = await window.Dialog?.confirm?.(t('移除 Agent'), t('移除后该 Agent 将不再出现在群聊中，历史消息仍会保留。'), { danger: true, confirmText: t('移除') });
+          if (!ok) return;
+          await api(`/${Number(this.activeId)}/agents/${agentId}`, { method: 'DELETE' });
+          await this.loadDetail(this.activeId, { silent: true });
+          this.renderSettingsBody();
         } else if (action === 'leave-group') {
           const ok = await window.Dialog?.confirm?.(t('退出群聊'), t('退出后将无法再查看该群聊的消息。'), { danger: true, confirmText: t('退出') });
           if (!ok) return;
@@ -1080,6 +1304,26 @@
           this.leaveActive();
         }
       } catch (error) { this.notice(error.message, true); }
+    },
+
+    async onSettingsChange(event) {
+      const select = event.target.closest('[data-agent-policy]');
+      if (!select || !this.activeId) return;
+      const agentId = Number(select.dataset.agentPolicy);
+      if (!Number.isSafeInteger(agentId) || agentId < 1) return;
+      try {
+        await api(`/${Number(this.activeId)}/agents/${agentId}`, {
+          method: 'PATCH',
+          body: { approvalPolicy: select.value }
+        });
+        await this.loadDetail(this.activeId, { silent: true });
+        this.renderSettingsBody();
+        this.notice(t('已保存'));
+      } catch (error) {
+        this.notice(error.message, true);
+        await this.loadDetail(this.activeId, { silent: true });
+        this.renderSettingsBody();
+      }
     },
 
     applyGroupUpdate(group) {

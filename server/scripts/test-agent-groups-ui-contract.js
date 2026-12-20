@@ -82,3 +82,32 @@ test('群聊界面文案已写入中英文语言包', () => {
   const en = JSON.parse(read('lang/en.json'));
   assert.notEqual(en['群聊'], '群聊');
 });
+
+test('第二期：前端具备群内 Agent 管理、审批与工具状态界面', () => {
+  const js = read('public/js/blora-groups.js');
+  for (const pattern of [
+    /\/agents`/, /\/approvals`/, /data-approval-decision/, /bgAddAgentForm/,
+    /agent\.tool/, /agent\.approval/, /agents\.changed/, /refreshApprovals/,
+    /data-agent-policy/, /loadConnectors/
+  ]) {
+    assert.match(js, pattern, `blora-groups.js 缺少第二期界面逻辑：${pattern}`);
+  }
+  const css = read('public/css/blora-groups.css');
+  assert.match(css, /\.bg-approval\b/);
+  assert.match(css, /\.bg-agent-row\b/);
+  const route = read('server/routes/agent-groups.js');
+  assert.match(route, /router\.post\('\/:id\/agents'/);
+  assert.match(route, /router\.post\('\/:id\/approvals\/:approvalId'/);
+  const schema = read('server/utils/agent-group-schema.js');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS agent_group_agents/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS trigger_user_id/);
+  const bridge = read('server/utils/agent-group-connector.js');
+  assert.match(bridge, /startConnectorGroupRun/);
+  assert.match(bridge, /approval\.resolve/);
+  for (const file of ['lang/zh.json', 'lang/en.json']) {
+    const catalog = JSON.parse(read(file));
+    for (const key of ['连接器 Agent', '审批策略', '添加 Agent', '请求审批', '允许', '拒绝']) {
+      assert.ok(Object.hasOwn(catalog, key), `${file} 缺少第二期文案：${key}`);
+    }
+  }
+});
