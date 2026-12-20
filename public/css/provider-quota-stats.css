@@ -100,6 +100,7 @@
 .quota-overview-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; font-size: 13px; overflow-wrap: anywhere; }
 .quota-overview-line strong { text-align: end; font-variant-numeric: tabular-nums; }
 .quota-overview-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.quota-overview-reset { font-size: 11px; }
 .quota-overview-progress {
   display: block; inline-size: 100%; block-size: 4px; margin-block-start: 4px;
   appearance: none; border: 0; overflow: hidden; border-radius: 999px;
