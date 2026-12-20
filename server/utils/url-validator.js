@@ -144,13 +144,49 @@ function isBlockedHost(hostname) {
 
 function normalizeAllowlistOrigin(value) {
   try {
-    const origin = new URL(String(value || '').trim());
+    const raw = String(value || '').trim();
+    if (!/^https?:\/\/[^/?#]+$/i.test(raw) || raw.includes('*') || raw.includes('@')) return '';
+    const origin = new URL(raw);
     if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password
         || origin.pathname !== '/' || origin.search || origin.hash) return '';
+    // Reject URL canonicalization (such as a trailing dot or encoded hostname) to keep entries exact.
+    const expectedOrigin = origin.origin.toLowerCase();
+    const rawOrigin = raw.toLowerCase();
+    const canonicalDefaultPort = origin.protocol === 'https:' ? rawOrigin.replace(/:443$/, '') : rawOrigin.replace(/:80$/, '');
+    if (rawOrigin !== expectedOrigin && canonicalDefaultPort !== expectedOrigin) return '';
     return origin.origin.toLowerCase();
   } catch {
     return '';
   }
+}
+
+function providerPrivateOrigins() {
+  const raw = String(process.env.CR_PROVIDER_PRIVATE_ORIGINS || '');
+  const origins = [];
+  for (const entry of raw.split(',').map(value => value.trim()).filter(Boolean)) {
+    const origin = normalizeAllowlistOrigin(entry);
+    if (origin) origins.push(origin);
+    else require('../logger').warn(`[供应商私有上游] 忽略格式无效的 origin: ${entry}`);
+  }
+  return [...new Set(origins)];
+}
+
+function providerUrlOptions() {
+  const allowedPrivateOrigins = providerPrivateOrigins();
+  return { allowPrivate: false, allowedPrivateOriginSet: new Set(allowedPrivateOrigins) };
+}
+
+async function validateProviderUrl(url) {
+  const validationOptions = providerUrlOptions();
+  const result = await validateUrl(url, validationOptions);
+  let origin = '';
+  try { origin = new URL(url).origin.toLowerCase(); } catch { /* malformed URL is reported by validateUrl */ }
+  if (result.ok && providerPrivateOrigins().includes(origin)) {
+    require('../logger').warn(`[安全审计][供应商私有上游] 允许精确 origin: ${origin}`);
+  } else if (!result.ok) {
+    require('../logger').warn(`[安全审计][供应商私有上游] 拒绝上游 URL: ${result.error}`);
+  }
+  return result;
 }
 
 /**
@@ -161,10 +197,11 @@ function normalizeAllowlistOrigin(value) {
  * @param {boolean} options.allowPrivate - 是否允许内网地址（默认 false）
  * @param {boolean} options.resolveDNS - 是否解析域名检查 IP（默认 true，依赖 dns 模块）
  * @param {string[]} options.allowedPrivateOrigins - 按协议、主机名/IP、端口精确允许访问内网的目标列表
+ * @param {Set<string>} options.allowedPrivateOriginSet - 已规范化的精确 origin 集合
  * @returns {{ ok: boolean, error?: string, url?: URL, addresses?: Array<{address: string, family: number}> }}
  */
 async function validateUrl(urlStr, options = {}) {
-  const { allowPrivate = false, resolveDNS = true, allowedPrivateOrigins = [] } = options;
+  const { allowPrivate = false, resolveDNS = true, allowedPrivateOrigins = [], allowedPrivateOriginSet } = options;
   let resolvedAddresses;
 
   if (!urlStr || typeof urlStr !== 'string') {
@@ -185,8 +222,10 @@ async function validateUrl(urlStr, options = {}) {
 
   if (!allowPrivate) {
     const normalizedHost = url.hostname.replace(/^\[|\]$/g, '');
-    const allowedOrigins = new Set((Array.isArray(allowedPrivateOrigins) ? allowedPrivateOrigins : [])
-      .map(normalizeAllowlistOrigin).filter(Boolean));
+    const allowedOrigins = allowedPrivateOriginSet instanceof Set
+      ? allowedPrivateOriginSet
+      : new Set((Array.isArray(allowedPrivateOrigins) ? allowedPrivateOrigins : [])
+        .map(normalizeAllowlistOrigin).filter(Boolean));
     const originExplicitlyAllowed = allowedOrigins.has(url.origin.toLowerCase());
 
     // 私有地址只有在运维明确配置精确协议、主机名/IP 和端口后才可访问。
@@ -275,6 +314,9 @@ function upstreamUrl(base, endpoint, defaultVersion = '/v1') {
 module.exports = {
   validateUrl,
   normalizeAllowlistOrigin,
+  providerPrivateOrigins,
+  providerUrlOptions,
+  validateProviderUrl,
   buildSafeUrl,
   cleanBaseUrl,
   upstreamUrl,

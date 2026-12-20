@@ -97,8 +97,8 @@ class BaseProviderAdapter {
     }
 
     // SSRF 防护：校验 URL 合法性
-    const { validateUrl } = require('../utils/url-validator');
-    const result = await validateUrl(fullUrl, { allowPrivate: false });
+    const { validateProviderUrl } = require('../utils/url-validator');
+    const result = await validateProviderUrl(fullUrl);
     if (!result.ok) {
       throw new Error(`[SSRF] URL 校验失败: ${result.error} (base_url: ${baseUrl})`);
     }
@@ -114,9 +114,9 @@ class BaseProviderAdapter {
   async buildStreamUrl(model) {
     if (this.getApiFormat() === 'gemini') {
       const baseUrl = this.provider.base_url.replace(/\/$/, '');
-      const { upstreamUrl, validateUrl } = require('../utils/url-validator');
+      const { upstreamUrl, validateProviderUrl } = require('../utils/url-validator');
       const url = upstreamUrl(baseUrl, `/models/${String(model).split('/').map(encodeURIComponent).join('/')}:streamGenerateContent?alt=sse`, '/v1beta');
-      const result = await validateUrl(url, { allowPrivate: false });
+      const result = await validateProviderUrl(url);
       if (!result.ok) {
         throw new Error(`[SSRF] URL 校验失败: ${result.error} (base_url: ${baseUrl})`);
       }

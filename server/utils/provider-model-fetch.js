@@ -5,7 +5,7 @@
 
 const Logger = require('../logger');
 const proxyPool = require('../proxy-pool');
-const { validateUrl, upstreamUrl } = require('./url-validator');
+const { validateProviderUrl, upstreamUrl } = require('./url-validator');
 const { getPrimaryApiKey } = require('./provider-keys');
 const { normalizeProviderEndpoints } = require('./provider-endpoints');
 
@@ -90,7 +90,7 @@ async function fetchUpstreamModelsFromBase(provider, baseUrlRaw, apiKey) {
 
   const attempts = [];
   for (const modelsUrl of uniqueUrls) {
-    const urlCheck = await validateUrl(modelsUrl);
+    const urlCheck = await validateProviderUrl(modelsUrl);
     if (!urlCheck.ok) {
       Logger.warn(`[获取供应商模型] SSRF 拦截: ${modelsUrl} - ${urlCheck.error}`);
       continue;

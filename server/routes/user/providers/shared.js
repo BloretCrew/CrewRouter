@@ -6,7 +6,7 @@ const { fetchProvidersIndex, lookupProvider } = require('../../../provider-looku
 const proxyPool = require('../../../proxy-pool');
 const { ACTIONS, logAction, auditMiddleware } = require('../../../utils/audit-log');
 const { encryptSecret, decryptSecret } = require('../../../utils/secret-crypto');
-const { validateUrl, upstreamUrl, cleanBaseUrl: normalizeUpstreamBaseUrl } = require('../../../utils/url-validator');
+const { validateUrl, validateProviderUrl, upstreamUrl, cleanBaseUrl: normalizeUpstreamBaseUrl } = require('../../../utils/url-validator');
 const { normalizeProviderEndpoints, normalizeEndpointsInput } = require('../../../utils/provider-endpoints');
 const { queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot } = require('../../../utils/provider-quota');
 const { getUserPersonalTeam } = require('../shared');
@@ -62,7 +62,7 @@ async function fetchModelsFromBase(provider, baseUrlRaw, headers) {
   for (const modelsUrl of [...new Set(candidateUrls)]) {
     Logger.info(`[用户刷新模型] 尝试: ${modelsUrl}`);
     try {
-      const urlCheck = await validateUrl(modelsUrl, { allowPrivate: false });
+      const urlCheck = await validateProviderUrl(modelsUrl);
       if (!urlCheck.ok) {
         Logger.warn(`[用户刷新模型] SSRF 校验拒绝: ${modelsUrl} - ${urlCheck.error}`);
         continue;
@@ -87,4 +87,4 @@ async function fetchModelsFromBase(provider, baseUrlRaw, headers) {
   return null;
 }
 
-module.exports = { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase };
+module.exports = { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateUrl, validateProviderUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase };
