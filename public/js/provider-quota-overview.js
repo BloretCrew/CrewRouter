@@ -19,7 +19,7 @@
       return { label: window ? windowLabel(row) : `${tr('剩余额度')} · ${friendly(row.unit || 'unknown')}`, value: window ? percent(rawPercent) : number(row.remaining, 2), rawPercent: window && finite(rawPercent) ? Number(rawPercent) : null, resetTime };
     };
     const progress = (rawPercent, label) => rawPercent == null ? '' : `<progress class="quota-overview-progress" data-level="${rawPercent >= 90 ? 'high' : rawPercent >= 70 ? 'warn' : 'normal'}" max="100" value="${Math.max(0, Math.min(100, rawPercent))}" aria-label="${esc(`${label} · ${tr('已用')}`)}"></progress>`;
-    return function overviewCards(rows) {
+    const overviewCards = function overviewCards(rows) {
       return groups(rows).map(([id, accounts]) => {
         const name = accounts[0].provider_name || tr('供应商名称未提供');
         const quotaRows = displayRows(accounts);
@@ -32,6 +32,7 @@
         return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}" title="${esc(tr('额度历史'))}">${esc(name)}</button></h5></header>${quotaRows.slice(0, 3).map(item).join('')}${quotaRows.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${quotaRows.length - 3})</summary>${quotaRows.slice(3).map(item).join('')}</details>` : ''}</article>`;
       }).filter(Boolean).join('');
     };
+    return { overviewCards, lineContent };
   }
   return { createRenderer };
 });

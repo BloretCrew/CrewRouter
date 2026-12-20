@@ -26,7 +26,10 @@ const renderer = overview.createRenderer({
   friendly,
   date: value => `fixed:${new Date(value).toISOString()}`
 });
-const html = renderer(rows);
+const html = renderer.overviewCards(rows);
+assert.equal(renderer.lineContent(rows[0]).resetTime, 'fixed:2026-10-17T00:31:57.000Z');
+assert.equal(renderer.lineContent(rows[2]).resetTime, '', 'missing reset date stays absent');
+assert.equal(renderer.lineContent(rows[3]).resetTime, '', 'invalid reset date stays absent');
 const providers = [...html.matchAll(/<article class="quota-provider-card" data-quota-provider-id="([^"]+)"/g)].map(match => match[1]);
 assert.deepEqual(providers, ['p1', 'p2', 'p3'], 'renderer keeps distinct provider cards');
 const providerOne = html.match(/<article class="quota-provider-card" data-quota-provider-id="p1">([\s\S]*?)<\/article>/)?.[1] || '';
