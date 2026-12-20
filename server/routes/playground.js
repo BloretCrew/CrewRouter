@@ -1,15 +1,11 @@
 const express = require('express');
-const { createModelIdentity } = require('../utils/model-identity');
 const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');
-const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const router = express.Router();
-const { requestMiddleware: quotaRequestMiddleware, quotaFetch } = require('../utils/quota-request-context');
+const { requestMiddleware: quotaRequestMiddleware } = require('../utils/quota-request-context');
 router.use(quotaRequestMiddleware);
 const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
 const Logger = require('../logger');
-const config = require('../config-loader');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
 const { calculateCost } = require('../utils/billing');
 const { redactMediaForStorage } = require('../utils/media-redact');
 const { recordQuotaData } = require('../utils/quota-data');
@@ -21,18 +17,14 @@ const { adjustBillingCost } = require('./gateway/billing-hook');
 const { clientMetaFromReq } = require('../utils/request-source');
 const { notifyUser, NOTIFICATION_TYPES } = require('../utils/notifications');
 const { resolveModelConfig } = require('../utils/resolved-model-access');
-const { readProviderCandidates } = require('../utils/provider-candidates');
-const { selectHealthyWeighted } = require('../utils/provider-selector');
-const { createPlaygroundSseReader, finalizePlaygroundStream, recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
+const { recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
+const { streamChatReply } = require('../utils/playground-chat-core');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
   usageMetricPlaceholders,
   usageMetricValues
 } = require('../utils/request-metrics');
-
-const UPSTREAM_TIMEOUT = 60000;
-const UPSTREAM_STREAM_TIMEOUT = 300000; // 流式请求超时 5 分钟
 
 // 判断模型是否支持思考模式
 function supportsThinking(model, providerId) {
@@ -54,20 +46,6 @@ function supportsThinkingBudget(model, providerId) {
   return false;
 }
 
-const { getPrimaryApiKey, buildKeyAttemptOrder } = require('../utils/provider-keys');
-
-async function getEffectiveApiKey(provider) {
-  return getPrimaryApiKey(provider) || null;
-}
-
-/** 固定密钥多 Key 尝试序（Playground 简化：无脚本刷新） */
-function resolvePlaygroundKeyAttempts(provider) {
-  const order = buildKeyAttemptOrder(provider);
-  if (order.length) return order;
-  const k = getPrimaryApiKey(provider);
-  return k ? [k] : [];
-}
-
 router.post('/chat', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
   let { model, messages, temperature, max_tokens, top_p, stream, thinking, thinking_budget, reasoning_effort } = req.body;
@@ -77,10 +55,7 @@ router.post('/chat', requireAuth, async (req, res) => {
   }
 
   const requestedModel = model;
-  let modelIdentity = null;
-  let streamAbortController = null;
-  let streamTimeout = null;
-  let timeoutAborted = false;
+  let trackedModel = null;
   const lifecycle = createRequestLifecycle(req, res);
   try {
     const userResult = await pool.query('SELECT balance, team_id FROM users WHERE id = $1', [userId]);
@@ -96,6 +71,7 @@ router.post('/chat', requireAuth, async (req, res) => {
     }
     // 使用 upstream_model_id 作为发给上游的模型名
     model = modelConfig.upstream_model_id || modelConfig.id;
+    trackedModel = model;
 
     // TestModel 特殊处理：直接返回固定文本，不调用外部 API
     if (modelConfig.id === 'test-model' || model === 'test-model') {
@@ -159,282 +135,40 @@ router.post('/chat', requireAuth, async (req, res) => {
       return;
     }
 
-    // 获取供应商（支持同组负载均衡）
-    const snapshot = await readProviderCandidates(pool, modelConfig.provider, { decryptApiKey: false });
-    if (!snapshot) {
-      return res.status(500).json({ error: '供应商未配置' });
-    }
-    const { candidates, provider: configuredProvider } = snapshot;
-    const provider = candidates.length === 1
-      ? configuredProvider
-      : selectHealthyWeighted(candidates, `provider:${configuredProvider.grp}`);
-    if (candidates.length > 1) {
-      Logger.info(`[Playground] 供应商组 "${configuredProvider.grp}": 从 ${candidates.length} 个中选择 ${provider.id}`);
-    }
-
-    if (['gemini', 'google'].includes(String(provider.format || '').toLowerCase())) {
-      return res.status(400).json({
-        error: 'Playground 暂不支持 Gemini 供应商，请改用 OpenAI / Anthropic / Responses 供应商',
-        code: 'unsupported_provider_format'
-      });
-    }
-
-    const keyAttempts = resolvePlaygroundKeyAttempts(provider);
-    if (!keyAttempts.length) {
-      return res.status(500).json({ error: '供应商 API Key 未配置' });
-    }
 
     const isStream = stream !== false;
-    const upstreamBody = {
+    const effectiveThinking = thinking !== false;
+
+    const outcome = await streamChatReply({
+      modelConfig,
       model,
-      messages: messages.map(m => ({ role: m.role, content: m.content })),
-      stream: isStream
-    };
-    if (isStream) {
-      upstreamBody.stream_options = { include_usage: true };
-    }
-    if (temperature !== undefined) upstreamBody.temperature = temperature;
-    if (max_tokens !== undefined) upstreamBody.max_tokens = max_tokens;
-    if (top_p !== undefined) upstreamBody.top_p = top_p;
-
-    // 处理思考模式参数
-    const effectiveThinking = thinking !== false; // 默认启用思考
-    if (provider.format === 'anthropic') {
-      // Anthropic: 使用 thinking 参数
-      if (effectiveThinking) {
-        const budgetTokens = thinking_budget || max_tokens || 4096;
-        upstreamBody.thinking = { type: 'enabled', budget_tokens: budgetTokens };
-        upstreamBody.max_tokens = budgetTokens + 4096; // 需要额外空间给非思考内容
-      }
-    } else if (/^(o1|o3|o4)/.test(model)) {
-      // OpenAI o1/o3/o4: 使用 reasoning_effort 参数
-      if (!effectiveThinking) {
-        upstreamBody.reasoning_effort = 'low';
-      } else if (reasoning_effort) {
-        upstreamBody.reasoning_effort = reasoning_effort;
-      }
-    }
-
-    const { upstreamUrl, validateUrl } = require('../utils/url-validator');
-    let url;
-    if (provider.format === 'anthropic') {
-      url = upstreamUrl(provider.base_url, '/messages');
-      const systemMsg = messages.find(m => m.role === 'system');
-      const nonSystem = messages.filter(m => m.role !== 'system');
-      upstreamBody.messages = nonSystem;
-      // 对于 Anthropic，如果启用了思考，max_tokens 已经在上面设置过了
-      if (!effectiveThinking || !upstreamBody.thinking) {
-        upstreamBody.max_tokens = max_tokens || 4096;
-      }
-      if (systemMsg) upstreamBody.system = systemMsg.content;
-    } else {
-      url = upstreamUrl(provider.base_url, '/chat/completions');
-    }
-
-    const urlCheck = await validateUrl(url, { allowPrivate: false });
-    if (!urlCheck.ok) {
-      return res.status(400).json({ error: `供应商 URL 校验失败: ${urlCheck.error}` });
-    }
-
-    modelIdentity = createModelIdentity(requestedModel, upstreamBody.model);
-
-    // 多 Key：顺序 / 权重尝试，失败后 fallback
-    streamAbortController = isStream ? new AbortController() : null;
-    streamTimeout = isStream ? setTimeout(() => {
-      timeoutAborted = true;
-      streamAbortController.abort(new DOMException('Upstream stream timed out', 'TimeoutError'));
-    }, UPSTREAM_STREAM_TIMEOUT) : null;
-    let response = null;
-    let lastErrText = '';
-    let lastStatus = 502;
-    for (let ki = 0; ki < keyAttempts.length; ki++) {
-      if (streamAbortController?.signal.aborted) {
-        lastErrText = '流式请求超时或已取消';
-        lastStatus = 504;
-        response = null;
-        break;
-      }
-      const apiKey = keyAttempts[ki];
-      const headers = provider.format === 'anthropic'
-        ? {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01'
-          }
-        : {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-          };
-      try {
-        response = await quotaFetch(urlCheck.url.toString(), {
-          quotaProvider: { ...provider, api_key: apiKey },
-          quotaKey: apiKey,
-          quotaObserveParsedStream: isStream,
-          method: 'POST',
-          headers,
-          body: JSON.stringify(upstreamBody),
-          signal: AbortSignal.any([lifecycle.signal, streamAbortController?.signal || AbortSignal.timeout(UPSTREAM_TIMEOUT)]),
-          redirect: 'manual'
-        });
-      } catch (fetchErr) {
-        if (streamAbortController?.signal.aborted) {
-          lastErrText = '流式请求超时或已取消';
-          lastStatus = 504;
-          response = null;
-          break;
-        }
-        lastErrText = fetchErr.message || 'fetch failed';
-        lastStatus = 502;
-        response = null;
-        if (ki < keyAttempts.length - 1) {
-          Logger.warn(`[Playground] Key ${ki + 1}/${keyAttempts.length} 请求失败，切换下一 Key: ${lastErrText}`);
-          continue;
-        }
-        throw fetchErr;
-      }
-      if (response.ok) break;
-      lastStatus = response.status;
-      lastErrText = await response.text().catch(() => '');
-      if (ki < keyAttempts.length - 1 && (lastStatus === 429 || lastStatus >= 500 || lastStatus === 401 || lastStatus === 403)) {
-        Logger.warn(`[Playground] Key ${ki + 1}/${keyAttempts.length} HTTP ${lastStatus}，切换下一 Key`);
-        response = null;
-        continue;
-      }
-      break;
-    }
-
-    if (!response || !response.ok) {
-      if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
-      if (streamAbortController?.signal.aborted && isStream) lastStatus = 504;
-      Logger.error(`[Playground] 上游错误: provider=${provider.id}, url=${url}, status=${lastStatus}, body=${String(lastErrText).substring(0, 500)}`);
-      recordModelCall(model, false);
-      recordLiveCallTest(model, { ok: false, error: `HTTP ${lastStatus}` });
-      return res.status(lastStatus || 502).json({ error: `上游服务错误 (${lastStatus})`, detail: String(lastErrText).substring(0, 500) });
-    }
+      requestedModel,
+      requestBody: { messages, temperature, max_tokens, top_p, thinking, thinking_budget, reasoning_effort, stream: isStream },
+      signal: lifecycle.signal,
+      onStreamStart: isStream ? () => {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache, no-store');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders();
+      } : null,
+      onDelta: isStream ? async (delta) => {
+        const frame = `data: ${JSON.stringify({ choices: [{ delta, index: 0 }] })}\n\n`;
+        if (res.write(frame) === false) await waitForResponseDrain(res, lifecycle.signal);
+      } : null
+    });
 
     if (isStream) {
-      res.setHeader('Content-Type', 'text/event-stream');
-      res.setHeader('Cache-Control', 'no-cache, no-store');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.flushHeaders();
-
-      Logger.stream(`[Playground] SSE 头已发送, 开始流式传输: provider=${provider.id}, model=${model}, url=${url}, format=${provider.format}`);
-      const streamStartTime = Date.now();
-
-      const reader = response.body.getReader();
-      const readSseChunk = createPlaygroundSseReader(provider.format, modelIdentity, response.observeQuotaFrame);
-      const streamSignal = AbortSignal.any([lifecycle.signal, streamAbortController.signal]);
-      let totalContent = '';
-      let totalReasoning = '';
-      let lastUsage = null;
-      const anthropicUsage = {};
-      let finishReason = null;
-      let chunkCount = 0;
-      let sseFrameCount = 0;
-      let firstChunkTime = null;
-      let streamCompleted = false;
-      let streamFailed = false;
-      const upstream = watchClientStreamReader(reader, res, streamSignal, count => {
-        Logger.warn(`[Playground] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${count}次`);
-      });
-      const isClientDisconnected = () => lifecycle.aborted || res.destroyed || res.writableEnded;
-
-      try {
-        while (true) {
-          upstream.assertConnected();
-          const { done, value } = await reader.read();
-          upstream.assertConnected();
-          if (!done && !firstChunkTime) {
-            firstChunkTime = Date.now();
-            Logger.stream(`[Playground] 收到首个上游chunk: 等待耗时=${firstChunkTime - streamStartTime}ms, chunk大小=${value.length}bytes`);
-          }
-          if (!done) chunkCount++;
-
-          for (const frame of readSseChunk(value, done)) {
-            upstream.assertConnected();
-            sseFrameCount++;
-            if (frame.kind === 'done') {
-              Logger.stream(`[Playground] 收到上游完成事件`);
-              streamCompleted = true;
-              break;
-            }
-            const { parsed } = frame;
-            let delta;
-            if (provider.format === 'anthropic') {
-              if (parsed.type === 'content_block_delta') {
-                if (parsed.delta?.type === 'thinking') {
-                  const reasoning = parsed.delta.thinking || '';
-                  totalReasoning += reasoning;
-                  delta = { reasoning_content: reasoning };
-                } else {
-                  const content = parsed.delta?.text || '';
-                  totalContent += content;
-                  delta = { content };
-                }
-              } else if (parsed.type === 'content_block_start' && parsed.content_block?.type === 'thinking') {
-                delta = { reasoning_content: '' };
-              } else if (parsed.type === 'message_start') {
-                mergeAnthropicUsageSnapshot(anthropicUsage, parsed.message?.usage);
-              } else if (parsed.type === 'message_delta') {
-                mergeAnthropicUsageSnapshot(anthropicUsage, parsed.usage);
-                finishReason = parsed.delta?.stop_reason || finishReason;
-              }
-            } else {
-              const choice = parsed.choices?.[0];
-              const content = choice?.delta?.content || '';
-              const reasoning = choice?.delta?.reasoning_content || '';
-              totalContent += content;
-              totalReasoning += reasoning;
-              if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
-              if (choice?.finish_reason) finishReason = choice.finish_reason;
-              if (content || reasoning) {
-                delta = {};
-                if (content) delta.content = content;
-                if (reasoning) delta.reasoning_content = reasoning;
-              }
-            }
-            if (delta) await upstream.write(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }] })}\n\n`);
-          }
-          if (done || streamCompleted) break;
-        }
-      } catch (err) {
-        if (isClientDisconnected()) {
-          Logger.stream(`[Playground] 客户端已断开: provider=${provider.id}, model=${model}, 已接收 ${chunkCount} 个chunk, ${sseFrameCount} 帧SSE`);
-        } else if (timeoutAborted || err.name === 'TimeoutError') {
-          timeoutAborted = true;
-          Logger.error(`[Playground] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
-        } else {
-          streamFailed = true;
-          Logger.error(`[Playground] 流式读取错误: ${err.message}, chunkCount=${chunkCount}`);
-        }
-      } finally {
-        if (!upstream.isDisconnected()) {
-          void response.finishQuotaAttempt?.(streamCompleted && !streamFailed);
-        }
-        await upstream.close();
-      }
-
-      const clientDisconnected = isClientDisconnected();
-      modelIdentity.finish();
-      const streamTerminal = finalizePlaygroundStream({ clientDisconnected, timeoutAborted, streamCompleted, streamFailed });
-      if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
-      if (streamTerminal !== 'completed') {
-        if (!clientDisconnected && !res.writableEnded) {
+      if (outcome.status !== 'completed') {
+        // aborted = 客户端断开；其余情况已发送 SSE 头，补一条终止错误帧。
+        if (outcome.status !== 'aborted' && !res.writableEnded) {
           res.end(playgroundStreamError('上游流式响应失败', 'upstream_stream_error'));
         }
-        streamAbortController?.abort();
-        recordModelCall(model, false);
-        recordLiveCallTest(model, { ok: false, error: clientDisconnected ? 'client disconnected' : timeoutAborted ? 'upstream timeout' : 'upstream stream error' });
         return;
       }
 
-      const normalized = provider.format === 'anthropic'
-        ? normalizeUsageTokens(anthropicUsage, 'anthropic')
-        : normalizeUsageTokens(lastUsage, 'openai');
-
+      const normalized = outcome.normalized;
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
-      // 倍率计费
       let weightedTokens = 0;
       let equivalentRequests = 0;
       let imageTokens = 0;
@@ -446,44 +180,36 @@ router.post('/chat', requireAuth, async (req, res) => {
         imageTokens = calculated.imageTokens;
         pointsCost = calculated.pointsCost;
       }
-
-      Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseFrameCount=${sseFrameCount}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${upstream.backpressureCount}`);
       Logger.info(`[Playground] 流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
-      await recordPlaygroundUsageIfCompleted({ streamCompleted, clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal]);
+      await recordPlaygroundUsageIfCompleted(
+        { streamCompleted: true, clientDisconnected: false, timeoutAborted: false, streamFailed: false },
+        recordUsage,
+        [userId, modelConfig.id, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, outcome.content, normalized, outcome.reasoning, requestParams, outcome.finishReason, req, outcome.identity, lifecycle.signal]
+      );
       lifecycle.signal.throwIfAborted();
       if (res.write('data: [DONE]\n\n') === false) await waitForResponseDrain(res, lifecycle.signal);
       res.end();
-      recordModelCall(model, true);
-      recordLiveCallTest(model, {
-        ok: true,
-        latency_ms: typeof streamStartTime === 'number' ? Date.now() - streamStartTime : undefined,
-        promptTokens: normalized?.promptTokens,
-        completionTokens: normalized?.completionTokens
-      });
     } else {
-      const data = await response.json();
-      modelIdentity.observe(data);
-      modelIdentity.finish();
-
-      let normalized;
+      const data = outcome.data;
       let reply = data;
-      if (provider.format === 'anthropic') {
-        normalized = normalizeUsageTokens(data.usage, 'anthropic');
+      if (outcome.replyFormat === 'anthropic') {
         reply = {
           id: data.id || 'chatcmpl-' + Date.now(),
           choices: [{
             message: { role: 'assistant', content: data.content?.[0]?.text || '' },
             finish_reason: data.stop_reason === 'end_turn' ? 'stop' : data.stop_reason || 'stop'
           }],
-          usage: { prompt_tokens: normalized.promptTokens, completion_tokens: normalized.completionTokens, total_tokens: normalized.totalTokens }
+          usage: {
+            prompt_tokens: outcome.normalized.promptTokens,
+            completion_tokens: outcome.normalized.completionTokens,
+            total_tokens: outcome.normalized.totalTokens
+          }
         };
-      } else {
-        normalized = normalizeUsageTokens(data.usage, 'openai');
       }
 
+      const normalized = outcome.normalized;
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
-      // 倍率计费
       let weightedTokens = 0;
       let equivalentRequests = 0;
       let imageTokens = 0;
@@ -495,29 +221,28 @@ router.post('/chat', requireAuth, async (req, res) => {
         imageTokens = calculated.imageTokens;
         pointsCost = calculated.pointsCost;
       }
-
-      const responseContent = data.choices?.[0]?.message?.content || data.content?.[0]?.text || null;
-      const reasoningContent = data.choices?.[0]?.message?.reasoning_content || data.choices?.[0]?.message?.reasoning || null;
-      const finishReason = data.choices?.[0]?.finish_reason || data.stop_reason || null;
       Logger.info(`[Playground] 非流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
-      await recordUsage(userId, modelConfig.id, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, responseContent, normalized, reasoningContent, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal);
+      await recordUsage(userId, modelConfig.id, totalTokens, weightedTokens, equivalentRequests, imageTokens, pointsCost, messages, outcome.content, normalized, outcome.reasoning, requestParams, outcome.finishReason, req, outcome.identity, lifecycle.signal);
       lifecycle.signal.throwIfAborted();
       res.json(reply);
-      recordModelCall(model, true);
-      recordLiveCallTest(model, {
-        ok: true,
-        promptTokens: normalized?.promptTokens,
-        completionTokens: normalized?.completionTokens
-      });
     }
   } catch (error) {
-    if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
-    streamAbortController?.abort();
-    Logger.error(`[Playground] 错误: model=${model}, userId=${userId}, error=${error.message}, stack=${error.stack}`);
-    if (model) {
-      recordModelCall(model, false);
-      recordLiveCallTest(model, { ok: false, error: error.message });
+    Logger.error(`[Playground] 错误: model=${trackedModel || requestedModel}, userId=${userId}, error=${error.message}, stack=${error.stack}`);
+    if (error?.playgroundCore) {
+      if (!res.headersSent) {
+        return res.status(error.status || 500).json({
+          error: error.message,
+          ...(error.code ? { code: error.code } : {}),
+          ...(error.detail ? { detail: error.detail } : {})
+        });
+      }
+      if (!res.writableEnded) res.end(playgroundStreamError('上游流式响应失败', 'upstream_stream_error'));
+      return;
+    }
+    if (trackedModel && !error?.playgroundRecorded) {
+      recordModelCall(trackedModel, false);
+      recordLiveCallTest(trackedModel, { ok: false, error: error.message });
     }
     if (lifecycle.aborted || res.destroyed || res.writableEnded) return;
     if (!res.headersSent) {

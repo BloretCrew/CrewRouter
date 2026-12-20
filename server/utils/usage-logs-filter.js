@@ -4,7 +4,7 @@
 
 const { usageSourceFilterSql } = require('./usage-request-source-sql');
 
-const ALLOWED_REQUEST_TYPES = new Set(['chat', 'responses', 'fusion', 'playground', 'imagine', 'agent_manage', 'gemini', 'interactions', 'model_test']);
+const ALLOWED_REQUEST_TYPES = new Set(['chat', 'responses', 'fusion', 'playground', 'imagine', 'agent_manage', 'agent_group', 'gemini', 'interactions', 'model_test']);
 const ALLOWED_REQUEST_SOURCES = new Set([
   'grok',
   'codex',

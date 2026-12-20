@@ -98,6 +98,7 @@
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
   <link rel="stylesheet" href="/css/blora-agent.css?v=model-series-icons-20261217">
   <link rel="stylesheet" href="/css/blora-agent-watch.css?v=watch-perf-20261217">
+  <link rel="stylesheet" href="/css/blora-groups.css?v=agent-groups-1">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -210,6 +211,10 @@
           <div class="nav-item" data-page="bloraAgent">
             <span data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span>Blora Agent</span>
+          </div>
+          <div class="nav-item" data-page="bloraGroups">
+            <span data-fluent-icon="people-team-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span data-i18n="群聊">群聊</span>
           </div>
           <div class="nav-item" data-page="suites">
             <span data-fluent-icon="cube-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -1306,6 +1311,77 @@
             </section>
           </aside>
         </div>
+      </div>
+
+      <!-- Blora Agent 群聊 -->
+      <div id="bloraGroupsPage" class="page lg-page blora-groups-page">
+        <div id="bgNotice" class="bg-notice" role="status" aria-live="polite" hidden></div>
+        <div class="bg-layout">
+          <aside class="bg-sidebar" aria-label="群聊列表" data-i18n-aria-label="群聊列表">
+            <div class="bg-sidebar__head">
+              <strong data-i18n="群聊">群聊</strong>
+              <button type="button" id="bgNewGroup" class="blora-button" data-variant="primary" data-size="sm"><span data-fluent-icon="add-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="新建群聊">新建群聊</span></button>
+            </div>
+            <form id="bgJoinForm" class="bg-join">
+              <input id="bgJoinCode" class="blora-input" type="text" autocomplete="off" placeholder="输入邀请码加入" data-i18n-placeholder="输入邀请码加入" aria-label="邀请码" data-i18n-aria-label="邀请码">
+              <button type="submit" class="blora-button" data-variant="outline" data-size="sm" data-i18n="加入">加入</button>
+            </form>
+            <div id="bgGroupList" class="bg-group-list" role="list"></div>
+          </aside>
+          <section class="bg-main">
+            <header class="bg-head">
+              <div class="bg-head__title">
+                <strong id="bgGroupName">群聊</strong>
+                <span id="bgGroupMeta" class="bg-head__meta"></span>
+              </div>
+              <div class="bg-head__actions">
+                <button type="button" id="bgInviteBtn" class="blora-button" data-variant="outline" data-size="sm" hidden><span data-fluent-icon="person-add-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="邀请">邀请</span></button>
+                <button type="button" id="bgSettingsBtn" class="blora-button" data-variant="outline" data-size="sm" hidden><span data-fluent-icon="settings-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="群设置">群设置</span></button>
+              </div>
+            </header>
+            <div id="bgMessages" class="bg-messages" role="log" aria-live="polite" hidden></div>
+            <div id="bgEmpty" class="bg-empty">
+              <strong data-i18n="还没有打开任何群聊">还没有打开任何群聊</strong>
+              <p data-i18n="新建一个群聊并邀请同事进来，和 Blora Agent 在同一个对话里一起讨论；消息中 @Blora 即可让它回复。">新建一个群聊并邀请同事进来，和 Blora Agent 在同一个对话里一起讨论；消息中 @Blora 即可让它回复。</p>
+            </div>
+            <div id="bgRunStatus" class="bg-run-status" role="status" aria-live="polite" hidden></div>
+            <form id="bgComposer" class="bg-composer" hidden>
+              <textarea id="bgInput" class="blora-textarea" rows="1" disabled placeholder="发送消息，@Blora 让它回复" data-i18n-placeholder="发送消息，@Blora 让它回复" aria-label="消息" data-i18n-aria-label="消息"></textarea>
+              <select id="bgModel" class="blora-input bg-model" disabled aria-label="模型" data-i18n-aria-label="模型"></select>
+              <button type="submit" id="bgSend" class="blora-button" data-variant="primary" disabled><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="发送">发送</span></button>
+            </form>
+          </section>
+        </div>
+
+        <blora-dialog id="bgNewGroupDialog" class="lg-scope" role="dialog" aria-modal="true">
+          <span slot="title" data-i18n="新建群聊">新建群聊</span>
+          <form id="bgNewGroupForm" class="bg-settings-form">
+            <label class="bg-field"><span data-i18n="群名称">群名称</span>
+              <input id="bgNewGroupName" class="blora-input" name="name" type="text" maxlength="100" autocomplete="off" placeholder="例如：产品讨论群" data-i18n-placeholder="例如：产品讨论群">
+            </label>
+            <p class="bg-dialog-note" data-i18n="建群后可以在群邀请里按用户名拉人，或生成邀请码/链接让同事加入。">建群后可以在群邀请里按用户名拉人，或生成邀请码/链接让同事加入。</p>
+            <div class="bg-settings-actions">
+              <button type="button" class="blora-button" data-variant="outline" onclick="this.closest('blora-dialog').close()" data-i18n="取消">取消</button>
+              <button type="submit" class="blora-button" data-variant="primary" data-i18n="创建">创建</button>
+            </div>
+          </form>
+        </blora-dialog>
+
+        <blora-dialog id="bgInviteDialog" class="lg-scope" role="dialog" aria-modal="true">
+          <span slot="title" data-i18n="邀请成员">邀请成员</span>
+          <div id="bgInviteBody" class="bg-dialog-stack"></div>
+          <div slot="footer">
+            <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()" data-i18n="关闭">关闭</button>
+          </div>
+        </blora-dialog>
+
+        <blora-dialog id="bgSettingsDialog" class="lg-scope" role="dialog" aria-modal="true">
+          <span slot="title" data-i18n="群设置">群设置</span>
+          <div id="bgSettingsBody" class="bg-dialog-stack"></div>
+          <div slot="footer">
+            <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()" data-i18n="关闭">关闭</button>
+          </div>
+        </blora-dialog>
       </div>
 
       <!-- 项目工作页面 -->
@@ -2740,6 +2816,7 @@
   <script src="/js/ba-right-panel.js?v=agent-pty-5" defer></script>
   <script src="/js/blora-agent.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/blora-agent-watch.js?v=3" defer></script>
+  <script src="/js/blora-groups.js?v=agent-groups-1" defer></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {

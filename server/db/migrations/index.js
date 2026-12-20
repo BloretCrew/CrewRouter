@@ -112,6 +112,7 @@ const {
   ensureAgentConnectorSchema,
   ensureCloudAgentUserSettings,
   ensureCloudAgentSchema,
+  ensureAgentGroupSchema,
   ensureSudoSecuritySchema,
   ensurePluginsTables,
   migrateUtcWallTimestampsToShanghai,
@@ -222,6 +223,7 @@ const STARTUP_MIGRATIONS = [
     ensureAgentConnectorSchema,
     ensureCloudAgentUserSettings,
     ensureCloudAgentSchema,
+    ensureAgentGroupSchema,
     // security_epoch / 配对元数据 / TOTP 重放保护，须在 users 与连接器表之后
     ensureSudoSecuritySchema,
     ensurePluginsTables,

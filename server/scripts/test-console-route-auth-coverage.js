@@ -38,6 +38,7 @@ const MOUNTS = {
   'conversations.js': ['/api/conversations'],
   'playground.js': ['/api/playground'],
   'agent.js': ['/api/agent'],
+  'agent-groups.js': ['/api/agent/groups'],
   'plugins.js': ['/api/plugins'],
   'model-trace.js': ['/api/user/model-trace'],
 };
