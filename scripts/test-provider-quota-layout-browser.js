@@ -171,7 +171,8 @@ async function main(){
       await waitFor(cdp, `document.getElementById('${libraryPageId}')?.classList.contains('active') && document.documentElement.dataset.consoleBoot === 'ready'`, '模型库已就绪');
       await cdp.evaluate(`CrewRouterQuotaStats.refresh('${scope}')`);
       const root=`[data-quota-scope="${scope}"][data-quota-context="overview"]`;
-      await waitFor(cdp,`document.querySelector('${root} .quota-accounts')?.textContent.includes('Command Code GOAT')`,'概览供应商摘要');
+      try { await waitFor(cdp,`document.querySelector('${root} .quota-accounts')?.textContent.includes('Command Code GOAT')`,'概览供应商摘要'); }
+      catch (error) { console.error('quota overview diagnostics', await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');return {present:!!el,hidden:el?.hidden,page:!!el?.closest('.page.active'),sectionHidden:el?.closest('.ml-model-quota-section')?.hidden,calls:window.layoutCalls,status:el?.querySelector('.quota-status')?.textContent,html:el?.innerHTML?.slice(0,800),overviewRenderer:typeof CrewRouterQuotaOverview,quotaStats:typeof CrewRouterQuotaStats};})()`)); throw error; }
       assert.equal(await cdp.evaluate(`document.querySelector('${root}').closest('.ml-model-quota-section')?.closest('#${libraryPageId}')?.id`), libraryPageId, '供应商额度概览位于模型库页面');
       assert.equal(await cdp.evaluate(`document.querySelectorAll('.stats-quota-mobile, [data-stats-quota-slot]').length`), 0, '统计页移动端额度入口与 Bento 槽位已移除');
       if (scope === 'admin') {

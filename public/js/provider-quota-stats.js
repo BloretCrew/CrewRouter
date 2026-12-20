@@ -156,8 +156,13 @@
     return rows.filter(row => row.kind !== 'status' && (isWindow(row) ? finite(row.used_percent) : finite(row.remaining) || finite(row.total) || finite(row.used)));
   }
   // Only quota values: provider title, window/balance values and progress.
-  const renderOverviewCards = window.CrewRouterQuotaOverview.createRenderer({ tr, esc, number, percent, isWindow, windowLabel, friendly, date });
-  function overviewCards(rows) { return renderOverviewCards(rows); }
+  const quotaOverviewRenderer = window.CrewRouterQuotaOverview.createRenderer({ tr, esc, number, percent, isWindow, windowLabel, friendly, date });
+  function quotaLineContent(row) { return quotaOverviewRenderer.lineContent(row); }
+  function quotaProgress(rawPercent, label) {
+    if (rawPercent == null) return '';
+    return `<progress class="quota-overview-progress" data-level="${rawPercent >= 90 ? 'high' : rawPercent >= 70 ? 'warn' : 'normal'}" max="100" value="${Math.max(0, Math.min(100, rawPercent))}" aria-label="${esc(`${label} · ${tr('已用')}`)}"></progress>`;
+  }
+  function overviewCards(rows) { return quotaOverviewRenderer.overviewCards(rows); }
   function renderCards(root) {
     const state = states.get(root);
     const data = state.data || {};
