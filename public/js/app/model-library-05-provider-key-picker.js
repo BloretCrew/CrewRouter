@@ -227,11 +227,35 @@
       btn?.closest('.ml-library-more-menu')?.toggle?.();
     },
 
+    _expandLibrarySection(element, type) {
+      if (!element) return;
+      clearTimeout(element._libraryCollapseTimer);
+      element._libraryCollapseTimer = null;
+      element.classList.remove('collapsed', 'collapsing');
+      const list = type === 'team' ? element.querySelector('.model-library-team-content') : element.querySelector('.model-library-list');
+      if (list) list.removeAttribute('aria-hidden');
+    },
+
+    _collapseLibrarySection(element, type) {
+      if (!element || element.classList.contains('collapsed')) return;
+      clearTimeout(element._libraryCollapseTimer);
+      element.classList.add('collapsing');
+      const list = type === 'team'
+        ? element.querySelector('.model-library-team-content')
+        : element.querySelector('.model-library-list');
+      if (list) list.setAttribute('aria-hidden', 'true');
+      element._libraryCollapseTimer = setTimeout(() => {
+        element.classList.add('collapsed');
+        element.classList.remove('collapsing');
+        element._libraryCollapseTimer = null;
+      }, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
+    },
+
     toggleTeam(teamIndex) {
       const teamEl = document.querySelector(`[data-team-index="${teamIndex}"]`);
-      if (teamEl) {
-        teamEl.classList.toggle('collapsed');
-      }
+      if (!teamEl) return;
+      if (teamEl.classList.contains('collapsed') || teamEl.classList.contains('collapsing')) this._expandLibrarySection(teamEl, 'team');
+      else this._collapseLibrarySection(teamEl, 'team');
     },
 
     _findLibraryTeamProvider(teamId, providerId) {
@@ -245,8 +269,8 @@
       if (!providerEl) return;
 
       // 折叠状态：仅切换 class，不加载
-      if (!providerEl.classList.contains('collapsed')) {
-        providerEl.classList.add('collapsed');
+      if (!providerEl.classList.contains('collapsed') && !providerEl.classList.contains('collapsing')) {
+        this._collapseLibrarySection(providerEl, 'provider');
         return;
       }
 
@@ -256,7 +280,7 @@
       const { team, provider } = this._findLibraryTeamProvider(teamId, providerId);
       if (!team || !provider) return;
 
-      providerEl.classList.remove('collapsed');
+      this._expandLibrarySection(providerEl, 'provider');
 
       if (!provider.models_loaded || provider.models_query_key !== this._getProviderModelsQueryKey(team, provider)) {
         await this._loadProviderModels(team, provider, providerEl, { page: 1, force: true });
@@ -551,7 +575,7 @@
       if (!team || !provider) return;
       const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(teamId))}"][data-provider-id="${CSS.escape(String(providerId))}"]`);
       if (!providerEl) return;
-      providerEl.classList.remove('collapsed');
+      this._expandLibrarySection(providerEl, 'provider');
       await this._loadProviderModels(team, provider, providerEl, { page, force: true });
     },
 
@@ -561,14 +585,14 @@
       if (!this._libraryData) return;
       const tasks = [];
       for (const team of this._libraryData.teams || []) {
-        for (const p of team.providers || []) {
-          if (!p.models_loaded) {
-            const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(p.provider_id))}"]`);
-            if (providerEl) tasks.push(this._loadProviderModels(team, p, providerEl));
+        for (const provider of team.providers || []) {
+          if (!provider.models_loaded || provider.models_query_key !== this._getProviderModelsQueryKey(team, provider)) {
+            const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(provider.provider_id))}"]`);
+            if (providerEl) tasks.push({ team, provider, providerEl });
           }
         }
       }
-      if (tasks.length) await Promise.all(tasks);
+      for (const task of tasks) await this._loadProviderModels(task.team, task.provider, task.providerEl);
     },
 
     // 加载指定 Team 下所有供应商的模型明细
@@ -576,13 +600,13 @@
     async _ensureTeamProviderModelsLoaded(team) {
       if (!team) return;
       const tasks = [];
-      for (const p of team.providers || []) {
-        if (!p.models_loaded) {
-          const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(p.provider_id))}"]`);
-          if (providerEl) tasks.push(this._loadProviderModels(team, p, providerEl));
+      for (const provider of team.providers || []) {
+        if (!provider.models_loaded || provider.models_query_key !== this._getProviderModelsQueryKey(team, provider)) {
+          const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(provider.provider_id))}"]`);
+          if (providerEl) tasks.push({ team, provider, providerEl });
         }
       }
-      if (tasks.length) await Promise.all(tasks);
+      for (const task of tasks) await this._loadProviderModels(task.team, task.provider, task.providerEl);
     },
 
     // 对单个供应商下的模型应用搜索/系列/测试状态/排序筛选（与 filterAndRenderModelLibrary 同口径）
@@ -653,35 +677,36 @@
     },
 
     expandAllTeams() {
-      document.querySelectorAll('.model-library-team').forEach(el => el.classList.remove('collapsed'));
+      document.querySelectorAll('.model-library-team').forEach(el => this._expandLibrarySection(el, 'team'));
       this.closeLibraryMoreDropdown();
     },
 
     collapseAllTeams() {
-      document.querySelectorAll('.model-library-team').forEach(el => el.classList.add('collapsed'));
+      document.querySelectorAll('.model-library-team').forEach(el => this._collapseLibrarySection(el, 'team'));
       this.closeLibraryMoreDropdown();
     },
 
     async expandAllProviders() {
       this.closeLibraryMoreDropdown();
-      // 展开全部供应商，并按需加载未加载明细的供应商
+      // 展开全部供应商，并按页面顺序串行加载，避免下方供应商抢先请求。
       const tasks = [];
       document.querySelectorAll('.model-library-provider').forEach(el => {
-        el.classList.remove('collapsed');
+        this._expandLibrarySection(el, 'provider');
         if (el.classList.contains('provider-disabled')) return;
         const teamId = el.getAttribute('data-team-id');
         const providerId = el.getAttribute('data-provider-id');
-        const team = (this._libraryData?.teams || []).find(t => String(t.team_id) === String(teamId));
-        const provider = team?.providers?.find(p => String(p.provider_id) === String(providerId));
-        if (provider && !provider.models_loaded) {
-          tasks.push(this._loadProviderModels(team, provider, el));
+        const { team, provider } = this._findLibraryTeamProvider(teamId, providerId);
+        if (team && provider && (!provider.models_loaded || provider.models_query_key !== this._getProviderModelsQueryKey(team, provider))) {
+          tasks.push({ team, provider, el });
+        } else if (team && provider) {
+          this._renderProviderModelsInto(el, provider, team);
         }
       });
-      if (tasks.length) await Promise.all(tasks);
+      for (const task of tasks) await this._loadProviderModels(task.team, task.provider, task.el);
     },
 
     collapseAllProviders() {
-      document.querySelectorAll('.model-library-provider').forEach(el => el.classList.add('collapsed'));
+      document.querySelectorAll('.model-library-provider').forEach(el => this._collapseLibrarySection(el, 'provider'));
       this.closeLibraryMoreDropdown();
     },
 
