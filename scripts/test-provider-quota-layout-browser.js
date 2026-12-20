@@ -178,12 +178,13 @@ async function main(){
         await cdp.evaluate(`(()=>{const d=document.querySelector('#adminModelLibraryPage .aml-directory');if(!d||d.querySelector('[data-provider-quota-summary]'))return;const p=document.createElement('section');p.className='aml-provider';p.innerHTML='<div class="model-library-provider-header">DeepSeek</div><div class="ml-provider-quota-summary aml-provider-quota-summary" data-provider-quota-summary data-provider-id="deepseek" hidden></div><div class="aml-provider-content"></div>';d.append(p);window.CrewRouterQuotaStats?.syncSummaries?.('admin');})()`);
       }
       await waitFor(cdp, `(()=>{const host=document.querySelector('.page.active [data-provider-quota-summary][data-provider-id="deepseek"]');return !!host && !host.hidden && host.textContent.includes('42%') && host.textContent.includes('每月');})()`, '供应商标题下显示额度摘要');
-      assert.ok(await cdp.evaluate(`(()=>{const host=document.querySelector('.page.active [data-provider-quota-summary][data-provider-id="deepseek"]');return !!host?.previousElementSibling?.classList.contains('model-library-provider-header');})()`), '额度摘要紧邻供应商标题下方');
+      assert.ok(await cdp.evaluate(`(()=>{const host=document.querySelector('.page.active [data-provider-quota-summary][data-provider-id="deepseek"]');return !!host?.previousElementSibling?.classList.contains('model-library-provider-header') && !host.textContent.includes('DeepSeek') && !host.querySelector('[data-quota-summary-history], .quota-note');})()`), '额度摘要紧邻供应商标题下方且只显示额度');
       assert.equal(await cdp.evaluate(`document.querySelectorAll('${root} table').length`),0,'总览没有原始大表');
-      assert.equal(await cdp.evaluate(`document.querySelectorAll('${root} canvas').length`),0,'趋势按需加载');
+      assert.equal(await cdp.evaluate(`document.querySelectorAll('${root} canvas').length`),0,'概览无趋势图表');
       assert.ok(await cdp.evaluate(`!document.querySelector('${root}').textContent.includes('89.2059')&&!document.querySelector('${root}').textContent.includes('window')&&!document.querySelector('${root}').textContent.includes('percent')`),'百分比整数与中文类型');
       assert.ok(await cdp.evaluate(`document.querySelector('${root}').textContent.includes('89%')&&document.querySelector('${root}').textContent.includes('每月')`),'窗口按适用指标展示');
       assert.ok(await cdp.evaluate(`document.querySelector('${root}').textContent.includes('99,997,501.22')`),'金额最多两位');
+      assert.ok(await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');const text=el.innerText;return !el.querySelector('.quota-summary, .quota-overview-details, .quota-cycle-summary, .quota-trend-details, [data-quota-action="cycles"], .quota-overview-meta') && !text.includes('重置') && !text.includes('最后有效观测') && !text.includes('周期状态') && !text.includes('查看额度趋势') && !text.includes('查询失败') && !text.includes('低额度');})()`),'概览只展示额度数值');
       const layout = await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');return {height:el.offsetHeight,parts:[...el.children].map(e=>[e.className,e.offsetHeight]),cards:[...el.querySelectorAll('.quota-provider-card')].map(e=>e.offsetHeight)}})()`);
       assert.ok(layout.height > 0 && layout.height < 850, `总览默认高度受控 (${scope}/${width}): ${JSON.stringify(layout)}`);
       if (width === 1440) await waitFor(cdp, `document.querySelector('${root}')?.closest('.ml-model-quota-section')`, '额度概览放入模型库玻璃面板');
@@ -217,9 +218,7 @@ async function main(){
         continue;
       }
       assert.ok(await cdp.click(root+' [data-quota-action="more"]'),'展开更多供应商');await sleep(150);
-      assert.ok(await cdp.click(root+' .quota-trend-details > summary'),'展开趋势');await sleep(250);
-      assert.ok(await cdp.evaluate(`document.querySelectorAll('${root} canvas').length>0`),'展开才绘图');
-      assert.ok(await cdp.click(root+' .quota-trend-details > summary'),'折叠趋势');
+      assert.ok(await cdp.evaluate(`document.querySelectorAll('${root} .quota-provider-card').length > 3 && !document.querySelector('${root} .quota-trend-details, ${root} .quota-cycle-summary, ${root} canvas')`),'仅展示额度，不加载趋势或周期');
       await cdp.evaluate(`void ${app}.navigateTo('${statsPage}')`);
       await waitFor(cdp, `document.getElementById('${statsPage}Page')?.classList.contains('active')`, '返回统计页多维度');
       if (width === 390) await cdp.evaluate(`${app}.openMobileStatsDetail('all', 'multi')`);

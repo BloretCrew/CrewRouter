@@ -89,23 +89,17 @@
 .stats-quota-overview .quota-heading { flex-wrap: wrap; }
 .stats-quota-overview .quota-card-actions { justify-content: start; }
 .stats-quota-overview .quota-status { margin: 4px 0 10px; }
+.stats-quota-overview .quota-status:empty { display: none; }
 .stats-quota-overview .quota-refresh-status { margin: 0 0 8px; }
 .stats-quota-overview .quota-refresh-status:empty,
-.stats-quota-overview .quota-summary:empty { display: none; }
-.stats-quota-overview .quota-summary { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; border: 0; }
-.stats-quota-overview .quota-summary > div { gap: 5px; }
-.stats-quota-overview .quota-summary strong { font-size: 13px; }
 .stats-quota-overview .quota-provider-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; }
 .stats-quota-overview .quota-provider-card { padding: 10px 12px; }
 .stats-quota-overview .quota-provider-card > header { flex-wrap: wrap; margin-bottom: 3px; }
 .stats-quota-overview .quota-provider-card > header > button { font-size: 12px; }
-.quota-overview-account { margin-block-start: 7px; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
 .quota-overview-row { padding-block: 5px; }
 .quota-overview-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; font-size: 13px; overflow-wrap: anywhere; }
 .quota-overview-line strong { text-align: end; font-variant-numeric: tabular-nums; }
 .quota-overview-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
-.quota-overview-label .quota-note, .quota-overview-meta { font-size: 11px; }
-.quota-overview-meta { grid-column: 1 / -1; }
 .quota-overview-progress {
   display: block; inline-size: 100%; block-size: 4px; margin-block-start: 4px;
   appearance: none; border: 0; overflow: hidden; border-radius: 999px;
@@ -116,23 +110,17 @@
 .quota-overview-progress::-webkit-progress-bar { background: transparent; }
 .quota-overview-progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
 .quota-overview-progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }
-.quota-overview-details { display: flex; flex-wrap: wrap; gap: 0 14px; margin-block-start: 8px; border-top: 1px solid var(--border); }
-.quota-overview-details > details { margin: 0; border: 0; min-width: 0; }
-.quota-overview-details > details[open] { flex: 1 0 100%; }
 .ml-provider-quota-summary { display: none; min-width: 0; margin: 0 12px 8px 16px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--lg-inset-surface, var(--muted)) 72%, transparent); }
 .ml-provider-quota-summary:not([hidden]):not(:empty) { display: block; }
-.quota-summary-card { display: grid; grid-template-columns: minmax(90px, .8fr) minmax(0, 2fr) auto; align-items: center; gap: 8px 12px; min-width: 0; }
-.quota-summary-provider { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--lg-fg, var(--foreground)); font: inherit; font-size: 12px; font-weight: 650; text-align: start; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; cursor: pointer; }
-.quota-summary-provider:hover { text-decoration: underline; }
+.quota-summary-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .quota-summary-lines { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
 .quota-summary-line { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 6px; min-width: 120px; font-size: 11px; }
 .quota-summary-line > span:first-child { color: var(--muted-foreground); }
 .quota-summary-line strong { font-variant-numeric: tabular-nums; }
-.quota-summary-line .quota-note { grid-column: 1 / -1; font-size: 10px; }
 .quota-summary-line .quota-overview-progress { grid-column: 1 / -1; margin-top: 1px; }
 @media (max-width: 640px) {
   .ml-provider-quota-summary { margin: 0 10px 8px; padding: 8px; }
-  .quota-summary-card { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .quota-summary-card { flex-direction: column; align-items: stretch; gap: 5px; }
   .quota-summary-lines { gap: 2px 10px; }
   .quota-summary-line { min-width: min(100%, 130px); flex: 1 1 130px; }
 }
