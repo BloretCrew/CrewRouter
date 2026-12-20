@@ -1683,7 +1683,14 @@
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-models" id="providerPrivateOriginsInfo">
                                 <h2><span data-i18n="允许访问的私有上游地址">允许访问的私有上游地址</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin:0;"><span data-i18n="此项由服务端环境变量 CR_PROVIDER_PRIVATE_ORIGINS 配置，使用逗号分隔的完整 origin，例如 http://100.64.0.7:3425。修改后需重启服务；仅精确匹配的上游可访问私网，配置会扩大服务端出站访问范围，请仅添加可信目标。">此项由服务端环境变量 CR_PROVIDER_PRIVATE_ORIGINS 配置，使用逗号分隔的完整 origin，例如 http://100.64.0.7:3425。修改后需重启服务；仅精确匹配的上游可访问私网，配置会扩大服务端出站访问范围，请仅添加可信目标。</span></p>
+                                <form id="providerPrivateOriginsForm" class="settings-form" data-settings-scope="provider-private-origins" onsubmit="adminApp.saveAdminSettings(event)">
+                                  <div class="form-group">
+                                    <label for="providerPrivateOriginsInput"><span data-i18n="允许的 origin（逗号分隔）">允许的 origin（逗号分隔）</span></label>
+                                    <textarea id="providerPrivateOriginsInput" class="input" rows="3" spellcheck="false" placeholder="http://100.64.0.7:3425,https://llm.example.internal:443"></textarea>
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。">仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。</span></small>
+                                  </div>
+                                  <p id="providerPrivateOriginsStatus" role="status" style="color:var(--muted-foreground);font-size:13px;margin:0;"></p>
+                                </form>
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-models" id="benchmarkRankingsSettingsSection">
                                 <h2><span data-i18n="外部榜单同步">外部榜单同步</span></h2>
@@ -3382,7 +3389,8 @@
   <script src="/js/request-quota-config.js?v=request-cycles-20261012" defer></script>
   <script src="/js/agent-web-config.js?v=agent-web-20261111" defer></script>
   <script src="/js/quota-cycle-report.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/provider-quota-stats.js?v=library-quota-20261220b" defer></script>
+  <script src="/js/provider-quota-overview.js?v=quota-reset-20261220" defer></script>
+  <script src="/js/provider-quota-stats.js?v=library-quota-20261220c" defer></script>
   <script src="/js/multi-dimension-chart.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/model-identity.js?v=1" defer></script>
   <script src="/js/provider-model-picker.js?v=model-series-icons-20261219d" defer></script>

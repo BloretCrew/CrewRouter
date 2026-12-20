@@ -50,6 +50,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
     // 批量更新：body 是 { key1: value1, key2: value2, ... }
     if (typeof body === 'object' && !body.key && !body.value) {
       const entries = Object.entries(body);
+      if (entries.some(([key]) => key === 'provider_private_origins')) {
+        return res.status(400).json({ error: '请通过专用管理端点更新允许的私有上游地址' });
+      }
       if (entries.length === 0) {
         return res.status(400).json({ error: '设置不能为空' });
       }
@@ -103,6 +106,9 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
     }
     if (key === 'benchmark_rankings') {
       return res.status(400).json({ error: '请使用 /api/admin/benchmark-rankings 更新榜单同步配置', code: 'use_benchmark_rankings_endpoint' });
+    }
+    if (key === 'provider_private_origins') {
+      return res.status(400).json({ error: '请通过专用管理端点更新允许的私有上游地址' });
     }
     if (/^billing_rates_(official|channel)_(bearer_token|api_key)$/.test(key)) {
       return res.status(400).json({ error: '全局价格源配置已移除，请在供应商配置中维护价格目录 URL' });
@@ -393,6 +399,26 @@ router.get('/agent-web', requireAuth, requireAdmin, async (req, res) => {
   } catch (error) {
     Logger.error('[Agent 资料设置] 读取失败:', error);
     res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.put('/provider-private-origins', requireAuth, requireAdmin, async (req, res) => {
+  const raw = req.body?.origins;
+  if (!req.is('application/json') || typeof raw !== 'string' || raw.length > 10000) {
+    return res.status(400).json({ error: '允许的 origin 格式无效' });
+  }
+  const entries = raw.split(',').map(value => value.trim()).filter(Boolean);
+  const { normalizeAllowlistOrigin } = require('../../utils/url-validator');
+  if (entries.some(entry => !normalizeAllowlistOrigin(entry))) {
+    return res.status(400).json({ error: '每项必须是完整 HTTP(S) origin，不能包含路径、通配符、CIDR 或用户名密码' });
+  }
+  try {
+    const effective = entries.join(',');
+    await require('../../utils/provider-private-origins-store').saveOriginValue(effective);
+    return res.json({ success: true, restart_required: false });
+  } catch (error) {
+    Logger.error('[供应商私有上游] 保存设置失败:', error);
+    return res.status(500).json({ error: '保存私有上游地址失败' });
   }
 });
 
