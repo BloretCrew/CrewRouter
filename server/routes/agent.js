@@ -799,55 +799,209 @@ router.post('/manage/approvals/:id', requireAuth, requireAdmin, async (req, res)
   }
 });
 
-// 用户主动分享的工具失败会话（试用阶段反馈通道）。
-// 只在用户明确同意后写入；transcript 由客户端按展示内容序列化并截断。
+// 用户主动分享的工具失败会话或完整会话报告。
+// 只在用户明确同意后写入；完整会话报告保留全部消息、思考、工具参数与输出。
+const REPORT_ROLES = new Set(['user', 'assistant', 'tool', 'system', 'reasoning', 'recap']);
+function normalizeReportString(value) {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value); } catch (_) { return String(value); }
+  }
+  return String(value);
+}
+function normalizeReportTranscriptEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const role = String(entry.role || '').slice(0, 32);
+  if (!REPORT_ROLES.has(role)) return null;
+  const item = { role, content: normalizeReportString(entry.content) };
+  if (entry.reasoning != null) item.reasoning = normalizeReportString(entry.reasoning);
+  if (entry.tool_name) item.tool_name = String(entry.tool_name).slice(0, 200);
+  if (entry.tool_call_id) item.tool_call_id = String(entry.tool_call_id).slice(0, 200);
+  if (entry.tool_calls && typeof entry.tool_calls === 'object') {
+    item.tool_calls = {
+      status: String(entry.tool_calls.status || '').slice(0, 32),
+      arguments: normalizeReportString(entry.tool_calls.arguments),
+      error: normalizeReportString(entry.tool_calls.error)
+    };
+    if (entry.tool_calls.name) item.tool_calls.name = String(entry.tool_calls.name).slice(0, 200);
+  }
+  if (Array.isArray(entry.attachments) && entry.attachments.length) {
+    item.attachments = entry.attachments.slice(0, 20).map(attachment => ({
+      id: attachment?.id ?? null,
+      kind: String(attachment?.kind || '').slice(0, 32),
+      filename: String(attachment?.filename || attachment?.name || '').slice(0, 255),
+      mime: String(attachment?.mime || '').slice(0, 128),
+      byte_size: Number(attachment?.byte_size ?? attachment?.bytes ?? 0) || 0
+    }));
+  }
+  if (entry.connector_sequence != null && Number.isFinite(Number(entry.connector_sequence))) {
+    item.connector_sequence = Number(entry.connector_sequence);
+  }
+  if (entry.created_at) item.created_at = String(entry.created_at);
+  return item;
+}
+
+function parseJsonColumn(value, fallback = null) {
+  if (value == null) return fallback;
+  if (typeof value === 'string') {
+    try { return JSON.parse(value); } catch (_) { return fallback; }
+  }
+  return value;
+}
+
+function storedRowsToTranscript(rows, source) {
+  return rows.map(row => {
+    if (source === 'cloud') {
+      const meta = parseJsonColumn(row.meta, null);
+      return normalizeReportTranscriptEntry({
+        role: row.role,
+        content: row.content,
+        reasoning: row.reasoning,
+        attachments: meta && typeof meta === 'object' && Array.isArray(meta.attachments) ? meta.attachments : null,
+      });
+    }
+    return normalizeReportTranscriptEntry({
+      role: row.role,
+      content: row.content,
+      reasoning: row.reasoning,
+      tool_calls: parseJsonColumn(row.tool_calls, null),
+      tool_call_id: row.tool_call_id,
+      tool_name: row.tool_name,
+      attachments: parseJsonColumn(row.attachments, null),
+      connector_sequence: row.connector_sequence,
+      created_at: row.created_at,
+    });
+  }).filter(Boolean);
+}
+
 router.post('/error-reports', requireAuth, async (req, res) => {
   try {
-    const raw = Array.isArray(req.body?.transcript) ? req.body.transcript : [];
-    const transcript = raw.slice(-120).map((entry) => {
-      if (!entry || typeof entry !== 'object') return null;
-      const role = String(entry.role || '').slice(0, 16);
-      if (!['user', 'assistant', 'tool', 'system', 'reasoning'].includes(role)) return null;
-      const item = { role, content: String(entry.content || '').slice(0, 6000) };
-      if (entry.tool_name) item.tool_name = String(entry.tool_name).slice(0, 120);
-      if (entry.tool_call_id) item.tool_call_id = String(entry.tool_call_id).slice(0, 120);
-      if (entry.tool_calls && typeof entry.tool_calls === 'object') {
-        item.tool_calls = {
-          status: String(entry.tool_calls.status || '').slice(0, 16),
-          arguments: String(typeof entry.tool_calls.arguments === 'string'
-            ? entry.tool_calls.arguments
-            : JSON.stringify(entry.tool_calls.arguments ?? '')).slice(0, 4000),
-          error: String(entry.tool_calls.error || '').slice(0, 4000)
-        };
-      }
-      if (entry.reasoning) item.reasoning = String(entry.reasoning).slice(0, 3000);
-      return item;
-    }).filter(Boolean);
+    const reportType = String(req.body?.report_type || 'tool_error') === 'conversation'
+      ? 'conversation'
+      : 'tool_error';
+    const source = ['local', 'manage', 'cloud'].includes(String(req.body?.source || ''))
+      ? String(req.body.source)
+      : '';
+    const targetId = Number.isInteger(req.body?.id) && req.body.id > 0 ? req.body.id : null;
+    let transcript = [];
+    let threadId = null;
+    let conversationId = null;
+    const metadata = {};
+    let errorMessage = String(req.body?.error_message || '').slice(0, 8000);
 
-    let threadId = Number.isInteger(req.body?.thread_id) && req.body.thread_id > 0 ? req.body.thread_id : null;
-    if (threadId) {
-      const owned = await pool.query(
-        'SELECT id FROM agent_threads WHERE id = $1 AND user_id = $2',
-        [threadId, req.authUser.id]
-      );
-      if (!owned.rows.length) threadId = null;
+    if (reportType === 'conversation' && source && targetId) {
+      const context = req.body?.context && typeof req.body.context === 'object' && !Array.isArray(req.body.context)
+        ? req.body.context : {};
+      if (source === 'cloud') {
+        const owned = await pool.query(
+          'SELECT id, title, model, system_prompt, temperature, max_tokens FROM conversations WHERE id = $1 AND user_id = $2',
+          [targetId, req.authUser.id]
+        );
+        if (!owned.rows.length) return res.status(404).json({ error: '会话不存在或无权访问' });
+        conversationId = owned.rows[0].id;
+        const messages = await pool.query(
+          'SELECT role, content, reasoning, meta FROM conversation_messages WHERE conversation_id = $1 ORDER BY id ASC',
+          [conversationId]
+        );
+        transcript = storedRowsToTranscript(messages.rows, 'cloud');
+        Object.assign(metadata, {
+          source: 'cloud',
+          title: owned.rows[0].title || '',
+          model: context.model || owned.rows[0].model || '',
+          system_prompt: owned.rows[0].system_prompt || '',
+          temperature: owned.rows[0].temperature,
+          max_tokens: owned.rows[0].max_tokens,
+        });
+      } else {
+        const owned = await pool.query(
+          'SELECT id, title, model_id, permission_mode, mode FROM agent_threads WHERE id = $1 AND user_id = $2',
+          [targetId, req.authUser.id]
+        );
+        if (!owned.rows.length) return res.status(404).json({ error: '会话不存在或无权访问' });
+        threadId = owned.rows[0].id;
+        const messages = await pool.query(
+          `SELECT role, content, tool_calls, attachments, tool_call_id, tool_name, connector_sequence, created_at
+             FROM agent_messages WHERE thread_id = $1 ORDER BY id ASC`,
+          [threadId]
+        );
+        transcript = storedRowsToTranscript(messages.rows, source);
+        Object.assign(metadata, {
+          source,
+          title: owned.rows[0].title || '',
+          model: context.model || owned.rows[0].model_id || '',
+          permission_mode: context.permissionMode || owned.rows[0].permission_mode || '',
+          mode: owned.rows[0].mode || '',
+        });
+        if (context.agentMode) metadata.agentMode = String(context.agentMode).slice(0, 64);
+        if (context.workspaceId) metadata.workspaceId = String(context.workspaceId).slice(0, 128);
+        if (context.connectorId) metadata.connectorId = String(context.connectorId).slice(0, 128);
+      }
+      if (!errorMessage) errorMessage = '用户请求查看完整会话报告';
+    } else {
+      const raw = Array.isArray(req.body?.transcript) ? req.body.transcript : [];
+      transcript = raw.map(normalizeReportTranscriptEntry).filter(Boolean);
+      threadId = Number.isInteger(req.body?.thread_id) && req.body.thread_id > 0 ? req.body.thread_id : null;
+      conversationId = Number.isInteger(req.body?.conversation_id) && req.body.conversation_id > 0
+        ? req.body.conversation_id
+        : null;
+      if (threadId) {
+        const owned = await pool.query(
+          'SELECT id FROM agent_threads WHERE id = $1 AND user_id = $2',
+          [threadId, req.authUser.id]
+        );
+        if (!owned.rows.length) threadId = null;
+      }
+      if (conversationId) {
+        const owned = await pool.query(
+          'SELECT id FROM conversations WHERE id = $1 AND user_id = $2',
+          [conversationId, req.authUser.id]
+        );
+        if (!owned.rows.length) conversationId = null;
+      }
+      if (reportType === 'conversation' && !threadId && !conversationId) {
+        return res.status(404).json({ error: '会话不存在或无权访问' });
+      }
+      const metaInput = req.body?.metadata && typeof req.body.metadata === 'object'
+        && !Array.isArray(req.body.metadata) ? req.body.metadata : {};
+      Object.assign(metadata, {
+        source: String(metaInput.source || (conversationId ? 'cloud' : threadId ? 'local' : '')).slice(0, 32),
+        title: String(metaInput.title || '').slice(0, 300),
+        model: String(metaInput.model || '').slice(0, 200),
+      });
+      if (metaInput.system_prompt != null) metadata.system_prompt = String(metaInput.system_prompt);
+      if (metaInput.temperature != null && Number.isFinite(Number(metaInput.temperature))) {
+        metadata.temperature = Number(metaInput.temperature);
+      }
+      if (metaInput.max_tokens != null && Number.isFinite(Number(metaInput.max_tokens))) {
+        metadata.max_tokens = Number(metaInput.max_tokens);
+      }
     }
 
+    const rawContext = req.body?.context && typeof req.body.context === 'object' && !Array.isArray(req.body.context)
+      ? req.body.context : {};
+    const reportSource = String(metadata.source || source || '').slice(0, 16);
     const result = await pool.query(
       `INSERT INTO agent_error_reports
-        (user_id, thread_id, tool_name, tool_call_id, error_message, transcript, message_count)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING id`,
+        (user_id, thread_id, conversation_id, report_type, source, context,
+         tool_name, tool_call_id, error_message, transcript, message_count, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10::jsonb, $11, $12::jsonb) RETURNING id`,
       [
         req.authUser.id,
         threadId,
+        conversationId,
+        reportType,
+        reportSource,
+        JSON.stringify(rawContext),
         String(req.body?.tool_name || '').slice(0, 120),
         String(req.body?.tool_call_id || '').slice(0, 120),
-        String(req.body?.error_message || '').slice(0, 8000),
+        errorMessage,
         JSON.stringify(transcript),
-        transcript.length
+        transcript.length,
+        JSON.stringify(metadata)
       ]
     );
-    res.json({ ok: true, id: result.rows[0].id });
+    res.json({ ok: true, id: result.rows[0].id, report_type: reportType });
   } catch (error) {
     console.error('[agent error-reports] 上报失败:', error);
     res.status(500).json({ error: '服务器错误' });

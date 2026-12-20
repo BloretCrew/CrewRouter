@@ -227,7 +227,11 @@ app.use((req, res, next) => {
 const { createGatewayBodyParser, gatewayBodyError } = require('./middleware/gateway-body');
 app.use(createGatewayBodyParser());
 app.use(gatewayBodyError);
-app.use(express.json({ limit: '2mb' }));
+const jsonSmall = express.json({ limit: '2mb' });
+// 多模态对话与完整会话报告需要携带图片或长会话，单独放宽解析上限。
+const jsonLarge = express.json({ limit: '32mb' });
+const LARGE_JSON_API = /^\/api\/(?:agent\/error-reports|playground\/chat)$/;
+app.use((req, res, next) => (LARGE_JSON_API.test(req.path) ? jsonLarge : jsonSmall)(req, res, next));
 app.use(express.urlencoded({ limit: '2mb', extended: true }));
 app.use((err, req, res, next) => {
   if (err?.type === 'entity.too.large') {

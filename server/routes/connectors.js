@@ -22,10 +22,13 @@ const {
 const { SCOPE_CONNECTOR_MANAGE } = require('../utils/step-up');
 const { websocketUrl } = require('../utils/agent-connector-url');
 const { registerTerminals, terminalEnabled } = require('../routes/connector-terminal');
+const { readAgentUploads } = require('../utils/agent-attachments');
 
 const router = express.Router();
 const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
 const OFFLINE_APPROVAL_TIMEOUT_MS = 10_000;
+const ATTACHMENT_CHUNK_BYTES = 512 * 1024;
+const MAX_LOCAL_FILE_BYTES = 16 * 1024 * 1024;
 
 function fail(res, status, code, message) {
   return res.status(status).json({ error: message, code });
@@ -126,6 +129,7 @@ function mapLocalThread(row) {
     modelId: row.model_id || '',
     permissionMode,
     plan: row.plan || null,
+    running: row.running === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -135,6 +139,91 @@ function connectorErrorResponse(res, error) {
   const status = error?.code === 'revision_conflict' ? 409 : Number(error?.status) || 502;
   return fail(res, status, error?.code || 'connector_request_failed', status >= 500 ? '连接器请求失败' : String(error?.message || '请求失败').slice(0, 300));
 }
+
+function attachmentKindOf(mime) {
+  const value = String(mime || '').toLowerCase();
+  if (value.startsWith('image/')) return 'image';
+  if (value.startsWith('audio/')) return 'audio';
+  if (value.startsWith('video/')) return 'video';
+  return 'file';
+}
+
+async function uploadFileToConnector(connectorId, sessionId, file) {
+  const kind = attachmentKindOf(file.mimetype);
+  const mime = String(file.mimetype || 'application/octet-stream').slice(0, 128);
+  const name = String(file.filename || 'file').slice(0, 200);
+  const begin = await hub.request(connectorId, 'attachments.upload.begin', {
+    sessionId,
+    kind,
+    mime,
+    name,
+    bytes: file.data.length,
+  }, { timeoutMs: 15000 });
+  const uploadId = typeof begin?.uploadId === 'string' && isSafeId(begin.uploadId) ? begin.uploadId : '';
+  if (!uploadId) throw Object.assign(new Error('连接器返回无效附件上传标识'), { status: 502, code: 'invalid_connector_response' });
+  try {
+    for (let offset = 0; offset < file.data.length; offset += ATTACHMENT_CHUNK_BYTES) {
+      const chunk = file.data.subarray(offset, Math.min(offset + ATTACHMENT_CHUNK_BYTES, file.data.length));
+      const result = await hub.request(connectorId, 'attachments.upload.chunk', {
+        uploadId,
+        offset,
+        data: chunk.toString('base64'),
+      }, { timeoutMs: 15000 });
+      if (Number(result?.received) !== offset + chunk.length) {
+        throw Object.assign(new Error('连接器附件上传进度不一致'), { status: 502, code: 'invalid_connector_response' });
+      }
+    }
+    const reference = await hub.request(connectorId, 'attachments.upload.finish', { uploadId }, { timeoutMs: 20000 });
+    if (!reference || typeof reference !== 'object' || !reference.id || !reference.path) {
+      throw Object.assign(new Error('连接器返回无效附件'), { status: 502, code: 'invalid_connector_response' });
+    }
+    return reference;
+  } catch (error) {
+    hub.request(connectorId, 'attachments.upload.abort', { uploadId }, { timeoutMs: 5000 }).catch(() => {});
+    throw error;
+  }
+}
+
+async function localThreadForAttachment(userId, threadId) {
+  const thread = await ownedThread(userId, threadId);
+  if (!thread || thread.mode !== 'local' || !thread.connector_id || !isSafeId(thread.daemon_session_id)) return null;
+  const connector = await ownedConnector(userId, thread.connector_id);
+  if (!connector || connector.status !== 'active') return null;
+  return { thread, connector };
+}
+
+router.post('/threads/:threadId/attachments', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  const context = await localThreadForAttachment(userId, req.params.threadId);
+  if (!context) return fail(res, 404, 'thread_not_found', '会话不存在');
+  if (!hub.isOnline(context.connector.id)) return fail(res, 409, 'connector_offline', '连接器当前离线');
+  if (!hub.supportsCapability(context.connector.id, 'runs.attachments')) {
+    return fail(res, 409, 'unsupported_capability', '连接器版本过旧，不支持发送图片附件，请更新本机 Blora Agent');
+  }
+  if (!rateLimit(req, res, 'connector-attachment', 30, 60_000)) return;
+  try {
+    const upload = await readAgentUploads(req);
+    if (upload.threadId !== undefined && upload.threadId !== null && String(upload.threadId).trim() !== ''
+      && Number(upload.threadId) !== context.thread.id) {
+      return fail(res, 400, 'invalid_thread_id', '附件会话与目标会话不一致');
+    }
+    if (upload.files.some(file => file.data.length > MAX_LOCAL_FILE_BYTES)) {
+      return fail(res, 413, 'file_too_large', '单个附件不能超过 16 MiB');
+    }
+    const attachments = [];
+    for (const file of upload.files) {
+      attachments.push(await uploadFileToConnector(context.connector.id, context.thread.daemon_session_id, file));
+    }
+    res.status(201).json({ attachments });
+  } catch (error) {
+    if (error?.code === 'unsupported_capability' || error?.code === 'connector_offline' || error?.code === 'connector_request_failed'
+      || error?.code === 'request_timeout' || error?.code === 'invalid_connector_response' || error?.code === 'request_conflict') {
+      return connectorErrorResponse(res, error);
+    }
+    Logger.error(`[连接器] 上传本地附件失败 thread=${req.params.threadId}: ${error.message}`);
+    return fail(res, error?.status || 500, error?.code || 'attachment_upload_failed', error?.message || '上传附件失败');
+  }
+});
 
 async function denyPendingApprovals(connectorId, userId, timeoutMs) {
   if (!hub.isOnline(connectorId)) return;
@@ -540,7 +629,12 @@ router.get('/threads', requireAuth, async (req, res) => {
   if (kind === 'side' && !parent) return fail(res, 404, 'thread_not_found', '父会话不存在');
   const result = await pool.query(
     `SELECT t.id, t.title, t.connector_id, t.daemon_session_id, t.connector_sequence,
-            t.model_id, t.permission_mode, t.kind, t.parent_thread_id, t.created_at, t.updated_at
+            t.model_id, t.permission_mode, t.kind, t.parent_thread_id, t.created_at, t.updated_at,
+            EXISTS(
+              SELECT 1 FROM agent_connector_runs r
+              WHERE r.thread_id = t.id AND r.connector_id = t.connector_id
+                AND r.user_id = t.user_id AND r.status = 'running'
+            ) AS running
      FROM agent_threads t
      JOIN agent_connectors c ON c.id = t.connector_id AND c.user_id = t.user_id
      WHERE t.user_id = $1 AND t.mode = 'local' AND t.kind = $2
@@ -607,35 +701,35 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
   if (hub.isOnline(connector.id)) {
     // The local TUI may have changed the session permission since CR last
     // stored it; the daemon setting is authoritative for the next run.
-    try {
-      opened = await hub.request(connector.id, 'sessions.open', { sessionId: thread.daemon_session_id });
-      const remotePermission = connectorPermission(opened?.permissionMode);
-      if (remotePermission && remotePermission !== (connectorPermission(thread.permission_mode) || 'auto')) {
-        await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [remotePermission, thread.id]);
-        thread.permission_mode = remotePermission;
-      }
-      // The daemon projection keeps the latest checklist even for sessions
-      // whose plan events already sit below CR's import cursor.
-      const remotePlan = opened?.plan;
-      if (remotePlan && Array.isArray(remotePlan.steps) && remotePlan.steps.length) {
-        const serialized = JSON.stringify(remotePlan);
-        if (serialized !== JSON.stringify(thread.plan || null)) {
-          await pool.query('UPDATE agent_threads SET plan = $1::jsonb WHERE id = $2', [serialized, thread.id]);
-          thread.plan = remotePlan;
-        }
-      }
-    } catch (_) {}
-    // Sessions may also be used from the local Blora TUI. Backfill anything
-    // the connector has that CR has not seen yet before returning the thread.
-    try {
-      await hub.importSessionHistory(connector.id, thread.id, {
+    // Keep both enrichment RPCs bounded and concurrent so a slow daemon
+    // cannot block loading the persisted transcript indefinitely.
+    const settle = task => task().catch(() => null);
+    const [openResult] = await Promise.all([
+      settle(() => hub.request(connector.id, 'sessions.open',
+        { sessionId: thread.daemon_session_id }, { timeoutMs: 5000 })),
+      settle(() => hub.importSessionHistory(connector.id, thread.id, {
         sessionId: thread.daemon_session_id,
         after: Number(thread.connector_sequence) || 0,
         maxPages: 10,
-      });
-    } catch (_) {}
-  }
-  if (hub.isOnline(connector.id)) {
+        timeoutMs: 8000,
+      })),
+    ]);
+    opened = openResult;
+    const remotePermission = connectorPermission(opened?.permissionMode);
+    if (remotePermission && remotePermission !== (connectorPermission(thread.permission_mode) || 'auto')) {
+      await pool.query('UPDATE agent_threads SET permission_mode = $1 WHERE id = $2', [remotePermission, thread.id]);
+      thread.permission_mode = remotePermission;
+    }
+    // The daemon projection keeps the latest checklist even for sessions
+    // whose plan events already sit below CR's import cursor.
+    const remotePlan = opened?.plan;
+    if (remotePlan && Array.isArray(remotePlan.steps) && remotePlan.steps.length) {
+      const serialized = JSON.stringify(remotePlan);
+      if (serialized !== JSON.stringify(thread.plan || null)) {
+        await pool.query('UPDATE agent_threads SET plan = $1::jsonb WHERE id = $2', [serialized, thread.id]);
+        thread.plan = remotePlan;
+      }
+    }
     hub.watchThread(connector.id, thread.id, thread.daemon_session_id).catch(() => {});
   }
   // The history import above may advance the thread cursor; return the fresh
@@ -647,7 +741,7 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
     thread.plan = cursor.rows[0].plan;
   }
   const messages = await pool.query(
-    `SELECT role, content, tool_calls, tool_call_id, tool_name, connector_sequence, created_at
+    `SELECT role, content, tool_calls, attachments, tool_call_id, tool_name, connector_sequence, created_at
      FROM agent_messages WHERE thread_id = $1 ORDER BY id`,
     [thread.id]
   );
@@ -659,15 +753,24 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
   );
   return res.json({
     ...mapLocalThread(thread),
+    running: thread.running === true || run.rows[0]?.status === 'running',
     connector: { id: connector.id, name: connector.name, status: connector.status, online: hub.isOnline(connector.id) },
-    messages: messages.rows.map(row => ({
-      role: row.role,
-      content: row.content || '',
-      tool_calls: row.tool_calls || null,
-      tool_call_id: row.tool_call_id || null,
-      tool_name: row.tool_name || null,
-      connector_sequence: row.connector_sequence,
-    })),
+    messages: messages.rows.map(row => {
+      let attachments = row.attachments;
+      if (typeof attachments === 'string') {
+        try { attachments = JSON.parse(attachments); } catch (_) { attachments = null; }
+      }
+      return {
+        role: row.role,
+        content: row.content || '',
+        tool_calls: row.tool_calls || null,
+        attachments: Array.isArray(attachments) ? attachments : null,
+        tool_call_id: row.tool_call_id || null,
+        tool_name: row.tool_name || null,
+        connector_sequence: row.connector_sequence,
+        created_at: row.created_at,
+      };
+    }),
     latestRun: run.rows[0] || null,
     agentMode: opened?.mode || null,
     workspace: opened?.workspace || null,
@@ -712,7 +815,7 @@ router.get('/:id/sessions', requireAuth, async (req, res) => {
   const connector = await ownedConnector(userIdOf(req), req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
   try {
-    const result = await hub.request(connector.id, 'sessions.list', {});
+    const result = await hub.request(connector.id, 'sessions.list', {}, { timeoutMs: 10000 });
     if (!Array.isArray(result?.sessions)) return fail(res, 502, 'invalid_connector_response', '连接器返回无效会话列表');
     const side = await pool.query(
       `SELECT daemon_session_id FROM agent_threads WHERE connector_id = $1 AND user_id = $2 AND kind = 'side'`,
@@ -888,6 +991,38 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   if (recap !== undefined && !hub.supportsCapability(thread.connector_id, 'runs.recap')) {
     return fail(res, 409, 'unsupported_capability', '当前连接器不支持单次复核设置，请更新 Blora Agent');
   }
+  const rawAttachments = req.body?.attachments;
+  if (rawAttachments !== undefined && !Array.isArray(rawAttachments)) {
+    return fail(res, 400, 'invalid_attachments', '附件列表格式无效');
+  }
+  if (Array.isArray(rawAttachments) && rawAttachments.length > 10) {
+    return fail(res, 400, 'too_many_attachments', '一次最多发送 10 个附件');
+  }
+  const attachments = [];
+  for (const raw of Array.isArray(rawAttachments) ? rawAttachments : []) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail(res, 400, 'invalid_attachment', '附件信息无效');
+    const id = typeof raw.id === 'string' ? raw.id : '';
+    const kind = typeof raw.kind === 'string' ? raw.kind : '';
+    const mime = typeof raw.mime === 'string' ? raw.mime : '';
+    const path = typeof raw.path === 'string' ? raw.path : '';
+    const digest = typeof raw.sha256 === 'string' ? raw.sha256 : '';
+    const bytes = Number(raw.bytes);
+    const prefix = `.blora/attachments/${thread.daemon_session_id}/`;
+    if (!['image', 'file', 'audio', 'video'].includes(kind) || !mime || mime.length > 128
+      || !path.startsWith(prefix) || path.length > 512 || path.includes('..')
+      || !/^[a-f0-9]{64}$/.test(digest) || id !== `att_${digest}`
+      || !Number.isInteger(bytes) || bytes < 1 || bytes > 20 * 1024 * 1024
+      || (raw.name != null && (typeof raw.name !== 'string' || raw.name.length > 255))) {
+      return fail(res, 400, 'invalid_attachment', '附件标识无效');
+    }
+    const attachment = { id, kind, mime, name: raw.name || '', path, sha256: digest, bytes };
+    if (Number.isInteger(raw.width) && raw.width > 0) attachment.width = raw.width;
+    if (Number.isInteger(raw.height) && raw.height > 0) attachment.height = raw.height;
+    attachments.push(attachment);
+  }
+  if (attachments.length && !hub.supportsCapability(thread.connector_id, 'runs.attachments')) {
+    return fail(res, 409, 'unsupported_capability', '连接器版本过旧，不支持发送图片附件，请更新本机 Blora Agent');
+  }
   const model = connectorModel(req.body?.model);
   if (model === null) return fail(res, 400, 'invalid_model', '模型标识无效');
   const permission = connectorPermission(req.body?.permission ?? req.body?.permission_mode);
@@ -914,7 +1049,16 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
     [thread.id, thread.connector_id, userId]);
   if (pendingReview.rows[0]) return fail(res, 409, 'interrupted_review_required', '中断运行需要人工核查后继续');
   if (!hub.isOnline(connector.id)) return fail(res, 409, 'connector_offline', '连接器当前离线');
-  const digest = sha256(prompt);
+  const digest = sha256(attachments.length ? JSON.stringify({ prompt, attachments }) : prompt);
+  const attachmentMeta = attachments.map(item => ({
+    id: item.id,
+    kind: item.kind,
+    filename: item.name || '',
+    mime: item.mime,
+    byte_size: item.bytes,
+    ...(item.width ? { width: item.width } : {}),
+    ...(item.height ? { height: item.height } : {}),
+  }));
   const client = await pool.connect();
   let run;
   let created = false;
@@ -953,7 +1097,8 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
           [thread.id, thread.connector_id, userId, requestId, digest]
         )).rows[0];
         created = true;
-        await client.query(`INSERT INTO agent_messages (thread_id, role, content) VALUES ($1, 'user', $2)`, [thread.id, prompt]);
+        await client.query(`INSERT INTO agent_messages (thread_id, role, content, attachments) VALUES ($1, 'user', $2, $3::jsonb)`,
+          [thread.id, prompt, attachmentMeta.length ? JSON.stringify(attachmentMeta) : null]);
         await client.query(`UPDATE agent_threads SET updated_at = now() WHERE id = $1`, [thread.id]);
       }
     }
@@ -982,6 +1127,7 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
       prompt,
       ...(model ? { model } : {}),
       ...(recap !== undefined ? { recap } : {}),
+      ...(attachments.length ? { attachments } : {}),
       permission: effectivePermission,
       ...(confirmed ? { confirmed: true } : {}),
     });

@@ -434,9 +434,9 @@ router.get('/agent-error-reports', requireAuth, requireAdmin, async (req, res) =
     const total = parseInt(countResult.rows[0].count);
 
     const result = await pool.query(
-      `SELECT r.id, r.user_id, r.thread_id, r.tool_name, r.tool_call_id,
-              r.error_message, r.transcript, r.message_count, r.created_at,
-              u.username
+      `SELECT r.id, r.user_id, r.thread_id, r.conversation_id, r.report_type,
+              r.tool_name, r.tool_call_id, r.error_message, r.transcript,
+              r.message_count, r.metadata, r.created_at, u.username
          FROM agent_error_reports r
          LEFT JOIN users u ON r.user_id = u.id
         ORDER BY r.created_at DESC

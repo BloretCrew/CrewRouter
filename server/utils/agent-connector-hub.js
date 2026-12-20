@@ -696,7 +696,8 @@ class ConnectorHub {
       // Ledger runs already inserted their prompt when the CR route received
       // it; matching content only gains the event cursor. TUI-origin runs have
       // no such row, so this is where their prompt enters the transcript.
-      await this._persistHistoryUserInput(client, threadId, payload.text, sequence);
+      await this._persistHistoryUserInput(client, threadId, payload.text, sequence,
+        this._normalizeRuntimeAttachments(payload.attachments));
     } else if (type === 'assistant.delta' && typeof payload.text === 'string') {
       // Only consecutive deltas share one row. A tool call or thinking block
       // ends the segment, so the next text starts a new assistant row after it.
@@ -799,17 +800,44 @@ class ConnectorHub {
     }
   }
 
-  async _persistHistoryUserInput(client, threadId, text, sequence) {
+  _normalizeRuntimeAttachments(attachments) {
+    if (!Array.isArray(attachments) || !attachments.length) return null;
+    const list = [];
+    for (const item of attachments.slice(0, 20)) {
+      if (!item || typeof item !== 'object') continue;
+      const iso = String(item.mime || '').slice(0, 128);
+      const kind = ['image', 'file', 'audio', 'video'].includes(item.kind) ? item.kind : 'file';
+      const out = {
+        id: item.id != null ? String(item.id).slice(0, 128) : null,
+        kind,
+        filename: String(item.filename || item.name || '').slice(0, 255),
+        mime: iso,
+        byte_size: Math.max(0, Number(item.byte_size ?? item.bytes ?? 0) || 0),
+      };
+      if (Number.isInteger(item.width) && item.width > 0) out.width = item.width;
+      if (Number.isInteger(item.height) && item.height > 0) out.height = item.height;
+      list.push(out);
+    }
+    return list.length ? list : null;
+  }
+
+  async _persistHistoryUserInput(client, threadId, text, sequence, attachments = null) {
     const last = await client.query(`SELECT id, content, connector_sequence FROM agent_messages
       WHERE thread_id = $1 AND role = 'user' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
     const row = last.rows[0];
+    const meta = Array.isArray(attachments) && attachments.length ? JSON.stringify(attachments) : null;
     if (row && row.content === text && row.connector_sequence == null) {
-      await client.query('UPDATE agent_messages SET connector_sequence = $1 WHERE id = $2', [sequence, row.id]);
+      await client.query('UPDATE agent_messages SET connector_sequence = $1, attachments = COALESCE($2::jsonb, attachments) WHERE id = $3',
+        [sequence, meta, row.id]);
       return;
     }
-    if (row && row.content === text && Number(row.connector_sequence) === sequence) return;
-    await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'user', $2, $3)`,
-      [threadId, text, sequence]);
+    if (row && row.content === text && Number(row.connector_sequence) === sequence) {
+      if (meta) await client.query('UPDATE agent_messages SET attachments = COALESCE(attachments, $1::jsonb) WHERE id = $2', [meta, row.id]);
+      return;
+    }
+    await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence, attachments)
+      VALUES ($1, 'user', $2, $3, $4::jsonb)`,
+    [threadId, text, sequence, meta]);
   }
 
   /**
@@ -817,7 +845,7 @@ class ConnectorHub {
    * existing local session or when a thread was also used outside CR. Events at
    * or below the thread cursor are already persisted and skipped.
    */
-  async importSessionHistory(connectorId, threadId, { sessionId, after = 0, maxPages = 20 } = {}) {
+  async importSessionHistory(connectorId, threadId, { sessionId, after = 0, maxPages = 20, timeoutMs = 0 } = {}) {
     const connection = this.connections.get(connectorId);
     if (!connection || !connection.hello || connection.closed) return { imported: 0, offline: true };
     if (!isSafeId(sessionId)) throw Object.assign(new Error('Invalid session id'), { code: 'invalid_request', status: 400 });
@@ -825,7 +853,7 @@ class ConnectorHub {
     let imported = 0;
     let latest = cursor;
     for (let page = 0; page < maxPages; page++) {
-      const result = await this.request(connectorId, 'events.history', { sessionId, after: cursor, limit: 1000 });
+      const result = await this.request(connectorId, 'events.history', { sessionId, after: cursor, limit: 1000 }, timeoutMs > 0 ? { timeoutMs } : {});
       const events = Array.isArray(result?.events) ? result.events : [];
       latest = Number.isSafeInteger(result?.lastSequence) ? result.lastSequence : latest;
       if (!events.length) {
@@ -851,7 +879,8 @@ class ConnectorHub {
           const type = typeof event?.type === 'string' ? event.type : '';
           const payload = event?.payload && typeof event.payload === 'object' ? event.payload : {};
           if (type === 'user.input' && typeof payload.text === 'string') {
-            await this._persistHistoryUserInput(client, threadId, payload.text, sequence);
+            await this._persistHistoryUserInput(client, threadId, payload.text, sequence,
+              this._normalizeRuntimeAttachments(payload.attachments));
           } else {
             await this._persistCanonicalEvent(client, threadId, type, payload, sequence, event.runId);
           }
