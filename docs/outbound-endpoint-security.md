@@ -8,6 +8,9 @@ Bark 与 CPA 请求不跟随重定向，也不经过环境代理。其他供应�
 
 - `CR_BARK_PRIVATE_ORIGINS`：允许的私有 Bark origin。
 - `CR_CPA_PRIVATE_ORIGINS`：允许的私有 CPA origin。
+- `CR_PROVIDER_PRIVATE_ORIGINS`：允许访问的私有 OpenAI 兼容供应商上游 origin，适用于模型列表同步、聊天/补全、模型测试及供应商额度请求。
+
+供应商列表例如 `CR_PROVIDER_PRIVATE_ORIGINS=http://100.64.0.7:3425,https://llm.example.internal:443`。只接受完整的 HTTP(S) origin；路径、通配符、CIDR、用户名密码及格式错误项均无效。协议、主机和端口必须完全匹配，配置不允许普通用户请求覆盖。未列出的私网目标仍会被拒绝。修改后需重启 CrewRouter 服务。将可信 origin 加入允许列表会扩大服务端可访问的私网范围，请只配置必要目标，并在供应商 Base URL 中填写实际上游地址。
 
 列表使用逗号分隔，必须写完整 origin，包含协议、主机和端口，例如 `http://127.0.0.1:8317`；不支持通配符、CIDR 或路径。IPv6 遵循 URL 格式，例如 `http://[::1]:8317`。新增或修改环境变量后重启 CrewRouter 服务。只允许实际需要的目标；允许某个 DNS origin 也意味着该名称可解析到的私有地址会被信任。
 

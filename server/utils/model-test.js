@@ -5,7 +5,7 @@ const { recordUsageAndDeduct } = require('./balance');
 const { recordQuotaData } = require('./quota-data');
 const Logger = require('../logger');
 const { buildKeyAttemptOrder, getPrimaryApiKey } = require('./provider-keys');
-const { cleanBaseUrl, upstreamUrl, validateUrl } = require('./url-validator');
+const { cleanBaseUrl, upstreamUrl, validateProviderUrl } = require('./url-validator');
 const proxyPool = require('../proxy-pool');
 const { canRetryUpstreamError } = require('./upstream-retry-policy');
 const { attachModelSeriesIcons } = require('./model-series');
@@ -284,7 +284,7 @@ async function testModel(modelId, userId, options = {}) {
     return finish(r);
   }
 
-  const urlCheck = await validateUrl(url, { allowPrivate: false });
+  const urlCheck = await validateProviderUrl(url);
   if (!urlCheck.ok) {
     const r = failResult(modelMeta, `URL 校验失败: ${urlCheck.error}`);
     return finish(r);

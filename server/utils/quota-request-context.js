@@ -7,7 +7,7 @@ const { createQuotaUsageObserver, usageMetadata } = require('./quota-response-us
 const { allocateUsage } = require('./quota-usage-allocation');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
 const { readUpstreamBodyMetadata } = require('./upstream-body-metadata');
-const { validateUrl } = require('./url-validator');
+const { validateProviderUrl } = require('./url-validator');
 const { resolveModelSeriesIcon } = require('./model-series');
 const storage = new AsyncLocalStorage();
 
@@ -224,7 +224,7 @@ function failureStatus(error, signal) {
 async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyMetadata) {
   // Central SSRF boundary for every provider request, including fusion and
   // proxy-pool callers that do not pass through a provider adapter.
-  const urlCheck = await validateUrl(String(url), { allowPrivate: false });
+  const urlCheck = await validateProviderUrl(String(url));
   if (!urlCheck.ok) {
     throw new Error(`上游 URL 未通过 SSRF 校验: ${urlCheck.error}`);
   }

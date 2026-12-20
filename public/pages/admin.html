@@ -50,8 +50,9 @@
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
-  <script src="/js/model-icon.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/blora-select-icons.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/model-icon.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/blora-select-icons.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/blora-foundation.js?v=cr-liquid-28" defer></script>
   <script src="/js/blora-dialog.js?v=lg-6" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
@@ -737,6 +738,7 @@
             </button>
           </div>
           <div id="mAdminStatsHealth" class="m-stats-health"></div>
+
           <!-- 移动端 Apple Health 风格二级子页面（桌面端隐藏，点击置顶/提要卡片推入） -->
           <div id="mAdminHealthDetailPage" class="m-health-detail" hidden></div>
 
@@ -1679,6 +1681,10 @@
                                 </div>
                                 </form>
                               </div>
+                              <div class="content-section admin-settings-section admin-settings-category-models" id="providerPrivateOriginsInfo">
+                                <h2><span data-i18n="允许访问的私有上游地址">允许访问的私有上游地址</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin:0;"><span data-i18n="此项由服务端环境变量 CR_PROVIDER_PRIVATE_ORIGINS 配置，使用逗号分隔的完整 origin，例如 http://100.64.0.7:3425。修改后需重启服务；仅精确匹配的上游可访问私网，配置会扩大服务端出站访问范围，请仅添加可信目标。">此项由服务端环境变量 CR_PROVIDER_PRIVATE_ORIGINS 配置，使用逗号分隔的完整 origin，例如 http://100.64.0.7:3425。修改后需重启服务；仅精确匹配的上游可访问私网，配置会扩大服务端出站访问范围，请仅添加可信目标。</span></p>
+                              </div>
                               <div class="content-section admin-settings-section admin-settings-category-models" id="benchmarkRankingsSettingsSection">
                                 <h2><span data-i18n="外部榜单同步">外部榜单同步</span></h2>
                                 <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。">在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。</span></p>
@@ -2551,6 +2557,7 @@
           <div class="form-group">
             <label for="providerBaseUrl">Base URL</label>
             <input type="text" id="providerBaseUrl" class="input" placeholder="例如：https://api.openai.com/v1" data-i18n-placeholder="例如：https://api.openai.com/v1" oninput="adminApp.onProviderPrimaryEndpointFieldChange()">
+            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="若需要访问私网地址，还需要到系统设置中允许访问的私有上游地址设置项中添加。">若需要访问私网地址，还需要到系统设置中允许访问的私有上游地址设置项中添加。</span></small>
           </div>
           <div class="form-row-2">
             <div class="form-group">
@@ -3374,12 +3381,12 @@
   <script src="/js/edition-badge.js?v=restore-0930-20261003" defer></script>
   <script src="/js/request-quota-config.js?v=request-cycles-20261012" defer></script>
   <script src="/js/agent-web-config.js?v=agent-web-20261111" defer></script>
-  <script src="/js/quota-cycle-report.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/quota-cycle-report.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/provider-quota-stats.js?v=library-quota-20261220b" defer></script>
-  <script src="/js/multi-dimension-chart.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/multi-dimension-chart.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/model-identity.js?v=1" defer></script>
-  <script src="/js/provider-model-picker.js?v=model-series-icons-20261219b" defer></script>
-  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219b"></script>
+  <script src="/js/provider-model-picker.js?v=model-series-icons-20261219d" defer></script>
+  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
   <script src="/js/admin-policies.js?v=refactor-20261129" defer></script>
@@ -3390,11 +3397,11 @@
   <script src="/js/admin-policies-notify.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/core.js?v=settings-perf-20261217" defer></script>
   <script src="/js/admin/users.js?v=cloud-agent-1" defer></script>
-  <script src="/js/admin/models-00-list.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/admin/models-00-list.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=ui-polish-20261219" defer></script>
-  <script src="/js/admin/models-01-editor.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/admin/models-02-batch.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/admin/models-03-sticky-series.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/admin/models-01-editor.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/admin/models-02-batch.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/admin/models-03-sticky-series.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/admin/providers-00-sticky.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-01-form-keys.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/providers-02-batch.js?v=refactor-20261129" defer></script>
@@ -3409,12 +3416,12 @@
   <script src="/js/admin/providers-04-quota-import-4.js?v=refactor-20261130" defer></script>
   <script src="/js/admin/providers-04-quota-import-5.js?v=refactor-20261130" defer></script>
   <script src="/js/admin/provider-tags.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/script-ai.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/admin/script-ai.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/admin/teams-00-list.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/teams-01-members.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/admin/testing.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/admin/stats-00-multidimension.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/admin/testing.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/admin/stats-00-multidimension.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/stats-bento-desktop.js?v=library-quota-20261220a" defer></script>
   <script src="/js/stats-mobile-ios27.js?v=settings-sidebar-20261217" defer></script>
   <script src="/js/admin/stats-01-overview.js?v=settings-sidebar-20261217" defer></script>
@@ -3424,7 +3431,7 @@
   <script src="/js/traffic.js?v=stats-traffic-tab-20261219" defer></script>
   <script src="/js/admin/logs-00-error-logs.js?v=conversation-reports-20261220" defer></script>
   <script src="/js/shared/harness-icons.js" defer></script>
-  <script src="/js/admin/logs-01-usage-logs.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/admin/logs-01-usage-logs.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/admin/logs-02-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/logs-03-custom-prompts.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/billing-data.js?v=automatic-billing-simple-20261220" defer></script>

@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase } = require('./shared');
+const { pool, requireAuth, requireProviderAccessContext, Logger, fetchProvidersIndex, lookupProvider, proxyPool, ACTIONS, logAction, auditMiddleware, encryptSecret, decryptSecret, validateProviderUrl, upstreamUrl, normalizeUpstreamBaseUrl, normalizeProviderEndpoints, normalizeEndpointsInput, queryProviderQuota, queryProviderQuotaPerKey, saveQuotaSnapshot, getUserPersonalTeam, safeParseQuotaSnapshot, quotaSnapshotResponse, fetchModelsFromBase } = require('./shared');
 const { fillMissingModelSeries } = require('../../../utils/model-series');
 
 router.get('/providers', requireAuth, async (req, res) => {
@@ -69,7 +69,7 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
       let parsed;
       try { parsed = new URL(billing_rates_url.trim()); } catch { return res.status(400).json({ error: '价格目录 URL 格式无效' }); }
       if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search) return res.status(400).json({ error: '价格目录 URL 必须使用公共 HTTP(S) 地址，且不能包含用户信息或查询参数' });
-      const checked = await validateUrl(parsed.toString(), { allowPrivate: false });
+      const checked = await validateProviderUrl(parsed.toString());
       if (!checked.ok) return res.status(400).json({ error: '价格目录 URL 无效: ' + checked.error });
     }
   }
@@ -131,7 +131,7 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
       const modelsUrl = models_url
         ? (models_url.startsWith('http') ? models_url : `${base_url.replace(/\/+$/, '')}${models_url.startsWith('/') ? '' : '/'}${models_url}`)
         : upstreamUrl(base_url, '/models');
-      const urlCheck = await validateUrl(modelsUrl, { allowPrivate: false });
+      const urlCheck = await validateProviderUrl(modelsUrl);
       if (!urlCheck.ok) throw new Error(`模型列表 URL 校验失败: ${urlCheck.error}`);
       const modelsRes = await proxyPool.pinnedFetchValidated(urlCheck, {
         headers: { 'Authorization': `Bearer ${api_key}` },
@@ -297,7 +297,7 @@ router.get('/providers/:id/ping', requireAuth, async (req, res) => {
     for (const url of candidates) {
       const start = Date.now();
       try {
-        const urlCheck = await validateUrl(url, { allowPrivate: false });
+        const urlCheck = await validateProviderUrl(url);
         if (!urlCheck.ok) continue;
         const resp = await proxyPool.pinnedFetchValidated(urlCheck, { headers, signal: AbortSignal.timeout(5000), redirect: 'manual' });
         const latency = Date.now() - start;
@@ -310,7 +310,7 @@ router.get('/providers/:id/ping', requireAuth, async (req, res) => {
 
     const start = Date.now();
     try {
-      const urlCheck = await validateUrl(baseUrl, { allowPrivate: false });
+      const urlCheck = await validateProviderUrl(baseUrl);
       if (!urlCheck.ok) {
         return res.json({ ok: false, latency_ms: null, error: `Base URL 校验失败: ${urlCheck.error}` });
       }
@@ -346,7 +346,7 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
       let parsed;
       try { parsed = new URL(billing_rates_url.trim()); } catch { return res.status(400).json({ error: '价格目录 URL 格式无效' }); }
       if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search) return res.status(400).json({ error: '价格目录 URL 必须使用公共 HTTP(S) 地址，且不能包含用户信息或查询参数' });
-      const checked = await validateUrl(parsed.toString(), { allowPrivate: false });
+      const checked = await validateProviderUrl(parsed.toString());
       if (!checked.ok) return res.status(400).json({ error: '价格目录 URL 无效: ' + checked.error });
     }
   }

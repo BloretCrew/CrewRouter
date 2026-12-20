@@ -2,7 +2,7 @@
 
 const Logger = require('../logger');
 const { pool } = require('../models/database');
-const { validateUrl } = require('./url-validator');
+const { validateProviderUrl } = require('./url-validator');
 const proxyPool = require('../proxy-pool');
 const { getPrimaryApiKey, normalizeProviderKeyEntries } = require('./provider-keys');
 const { fetchCodexUsage } = require('./codex-usage');
@@ -355,7 +355,7 @@ async function queryProviderQuotaInternal(provider, options = {}) {
 
   Logger.info(`[查询供应商额度] ${provider.id}: ${fetchOptions.method} [额度请求]`);
 
-  const urlCheck = await validateUrl(reqConfig.url);
+  const urlCheck = await validateProviderUrl(reqConfig.url);
   if (!urlCheck.ok) {
     return { ok: false, status: 400, error: `URL 校验失败: ${urlCheck.error}`, provider: meta };
   }
