@@ -696,5 +696,5 @@ test('trace snapshots remain available when finish precedes usage insertion', ()
   assert.equal(captured.usageRecordId, null);
   assert.equal(captured.requestParams.model_identity.response_model, 'served');
   const userSource = require('./test-support/router-source').read('routes/user.js');
-  assert.equal((userSource.match(/te\.request_params->'model_identity'->>'response_model'/g) || []).length, 2);
+  assert.equal((userSource.match(/te\.request_params->'model_identity'->>'response_model'/g) || []).length, 1);
 });
