@@ -175,6 +175,7 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     const bounds = await page.locator('.lg-native-select-popup').boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 391 && bounds.y + bounds.height <= 845);
     await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.lg-native-select-popup:popover-open'));
     await page.setViewportSize({ width: 1440, height: 1000 });
 
     // Custom badge dialog: one switch component, glass shell, live toggles.
