@@ -93,6 +93,8 @@ const {
 } = require('../utils/cloud-agent-workers');
 const startCommand = buildStartCommand('/var/lib/cr-cloud-agent/users/u7', 'cr-cloud-agent-u7', 7);
 assert.ok(startCommand.includes('podman run -d --name cr-cloud-agent-u7'), 'run command must start with podman run');
+assert.match(startCommand, /--restart=always/, 'worker container must restart after host reboot');
+assert.match(startCommand, /--name cr-cloud-agent-u7 --restart=always/, 'worker container must apply the restart policy');
 assert.ok(startCommand.endsWith('cr-cloud-agent:local'), 'run command must end with the worker image');
 assert.doesNotMatch(startCommand, /&&[^-]*--tmpfs/, 'podman flags must not be split into separate commands');
 assert.match(startCommand, /mkdir -p .* && chown -R .* && chmod 700 .* && podman run -d/, 'only the steps may be joined with &&');
@@ -142,6 +144,8 @@ assert.match(adminUsersSource, /workerConfigChanged/, 'mode or quota changes mus
 assert.match(adminUsersSource, /cloud_agent_quota_unsupported/, 'rootless hosts must reject non-zero workspace quota before updating');
 assert.match(workerSource, /let disrupted = false/, 'provisioning must track whether old worker was stopped');
 assert.match(workerSource, /if \(disrupted\) await cleanupFailedWorker/, 'quota preflight failures must not stop the existing worker');
+assert.match(workerSource, /ensureWorkerAutostart/, 'provisioning must enable the podman restart service');
+assert.match(workerSource, /enable --now podman-restart\.service/, 'host autostart service must be enabled on provisioning');
 assert.match(workerSource, /rootless Podman，不支持 XFS 项目配额/, 'rootless quota rejection message must be clear');
 
 // rootless 宿主（非 root SSH 用户）使用 keep-id 映射，不做任意宿主 chown。
