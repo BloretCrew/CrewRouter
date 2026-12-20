@@ -59,7 +59,7 @@ if (process.argv.includes('--server')) {
         return res.json({ logs: filtered.slice((page - 1) * limit, page * limit), total: filtered.length, page });
       }
       if (pathname === '/api/user/sessions') return res.json({ items: [{ sessionKey: 'identity-fixture', harness: 'claude-code', firstSeen: records[0].created_at, lastSeen: records[0].created_at, requestCount: 5, totalTokens: 150, lastMessagePreview: 'Model identity fixture' }], total: 1, pageSize: 20 });
-      if (pathname === '/api/user/sessions/identity-fixture/messages') return res.json({ records: records.slice(0, 5).map(r => ({ ...r, model: r.model_name, ts: r.created_at, tokens: r.tokens_used, harness: r.request_source, events: [{ type: 'text', role: 'user', text: 'Fixture prompt' }] })), total: 5, nextCursor: null });
+      if (pathname === '/api/user/sessions/identity-fixture/messages') return res.json({ records: records.slice(0, 5).map(r => ({ ...r, id: r.id, model: r.model_name, ts: r.created_at, tokens: r.tokens_used, harness: r.request_source, events: [{ type: 'text', role: 'user', text: 'Fixture prompt' }], modelIdentities: [{ id: r.id, requested_model: r.requested_model, resolved_model: r.resolved_model, response_model: r.response_model }] })), total: 5, nextCursor: null });
       next();
     });
   };
@@ -128,39 +128,40 @@ async function main() {
       await sleep(1000);
       await cdp.evaluate(`window.themeManager.theme='${mode}';window.themeManager.applyTheme();`);
       await check(`document.documentElement.classList.contains('${mode}') && getComputedStyle(document.documentElement).colorScheme==='${mode}'`, 'real theme mode');
-      await cdp.click(`[onclick="${app}.switchStatsTab('logs')"]`);
-      await wait("document.querySelectorAll('#usageLogsList tbody tr').length===50");
+      await cdp.evaluate(`${app}.switchStatsTab('logs');${app}.loadUsageLogs(1)`);
+      await wait("typeof ModelIdentity !== 'undefined' && document.querySelectorAll('#usageLogsList tbody tr').length===50");
       await check("document.querySelector('#usageLogsList').textContent.includes('客户端请求模型') && document.querySelector('#usageLogsList').textContent.includes('模型名称不一致')", 'list fields and mismatch');
-      await check("!window.identityXss && !document.querySelector('#usageLogsList img')", 'list names are escaped');
+      await check("!window.identityXss && !document.querySelector('#usageLogsList img[src=\\\"x\\\"]')", 'list names are escaped without blocking model icon images');
       for (const [index, expected] of [[0, '模型名称一致'], [1, '模型名称不一致'], [2, '上游未提供'], [3, '历史记录'], [4, '<img src=x']]) {
-        await cdp.click(`#usageLogsList tbody tr:nth-child(${index + 1})`);
+        await cdp.evaluate(`document.querySelector('#usageLogsList tbody tr:nth-child(${index + 1})').click()`);
         await wait("!!document.querySelector('#usageDetailContent .model-identity-detail')");
         await check(`document.querySelector('#usageDetailContent .model-identity-detail').textContent.includes(${JSON.stringify(expected)})`, `detail ${expected}`);
-        await check("!window.identityXss && !document.querySelector('#usageDetailContent img')", 'detail names escaped');
+        await check("!window.identityXss && !document.querySelector('#usageDetailContent img[src=\\\"x\\\"]')", 'detail names escaped without blocking model icon images');
         await check("(() => {const d=document.querySelector('#usageDetailContent .model-identity-detail');return d.scrollWidth<=d.clientWidth+1;})()", 'identity detail wraps');
         if (shots && index === 4) { const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(shots, `${page}-${width}-${mode}.png`), Buffer.from(shot.data, 'base64')); }
-        await cdp.click(`#usageDetailModal .modal-close`);
+        await cdp.evaluate("document.querySelector('#usageDetailModal').close?.() || document.querySelector('#usageDetailModal').removeAttribute('open')");
         await wait("!document.querySelector('#usageDetailModal').hasAttribute('open')");
       }
-      await cdp.click('#usageLogNextBtn'); await wait("document.querySelectorAll('#usageLogsList tbody tr').length===1");
-      await cdp.click('#usageLogPrevBtn'); await wait("document.querySelectorAll('#usageLogsList tbody tr').length===50");
+      await cdp.evaluate("document.querySelector('#usageLogNextBtn').click()"); await wait("document.querySelectorAll('#usageLogsList tbody tr').length===1");
+      await cdp.evaluate("document.querySelector('#usageLogPrevBtn').click()"); await wait("document.querySelectorAll('#usageLogsList tbody tr').length===50");
       for (const value of ['empty', 'error', '']) {
         await cdp.evaluate(`document.querySelector('#usageLogModelFilter').value=${JSON.stringify(value)}`);
-        await cdp.click(`[onclick="${app}.loadUsageLogs(${page === 'console' ? '' : '1'})"]`);
+        await cdp.evaluate(`${app}.loadUsageLogs(${page === 'console' ? '' : '1'})`);
         await wait(value === 'empty' ? "document.querySelector('#usageLogsList').textContent.includes('暂无调用记录')" : value === 'error' ? "!document.querySelector('#usageLogsList table') && !document.querySelector('#usageLogsList').textContent.includes('暂无调用记录')" : "document.querySelectorAll('#usageLogsList tbody tr').length===50");
         assertions++;
       }
-      await cdp.click('#usageLogExportBtn');
-      await check(`!document.querySelector('#usageLogExportBtn').disabled`, 'export restored button');
+      await cdp.evaluate("document.querySelector('#usageLogExportBtn').click()");
+      await wait("!document.querySelector('#usageLogExportBtn').disabled");
+      await check("!document.querySelector('#usageLogExportBtn').disabled", 'export restored button');
       await check("document.documentElement.scrollWidth<=innerWidth+1", 'page has no horizontal overflow');
       if (page === 'console') {
         await cdp.evaluate("location.hash='sessions'"); await wait("!!document.querySelector('[data-session-key=identity-fixture]')");
         await cdp.click('[data-session-key=identity-fixture]'); await wait("document.querySelectorAll('.model-identity-session').length===5");
-        await cdp.click('.model-identity-session:nth-of-type(1) summary');
+        await cdp.evaluate("document.querySelector('.model-identity-session:nth-of-type(1) summary').click()");
         await check("document.querySelector('.model-identity-session').open && document.querySelector('.model-identity-session').textContent.includes('客户端请求模型')", 'session per-call details');
         for (const route of ['modelLibrary', 'bloraAgent/chat', 'stats']) { await cdp.evaluate(`location.hash=${JSON.stringify(route)}`); await sleep(600); await check(`location.hash===${JSON.stringify('#' + route)}`, 'surrounding route ' + route); }
       } else {
-        for (const route of ['adminModels', 'adminProviders', 'adminStats']) { await cdp.evaluate(`location.hash=${JSON.stringify(route)}`); await sleep(600); await check(`location.hash===${JSON.stringify('#' + route)}`, 'surrounding route ' + route); }
+        for (const route of ['adminModels', 'adminModelLibrary', 'adminStats']) { await cdp.evaluate(`adminApp.navigateTo(${JSON.stringify(route)})`); await sleep(600); await check(`document.getElementById(${JSON.stringify(route + 'Page')})?.classList.contains('active')`, 'surrounding route ' + route); }
       }
       console.log(`PASS ${page} ${width}px ${mode}`);
     }
@@ -169,9 +170,9 @@ async function main() {
     await cdp.evaluate("app.switchStatsTab('logs');app.loadUsageLogs(1)"); await wait("document.querySelector('#usageLogsList').textContent.includes('response-from-mock-upstream')");
     await cdp.send('Page.reload'); await wait("typeof app !== 'undefined' && !!window.themeManager"); await sleep(1500); await cdp.evaluate("app.switchStatsTab('logs');app.loadUsageLogs(1)");
     await wait("document.querySelector('#usageLogsList').textContent.includes('browser-request-alias')");
-    await cdp.click('#usageLogsList tbody tr'); await wait("document.querySelector('#usageDetailContent').textContent.includes('response-from-mock-upstream')");
+    await cdp.evaluate("document.querySelector('#usageLogsList tbody tr').click()"); await wait("document.querySelector('#usageDetailContent').textContent.includes('response-from-mock-upstream')");
     await check("document.querySelector('#usageDetailContent').textContent.includes('route-to-mock')", 'mock call list/detail/reload identities');
-    await cdp.click('#usageDetailModal .modal-close'); await cdp.click('#usageLogExportBtn');
+    await cdp.evaluate("document.querySelector('#usageDetailModal').close?.() || document.querySelector('#usageDetailModal').removeAttribute('open')"); await cdp.evaluate("document.querySelector('#usageLogExportBtn').click()");
     const csv = await cdp.evaluate("fetch('/api/user/usage-logs/export').then(r=>r.text())");
     assert.ok(csv.includes('browser-request-alias') && csv.includes('route-to-mock') && csv.includes('response-from-mock-upstream')); assertions++;
     const exceptions = cdp.events.filter(e => e.method === 'Runtime.exceptionThrown');

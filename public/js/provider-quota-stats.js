@@ -152,6 +152,9 @@
       return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}">${esc(accounts[0].provider_name || tr('供应商名称未提供'))}</button></h5><div class="quota-card-actions">${button('cycles', t('查看周期'), `data-provider="${esc(id)}"`)}</div></header>${accounts.slice(0, 3).map(item).join('')}${accounts.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${accounts.length - 3})</summary>${accounts.slice(3).map(item).join('')}</details>` : ''}${related}</article>`;
     }).join('');
   }
+  function quotaDisplayRows(rows) {
+    return rows.filter(row => row.kind !== 'status' && (isWindow(row) ? finite(row.used_percent) : finite(row.remaining) || finite(row.total) || finite(row.used)));
+  }
   // Only quota values: provider title, window/balance values and progress.
   const renderOverviewCards = window.CrewRouterQuotaOverview.createRenderer({ tr, esc, number, percent, isWindow, windowLabel, friendly, date });
   function overviewCards(rows) { return renderOverviewCards(rows); }
