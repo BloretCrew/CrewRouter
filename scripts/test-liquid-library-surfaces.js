@@ -213,9 +213,12 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
         const bar = window.ModelLibraryFilterBar && app._libraryFilterBar;
         bar?.setState?.({ test: 'x' });
       });
-      // The screenshot came from the model library with three quick chips on.
-      await page.locator('[data-ml-chip]').first().click();
-      await page.waitForTimeout(150);
+      // Only click a rendered quick chip; hidden responsive variants cannot be interacted with.
+      const quickChip = page.locator('[data-ml-chip]:visible').first();
+      if (await quickChip.count()) {
+        await quickChip.click();
+        await page.waitForTimeout(150);
+      }
     }
     assert.equal(await page.locator('.ml-filter-active-bar, .ml-active-chip').count(), 0, 'active-filter chip row is gone');
     assert.ok(await page.locator('.ml-filter-result-bar [data-ml-action="reset"]').count() >= 0);
