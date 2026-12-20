@@ -160,10 +160,13 @@
     const label = window ? windowLabel(row) : `${tr('剩余额度')} · ${friendly(row.unit || 'unknown')}`;
     const rawPercent = finite(row.used_percent) ? row.used_percent
       : !window && Number(row.total) > 0 && finite(row.used) ? Number(row.used) / Number(row.total) * 100 : null;
+    const resetTime = window && row.resets_at && Number.isFinite(Date.parse(row.resets_at))
+      ? date(row.resets_at) : '';
     return {
       label,
       value: window ? percent(rawPercent) : number(row.remaining, 2),
-      rawPercent: window && finite(rawPercent) ? Number(rawPercent) : null
+      rawPercent: window && finite(rawPercent) ? Number(rawPercent) : null,
+      resetTime
     };
   }
   function quotaProgress(rawPercent, label) {
@@ -178,7 +181,8 @@
       if (!quotaRows.length) return '';
       const item = row => {
         const line = quotaLineContent(row);
-        return `<div class="quota-overview-row"><div class="quota-overview-line"><span class="quota-overview-label">${esc(line.label)}</span><strong>${esc(line.value)}</strong></div>${quotaProgress(line.rawPercent, line.label)}</div>`;
+        const timing = line.resetTime ? `<span class="quota-note quota-overview-reset" title="${esc(line.resetTime)}">${esc(tr('重置'))} ${esc(line.resetTime)}</span>` : '';
+        return `<div class="quota-overview-row"><div class="quota-overview-line"><span class="quota-overview-label">${esc(line.label)}${timing}</span><strong>${esc(line.value)}</strong></div>${quotaProgress(line.rawPercent, line.label)}</div>`;
       };
       return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}" title="${esc(tr('额度历史'))}">${esc(name)}</button></h5></header>${quotaRows.slice(0, 3).map(item).join('')}${quotaRows.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${quotaRows.length - 3})</summary>${quotaRows.slice(3).map(item).join('')}</details>` : ''}</article>`;
     }).filter(Boolean).join('');
