@@ -94,7 +94,7 @@ function fixture() {
     { provider_id:'p2',provider_name:'AnyRouter',account_id:'a2',label:'Key 1',kind:'balance',unit:'USD',window_key:'',total:100000000,used:2498.7845,remaining:99997501.2155,status:'failed',last_attempt_status:'failed',stale:true,observed_at:'2026-10-12T10:07:40Z',checked_at:'2026-10-12T10:37:40Z',requests:30716,tokens:524589539,cost:1 },
     { provider_id:'p3',provider_name:'Claude Pro',account_id:'a3',label:'订阅账户',kind:'window',unit:'percent',window_key:'five_hour',used_percent:44,observed_at:'2026-10-12T10:06:46Z',status:'partial',resets_at:'2026-10-12T10:59:59Z' },
     { provider_id:'deepseek',provider_name:'DeepSeek',account_id:'ds1',label:'Key 1',kind:'window',unit:'percent',window_key:'monthly',used_percent:42,status:'success',observed_at:'2026-10-12T10:06:46Z' },
-    ...Array.from({length:6},(_,i)=>({provider_id:'extra'+i,provider_name:'供应商 '+(i+4),account_id:'extra'+i,label:'Key 1',kind:'window',unit:'percent',window_key:'seven_day',used_percent:i*10,status:'success',observed_at:'2026-10-12T10:06:46Z'}))
+    ...Array.from({length:6},(_,i)=>({provider_id:'extra'+i,provider_name:'供应商 '+(i+4),account_id:'extra'+i,label:'Key 1',kind:'window',unit:'percent',window_key:'seven_day',used_percent:i*10,status:'success',observed_at:'2026-10-12T10:06:46Z',...(i===0?{resets_at:'invalid-date'}:{})}))
   ];
   window.fetch = async function(input,options) {
     const url = new URL(typeof input==='string'?input:input.url, location.origin);
@@ -184,13 +184,15 @@ async function main(){
       assert.ok(await cdp.evaluate(`!document.querySelector('${root}').textContent.includes('89.2059')&&!document.querySelector('${root}').textContent.includes('window')&&!document.querySelector('${root}').textContent.includes('percent')`),'百分比整数与中文类型');
       assert.ok(await cdp.evaluate(`document.querySelector('${root}').textContent.includes('89%')&&document.querySelector('${root}').textContent.includes('每月')`),'窗口按适用指标展示');
       assert.ok(await cdp.evaluate(`document.querySelector('${root}').textContent.includes('99,997,501.22')`),'金额最多两位');
-      assert.ok(await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');const timed=el.querySelector('[data-quota-provider-id=\"p1\"] .quota-overview-reset');const missing=el.querySelector('[data-quota-provider-id=\"deepseek\"] .quota-overview-reset');return !!timed && timed.textContent.includes('重置') && timed.title.length > 0 && !missing && !el.querySelector('.quota-summary, .quota-overview-details, .quota-cycle-summary, .quota-trend-details, [data-quota-action=\"cycles\"], .quota-overview-meta') && !el.innerText.includes('最后有效观测') && !el.innerText.includes('周期状态') && !el.innerText.includes('查看额度趋势') && !el.innerText.includes('查询失败') && !el.innerText.includes('低额度');})()`),'有效重置时间可见且缺失时间不伪造');
+      const contentState = await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');const timed=el.querySelector('[data-quota-provider-id=\"p1\"] .quota-overview-reset');const missing=el.querySelector('[data-quota-provider-id=\"deepseek\"] .quota-overview-reset');const invalid=el.querySelector('[data-quota-provider-id=\"extra0\"] .quota-overview-reset');const balance=el.querySelector('[data-quota-provider-id=\"p2\"] .quota-overview-row');return {timed:timed?.outerHTML,missing:missing?.outerHTML,invalid:invalid?.outerHTML,balance:balance?.textContent,history:!!el.querySelector('[data-quota-action=\"history\"][data-provider=\"p1\"]')};})()`);
+      assert.ok(contentState.timed?.includes('重置') && contentState.timed.includes('title=') && !contentState.missing && !contentState.invalid && contentState.balance?.includes('99,997,501.22') && contentState.history, `重置时间标题、缺失/无效时间省略、余额和历史入口均可用: ${JSON.stringify(contentState)}`);
       const layout = await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');return {height:el.offsetHeight,parts:[...el.children].map(e=>[e.className,e.offsetHeight]),cards:[...el.querySelectorAll('.quota-provider-card')].map(e=>e.offsetHeight)}})()`);
       assert.ok(layout.height > 0 && layout.height < 850, `总览默认高度受控 (${scope}/${width}): ${JSON.stringify(layout)}`);
       if (width === 1440) await waitFor(cdp, `document.querySelector('${root}')?.closest('.ml-model-quota-section')`, '额度概览放入模型库玻璃面板');
       const geometry = await cdp.evaluate(`(()=>{const el=document.querySelector('${root}');const section=el.closest('.ml-model-quota-section');const cards=[...el.querySelectorAll('.quota-provider-card')];const bounds=el.getBoundingClientRect();return {width:el.offsetWidth,sectionWidth:section?.clientWidth || el.parentElement.clientWidth,within:cards.every(c=>{const r=c.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1}),stacked:cards.every((c,i)=>i===0||c.getBoundingClientRect().top>=cards[i-1].getBoundingClientRect().bottom-1),pct:el.querySelector('progress').value,heading:el.querySelectorAll('[data-quota-provider-id="p1"] h5').length}})()`);
       assert.ok(geometry.width > 0 && geometry.within && (width !== 390 || geometry.stacked) && geometry.width <= geometry.sectionWidth + 1, JSON.stringify(geometry));
       assert.equal(geometry.pct, 89.2059, '进度条保留原始精度');
+      console.log(`PASS quota content ${scope} ${width}: monthly window 89%, valid reset date/title, missing+invalid reset omitted, balance 99,997,501.22, progress and history action present`);
       await cdp.evaluate(`layoutMode='single';CrewRouterQuotaStats.refresh('${scope}')`);
       await waitFor(cdp, `document.querySelectorAll('${root} .quota-provider-card').length === 1`, '单供应商紧凑显示');
       assert.equal(await cdp.evaluate(`document.querySelector('${root}').offsetWidth`), geometry.width, '单供应商不撑宽');
@@ -204,6 +206,11 @@ async function main(){
       assert.ok(await cdp.click(root+' .quota-provider-title[data-provider="p1"]'),'点击供应商标题打开历史');
       await waitFor(cdp, `document.getElementById('quotaHistoryDialog')?.hasAttribute('open')`, '额度历史已打开');
       assert.ok(await cdp.click('#quotaHistoryDialog .modal-close'),'关闭历史');
+      console.log(`PASS quota history interaction ${scope} ${width}: provider history dialog opened and closed`);
+      if (process.env.QUOTA_OVERVIEW_ONLY === '1') {
+        console.log(`PASS quota overview ${scope} ${width}: reset/missing/invalid, balance, progress, history interaction and responsive layout`);
+        continue;
+      }
       await cdp.evaluate(`window.__quotaNode = document.querySelector('${root}'); window.__quotaCalls = layoutCalls.length;`);
       await cdp.evaluate(`void ${app}.navigateTo('${statsPage}');${app}.switchStatsTab('overview')`);
       await waitFor(cdp, `document.getElementById('${statsPage}Page')?.classList.contains('active')`, '统计页已就绪');

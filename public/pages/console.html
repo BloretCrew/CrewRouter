@@ -57,8 +57,9 @@
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
-  <script src="/js/model-icon.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/blora-select-icons.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/model-icon.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/blora-select-icons.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/blora-foundation.js?v=cr-liquid-28" defer></script>
   <script src="/js/blora-dialog.js?v=lg-6" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
@@ -324,6 +325,7 @@
         </section>
 
         <!-- 排序模式工具条：拖拽 + 一键按测试结果排序 -->
+
         <div id="libraryReorderToolbar" class="ml-library-reorder-toolbar" style="display:none;">
           <div class="ml-library-reorder-toolbar-main">
             <span><span data-i18n="排序模式">排序模式</span></span>
@@ -496,6 +498,7 @@
 
           <!-- 移动端 Apple Health 风格摘要与提要卡片（桌面端隐藏） -->
           <div id="mStatsHealth" class="m-stats-health"></div>
+
           <!-- 移动端 Apple Health 风格二级子页面（桌面端隐藏，点击置顶/提要卡片推入） -->
           <div id="mHealthDetailPage" class="m-health-detail" hidden></div>
 
@@ -2701,39 +2704,40 @@
   <script src="/js/session-tool-groups.js?v=restore-0930-20261003" defer></script>
   <script src="/js/vendor/marked.min.js?v=restore-0930-20261003" defer></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003" defer></script>
-  <script src="/js/quota-cycle-report.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/provider-quota-stats.js?v=library-quota-20261220b" defer></script>
-  <script src="/js/multi-dimension-chart.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/quota-cycle-report.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/provider-quota-overview.js?v=quota-reset-20261220" defer></script>
+  <script src="/js/provider-quota-stats.js?v=library-quota-20261220c" defer></script>
+  <script src="/js/multi-dimension-chart.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/model-identity.js?v=1" defer></script>
-  <script src="/js/provider-model-picker.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/provider-model-picker.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/client-config.js?v=harness-20261111" defer></script>
-  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219b"></script>
+  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
   <script src="/js/app/core.js?v=year-recap-20261220" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=oauth-devices-20261219" defer></script>
-  <script src="/js/app/api-keys-01-tags.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/api-keys-01-tags.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-1.js?v=refactor-20261130" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-2.js?v=refactor-20261130" defer></script>
-  <script src="/js/app/api-keys-02-sort-model-picker-3.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker-3.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-4.js?v=refactor-20261130" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-5.js?v=refactor-20261130" defer></script>
-  <script src="/js/app/api-keys-03-options-permissions.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/api-keys-03-options-permissions.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/api-keys-04-members.js?v=refactor-20261129" defer></script>
   <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129" defer></script>
   <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/stats-01-overview.js?v=stats-quota-42" defer></script>
-  <script src="/js/app/stats-02-trends-leaderboard.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/stats-02-trends-leaderboard.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/stats-bento-desktop.js?v=library-quota-20261220a" defer></script>
   <script src="/js/stats-mobile-ios27.js?v=settings-sidebar-20261217" defer></script>
-  <script src="/js/app/stats-03-chart-engine.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/app/stats-04-charts-tables.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/app/testing.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/stats-03-chart-engine.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/app/stats-04-charts-tables.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/app/testing.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/model-test-tasks.js?v=model-test-tasks-sync-20261217" defer></script>
   <script src="/js/shared/harness-icons.js" defer></script>
-  <script src="/js/app/usage-logs.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/usage-logs.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/sessions.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/session-summary.js?v=refactor-20261129" defer></script>
   <script src="/js/app/prompts.js?v=refactor-20261129" defer></script>
@@ -2742,9 +2746,9 @@
   <script src="/js/app/settings.js?v=discord-microsoft-github-login-20261218" defer></script>
   <script src="/js/app/security.js?v=discord-microsoft-github-login-20261218" defer></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/my-upstream.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/app/my-team-models.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/shared/model-library-filter-bar.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/my-upstream.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/app/my-team-models.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/shared/model-library-filter-bar.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/model-library-00-core.js?v=library-quota-20261220a" defer></script>
   <script src="/js/app/model-library-01-filters.js?v=ui-polish-20261219" defer></script>
   <script src="/js/app/model-library-02-order.js?v=refactor-20261129" defer></script>
@@ -2755,9 +2759,9 @@
   <script src="/js/app/model-library-04-render-2.js?v=automatic-billing-concise-20261220" defer></script>
   <script src="/js/app/model-library-04-render-3.js?v=model-cards-44" defer></script>
   <script src="/js/app/model-library-05-provider-key-picker.js?v=model-test-tasks-sync-20261217" defer></script>
-  <script src="/js/app/model-library-06-key-binding.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/app/model-library-07-sticky-selection.js?v=model-series-icons-20261219b" defer></script>
-  <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219b" defer></script>
+  <script src="/js/app/model-library-06-key-binding.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/app/model-library-07-sticky-selection.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/year-recap.js?v=year-recap-1" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>

@@ -4,9 +4,10 @@
  * Build compressed, content-hashed frontend assets for /console and /admin.
  *
  * The existing HTML and classic scripts share top-level lexical bindings
- * (`escapeHtml`, `ConsoleApp`, `AdminApp`, ...).  The build therefore keeps
+ * (`escapeHtml`, `ConsoleApp`, `AdminApp`, ...). The build therefore keeps
  * classic-script semantics, concatenates homogeneous files in source order,
- * and only minifies whitespace/syntax.  It never emits ES modules.
+ * and only minifies after the concatenation. It never emits ES modules except
+ * for the existing model-trace module.
  */
 
 const fs = require('node:fs');
@@ -17,43 +18,176 @@ const zlib = require('node:zlib');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_OUT_DIR = path.join(ROOT, '.cache', 'frontend');
+const LOADER_FILE = path.join(ROOT, 'server', 'frontend-loader.js');
 
+// Route-specific extensions. The page shells are rendered immediately; these
+// bundles are fetched only when their owning route is entered (or preloaded
+// on idle once the core is ready).
 const CONSOLE_ROUTES = Object.freeze({
-  modelLibrary: ['console-model'],
-  myUpstream: ['console-upstream'],
-  apiKeys: ['console-api'],
-  stats: ['console-stats'],
-  projectWork: ['console-stats'],
-  leaderboard: ['console-stats'],
-  balance: ['console-stats'],
-  auditLogs: ['console-policy'],
-  prompts: ['console-policy'],
-  suites: ['console-policy'],
+  modelLibrary: ['console-stats-bento'],
+  myUpstream: [],
+  apiKeys: [],
+  stats: ['console-stats-ui'],
+  projectWork: ['console-stats-ui'],
+  leaderboard: ['console-stats-ui'],
+  balance: ['console-stats-ui'],
+  auditLogs: ['console-sessions'],
+  prompts: [],
+  suites: [],
   sessions: ['console-sessions'],
-  bloraAgent: ['console-agent'],
-  policyCenter: ['console-settings'],
-  settings: ['console-settings']
+  bloraAgent: ['console-agent', 'console-sessions'],
+  policyCenter: [],
+  settings: []
 });
 
 const ADMIN_ROUTES = Object.freeze({
-  adminStats: ['admin-stats'],
-  adminUsers: ['admin-users'],
+  adminStats: ['admin-stats-ui', 'admin-model-trace'],
+  adminUsers: [],
   adminPolicies: ['admin-policy'],
-  adminModels: ['admin-models'],
-  adminProviders: ['admin-providers'],
-  adminSettings: ['admin-settings'],
-  adminTeams: ['admin-teams'],
-  adminUserGroups: ['admin-teams'],
-  adminErrorLogs: ['admin-logs'],
-  adminAuditLogs: ['admin-logs'],
-  adminPrompts: ['admin-logs'],
-  adminPlugins: ['admin-bootstrap'],
-  adminModelLibrary: ['admin-bootstrap']
+  adminModels: ['admin-library-ui', 'admin-stats-bento', 'admin-model-trace'],
+  adminProviders: ['admin-library-ui', 'admin-stats-bento'],
+  adminSettings: [],
+  adminTeams: ['admin-library-ui', 'admin-stats-bento', 'admin-model-trace'],
+  adminUserGroups: ['admin-library-ui', 'admin-stats-bento', 'admin-model-trace'],
+  adminErrorLogs: ['admin-stats-ui'],
+  adminAuditLogs: ['admin-stats-ui'],
+  adminPrompts: ['admin-stats-ui'],
+  adminPlugins: [],
+  adminModelLibrary: ['admin-library-ui', 'admin-stats-bento', 'admin-model-trace']
 });
 
-// The loader itself is generated into the HTML from this stable file.  Keeping
-// it outside the bundle makes the bootstrap contract explicit and testable.
-const LOADER_FILE = path.join(ROOT, 'server', 'frontend-loader.js');
+// Shared runtime used by both pages. The original pages load these files in
+// different relative positions, so the builder derives the exact page order
+// from each HTML document and only uses this list to classify core files.
+const SHARED_RUNTIME_JS = Object.freeze([
+  '/vendor/blora-2.1.0/blora.global.js',
+  '/js/model-series-rules.js',
+  '/js/model-icon.js',
+  '/js/blora-select-icons.js',
+  '/js/blora-foundation.js',
+  '/js/blora-dialog.js',
+  '/js/theme-runtime.js',
+  '/js/liquid-optics.js',
+  '/js/liquid-switch.js',
+  '/js/liquid-glass.js',
+  '/js/i18n.js',
+  '/js/shared/model-multiplier.js',
+  '/js/oauth-client-icon.js',
+  '/js/vendor/fluent-icons.js',
+  '/js/theme.js',
+  '/js/dom.js',
+  '/js/popup-notices.js',
+  '/js/edition-badge.js',
+  '/js/model-identity.js',
+  '/js/provider-model-picker.js',
+  '/js/time-format.js',
+  '/js/suspension-banner.js',
+  '/js/session-tool-groups.js',
+  '/js/plugin-runtime.js'
+]);
+
+const CONSOLE_LAZY_URLS = new Set([
+  '/js/stats-bento-desktop.js',
+  '/js/stats-mobile-ios27.js',
+  '/js/multi-dimension-chart.js',
+  '/js/provider-quota-overview.js',
+  '/js/provider-quota-stats.js',
+  '/js/quota-cycle-report.js',
+  '/js/vendor/marked.min.js',
+  '/js/blora-step-up.js',
+  '/js/ba-pty.js',
+  '/js/ba-right-panel.js',
+  '/js/blora-agent.js',
+  '/js/blora-agent-watch.js',
+  '/js/model-trace.js'
+]);
+
+const ADMIN_LAZY_URLS = new Set([
+  '/js/stats-bento-desktop.js',
+  '/js/stats-mobile-ios27.js',
+  '/js/multi-dimension-chart.js',
+  '/js/provider-quota-overview.js',
+  '/js/provider-quota-stats.js',
+  '/js/quota-cycle-report.js',
+  '/js/admin-policies.js',
+  '/js/admin-policies-data.js',
+  '/js/admin-policies-editor.js',
+  '/js/admin-policies-members.js',
+  '/js/admin-policies-exceptions.js',
+  '/js/admin-policies-notify.js',
+  '/js/admin-library-i18n.js',
+  '/js/shared/model-library-filter-bar.js',
+  '/js/admin-library-console-view.js',
+  '/js/admin-model-library.js',
+  '/js/admin-library-team-rules.js',
+  '/js/model-trace.js'
+]);
+
+const CONSOLE_LAZY_CSS = new Set([
+  '/css/model-library-console.css',
+  '/css/model-library-filter.css',
+  '/css/config-dialog-blora.css',
+  '/css/stats-blora.css',
+  '/css/stats-bento-desktop.css',
+  '/css/multi-dimension-chart.css',
+  '/css/project-work.css',
+  '/css/project-work-blora.css',
+  '/css/leaderboard-blora.css',
+  '/css/balance-blora.css',
+  '/css/suites-blora.css',
+  '/css/audit-logs-blora.css',
+  '/css/settings.css',
+  '/css/settings-blora.css',
+  '/css/sessions-blora.css',
+  '/vendor/xterm-5.5.0/xterm.css',
+  '/css/blora-agent.css',
+  '/css/blora-agent-watch.css',
+  '/css/prompts-blora.css',
+  '/css/provider-quota-stats.css',
+  '/css/quota-cycle-report.css'
+]);
+
+const ADMIN_LAZY_CSS = new Set([
+  '/css/model-library-blora.css',
+  '/css/model-trace.css',
+  '/css/admin-model-library-base.css',
+  '/css/retention-settings.css',
+  '/css/admin-stats-blora.css',
+  '/css/stats-bento-desktop.css',
+  '/css/multi-dimension-chart.css',
+  '/css/admin-users-blora.css',
+  '/css/admin-teams-blora.css',
+  '/css/admin-models-blora.css',
+  '/css/admin-providers-blora.css',
+  '/css/admin-error-logs-blora.css',
+  '/css/admin-audit-logs-blora.css',
+  '/css/admin-prompts-blora.css',
+  '/css/admin-settings-blora.css',
+  '/css/admin-plugins-blora.css',
+  '/css/admin-dialogs-blora.css',
+  '/css/admin-model-library-console.css',
+  '/css/model-library-filter.css',
+  '/css/admin-model-library.css',
+  '/css/admin-policies-blora.css',
+  '/css/provider-quota-stats.css',
+  '/css/quota-cycle-report.css'
+]);
+
+const CONSOLE_LAZY_GROUPS = Object.freeze([
+  { name: 'console-stats-bento', kind: 'js', urls: ['/js/stats-bento-desktop.js'], deps: ['console-core'] },
+  { name: 'console-stats-ui', kind: 'js', urls: ['/js/stats-mobile-ios27.js', '/js/multi-dimension-chart.js', '/js/provider-quota-stats.js', '/js/quota-cycle-report.js'], deps: ['console-core', 'console-stats-bento'] },
+  { name: 'console-sessions', kind: 'js', urls: ['/js/vendor/marked.min.js'], deps: ['console-core'] },
+  { name: 'console-agent', kind: 'js', urls: ['/js/blora-step-up.js', '/js/ba-pty.js', '/js/ba-right-panel.js', '/js/blora-agent.js', '/js/blora-agent-watch.js'], deps: ['console-core'] },
+  { name: 'console-model-trace', kind: 'js', urls: ['/js/model-trace.js'], deps: ['console-core'], module: true }
+]);
+
+const ADMIN_LAZY_GROUPS = Object.freeze([
+  { name: 'admin-stats-bento', kind: 'js', urls: ['/js/stats-bento-desktop.js'], deps: ['admin-core'] },
+  { name: 'admin-stats-ui', kind: 'js', urls: ['/js/stats-mobile-ios27.js', '/js/multi-dimension-chart.js', '/js/provider-quota-stats.js', '/js/quota-cycle-report.js'], deps: ['admin-core', 'admin-stats-bento'] },
+  { name: 'admin-policy', kind: 'js', urls: ['/js/admin-policies.js', '/js/admin-policies-data.js', '/js/admin-policies-editor.js', '/js/admin-policies-members.js', '/js/admin-policies-exceptions.js', '/js/admin-policies-notify.js'], deps: ['admin-core'] },
+  { name: 'admin-library-ui', kind: 'js', urls: ['/js/admin-library-i18n.js', '/js/shared/model-library-filter-bar.js', '/js/admin-library-console-view.js', '/js/admin-model-library.js', '/js/admin-library-team-rules.js'], deps: ['admin-core'] },
+  { name: 'admin-model-trace', kind: 'js', urls: ['/js/model-trace.js'], deps: ['admin-core'], module: true }
+]);
 
 function normalizeUrl(url) {
   return String(url || '').split('?')[0].split('#')[0];
@@ -84,12 +218,13 @@ function hashContent(content) {
 
 function minifyJs(source, esbuild, label) {
   try {
+    // Do not enable esbuild's identifier mangling for classic multi-file
+    // bundles: top-level function/class names are part of the page contract.
     return esbuild.transformSync(source, {
       loader: 'js',
       target: 'es2020',
-      minifyWhitespace: true,
-      minifySyntax: true,
-      minifyIdentifiers: false,
+      minify: true,
+      keepNames: true,
       legalComments: 'none',
       sourcefile: label
     }).code;
@@ -130,6 +265,7 @@ function collectTags(html, kind) {
       start: match.index,
       end: match.index + match[0].length,
       defer: /\bdefer\b/i.test(attrs),
+      async: /\basync\b/i.test(attrs),
       module: /\btype=["']module["']/i.test(attrs),
       liquid: /\bdata-crewrouter-skin=["']liquid["']/i.test(attrs)
     });
@@ -143,388 +279,253 @@ function makeGroup(name, kind, urls, options = {}) {
     kind,
     urls,
     deps: options.deps || [],
-    loader: options.loader || false,
+    module: options.module || false,
     sync: options.sync || false,
-    liquid: options.liquid || false
+    liquid: options.liquid || false,
+    bootstrap: options.bootstrap || false
+  };
+}
+
+function renderStartupAnchor(url, source) {
+  if (url === '/js/app.js') {
+    const marker = 'const app = new ConsoleApp();';
+    if (!source.includes(`${marker}\nwindow.app = app;`)) {
+      throw new Error('public/js/app.js 缺少应用初始化锚点，无法生成延迟启动入口');
+    }
+    return source.replace(
+      `${marker}\nwindow.app = app;`,
+      `window.__CR_FRONTEND_CREATE_APP__ = function () {\n  const instance = new ConsoleApp();\n  window.app = instance;\n  return instance;\n};`
+    );
+  }
+  if (url === '/js/admin.js') {
+    const marker = "document.addEventListener('DOMContentLoaded', () => {\n  adminApp = new AdminApp();\n});";
+    if (!source.includes(marker)) {
+      throw new Error('public/js/admin.js 缺少管理端初始化锚点，无法生成延迟启动入口');
+    }
+    return source.replace(
+      marker,
+      `window.__CR_FRONTEND_CREATE_ADMIN_APP__ = function () {\n  adminApp = new AdminApp();\n  window.adminApp = adminApp;\n  return adminApp;\n};`
+    );
+  }
+  return source;
+}
+
+function classifyPage(definitions, page) {
+  const { groups, corePaths, shellCssPath, bootstrapJsPath, standalone } = definitions[page];
+  const byUrl = new Map();
+  for (const group of groups) for (const url of group.urls) byUrl.set(url, group);
+  return {
+    groups,
+    corePaths,
+    shellCssPath,
+    bootstrapJsPath,
+    standalone,
+    groupFor(url) { return byUrl.get(url) || null; }
   };
 }
 
 function buildDefinitions(publicDir) {
   const consoleHtml = readText(path.join(publicDir, 'pages/console.html'));
   const adminHtml = readText(path.join(publicDir, 'pages/admin.html'));
-  const consoleTagSet = new Set([...collectTags(consoleHtml, 'js'), ...collectTags(consoleHtml, 'css')].map(tag => tag.path));
-  const adminTagSet = new Set([...collectTags(adminHtml, 'js'), ...collectTags(adminHtml, 'css')].map(tag => tag.path));
-
-  const consoleGroups = [
-    makeGroup('console-shell-js', 'js', [
-      '/vendor/blora-2.1.0/blora.global.js',
-      '/js/model-icon.js',
-      '/js/blora-select-icons.js',
-      '/js/blora-foundation.js',
-      '/js/blora-dialog.js',
-      '/js/theme-runtime.js',
-      '/js/liquid-optics.js',
-      '/js/liquid-switch.js',
-      '/js/liquid-glass.js',
-      '/js/theme.js',
-      '/js/i18n.js',
-      '/js/shared/model-multiplier.js',
-      '/js/dom.js',
-      '/js/popup-notices.js',
-      '/js/edition-badge.js',
-      '/js/oauth-client-icon.js',
-      '/js/vendor/fluent-icons.js',
-      '/js/model-identity.js',
-      '/js/provider-model-picker.js',
-      '/js/time-format.js',
-      '/js/suspension-banner.js',
-      '/js/plugin-runtime.js'
-    ]),
-    makeGroup('console-shell-css', 'css', [
-      '/vendor/blora-2.1.0/blora.flat.css',
-      '/vendor/blora-2.1.0/tokens.dark.css',
-      '/css/themes.css',
-      '/css/model-identity.css',
-      '/css/model-trace.css',
-      '/css/provider-model-picker.css',
-      '/css/main.css',
-      '/css/sidebar-blora.css',
-      '/css/console-blora.css',
-      '/css/badges-blora.css',
-      '/css/progress-blora.css',
-      '/css/sliders-blora.css',
-      '/css/toggles-blora.css',
-      '/css/liquid-glass.css',
-      '/css/popup-notices.css',
-      '/css/edition-badge.css',
-      '/css/fluent-icons.css',
-      '/css/harness-icons.css',
-      '/css/mobile-tabbar.css',
-      '/css/mobile-pages.css',
-      '/css/liquid-material.css'
-    ], { liquid: true }),
-    makeGroup('console-core', 'js', ['/js/app/core.js'], { deps: ['console-shell-js'] }),
-    makeGroup('console-model', 'js', [
-      '/js/app/model-library-00-core.js',
-      '/js/app/model-library-01-filters.js',
-      '/js/app/model-library-02-order.js',
-      '/js/app/model-library-03-quota.js',
-      '/js/app/model-library-04-render.js',
-      '/js/app/model-library-04-render-1.js',
-      '/js/app/model-library-04-render-2.js',
-      '/js/app/model-library-04-render-3.js',
-      '/js/app/model-library-05-provider-key-picker.js',
-      '/js/app/model-library-06-key-binding.js',
-      '/js/app/model-library-07-sticky-selection.js',
-      '/js/app/model-library-08-batch-bind.js',
-      '/js/shared/model-library-filter-bar.js',
-      '/js/shared/benchmark-rankings.js',
-      '/js/shared/harness-icons.js',
-      '/js/client-config.js',
-      '/js/app/client-config.js',
-      '/js/app/usage-logs.js',
-      '/js/app/testing.js',
-      '/js/app/model-test-tasks.js',
-      '/js/app/api-keys-01-tags.js',
-      '/js/app/api-keys-02-sort-model-picker.js',
-      '/js/app/api-keys-02-sort-model-picker-1.js',
-      '/js/app/api-keys-02-sort-model-picker-2.js',
-      '/js/app/api-keys-02-sort-model-picker-3.js',
-      '/js/app/api-keys-02-sort-model-picker-4.js',
-      '/js/app/api-keys-02-sort-model-picker-5.js',
-      '/js/app/api-keys-03-options-permissions.js',
-      '/js/app/api-keys-04-members.js',
-      '/js/app/api-keys-05-inline-rename.js',
-      '/js/app/settings.js'
-    ], { deps: ['console-core'] }),
-    makeGroup('console-model-css', 'css', [
-      '/css/my-upstream.css',
-      '/css/model-library-console.css',
-      '/css/model-library-filter.css',
-      '/css/config-dialog-blora.css',
-      '/css/provider-quota-stats.css',
-      '/css/quota-cycle-report.css',
-      '/css/blora-agent.css',
-      '/css/blora-agent-watch.css'
-    ]),
-    makeGroup('console-api', 'js', [
-      '/js/app/api-keys-00-oauth-cards.js'
-    ], { deps: ['console-core', 'console-model'] }),
-    makeGroup('console-api-css', 'css', ['/css/api-keys.css']),
-    makeGroup('console-upstream', 'js', [
-      '/js/app/my-upstream.js',
-      '/js/app/my-team-models.js'
-    ], { deps: ['console-core', 'console-model'] }),
-    makeGroup('console-stats', 'js', [
-      '/js/app/stats-00-project-work.js',
-      '/js/app/stats-01-overview.js',
-      '/js/app/stats-02-trends-leaderboard.js',
-      '/js/app/stats-03-chart-engine.js',
-      '/js/app/stats-04-charts-tables.js',
-      '/js/app/usage-logs.js',
-      '/js/app/balance.js',
-      '/js/stats-bento-desktop.js',
-      '/js/stats-mobile-ios27.js',
-      '/js/multi-dimension-chart.js',
-      '/js/provider-quota-stats.js',
-      '/js/quota-cycle-report.js'
-    ], { deps: ['console-core', 'console-model'] }),
-    makeGroup('console-stats-css', 'css', [
-      '/css/stats-blora.css',
-      '/css/stats-bento-desktop.css',
-      '/css/multi-dimension-chart.css',
-      '/css/project-work.css',
-      '/css/project-work-blora.css',
-      '/css/leaderboard-blora.css',
-      '/css/balance-blora.css'
-    ]),
-    makeGroup('console-sessions', 'js', [
-      '/js/vendor/marked.min.js',
-      '/js/app/sessions.js',
-      '/js/app/session-summary.js'
-    ], { deps: ['console-core', 'console-model', 'console-stats'] }),
-    makeGroup('console-sessions-css', 'css', ['/css/sessions-blora.css']),
-    makeGroup('console-settings', 'js', [
-      '/js/app/security.js',
-      '/js/app/policy-audit.js'
-    ], { deps: ['console-core', 'console-model'] }),
-    makeGroup('console-settings-css', 'css', [
-      '/css/settings.css',
-      '/css/admin-policies-blora.css',
-      '/css/settings-blora.css'
-    ]),
-    makeGroup('console-policy', 'js', [
-      '/js/app/prompts.js',
-      '/js/app/suites.js',
-      '/js/app/policy-audit.js'
-    ], { deps: ['console-core', 'console-model'] }),
-    makeGroup('console-policy-css', 'css', [
-      '/css/suites-blora.css',
-      '/css/audit-logs-blora.css',
-      '/css/prompts-blora.css'
-    ]),
-    makeGroup('console-agent', 'js', [
-      '/js/blora-step-up.js',
-      '/js/ba-pty.js',
-      '/js/ba-right-panel.js',
-      '/js/blora-agent.js',
-      '/js/blora-agent-watch.js'
-    ], { deps: ['console-core', 'console-model'] }),
-    makeGroup('console-agent-css', 'css', [
-      '/vendor/xterm-5.5.0/xterm.css',
-      '/css/blora-agent.css',
-      '/css/blora-agent-watch.css'
-    ])
-  ];
-
-  const adminGroups = [
-    makeGroup('admin-shell-js', 'js', [
-      '/vendor/blora-2.1.0/blora.global.js',
-      '/js/model-icon.js',
-      '/js/blora-select-icons.js',
-      '/js/blora-foundation.js',
-      '/js/blora-dialog.js',
-      '/js/theme-runtime.js',
-      '/js/liquid-optics.js',
-      '/js/liquid-switch.js',
-      '/js/liquid-glass.js',
-      '/js/theme.js',
-      '/js/i18n.js',
-      '/js/shared/model-multiplier.js',
-      '/js/dom.js',
-      '/js/popup-notices.js',
-      '/js/edition-badge.js',
-      '/js/oauth-client-icon.js',
-      '/js/vendor/fluent-icons.js',
-      '/js/model-identity.js',
-      '/js/provider-model-picker.js',
-      '/js/time-format.js',
-      '/js/suspension-banner.js',
-      '/js/plugin-runtime.js'
-    ]),
-    makeGroup('admin-shell-css', 'css', [
-      '/vendor/blora-2.1.0/blora.flat.css',
-      '/vendor/blora-2.1.0/tokens.dark.css',
-      '/css/themes.css',
-      '/css/model-identity.css',
-      '/css/model-library-blora.css',
-      '/css/admin-library-manager.css',
-      '/css/model-trace.css',
-      '/css/provider-model-picker.css',
-      '/css/main.css',
-      '/css/admin-model-library-base.css',
-      '/css/settings.css',
-      '/css/retention-settings.css',
-      '/css/edition-badge.css',
-      '/css/sidebar-blora.css',
-      '/css/badges-blora.css',
-      '/css/progress-blora.css',
-      '/css/sliders-blora.css',
-      '/css/toggles-blora.css',
-      '/css/liquid-glass.css',
-      '/css/popup-notices.css',
-      '/css/provider-quota-stats.css',
-      '/css/quota-cycle-report.css',
-      '/css/fluent-icons.css',
-      '/css/harness-icons.css',
-      '/css/mobile-tabbar.css',
-      '/css/mobile-pages.css',
-      '/css/liquid-material.css'
-    ], { liquid: true }),
-    makeGroup('admin-bootstrap', 'js', [
-      '/js/admin/core.js',
-      '/js/admin/models-00-list.js',
-      '/js/shared/benchmark-rankings.js',
-      '/js/admin/models-01-editor.js',
-      '/js/admin/models-02-batch.js',
-      '/js/admin/models-03-sticky-series.js',
-      '/js/admin/providers-00-sticky.js',
-      '/js/admin/providers-01-form-keys.js',
-      '/js/admin/providers-02-batch.js',
-      '/js/admin/providers-02-batch-1.js',
-      '/js/admin/providers-02-batch-2.js',
-      '/js/admin/providers-02-batch-3.js',
-      '/js/admin/providers-03-proxy.js',
-      '/js/admin/providers-04-quota-import.js',
-      '/js/admin/providers-04-quota-import-1.js',
-      '/js/admin/providers-04-quota-import-2.js',
-      '/js/admin/providers-04-quota-import-3.js',
-      '/js/admin/providers-04-quota-import-4.js',
-      '/js/admin/providers-04-quota-import-5.js',
-      '/js/admin/provider-tags.js',
-      '/js/admin/script-ai.js',
-      '/js/admin/teams-00-list.js',
-      '/js/admin/teams-01-members.js',
-      '/js/admin/teams-02-models.js',
-      '/js/admin/testing.js',
-      '/js/admin/models-00-list.js',
-      '/js/admin/settings.js',
-      '/js/admin/oauth-clients.js',
-      '/js/benchmark-ranking-config.js',
-      '/js/request-quota-config.js',
-      '/js/agent-web-config.js',
-      '/js/admin/update.js',
-      '/js/admin.js'
-    ], { deps: ['admin-shell-js'] }),
-    makeGroup('admin-bootstrap-css', 'css', [
-      '/css/admin-teams-blora.css',
-      '/css/admin-models-blora.css',
-      '/css/admin-providers-blora.css',
-      '/css/admin-settings-blora.css',
-      '/css/admin-plugins-blora.css',
-      '/css/admin-dialogs-blora.css',
-      '/css/admin-model-library-console.css',
-      '/css/model-library-filter.css',
-      '/css/admin-model-library.css'
-    ]),
-    makeGroup('admin-stats', 'js', [
-      '/js/admin/stats-00-multidimension.js',
-      '/js/stats-bento-desktop.js',
-      '/js/stats-mobile-ios27.js',
-      '/js/admin/stats-01-overview.js',
-      '/js/admin/stats-02-message-latency.js',
-      '/js/admin/stats-03-chart-engine.js',
-      '/js/admin/stats-04-chart-tables.js',
-      '/js/multi-dimension-chart.js',
-      '/js/provider-quota-stats.js',
-      '/js/quota-cycle-report.js',
-      '/js/admin/logs-01-usage-logs.js',
-      '/js/admin/billing-data.js'
-    ], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-stats-css', 'css', [
-      '/css/admin-stats-blora.css',
-      '/css/stats-bento-desktop.css',
-      '/css/multi-dimension-chart.css'
-    ]),
-    makeGroup('admin-users', 'js', ['/js/admin/users.js'], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-users-css', 'css', ['/css/admin-users-blora.css']),
-    makeGroup('admin-policy', 'js', [
-      '/js/admin-policies.js',
-      '/js/admin-policies-data.js',
-      '/js/admin-policies-editor.js',
-      '/js/admin-policies-members.js',
-      '/js/admin-policies-exceptions.js',
-      '/js/admin-policies-notify.js'
-    ], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-policy-css', 'css', ['/css/admin-policies-blora.css']),
-    makeGroup('admin-models', 'js', ['/js/shared/benchmark-rankings.js', '/js/admin/testing.js'], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-providers', 'js', [], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-teams', 'js', [], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-logs', 'js', [
-      '/js/admin/logs-00-error-logs.js',
-      '/js/admin/logs-02-audit.js',
-      '/js/admin/logs-03-custom-prompts.js'
-    ], { deps: ['admin-bootstrap', 'admin-stats'] }),
-    makeGroup('admin-logs-css', 'css', [
-      '/css/admin-error-logs-blora.css',
-      '/css/admin-audit-logs-blora.css',
-      '/css/admin-prompts-blora.css'
-    ]),
-    makeGroup('admin-settings', 'js', [
-      '/js/admin/settings.js',
-      '/js/admin/oauth-clients.js',
-      '/js/benchmark-ranking-config.js',
-      '/js/request-quota-config.js',
-      '/js/agent-web-config.js',
-      '/js/admin/update.js'
-    ], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-settings-css', 'css', [
-      '/css/admin-settings-blora.css',
-      '/css/admin-dialogs-blora.css'
-    ]),
-    makeGroup('admin-library', 'js', [
-      '/js/admin-library-i18n.js',
-      '/js/shared/model-library-filter-bar.js',
-      '/js/admin-library-console-view.js',
-      '/js/admin-model-library.js',
-      '/js/admin-library-team-rules.js',
-      '/js/admin-library-integration.js'
-    ], { deps: ['admin-bootstrap'] }),
-    makeGroup('admin-library-css', 'css', [
-      '/css/admin-model-library-console.css',
-      '/css/model-library-filter.css',
-      '/css/admin-model-library.css'
-    ])
-  ];
-
-  // The loader and the startup scripts are intentionally kept outside the
-  // deferred shell.  Their URLs also receive content hashes.
-  const consoleStandalone = [
-    { name: 'console-liquid-boot', kind: 'js', url: '/js/liquid-boot.js', sync: true },
-    { name: 'console-startup', kind: 'js', url: '/js/console-startup.js', sync: true },
-    { name: 'console-startup-css', kind: 'css', url: '/css/console-startup.css', sync: true },
-    { name: 'console-module-trace', kind: 'js', url: '/js/model-trace.js', module: true }
-  ];
-  const adminStandalone = [
-    { name: 'admin-liquid-boot', kind: 'js', url: '/js/liquid-boot.js', sync: true },
-    { name: 'admin-startup', kind: 'js', url: '/js/console-startup.js', sync: true },
-    { name: 'admin-startup-css', kind: 'css', url: '/css/console-startup.css', sync: true },
-    { name: 'admin-module-trace', kind: 'js', url: '/js/model-trace.js', module: true }
-  ];
-
-  for (const group of [...consoleGroups, ...adminGroups]) {
-    for (const url of group.urls) {
-      const target = group.name.startsWith('console-')
-        ? consoleTagSet
-        : adminTagSet;
-      if (!target.has(url)) {
-        throw new Error(`分组 ${group.name} 包含页面未引用的资源: ${url}`);
+  const pages = {};
+  for (const page of ['console', 'admin']) {
+    const html = page === 'console' ? consoleHtml : adminHtml;
+    const jsTags = collectTags(html, 'js');
+    const cssTags = collectTags(html, 'css');
+    const isAdmin = page === 'admin';
+    const lazyJs = isAdmin ? ADMIN_LAZY_URLS : CONSOLE_LAZY_URLS;
+    const lazyCss = isAdmin ? ADMIN_LAZY_CSS : CONSOLE_LAZY_CSS;
+    const lazyGroups = (isAdmin ? ADMIN_LAZY_GROUPS : CONSOLE_LAZY_GROUPS).map(group => makeGroup(group.name, group.kind, group.urls, {
+      deps: group.deps,
+      module: group.module
+    }));
+    const standalonePaths = new Set(['/js/liquid-boot.js', '/js/console-startup.js']);
+    const coreSource = jsTags.map(tag => tag.path).filter(url => !lazyJs.has(url) && !standalonePaths.has(url));
+    const coreGroup = makeGroup(isAdmin ? 'admin-core' : 'console-core', 'js', coreSource, { bootstrap: true });
+    const shellCssSource = cssTags.map(tag => tag.path).filter(url => !lazyCss.has(url) && url !== '/css/console-startup.css');
+    const shellCssGroup = makeGroup(isAdmin ? 'admin-shell-css' : 'console-shell-css', 'css', shellCssSource, {
+      liquid: cssTags.some(tag => tag.liquid)
+    });
+    const sectionCssGroup = makeGroup(isAdmin ? 'admin-section-css' : 'console-section-css', 'css', cssTags.map(tag => tag.path).filter(url => lazyCss.has(url)));
+    const groups = [coreGroup, ...lazyGroups, shellCssGroup, sectionCssGroup];
+    const standalone = [
+      makeGroup(`${page}-liquid-boot`, 'js', ['/js/liquid-boot.js'], { sync: true }),
+      makeGroup(`${page}-startup-css`, 'css', ['/css/console-startup.css'], { sync: true }),
+      makeGroup(`${page}-startup-js`, 'js', ['/js/console-startup.js'], { sync: true })
+    ];
+    const paths = new Set([...jsTags, ...cssTags].map(tag => tag.path));
+    for (const group of groups) {
+      for (const url of group.urls) {
+        if (!paths.has(url)) throw new Error(`${page} 分组包含页面未引用的资源: ${url}`);
       }
     }
+    const assigned = [...standalone, ...groups].flatMap(group => group.urls);
+    const counts = new Map();
+    for (const url of assigned) counts.set(url, (counts.get(url) || 0) + 1);
+    for (const url of paths) {
+      if (!counts.has(url)) throw new Error(`${page} 页面存在未归组的前端资源: ${url}`);
+      if (counts.get(url) !== 1) throw new Error(`${page} 页面前端资源被重复归组: ${url}`);
+    }
+    pages[page] = {
+      groups,
+      standalone,
+      routes: isAdmin ? ADMIN_ROUTES : CONSOLE_ROUTES,
+      corePaths: coreSource,
+      shellCssPath: shellCssSource,
+      bootstrapJsPath: coreSource,
+      sectionCssPath: sectionCssGroup.urls,
+      jsTags,
+      cssTags
+    };
   }
-
+  pages.console.standalone = pages.console.standalone;
   return {
-    console: { groups: consoleGroups, standalone: consoleStandalone, routes: CONSOLE_ROUTES },
-    admin: { groups: adminGroups, standalone: adminStandalone, routes: ADMIN_ROUTES }
+    console: { ...pages.console, groupDefs: pages.console.groups, routes: pages.console.routes },
+    admin: { ...pages.admin, groupDefs: pages.admin.groups, routes: pages.admin.routes }
   };
 }
 
-function writeAsset(outDir, name, content) {
-  const hash = hashContent(content);
-  const filename = `${name}.${hash}.${name.endsWith('-css') || /css$/.test(name) ? 'css' : 'js'}`;
-  const file = path.join(outDir, filename);
-  fs.writeFileSync(file, content);
-  return { file: `/frontend/${filename}`, bytes: Buffer.byteLength(content), hash };
+function routeClosure(groups, routes) {
+  const byName = new Map(groups.map(group => [group.name, group]));
+  const result = {};
+  for (const [route, names] of Object.entries(routes)) {
+    const ordered = [];
+    const visit = (name, stack = new Set()) => {
+      if (ordered.includes(name)) return;
+      if (stack.has(name)) throw new Error(`前端资源组存在循环依赖: ${name}`);
+      const group = byName.get(name);
+      if (!group) throw new Error(`未知前端资源组: ${name}`);
+      stack.add(name);
+      for (const dep of group.deps) visit(dep, stack);
+      stack.delete(name);
+      ordered.push(name);
+    };
+    for (const name of names) visit(name);
+    result[route] = ordered;
+  }
+  return result;
+}
+
+function renderHtml(sourceHtml, page, pageManifest, definitions, state) {
+  const def = definitions[page];
+  const allTags = [...def.jsTags, ...def.cssTags].sort((a, b) => a.start - b.start);
+  if (!allTags.length) throw new Error(`${page} 页面没有可优化的外部资源`);
+  const groupByUrl = new Map();
+  for (const group of def.groups) for (const url of group.urls) groupByUrl.set(url, group);
+  const coreGroup = def.groups.find(group => group.bootstrap);
+  const shellCssGroup = def.groups.find(group => group.name.endsWith('-shell-css'));
+  const sectionCssGroup = def.groups.find(group => group.name.endsWith('-section-css'));
+  const sectionCssUrls = new Set(sectionCssGroup?.urls || []);
+  const shellCssUrls = new Set(shellCssGroup?.urls || []);
+  const emitted = new Set();
+  const replacements = [];
+  const standaloneFiles = new Map([
+    ['/js/liquid-boot.js', `${page}-liquid-boot`],
+    ['/js/console-startup.js', `${page}-startup-js`],
+    ['/css/console-startup.css', `${page}-startup-css`]
+  ]);
+  const tagFor = (name, kind, entry) => {
+    if (kind === 'css') {
+      return `<link rel="stylesheet" href="${entry.file}" data-crewrouter-group="${name}"${entry.liquid ? ' data-crewrouter-skin="liquid"' : ''}>`;
+    }
+    return `<script src="${entry.file}" data-crewrouter-group="${name}"${entry.module ? ' type="module"' : ''}${entry.module ? '' : ' defer'}></script>`;
+  };
+  const emitGroup = (group) => {
+    if (!group || emitted.has(group.name)) return '';
+    emitted.add(group.name);
+    const entry = pageManifest.groups[group.name];
+    if (!entry) throw new Error(`${page} 缺少资源组: ${group.name}`);
+    return tagFor(group.name, group.kind, entry);
+  };
+
+  for (const tag of allTags) {
+    const standaloneName = standaloneFiles.get(tag.path);
+    if (standaloneName) {
+      const entry = pageManifest.standalone[standaloneName];
+      if (tag.path.endsWith('.css')) {
+        replacements.push({ ...tag, html: `<link rel="stylesheet" href="${entry.file}" data-crewrouter-standalone="startup-css">` });
+      } else {
+        const kind = tag.path.endsWith('liquid-boot.js') ? 'liquid-boot' : 'startup-js';
+        replacements.push({ ...tag, html: `<script src="${entry.file}" data-crewrouter-standalone="${kind}"></script>` });
+      }
+      continue;
+    }
+    const group = groupByUrl.get(tag.path);
+    if (!group) {
+      // A static resource (run icon, etc.) is intentionally left alone.
+      replacements.push({ ...tag, html: tag.raw });
+      continue;
+    }
+    // Keep original CSS order exact: shell CSS is emitted at its first
+    // position, while route CSS is emitted as a merged lazy block at its own
+    // first position so cascade semantics remain identical.
+    if (group.name === shellCssGroup?.name && sectionCssGroup) {
+      const firstShell = def.cssTags.find(item => shellCssUrls.has(item.path));
+      const firstSection = def.cssTags.find(item => sectionCssUrls.has(item.path));
+      if (firstSection && firstShell && firstSection.start < firstShell.start && tag === firstSection) {
+        const section = emitGroup(sectionCssGroup);
+        const shell = emitGroup(shellCssGroup);
+        replacements.push({ ...tag, html: `${section}\n  ${shell}` });
+        continue;
+      }
+    }
+    if (group.kind === 'css' && (group.name === shellCssGroup?.name || group.name === sectionCssGroup?.name)) {
+      const first = def.cssTags.find(item => (group.urls || []).includes(item.path));
+      if (tag !== first) {
+        replacements.push({ ...tag, html: '' });
+        continue;
+      }
+      replacements.push({ ...tag, html: emitGroup(group) });
+      continue;
+    }
+    if (group.kind === 'js') {
+      if (group.bootstrap || group.name === coreGroup?.name) {
+        const first = def.jsTags.find(item => group.urls.includes(item.path));
+        if (tag !== first) {
+          replacements.push({ ...tag, html: '' });
+          continue;
+        }
+        replacements.push({ ...tag, html: emitGroup(group) });
+        continue;
+      }
+      const first = def.jsTags.find(item => group.urls.includes(item.path));
+      if (tag !== first) {
+        replacements.push({ ...tag, html: '' });
+        continue;
+      }
+      replacements.push({ ...tag, html: '' });
+      continue;
+    }
+    replacements.push({ ...tag, html: '' });
+  }
+
+  // Ensure both core CSS and core JS exist even if a future page reorder moves
+  // the first occurrence after an inline script.
+  if (!emitted.has(shellCssGroup.name)) {
+    const target = replacements.find(item => item.html.includes('data-crewrouter-standalone="startup-js"'));
+    if (!target) throw new Error(`${page} 缺少样式插入点`);
+    target.html += `\n  ${emitGroup(shellCssGroup)}`;
+  }
+  if (!emitted.has(coreGroup.name)) {
+    const target = replacements.find(item => item.html.includes(`data-crewrouter-group="${shellCssGroup.name}"`));
+    if (!target) throw new Error(`${page} 缺少脚本插入点`);
+    target.html += `\n  ${emitGroup(coreGroup)}`;
+  }
+  const loader = `<script>${state.loader}</script>`;
+  const coreTarget = replacements.find(item => item.html.includes(`data-crewrouter-group="${coreGroup.name}"`));
+  if (!coreTarget) throw new Error(`${page} 缺少脚本核心组`);
+  coreTarget.html += `\n  <script>window.__CR_FRONTEND_STATE__=${JSON.stringify(state.frontendState)};</script>\n  ${loader}`;
+
+  let html = '';
+  let cursor = 0;
+  for (const item of replacements) {
+    html += sourceHtml.slice(cursor, item.start);
+    html += item.html;
+    cursor = item.end;
+  }
+  html += sourceHtml.slice(cursor);
+  html = html.replace('</head>', `  <meta name="crewrouter-frontend" content="${hashContent(html)}">\n</head>`);
+  return html;
 }
 
 function buildAssets({ publicDir = DEFAULT_PUBLIC_DIR, outDir = DEFAULT_OUT_DIR, label = 'frontend' } = {}) {
@@ -536,7 +537,7 @@ function buildAssets({ publicDir = DEFAULT_PUBLIC_DIR, outDir = DEFAULT_OUT_DIR,
   })() : null;
   fs.mkdirSync(outDir, { recursive: true });
   const nextFiles = new Set();
-  const manifest = { version: 1, generatedAt: new Date().toISOString(), assets: {}, pages: {} };
+  const manifest = { version: 3, generatedAt: new Date().toISOString(), assets: {}, pages: {} };
 
   const emit = (name, kind, source, options = {}) => {
     const code = kind === 'css' ? minifyCss(source, esbuild, name) : minifyJs(source, esbuild, name);
@@ -557,62 +558,88 @@ function buildAssets({ publicDir = DEFAULT_PUBLIC_DIR, outDir = DEFAULT_OUT_DIR,
   };
 
   for (const page of ['console', 'admin']) {
-    const pageDef = definitions[page];
-    for (const standalone of pageDef.standalone) {
-      const file = publicPath(publicDir, standalone.url);
-      const source = readText(file);
+    const def = definitions[page];
+    for (const standalone of def.standalone) {
+      const source = readText(publicPath(publicDir, standalone.urls[0]));
       emit(standalone.name, standalone.kind, source, { module: standalone.module });
     }
-    for (const group of pageDef.groups) {
-      if (!group.urls.length) continue;
-      const parts = group.urls.map(url => readText(publicPath(publicDir, url)));
+    for (const group of def.groups) {
+      const parts = group.urls.map(url => {
+        const source = readText(publicPath(publicDir, url));
+        // In-page startup markers are in the core bundles; css order is kept
+        // by concatenating source files in their original HTML order below.
+        return { url, source };
+      });
+      parts.sort((a, b) => {
+        const sourceOrder = page === 'console' ? def.jsTags.concat(def.cssTags) : def.jsTags.concat(def.cssTags);
+        const ai = sourceOrder.findIndex(tag => tag.path === a.url);
+        const bi = sourceOrder.findIndex(tag => tag.path === b.url);
+        return ai - bi;
+      });
+      const transformed = parts.map(part => renderStartupAnchor(part.url, part.source));
       const source = group.kind === 'css'
-        ? parts.map((part, index) => `/* ${group.urls[index]} */\n${part}`).join('\n')
-        : parts.map((part, index) => `/* ${group.urls[index]} */\n${part}`).join('\n;\n');
-      emit(group.name, group.kind, source, { liquid: group.liquid });
+        ? transformed.map((part, index) => `/* ${parts[index].url} */\n${part}`).join('\n')
+        : transformed.map((part, index) => `/* ${parts[index].url} */\n${part}`).join('\n;\n');
+      emit(group.name, group.kind, source, { module: group.module, liquid: group.liquid });
     }
   }
 
-  // The API/upstream alias groups share their canonical bundle.  Keep route
-  // records explicit so the loader can resolve aliases without extra network
-  // requests.
   for (const page of ['console', 'admin']) {
-    const pageDef = definitions[page];
-    const pageRoutes = {};
-    for (const [route, groupNames] of Object.entries(pageDef.routes)) {
-      const groups = [];
-      const visit = (name) => {
-        if (groups.includes(name)) return;
-        const group = pageDef.groups.find(item => item.name === name);
-        if (!group) return;
-        for (const dep of group.deps) visit(dep);
-        groups.push(name);
-      };
-      for (const name of groupNames) visit(name);
-      pageRoutes[route] = groups;
-    }
+    const def = definitions[page];
+    const groups = def.groups;
+    const routes = routeClosure(groups, def.routes);
     manifest.pages[page] = {
-      groups: Object.fromEntries(pageDef.groups.filter(group => group.urls.length).map(group => [group.name, {
-        kind: group.kind,
-        asset: group.name,
-        deps: group.deps,
-        ...(group.liquid ? { liquid: true } : {})
-      }])),
-      routes: pageRoutes
+      groups: Object.fromEntries(groups.map(group => {
+        const asset = manifest.assets[group.name];
+        return [group.name, {
+          kind: group.kind,
+          file: asset.file,
+          hash: asset.hash,
+          bytes: asset.bytes,
+          brotliBytes: asset.brotliBytes,
+          deps: group.deps,
+          ...(group.module ? { module: true } : {}),
+          ...(group.liquid ? { liquid: true } : {}),
+          ...(group.bootstrap ? { bootstrap: true } : {})
+        }];
+      })),
+      routes,
+      standalone: Object.fromEntries(def.standalone.map(group => {
+        const asset = manifest.assets[group.name];
+        return [group.name, {
+          kind: group.kind,
+          file: asset.file,
+          hash: asset.hash,
+          bytes: asset.bytes,
+          brotliBytes: asset.brotliBytes,
+          ...(group.sync ? { sync: true } : {})
+        }];
+      })),
+      bootstrapGroups: {
+        css: def.groups.find(group => group.name.endsWith('-shell-css'))?.name || '',
+        js: def.groups.find(group => group.bootstrap)?.name || ''
+      }
     };
   }
-
-  const manifestText = JSON.stringify(manifest, null, 2) + '\n';
-  fs.writeFileSync(path.join(outDir, 'manifest.json'), manifestText);
+  const loader = minifyJs(readText(LOADER_FILE), esbuild, 'frontend-loader');
+  const sourceHtml = {
+    console: readText(path.join(publicDir, 'pages/console.html')),
+    admin: readText(path.join(publicDir, 'pages/admin.html'))
+  };
+  const htmlOutput = {};
+  for (const page of ['console', 'admin']) {
+    const state = { loader, frontendState: { page, manifest } };
+    htmlOutput[page] = renderHtml(sourceHtml[page], page, manifest.pages[page], definitions, state);
+    fs.writeFileSync(path.join(outDir, `${page}.html`), htmlOutput[page]);
+    nextFiles.add(`${page}.html`);
+  }
+  fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   for (const filename of fs.readdirSync(outDir)) {
-    if (!nextFiles.has(filename) && filename !== 'manifest.json' && /\.(?:js|css)$/.test(filename)) {
-      try { fs.unlinkSync(path.join(outDir, filename)); } catch {}
+    if (!nextFiles.has(filename) && filename !== 'manifest.json') {
+      try { fs.unlinkSync(path.join(outDir, filename)); } catch (_) {}
     }
   }
-  const loader = readText(LOADER_FILE);
-  fs.writeFileSync(path.join(outDir, 'loader.js'), minifyJs(loader, esbuild, 'frontend-loader'));
-
-  return { manifest, manifestText, outDir, publicDir, label, oldManifest, definitions };
+  return { manifest, manifestText: JSON.stringify(manifest, null, 2) + '\n', outDir, publicDir, label, oldManifest, definitions, html: htmlOutput };
 }
 
 function main() {
@@ -625,12 +652,23 @@ function main() {
   const outDir = path.resolve(option('--out-dir', DEFAULT_OUT_DIR));
   const result = buildAssets({ publicDir, outDir });
   const groups = Object.values(result.manifest.pages).flatMap(page => Object.values(page.groups));
-  const totalRaw = groups.reduce((sum, group) => sum + (result.manifest.assets[group.asset]?.bytes || 0), 0);
-  const totalBrotli = groups.reduce((sum, group) => sum + (result.manifest.assets[group.asset]?.brotliBytes || 0), 0);
+  const totalRaw = groups.reduce((sum, group) => sum + (group.bytes || 0), 0);
+  const totalBrotli = groups.reduce((sum, group) => sum + (group.brotliBytes || 0), 0);
   console.log(`[frontend] 构建完成: ${outDir}`);
-  console.log(`[frontend] ${Object.keys(result.manifest.assets).length} 个哈希资源，业务组 ${totalRaw} B / Brotli ${totalBrotli} B`);
+  console.log(`[frontend] ${Object.keys(result.manifest.assets).length} 个哈希资源，页面组 ${totalRaw} B / Brotli ${totalBrotli} B`);
 }
 
 if (require.main === module) main();
 
-module.exports = { buildAssets, buildDefinitions, collectTags, normalizeUrl, hashContent, CONSOLE_ROUTES, ADMIN_ROUTES, DEFAULT_PUBLIC_DIR, DEFAULT_OUT_DIR };
+module.exports = {
+  buildAssets,
+  buildDefinitions,
+  collectTags,
+  normalizeUrl,
+  hashContent,
+  CONSOLE_ROUTES,
+  ADMIN_ROUTES,
+  DEFAULT_PUBLIC_DIR,
+  DEFAULT_OUT_DIR,
+  LOADER_FILE
+};
