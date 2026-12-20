@@ -112,7 +112,13 @@ async function ensureAgentSchema(db = pool) {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  await db.query(`ALTER TABLE agent_error_reports ADD COLUMN IF NOT EXISTS report_type VARCHAR(32) NOT NULL DEFAULT 'tool_error'`);
+  await db.query(`ALTER TABLE agent_error_reports ADD COLUMN IF NOT EXISTS source VARCHAR(16) NOT NULL DEFAULT ''`);
+  await db.query(`ALTER TABLE agent_error_reports ADD COLUMN IF NOT EXISTS context JSONB NOT NULL DEFAULT '{}'::jsonb`);
   await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_error_reports_created ON agent_error_reports (created_at DESC)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_error_reports_type_created ON agent_error_reports (report_type, created_at DESC)`);
+  await db.query(`ALTER TABLE agent_error_reports ADD COLUMN IF NOT EXISTS conversation_id INTEGER`);
+  await db.query(`ALTER TABLE agent_error_reports ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb`);
 }
 
 module.exports = { ensureAgentSchema };

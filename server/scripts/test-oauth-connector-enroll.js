@@ -131,7 +131,7 @@ async function fixture(pool) {
     );
     CREATE TABLE agent_messages (
       id SERIAL PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
-      role VARCHAR(16) NOT NULL, content TEXT, tool_calls JSONB, tool_call_id VARCHAR(100),
+      role VARCHAR(16) NOT NULL, content TEXT, tool_calls JSONB, attachments JSONB, tool_call_id VARCHAR(100),
       tool_name VARCHAR(80), created_at TIMESTAMPTZ DEFAULT now()
     );
   `);

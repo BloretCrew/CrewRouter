@@ -272,6 +272,7 @@
               <tr>
                 <th>${t('时间')}</th>
                 <th>${t('用户')}</th>
+                <th>${t('类型')}</th>
                 <th>${t('失败工具')}</th>
                 <th>${t('报错信息')}</th>
                 <th>${t('会话')}</th>
@@ -283,13 +284,21 @@
                 const msg = (report.error_message || '').replace(/\s+/g, ' ').trim();
                 const shortMsg = msg.length > 70 ? msg.slice(0, 70) + '…' : msg;
                 const transcriptCount = Array.isArray(report.transcript) ? report.transcript.length : (report.message_count || 0);
+                const isConversation = report.report_type === 'conversation';
+                const sourceId = report.thread_id != null ? report.thread_id
+                  : (report.conversation_id != null ? report.conversation_id : null);
+                const meta = report.metadata && typeof report.metadata === 'object' ? report.metadata : {};
+                const conversationSummary = [meta.title, meta.model].filter(Boolean).join(' · ') || msg;
+                const summary = isConversation ? conversationSummary : msg;
+                const shortSummary = summary.length > 70 ? summary.slice(0, 70) + '…' : summary;
                 return `
                 <tr style="cursor:pointer;" onclick="adminApp.showAgentReportDetail(${idx})">
                   <td style="white-space:nowrap;">${CRTime.formatTime(report.created_at)}</td>
                   <td>${escapeHtml(report.username || String(report.user_id || '-'))}</td>
-                  <td style="font-size:12px;">${escapeHtml(report.tool_name || '-')}</td>
-                  <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(msg)}">${escapeHtml(shortMsg || '-')}</td>
-                  <td style="white-space:nowrap;">${transcriptCount} ${t('条消息')}</td>
+                  <td style="font-size:12px;">${escapeHtml(isConversation ? t('完整会话报告') : t('工具失败'))}</td>
+                  <td style="font-size:12px;">${escapeHtml(isConversation ? (meta.source || '-') : (report.tool_name || '-'))}</td>
+                  <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(summary)}">${escapeHtml(shortSummary || '-')}</td>
+                  <td style="white-space:nowrap;">${sourceId != null ? `#${sourceId} · ` : ''}${transcriptCount} ${t('条消息')}</td>
                   <td><button class="blora-button" onclick="event.stopPropagation();adminApp.showAgentReportDetail(${idx})" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
                 </tr>`;
               }).join('')}
@@ -303,27 +312,38 @@
     },
 
     agentReportPlainText(report) {
+      const isConversation = report.report_type === 'conversation';
+      const sourceId = report.thread_id != null ? report.thread_id
+        : (report.conversation_id != null ? report.conversation_id : null);
+      const metadata = report.metadata && typeof report.metadata === 'object' ? report.metadata : {};
       const lines = [
         `${t('时间')}: ${CRTime.formatTime(report.created_at)}`,
         `${t('用户')}: ${report.username || report.user_id || '-'}`,
-        `${t('会话 ID')}: ${report.thread_id || '-'}`,
+        `${t('报告类型')}: ${isConversation ? t('完整会话报告') : t('工具失败')}`,
+        `${t('会话 ID')}: ${sourceId != null ? `#${sourceId}${metadata.source ? ` (${metadata.source})` : ''}` : '-'}`,
         `${t('失败工具')}: ${report.tool_name || '-'}`,
         `${t('报错信息')}:`,
-        report.error_message || '-',
-        '',
-        `--- ${t('完整会话')} ---`
+        report.error_message || '-'
       ];
+      if (metadata.title) lines.push(`${t('标题')}: ${metadata.title}`);
+      if (metadata.model) lines.push(`${t('模型')}: ${metadata.model}`);
+      if (metadata.system_prompt) lines.push(`${t('系统提示词')}: ${metadata.system_prompt}`);
+      lines.push('', `--- ${t('完整会话')} ---`);
       const transcript = Array.isArray(report.transcript) ? report.transcript : [];
-      const roleLabel = { user: t('用户'), assistant: t('助手'), tool: t('工具'), system: t('系统'), reasoning: t('思考') };
+      const roleLabel = { user: t('用户'), assistant: t('助手'), tool: t('工具'), system: t('系统'), reasoning: t('思考'), recap: t('复核') };
       for (const entry of transcript) {
         const label = roleLabel[entry.role] || entry.role || '-';
         lines.push('');
         lines.push(`[${label}]${entry.tool_name ? ` ${entry.tool_name}` : ''}`);
+        if (entry.reasoning) lines.push(`${t('思考过程')}: ${entry.reasoning}`);
         if (entry.tool_calls) {
           const meta = entry.tool_calls;
           if (meta.status) lines.push(`${t('状态')}: ${meta.status}`);
           if (meta.error) lines.push(`${t('报错')}: ${meta.error}`);
           if (meta.arguments) lines.push(`${t('参数')}: ${meta.arguments}`);
+        }
+        if (Array.isArray(entry.attachments) && entry.attachments.length) {
+          lines.push(`${t('附件')}: ${entry.attachments.map(item => `${item.filename || item.kind || ''} (${item.mime || ''}, ${item.byte_size || 0}B)`).join(', ')}`);
         }
         lines.push(String(entry.content || ''));
       }
@@ -353,28 +373,51 @@
       if (!report) return;
 
       const transcript = Array.isArray(report.transcript) ? report.transcript : [];
-      const roleLabel = { user: t('用户'), assistant: t('助手'), tool: t('工具'), system: t('系统'), reasoning: t('思考') };
+      const roleLabel = { user: t('用户'), assistant: t('助手'), tool: t('工具'), system: t('系统'), reasoning: t('思考'), recap: t('复核') };
       const statusTone = (status) => status === 'failed' ? 'var(--destructive)' : status === 'succeeded' ? 'var(--status-success, #259566)' : 'var(--muted-foreground)';
+      const preStyle = 'white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;';
       const transcriptHtml = transcript.length ? transcript.map((entry) => {
         const label = roleLabel[entry.role] || entry.role || '-';
         const tone = entry.role === 'tool' && entry.tool_calls?.status ? statusTone(entry.tool_calls.status) : 'var(--muted-foreground)';
         const metaBits = [];
         if (entry.tool_calls?.status) metaBits.push(`<span style="color:${tone};font-weight:600;">${escapeHtml(entry.tool_calls.status)}</span>`);
         if (entry.tool_name) metaBits.push(escapeHtml(entry.tool_name));
+        if (entry.connector_sequence != null) metaBits.push(`#${escapeHtml(String(entry.connector_sequence))}`);
+        const attachments = Array.isArray(entry.attachments) && entry.attachments.length
+          ? `<div style="font-size:12px;color:var(--muted-foreground);margin:4px 0;">${t('附件')}: ${entry.attachments.map(item => escapeHtml(`${item.filename || item.kind || '-'}${item.mime ? ` (${item.mime})` : ''}`)).join(' · ')}</div>`
+          : '';
+        const reasoning = entry.reasoning
+          ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:4px;">${t('思考过程')}</div><pre class="error-detail-pre" style="${preStyle}">${escapeHtml(String(entry.reasoning))}</pre>`
+          : '';
+        const args = entry.tool_calls?.arguments
+          ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:4px;">${t('参数')}</div><pre class="error-detail-pre" style="${preStyle}">${escapeHtml(String(entry.tool_calls.arguments))}</pre>`
+          : '';
         return `<div style="margin-bottom:10px;">
           <div style="font-size:12px;color:var(--muted-foreground);margin-bottom:2px;">${escapeHtml(label)}${metaBits.length ? ' · ' + metaBits.join(' · ') : ''}</div>
-          <pre class="error-detail-pre" style="white-space:pre-wrap;word-break:break-word;max-height:280px;overflow:auto;">${escapeHtml(String(entry.content || ''))}${entry.tool_calls?.error ? `\n${t('报错')}: ${escapeHtml(String(entry.tool_calls.error))}` : ''}</pre>
+          ${attachments}
+          <pre class="error-detail-pre" style="${preStyle}">${escapeHtml(String(entry.content || ''))}${entry.tool_calls?.error ? `\n${t('报错')}: ${escapeHtml(String(entry.tool_calls.error))}` : ''}</pre>
+          ${args}${reasoning}
         </div>`;
       }).join('') : `<p class="error-detail-empty">${t('没有会话内容')}</p>`;
 
+      const isConversation = report.report_type === 'conversation';
+      const sourceId = report.thread_id != null ? report.thread_id
+        : (report.conversation_id != null ? report.conversation_id : null);
+      const metadata = report.metadata && typeof report.metadata === 'object' ? report.metadata : {};
       const rows = [
         [t('时间'), CRTime.formatTime(report.created_at)],
         [t('用户'), escapeHtml(report.username || (report.user_id != null ? `ID: ${report.user_id}` : '-'))],
-        [t('会话 ID'), report.thread_id != null ? String(report.thread_id) : '-'],
+        [t('报告类型'), escapeHtml(isConversation ? t('完整会话报告') : t('工具失败'))],
+        [t('会话 ID'), sourceId != null ? escapeHtml(`#${sourceId}${metadata.source ? ` (${metadata.source})` : ''}`) : '-'],
         [t('失败工具'), escapeHtml(report.tool_name || '-')],
         [t('调用 ID'), escapeHtml(report.tool_call_id || '-')],
         [t('会话消息数'), String(Array.isArray(report.transcript) ? report.transcript.length : (report.message_count || 0))]
       ];
+      if (metadata.title) rows.push([t('标题'), escapeHtml(String(metadata.title))]);
+      if (metadata.model) rows.push([t('模型'), escapeHtml(String(metadata.model))]);
+      if (metadata.system_prompt) rows.push([t('系统提示词'), `<pre class="error-detail-pre" style="${preStyle}">${escapeHtml(String(metadata.system_prompt))}</pre>`]);
+      if (metadata.temperature != null) rows.push(['Temperature', escapeHtml(String(metadata.temperature))]);
+      if (metadata.max_tokens != null) rows.push(['Max Tokens', escapeHtml(String(metadata.max_tokens))]);
 
       const content = document.getElementById('errorDetailContent');
       const pageRows = [

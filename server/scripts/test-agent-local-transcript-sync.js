@@ -10,8 +10,15 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../public/js/blora-agent.js'), 'utf8');
 const context = vm.createContext({
-  window: {},
-  document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+  window: { addEventListener: () => {}, removeEventListener: () => {} },
+  document: {
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    hidden: false,
+  },
   console,
   setInterval,
   clearInterval,
@@ -370,6 +377,97 @@ async function main() {
   assert.match(page.messages.at(-1).content, /plan/);
   await page.runLocalCommand('/cancel');
   assert.match(page.messages.at(-1).content, /没有运行/);
+
+  // The polling snapshot must merge into existing row objects so tool cards,
+  // image previews and expanded details keep their DOM identity.
+  page._messageRowIds = new WeakMap();
+  const userObj = {
+    role: 'user', content: '看图',
+    attachments: [{ id: 'att_x', kind: 'image', filename: 'a.png', mime: 'image/png', byte_size: 3, dataUrl: 'data:image/png;base64,AAAA' }],
+  };
+  const toolObj = {
+    role: 'tool', tool_name: 'read_file', tool_call_id: 'c1', content: 'partial',
+    tool_calls: { status: 'running', arguments: { path: 'a' } },
+  };
+  const assistantObj = { role: 'assistant', content: '' };
+  page.messages = [userObj, toolObj, assistantObj];
+  const beforeDisplay = page.displayMessages();
+  assert.ok(beforeDisplay.every(message => Number.isInteger(message._rowId)));
+  page.messages = page.reconcileLocalMessages([
+    { role: 'user', content: '看图', attachments: [{ id: 'att_x', kind: 'image', filename: 'a.png', mime: 'image/png', byte_size: 3 }] },
+    { role: 'tool', tool_name: 'read_file', tool_call_id: 'c1', content: 'done', tool_calls: { status: 'succeeded', arguments: { path: 'a' } }, connector_sequence: 5 },
+    { role: 'assistant', content: '完整回答', connector_sequence: 6 },
+  ]);
+  assert.equal(page.messages.length, 3);
+  assert.strictEqual(page.messages[0], userObj);
+  assert.strictEqual(page.messages[1], toolObj);
+  assert.strictEqual(page.messages[2], assistantObj);
+  assert.equal(toolObj.content, 'done');
+  assert.equal(toolObj.tool_calls.status, 'succeeded');
+  assert.equal(assistantObj.content, '完整回答');
+  assert.equal(userObj.attachments[0].dataUrl, 'data:image/png;base64,AAAA');
+  const afterDisplay = page.displayMessages();
+  assert.deepEqual(afterDisplay.slice(0, 2).map(message => message._rowId), beforeDisplay.map(message => message._rowId));
+  assert.equal(afterDisplay.length, 3);
+
+  // Optimistic tail rows not yet persisted are preserved, while a snapshot
+  // assistant replaces the local placeholder instead of duplicating it.
+  const pendingUser = { role: 'user', content: '排队的消息', _new: true };
+  const pendingAssistant = { role: 'assistant', content: '', _new: true };
+  page.messages = [userObj, assistantObj, pendingUser, pendingAssistant];
+  page.messages = page.reconcileLocalMessages([
+    { role: 'user', content: '看图', attachments: [{ id: 'att_x', kind: 'image', filename: 'a.png', mime: 'image/png', byte_size: 3 }] },
+    { role: 'assistant', content: '完整回答', connector_sequence: 6 },
+  ]);
+  assert.strictEqual(page.messages[2], pendingUser);
+  assert.strictEqual(page.messages[3], pendingAssistant);
+  page.messages = page.reconcileLocalMessages([
+    { role: 'user', content: '看图' },
+    { role: 'assistant', content: '完整回答', connector_sequence: 6 },
+    { role: 'user', content: '排队的消息', connector_sequence: 8 },
+    { role: 'assistant', content: '排队后的回答', connector_sequence: 9 },
+  ]);
+  assert.equal(page.messages.filter(message => message.role === 'assistant').length, 2);
+  assert.equal(page.messages.at(-1).content, '排队后的回答');
+
+  // Switching to another idle local thread clears the previous thread's
+  // streaming indicator instead of marking the new thread as running.
+  page.mode = 'chat';
+  page.runLocation = 'local';
+  page.connectorId = 'conn_switch';
+  page.connectorById = () => ({ id: 'conn_switch', online: true });
+  page.activeId = 1;
+  page.localThreadId = 1;
+  page.streaming = true;
+  page.messages = [{ role: 'user', content: 'still running' }];
+  page.stopLocalEvents = () => {};
+  page.syncRightPanel = () => {};
+  page.setLoading = () => {};
+  page.fadeThreadOut = async () => {};
+  page.fadeThreadIn = () => {};
+  page.renderAgentMode = () => {};
+  page.renderWorkspaceSelection = () => {};
+  page.renderConnectorStatus = () => {};
+  page.connectLocalEvents = async () => {};
+  page.refreshLocalPending = async () => {};
+  page.loadHistory = async () => {};
+  page.renderThread = () => {};
+  page.setModel = () => {};
+  page.setStreaming = (value) => { page.streaming = value; };
+  context.fetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({
+      id: 7, connectorId: 'conn_switch', daemonSessionId: 'ses_7', connectorSequence: 3,
+      modelId: '', permissionMode: 'default', messages: [{ role: 'user', content: 'idle thread' }],
+      latestRun: { request_id: 'req_done', status: 'succeeded' },
+    }),
+  });
+  await page.loadLocalThread(7);
+  assert.equal(page.activeId, 7);
+  assert.equal(page.localThreadId, 7);
+  assert.equal(page.streaming, false, 'an idle thread must not inherit the previous thread streaming state');
+  assert.equal(page.messages.length, 1);
+  assert.equal(page.messages[0].content, 'idle thread');
 
   console.log('Local transcript fallback: snapshot, suppression and completion verified.');
 }

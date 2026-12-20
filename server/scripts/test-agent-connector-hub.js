@@ -117,7 +117,7 @@ async function fixture(cluster) {
     );
     CREATE TABLE agent_messages (
       id SERIAL PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
-      role VARCHAR(16) NOT NULL, content TEXT, tool_calls JSONB, tool_call_id TEXT, tool_name TEXT,
+      role VARCHAR(16) NOT NULL, content TEXT, tool_calls JSONB, attachments JSONB, tool_call_id TEXT, tool_name TEXT,
       created_at TIMESTAMPTZ DEFAULT now()
     );
   `);

@@ -158,6 +158,13 @@ const { CONNECTOR_RELAY_METHODS } = require('../utils/agent-connector-protocol')
 for (const method of ['files.list', 'files.read', 'files.write', 'processes.list', 'processes.output', 'processes.kill']) {
   assert.ok(CONNECTOR_RELAY_METHODS.includes(method), `${method} must be relayable`);
 }
+for (const method of ['attachments.upload.begin', 'attachments.upload.chunk', 'attachments.upload.finish', 'attachments.upload.abort']) {
+  assert.ok(CONNECTOR_RELAY_METHODS.includes(method), `${method} must be relayable`);
+}
+assert.match(agentSource, /uploadLocalAttachments\(threadId/, 'local images must be uploaded to the connector before running');
+assert.match(agentSource, /reconcileLocalMessages\(/, 'transcript polling must reconcile rows instead of replacing them');
+assert.match(agentSource, /reportCurrentConversation\(/, 'message context menu must expose conversation reporting');
+assert.match(consoleHtml, /data-bubble-action="report"/, 'report menu item is missing');
 require('./test-agent-right-panel');
 
 console.log('Agent run-location and daemon UI contract: select wiring and daemon relay verified.');

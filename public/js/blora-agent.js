@@ -237,6 +237,36 @@
     }
     return String(value);
   };
+  async function fetchWithTimeout(url, init = {}, timeoutMs = 15000) {
+    if (typeof AbortController !== 'function') {
+      return fetch(url, init);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error(t('请求超时，请稍后重试'));
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function normalizeAttachmentList(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(item => {
+      if (!item || typeof item !== 'object') return null;
+      const meta = {
+        id: item.id ?? null,
+        kind: String(item.kind || 'file'),
+        filename: String(item.filename || item.name || ''),
+        mime: String(item.mime || ''),
+        byte_size: Number(item.byte_size ?? item.bytes ?? 0) || 0,
+      };
+      if (item.dataUrl) meta.dataUrl = item.dataUrl;
+      return meta;
+    }).filter(Boolean);
+  }
   const normalizeMessage = (source, index) => {
     if (!source || typeof source !== 'object' || typeof source.role !== 'string' || !source.role) return null;
     const normalized = {
@@ -353,16 +383,16 @@
       thread.replaceChildren();
     }
     const old = new Map();
+    const openRows = new Map();
     for (let node = thread.firstElementChild; node; node = node.nextElementSibling) {
       if (!node.dataset.exiting && node._rowKey) old.set(node._rowKey, node);
+      if (node._rowKey && node.matches?.('details')) openRows.set(node._rowKey, node.open);
     }
     // The third tool wraps the first two in a group without changing their call IDs.
-    let calls = null;
-    if (!live) {
-      calls = new Map();
-      for (const node of thread.querySelectorAll('details[data-call]')) {
-        if (node.dataset.call) calls.set(node.dataset.call, node.open);
-      }
+    // Preserve expanded/collapsed details even while live updates rebuild rows.
+    const calls = new Map();
+    for (const node of thread.querySelectorAll('details[data-call]')) {
+      if (node.dataset.call) calls.set(node.dataset.call, node.open);
     }
     let cursor = thread.firstElementChild;
     let addedActivity = null;
@@ -382,6 +412,7 @@
       if (!inPlace && (!row || row._source !== source)) {
         const fresh = Dom.parseHTML(html).firstElementChild;
         if (!fresh) continue;
+        if (!row && fresh.matches?.('details') && openRows.has(key)) fresh.open = openRows.get(key);
         const thought = fresh.querySelector('.ba-thinking-detail pre') || (fresh.matches('.ba-thinking-detail') && fresh.querySelector('pre'));
         if (thought && live && motion() && !compactWatch && !fresh.matches('.ba-activity')) revealText(thought, row?.querySelector('pre'));
         const body = fresh.querySelector('.ba-markdown');
@@ -391,8 +422,11 @@
           body._source = body.innerHTML;
           revealText(body, prev);
         } else if (body) body._source = body.innerHTML;
+        if (fresh.matches?.('details[data-call]') && calls.has(fresh.dataset.call)) {
+          fresh.open = calls.get(fresh.dataset.call);
+        }
         for (const tool of fresh.querySelectorAll('details[data-call]')) {
-          if (calls?.has(tool.dataset.call)) {
+          if (calls.has(tool.dataset.call)) {
             tool.open = calls.get(tool.dataset.call);
             if (tool.open && !row) fresh.open = true;
           }
@@ -1456,6 +1490,37 @@
       };
     },
 
+    dataUrlToBlob(dataUrl) {
+      const match = /^data:([^;,]+)?;base64,(.*)$/s.exec(String(dataUrl || ''));
+      if (!match) throw new Error(t('图片数据无效'));
+      const binary = atob(match[2]);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: match[1] || 'image/png' });
+    },
+
+    async uploadLocalAttachments(threadId, attachments = []) {
+      const images = (Array.isArray(attachments) ? attachments : [])
+        .filter(item => item && item.kind === 'image' && item.dataUrl);
+      if (!images.length) return [];
+      const form = new FormData();
+      for (const item of images) {
+        const blob = this.dataUrlToBlob(item.dataUrl);
+        form.append('files', blob, item.filename || 'image.png');
+      }
+      const response = await fetch(`/api/connectors/threads/${encodeURIComponent(threadId)}/attachments`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: await this.csrfHeaders(),
+        body: form,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || t('图片上传失败'));
+      const refs = Array.isArray(data.attachments) ? data.attachments : [];
+      if (refs.length !== images.length) throw new Error(t('图片上传失败'));
+      return refs;
+    },
+
     async uploadFiles(fileList) {
       if (this.mode !== 'manage' && this.mode !== 'chat') return;
       const files = Array.from(fileList || []);
@@ -1612,6 +1677,14 @@
       return `<div class="ba-message-attachments">${attachments.map(item => {
         const id = Number(item.id);
         const label = item.filename || `#${id}`;
+        const preview = item.kind === 'image' && typeof item.dataUrl === 'string'
+          && /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(item.dataUrl)
+          ? item.dataUrl : '';
+        if (preview) {
+          return `<span class="ba-message-attachment ba-message-attachment--image" title="${Dom.escapeHtml(label)}">`
+            + `<img class="ba-message-attachment__thumb" src="${Dom.escapeHtml(preview)}" alt="${Dom.escapeHtml(label)}">`
+            + '</span>';
+        }
         const canReference = this.mode === 'manage' && Number.isInteger(id);
         return `<span class="ba-message-attachment">${Dom.escapeHtml(label)}`
           + (canReference ? ` <button type="button" class="ba-message-attachment__ref" data-reference-attachment="${id}">${Dom.escapeHtml(t('重新引用'))}</button>` : '')
@@ -2641,32 +2714,50 @@
         } else if (this.mode === 'chat' && this.runLocation === 'local') {
           // Show every session on the local daemon, not only threads created
           // through CR. Unbound daemon sessions are bound on first click.
-          const [threadsResponse, sessionsResponse] = await Promise.all([
-            fetch('/api/connectors/threads', { credentials: 'same-origin' }),
-            this.connectorId
-              ? fetch(`/api/connectors/${encodeURIComponent(this.connectorId)}/sessions`, { credentials: 'same-origin' }).catch(() => null)
-              : Promise.resolve(null),
-          ]);
+          // Bound threads come from CR's database, so render them even when
+          // the daemon session list is slow or temporarily unavailable.
+          const threadsResponse = await fetchWithTimeout('/api/connectors/threads', { credentials: 'same-origin' }, 12000);
           const threadData = threadsResponse.ok ? await threadsResponse.json() : [];
           const allThreads = Array.isArray(threadData) ? threadData : [];
           const bound = allThreads.filter(thread => thread.connectorId === this.connectorId);
+          const localTitle = item => item.title || t('本机会话');
+          const localMeta = item => (item.unbound ? t('未绑定 · 本机') : (this.connectorById(item.connectorId)?.name || t('本机')));
+          if (bound.length) {
+            // Render CR-bound threads immediately; the daemon list is enrichment.
+            this.threads = bound;
+            this.renderHistory(bound, localTitle, localMeta);
+          }
           const boundSessions = new Set(bound.map(thread => thread.daemonSessionId));
           let unbound = [];
-          if (sessionsResponse?.ok) {
-            const data = await sessionsResponse.json().catch(() => ({}));
-            unbound = (Array.isArray(data.sessions) ? data.sessions : [])
-              .filter(session => session?.sessionId && !boundSessions.has(session.sessionId))
-              // 旧版 daemon 仍会把 [recap] 复核子会话列进来，这里按标题前缀兜底隐藏。
-              .filter(session => !/^\[recap/.test(String(session.title || '')))
-              .slice(0, 100)
-              .map(session => ({ ...session, unbound: true }));
+          let sessionRows = [];
+          if (this.connectorId) {
+            try {
+              const sessionsResponse = await fetchWithTimeout(
+                `/api/connectors/${encodeURIComponent(this.connectorId)}/sessions`,
+                { credentials: 'same-origin' }, 8000);
+              if (sessionsResponse.ok) {
+                const data = await sessionsResponse.json().catch(() => ({}));
+                sessionRows = Array.isArray(data.sessions) ? data.sessions : [];
+                unbound = sessionRows
+                  .filter(session => session?.sessionId && !boundSessions.has(session.sessionId))
+                  // 旧版 daemon 仍会把 [recap] 复核子会话列进来，这里按标题前缀兜底隐藏。
+                  .filter(session => !/^\[recap/.test(String(session.title || '')))
+                  .slice(0, 100)
+                  .map(session => ({ ...session, unbound: true }));
+              }
+            } catch (_) { /* 连接器会话列表失败时仍展示已绑定的本机会话 */ }
           }
-          this.threads = [...bound, ...unbound];
-          this.renderHistory(
-            this.threads,
-            item => item.title || t('本机会话'),
-            item => (item.unbound ? t('未绑定 · 本机') : (this.connectorById(item.connectorId)?.name || t('本机')))
-          );
+          const sessionStatus = new Map(sessionRows.map(session => [session.sessionId, session]));
+          const boundWithStatus = bound.map(thread => {
+            const remote = sessionStatus.get(thread.daemonSessionId);
+            if (!remote) return thread;
+            return {
+              ...thread,
+              running: Boolean(thread.running || remote.status === 'running' || remote.run_status === 'running' || remote.runStatus === 'running'),
+            };
+          });
+          this.threads = [...boundWithStatus, ...unbound];
+          this.renderHistory(this.threads, localTitle, localMeta);
         } else if (this.mode === 'imagine') {
           const response = await fetch('/api/agent/images', { credentials: 'same-origin' });
           if (response.status === 404) return this.showUnavailable();
@@ -2743,9 +2834,17 @@
         return;
       }
       const itemHtml = item => {
-        const isRunning = Boolean(item.running || item.status === 'running' || (this.streaming && !item.unbound && Number(item.id) === Number(this.activeId)));
+        const isActive = !item.unbound && Number(item.id) === Number(this.activeId);
+        const isRunning = Boolean(
+          item.running
+          || item.status === 'running'
+          || item.run_status === 'running'
+          || item.runStatus === 'running'
+          || item.latestRun?.status === 'running'
+          || (this.streaming && isActive)
+        );
         return `
-        <button type="button" data-initial="${Dom.escapeHtml(Array.from(titleOf(item).trim())[0] || 'B')}" class="chat-row ba-history__item${!item.unbound && Number(item.id) === Number(this.activeId) ? ' is-active' : ''}"${isRunning ? ' data-status="running"' : ''} data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
+        <button type="button" data-initial="${Dom.escapeHtml(Array.from(titleOf(item).trim())[0] || 'B')}" class="chat-row ba-history__item${isActive ? ' is-active' : ''}"${isRunning ? ' data-status="running"' : ''} data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
           <strong>${Dom.escapeHtml(titleOf(item))}</strong><time>${Dom.escapeHtml(timeOf(item))}</time>
           <small>${Dom.escapeHtml(item.preview || metaOf(item))}</small>
         </button>
@@ -2857,6 +2956,9 @@
     },
 
     async loadConversation(id) {
+      this.abort?.abort();
+      this.stopLocalEvents();
+      this.setStreaming(false);
       this.setLoading(true, t('正在加载对话…'));
       try {
         const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
@@ -2864,7 +2966,13 @@
         const data = await response.json();
         await this.fadeThreadOut();
         this.activeId = data.id;
-        this.messages = Array.isArray(data.messages) ? data.messages : [];
+        this.messages = Array.isArray(data.messages) ? data.messages.map(message => {
+          const meta = message?.meta && typeof message.meta === 'object' ? message.meta : null;
+          return {
+            ...message,
+            ...(meta && Array.isArray(meta.attachments) ? { attachments: normalizeAttachmentList(meta.attachments) } : {}),
+          };
+        }) : [];
         this._resetThreadWindow();
         if (data.model) {
           this.setModel(data.model);
@@ -2898,6 +3006,9 @@
     },
 
     async loadThread(id) {
+      this.abort?.abort();
+      this.stopLocalEvents();
+      this.setStreaming(false);
       this.setLoading(true, t('正在加载对话…'));
       try {
         const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
@@ -2932,70 +3043,96 @@
     async loadLocalThread(id) {
       const version = ++this.localContextVersion;
       this.stopLocalEvents();
+      // Switching threads must never inherit the previous thread's running
+      // indicator, pending cards or streaming state.
+      this.setStreaming(false);
       this.localSession = null;
+      this.localThreadId = null;
+      this.localStopped = false;
+      this.localInterrupted = null;
+      this.localReviewReady = false;
+      this.localApprovals = [];
+      this.localInputs = [];
+      this.localRecap = null;
+      this.localPlan = null;
+      this.currentRequestId = null;
+      this.currentRunId = null;
+      this.crRunRequestId = null;
+      this.pendingUserEchoes = [];
+      this.localSequence = 0;
+      this.localAssistant = '';
+      this.localReasoning = '';
       this.syncRightPanel();
       this.setLoading(true, t('正在加载会话…'));
       try {
-        const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
+        const response = await fetchWithTimeout(`/api/connectors/threads/${id}`, { credentials: 'same-origin' }, 20000);
         if (version !== this.localContextVersion) return;
-        if (!response.ok) return this.appendError(t('本机会话加载失败'));
+        if (!response.ok) {
+          const failure = await response.json().catch(() => ({}));
+          this.appendError(failure.error || t('本机会话加载失败'));
+          return;
+        }
         const data = await response.json();
         if (version !== this.localContextVersion) return;
         if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
         await this.fadeThreadOut();
         if (version !== this.localContextVersion) return;
-      this.activeId = data.id;
-      this.localThreadId = data.id;
-      this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
-      this._pendingRefresh = null;
-      this.messages = Array.isArray(data.messages) ? data.messages : [];
-      this._resetThreadWindow();
-      if (data.modelId) this.setModel(data.modelId);
-      if (data.permissionMode) {
-        const permission = document.getElementById('baPermission');
-        if (permission) permission.value = data.permissionMode;
-      }
-      this.localAssistant = '';
-      this.localReasoning = '';
-      this.localApprovals = [];
-      this.localInputs = [];
-      this.localRecap = null;
-      this.localPlan = data.plan || null;
-      this.recapOverride = null;
-      try {
-        const saved = localStorage.getItem(`baRecap:${this.connectorId}:${this.localThreadId}`);
-        if (saved !== null) this.recapOverride = saved === 'true';
-      } catch (_) {}
-      this.pendingUserEchoes = [];
-      const latestRun = data.latestRun;
-      this.currentRequestId = latestRun?.request_id || null;
-      this.currentRunId = latestRun?.run_id || null;
-      this.crRunRequestId = latestRun?.status === 'running' ? (latestRun.request_id || null) : null;
-      this.localSequence = Number(data.connectorSequence || 0);
-      this.localInterrupted = latestRun?.status === 'interrupted' ? latestRun.request_id : null;
-      this.localReviewReady = latestRun?.status === 'interrupted' && !!latestRun.reviewed_at;
-      this.localStopped = latestRun?.status === 'running';
-      if (data.agentMode) this.agentMode = data.agentMode;
-      if (data.workspaceId) this.selectedWorkspaceId = data.workspaceId;
-      this.renderAgentMode();
-      this.renderWorkspaceSelection();
-      this.renderThread();
-      this.fadeThreadIn();
-      this.renderConnectorStatus();
-      this.localSequence = Number(data.connectorSequence || 0);
-      const connector = this.connectorById(this.connectorId);
-      if (connector?.online) {
-        // Keep a session-level stream open even without a CR-owned run so a
-        // TUI run on the same session appears here in real time.
-        const runningRequestId = latestRun?.status === 'running' ? latestRun.request_id : null;
-        if (runningRequestId) this.setStreaming(true);
-        this.connectLocalEvents(this.localThreadId, runningRequestId || null).catch(() => {});
-        // Pending questions/approvals also exist for TUI-origin runs, which
-        // have no CR ledger row. Always reconcile from the connector instead
-        // of only when `latestRun` is a running CR request.
-        await this.refreshLocalPending();
-      }
-      this.loadHistory();
+        this.activeId = data.id;
+        this.localThreadId = data.id;
+        this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
+        this._pendingRefresh = null;
+        this.messages = Array.isArray(data.messages) ? data.messages.map(row => ({
+          ...row,
+          attachments: normalizeAttachmentList(row.attachments),
+        })) : [];
+        this._resetThreadWindow();
+        if (data.modelId) this.setModel(data.modelId);
+        if (data.permissionMode) {
+          const permission = document.getElementById('baPermission');
+          if (permission) permission.value = data.permissionMode;
+        }
+        this.localAssistant = '';
+        this.localReasoning = '';
+        this.localApprovals = [];
+        this.localInputs = [];
+        this.localRecap = null;
+        this.localPlan = data.plan || null;
+        this.recapOverride = null;
+        try {
+          const saved = localStorage.getItem(`baRecap:${this.connectorId}:${this.localThreadId}`);
+          if (saved !== null) this.recapOverride = saved === 'true';
+        } catch (_) {}
+        this.pendingUserEchoes = [];
+        const latestRun = data.latestRun;
+        this.currentRequestId = latestRun?.request_id || null;
+        this.currentRunId = latestRun?.run_id || null;
+        this.crRunRequestId = latestRun?.status === 'running' ? (latestRun.request_id || null) : null;
+        this.localSequence = Number(data.connectorSequence || 0);
+        this.localInterrupted = latestRun?.status === 'interrupted' ? latestRun.request_id : null;
+        this.localReviewReady = latestRun?.status === 'interrupted' && !!latestRun.reviewed_at;
+        this.localStopped = latestRun?.status === 'running';
+        if (data.agentMode) this.agentMode = data.agentMode;
+        if (data.workspaceId) this.selectedWorkspaceId = data.workspaceId;
+        this.renderAgentMode();
+        this.renderWorkspaceSelection();
+        this.renderThread();
+        this.fadeThreadIn();
+        this.renderConnectorStatus();
+        const connector = this.connectorById(this.connectorId);
+        if (connector?.online) {
+          // Keep a session-level stream open even without a CR-owned run so a
+          // TUI run on the same session appears here in real time.
+          const runningRequestId = latestRun?.status === 'running' ? latestRun.request_id : null;
+          if (runningRequestId) this.setStreaming(true);
+          this.connectLocalEvents(this.localThreadId, runningRequestId || null).catch(() => {});
+          // Pending questions/approvals also exist for TUI-origin runs, which
+          // have no CR ledger row. Always reconcile from the connector instead
+          // of only when `latestRun` is a running CR request.
+          await this.refreshLocalPending();
+        }
+        this.loadHistory();
+      } catch (error) {
+        if (version === this.localContextVersion) this.appendError(error.message || t('本机会话加载失败'));
       } finally {
         if (version === this.localContextVersion) this.setLoading(false);
       }
@@ -4302,10 +4439,13 @@
       const editBtn = menu.querySelector('[data-bubble-action="edit"]');
       const delBtn = menu.querySelector('[data-bubble-action="delete"]');
       const forkBtn = menu.querySelector('[data-bubble-action="fork"]');
+      const reportBtn = menu.querySelector('[data-bubble-action="report"]');
       if (regenBtn) regenBtn.hidden = role !== 'assistant' || this.streaming || !Number.isFinite(idx);
       if (editBtn) editBtn.hidden = role !== 'user';
       if (delBtn) delBtn.hidden = !isCloudChat || !this.activeId || !Number.isFinite(idx) || this.streaming;
       if (forkBtn) forkBtn.hidden = this.mode === 'imagine';
+      const reportTarget = this.reportTarget();
+      if (reportBtn) reportBtn.hidden = !reportTarget || !Number.isSafeInteger(reportTarget.id) || reportTarget.id < 1 || this.streaming;
 
       this.positionContextMenu(menu, event);
     },
@@ -4320,6 +4460,10 @@
       this.hideBubbleMenu();
       if (!ctx) return;
       const input = document.getElementById('baInput');
+      if (action === 'report') {
+        await this.reportCurrentConversation();
+        return;
+      }
       if (action === 'copy') {
         try {
           await navigator.clipboard.writeText(ctx.text || '');
@@ -4766,6 +4910,44 @@
       }).filter(Boolean);
     },
 
+    reportTarget() {
+      if (this.mode === 'manage') return { source: 'manage', id: Number(this.activeId) };
+      if (this.mode !== 'chat') return null;
+      if (this.runLocation === 'local') return { source: 'local', id: Number(this.localThreadId) };
+      return { source: 'cloud', id: Number(this.activeId) };
+    },
+
+    async reportCurrentConversation() {
+      const target = this.reportTarget();
+      if (!target || !Number.isSafeInteger(target.id) || target.id < 1 || this.streaming) return;
+      const confirmed = await Dialog.confirm(
+        t('报告完整会话'),
+        t('将把本次会话的全部消息、思考内容以及工具调用参数与输出上传给 CrewRouter，管理员可在后台查看。'),
+        { confirmText: t('上传并报告'), cancelText: t('取消') }
+      );
+      if (!confirmed) return;
+      const context = {
+        agentMode: target.source === 'local' ? this.agentMode : undefined,
+        workspaceId: target.source === 'local' ? this.selectedWorkspaceId || undefined : undefined,
+        permissionMode: document.getElementById('baPermission')?.value || undefined,
+        model: this.selectedModel() || undefined,
+        connectorId: target.source === 'local' ? this.connectorId || undefined : undefined,
+      };
+      try {
+        const response = await fetch('/api/agent/error-reports', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ report_type: 'conversation', source: target.source, id: target.id, context }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t('报告上传失败，请稍后重试'));
+        window.app?.showToast?.(t('完整会话已上传报告，管理员可在后台查看。'), 'success');
+      } catch (error) {
+        await Dialog.alert(t('报告失败'), error.message || t('报告上传失败，请稍后重试'));
+      }
+    },
+
     async submitErrorShare(callId, cardEl) {
       const message = this.messages.find(item => item.role === 'tool' && (item._shareKey === callId || String(item.tool_call_id || '') === callId));
       if (!message) return;
@@ -4829,6 +5011,10 @@
         return;
       }
       if (this.streaming || this.pendingApproval) {
+        if (this.mode === 'chat' && (this.draftAttachments || []).length) {
+          this.appendError(t('当前任务运行中，请等待结束后再发送图片或附件'));
+          return;
+        }
         if (this.streaming && !this.pendingApproval && this.mode === 'chat' && this.runLocation === 'local'
           && text && !text.startsWith('/')) {
           return this.queueLocalInput(text, input);
@@ -5012,21 +5198,26 @@
       if (!connector || !connector.online) return this.appendError(t('所选连接器当前离线'));
       const input = document.getElementById('baInput');
       if (input) { input.value = ''; input.style.height = ''; this.syncComposerState(); }
+      const imageAttachments = (Array.isArray(attachments) ? attachments : [])
+        .filter(item => item && item.kind === 'image' && item.dataUrl);
+      const hasImages = imageAttachments.length > 0;
       const { combinedText } = this.buildChatPromptAndImages(rawText, attachments);
-      const text = combinedText || rawText || t('（已附加资料）');
+      const text = combinedText || rawText || (hasImages ? t('请查看图片') : t('（已附加资料）'));
       const displayAttachments = (attachments || []).map(item => ({
         id: item.id,
         kind: item.kind,
         filename: item.filename,
         mime: item.mime,
-        byte_size: item.bytes
+        byte_size: item.bytes,
+        ...(item.kind === 'image' && item.dataUrl ? { dataUrl: item.dataUrl } : {})
       }));
-      this.messages.push({
+      const optimisticUser = {
         role: 'user',
-        content: rawText || t('（已附加资料）'),
+        content: rawText || (hasImages ? t('请查看图片') : t('（已附加资料）')),
         ...(displayAttachments.length ? { attachments: displayAttachments } : {}),
         _new: true
-      });
+      };
+      this.messages.push(optimisticUser);
       // daemon 会把同一条提示再回显一次（user.input），先登记以便去重。
       this.pendingUserEchoes.push(text);
       const assistant = { role: 'assistant', content: '', _new: true };
@@ -5040,20 +5231,39 @@
         const threadId = await this.ensureLocalThread(rawText || displayAttachments[0]?.filename || t('新对话'));
         if (this.localThreadId === threadId) this.saveRecapChoice();
         if (version !== this.localContextVersion) return;
+        const attachmentRefs = await this.uploadLocalAttachments(threadId, imageAttachments);
+        if (version !== this.localContextVersion) return;
+        if (attachmentRefs.length && Array.isArray(optimisticUser.attachments)) {
+          const imageSlots = optimisticUser.attachments.filter(slot => slot.kind === 'image');
+          imageSlots.forEach((slot, index) => {
+            const ref = attachmentRefs[index];
+            if (!ref) return;
+            slot.id = ref.id;
+            slot.kind = ref.kind || slot.kind;
+            slot.mime = ref.mime || slot.mime;
+            slot.filename = ref.name || slot.filename;
+            slot.byte_size = Number(ref.bytes || slot.byte_size) || 0;
+          });
+          this.renderThread();
+        }
         const requestId = `req_${crypto.randomUUID()}`;
         this.currentRequestId = requestId;
         this.localRequestId = requestId;
         this.crRunRequestId = requestId;
         if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
         this._seenUserRequestIds.add(requestId);
-        const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
+        const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text, attachmentRefs);
         if (version !== this.localContextVersion) return;
         if (!response.ok) {
           if (data?.cancelled) {
             if (this.messages[this.messages.length - 1]?.role === 'assistant') this.messages.pop();
             if (this.messages[this.messages.length - 1]?.role === 'user') this.messages.pop();
             this.pendingUserEchoes.pop();
-            if (input) { input.value = text; this.syncComposerState(); }
+            if (input) { input.value = rawText || ''; this.syncComposerState(); }
+            if (!(this.draftAttachments || []).length && attachments.length) {
+              this.draftAttachments = attachments.slice();
+              this.renderAttachments();
+            }
             this.renderThread();
             this.setStreaming(false);
             return;
@@ -5065,11 +5275,20 @@
         await this.connectLocalEvents(threadId, requestId);
       } catch (error) {
         if (version !== this.localContextVersion || error.name === 'AbortError') return;
+        const message = error.message || t('本机运行失败');
         const last = this.messages[this.messages.length - 1];
-        if (last?.role === 'assistant' && !last.content) this.messages.pop();
-        this.appendError(error.message || t('本机运行失败'));
+        if (last?.role === 'assistant' && !last.content) {
+          last.content = message;
+          last._new = true;
+          last._error = true;
+        } else {
+          this.messages.push({ role: 'assistant', content: message, _new: true, _error: true });
+        }
+        this.pendingUserEchoes = this.pendingUserEchoes.filter(item => item !== text);
         this.setStreaming(false);
-        if (this.activeId) await this.loadLocalThread(this.activeId);
+        this.renderConnectorStatus();
+        this.renderThread();
+        if (this.localThreadId) this.loadHistory();
       }
     },
 
@@ -5100,6 +5319,125 @@
         this.syncLocalTranscript(threadId, requestId).catch(() => {});
       }, 1500);
       this.localTranscriptTimer.unref?.();
+    },
+
+    // Merge a persisted transcript snapshot into the live local messages
+    // without replacing existing message objects. Stable object identity keeps
+    // DOM row keys and user-expanded tool/reasoning cards intact.
+    reconcileLocalMessages(incoming) {
+      const existing = Array.isArray(this.messages) ? this.messages : [];
+      const incomingList = Array.isArray(incoming) ? incoming : [];
+      if (!incomingList.length) return existing;
+      const used = new Set();
+      const bySeq = new Map();
+      const byTool = new Map();
+      const byRoleContent = new Map();
+      for (const message of existing) {
+        if (!message || typeof message !== 'object') continue;
+        const seq = Number(message.connector_sequence);
+        if (Number.isFinite(seq) && seq > 0 && !bySeq.has(seq)) bySeq.set(seq, message);
+        if (message.role === 'tool' && message.tool_call_id && !byTool.has(message.tool_call_id)) {
+          byTool.set(message.tool_call_id, message);
+        }
+        if (message.role !== 'tool') {
+          const key = `${message.role}|${message.content || ''}`;
+          if (!byRoleContent.has(key)) byRoleContent.set(key, []);
+          byRoleContent.get(key).push(message);
+        }
+      }
+      const result = [];
+      let maxIncomingSeq = 0;
+      for (const raw of incomingList) {
+        if (!raw || typeof raw !== 'object' || typeof raw.role !== 'string') continue;
+        const seq = Number(raw.connector_sequence);
+        if (Number.isFinite(seq) && seq > maxIncomingSeq) maxIncomingSeq = seq;
+        const incoming = {
+          ...raw,
+          content: messageText(raw.content),
+          reasoning: messageText(raw.reasoning),
+          attachments: normalizeAttachmentList(raw.attachments),
+          ...(raw.tool_calls && typeof raw.tool_calls === 'object' ? { tool_calls: { ...raw.tool_calls } } : {}),
+        };
+        let match = null;
+        if (Number.isFinite(seq) && seq > 0) {
+          const candidate = bySeq.get(seq);
+          if (candidate && !used.has(candidate)) match = candidate;
+        }
+        if (!match && incoming.role === 'tool' && incoming.tool_call_id) {
+          const candidate = byTool.get(incoming.tool_call_id);
+          if (candidate && !used.has(candidate)
+            && (!candidate.tool_name || !incoming.tool_name || candidate.tool_name === incoming.tool_name)) {
+            match = candidate;
+          }
+        }
+        if (!match && incoming.role !== 'tool') {
+          const bucket = byRoleContent.get(`${incoming.role}|${incoming.content || ''}`) || [];
+          match = bucket.find(candidate => !used.has(candidate)) || null;
+        }
+        if (!match && incoming.role === 'user') {
+          const next = incoming.content || '';
+          match = existing.find(candidate => !used.has(candidate) && candidate?.role === 'user'
+            && !candidate.connector_sequence
+            && (!candidate.content || next.startsWith(candidate.content) || (candidate.content || '').startsWith(next))) || null;
+        }
+        if (!match && incoming.role === 'assistant') {
+          match = existing.find(candidate => !used.has(candidate) && candidate?.role === 'assistant'
+            && !candidate.connector_sequence) || null;
+        }
+        if (!match && incoming.role === 'reasoning') {
+          match = existing.find(candidate => !used.has(candidate) && candidate?.role === 'reasoning'
+            && !candidate.connector_sequence) || null;
+        }
+        if (!match) {
+          if (!incoming.attachments.length) delete incoming.attachments;
+          result.push(incoming);
+          continue;
+        }
+        used.add(match);
+        const priorAttachments = normalizeAttachmentList(match.attachments);
+        let nextAttachments = incoming.attachments || [];
+        if (!nextAttachments.length) nextAttachments = priorAttachments;
+        else if (priorAttachments.some(item => item.dataUrl)) {
+          const previews = new Map();
+          for (const item of priorAttachments.filter(entry => entry.dataUrl)) {
+            if (item.id != null) previews.set(String(item.id), item.dataUrl);
+            if (item.filename) previews.set(`${item.kind}|${item.filename}`, item.dataUrl);
+          }
+          nextAttachments = nextAttachments.map(item => {
+            const dataUrl = (item.id != null ? previews.get(String(item.id)) : '')
+              || previews.get(`${item.kind}|${item.filename}`) || '';
+            return dataUrl ? { ...item, dataUrl } : item;
+          });
+        }
+        match.role = incoming.role;
+        match.content = incoming.content;
+        if (raw.reasoning !== undefined) match.reasoning = incoming.reasoning;
+        if (raw.tool_calls !== undefined) {
+          match.tool_calls = raw.tool_calls && typeof raw.tool_calls === 'object' ? { ...raw.tool_calls } : null;
+        }
+        if (raw.tool_name != null) match.tool_name = raw.tool_name;
+        if (raw.tool_call_id != null) match.tool_call_id = raw.tool_call_id;
+        if (Number.isFinite(seq) && seq > 0) match.connector_sequence = seq;
+        if (raw.created_at) match.created_at = raw.created_at;
+        if (nextAttachments.length) match.attachments = nextAttachments;
+        else if (raw.attachments !== undefined) delete match.attachments;
+        delete match._new;
+        result.push(match);
+      }
+      // Keep optimistic/streaming tail rows that the snapshot has not persisted yet.
+      let lastMatchedIndex = -1;
+      existing.forEach((message, index) => { if (used.has(message)) lastMatchedIndex = index; });
+      let tailHasAssistant = result[result.length - 1]?.role === 'assistant';
+      for (let index = lastMatchedIndex + 1; index < existing.length; index += 1) {
+        const message = existing[index];
+        if (!message || typeof message !== 'object' || used.has(message)) continue;
+        const seq = Number(message.connector_sequence);
+        if (Number.isFinite(seq) && seq > 0 && seq <= maxIncomingSeq) continue;
+        if (message.role === 'assistant' && tailHasAssistant) continue;
+        result.push(message);
+        tailHasAssistant = message.role === 'assistant';
+      }
+      return result;
     },
 
     // SSE can be buffered or dropped by an intermediary. Poll the persisted
@@ -5143,10 +5481,14 @@
       const messages = Array.isArray(data.messages) ? data.messages : [];
       if (messages.length) {
         // The persisted transcript includes tool calls and reasoning, so the
-        // fallback shows the same timeline the SSE path would have produced.
-        this.messages = messages.map(message => ({ ...message }));
-        this._resetThreadWindow();
-        const lastAssistant = [...messages].reverse()
+        // fallback shows the same timeline the SSE path would have produced,
+        // while keeping existing rows/objects stable so expanded tool cards
+        // and the DOM do not reset on every poll.
+        const reconciled = this.reconcileLocalMessages(messages);
+        if (Array.isArray(this.messages)) this.messages.splice(0, this.messages.length, ...reconciled);
+        else this.messages = reconciled;
+        this._invalidateMessageRenderCache?.();
+        const lastAssistant = [...this.messages].reverse()
           .find(message => message.role === 'assistant' && message.content);
         this.localAssistant = lastAssistant?.content || '';
         this.localDeltaSuppressed = true;
@@ -5224,7 +5566,7 @@
       } catch (_) { return null; }
     },
 
-    async startLocalRunWithRecovery(threadId, requestId, prompt) {
+    async startLocalRunWithRecovery(threadId, requestId, prompt, attachments = []) {
       const model = this.selectedModel();
       const permission = this.selectedPermission();
       const recap = this.connectorById(this.connectorId)?.supportsRecap ? this.recapOverride ?? undefined : undefined;
@@ -5233,6 +5575,7 @@
           method: 'POST', credentials: 'same-origin',
           headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ prompt, requestId, recap, ...(model ? { model } : {}), permission,
+            ...(attachments.length ? { attachments } : {}),
             ...(permission === 'bypassPermissions' ? { confirmed: true } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
@@ -5883,7 +6226,8 @@
         kind: item.kind,
         filename: item.filename,
         mime: item.mime,
-        byte_size: item.bytes
+        byte_size: item.bytes,
+        ...(item.kind === 'image' && item.dataUrl ? { dataUrl: item.dataUrl } : {})
       }));
       this.messages.push({
         role: 'user',
@@ -5987,11 +6331,15 @@
     },
 
     async persistChat(model, system, temperature, maxTokens) {
-      const payload = this.messages.filter(message => message.role === 'user' || message.role === 'assistant').map(message => ({
-        role: message.role,
-        content: message.content || '',
-        reasoning: message.reasoning || null
-      }));
+      const payload = this.messages.filter(message => message.role === 'user' || message.role === 'assistant').map(message => {
+        const attachments = normalizeAttachmentList(message.attachments).map(({ dataUrl, ...meta }) => meta);
+        return {
+          role: message.role,
+          content: message.content || '',
+          reasoning: message.reasoning || null,
+          ...(attachments.length ? { meta: { attachments } } : {}),
+        };
+      });
       const headers = await this.csrfHeaders({ 'Content-Type': 'application/json' });
       if (!this.activeId) {
         const created = await fetch('/api/conversations', {

@@ -23,6 +23,7 @@ const { notifyUser, NOTIFICATION_TYPES } = require('../utils/notifications');
 const { resolveModelConfig } = require('../utils/resolved-model-access');
 const { readProviderCandidates } = require('../utils/provider-candidates');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
+const { convertOpenAIContentToAnthropic } = require('./gateway/formats-messages');
 const { createPlaygroundSseReader, finalizePlaygroundStream, recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
 const {
   USAGE_METRIC_COLUMNS,
@@ -220,7 +221,10 @@ router.post('/chat', requireAuth, async (req, res) => {
     if (provider.format === 'anthropic') {
       url = upstreamUrl(provider.base_url, '/messages');
       const systemMsg = messages.find(m => m.role === 'system');
-      const nonSystem = messages.filter(m => m.role !== 'system');
+      const nonSystem = messages.filter(m => m.role !== 'system').map(m => ({
+        ...m,
+        content: convertOpenAIContentToAnthropic(m.content),
+      }));
       upstreamBody.messages = nonSystem;
       // 对于 Anthropic，如果启用了思考，max_tokens 已经在上面设置过了
       if (!effectiveThinking || !upstreamBody.thinking) {

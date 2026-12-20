@@ -1551,6 +1551,21 @@
   font-size: 12px;
 }
 
+.lg-page.blora-agent-page .ba-message-attachment--image {
+  display: inline-flex;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  line-height: 0;
+}
+
+.lg-page.blora-agent-page .ba-message-attachment__thumb {
+  display: block;
+  inline-size: 84px;
+  block-size: 84px;
+  object-fit: cover;
+}
+
 .lg-page.blora-agent-page .ba-approval { max-inline-size: 100%; }
 
 .lg-page.blora-agent-page .ba-approval__summary {
