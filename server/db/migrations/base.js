@@ -284,6 +284,7 @@ async function ensureSeriesTable() {
       ['Qwen', '/icons/series/qwen.svg'],
       ['Xiaomi Mimo', '/icons/series/xiaomi-mimo.svg'],
       ['hunyuan', '/icons/series/hunyuan.svg'],
+      ['InferX', '/icons/series/inferx.svg'],
       ['OpenCode', '/icons/series/opencode.svg'],
       ['CrewRouter', '/icons/series/crewrouter.png'],
       ['Grok', '/icons/series/grok.svg'],
