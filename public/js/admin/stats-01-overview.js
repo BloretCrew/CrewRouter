@@ -165,7 +165,6 @@
       }
       window.CrewRouterLiquid?.scan?.();
 
-      if (tab === 'overview') window.CrewRouterQuotaStats?.refresh('admin');
       if (tab === 'multi') {
         this.loadMultiStats();
         window.CrewRouterMultiDimension?.load('admin');

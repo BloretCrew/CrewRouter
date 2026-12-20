@@ -59,7 +59,6 @@
     async loadStats() {
       const chartReady = window.CrewRouterConsoleBoot?.loadChart();
       this._ensureStatsFilterBar?.();
-      window.CrewRouterQuotaStats?.refresh('user');
 
       // 并发加载筛选选项（不阻塞主统计请求）
       if (!this._statsFiltersLoaded) {

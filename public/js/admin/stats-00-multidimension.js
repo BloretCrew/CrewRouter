@@ -41,7 +41,6 @@
     },
 
     async loadMultiStats() {
-      window.CrewRouterQuotaStats?.refresh('admin');
       const disclosure = document.getElementById('multiStatsFilterDisclosure');
       if (disclosure && !this._multiStatsDisclosureInitialized) {
         disclosure.open = window.innerWidth > 640;
@@ -257,7 +256,6 @@
 
     async loadStats() {
       const chartReady = window.CrewRouterConsoleBoot?.loadChart();
-      window.CrewRouterQuotaStats?.refresh('admin');
       // 防止 3s 轮询与手动切换叠加时的乱序覆盖
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
       const days = document.getElementById('adminStatsDays')?.value || '30';

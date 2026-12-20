@@ -126,12 +126,12 @@ async function main() {
       const app = scope==='user'?'app':'adminApp';
       await waitFor(cdp,`typeof ${app}!=='undefined'&&!!window.CrewRouterQuotaStats`,'页面初始化');
       assert.ok(await cdp.evaluate('!!window.CrewRouterQuotaCycleReport'), '真实页面include周期资源');
-      await cdp.evaluate(`(${fixture.toString()})();void ${app}.navigateTo('${scope==='user'?'stats':'adminStats'}');${app}.switchStatsTab('overview');CrewRouterQuotaStats.refresh('${scope}')`);
-      if (width===390) await cdp.evaluate(`document.querySelector('.stats-quota-mobile').open=true`);
+      await cdp.evaluate(`(${fixture.toString()})();void ${app}.navigateTo('${scope==='user'?'modelLibrary':'adminModelLibrary'}')`);
+      await waitFor(cdp,`document.querySelector('.page.active')?.id===${JSON.stringify(scope==='user'?'modelLibraryPage':'adminModelLibraryPage')}`,'模型库页面');
+      await cdp.evaluate(`CrewRouterQuotaStats.refresh('${scope}')`);
       const root=`[data-quota-scope="${scope}"][data-quota-context="overview"]`;
       await waitFor(cdp,`document.querySelector('${root} .quota-cycle-summary summary')?.textContent.includes('23')`,'周期摘要');
-      await choose(cdp,scope==='user'?'#statsTimeRange':'#adminStatsDays','7');
-      await waitFor(cdp,`cycleCalls.some(s=>s.includes('/cycles?')&&s.includes('days=7'))`,'日期筛选同步周期摘要');
+      await waitFor(cdp,`cycleCalls.some(s=>s.includes('/cycles?')&&s.includes('days=30'))`,'默认 30 天周期摘要');
       assert.equal(await cdp.evaluate(`document.querySelector('${root} .quota-cycle-summary').open`),false,'摘要默认折叠');
       assert.ok(await cdp.click(root+' .quota-cycle-summary summary'),'真实展开周期摘要');
       assert.ok(await cdp.evaluate(`document.querySelector('${root} .quota-cycle-summary').textContent.includes('完整周期')`),'摘要展示状态');

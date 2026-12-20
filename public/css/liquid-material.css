@@ -446,7 +446,7 @@
   .settings-version-card, .settings-category-card, .suite-item-card, .up-provider-stat, .policy-stat-card,
   .stats-card, .admin-stat-card, .stats-table-card, .stats-insight-card, .chart-card, .today-yesterday-card,
   .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill,
-  .stats-quota-overview, .stats-quota-mobile-entry, .multi-dimension-panel
+  .multi-dimension-panel
 ):not([data-liquid-surface], .selected, .is-selected, .api-key-drag-over, .api-key-sort-over-top, .api-key-sort-over-bottom),
 :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):not(.up-body > *, [data-liquid-surface]) {
   background-color: var(--lg-inset-surface);
@@ -571,11 +571,11 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 18px 24px; }
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button) {
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .quota-analysis .blora-button) {
   min-height: 30px; border: 0; border-radius: 999px; background: var(--hover); color: var(--lg-fg); box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button):hover { background: var(--pressed); }
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .quota-analysis .blora-button):hover { background: var(--pressed); }
 :root[data-skin="liquid"] #adminModelLibraryPage :is(.aml-team-tabs, .aml-team-results) .blora-button[aria-pressed="true"] { background: var(--lg-accent); color: var(--lg-on-accent); }
 :root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger { display: inline-flex; align-items: center; gap: 6px; padding-inline: 11px; font-size: 13px; }
 :root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
@@ -588,6 +588,7 @@
 :root[data-skin="liquid"] #quotaHistoryDialog :is(.quota-controls, .quota-history-chart-card) { background: var(--hover); border: 0; box-shadow: none; }
 @media (max-width: 640px) {
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] { border-radius: 22px; }
+  :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: wrap; }
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 14px 16px; }
 }
 
@@ -640,8 +641,6 @@
   background: color-mix(in oklch, var(--sheet) 38%, var(--sheet-2));
   box-shadow: none;
 }
-:root[data-skin="liquid"] .lg-page .stats-quota-mobile-entry { border-radius: 16px; }
-:root[data-skin="liquid"] .lg-page .stats-quota-mobile[open] > .stats-quota-mobile-entry { background: transparent; box-shadow: none; }
 :root[data-skin="liquid"] .lg-page.active > .content-section :is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
   background: color-mix(in oklch, var(--sheet) 40%, transparent); box-shadow: none;

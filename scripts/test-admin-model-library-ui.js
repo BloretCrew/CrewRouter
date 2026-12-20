@@ -230,15 +230,32 @@ test('AdminLibraryText translates buttons, parameterized cards and preserves cal
   assert.equal(f.listeners.has('i18n:ready'), false);
 });
 
-test('model library mount and catalog refresh never load provider quota', async () => {
+test('model library mounts provider quota overview and syncs summaries with catalog changes', async () => {
   const f = fixture();
   const calls = [];
-  f.context.window.CrewRouterQuotaStats = { mount: () => calls.push('mount'), refresh: () => calls.push('refresh') };
-  f.app.refreshPageQuotas = () => calls.push('refresh-upstream');
-  f.lib.mount(f.container);
-  await f.lib.catalogChanged();
+  f.context.window.CrewRouterQuotaStats = {
+    syncSummaries: scope => calls.push(['syncSummaries', scope]),
+    refresh: scope => calls.push(['refresh', scope]),
+    open: scope => calls.push(['open', scope])
+  };
+  f.app.refreshPageQuotas = () => calls.push(['refresh-upstream']);
+  const inactiveContainer = { ...f.container };
+  f.lib.mount(inactiveContainer);
   assert.deepEqual(calls, []);
-  assert.doesNotMatch(f.container.innerHTML, /data-quota-context="overview"|data-action="refresh-quotas"/);
+  f.lib.container = f.container;
+  f.container.closest = selector => selector === '.page.active' ? f.container : null;
+  f.lib.mount(f.container);
+  assert.match(f.container.innerHTML, /class="ml-model-quota-section[^"]*"[^>]*data-liquid-surface="panel"/);
+  assert.match(f.container.innerHTML, /data-quota-scope="admin"[^>]*data-quota-context="overview"/);
+  assert.deepEqual(calls, [['refresh', 'admin']]);
+  calls.length = 0;
+  await f.lib.catalogChanged();
+  assert.deepEqual(calls, [['syncSummaries', 'admin'], ['refresh', 'admin']]);
+  calls.length = 0;
+  await f.click('refresh-quotas');
+  assert.deepEqual(calls, [['refresh', 'admin']]);
+  await f.click('quota-history');
+  assert.deepEqual(calls, [['refresh', 'admin'], ['open', 'admin']]);
   f.lib.destroy();
 });
 

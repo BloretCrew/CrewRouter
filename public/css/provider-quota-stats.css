@@ -82,15 +82,10 @@
 .quota-card-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
 .quota-cycle-summary { margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 
-/* The overview sits in the Bento insight column. Until Bento is ready, cap
-   the fallback width independently rather than stretching a lone provider. */
-.stats-quota-home:empty { display: none; }
-.stats-quota-home { width: min(100%, 32rem); }
-[data-stats-quota-slot]:empty { display: none; }
-.stats-quota-mobile { display: none; }
-.stats-quota-home .stats-quota-overview,
-[data-stats-quota-slot] .stats-quota-overview,
-.stats-quota-mobile .stats-quota-overview { margin: 0; padding: 16px; border-radius: 22px; }
+/* Model-library quota overview and compact provider-header summaries. */
+.ml-model-quota-section { min-width: 0; }
+.ml-model-quota-section[hidden] { display: none !important; }
+.ml-model-quota-section .stats-quota-overview { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .stats-quota-overview .quota-heading { flex-wrap: wrap; }
 .stats-quota-overview .quota-card-actions { justify-content: start; }
 .stats-quota-overview .quota-status { margin: 4px 0 10px; }
@@ -100,7 +95,7 @@
 .stats-quota-overview .quota-summary { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; border: 0; }
 .stats-quota-overview .quota-summary > div { gap: 5px; }
 .stats-quota-overview .quota-summary strong { font-size: 13px; }
-.stats-quota-overview .quota-provider-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.stats-quota-overview .quota-provider-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; }
 .stats-quota-overview .quota-provider-card { padding: 10px 12px; }
 .stats-quota-overview .quota-provider-card > header { flex-wrap: wrap; margin-bottom: 3px; }
 .stats-quota-overview .quota-provider-card > header > button { font-size: 12px; }
@@ -124,15 +119,22 @@
 .quota-overview-details { display: flex; flex-wrap: wrap; gap: 0 14px; margin-block-start: 8px; border-top: 1px solid var(--border); }
 .quota-overview-details > details { margin: 0; border: 0; min-width: 0; }
 .quota-overview-details > details[open] { flex: 1 0 100%; }
-@media (min-width: 641px) and (max-width: 1080px) {
-  [data-stats-quota-slot] { width: min(100%, 32rem); }
-}
+.ml-provider-quota-summary { display: none; min-width: 0; margin: 0 12px 8px 16px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--lg-inset-surface, var(--muted)) 72%, transparent); }
+.ml-provider-quota-summary:not([hidden]):not(:empty) { display: block; }
+.quota-summary-card { display: grid; grid-template-columns: minmax(90px, .8fr) minmax(0, 2fr) auto; align-items: center; gap: 8px 12px; min-width: 0; }
+.quota-summary-provider { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--lg-fg, var(--foreground)); font: inherit; font-size: 12px; font-weight: 650; text-align: start; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; cursor: pointer; }
+.quota-summary-provider:hover { text-decoration: underline; }
+.quota-summary-lines { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.quota-summary-line { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 6px; min-width: 120px; font-size: 11px; }
+.quota-summary-line > span:first-child { color: var(--muted-foreground); }
+.quota-summary-line strong { font-variant-numeric: tabular-nums; }
+.quota-summary-line .quota-note { grid-column: 1 / -1; font-size: 10px; }
+.quota-summary-line .quota-overview-progress { grid-column: 1 / -1; margin-top: 1px; }
 @media (max-width: 640px) {
-  .stats-quota-home { width: 100%; }
-  .lg-page:not(.m-health-sub) .stats-quota-mobile { display: block; margin-block-start: 12px; }
-  .stats-quota-mobile-entry { cursor: pointer; padding: 10px 14px; font-weight: 600; }
-  .stats-quota-mobile-entry:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-  .stats-quota-mobile[open] > summary { margin-block-end: 4px; }
+  .ml-provider-quota-summary { margin: 0 10px 8px; padding: 8px; }
+  .quota-summary-card { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .quota-summary-lines { gap: 2px 10px; }
+  .quota-summary-line { min-width: min(100%, 130px); flex: 1 1 130px; }
 }
 
 #quotaHistoryDialog .quota-history-chart-card { margin: 12px 0 16px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--card, var(--background)); box-shadow: 0 4px 18px rgba(15,23,42,.035); }

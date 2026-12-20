@@ -28,12 +28,13 @@ app._libraryKeys = [{ id: 1 }];
 app._renderModelUptimeSlot = () => '';
 app._renderLibraryMoveControls = () => '';
 elements.set('modelLibraryContent', {});
-assert.equal(app.renderProviderQuota, undefined, 'quota rendering belongs to the stats overview');
+assert.equal(app.renderProviderQuota, undefined, 'quota rendering belongs to the shared quota component');
 const team = { team_id: 't1', team_name: 'Team', providers: [
   { provider_id: 'p1', provider_name: 'Provider', provider_enabled: false, is_hidden: true, model_count: 3 },
 ] };
 app.renderModelLibrary({ teams: [team] }, null);
 const libraryHtml = elements.get('modelLibraryContent').html;
+assert.match(libraryHtml, /class="model-library-provider-header[\s\S]*?<\/div>\s*<div class="ml-provider-quota-summary" data-provider-quota-summary data-provider-id="p1" hidden><\/div>\s*<div class="model-library-list">/, 'provider quota summary sits directly under each provider header');
 assert.match(libraryHtml, /class="[^"]*\bblora-list\b[^"]*"/);
 assert.match(libraryHtml, /class="[^"]*\bmodel-library-team-content\b[^"]*"/);
 assert.match(libraryHtml, /role="listitem"/);

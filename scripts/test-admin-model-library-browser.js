@@ -217,6 +217,11 @@ function fixture() {
     if (req.path === '/api/admin/settings') return json({ stats_report_enabled: false });
     if (req.path === '/api/user/trace-sessions') return json({ sessions: [] });
     if (req.path === '/api/user/providers/quota') return json({ providers: [] });
+    if (req.path === '/api/user/stats/provider-quota') return json({ accounts: [], summary: {}, trend: [], usage_trend: [], coverage: {} });
+    if (req.path === '/api/user/stats/provider-quota/cycles') return json({ rows: [], total: 0, page: 1, limit: 20 });
+    if (req.path === '/api/admin/stats/provider-quota') return json({ accounts: [], summary: {}, trend: [], usage_trend: [], coverage: {} });
+    if (req.path === '/api/admin/stats/provider-quota/cycles') return json({ rows: [], total: 0, page: 1, limit: 20 });
+    if (req.path === '/api/admin/providers/quota/refresh' && req.method === 'POST') return json({ total: 0, failed: 0 });
     if (['/api/admin/users', '/api/admin/provider-tags', '/api/user/provider-tags', '/api/user/api-keys', '/api/user/teams'].includes(req.path)) return json([]);
     if (['/api/config', '/api/i18n/catalog', '/api/admin/settings', '/api/user/settings', '/api/user/team-admin-status', '/api/user/docs-content'].includes(req.path)) return json({});
     state.unknown.push(record); return res.status(404).json({ error: `Unknown fixture endpoint: ${req.path}` });

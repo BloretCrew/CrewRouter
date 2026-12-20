@@ -15,6 +15,13 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     page.setDefaultTimeout(10000);
     // Never let an external image, font, or collector contend with this rendering check.
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
+    await page.route('**/api/admin/stats/provider-quota**', route => {
+      const pathname = new URL(route.request().url()).pathname;
+      const json = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      if (pathname.endsWith('/cycles')) return json({ total: 0, rows: [], page: 1, limit: 20 });
+      if (pathname.endsWith('/provider-quota')) return json({ summary: { success: 1, total: 1 }, accounts: [{ provider_id: 'deepseek', provider_name: 'DeepSeek', account_id: 'acct-1', label: 'Key 1', kind: 'window', unit: 'percent', window_key: 'monthly', used_percent: 42, status: 'success', observed_at: new Date().toISOString() }], trend: [], usage_trend: [], coverage: {} });
+      return route.continue();
+    });
     const navigate = async (path, target = page) => {
       // The isolated demo compiles a large legacy bundle on first hit; retry
       // the navigation instead of treating a cold server as a UI regression.
@@ -25,6 +32,15 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     const panels = ['.model-library-header', '.model-library-binding-bar'];
     await navigate('/admin#adminModelLibrary');
     await page.waitForSelector(`${scope}.active > [data-liquid-surface="panel"]`);
+    await page.evaluate(() => {
+      const directory = document.querySelector('#adminModelLibraryPage .aml-directory');
+      if (!directory || directory.querySelector('[data-provider-quota-summary]')) return;
+      const provider = document.createElement('section');
+      provider.className = 'aml-provider';
+      provider.innerHTML = '<div class="model-library-provider-header">Fixture provider</div><div class="ml-provider-quota-summary aml-provider-quota-summary" data-provider-quota-summary data-provider-id="deepseek" hidden></div><div class="aml-provider-content"></div>';
+      directory.append(provider);
+      window.CrewRouterQuotaStats?.syncSummaries?.('admin');
+    });
     const styles = [];
     for (const selector of panels) {
       const panel = page.locator(`${scope} > ${selector}`);
@@ -48,7 +64,30 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     }
     assert.deepEqual(styles[0], styles[1]);
     assert.equal(styles[0][1], '0px');
-    assert.equal(await page.locator(`${scope} [data-quota-context="overview"]`).count(), 0);
+    const quotaPanel = page.locator(`${scope} > .ml-model-quota-section`);
+    await quotaPanel.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await page.waitForFunction(sel => {
+      const el = document.querySelector(sel);
+      const filter = el?.style.getPropertyValue('--lens');
+      const id = filter?.match(/#([\w-]+)/)?.[1];
+      return !!id && !!document.getElementById(id)?.querySelector('feDisplacementMap') && getComputedStyle(el).backdropFilter.includes(id);
+    }, `${scope} > .ml-model-quota-section`);
+    const quotaPanelStyle = await quotaPanel.evaluate(el => { const style = getComputedStyle(el); return [style.backgroundColor, style.borderTopWidth, style.borderTopLeftRadius, style.boxShadow]; });
+    assert.deepEqual(quotaPanelStyle, styles[1]);
+    await page.waitForSelector(`${scope} [data-quota-context="overview"] .quota-provider-card`);
+    await page.evaluate(() => {
+      const directory = document.querySelector('#adminModelLibraryPage .aml-directory');
+      const provider = document.createElement('section');
+      provider.className = 'aml-provider';
+      provider.innerHTML = '<div class="model-library-provider-header">Fixture provider</div><div class="ml-provider-quota-summary aml-provider-quota-summary" data-provider-quota-summary data-provider-id="deepseek" hidden></div><div class="aml-provider-content"></div>';
+      directory.append(provider);
+      window.CrewRouterQuotaStats?.syncSummaries?.('admin');
+    });
+    await page.waitForFunction(sel => {
+      const host = document.querySelector(`${sel} [data-provider-quota-summary][data-provider-id="deepseek"]`);
+      return host && !host.hidden && !!host.querySelector('.quota-summary-card');
+    }, scope);
+    assert.ok(await page.locator(`${scope} .model-library-provider-header + .aml-provider-quota-summary[data-provider-quota-summary]`).count() > 0);
     await page.locator(`${scope} .model-library-header .ml-library-more-trigger`).click();
     const menu = page.locator(`${scope} .model-library-header .blora-dropdown__menu`);
     await page.waitForFunction(sel => {

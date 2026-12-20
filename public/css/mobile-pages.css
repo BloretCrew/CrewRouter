@@ -594,6 +594,14 @@
     max-width: 72vw;
   }
 
+  /* Quota overview stays in the model library on both desktop and mobile. */
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section {
+    margin-block-end: 16px;
+    padding: 12px 14px;
+    border-radius: 22px;
+  }
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section .quota-overview-details > details[open] { flex-basis: 100%; }
+
   /* Search & filters: search field on its own row, filters as chips below */
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar {
     display: flex !important;
