@@ -429,10 +429,10 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   opacity: 1;
   transition: opacity 180ms ease;
 }
-#modelLibraryPage .model-library-team.collapsed .model-library-team-content,
-#modelLibraryPage .model-library-starred.collapsed > .model-library-list { display: none; opacity: 0; }
-#modelLibraryPage .model-library-team.collapsing .model-library-team-content,
-#modelLibraryPage .model-library-starred.collapsing > .model-library-list { opacity: 0; }
+#modelLibraryPage .model-library-team.collapsed:not(.collapsing) .model-library-team-content,
+#modelLibraryPage .model-library-starred.collapsed:not(.collapsing) > .model-library-list { display: none; opacity: 0; }
+#modelLibraryPage .model-library-team.collapsing:not(.collapsed) .model-library-team-content { display: flex; opacity: 0; }
+#modelLibraryPage .model-library-starred.collapsing:not(.collapsed) > .model-library-list { display: grid; opacity: 0; }
 #modelLibraryPage .ml-model-star-heading-icon { display: inline-flex; inline-size: 18px; block-size: 18px; color: var(--lg-orange); }
 #modelLibraryPage .ml-model-star-heading-icon svg { inline-size: 100%; block-size: 100%; fill: currentColor; }
 #modelLibraryPage .model-library-starred .model-library-list { padding: 14px 0 0; }
@@ -479,7 +479,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .model-library-provider,
 #modelLibraryPage .model-library-team-content,
 #modelLibraryPage .model-library-starred > .model-library-list { transition: opacity 180ms ease; }
-#modelLibraryPage .model-library-item.ml-content-removing { opacity: 0; }
+#modelLibraryPage .model-library-provider:not(.collapsed) .model-library-list .model-library-item.ml-content-removing,
+#modelLibraryPage .model-library-starred:not(.collapsed) .model-library-list .model-library-item.ml-content-removing { animation: ml-content-exit 180ms ease both !important; opacity: 0; }
 @keyframes ml-content-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ml-content-exit { from { opacity: 1; } to { opacity: 0; } }
 #modelLibraryPage .model-library-provider.collapsing .model-library-list,
