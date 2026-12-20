@@ -399,6 +399,9 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
     await setStatus(userId, WORKER_STATUS.FAILED, '未配置云端 Worker 主机（CR_CLOUD_AGENT_HOST）');
     return { ok: false, error: '未配置云端 Worker 主机' };
   }
+  if (rootlessHost() && normalizedQuota > 0) {
+    return { ok: false, error: '当前宿主使用 rootless Podman，不支持 XFS 项目配额。请将工作区配额设为 0（不限制）后重试；本次未停止或清理现有 Worker。' };
+  }
   await ensureCloudAgentSchema();
   await ensureWorkerRow(userId, normalizedMode, normalizedQuota);
   const origin = publicOrigin();
@@ -424,15 +427,18 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
     quotaMb: normalizedQuota,
   });
 
+  let disrupted = false;
   try {
     const root = workerRoot(userId);
     const name = containerName(userId);
-    // 重建前先回收上一次遗留的连接器、Key 与远端密钥文件，避免残留。
-    await cleanupFailedWorker(userId);
     const prepared = await prepareWorkerDirs(host, root, userId);
     if (!prepared.ok) throw new Error(`准备 Worker 目录失败：${prepared.error}`);
+    // 配额校验必须在停止旧容器之前完成：配置不满足时保留现有 Worker。
     const quota = await applyWorkspaceQuota(host, root, normalizedQuota, userId);
     if (!quota.ok) throw new Error(`配置工作区磁盘配额失败：${quota.error}`);
+    // 重建前先回收上一次遗留的连接器、Key 与远端密钥文件，避免残留。
+    disrupted = true;
+    await cleanupFailedWorker(userId);
 
     const connector = await createConnector(user);
     const apiKey = await createApiKey(user, model);
@@ -467,8 +473,8 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
     return { ok: true, connectorId: connector.id, containerName: name, rootDir: root, modelId: model.id, mode: normalizedMode };
   } catch (error) {
     Logger.error(`[云端 Worker] 开通失败 user=${userId}: ${error.message}`);
-    // 失败时回收已经生成的连接器与 Key，避免留下不可用的连接器条目。
-    await cleanupFailedWorker(userId);
+    // 只有在已经停止旧容器/写入新配置后才清理，避免配额等前置校验失败误停旧 Worker。
+    if (disrupted) await cleanupFailedWorker(userId);
     await setStatus(userId, WORKER_STATUS.FAILED, error.message);
     return { ok: false, error: error.message };
   }

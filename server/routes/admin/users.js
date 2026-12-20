@@ -17,6 +17,7 @@ const { MONEY_FACTOR, addMoney, compareMoney, moneyMicrosToString, moneyToString
 
 const { USER_BALANCE_DB_UNIT, requireTeamAdminEdition } = require('./shared');
 const cloudWorkers = require('../../utils/cloud-agent-workers');
+const { loadCloudAgentHostConfig } = require('../../utils/cloud-agent-host-config');
 
 function ceilDivide(numerator, denominator) {
   return (numerator + denominator - 1n) / denominator;
@@ -194,6 +195,8 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
     return res.status(400).json({ error: '余额必须是 0 到 999999.9999 之间的数字' });
   }
   try {
+    const hostConfig = await loadCloudAgentHostConfig();
+    const rootlessHost = hostConfig?.rootless === true;
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -218,6 +221,19 @@ router.put('/users/:id', requireAuth, requireAdmin, requireTeamAdminEdition, aud
       if (target.rows.length === 0) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: '用户不存在' });
+      }
+      const effectiveEnabled = cloudAgentEnabled !== undefined
+        ? cloudAgentEnabled
+        : target.rows[0].cloud_agent_enabled === true;
+      const effectiveQuota = cloudAgentWorkspaceQuotaMb !== undefined
+        ? Number(cloudAgentWorkspaceQuotaMb)
+        : Number(target.rows[0].cloud_agent_workspace_quota_mb ?? 512);
+      if (effectiveEnabled && rootlessHost && effectiveQuota > 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          error: '当前云端 Worker 宿主使用 rootless Podman，不支持磁盘配额。请将工作区配额设为 0（不限制），或先切换到支持 XFS prjquota 的 rootful 宿主。',
+          code: 'cloud_agent_quota_unsupported',
+        });
       }
       let normalizedEmail;
       if (email !== undefined) {
@@ -699,7 +715,8 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
     seriesFilterParts.push(`COALESCE(TRIM(m.series), '') <> ''`);
     const seriesWhere = ` WHERE ${seriesFilterParts.join(' AND ')}`;
     const seriesResult = await pool.query(
-      `SELECT DISTINCT COALESCE(s.name, TRIM(m.series)) AS series
+      `SELECT DISTINCT COALESCE(s.name, TRIM(m.series)) AS series,
+              COALESCE(s.icon_url, '') AS icon_url
        FROM models m
        LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
        LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
@@ -707,6 +724,27 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
        ORDER BY series`,
       seriesFilterParams
     );
+    const seriesByName = new Map();
+    for (const row of seriesResult.rows) {
+      const name = String(row?.series ?? '').trim();
+      if (!name) continue;
+      const iconUrl = String(row?.icon_url ?? '').trim();
+      if (!seriesByName.has(name) || (!seriesByName.get(name) && iconUrl)) {
+        seriesByName.set(name, iconUrl);
+      }
+    }
+    const seriesOptions = [...seriesByName.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'))
+      .map(([name, iconUrl]) => ({
+        value: name,
+        label: name,
+        name,
+        series: name,
+        model_series: name,
+        series_icon_url: iconUrl,
+        icon_url: iconUrl
+      }));
+    if (seriesOptions.length) await attachModelSeriesIcons(pool, seriesOptions);
 
     const listParams = [...params, limit, offset];
     const result = await pool.query(
@@ -734,7 +772,8 @@ router.get('/models', requireAuth, requireProviderManager, async (req, res) => {
         model_count: r.model_count || 0,
         enabled_count: r.enabled_count || 0
       })),
-      series: seriesResult.rows.map(r => r.series).filter(Boolean)
+      series: seriesOptions.map(option => option.value),
+      series_options: seriesOptions
     });
   } catch (error) {
     Logger.error('[获取模型列表] 错误:', error);
