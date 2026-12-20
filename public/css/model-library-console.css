@@ -665,6 +665,17 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 .ml-mult-tip-row { display: flex; justify-content: space-between; gap: 16px; }
 .ml-mult-tip-row > span { color: var(--lg-tooltip-fg); opacity: 0.72; }
 .ml-mult-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ml-mult-tip-note {
+  display: block;
+  margin-block-start: 4px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid color-mix(in srgb, var(--lg-tooltip-fg) 18%, transparent);
+  color: var(--lg-tooltip-fg);
+  opacity: 0.72;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: normal;
+}
 #modelLibraryPage .ml-model-benchmarks {
   display: grid;
   gap: 6px;
