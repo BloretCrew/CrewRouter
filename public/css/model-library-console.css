@@ -466,16 +466,29 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   opacity: 1;
   transition: opacity 180ms ease, padding 180ms ease;
 }
-#modelLibraryPage .model-library-provider.collapsed .model-library-list { display: none; opacity: 0; }
+#modelLibraryPage .model-library-provider.collapsed:not(.collapsing) .model-library-list { display: none; }
 #modelLibraryPage .model-library-item,
+#modelLibraryPage .model-library-provider,
 #modelLibraryPage .model-library-team,
 #modelLibraryPage .model-library-starred { animation: ml-content-enter 180ms ease both; }
 #modelLibraryPage .model-library-provider:not(.collapsed) .model-library-list .model-library-item { animation: ml-content-enter 180ms ease both; }
 #modelLibraryPage .model-library-provider.collapsing .model-library-list,
-#modelLibraryPage .model-library-team.collapsing .model-library-team-content,
 #modelLibraryPage .model-library-starred.collapsing > .model-library-list { display: grid; opacity: 0; }
-#modelLibraryPage .model-library-team.collapsing .model-library-team-content { display: flex; }
+#modelLibraryPage .model-library-team.collapsing .model-library-team-content { display: flex; opacity: 0; }
+#modelLibraryPage .model-library-item,
+#modelLibraryPage .model-library-provider,
+#modelLibraryPage .model-library-team-content,
+#modelLibraryPage .model-library-starred > .model-library-list { transition: opacity 180ms ease; }
+#modelLibraryPage .model-library-item.ml-content-removing { opacity: 0; }
 @keyframes ml-content-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ml-content-exit { from { opacity: 1; } to { opacity: 0; } }
+#modelLibraryPage .model-library-provider.collapsing .model-library-list,
+#modelLibraryPage .model-library-team.collapsing .model-library-team-content,
+#modelLibraryPage .model-library-starred.collapsing > .model-library-list { animation: ml-content-exit 180ms ease both; }
+#modelLibraryPage .model-library-provider.collapsing,
+#modelLibraryPage .model-library-team.collapsing,
+#modelLibraryPage .model-library-starred.collapsing { animation: ml-content-exit 180ms ease both; }
+#modelLibraryPage .model-library-list[aria-hidden="true"] { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   #modelLibraryPage .model-library-item,
   #modelLibraryPage .model-library-team,
