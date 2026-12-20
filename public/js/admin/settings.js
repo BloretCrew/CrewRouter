@@ -711,6 +711,29 @@
         settings['model_list'] = modelList;
         settings['model_sync_enabled'] = document.getElementById('modelSyncEnabled')?.checked === true;
         settings['model_sync_interval_sec'] = parseInt(textValue('modelSyncInterval'), 10) || 21600;
+      } else if (scope === 'provider-private-origins') {
+        const origins = textValue('providerPrivateOriginsInput').trim();
+        const entries = origins.split(',').map(origin => origin.trim()).filter(Boolean);
+        const originPattern = /^https?:\/\/[^/?#]+$/i;
+        if (entries.some(origin => !originPattern.test(origin) || /[*@]/.test(origin))) {
+          alert(t('格式无效：请填写完整的 HTTP(S) origin，并以逗号分隔'));
+          return false;
+        }
+        const response = await fetch('/api/admin/provider-private-origins', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ origins })
+        });
+        const result = await response.json().catch(() => ({}));
+        const status = document.getElementById('providerPrivateOriginsStatus');
+        if (!response.ok) {
+          if (status) status.textContent = result.error || '保存失败';
+          alert(result.error || t('保存失败'));
+          return false;
+        }
+        if (status) status.textContent = t('设置已保存，已立即生效');
+        if (this._adminSettingsCache) this._adminSettingsCache.provider_private_origins = origins;
+        alert(t('设置已保存'));
       } else if (scope === 'privacy') {
         settings['login_report_enabled'] = document.getElementById('loginReportEnabled')?.checked !== false;
         settings['stats_report_enabled'] = document.getElementById('statsReportEnabled')?.checked !== false;
@@ -1134,6 +1157,10 @@
         if (refreshInput) refreshInput.value = String(refreshSec);
         // 若已在统计页，应用最新间隔
         this._startStatsRefreshTimer();
+
+        // 私有供应商 origin 仅从受保护的服务端设置接口读取。
+        const providerPrivateOriginsInput = document.getElementById('providerPrivateOriginsInput');
+        if (providerPrivateOriginsInput) providerPrivateOriginsInput.value = settings['provider_private_origins'] || '';
 
         // 模型列表自动同步
         const modelSyncEl = document.getElementById('modelSyncEnabled');

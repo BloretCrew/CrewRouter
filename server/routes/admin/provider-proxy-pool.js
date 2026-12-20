@@ -176,6 +176,8 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
       }
     });
     delete settings.autoAddNewModelsToFrontier;
+    // 私有 origin 只允许从服务端进程环境变量读取，不能存进数据库设置或由用户接口覆盖。
+    settings.provider_private_origins = await require('../../utils/provider-private-origins-store').getProviderPrivateOrigins();
     // 敏感配置脱敏：飞书密钥勿经通用设置接口泄露
     if (settings.feishu_login && typeof settings.feishu_login === 'object') {
       settings.feishu_login = {

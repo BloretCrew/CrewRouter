@@ -160,8 +160,10 @@ function normalizeAllowlistOrigin(value) {
   }
 }
 
-function providerPrivateOrigins() {
-  const raw = String(process.env.CR_PROVIDER_PRIVATE_ORIGINS || '');
+let providerOriginsCache = { value: '', expiresAt: 0 };
+
+function providerPrivateOrigins(rawValue = providerOriginsCache.value || process.env.CR_PROVIDER_PRIVATE_ORIGINS || '') {
+  const raw = String(rawValue || '');
   const origins = [];
   for (const entry of raw.split(',').map(value => value.trim()).filter(Boolean)) {
     const origin = normalizeAllowlistOrigin(entry);
@@ -169,6 +171,10 @@ function providerPrivateOrigins() {
     else require('../logger').warn(`[供应商私有上游] 忽略格式无效的 origin: ${entry}`);
   }
   return [...new Set(origins)];
+}
+
+function setProviderPrivateOrigins(value) {
+  providerOriginsCache = { value: String(value || ''), expiresAt: Date.now() + 60000 };
 }
 
 function providerUrlOptions() {
@@ -315,6 +321,7 @@ module.exports = {
   validateUrl,
   normalizeAllowlistOrigin,
   providerPrivateOrigins,
+  setProviderPrivateOrigins,
   providerUrlOptions,
   validateProviderUrl,
   buildSafeUrl,
