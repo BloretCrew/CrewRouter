@@ -255,91 +255,53 @@ async _expandLibraryProvidersInitial(container) {
         : '';
     },
 
-    // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，悬停展开计费明细。
+    // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，悬停展开核心计费信息。
     _renderModelMultiplierTip(model, { showPrices = false } = {}) {
       const text = window.ModelMultiplier.format(
         window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
+      const rate = window.ModelMultiplier.number(model.model_multiplier);
+      const baseText = window.ModelMultiplier.format(model.model_multiplier);
       const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
         ? 1
         : window.ModelMultiplier.number(model.cache_multiplier);
       const row = (label, value) => `<span class="ml-mult-tip-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`;
-      const rows = [
-        row('预期倍率', text),
-        row('计费倍率', window.ModelMultiplier.format(model.model_multiplier)),
-        row('缓存命中倍率', window.ModelMultiplier.format(cacheMultiplier))
-      ];
+      const rows = [];
+      if (text !== baseText) rows.push(row('预期倍率', text));
+      rows.push(row('计费倍率', baseText));
+      if (cacheMultiplier !== 1) rows.push(row('缓存命中倍率', window.ModelMultiplier.format(cacheMultiplier)));
       if (model.billing_rate_zero_preserved) {
-        rows.push(row('自动倍率状态', '当前为零倍率，不扣积分，定时更新会保留零倍率'));
+        rows.push(row('计费说明', '零倍率（不扣积分），自动更新会保留'));
       }
       const hitRate = model.cache_hit_rate;
-      if (hitRate != null && hitRate !== '' && Number.isFinite(Number(hitRate))) {
+      if (hitRate != null && hitRate !== '' && Number.isFinite(Number(hitRate)) && Number(hitRate) > 0) {
         rows.push(row('缓存命中率（30天）', `${Math.round(Number(hitRate) * 1000) / 10}%`));
       }
-      rows.push(row('参考价（每百万 Token）', this._formatReferencePrices(model)));
-      if (model.billing_rate_source) {
-        const details = model.billing_rate_details || {};
-        rows.push(row('自动倍率价格来源', model.billing_rate_source));
-        if (details.quote_currency && details.exchange_rate != null) {
-          rows.push(row('来源币种 / 人民币汇率', details.quote_currency + ' / ' + Number(details.exchange_rate).toFixed(6)));
-        }
-        if (details.input_price_cny_per_million != null) rows.push(row('输入价（元/百万 Token）', Number(details.input_price_cny_per_million).toFixed(6)));
-        if (details.output_price_cny_per_million != null) rows.push(row('输出价（元/百万 Token）', Number(details.output_price_cny_per_million).toFixed(6)));
-        if (details.cached_input_price_cny_per_million != null) rows.push(row('缓存价（元/百万 Token）', Number(details.cached_input_price_cny_per_million).toFixed(6)));
-        if (details.image_input_price_cny_per_million != null) {
-          rows.push(row('图片价（元/百万 Token）', Number(details.image_input_price_cny_per_million).toFixed(6) + (details.image_price_fallback ? '（按输入价）' : '')));
-        }
-        rows.push(row('图片与缓存重叠', '按缓存价格计费，避免同一 Token 重复计算'));
-        if (details.quote_fetched_at) rows.push(row('价格抓取时间', new Date(details.quote_fetched_at).toLocaleString()));
-        if (model.billing_rate_target != null) rows.push(row('目标倍率', window.ModelMultiplier.format(model.billing_rate_target)));
-        if (details.applied_cache_multiplier != null) {
-          rows.push(row('缓存倍率', window.ModelMultiplier.format(details.current_cache_multiplier ?? cacheMultiplier)
-            + ' → ' + window.ModelMultiplier.format(details.applied_cache_multiplier)));
-        }
-        if (model.billing_rate_updated_at) {
-          const date = new Date(model.billing_rate_updated_at);
-          rows.push(row('上次自动调整', Number.isNaN(date.getTime()) ? String(model.billing_rate_updated_at) : date.toLocaleString()));
-        }
-        if (details.window_days) rows.push(row('拟合窗口', String(details.window_days) + ' 天'));
-        if (details.upstream_cost_cny != null) rows.push(row('估算上游成本', Number(details.upstream_cost_cny).toFixed(6) + ' 元'));
-        if (details.estimate === 'usage' && details.usage?.weighted_tokens) rows.push(row('窗口加权 Token', Number(details.usage.weighted_tokens).toLocaleString()));
-        if (details.estimate === '50_50_initial') rows.push(row('计算方式', '新模型 50% 输入 / 50% 输出初始估算'));
-      }
-      const availableQuotes = model.billing_rate_details?.quotes;
-      const quoteError = model.billing_rate_details?.quote_error;
-      if (quoteError) rows.push(row('图片 Token 未返回', '自动倍率只按上游实际返回的图片 Token 计费，本次未提供'));
-      if (Array.isArray(availableQuotes) && availableQuotes.length) {
-        for (const quote of availableQuotes) {
-          const label = quote.source_label || quote.source;
-          const sourceStatus = quote.source_status && quote.source_status !== 'ok'
-            ? ' · 当前来源状态 ' + quote.source_status + '，仅供排障，不参与倍率拟合' + (quote.source_error ? '：' + quote.source_error : '')
-            : '';
-          const prices = [
-            '输入 ' + quote.currency + ' ' + quote.input_price,
-            '输出 ' + quote.currency + ' ' + quote.output_price,
-            quote.cached_input_price == null ? '' : '缓存 ' + quote.currency + ' ' + quote.cached_input_price,
-            quote.image_input_price == null ? '' : '图片 ' + quote.currency + ' ' + quote.image_input_price,
-          ].filter(Boolean).join(' / ');
-          const converted = quote.exchange_rate == null ? '' : ' · 折合 ¥'
-            + [quote.input_price, quote.output_price, quote.cached_input_price, quote.image_input_price]
-              .map(value => value == null ? null : new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 6 }).format(Number(value) * Number(quote.exchange_rate)))
-              .filter(value => value != null).join(' / ')
-            + '（同顺序对应输入/输出/缓存/图片，每百万 Token）'
-            + (quote.exchange_rate_fetched_at ? ' · 汇率时间 ' + new Date(quote.exchange_rate_fetched_at).toLocaleString() : '');
-          const fetched = quote.fetched_at ? new Date(quote.fetched_at).toLocaleString() : '时间未知';
-          rows.push(row('来源报价 · ' + label, prices + '（' + (quote.unit || '单位未知') + '）' + converted + ' · ' + fetched + sourceStatus));
-        }
-      }
+      const reference = this._formatReferencePrices(model);
+      if (reference !== '—') rows.push(row('参考价（每百万 Token）', reference));
       if (showPrices) {
-        const rate = window.ModelMultiplier.number(model.model_multiplier);
         const inputImageRatio = model.automatic_billing_rates_enabled === true
           ? 1
           : (Number(model.image_ratio) > 0 ? Number(model.image_ratio) : 1);
         const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
         rows.push(`<span class="ml-card-pricing">${escapeHtml(t('积分 / 百万 Token'))}</span>`,
           row('普通输入', price.format(rate)), row('输出', price.format(rate)),
-          row('缓存读取', price.format(rate * cacheMultiplier)),
-          row('图片输入', price.format(rate * inputImageRatio)));
+          row('缓存读取', price.format(rate * cacheMultiplier)));
+        if (inputImageRatio !== 1) rows.push(row('图片输入', price.format(rate * inputImageRatio)));
       }
+      const details = model.billing_rate_details || {};
+      const notes = [];
+      if (model.billing_rate_source) {
+        const source = String(model.billing_rate_source);
+        const sourceLabel = ({ openrouter: 'OpenRouter', models_dev: 'models.dev' })[source]
+          || (source.startsWith('p:') ? '供应商价格目录' : source);
+        notes.push(t('自动倍率来源') + ' ' + sourceLabel);
+        if (model.billing_rate_updated_at) {
+          const date = new Date(model.billing_rate_updated_at);
+          if (!Number.isNaN(date.getTime())) notes.push(t('上次调整') + ' ' + date.toLocaleString());
+        }
+      }
+      if (details.estimate === '50_50_initial') notes.push(t('新模型按输入/输出均价估算初始倍率'));
+      if (notes.length) rows.push(`<span class="ml-mult-tip-note">${escapeHtml(notes.join(' · '))}</span>`);
       return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom" onclick="event.stopPropagation()"' : 'tabindex="-1"'}>
         ${showPrices ? `<button type="button" class="ml-mult-value">${escapeHtml(text)}</button>` : `<span class="ml-mult-value">${escapeHtml(text)}</span>`}
         <span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span>
