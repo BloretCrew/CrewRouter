@@ -158,6 +158,10 @@ assert.match(teardownBlock, /secretCleanupCommand\(root\)/, 'teardown must delet
 const cleanupBlock = workerSource.slice(workerSource.indexOf('async function cleanupFailedWorker'), workerSource.indexOf('async function teardownCloudWorker'));
 assert.match(cleanupBlock, /secretCleanupCommand\(root\)/, 'failed provisioning cleanup must delete remote secret files');
 assert.match(adminUsersSource, /workerConfigChanged/, 'mode or quota changes must reprovision the worker');
+assert.match(adminUsersSource, /cloud_agent_quota_unsupported/, 'rootless hosts must reject non-zero workspace quota before updating');
+assert.match(workerSource, /let disrupted = false/, 'provisioning must track whether old worker was stopped');
+assert.match(workerSource, /if \(disrupted\) await cleanupFailedWorker/, 'quota preflight failures must not stop the existing worker');
+assert.match(workerSource, /rootless Podman，不支持 XFS 项目配额/, 'rootless quota rejection message must be clear');
 
 // rootless 宿主（非 root SSH 用户）使用 keep-id 映射，不做任意宿主 chown。
 process.env.CR_CLOUD_AGENT_ROOTLESS = '1';
