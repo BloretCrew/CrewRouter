@@ -306,6 +306,7 @@ function buildStartCommand(root, name, userId) {
   const runCommand = [
     'podman run -d',
     `--name ${name}`,
+    '--restart=always',
     '--user 1000:1000',
     ...(rootless
       ? ['--userns=keep-id']
@@ -341,6 +342,15 @@ function buildStartCommand(root, name, userId) {
 
 async function startWorkerContainer(host, root, name, userId) {
   return runSsh(host, buildStartCommand(root, name, userId));
+}
+
+// 重启后由 podman-restart.service 拉起带 restart 策略的容器；宿主机未启用时
+// 仅记录警告，不阻断当前 Worker 启动。
+async function ensureWorkerAutostart(host) {
+  const manager = rootlessHost() ? 'systemctl --user' : 'systemctl';
+  const result = await runSsh(host, `${manager} enable --now podman-restart.service`);
+  if (!result.ok) Logger.warn(`[云端 Worker] 启用开机自启失败: ${result.error}`);
+  return result;
 }
 
 async function setStatus(userId, status, error = '', extra = {}) {
@@ -465,6 +475,7 @@ async function provisionCloudWorker(userId, { mode = 'light', quotaMb = 512 } = 
     if (!rules.ok) throw new Error(`写入权限规则失败：${rules.error}`);
     const started = await startWorkerContainer(host, root, name, userId);
     if (!started.ok) throw new Error(`启动 Worker 容器失败：${started.error}`);
+    await ensureWorkerAutostart(host);
 
     await setStatus(userId, WORKER_STATUS.READY, '', {
       connectorId: connector.id,
