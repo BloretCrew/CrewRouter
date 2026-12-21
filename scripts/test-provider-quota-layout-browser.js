@@ -103,7 +103,8 @@ function fixture() {
       if (url.pathname.startsWith('/api/admin/')) return Response.json({total: 1, failed: 0});
       return Response.json({providers:[
         {id:'p1',name:'Command Code GOAT',quota:{unit:'percent',periods:[{key:'monthly',label:'每月',percent:89.2059,resetsAt:'2026-10-17T00:31:57Z'}]}},
-        {id:'p2',name:'AnyRouter',quota:{unit:'USD',total:100000000,used:2498.7845,remaining:99997501.2155}}
+        {id:'p2',name:'AnyRouter',status:'failed',error:'上游 502',stale:true,last_valid_at:'2026-10-12T10:07:40Z',quota:{unit:'USD',total:100000000,used:2498.7845,remaining:99997501.2155}},
+        {id:'deepseek',name:'DeepSeek',quota:{unit:'percent',periods:[{key:'monthly',label:'每月',percent:42,resetsAt:'2026-10-17T00:31:57Z'}]}}
       ]});
     }
     if (url.pathname.includes('/stats/multi-dimension')) {
@@ -235,13 +236,17 @@ async function main(){
       } else {
         await waitFor(cdp, `document.querySelector('#providerQuotaGrid .ml-model-quota-card')?.textContent.includes('Command Code GOAT')`, '用户模型库额度卡片');
         assert.equal(await cdp.evaluate(`document.querySelector('#providerQuotaGrid')?.closest('.ml-model-quota-section')?.closest('#modelLibraryPage')?.id`), libraryPageId, '旧版额度卡片位于模型库页面');
-        assert.ok(await cdp.evaluate(`!document.querySelector('#modelLibraryPage [data-quota-context="overview"], #modelLibraryPage .ml-provider-quota-summary')`), '用户模型库不再渲染新版概览与供应商摘要');
+        assert.ok(await cdp.evaluate(`!document.querySelector('#modelLibraryPage [data-quota-context="overview"]')`), '用户模型库不再渲染新版额度概览');
         const cards = await cdp.evaluate(`(()=>{const grid=document.getElementById('providerQuotaGrid');const cards=[...grid.querySelectorAll('.ml-model-quota-card')];const bounds=grid.getBoundingClientRect();return {count:cards.length,text:grid.innerText,width:grid.offsetWidth,sectionWidth:grid.closest('.ml-model-quota-section')?.clientWidth||0,within:cards.every(c=>{const r=c.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1}),stacked:cards.every((c,i)=>i===0||c.getBoundingClientRect().top>=cards[i-1].getBoundingClientRect().bottom-1),progress:[...grid.querySelectorAll('progress')].map(p=>Number(p.value)),remaining:grid.querySelector('.ml-model-quota-remaining')?.textContent,total:grid.querySelector('.ml-model-quota-total')?.textContent};})()`);
-        assert.equal(cards.count, 2, '用户模型库按供应商渲染额度卡片');
+        assert.equal(cards.count, 3, '用户模型库按供应商渲染额度卡片');
         assert.ok(cards.text.includes('每月') && cards.text.includes('已用 89%'), '额度周期与整数百分比展示');
         assert.ok(cards.text.includes('99,997,501.22') && cards.total?.includes('100,000,000'), '余额两位小数格式');
         assert.ok(cards.progress.includes(89.2059), `进度条保留原始精度: ${JSON.stringify(cards.progress)}`);
+        assert.ok(!cards.text.includes('最后有效观测') && !cards.text.includes('保留上次有效值'), '额度卡片不展示最后有效观测与保留旧值说明');
         assert.ok(cards.width > 0 && cards.within && (width !== 390 || cards.stacked) && cards.width <= cards.sectionWidth + 1, JSON.stringify(cards));
+        await waitFor(cdp, `(()=>{const host=document.querySelector('#modelLibraryPage [data-provider-quota-summary][data-provider-id="deepseek"]');return !!host && !host.hidden && host.textContent.includes('42%') && host.textContent.includes('每月');})()`, '用户供应商标题下显示额度摘要');
+        assert.ok(await cdp.evaluate(`(()=>{const host=document.querySelector('#modelLibraryPage [data-provider-quota-summary][data-provider-id="deepseek"]');return !!host?.previousElementSibling?.classList.contains('model-library-provider-header') && !host.textContent.includes('DeepSeek');})()`), '用户额度摘要紧邻供应商标题下方');
+        assert.ok(await cdp.evaluate(`!document.querySelector('#modelLibraryPage').textContent.includes('最后有效观测') && !document.querySelector('#modelLibraryPage').textContent.includes('保留上次有效值')`), '用户模型库不展示最后有效观测与保留旧值说明');
         const beforeRefresh = await cdp.evaluate(`layoutCalls.filter(path => path === '/api/user/providers/quota/refresh').length`);
         assert.ok(await cdp.click('#providerQuotaRefreshBtn'), '手动刷新旧版额度');
         await waitFor(cdp, `layoutCalls.filter(path => path === '/api/user/providers/quota/refresh').length > ${beforeRefresh} && !document.getElementById('providerQuotaRefreshBtn').disabled`, '刷新完成');
