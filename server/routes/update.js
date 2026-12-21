@@ -21,7 +21,7 @@ router.get('/check', requireAuth, requireAdmin, async (req, res) => {
     const result = await updater.checkForUpdate();
     res.json(result);
   } catch (err) {
-    Logger.error('[update/api] check 失败:', err.message);
+    Logger.warn('[update/api] check 失败:', err.message);
     const status = err.statusCode || 500;
     res.status(status).json({
       error: err.message || '检查更新失败',

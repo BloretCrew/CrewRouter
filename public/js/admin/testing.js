@@ -30,7 +30,7 @@
     },
 
     async testModel(modelId, buttonEl) {
-      if (!modelId) { console.error(t('[模型测试] modelId 为空')); alert(t('模型 ID 为空')); return; }
+      if (!modelId) { alert(t('模型 ID 为空')); return; }
       if (!this._confirmTest()) return;
 
       // 查找本地数据验证
@@ -38,12 +38,6 @@
       if (this.modelsData) {
         foundModel = this.modelsData.find(m => m.id === modelId);
       }
-      if (foundModel) {
-        console.log(`${t('[模型测试] 本地查找: modelId=')}${modelId} name=${foundModel.name || foundModel.upstream_model_id} provider=${foundModel.provider_name}`);
-      } else {
-        console.warn(`${t('[模型测试] 本地未找到 modelId=')}${modelId}`);
-      }
-
       if (buttonEl) {
         buttonEl.disabled = true;
         setHTML(buttonEl, loadingSpinnerHtml('sm'));
@@ -248,6 +242,15 @@
           || this.modelsData?.find?.(model => String(model.id) === modelIdentity)
           || null) : null;
         const iconModel = lookupModel || {
+          id: modelIdentity,
+          model_id: modelIdentity,
+          name: r.model || modelIdentity,
+          series: r.series || '',
+          model_series: r.series || '',
+          alias: r.alias || '',
+          upstream_model_id: r.upstream_model_id || '',
+          provider_name: r.provider_name || r.provider || '',
+          provider_base_url: r.provider_base_url || r.provider_url || '',
           series_icon_url: r.series_icon_url || '',
           icon_url: r.icon_url || ''
         };
