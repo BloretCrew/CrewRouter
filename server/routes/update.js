@@ -22,6 +22,9 @@ router.get('/check', requireAuth, requireAdmin, async (req, res) => {
     res.json(result);
   } catch (err) {
     Logger.warn('[update/api] check 失败:', err.message);
+    if (req.query.silent === '1' && err.statusCode === 502) {
+      return res.json({ unavailable: true, error: err.message || '检查更新失败' });
+    }
     const status = err.statusCode || 500;
     res.status(status).json({
       error: err.message || '检查更新失败',

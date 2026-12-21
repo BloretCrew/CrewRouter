@@ -66,8 +66,28 @@ async function main() {
   assert.notEqual(insert.args[35], 'isolated-save-key');
   assert.equal(insert.args[34], config.cpa_management_url);
   assert.ok(insert.sql.includes('ELSE providers.cpa_management_key END'));
+  assert.match(insert.sql, /cpa_management_url = CASE WHEN \$37 THEN/);
   assert.ok(insert.sql.includes('magpie_gateway_url'));
   assert.ok(insert.sql.includes('magpie_gateway_key'));
+  const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
+  const { Pool } = require('pg');
+  const cluster = createIsolatedPostgres('provider-save');
+  const pg = new Pool(cluster.connection);
+  try {
+    await cluster.assertIsolation(pg);
+    await pg.query(`CREATE TABLE providers (
+      id text PRIMARY KEY, name text, base_url text, api_key text, api_keys jsonb, api_key_select_mode text,
+      format text, enabled boolean, grp text, models_url text, quota_enabled boolean, quota_mode text, notes text,
+      key_mode text, key_script text, key_refresh_interval integer, proxy_enabled boolean, proxy_mode text,
+      proxy_url text, proxy_use_system boolean, content_type_mode text, forward_headers boolean, test_user_agent text,
+      ark_access_key text, ark_secret_key text, ark_region text, ark_service text, ark_usage_action text, ark_usage_params jsonb,
+      quota_schedule_enabled boolean, quota_schedule_interval integer, quota_script text, cpa_management_url text,
+      cpa_management_key text, endpoints jsonb, model_sync_enabled boolean, models_dev_provider_id text,
+      billing_rates_url text, magpie_gateway_url text, magpie_gateway_key text)`);
+    await pg.query(insert.sql, insert.args);
+    await pg.query(insert.sql, insert.args);
+    assert.equal((await pg.query('SELECT count(*)::int AS count FROM providers')).rows[0].count, 1);
+  } finally { await pg.end(); cluster.stop(); }
   assert.ok(insert.args.length >= 48);
   assert.equal(insert.args[45], '');
   assert.equal(insert.args[46], '');

@@ -5,9 +5,10 @@
   Object.assign(parts, {
     async checkUpdateBanner() {
       try {
-        const resp = await fetch('/api/admin/update/check', { credentials: 'same-origin' });
+        const resp = await fetch('/api/admin/update/check?silent=1', { credentials: 'same-origin' });
         if (!resp.ok) return;
         const data = await resp.json();
+        if (data.unavailable) return;
         this._updateInfo = data;
         this.renderUpdateBanner(data);
         this.renderUpdatePanel(data);
