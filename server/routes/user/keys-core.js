@@ -111,6 +111,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         owner.api_signature_template AS api_signature_template,
         ak.quota_warning_enabled,
         ak.swallow_images,
+        ak.mask_mode,
         ak.crewrouter_commands,
         ak.enabled,
         ak.schedule_enabled,

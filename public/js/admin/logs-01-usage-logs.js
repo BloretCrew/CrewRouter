@@ -84,6 +84,23 @@
       return `<div style="display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--border);"><span style="color:var(--muted-foreground);font-size:13px;">${t('自定义提示词')}</span><div>${blocks || t('无')}</div></div>`;
     },
 
+    _maskingSectionHtml(log) {
+      const mask = log && log.plugin_meta && log.plugin_meta.masking;
+      if (!mask || mask.enabled !== true) return '';
+      const parts = [];
+      if (mask.masked > 0) parts.push(`${mask.masked} ${t('处已脱敏')}`);
+      if (mask.warn > 0) parts.push(`${mask.warn} ${t('处仅提醒')}`);
+      if (mask.restored > 0) parts.push(`${mask.restored} ${t('处已还原')}`);
+      if (mask.unresolved > 0) parts.push(`${mask.unresolved} ${t('处未能还原')}`);
+      const kinds = Object.entries(mask.kinds || {}).map(([kind, info]) => {
+        const head = info && info.head ? `${escapeHtml(info.head)}…` : '—';
+        const len = info && info.len ? `${info.len}` : '?';
+        return `<div style="font-size:12px;margin:2px 0;"><code>${escapeHtml(kind)}</code> ×${(info.masked || 0) + (info.warn || 0) + (info.block || 0)} <span style="color:var(--muted-foreground);">(${t('首字符')} ${head}, ${t('共')} ${len} ${t('个字符')})</span></div>`;
+      }).join('');
+      const summary = parts.join('，') || t('已脱敏');
+      return `<div style="display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--border);"><span style="color:var(--muted-foreground);font-size:13px;">${t('隐私脱敏')}</span><div><div style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;background:color-mix(in srgb, var(--success) 15%, transparent);color:var(--status-success);margin-bottom:4px;">${t('已脱敏')}</div> <span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(summary)}</span>${kinds ? `<div style="margin-top:4px;">${kinds}</div>` : ''}</div></div>`;
+    },
+
     _customInstructionSourceLabel(source) {
       return ({
         claude_md: 'CLAUDE.md',
@@ -445,7 +462,7 @@
       const content = document.getElementById('usageDetailContent');
       setHTML(content, rows.map(([label, value]) => `
         <div class="error-detail-row"><span class="error-detail-label">${label}</span><span class="error-detail-value">${value}</span></div>
-      `).join('') + ModelIdentity.detail(log) + this._customInstructionsSectionHtml(log) + messagesHtml + responseHtml);
+      `).join('') + ModelIdentity.detail(log) + this._maskingSectionHtml(log) + this._customInstructionsSectionHtml(log) + messagesHtml + responseHtml);
 
       // 截断文件「查看全部」展开/收起
       const customRoot = document.getElementById('usageDetailContent');

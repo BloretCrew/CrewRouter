@@ -98,15 +98,19 @@ async function buildUsagePluginMeta(ctxMeta, messages, system, req) {
   const withSemantics = requestSemantics
     ? { ...(withIdentity || {}), request_semantics: requestSemantics }
     : withIdentity;
-  if (messages == null) return withSemantics;
+  // 隐私脱敏摘要：只记录类型/首字符/长度/次数，绝不记录原值
+  let maskMeta = null;
+  try { maskMeta = require('../../utils/masking/request').maskingMeta(req); } catch { /* 可选 */ }
+  const withMasking = maskMeta ? { ...(withSemantics || {}), masking: maskMeta } : withSemantics;
+  if (messages == null) return withMasking;
   const res = extractCustomInstructions(messages, system, { requestSource });
   if (res.skipped === 'size') {
-    return { ...(withSemantics || {}), customInstructions: { skipped: 'size' } };
+    return { ...(withMasking || {}), customInstructions: { skipped: 'size' } };
   }
   if (res.items && res.items.length) {
-    return { ...(withSemantics || {}), customInstructions: res.items };
+    return { ...(withMasking || {}), customInstructions: res.items };
   }
-  return withSemantics;
+  return withMasking;
 }
 
 module.exports = {

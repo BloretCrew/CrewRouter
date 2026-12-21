@@ -90,7 +90,41 @@
       if (warning) warning.checked = key.quota_warning_enabled === true;
       if (swallow) swallow.checked = key.swallow_images === true;
       if (commands) commands.checked = key.crewrouter_commands === true;
+      const maskMode = key.mask_mode === 'on' || key.mask_mode === 'off' ? key.mask_mode : 'inherit';
+      const maskSelect = document.getElementById('keyOptionMaskMode');
+      if (maskSelect) maskSelect.value = maskMode;
+      this._updateKeyMaskModeNote();
       this.showModal('keyOptionsModal');
+    },
+
+    async loadMaskingStatus() {
+      if (this._maskingGlobalEnabled !== undefined) return this._maskingGlobalEnabled;
+      try {
+        const res = await fetch('/api/user/masking-status', { credentials: 'same-origin' });
+        const data = await res.json().catch(() => ({}));
+        this._maskingGlobalEnabled = res.ok && data.enabled === true;
+      } catch (_) {
+        this._maskingGlobalEnabled = false;
+      }
+      return this._maskingGlobalEnabled;
+    },
+
+    async _updateKeyMaskModeNote() {
+      const note = document.getElementById('keyOptionMaskModeNote');
+      if (!note) return;
+      const mode = document.getElementById('keyOptionMaskMode')?.value || 'inherit';
+      const globalOn = await this.loadMaskingStatus();
+      let text;
+      if (mode === 'on') {
+        text = t('强制启用：即使全局关闭，此 Key 的请求也必须脱敏');
+      } else if (mode === 'off') {
+        text = t('强制关闭：即使全局开启，此 Key 的请求也按原文发送');
+      } else {
+        text = globalOn
+          ? t('全局已开启，此 Key 生效：开启')
+          : t('全局已关闭，此 Key 生效：关闭');
+      }
+      note.textContent = text;
     },
 
     async saveKeyOptions() {
@@ -105,6 +139,16 @@
         for (const [endpoint, field, value] of settings) {
           const res = await fetch(`/api/user/api-keys/${keyId}/${endpoint}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: value })
+          });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || t('保存失败'));
+          }
+        }
+        const maskMode = document.getElementById('keyOptionMaskMode')?.value || 'inherit';
+        {
+          const res = await fetch(`/api/user/api-keys/${keyId}/mask-mode`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mask_mode: maskMode })
           });
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));

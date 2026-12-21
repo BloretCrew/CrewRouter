@@ -669,6 +669,8 @@
           ]);
         } else if (category === 'agent') {
           await window.CrewRouterAgentWebConfig?.load?.();
+        } else if (category === 'masking') {
+          await window.CrewRouterMaskingConfig?.load?.();
         } else if (category === 'data') {
           const retentionResponse = await fetch('/api/admin/retention-config');
           if (!isCurrent()) return;

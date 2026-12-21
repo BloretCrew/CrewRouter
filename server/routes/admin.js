@@ -21,6 +21,7 @@ router.use(require('./admin/provider-sync'));
 router.use(require('./admin/provider-quota-script'));
 router.use(require('./admin/provider-proxy-pool'));
 router.use(require('./admin/settings'));
+router.use(require('./admin/masking'));
 router.use(require('./admin/account-settings'));
 router.use(require('./admin/cloud-agent-host'));
 router.use(require('./admin/github-login'));

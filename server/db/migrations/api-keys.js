@@ -350,6 +350,17 @@ async function ensureApiKeySwallowImages() {
   }
 }
 
+// ========== 自动迁移：为 api_keys 添加隐私脱敏覆盖字段 ==========
+async function ensureApiKeyMaskMode() {
+  try {
+    await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS mask_mode VARCHAR(16) DEFAULT 'inherit'`);
+    Logger.info('[迁移] api_keys 表 mask_mode 字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] api_keys mask_mode 字段迁移跳过: ${err.message}`);
+    throw err;
+  }
+}
+
 async function ensureApiKeyCrewRouterCommands() {
   try {
     await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS crewrouter_commands BOOLEAN DEFAULT FALSE`);
@@ -561,4 +572,4 @@ async function tableExists(name) {
   return result.rows.length > 0;
 }
 
-module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
+module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyMaskMode, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };

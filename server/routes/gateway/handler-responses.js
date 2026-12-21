@@ -65,6 +65,9 @@ async function handleResponses(req, res) {
   // 吞图：剥离 input 中的图片并注入提示（默认禁用）；须在转换/透传前执行
   applySwallowImagesIfEnabled(req);
 
+  // 隐私脱敏：把提示词里的密钥、密码、邮箱等替换为占位符，响应中自动还原；失败时拦截（fail-closed）
+  if (!await require('../../utils/masking/request').applyMaskingOrRespond(req, res, 'openai')) return;
+
   const body = req.body;
   let { model, input, stream, temperature, max_output_tokens, top_p, tools, tool_choice, text, reasoning } = body;
 

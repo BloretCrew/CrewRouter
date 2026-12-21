@@ -158,6 +158,43 @@ router.put('/api-keys/:id/swallow-images', requireAuth, auditMiddleware(ACTIONS.
   }
 });
 
+// 全局隐私脱敏状态（供用户端说明单 Key 覆盖模式的生效结果）
+router.get('/masking-status', requireAuth, async (req, res) => {
+  try {
+    const { config } = await require('../../utils/masking/config').getMaskingConfig();
+    res.json({ enabled: config.enabled === true });
+  } catch (error) {
+    Logger.warn('[隐私脱敏] 读取全局状态失败:', error.message);
+    res.json({ enabled: false });
+  }
+});
+
+// 切换 API Key 隐私脱敏模式：inherit（继承全局）/ on（强制启用）/ off（强制关闭）
+router.put('/api-keys/:id/mask-mode', requireAuth, auditMiddleware(ACTIONS.API_KEY_MASK_MODE, {
+  resourceType: 'api_key',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `更新 API Key #${req.params.id} 隐私脱敏模式`,
+  detailsFrom: (req) => ({ mask_mode: req.body?.mask_mode }),
+}), async (req, res) => {
+  const raw = String(req.body?.mask_mode || '').toLowerCase();
+  const mode = raw === 'on' || raw === 'off' || raw === 'inherit' ? raw : null;
+  if (!mode) return res.status(400).json({ error: 'mask_mode 必须是 inherit、on 或 off' });
+  try {
+    return await withApiKeyWrite(req, res, {}, async (db, res, invalidateAfterCommit) => {
+      const result = await db.query(
+        'UPDATE api_keys SET mask_mode = $1 WHERE id = $2 RETURNING id, mask_mode',
+        [mode, req.params.id]
+      );
+      invalidateAfterCommit(parseInt(req.params.id, 10));
+      Logger.info(`[隐私脱敏] 更新 API Key ${req.params.id}: mask_mode=${mode}`);
+      res.json({ success: true, mask_mode: result.rows[0].mask_mode });
+    });
+  } catch (error) {
+    Logger.error('[更新密钥隐私脱敏模式] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
 router.put('/api-keys/:id/crewrouter-commands', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREWROUTER_COMMANDS, {
   resourceType: 'api_key',
   resourceIdFrom: (req) => req.params.id,
