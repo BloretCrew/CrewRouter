@@ -279,7 +279,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         models_url = COALESCE(NULLIF(EXCLUDED.models_url, ''), providers.models_url),
         quota_enabled = EXCLUDED.quota_enabled,
         quota_mode = EXCLUDED.quota_mode,
-        cpa_management_url = CASE WHEN $40 THEN EXCLUDED.cpa_management_url ELSE providers.cpa_management_url END,
+        cpa_management_url = CASE WHEN $37 THEN EXCLUDED.cpa_management_url ELSE providers.cpa_management_url END,
         cpa_management_key = CASE WHEN EXCLUDED.cpa_management_key <> '' THEN EXCLUDED.cpa_management_key ELSE providers.cpa_management_key END,
         quota_script = CASE WHEN EXCLUDED.quota_mode = 'cpa' THEN EXCLUDED.quota_script ELSE providers.quota_script END,
         notes = EXCLUDED.notes,

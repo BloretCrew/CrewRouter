@@ -2780,7 +2780,7 @@
                 <input type="password" id="providerMagpieGatewayKey" class="input" autocomplete="new-password" placeholder="留空保留原值" data-i18n-placeholder="留空保留原值">
                 <small id="providerMagpieKeyStatus" style="color:var(--muted-foreground);"></small>
               </div>
-              <small style="display:block;color:var(--muted-foreground);margin:4px 0 12px;">支持读取快照：GET /v1/magpie/quotas?kept=1&holds=0。跨机器访问需开启 Magpie 局域网共享并配置有额度读取权限的网关 Key。</small>
+              <small style="display:block;color:var(--muted-foreground);margin:4px 0 12px;">支持读取快照：GET /v1/magpie/quotas?kept=1&holds=0。跨机器访问需开启 Magpie 局域网共享并配置有额度读取权限的网关 Key。私有地址需先在系统设置的「供应商私有上游地址」中添加完全一致的协议、主机和端口。</small>
             </div>
             <div id="cpaQuotaConfigSection" style="display:none;">
               <div class="form-group">
@@ -3467,7 +3467,7 @@
   <script src="/js/admin/cloud-agent-host.js?v=cloud-agent-wizard-1" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/update.js?v=admin-quiet-methods-20261221b" defer></script>
+  <script src="/js/admin/update.js?v=update-silent-20261221" defer></script>
   <script src="/js/admin.js?v=admin-quiet-methods-20261221b" defer></script>
   <script src="/js/admin-library-i18n.js?v=cr-liquid-41" defer></script>
   <script src="/js/shared/model-library-filter-bar.js?v=watch-perf-20261217" defer></script>
