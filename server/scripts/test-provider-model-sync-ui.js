@@ -33,7 +33,7 @@ test('管理后台外部榜单同步配置表单完整且高级项默认折叠',
 
 test('私有 origin 设置有保存入口、读取回填与专用保存接口', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public/pages/admin.html'), 'utf8');
-  assert.match(html, /id="providerPrivateOriginsForm"[\s\S]*?type="submit"[\s\S]*?保存私有上游地址/);
+  assert.match(html, /id="providerPrivateOriginsForm"[\s\S]*?onclick="adminApp\.saveProviderPrivateOrigins\(\)"[\s\S]*?保存私有上游地址/);
   const inputTag = html.match(/<textarea\b[^>]*id="providerPrivateOriginsInput"[^>]*>/)?.[0] || '';
   assert.ok(inputTag);
   assert.doesNotMatch(inputTag, /100\.64\.0\.7|llm\.example\.internal/);

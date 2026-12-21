@@ -146,8 +146,8 @@
         ? rawTarget
         : null;
       const scope = form?.dataset?.settingsScope || (syncSection ? 'models' : null);
-      if (rawTarget?.id === 'providerPrivateOriginsForm') {
-        const saved = await this._saveAdminSettingsScope('provider-private-origins', rawTarget);
+      if (form?.id === 'providerPrivateOriginsForm' || scope === 'provider-private-origins') {
+        const saved = await this._saveAdminSettingsScope('provider-private-origins', form);
         if (saved) this._adminSettingsCache = null;
         return saved;
       }
@@ -694,6 +694,16 @@
       })().finally(() => { delete this._adminSettingsCategoryRequests[category]; });
       this._adminSettingsCategoryRequests[category] = pending;
       return pending;
+    },
+
+    async saveProviderPrivateOrigins() {
+      const button = document.querySelector('#providerPrivateOriginsForm button');
+      if (button) button.disabled = true;
+      try {
+        return await this._saveAdminSettingsScope('provider-private-origins', document.getElementById('providerPrivateOriginsForm'));
+      } finally {
+        if (button) button.disabled = false;
+      }
     },
 
     async _saveAdminSettingsScope(scope, form) {
