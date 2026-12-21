@@ -633,6 +633,8 @@
           if (category === 'billing') { this._applyAdminSettingsBilling(settings); await this.loadAutomaticBillingRatesSettings(); }
           if (category === 'models') {
             this._applyAdminSettingsModels(settings);
+            const providerPrivateOriginsInput = document.getElementById('providerPrivateOriginsInput');
+            if (providerPrivateOriginsInput) providerPrivateOriginsInput.value = settings['provider_private_origins'] || '';
             await window.CrewRouterBenchmarkRankingConfig?.load?.();
           }
           if (category === 'network') this._applyAdminSettingsNetwork(settings);
