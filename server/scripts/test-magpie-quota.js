@@ -37,7 +37,10 @@ async function main() {
   validator.setProviderPrivateOrigins(origin);
   const previousProviderOrigins = validator.providerPrivateOrigins;
   const previousValidator = require.cache[require.resolve('../utils/url-validator')].exports.validateProviderUrl;
+  const store = require('../utils/provider-private-origins-store');
+  const previousLoad = store.getProviderPrivateOrigins;
   try {
+    store.getProviderPrivateOrigins = async () => origin;
     validator.providerPrivateOrigins = () => [origin];
     validator.validateProviderUrl = async value => ({ ok: true, url: new URL(value) });
     const fetched = await quota.fetchMagpieQuota({ name: 'Test Magpie', magpie_gateway_url: origin, magpie_gateway_key: 'gateway-secret' });
@@ -49,6 +52,7 @@ async function main() {
     if (previousOrigins === undefined) delete process.env.CR_PROVIDER_PRIVATE_ORIGINS;
     else process.env.CR_PROVIDER_PRIVATE_ORIGINS = previousOrigins;
     validator.setProviderPrivateOrigins(previousOrigins || '');
+    store.getProviderPrivateOrigins = previousLoad;
     validator.providerPrivateOrigins = previousProviderOrigins;
     delete require.cache[require.resolve('../utils/quota-http')];
     validator.validateProviderUrl = previousValidator;
