@@ -146,6 +146,11 @@
         ? rawTarget
         : null;
       const scope = form?.dataset?.settingsScope || (syncSection ? 'models' : null);
+      if (rawTarget?.id === 'providerPrivateOriginsForm') {
+        const saved = await this._saveAdminSettingsScope('provider-private-origins', rawTarget);
+        if (saved) this._adminSettingsCache = null;
+        return saved;
+      }
       if (scope) {
         return this._saveAdminSettingsScope(scope, form || syncSection);
       }
@@ -734,8 +739,8 @@
           return false;
         }
         if (status) status.textContent = t('设置已保存，已立即生效');
-        if (this._adminSettingsCache) this._adminSettingsCache.provider_private_origins = origins;
         alert(t('设置已保存'));
+        return true;
       } else if (scope === 'privacy') {
         settings['login_report_enabled'] = document.getElementById('loginReportEnabled')?.checked !== false;
         settings['stats_report_enabled'] = document.getElementById('statsReportEnabled')?.checked !== false;
