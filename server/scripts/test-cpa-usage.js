@@ -64,6 +64,12 @@ async function main() {
   assert.notEqual(insert.args[35], 'isolated-save-key');
   assert.equal(insert.args[34], config.cpa_management_url);
   assert.ok(insert.sql.includes('ELSE providers.cpa_management_key END'));
+  assert.ok(insert.sql.includes('magpie_gateway_url'));
+  assert.ok(insert.sql.includes('magpie_gateway_key'));
+  assert.ok(insert.args.length >= 48);
+  assert.equal(insert.args[45], '');
+  assert.equal(insert.args[46], '');
+  assert.equal(insert.args[47], false);
   const oldKey = stored.cpa_management_key;
   assert.equal((await saveBody({ ...config, id: 'test' })).code, 200);
   assert.equal(stored.cpa_management_key, oldKey);
@@ -73,7 +79,7 @@ async function main() {
   assert.equal((await saveBody({ name: 'Other', base_url: 'https://example.com', quota_mode: 'script' })).code, 200);
   assert.equal(insert.args[36], false);
   const details = source.slice(source.indexOf("router.get('/providers/:id',"), source.indexOf('// 切换供应商额度查询开关'));
-  assert.ok(details.includes('const { cpa_management_key, ...publicProvider } = p'));
+  assert.ok(details.includes('const { cpa_management_key, magpie_gateway_key, ...publicProvider } = p'));
   assert.ok(source.includes('ark_secret_key, cpa_management_key, ...rest'));
   const accountsStart = source.indexOf('async (req, res) => {', source.indexOf("router.post('/providers/cpa/accounts'"));
   const accountsEnd = source.indexOf('\n});', accountsStart);

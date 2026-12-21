@@ -16,6 +16,7 @@ const { fetchMoonshotUsage } = require('./moonshot-usage');
 const { fetchSiliconFlowUsage } = require('./siliconflow-usage');
 const { fetchCursorUsage } = require('./cursor-usage');
 const { fetchCpaUsage } = require('./cpa-usage');
+const { fetchMagpieQuota } = require('./magpie-quota');
 const quotaHistory = require('./provider-quota-history');
 
 const BALANCE_QUOTA_FETCHERS = {
@@ -274,6 +275,19 @@ async function queryProviderQuotaInternal(provider, options = {}) {
       };
     } catch (error) {
       Logger.warn(`[查询 ${balanceFetcher.label} 额度] ${provider.id} 失败: ${quotaHistory.safeText(error.message, provider)}`);
+      return { ok: false, status: 502, error: error.message, provider: meta };
+    }
+  }
+
+  if (provider.quota_mode === 'magpie') {
+    try {
+      const quota = await fetchMagpieQuota({ ...provider,
+        magpie_gateway_url: provider.magpie_gateway_url || provider.base_url,
+        magpie_gateway_key: provider.magpie_gateway_key ? require('./secret-crypto').decryptSecret(provider.magpie_gateway_key) : ''
+      });
+      return { ok: true, status: 200, provider: { ...meta, type: 'magpie' }, quota };
+    } catch (error) {
+      Logger.warn(`[查询 Magpie 额度] ${provider.id} 失败: ${quotaHistory.safeText(error.message, provider)}`);
       return { ok: false, status: 502, error: error.message, provider: meta };
     }
   }

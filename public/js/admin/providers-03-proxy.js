@@ -258,6 +258,12 @@
       if (quotaModeEl) quotaModeEl.value = provider.quota_mode || 'script';
       document.getElementById('providerCpaManagementUrl').value = provider.cpa_management_url || '';
       document.getElementById('providerCpaManagementKey').value = '';
+      const magpieUrl = document.getElementById('providerMagpieGatewayUrl');
+      const magpieKey = document.getElementById('providerMagpieGatewayKey');
+      if (magpieUrl) magpieUrl.value = provider.magpie_gateway_url || '';
+      if (magpieKey) magpieKey.value = '';
+      const magpieStatus = document.getElementById('providerMagpieKeyStatus');
+      if (magpieStatus) magpieStatus.textContent = provider.has_magpie_gateway_key ? t('已配置，留空保留原值') : t('尚未配置');
       this._hasCpaManagementKey = !!provider.has_cpa_management_key;
       document.getElementById('providerCpaKeyStatus').textContent = this._hasCpaManagementKey ? t('已配置，留空保留原值') : t('尚未配置');
       let cpaConfig = {};
@@ -349,6 +355,8 @@
       const quota_mode = document.getElementById('providerQuotaMode')?.value || 'script';
       const cpaManagementUrl = document.getElementById('providerCpaManagementUrl').value.trim();
       const cpaManagementKey = document.getElementById('providerCpaManagementKey').value.trim();
+      const magpieGatewayUrl = document.getElementById('providerMagpieGatewayUrl')?.value.trim() || '';
+      const magpieGatewayKey = document.getElementById('providerMagpieGatewayKey')?.value.trim() || '';
       const cpaConfig = quota_mode === 'cpa' ? {
         plugin_id: document.getElementById('providerCpaPluginId').value.trim(),
         auth_index: document.getElementById('providerCpaAuthIndex').value.trim()
@@ -402,6 +410,10 @@
           body.quota_script = JSON.stringify(cpaConfig);
           body.cpa_management_url = cpaManagementUrl;
           if (cpaManagementKey) body.cpa_management_key = cpaManagementKey;
+        }
+        if (quota_mode === 'magpie') {
+          body.magpie_gateway_url = magpieGatewayUrl;
+          if (magpieGatewayKey) body.magpie_gateway_key = magpieGatewayKey;
         }
         if (id) body.id = id;
         body.models_url = models_url || '';

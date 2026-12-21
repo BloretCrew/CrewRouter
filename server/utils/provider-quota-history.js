@@ -28,6 +28,9 @@ function stableIdentity(provider, key, legacy = false) {
     try { parsed = JSON.parse(provider.quota_script || '{}') || {}; } catch { parsed = {}; }
     scope = 'shared_subscription';
     parts = ['cpa', String(provider.cpa_management_url || '').replace(/\/+$/, ''), parsed.auth_index || 'unconfigured'];
+  } else if (provider.quota_mode === 'magpie') {
+    scope = 'remote_gateway';
+    parts = ['magpie', provider.magpie_gateway_url || '', decryptSecret(provider.magpie_gateway_key || '') || 'unconfigured'];
   } else if (keyModes.has(provider.quota_mode || 'script')) {
     scope = 'upstream_key';
     parts = [provider.id, provider.quota_mode || 'script', provider.base_url || '', provider.quota_script || '', key || getPrimaryApiKey(provider) || 'unconfigured'];
@@ -47,6 +50,7 @@ function credentials(provider) {
   for (const field of ['api_key', 'oauth_access_token', 'oauth_refresh_token', 'ark_secret_key', 'cpa_management_key']) {
     if (provider[field]) values.push(decryptSecret(provider[field]));
   }
+  if (provider.magpie_gateway_key) values.push(decryptSecret(provider.magpie_gateway_key));
   return values.filter(Boolean);
 }
 
