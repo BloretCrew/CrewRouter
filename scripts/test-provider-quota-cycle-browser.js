@@ -90,6 +90,7 @@ function fixture() {
   const attempts = Array.from({length:401},(_,i)=>({attempt_id:'attempt'+i,relation:i%2?'candidate':'certain',snapshot:{id:'attempt'+i,started_at:'2026-10-11T12:00:00Z',user_id:7,model:'model-'+i,project_id:'project-A',source:'codex',api_key_id:9,session_id:'session-A',status:i%2?'failed':'success',total_tokens:12000,points:3},samples:samples('attempt'+i)}));
   window.fetch = async function(input, options) {
     const url = new URL(typeof input==='string'?input:input.url, location.origin);
+    if (/^\/api\/user\/providers\/quota(?:\/refresh)?$/.test(url.pathname)) return Response.json({providers:[{id:'p1',name:'周期测试供应商',quota:{unit:'percent',periods:[{key:'monthly',label:'每月',percent:99}]}}]});
     if (!url.pathname.includes('/stats/provider-quota')) return original.call(this,input,options);
     cycleCalls.push(url.pathname+url.search);
     const mode=cycleMode, delay=cycleDelay;
@@ -128,8 +129,12 @@ async function main() {
       assert.ok(await cdp.evaluate('!!window.CrewRouterQuotaCycleReport'), '真实页面include周期资源');
       await cdp.evaluate(`(${fixture.toString()})();void ${app}.navigateTo('${scope==='user'?'modelLibrary':'adminModelLibrary'}')`);
       await waitFor(cdp,`document.querySelector('.page.active')?.id===${JSON.stringify(scope==='user'?'modelLibraryPage':'adminModelLibraryPage')}`,'模型库页面');
-      await cdp.evaluate(`CrewRouterQuotaStats.refresh('${scope}')`);
-      await waitFor(cdp, `document.querySelector('[data-quota-scope="${scope}"][data-quota-context="overview"] .quota-provider-card')`, '模型库额度概览');
+      if (scope === 'user') {
+        await waitFor(cdp, `document.querySelector('#providerQuotaGrid .ml-model-quota-card')?.textContent.includes('周期测试供应商')`, '模型库额度卡片');
+      } else {
+        await cdp.evaluate(`CrewRouterQuotaStats.refresh('${scope}')`);
+        await waitFor(cdp, `document.querySelector('[data-quota-scope="${scope}"][data-quota-context="overview"] .quota-provider-card')`, '模型库额度概览');
+      }
       await cdp.evaluate(`CrewRouterQuotaCycleReport.open('${scope}', new URLSearchParams({ days: '30', provider_id: 'p1' }), [{ provider_id: 'p1', provider_name: '周期测试供应商', account_id: 'a1', label: '订阅账户', window_key: 'monthly' }])`);
       await waitFor(cdp, `document.querySelector('#quotaCycleDialog .cycle-list')?.textContent.includes('待对账')`, '账户周期列表');
       assert.ok(await cdp.evaluate(`cycleCalls.some(s=>s.includes('/cycles?')&&s.includes('days=30'))`), '默认 30 天周期查询');

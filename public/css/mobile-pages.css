@@ -600,6 +600,17 @@
     padding: 12px 14px;
     border-radius: 22px;
   }
+  .blora-page #modelLibraryPage .ml-model-quota-section {
+    margin-bottom: 14px;
+    border: 0;
+    border-radius: 26px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-quota-section-header p {
+    display: none;
+  }
 
   /* Search & filters: search field on its own row, filters as chips below */
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar {
