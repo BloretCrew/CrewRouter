@@ -6,6 +6,9 @@ _bindProviderEditorEvents() {
       const dialog = document.getElementById('addProviderModal');
       if (!dialog || dialog.dataset.editorBound === 'true') return;
       dialog.dataset.editorBound = 'true';
+      dialog.querySelectorAll('blora-select').forEach(select => {
+        select.dataset.providerEditorValue = select.value;
+      });
       dialog.addEventListener('blora-before-close', event => {
         if (this._allowProviderClose || this._providerEditorSaving || !this._providerEditorDirty) return;
         event.preventDefault();
@@ -22,6 +25,12 @@ _bindProviderEditorEvents() {
         // 自定义组件（blora-select / blora-switch 等）也会向上冒泡 input/change，
         // 但只处理真正的表单控件，避免查询/导航等按钮动作误标记为未保存。
         if (!target.matches?.('input, textarea, select, blora-select, blora-switch, blora-checkbox')) return;
+        // Opening/closing a custom select can emit input/change; only its value change is an edit.
+        if (target.matches('blora-select')) {
+          if (event.type === 'input') return;
+          if (event.type === 'change' && target.value === target.dataset.providerEditorValue) return;
+          target.dataset.providerEditorValue = target.value;
+        }
         this._markProviderEditorDirty();
         this._clearProviderFieldError(target);
         this._updateProviderEditorSummary();
