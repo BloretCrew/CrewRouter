@@ -27,4 +27,5 @@ SHA-256 只证明下载的归档与商店元数据中的摘要相同。若商店
 ## 任务与事件
 
 - 默认 `tasks:register` handler 在 trusted-in-process 主进程执行，Promise 超时/AbortSignal 不能杀死同步阻塞代码。声明 `executionMode: "isolated-task"` 的纯计算 task handler 则运行于 Linux bubblewrap namespace worker，host 超时会杀整个进程组；此模式不提供其他 ctx API。
+- `quota:register` 允许插件注册供应商额度查询方式。查询由宿主按需调用（手动查询、定时查询、请求后凭证采集），属于主进程执行面，不提供隔离 worker，只在 `executionMode: "trusted-in-process"` 且管理员开启后端信任时可用；声明该权限会进入安装/启用的进程内信任确认清单。插件卸载、停用或重载时注销其注册的方式；方式名与内置方式或其他插件冲突会被拒绝。
 - `events:subscribe` 是字段白名单、版本化的进程内 best-effort 通知，不是 durable message broker；跨重启可靠处理用持久任务。模型健康事件仅在每模型健康状态跃迁时发布。配额阈值事件仅在用户为 OpenCode Go Key 显式开启 quota warning、且签名路径成功读取上游额度后发布；payload 仅含窗口 scope、remaining、threshold，不含用户/Key/provider ID。Team 计费限额热路径不广播。事件去重状态目前是内存 best-effort，重启会重新建立基线，不保证 durable delivery。

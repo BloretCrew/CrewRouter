@@ -18,7 +18,7 @@
       '<div>' +
       '<div style="font-size:14px;font-weight:600;">' + esc('全能力示例插件已启用') + '</div>' +
       '<div style="font-size:12px;color:var(--muted-foreground);">' +
-      esc('已演示全部 20 项权限；验证输出见服务日志，详情见设置页「全能力示例」。') +
+      esc('已演示全部 21 项权限；验证输出见服务日志，详情见设置页「全能力示例」。') +
       '</div>' +
       '</div>' +
       '</div>';

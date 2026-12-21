@@ -115,7 +115,8 @@ async fetchProviderModels(providerId) {
       // 切换按钮：显示结果模式
       const quotaEditBtn = document.getElementById('quotaEditBtn');
       const provider = (this.providersData || []).find(p => String(p.id) === String(providerId));
-      quotaEditBtn.textContent = provider?.quota_mode === 'cpa' ? t('编辑配置') : t('编辑脚本');
+      const isPluginMode = !!this._getPluginQuotaMode(provider?.quota_mode);
+      quotaEditBtn.textContent = (provider?.quota_mode === 'cpa' || isPluginMode) ? t('编辑配置') : t('编辑脚本');
       quotaEditBtn.style.display = provider?.quota_mode === 'cpa' ? 'none' : '';
       document.getElementById('quotaSaveBtn').style.display = 'none';
       document.getElementById('quotaCancelEditBtn').style.display = 'none';

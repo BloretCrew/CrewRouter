@@ -3,7 +3,7 @@
   "name": "全能力示例",
   "version": "1.0.0",
   "author": "CrewRouter",
-  "description": "总示例插件：演示插件系统全部 20 项权限与全部钩子，作为其他插件的完整模板。加载后日志会逐项标注每个能力「可用/被拒」。",
+  "description": "总示例插件：演示插件系统全部 21 项权限与全部钩子，作为其他插件的完整模板。加载后日志会逐项标注每个能力「可用/被拒」。",
   "permissions": [
     "storage",
     "network",
@@ -11,6 +11,7 @@
     "billing:modify",
     "apikey:modify",
     "provider:register",
+    "quota:register",
     "stats:record",
     "pages:register",
     "slots:register",

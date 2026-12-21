@@ -318,6 +318,36 @@ async function queryProviderQuotaInternal(provider, options = {}) {
     }
   }
 
+  const pluginQuotaMode = require('./quota-mode-registry').getQuotaMode(provider.quota_mode);
+  if (pluginQuotaMode) {
+    try {
+      const quota = await pluginQuotaMode.fetch(provider, { signal: options.signal });
+      if (!quota || typeof quota !== 'object' || Array.isArray(quota)) {
+        return { ok: false, status: 502, error: '插件额度查询返回无效结果', provider: meta };
+      }
+      if (quota.isValid === false) {
+        return { ok: false, status: 502, error: quota.invalidMessage || '插件额度查询失败', provider: meta };
+      }
+      return {
+        ok: true,
+        status: 200,
+        provider: { ...meta, type: pluginQuotaMode.mode },
+        quota: { ...quota, providerType: pluginQuotaMode.mode }
+      };
+    } catch (error) {
+      Logger.warn(`[查询 ${pluginQuotaMode.label} 额度] ${provider.id} 失败: ${quotaHistory.safeText(error.message, provider)}`);
+      return { ok: false, status: 502, error: error.message, provider: meta };
+    }
+  }
+  if (provider.quota_mode && !require('./quota-mode-registry').isBuiltinQuotaMode(provider.quota_mode)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `额度查询方式 ${provider.quota_mode} 未注册（对应插件可能未启用）`,
+      provider: meta
+    };
+  }
+
   const customQuotaScript = provider.quota_script?.trim();
   if (customQuotaScript && !CUSTOM_QUOTA_SCRIPTS_ENABLED) {
     return {
@@ -454,7 +484,10 @@ async function queryProviderQuota(provider, options = {}) {
 
 // 按 Key / 账户独立计费的上游模式：多 Key 供应商应逐 Key 查询额度。
 // deepseek 的 /user/balance 虽是账户级，但一把 Key 对应一个账户；多 Key 常来自不同账户，需分别查询后汇总。
-const PER_KEY_QUOTA_MODES = new Set(['script', 'opencode_go', 'commandcode', 'newapi', 'cursor', 'deepseek']);
+const quotaModeRegistry = require('./quota-mode-registry');
+const PER_KEY_QUOTA_MODES = {
+  has: (mode) => quotaModeRegistry.isPerKeyQuotaMode(mode),
+};
 
 /** Key 脱敏展示：前 6 位 + **** + 后 4 位，不足 10 位全部掩码 */
 function maskApiKey(key) {

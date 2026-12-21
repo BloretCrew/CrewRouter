@@ -9,6 +9,10 @@ async resetQuotaScript() {
         document.getElementById('quotaScriptText').value = '{"plugin_id":"","auth_index":""}';
         return;
       }
+      if (this._getPluginQuotaMode(this._quotaScriptMode)) {
+        document.getElementById('quotaScriptText').value = '{}';
+        return;
+      }
 
       try {
         const res = await fetch(`/api/admin/providers/${providerId}/quota-script`, {
@@ -60,7 +64,10 @@ async resetQuotaScript() {
           siliconflow: t('SiliconFlow 使用供应商 API Key 调用 /v1/user/info 查询 totalBalance（充值 + 赠送）；国内站 api.siliconflow.cn 为 CNY，国际站 api.siliconflow.com 为 USD'),
           cursor: t('Cursor Pro 使用 User API Key（crsr_）兑换 accessToken，再查 api2.cursor.sh 的 GetCurrentPeriodUsage。套餐字段缺失时改用按模型花费汇总。接口非公开，与聊天 Base URL 无关'),
         };
-        hint.textContent = hints[mode] || t('Codex WHAM 使用导入的 OAuth Token 查询 ChatGPT Codex 的 5 小时与 7 天窗口，接口为非公开接口，字段可能变化');
+        const pluginMode = this._getPluginQuotaMode(mode);
+        hint.textContent = pluginMode
+          ? (pluginMode.description || (t('由插件提供的供应商额度查询方式（插件：') + pluginMode.pluginId + '）'))
+          : (hints[mode] || t('Codex WHAM 使用导入的 OAuth Token 查询 ChatGPT Codex 的 5 小时与 7 天窗口，接口为非公开接口，字段可能变化'));
       }
       if (label) label.textContent = isGrok ? 'SuperGrok auth.json' : 'Codex auth.json';
       if (authHint) authHint.innerHTML = isGrok

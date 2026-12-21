@@ -201,5 +201,32 @@ async (ctx) => {
     log.warn('[cron:register] 被拒（未授予 cron:register 权限）');
   }
 
+  // ---- quota:register：注册供应商额度查询方式（演示方式，需在供应商编辑页选择后生效） ----
+  if (ctx.registerQuotaMode) {
+    try {
+      ctx.registerQuotaMode({
+        mode: 'allcap_demo',
+        label: '全能力示例额度（演示）',
+        description: '示例插件提供的额度查询方式：演示用固定剩余额度，不请求上游。',
+        perKey: false,
+        fetch: async (provider) => ({
+          planName: provider.name || '示例供应商',
+          unit: 'percent',
+          total: 100,
+          used: 25,
+          remaining: 75,
+          currentPercent: 25,
+          periods: [{ key: 'demo', label: '示例窗口', percent: 25, resetsAt: '' }],
+          extra: '来自全能力示例插件',
+        }),
+      });
+      log.info('[quota:register] 可用（已注册 allcap_demo 额度查询方式）');
+    } catch (e) {
+      log.warn('[quota:register] 被拒:', e.message);
+    }
+  } else {
+    log.warn('[quota:register] 被拒（未授予 quota:register 权限）');
+  }
+
   log.info('全能力示例插件能力验证完毕');
 }

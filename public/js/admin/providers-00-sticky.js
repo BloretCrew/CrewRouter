@@ -274,6 +274,7 @@
     },
 
     async loadProviders(options = {}) {
+      if (this._pluginQuotaModes === null) this.loadPluginQuotaModes?.();
       const seq = this._adminProvidersLoadSeq = (this._adminProvidersLoadSeq || 0) + 1;
       try {
         if (options.resetPage) {

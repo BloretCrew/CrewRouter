@@ -2,6 +2,45 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    _pluginQuotaModes: null,
+
+    async loadPluginQuotaModes() {
+      try {
+        const res = await fetch('/api/plugins/quota-modes');
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        this._pluginQuotaModes = Array.isArray(data.modes) ? data.modes : [];
+        this._renderPluginQuotaModeOptions();
+      } catch (_) { /* 插件服务未启用时静默 */ }
+    },
+
+    _renderPluginQuotaModeOptions() {
+      const select = document.getElementById('providerQuotaMode');
+      if (!select) return;
+      const modes = Array.isArray(this._pluginQuotaModes) ? this._pluginQuotaModes : [];
+      select.querySelectorAll('blora-option[data-plugin-quota-mode]').forEach(el => el.remove());
+      for (const mode of modes) {
+        if (!mode || !mode.value) continue;
+        const option = document.createElement('blora-option');
+        option.setAttribute('value', mode.value);
+        option.setAttribute('data-plugin-quota-mode', mode.pluginId || 'plugin');
+        option.textContent = mode.label || mode.value;
+        select.appendChild(option);
+      }
+    },
+
+    _ensurePluginQuotaModes() {
+      this._renderPluginQuotaModeOptions();
+      if (this._pluginQuotaModes === null) {
+        this.loadPluginQuotaModes();
+      }
+    },
+
+    _getPluginQuotaMode(mode) {
+      if (!mode || !Array.isArray(this._pluginQuotaModes)) return null;
+      return this._pluginQuotaModes.find(item => item.value === mode) || null;
+    },
+
     _clearProviderEditorErrors() {
       this._providerEditorErrors = [];
       this._renderProviderEditorAlert();
@@ -136,6 +175,7 @@
 
     showAddProviderModal(source = 'panel') {
       this._initProviderEditorSession(source);
+      this._ensurePluginQuotaModes();
       document.getElementById('providerModalTitle').textContent = t('添加供应商');
       document.getElementById('providerId').value = '';
       document.getElementById('providerName').value = '';
@@ -254,6 +294,7 @@
 
     editProvider(provider, source = 'panel') {
       this._initProviderEditorSession(source);
+      this._ensurePluginQuotaModes();
       document.getElementById('providerModalTitle').textContent = t('编辑供应商');
       document.getElementById('providerId').value = provider.id;
       document.getElementById('providerName').value = provider.name;

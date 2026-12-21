@@ -107,10 +107,13 @@ renderGrokQuotaDetails(q, isGrok) {
         const provider = await providerRes.json();
         if (!providerRes.ok) throw new Error(provider.error || t('加载供应商详情失败，回退列表数据'));
         const mode = provider.quota_mode || 'script';
+        const pluginMode = this._getPluginQuotaMode(mode);
         let script = provider.quota_script;
         if (!script || !script.trim()) {
           if (mode === 'cpa') {
             script = '{"plugin_id":"","auth_index":""}';
+          } else if (pluginMode) {
+            script = '{}';
           } else {
             const res = await fetch(`/api/admin/providers/${providerId}/default-quota-script`);
             const data = await res.json();
@@ -121,12 +124,17 @@ renderGrokQuotaDetails(q, isGrok) {
         if (this._quotaProviderId !== providerId || editor.style.display === 'none') return;
         this._quotaScriptMode = mode;
         const isCpa = mode === 'cpa';
-        document.getElementById('quotaScriptLabel').textContent = isCpa ? t('CPA 额度配置（JSON）') : t('查询脚本');
-        document.getElementById('quotaScriptHint').style.display = isCpa ? 'none' : '';
+        const isPlugin = !!pluginMode;
+        document.getElementById('quotaScriptLabel').textContent = isCpa
+          ? t('CPA 额度配置（JSON）')
+          : (isPlugin ? t('插件额度配置（JSON）') : t('查询脚本'));
+        document.getElementById('quotaScriptHint').style.display = isCpa || isPlugin ? 'none' : '';
         const cpaHint = document.getElementById('quotaCpaHint');
-        cpaHint.style.display = isCpa ? 'block' : 'none';
-        cpaHint.textContent = this._cpaQuotaConfigHint();
-        document.getElementById('quotaEditBtn').textContent = isCpa ? t('编辑配置') : t('编辑脚本');
+        cpaHint.style.display = (isCpa || isPlugin) ? 'block' : 'none';
+        cpaHint.textContent = isPlugin
+          ? (pluginMode.description || (t('由插件提供的供应商额度查询方式（插件：') + pluginMode.pluginId + '）'))
+          : this._cpaQuotaConfigHint();
+        document.getElementById('quotaEditBtn').textContent = (isCpa || isPlugin) ? t('编辑配置') : t('编辑脚本');
         textarea.value = script;
         textarea.disabled = false;
         saveBtn.disabled = false;
@@ -156,6 +164,14 @@ renderGrokQuotaDetails(q, isGrok) {
           }
         } catch (e) {
           alert(t('CPA 配置无效: ') + e.message);
+          return;
+        }
+      } else if (this._getPluginQuotaMode(this._quotaScriptMode)) {
+        try {
+          const config = JSON.parse(script || '{}');
+          if (!config || Array.isArray(config) || typeof config !== 'object') throw new Error(t('配置必须是 JSON 对象'));
+        } catch (e) {
+          alert(t('插件额度配置无效: ') + e.message);
           return;
         }
       }
