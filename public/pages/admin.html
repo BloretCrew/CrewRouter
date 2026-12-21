@@ -1685,12 +1685,16 @@
                                 <h2><span data-i18n="允许访问的私有上游地址">允许访问的私有上游地址</span></h2>
                                 <form id="providerPrivateOriginsForm" class="settings-form" data-settings-scope="provider-private-origins" onsubmit="adminApp.saveAdminSettings(event)">
                                   <div class="form-group">
-                                    <label for="providerPrivateOriginsInput"><span data-i18n="允许的 origin（逗号分隔）">允许的 origin（逗号分隔）</span></label>
-                                    <textarea id="providerPrivateOriginsInput" class="input" rows="3" spellcheck="false" placeholder="完整的 HTTP(S) origin，例如：https://api.example.com:443"></textarea>
+                                    <label for="providerPrivateOriginsInput"><span data-i18n="新增 origin">新增 origin</span></label>
+                                    <div style="display:flex;gap:8px;align-items:center;">
+                                      <input id="providerPrivateOriginsInput" class="input" type="url" spellcheck="false" placeholder="http://100.64.0.7:3425">
+                                      <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.addProviderPrivateOrigin()"><span data-i18n="添加">添加</span></button>
+                                    </div>
                                     <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。">仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。</span></small>
                                   </div>
+                                  <div id="providerPrivateOriginsList" class="provider-private-origins-list" aria-live="polite"></div>
                                   <div class="form-actions">
-                                    <button type="button" class="blora-button" data-variant="primary" onclick="adminApp.saveProviderPrivateOrigins()"><span data-i18n="保存私有上游地址">保存私有上游地址</span></button>
+                                    <button id="saveProviderPrivateOriginsButton" type="button" class="blora-button" data-variant="primary" onclick="adminApp.saveProviderPrivateOrigins()"><span data-i18n="保存私有上游地址">保存私有上游地址</span></button>
                                   </div>
                                   <p id="providerPrivateOriginsStatus" role="status" style="color:var(--muted-foreground);font-size:13px;margin:0;"></p>
                                 </form>
@@ -2750,6 +2754,7 @@
               <blora-select id="providerQuotaMode" onchange="adminApp.toggleCodexQuotaImport();adminApp.toggleArkQuotaConfig()">
                 <blora-option value="script"><span data-i18n="通用脚本（按 Base URL 查询）">通用脚本（按 Base URL 查询）</span></blora-option>
                 <blora-option value="cpa"><span data-i18n="CPA 额度查询（服务器管理接口）">CPA 额度查询（服务器管理接口）</span></blora-option>
+                <blora-option value="magpie"><span data-i18n="Magpie 网关（/v1/magpie/quotas）">Magpie 网关（/v1/magpie/quotas）</span></blora-option>
                 <blora-option value="opencode_go">OpenCode Go（/zen/go/v1/usage）</blora-option>
                 <blora-option value="codex_wham">Codex WHAM（ChatGPT OAuth）</blora-option>
                 <blora-option value="grok_billing">SuperGrok（Grok CLI OAuth）</blora-option>
@@ -2764,6 +2769,18 @@
                 <blora-option value="ark_afp"><span data-i18n="火山方舟 Agent Plan（GetAFPUsage）">火山方舟 Agent Plan（GetAFPUsage）</span></blora-option>
               </blora-select>
               <small id="providerQuotaModeHint" style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="Codex WHAM 使用导入的 OAuth Token 查询 ChatGPT Codex 的 5 小时与 7 天窗口，接口为非公开接口，字段可能变化">Codex WHAM 使用导入的 OAuth Token 查询 ChatGPT Codex 的 5 小时与 7 天窗口，接口为非公开接口，字段可能变化</span></small>
+            </div>
+            <div id="magpieQuotaConfigSection" style="display:none;">
+              <div class="form-group">
+                <label for="providerMagpieGatewayUrl"><span data-i18n="Magpie 网关地址">Magpie 网关地址</span></label>
+                <input type="url" id="providerMagpieGatewayUrl" class="input" placeholder="https://magpie.example.com:3425" data-i18n-placeholder="https://magpie.example.com:3425">
+              </div>
+              <div class="form-group">
+                <label for="providerMagpieGatewayKey"><span data-i18n="Magpie 网关 Key（可选）">Magpie 网关 Key（可选）</span></label>
+                <input type="password" id="providerMagpieGatewayKey" class="input" autocomplete="new-password" placeholder="留空保留原值" data-i18n-placeholder="留空保留原值">
+                <small id="providerMagpieKeyStatus" style="color:var(--muted-foreground);"></small>
+              </div>
+              <small style="display:block;color:var(--muted-foreground);margin:4px 0 12px;">支持读取快照：GET /v1/magpie/quotas?kept=1&holds=0。跨机器访问需开启 Magpie 局域网共享并配置有额度读取权限的网关 Key。</small>
             </div>
             <div id="cpaQuotaConfigSection" style="display:none;">
               <div class="form-group">

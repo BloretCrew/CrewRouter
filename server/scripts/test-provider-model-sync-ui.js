@@ -31,13 +31,14 @@ test('管理后台外部榜单同步配置表单完整且高级项默认折叠',
   assert.match(source, /clearApiKey/);
 });
 
-test('私有 origin 设置有保存入口、读取回填与专用保存接口', () => {
+test('私有 origin 设置逐项添加和删除，并使用专用保存接口', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public/pages/admin.html'), 'utf8');
-  assert.match(html, /id="providerPrivateOriginsForm"[\s\S]*?onclick="adminApp\.saveProviderPrivateOrigins\(\)"[\s\S]*?保存私有上游地址/);
-  const inputTag = html.match(/<textarea\b[^>]*id="providerPrivateOriginsInput"[^>]*>/)?.[0] || '';
+  assert.match(html, /id="providerPrivateOriginsForm"[\s\S]*?id="providerPrivateOriginsInput"[\s\S]*?onclick="adminApp\.addProviderPrivateOrigin\(\)"[\s\S]*?id="providerPrivateOriginsList"[\s\S]*?保存私有上游地址/);
+  const inputTag = html.match(/<input\b[^>]*id="providerPrivateOriginsInput"[^>]*>/)?.[0] || '';
   assert.ok(inputTag);
-  assert.doesNotMatch(inputTag, /100\.64\.0\.7|llm\.example\.internal/);
+  assert.match(inputTag, /placeholder="http:\/\/100\.64\.0\.7:3425"/);
   const script = fs.readFileSync(path.join(ROOT, 'public/js/admin/settings.js'), 'utf8');
-  assert.match(script, /providerPrivateOriginsInput\.value = settings\['provider_private_origins'\] \|\| ''/);
+  assert.match(script, /this\._providerPrivateOrigins = String\(settings\['provider_private_origins'\] \|\| ''\)/);
+  assert.match(script, /removeProviderPrivateOrigin\(index\)/);
   assert.match(script, /fetch\('\/api\/admin\/provider-private-origins'/);
 });
