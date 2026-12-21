@@ -91,6 +91,7 @@
     renderProviderQuota(providers) {
       const section = document.getElementById('providerQuotaSection');
       const grid = document.getElementById('providerQuotaGrid');
+      window.CrewRouterQuotaStats?.setProviderSummaries?.('user', providers || []);
       if (!section || !grid) return;
 
       if (!providers.length) {
@@ -109,10 +110,8 @@
         const providerId = escapeHtml(String(p.id ?? p.provider_id ?? ''));
         const historyLink = `<button type="button" class="ml-model-quota-name quota-history-title" data-quota-provider="${providerId}" aria-label="${escapeHtml(t('查看额度历史：{name}', { name: p.name }))}">${escapeHtml(p.name)}</button>`;
         const latest = p.latest_valid_quota || p.last_valid_quota || p.latest_valid?.quota;
-        const lastValidAt = p.last_valid_at || p.latest_valid?.observed_at || p.observed_at;
         const quota = latest || p.quota;
         const failed = !!p.error || ['failed', 'error'].includes(p.status);
-        const stateHtml = `<div class="ml-model-quota-updated">${failed ? t('最近查询失败，保留上次有效值') : p.status === 'stale' ? t('已过期') : p.status === 'partial' ? t('部分成功') : ''}${lastValidAt ? ' · ' + t('最后有效观测') + ' ' + escapeHtml(this._formatQuotaCheckedAt(lastValidAt)) : ''}</div>`;
         if (failed && !quota) {
           return `
             <article class="ml-model-quota-card error">
@@ -202,7 +201,7 @@
                 <div class="model-quota-key">
                   <div class="ml-model-quota-period-header">
                     <span><code style="font-size:11px;">${escapeHtml(keyLabel)}</code></span>
-                    ${!key.ok ? `<span>${t('最近查询失败，保留上次有效值')}</span>` : ''}${kCurrent == null ? t('未知') : usageBadge(Math.max(0, Math.min(100, kCurrent)))}
+                    ${kCurrent == null ? t('未知') : usageBadge(Math.max(0, Math.min(100, kCurrent)))}
                   </div>
                   ${kCurrent == null ? '' : progressBar(Math.max(0, Math.min(100, kCurrent)), keyLabel)}
                   ${kTotal > 0 ? `<div style="font-size:11px;color:var(--muted-foreground);">${escapeHtml(formatQuotaNumber(kq.remaining))} / ${escapeHtml(formatQuotaNumber(kTotal))}</div>` : ''}
@@ -225,21 +224,12 @@
             ${periodHtml}`}
             ${keysHtml}
             ${creditsHtml}
-            ${stateHtml}
-
           </article>`;
       }).join(''));
       grid.querySelectorAll('[data-quota-provider]').forEach(button => button.addEventListener('click', () => {
         window.CrewRouterQuotaStats?.open('user', button.dataset.quotaProvider);
       }));
       window.CrewRouterQuotaStats?.refresh('user');
-    },
-
-    _formatQuotaCheckedAt(value) {
-      if (!value) return '';
-      const d = new Date(value);
-      if (Number.isNaN(d.getTime())) return String(value);
-      return d.toLocaleString('zh-CN', { hour12: false });
     },
 
     renderModelLibrary(libraryData, currentModel) {
@@ -357,6 +347,7 @@
                     <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
                   </div>
                 </div>
+                <div class="ml-provider-quota-summary" data-provider-quota-summary data-provider-id="${escapeHtml(String(provider.provider_id))}" hidden></div>
                 <div class="model-library-list" aria-hidden="true">
                     ${hasModels
                       ? `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
@@ -374,6 +365,7 @@
       }).join(''));
       // 动态渲染后补齐 Fluent 图标
       window.FluentIcons?.mount(container);
+      window.CrewRouterQuotaStats?.syncSummaries?.('user');
       // 供应商默认折叠；模型明细仅在用户展开时加载。
       this.refreshModelTestResults?.();
     }

@@ -470,6 +470,62 @@
       host.hidden = !content;
     });
   }
+  function providerSummaryRows(providers) {
+    const rows = [];
+    for (const provider of array(providers)) {
+      const id = String(provider?.id ?? provider?.provider_id ?? '');
+      if (!id) continue;
+      const name = provider?.name || provider?.provider_name || tr('供应商名称未提供');
+      const base = { provider_id: id, provider_name: name };
+      const latest = provider?.latest_valid_quota || provider?.last_valid_quota || provider?.latest_valid?.quota;
+      const quota = latest || provider?.quota;
+      const failed = !!provider?.error || ['failed', 'error'].includes(provider?.status);
+      if ((failed && !quota) || !quota || typeof quota !== 'object') continue;
+      const pushWindow = (period, fallbackPercent, label) => {
+        const raw = finite(period?.percent) ? period.percent : fallbackPercent;
+        if (!finite(raw)) return;
+        const windowLabel = label || period?.label || '';
+        const row = { ...base, kind: 'window', unit: 'percent', window_key: String(period?.key || 'primary'),
+          used_percent: Number(raw), resets_at: period?.resetsAt || period?.resets_at || null };
+        if (windowLabel) row.quality = { window_label: windowLabel };
+        rows.push(row);
+      };
+      const periods = array(quota.periods);
+      if (periods.length) periods.forEach(period => pushWindow(period));
+      else if (quota.unit === 'percent' || finite(quota.currentPercent)) pushWindow({ key: 'primary' }, finite(quota.currentPercent) ? quota.currentPercent : quota.used_percent);
+      const agg = provider?.aggregated || quota.aggregated || null;
+      const balance = agg || quota;
+      const balanceUnit = [balance?.currency, balance?.unit].find(value => value && value !== 'balance') || 'unknown';
+      if (balance && balance.unit !== 'percent' && [balance.remaining, balance.total, balance.used].some(finite)) {
+        rows.push({ ...base, kind: 'balance', unit: balanceUnit, window_key: '',
+          total: finite(balance.total) ? Number(balance.total) : null,
+          used: finite(balance.used) ? Number(balance.used) : null,
+          remaining: finite(balance.remaining) ? Number(balance.remaining) : null });
+      }
+      const keys = array(provider?.keys).filter(key => key && typeof key === 'object');
+      if (keys.length > 1 && !rows.some(row => row.provider_id === id)) {
+        keys.forEach((key, index) => {
+          const keyQuota = key.quota || {};
+          const keyLabel = key.label || key.masked_key || `${tr('Key')} ${index + 1}`;
+          const keyPeriods = array(keyQuota.periods);
+          if (keyPeriods.length) keyPeriods.forEach(period => pushWindow(period, null, `${keyLabel} · ${period.label || period.key || ''}`));
+          else if (keyQuota.unit === 'percent' || finite(keyQuota.currentPercent)) pushWindow({ key: 'primary' }, finite(keyQuota.currentPercent) ? keyQuota.currentPercent : keyQuota.used_percent, keyLabel);
+          else if ([keyQuota.remaining, keyQuota.total, keyQuota.used].some(finite)) {
+            const keyUnit = [keyQuota.currency, keyQuota.unit].find(value => value && value !== 'balance') || 'unknown';
+            rows.push({ ...base, kind: 'balance', unit: keyUnit, window_key: '',
+              total: finite(keyQuota.total) ? Number(keyQuota.total) : null,
+              used: finite(keyQuota.used) ? Number(keyQuota.used) : null,
+              remaining: finite(keyQuota.remaining) ? Number(keyQuota.remaining) : null });
+          }
+        });
+      }
+    }
+    return rows;
+  }
+  function setProviderSummaries(scope, providers) {
+    summaryRows.set(scope, providerSummaryRows(providers));
+    syncSummaries(scope);
+  }
   function refresh(scope) {
     document.querySelectorAll(`[data-quota-scope="${scope}"]`).forEach(root => {
       if (root.hidden || !root.closest('.page.active') || root.closest('.stats-tab-content')?.style.display === 'none') return;
@@ -526,5 +582,5 @@
       root.querySelectorAll('[data-quota-action="cycles"]').forEach(el => el.addEventListener('click', () => window.CrewRouterQuotaCycleReport?.open(scope, new URLSearchParams({ days: '30', provider_id: el.dataset.provider }), rows)));
     } catch (error) { if (Number(root.dataset.quotaSeq) === seq) root.textContent = error.message; }
   }
-  window.CrewRouterQuotaStats = { refresh, open, detail, syncSummaries };
+  window.CrewRouterQuotaStats = { refresh, open, detail, syncSummaries, setProviderSummaries };
 })();

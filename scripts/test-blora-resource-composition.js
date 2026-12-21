@@ -56,7 +56,7 @@ const team = { team_id: 't1', team_name: 'Team', providers: [
 ] };
 app.renderModelLibrary({ teams: [team] }, null);
 const libraryHtml = elements.get('modelLibraryContent').html;
-assert.doesNotMatch(libraryHtml, /ml-provider-quota-summary/, 'console model library renders quota cards above the directory, not inline provider summaries');
+assert.match(libraryHtml, /class="model-library-provider-header"[\s\S]*?<\/div>\s*<div class="ml-provider-quota-summary" data-provider-quota-summary data-provider-id="p1" hidden><\/div>\s*<div class="model-library-list"/, 'provider quota summary sits directly under each provider header');
 assert.match(libraryHtml, /class="[^"]*\bblora-list\b[^"]*"/);
 assert.match(libraryHtml, /class="[^"]*\bmodel-library-team-content\b[^"]*"/);
 assert.match(libraryHtml, /role="listitem"/);

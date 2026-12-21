@@ -101,10 +101,10 @@ await c.evaluate("document.getElementById('providerQuotaModal').close();adminApp
 const passive=normalizePassiveQuota({provider:'codex',quota:{observed_at:'2026-10-08T10:00:00Z',signals:{'x-codex-primary-used-percent':'60','x-codex-primary-window-minutes':'10080','x-codex-secondary-used-percent':'0','x-codex-secondary-window-minutes':'300'}},model_quotas:{old:{observed_at:'2026-10-08T09:00:00Z',signals:{'x-codex-primary-used-percent':'26'}}}});
 const { normalizeQuotaItems } = require('../server/utils/provider-quota-history');
 await c.send('Page.navigate',{url:`${base}/console#modelLibrary`});await wait("typeof app!=='undefined' && document.getElementById('modelLibraryPage')?.classList.contains('active')");
-await c.evaluate(`(()=>{const orig=fetch;window.testQuota=${JSON.stringify(q)};window.quotaFail=false;window.fetch=async(u,o)=>String(u).includes('/api/user/providers/quota')?Response.json({providers:[{id:'cpa-test',name:'CPA Test',ok:!quotaFail,error:quotaFail?'CPA HTTP 502':undefined,quota:testQuota}]}):orig(u,o);app.loadProviderQuota();})()`);
+await c.evaluate(`(()=>{const orig=fetch;window.testQuota=${JSON.stringify(q)};window.quotaFail=false;window.fetch=async(u,o)=>String(u).includes('/api/user/providers/quota')?Response.json({providers:[{id:'cpa-test',name:'CPA Test',ok:!quotaFail,error:quotaFail?'CPA HTTP 502':undefined,quota:quotaFail?undefined:testQuota}]}):orig(u,o);app.loadProviderQuota();})()`);
 await wait("document.getElementById('providerQuotaGrid').textContent.includes('CPA Test')");
 await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('weekly')"));
-await c.evaluate("window.quotaFail=true");await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('查询失败')"));
+await c.evaluate("window.quotaFail=true");await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('查询失败')&&!document.getElementById('providerQuotaGrid').textContent.includes('保留上次有效值')"));
 await c.evaluate("window.quotaFail=false");await click('#providerQuotaRefreshBtn');assert.ok(await c.evaluate("document.getElementById('providerQuotaGrid').textContent.includes('5h')"));
 await c.evaluate(`window.testQuota=${JSON.stringify(passive)}`);await click('#providerQuotaRefreshBtn');
 assert.equal(await c.evaluate("document.querySelectorAll('#providerQuotaGrid .model-quota-period').length"),2);
