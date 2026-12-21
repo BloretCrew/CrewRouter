@@ -37,6 +37,8 @@ async resetQuotaScript() {
       const quotaOn = document.getElementById('providerQuotaEnabled')?.value === 'true';
       const cpaSection = document.getElementById('cpaQuotaConfigSection');
       if (cpaSection) cpaSection.style.display = quotaOn && mode === 'cpa' ? 'block' : 'none';
+      const magpieSection = document.getElementById('magpieQuotaConfigSection');
+      if (magpieSection) magpieSection.style.display = mode === 'magpie' ? 'block' : 'none';
       const section = document.getElementById('codexQuotaImportSection');
       const hint = document.getElementById('providerQuotaModeHint');
       const label = document.getElementById('providerQuotaAuthLabel');
@@ -48,6 +50,7 @@ async resetQuotaScript() {
       if (hint) {
         const hints = {
           cpa: this._cpaQuotaConfigHint(),
+          magpie: t('通过 Magpie 网关 GET /v1/magpie/quotas?kept=1&holds=0 读取缓存额度；跨机器需开启局域网共享并使用有权限的网关 Key。'),
           grok_billing: t('SuperGrok 使用 ~/.grok/auth.json 查询订阅周池、按需额度和 prepaid credits，接口为非公开接口，字段可能变化'),
           commandcode: t('Command Code 使用供应商 API Key 调用 /alpha/* 接口查询 5 小时、每周与月度额度，Base URL 只取域名（官方为 https://api.commandcode.ai）；Go 套餐不含 API 权限，四个端点全部 404'),
           newapi: t('new-api / one-api 系站点使用令牌 Key 调用 /dashboard/billing/subscription 与 /usage 合并计算总额度与已用，Base URL 只取域名'),

@@ -260,7 +260,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
                              content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
                              quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints,
                              model_sync_enabled, models_dev_provider_id,billing_rates_url,magpie_gateway_url,magpie_gateway_key)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $32, $35, $36, $39, COALESCE($41::jsonb, '[]'::jsonb), $43, $44, $47, $49, $50)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41, $44, $46, $47)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         base_url = EXCLUDED.base_url,
@@ -301,12 +301,12 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_usage_params = EXCLUDED.ark_usage_params,
         quota_schedule_enabled = CASE WHEN $33 THEN EXCLUDED.quota_schedule_enabled ELSE providers.quota_schedule_enabled END,
         quota_schedule_interval = CASE WHEN $33 THEN EXCLUDED.quota_schedule_interval ELSE providers.quota_schedule_interval END,
-        model_sync_enabled = CASE WHEN $44 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
-        models_dev_provider_id = CASE WHEN $47 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
-        billing_rates_url = CASE WHEN $49 THEN EXCLUDED.billing_rates_url ELSE providers.billing_rates_url END,
-        magpie_gateway_url = CASE WHEN $51 THEN EXCLUDED.magpie_gateway_url ELSE providers.magpie_gateway_url END,
+        model_sync_enabled = CASE WHEN $42 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
+        models_dev_provider_id = CASE WHEN $43 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
+        billing_rates_url = CASE WHEN $45 THEN EXCLUDED.billing_rates_url ELSE providers.billing_rates_url END,
+        magpie_gateway_url = CASE WHEN $48 THEN EXCLUDED.magpie_gateway_url ELSE providers.magpie_gateway_url END,
         magpie_gateway_key = CASE WHEN EXCLUDED.magpie_gateway_key <> '' THEN EXCLUDED.magpie_gateway_key ELSE providers.magpie_gateway_key END,
-        endpoints = CASE WHEN $41 THEN EXCLUDED.endpoints ELSE providers.endpoints END
+        endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
         proxy_enabled === true, finalProxyMode, finalProxyUrl, finalProxyUseSystem,
