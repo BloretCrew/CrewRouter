@@ -163,7 +163,7 @@ class Response extends EventEmitter {
   end() { this.writableEnded = true; this.writableFinished = true; this.emit('finish'); }
 }
 
-async function fixture(frames, endless = false, encoding = null) {
+async function fixture(frames, endless = false, encoding = null, delayedFrames = null) {
   const received = [];
   const sockets = new Set();
   const payload = encoding === 'zstd' ? zlib.zstdCompressSync(Buffer.from(frames)) : frames;
@@ -178,7 +178,8 @@ async function fixture(frames, endless = false, encoding = null) {
         'Content-Type': 'text/event-stream',
         ...(encoding ? { 'Content-Encoding': encoding } : {}),
       });
-      if (endless) res.write(payload); else res.end(payload);
+      if (delayedFrames !== null) { res.write(payload); setTimeout(() => res.end(delayedFrames), 120); }
+      else if (endless) res.write(payload); else res.end(payload);
     });
   });
   server.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
@@ -196,7 +197,7 @@ async function fixture(frames, endless = false, encoding = null) {
 }
 
 const body = { model: 'local', messages: [{ role: 'user', content: 'hello' }], max_tokens: 8, stream: true };
-async function invoke(name, f, res, readerSignal) {
+async function invoke(name, f, res, readerSignal, options) {
   const req = new EventEmitter();
   Object.assign(req, { body, headers: {}, complete: true, apiUser: { signature: { enabled: false, template: '' }, injectPrompt: '' } });
   const lifecycle = createRequestLifecycle(req, res);
@@ -208,7 +209,7 @@ async function invoke(name, f, res, readerSignal) {
       assert.equal(response.status, 200);
       return await api[name](response.body.getReader(), new TextDecoder(), res, req, 'resp-local', 'local', body);
     }
-    if (name === 'proxyOpenAIStreamToAnthropic') return await api[name](f.provider, 'local', body, res, req);
+    if (name === 'proxyOpenAIStreamToAnthropic') return await api[name](f.provider, 'local', body, res, req, options);
     return await api[name](f.provider, 'local', body, true, res, req);
   } finally {
     lifecycle.dispose();
@@ -235,6 +236,30 @@ function noSuccess(res) {
 async function main() {
   let failed = 0;
   let total = 0;
+  {
+    const f = await fixture(': keepalive\n\n', true);
+    const res = new Response('event: ping');
+    let error;
+    try { await bounded(invoke('proxyOpenAIStreamToAnthropic', f, res, null, { heartbeatIntervalMs: 30 })); }
+    catch (caught) { error = caught; }
+    finally { await f.close(); }
+    assert.ok(error && error.message !== 'Stream test timed out', 'idle stream must emit a ping and observe client disconnect');
+    assert.match(res.text, /event: message_start[\s\S]*event: ping\ndata: \{"type":"ping"\}/);
+    console.log('PASS proxyOpenAIStreamToAnthropic: idle heartbeat');
+  }
+  for (const initial of [': keepalive\n\n', chat.start]) {
+    const f = await fixture(initial, false, null, chat.stop + chat.terminal);
+    const res = new Response();
+    try {
+      await bounded(invoke('proxyOpenAIStreamToAnthropic', f, res, null, { heartbeatIntervalMs: 30 }));
+      assert.match(res.text, /event: message_start[\s\S]*event: ping\ndata: \{"type":"ping"\}[\s\S]*event: message_stop/);
+      const before = res.text;
+      await new Promise(resolve => setTimeout(resolve, 80));
+      assert.equal(res.text, before, 'heartbeat must stop after completion');
+      assert.equal(f.received.length, 1);
+    } finally { await f.close(); }
+    console.log('PASS proxyOpenAIStreamToAnthropic: idle completion');
+  }
   const cases = [
     ['proxyOpenAI', chat], ['proxyAnthropic', anthropic], ['proxyAnthropicToAnthropic', anthropic],
     ['proxyOpenAIStreamToAnthropic', chat], ['streamOpenAIAsResponses', chat], ['streamAnthropicAsResponses', anthropic],

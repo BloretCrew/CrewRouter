@@ -324,6 +324,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   const toolAssembler = wireShapes.createAnthropicToolAssembler(() => nextBlockIndex++);
   let thinkingBlockIndex = null;
 
+  let lastDownstreamWrite = Date.now();
   const emitSSE = async (obj) => {
     // 插件 gateway:responseChunk 钩子：改写输出事件文本（仅文本类 delta）
     if (pluginHooks.hasSubscribers('gateway:responseChunk') && obj.type === 'content_block_delta' && obj.delta?.type === 'text_delta' && obj.delta.text) {
@@ -334,6 +335,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
       }
     }
     await upstream.write(formatSSE({ event: obj.type, data: obj }));
+    lastDownstreamWrite = Date.now();
   };
 
   const ensureTextBlockStarted = async () => {
@@ -392,13 +394,37 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
     }
   };
 
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? 15000;
+  let pendingRead;
+  let heartbeatTimer;
+  const readOrHeartbeat = async () => {
+    pendingRead ||= reader.read();
+    const heartbeat = new Promise(resolve => {
+      heartbeatTimer = setTimeout(() => resolve(null), Math.max(0, heartbeatIntervalMs - (Date.now() - lastDownstreamWrite)));
+      heartbeatTimer.unref?.();
+    });
+    try {
+      const result = await Promise.race([pendingRead, heartbeat]);
+      if (result) pendingRead = undefined;
+      return result;
+    } finally {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = undefined;
+    }
+  };
+
   try {
     try {
       await emitSSE(messageStart);
       while (true) {
         upstream.assertConnected();
-        const { done, value } = await reader.read();
+        const result = await readOrHeartbeat();
         upstream.assertConnected();
+        if (!result) {
+          await emitSSE({ type: 'ping' });
+          continue;
+        }
+        const { done, value } = result;
 
         if (!done && !firstChunkTime) {
           firstChunkTime = Date.now();
