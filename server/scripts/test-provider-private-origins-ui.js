@@ -28,6 +28,7 @@ test('保存按钮提交到受保护的专用服务端设置接口', async () =>
     console, alert() {}, t: value => value,
     document: { getElementById: id => id === 'providerPrivateOriginsInput' ? input : status },
     fetch: async (url, options) => {
+      if (url === '/api/csrf-token') return { ok: true, json: async () => ({ token: 'test-csrf' }) };
       request = { url, options };
       return { ok: true, json: async () => ({ success: true }) };
     },
@@ -36,6 +37,8 @@ test('保存按钮提交到受保护的专用服务端设置接口', async () =>
   const app = { _startStatsRefreshTimer() {} };
   assert.equal(await saveScope.call(app, 'provider-private-origins', {}), true);
   assert.equal(request.url, '/api/admin/provider-private-origins');
+  assert.equal(request.options.credentials, 'same-origin');
+  assert.equal(request.options.headers['X-CSRF-Token'], 'test-csrf');
   assert.deepEqual(JSON.parse(request.options.body), { origins: 'https://llm.internal:8443' });
   assert.equal(status.textContent, '设置已保存，已立即生效');
 });
