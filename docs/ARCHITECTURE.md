@@ -70,6 +70,7 @@ CrewRouter/
 │   │   ├── judge-analyzer.js   # Output analysis
 │   │   └── synthesizer.js      # Final response generation
 │   ├── utils/
+│   │   ├── masking/           # 隐私脱敏引擎（规则、占位符、流式还原、配置、网关接入）
 │   │   ├── billing.js          # Cost calculation with multipliers
 │   │   ├── balance.js          # Transactional balance deduction
 │   │   ├── token-normalize.js  # Normalize token formats (OpenAI/Anthropic/Gemini)

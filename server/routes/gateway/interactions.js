@@ -49,6 +49,8 @@ async function handleInteractionsCreate(req, res) {
       Logger.info(`[吞图] 已剥离图片: key=${req.apiUser.keyName || req.apiUser.keyId}, path=${req.path}`);
     }
   }
+  // 隐私脱敏：把提示词里的密钥、密码、邮箱等替换为占位符，响应中自动还原；失败时拦截（fail-closed）
+  if (!await require('../../utils/masking/request').applyMaskingOrRespond(req, res, 'interactions')) return;
 
   let historySteps = [];
   const previousId = req.body?.previous_interaction_id;

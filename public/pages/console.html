@@ -2062,6 +2062,15 @@
         <blora-switch id="keyOptionSwallowImages" label="吞图" data-i18n-label="吞图"></blora-switch>
         <blora-switch id="keyOptionCrewRouterCommands" label="允许 @CrewRouter 指令" data-i18n-label="允许 @CrewRouter 指令"></blora-switch>
       </div>
+      <div class="blora-field">
+        <label class="blora-field__label" for="keyOptionMaskMode" data-i18n="隐私脱敏">隐私脱敏</label>
+        <blora-select id="keyOptionMaskMode" onchange="app._updateKeyMaskModeNote()">
+          <blora-option value="inherit" data-i18n="继承全局设置（默认）">继承全局设置（默认）</blora-option>
+          <blora-option value="on" data-i18n="强制启用">强制启用</blora-option>
+          <blora-option value="off" data-i18n="强制关闭">强制关闭</blora-option>
+        </blora-select>
+        <p id="keyOptionMaskModeNote" class="ak-dialog-note" style="margin-top:6px;" role="status" aria-live="polite"></p>
+      </div>
     </div>
     <div slot="footer" class="ak-dialog-actions">
       <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>

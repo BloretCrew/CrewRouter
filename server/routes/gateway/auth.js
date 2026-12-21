@@ -251,6 +251,8 @@ async function validateApiKey(req, res, next, boundKey = null) {
       permissions: Array.isArray(keyData.permissions) ? keyData.permissions : [],
       // 吞图：默认禁用；启用后客户端图片不转发给上游
       swallowImages: keyData.swallow_images === true,
+      // 隐私脱敏单 Key 覆盖：inherit（默认）/ on / off
+      maskMode: keyData.mask_mode === 'on' || keyData.mask_mode === 'off' ? keyData.mask_mode : 'inherit',
       crewrouterCommands: keyData.crewrouter_commands === true
     };
 

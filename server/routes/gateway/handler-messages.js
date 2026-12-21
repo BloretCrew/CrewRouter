@@ -100,6 +100,9 @@ async function handleAnthropicMessage(req, res) {
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）
   applySwallowImagesIfEnabled(req);
 
+  // 隐私脱敏：把提示词里的密钥、密码、邮箱等替换为占位符，响应中自动还原；失败时拦截（fail-closed）
+  if (!await require('../../utils/masking/request').applyMaskingOrRespond(req, res, 'anthropic')) return;
+
   let { model, messages, system, max_tokens, stream, temperature, top_p, top_k, stop_sequences, tools, tool_choice, response_format, thinking, metadata, output_config, service_tier, cache_control, container, inference_geo } = req.body;
 
   // 注入提示词：插入 Anthropic messages 首条 user 前；无配置时请求保持原样

@@ -34,6 +34,8 @@
         : `${t('签名继承')} · ${sigOn ? t('签名开') : t('签名关')}`;
       const sigKind = sigOn ? 'ok' : 'off';
       const swallowOn = key.swallow_images === true;
+      const maskMode = key.mask_mode === 'on' || key.mask_mode === 'off' ? key.mask_mode : 'inherit';
+      const maskChipLabel = maskMode === 'on' ? t('脱敏（强制开）') : maskMode === 'off' ? t('脱敏（强制关）') : '';
       const quotaWarningOn = key.quota_warning_enabled === true;
       const crewrouterOn = key.crewrouter_commands === true;
 
@@ -44,6 +46,7 @@
         this._renderApiKeyChip(permissionCount ? `${t('权限')} ${permissionCount}` : t('无权限'), permissionCount ? 'info' : 'danger'),
         this._renderApiKeyChip(sigLabel, sigKind),
         swallowOn ? this._renderApiKeyChip(t('吞图'), 'warn') : '',
+        maskChipLabel ? this._renderApiKeyChip(maskChipLabel, maskMode === 'on' ? 'ok' : 'muted') : '',
         quotaWarningOn ? this._renderApiKeyChip(t('额度预警'), 'warn') : '',
         crewrouterOn ? this._renderApiKeyChip('@CrewRouter', 'ok') : '',
         hasSchedule ? this._renderApiKeyChip(t('定时'), 'info') : ''

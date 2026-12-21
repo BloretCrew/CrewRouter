@@ -71,6 +71,7 @@ const ACTIONS = {
   API_KEY_SIGNATURE: 'api_key.signature',
   API_KEY_SCHEDULE: 'api_key.schedule',
   API_KEY_SWALLOW_IMAGES: 'api_key.swallow_images',
+  API_KEY_MASK_MODE: 'api_key.mask_mode',
   API_KEY_CREWROUTER_COMMANDS: 'api_key.crewrouter_commands',
   API_KEY_TAGS: 'api_key.tags',
 
@@ -125,6 +126,7 @@ const ACTIONS = {
   ADMIN_REDEMPTION_CODE: 'admin.redemption_code',
   ADMIN_PRODUCT: 'admin.product',
   ADMIN_SETTINGS: 'admin.settings',
+  ADMIN_MASKING: 'admin.masking',
   ADMIN_ACCOUNT_SETTINGS: 'admin.account_settings',
   ADMIN_GITHUB: 'admin.github',
   ADMIN_CLAUDE: 'admin.claude',

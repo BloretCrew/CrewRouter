@@ -115,6 +115,47 @@
   <link rel="stylesheet" href="/css/mobile-pages.css?v=library-quota-20261220b">
   <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=library-quota-20261220a">
+
+<style id="masking-panel-styles">
+.masking-status-row { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+.masking-subsection { border-top:1px solid var(--border, rgba(128,128,128,.2)); padding-top:14px; margin-top:6px; }
+.masking-subsection h3 { font-size:14px; margin:0 0 10px; }
+.masking-inline-form { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.masking-inline-form .input { flex:1 1 220px; min-width:0; }
+.masking-chip-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.masking-chip { display:inline-flex; align-items:center; gap:4px; padding:2px 4px 2px 10px; border-radius:999px; background:var(--muted, rgba(128,128,128,.15)); font-size:12px; max-width:100%; }
+.masking-chip-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px; }
+.masking-chip-remove { border:0; background:transparent; cursor:pointer; font-size:14px; line-height:1; padding:2px 5px; color:var(--muted-foreground, #666); border-radius:999px; }
+.masking-chip-remove:hover { background:var(--destructive, #e11); color:#fff; }
+.masking-empty { color:var(--muted-foreground, #777); font-size:12px; margin:6px 0 0; }
+.masking-options-row { display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; font-size:13px; }
+.masking-kinds { margin-top:10px; }
+.masking-kinds-label { display:block; font-size:12px; color:var(--muted-foreground, #777); margin-bottom:4px; }
+.masking-kinds-list { display:flex; flex-wrap:wrap; gap:6px 14px; }
+.masking-kind-option { display:inline-flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; }
+.masking-rules-list { display:flex; flex-direction:column; gap:8px; }
+.masking-rule-row { display:grid; grid-template-columns:minmax(90px, 140px) 78px minmax(0,1fr) auto; gap:8px; align-items:center; }
+.masking-rule-row .input { min-width:0; width:100%; }
+.masking-rule-remove { white-space:nowrap; }
+.masking-actions-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.masking-action-row { display:grid; grid-template-columns:minmax(0,1fr) 130px; gap:10px; align-items:center; }
+.masking-action-kind { font-size:13px; overflow:hidden; text-overflow:ellipsis; }
+.masking-action-kind code { font-size:11px; color:var(--muted-foreground, #777); }
+.masking-action-select { min-width:0; width:100%; }
+.masking-details summary { cursor:pointer; font-size:14px; font-weight:600; }
+.masking-preview-input { width:100%; min-height:90px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; resize:vertical; box-sizing:border-box; }
+.masking-preview-actions { display:flex; gap:8px; margin:8px 0; }
+.masking-preview-output { min-height:80px; margin:0; padding:10px 12px; border-radius:8px; background:var(--muted, rgba(128,128,128,.1)); border:1px solid var(--border, rgba(128,128,128,.25)); font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; overflow:auto; max-height:240px; }
+.masking-preview-output:empty { display:none; }
+.masking-preview-hits { margin-top:8px; font-size:12px; color:var(--muted-foreground, #777); }
+.masking-hit { margin:2px 0; }
+.masking-load-error { padding:8px 12px; margin-bottom:12px; border-radius:8px; background:color-mix(in srgb, var(--destructive, #e11) 12%, transparent); color:var(--destructive, #e11); font-size:13px; }
+@media (max-width: 768px) {
+  .masking-rule-row { grid-template-columns:1fr 1fr; }
+  .masking-rule-row .masking-rule-value { grid-column:1 / -1; }
+  .masking-action-row { grid-template-columns:1fr; }
+}
+</style>
 </head>
 <body class="blora-page blora-admin-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载管理后台…">
@@ -1535,6 +1576,10 @@
                           <span class="settings-nav-icon" data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
                           <span class="settings-nav-label"><strong>隐私与上报</strong></span>
                         </button>
+                        <button type="button" class="settings-nav-item" data-admin-settings-category="masking">
+                          <span class="settings-nav-icon" data-fluent-icon="shield-checkmark-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                          <span class="settings-nav-label"><strong data-i18n="隐私脱敏">隐私脱敏</strong></span>
+                        </button>
                       </div>
                     </div>
                   </nav>
@@ -2247,6 +2292,108 @@
                                   </div>
                                 </form>
                               </div>
+                    </section>
+                    <section class="settings-panel admin-settings-panel settings-category-masking" data-admin-settings-panel="masking" aria-labelledby="admin-settings-heading-masking" tabindex="-1">
+                      <header class="settings-panel-header"><h2 id="admin-settings-heading-masking">隐私脱敏</h2></header>
+                      <div class="content-section admin-settings-section admin-settings-category-masking">
+                        <h2><span data-i18n="隐私脱敏">隐私脱敏</span></h2>
+                        <p><span data-i18n="开启后，提示词里的密钥、密码、邮箱等会在发往上游前替换为占位符，回复中自动还原。真实值只保存在内存中，不会写入数据库或日志。">开启后，提示词里的密钥、密码、邮箱等会在发往上游前替换为占位符，回复中自动还原。真实值只保存在内存中，不会写入数据库或日志。</span></p>
+                        <div id="maskingLoadError" class="masking-load-error" role="alert" hidden></div>
+                        <form id="maskingConfigForm" class="settings-form" novalidate>
+                          <div class="masking-status-row">
+                            <div class="form-group" style="margin-bottom:0;">
+                              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                <input type="checkbox" id="maskingEnabled" style="width:16px;height:16px;">
+                                <span style="font-weight:600;"><span data-i18n="启用隐私脱敏">启用隐私脱敏</span></span>
+                              </label>
+                              <small id="maskingEnabledNote" style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"></small>
+                            </div>
+                            <span id="maskingStatusPill" class="status-pill status-pill-off" role="status" aria-live="polite">已关闭</span>
+                          </div>
+
+                          <div class="masking-subsection">
+                            <h3><span data-i18n="遮什么">遮什么</span></h3>
+                            <div class="form-group">
+                              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                <input type="checkbox" id="maskingSecrets" style="width:16px;height:16px;" checked>
+                                <span style="font-weight:600;"><span data-i18n="机密数据">机密数据</span></span>
+                              </label>
+                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="API Key、私钥、Token / JWT、密码；自动识别常见供应商密钥格式与 .env / 连接串 / Authorization 头中的密钥。">API Key、私钥、Token / JWT、密码；自动识别常见供应商密钥格式与 .env / 连接串 / Authorization 头中的密钥。</span></small>
+                            </div>
+                            <div class="form-group">
+                              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                <input type="checkbox" id="maskingPersonal" style="width:16px;height:16px;">
+                                <span style="font-weight:600;"><span data-i18n="个人信息">个人信息</span></span>
+                              </label>
+                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="邮箱、手机号、身份证号、银行卡号等；示例域名（example.com / .test / .invalid）下的邮箱不会脱敏。">邮箱、手机号、身份证号、银行卡号等；示例域名（example.com / .test / .invalid）下的邮箱不会脱敏。</span></small>
+                              <div id="maskingPersonalKinds" class="masking-kinds" hidden>
+                                <span class="masking-kinds-label" data-i18n="细分类型（留空 = 全部已支持类型）">细分类型（留空 = 全部已支持类型）</span>
+                                <div id="maskingKindsList" class="masking-kinds-list"></div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div class="masking-subsection">
+                            <h3><span data-i18n="你自己定的">你自己定的</span></h3>
+                            <div class="form-group">
+                              <label for="maskingWordInput"><span data-i18n="自定义词">自定义词</span></label>
+                              <div class="masking-inline-form">
+                                <input id="maskingWordInput" class="input" type="text" placeholder="输入一个自定义词，如项目代号或内部主机名" data-i18n-placeholder="输入一个自定义词，如项目代号或内部主机名">
+                                <button type="button" id="maskingAddWordBtn" class="blora-button" data-variant="secondary"><span data-i18n="添加">添加</span></button>
+                              </div>
+                              <div id="maskingWordList" class="masking-chip-list" aria-live="polite"></div>
+                              <div class="masking-options-row">
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                  <input type="checkbox" id="maskingWordsAnyCase" style="width:15px;height:15px;">
+                                  <span data-i18n="任意大小写匹配">任意大小写匹配</span>
+                                </label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                  <input type="checkbox" id="maskingWordsWhole" style="width:15px;height:15px;">
+                                  <span data-i18n="仅整词匹配">仅整词匹配</span>
+                                </label>
+                              </div>
+                            </div>
+                            <div class="form-group">
+                              <label><span data-i18n="自定义规则">自定义规则</span></label>
+                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-bottom:6px;"><span data-i18n="为已知格式的密钥/值添加规则：填写占位符类型名与值前缀（至少 3 个字符）或正则表达式（最多 300 个字符），最多 32 条。">为已知格式的密钥/值添加规则：填写占位符类型名与值前缀（至少 3 个字符）或正则表达式（最多 300 个字符），最多 32 条。</span></small>
+                              <div id="maskingRulesList" class="masking-rules-list"></div>
+                              <button type="button" id="maskingAddRuleBtn" class="blora-button" data-variant="secondary" style="margin-top:8px;"><span data-i18n="添加规则">添加规则</span></button>
+                            </div>
+                            <div class="form-group">
+                              <label for="maskingAllowInput"><span data-i18n="Never-mask（从不脱敏）">Never-mask（从不脱敏）</span></label>
+                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-bottom:6px;"><span data-i18n="这些值即使命中规则也会原样发送，适合故意讨论某个 token 的场景。">这些值即使命中规则也会原样发送，适合故意讨论某个 token 的场景。</span></small>
+                              <div class="masking-inline-form">
+                                <input id="maskingAllowInput" class="input" type="text" placeholder="输入一个不脱敏的值">
+                                <button type="button" id="maskingAddAllowBtn" class="blora-button" data-variant="secondary"><span data-i18n="添加">添加</span></button>
+                              </div>
+                              <div id="maskingAllowList" class="masking-chip-list" aria-live="polite"></div>
+                            </div>
+                          </div>
+
+                          <details id="maskingActionsDetails" class="masking-subsection masking-details">
+                            <summary><span data-i18n="找到之后怎么办（每种类型的动作）">找到之后怎么办（每种类型的动作）</span></summary>
+                            <p style="color:var(--muted-foreground);font-size:12px;"><span data-i18n="默认「脱敏」：替换为占位符；「仅提醒」：原文发出但记录次数；「拦截」：不向上游发送并返回 400。">默认「脱敏」：替换为占位符；「仅提醒」：原文发出但记录次数；「拦截」：不向上游发送并返回 400。</span></p>
+                            <div id="maskingActionsList" class="masking-actions-list"></div>
+                          </details>
+
+                          <div id="maskingPreviewSection" class="masking-subsection masking-preview" hidden>
+                            <h3><span data-i18n="试一试">试一试</span></h3>
+                            <label class="masking-preview-label" for="maskingPreviewText"><span data-i18n="输入一段文本">输入一段文本</span></label>
+                            <textarea id="maskingPreviewText" class="blora-textarea masking-preview-input" rows="4" placeholder="粘贴一段文本或 .env / 请求片段…" data-i18n-placeholder="粘贴一段文本或 .env / 请求片段…"></textarea>
+                            <div class="masking-preview-actions">
+                              <button type="button" id="maskingPreviewBtn" class="blora-button" data-variant="primary"><span data-i18n="测试脱敏">测试脱敏</span></button>
+                              <button type="button" id="maskingPreviewClearBtn" class="blora-button" data-variant="secondary"><span data-i18n="清空">清空</span></button>
+                            </div>
+                            <pre id="maskingPreviewOutput" class="masking-preview-output" aria-live="polite"></pre>
+                            <div id="maskingPreviewHits" class="masking-preview-hits" aria-live="polite"></div>
+                          </div>
+
+                          <div class="form-actions">
+                            <button type="submit" id="maskingSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存设置">保存设置</span></button>
+                            <span id="maskingSaveStatus" role="status" aria-live="polite" style="color:var(--muted-foreground);font-size:13px;margin-left:8px;"></span>
+                          </div>
+                        </form>
+                      </div>
                     </section>
           </div>
         </div>
@@ -3466,6 +3613,7 @@
   <script src="/js/admin/settings.js?v=admin-quiet-methods-20261221b" defer></script>
   <script src="/js/admin/cloud-agent-host.js?v=cloud-agent-wizard-1" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=benchmark-config-20261216" defer></script>
+  <script src="/js/masking-config.js?v=masking-20261222" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=update-silent-20261221" defer></script>
   <script src="/js/admin.js?v=admin-quiet-methods-20261221b" defer></script>

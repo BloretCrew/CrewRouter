@@ -81,6 +81,9 @@ async function handleChatCompletion(req, res) {
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）
   applySwallowImagesIfEnabled(req);
 
+  // 隐私脱敏：把提示词里的密钥、密码、邮箱等替换为占位符，响应中自动还原；失败时拦截（fail-closed）
+  if (!await require('../../utils/masking/request').applyMaskingOrRespond(req, res, 'openai')) return;
+
   let { model, messages, temperature, max_tokens, max_completion_tokens, top_p, frequency_penalty, presence_penalty, stop, stream, tools, tool_choice, response_format, n, fusion_preset, prompt_cache_key, service_tier, speed } = req.body;
   // 兼容 max_completion_tokens（新 OpenAI / o 系列）
   if (max_tokens === undefined && max_completion_tokens !== undefined) {

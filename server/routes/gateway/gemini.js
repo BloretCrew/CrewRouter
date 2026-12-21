@@ -208,6 +208,8 @@ async function handleGeminiGenerateContent(req, res, action) {
       Logger.info(`[吞图] 已剥离图片: key=${req.apiUser.keyName || req.apiUser.keyId}, parts=${stripped}, path=${req.path}`);
     }
   }
+  // 隐私脱敏：把提示词里的密钥、密码、邮箱等替换为占位符，响应中自动还原；失败时拦截（fail-closed）
+  if (!await require('../../utils/masking/request').applyMaskingOrRespond(req, res, 'gemini')) return;
   const stream = action === 'streamGenerateContent';
   if (action !== 'generateContent' && action !== 'streamGenerateContent') {
     return googleError.sendGoogleError(res, 400, `Unsupported model method: ${action}`, { reason: 'INVALID_ARGUMENT' });
