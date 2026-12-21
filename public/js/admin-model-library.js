@@ -34,6 +34,17 @@
       this._input = event => this.onInput(event);
       this._language = () => this.renderLanguage();
       this._select = event => this.onSelect(event);
+      this._debugSequence = 0;
+    }
+
+    debug(action, detail = {}) {
+      console.debug('[admin-model-library]', {
+        sequence: ++this._debugSequence,
+        action,
+        teamId: this.teamId || null,
+        filters: { ...this.filters },
+        detail
+      });
     }
 
     renderLanguage() {
@@ -294,6 +305,7 @@
     }
 
     async request(url, options = {}) {
+      this.debug('request:start', { method: options.method || 'GET', url });
       if (!this.canManageTeams() && /^\/api\/admin\/teams(?:\/|\?|$)/.test(url)) throw new Error(tr('当前版本不支持 TEAM 管理'));
       const controller = new AbortController();
       this.controllers.add(controller);
@@ -301,7 +313,11 @@
         const response = await fetch(url, { ...options, signal: controller.signal });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.success === false) throw new Error(data.error || data.message || tr('请求失败 ({status})', { status: response.status }));
+        this.debug('request:success', { method: options.method || 'GET', url, status: response.status });
         return data;
+      } catch (error) {
+        this.debug('request:error', { method: options.method || 'GET', url, error: error.message, name: error.name });
+        throw error;
       } finally {
         this.controllers.delete(controller);
       }
@@ -450,16 +466,38 @@
       }));
       const seriesItems = (data.series_options || []).length
         ? data.series_options.map(item => {
-          const name = typeof item === 'string' ? item : item.value ?? item.name ?? item.series;
+          if (typeof item !== 'object' || !item) {
+            const name = String(item ?? '');
+            return { value: name, label: name, name, series: name, model_series: name, series_icon_url: '', icon_url: '' };
+          }
+          const name = String(item.value ?? item.name ?? item.series ?? '');
           return {
+            ...item,
             value: name,
-            label: name,
-            series_icon_url: typeof item === 'object' ? (item.series_icon_url || item.icon_url || '') : ''
+            label: String(item.label ?? item.name ?? name),
+            name: String(item.name || name),
+            series: String(item.series || item.model_series || name),
+            model_series: String(item.model_series || item.series || name),
+            series_icon_url: item.series_icon_url || item.icon_url || '',
+            icon_url: item.icon_url || ''
           };
         })
         : (data.series || []).map(item => {
-          const name = typeof item === 'string' ? item : item.name ?? item.series;
-          return { value: name, label: name, series_icon_url: typeof item === 'object' ? (item.series_icon_url || item.icon_url || '') : '' };
+          if (typeof item !== 'object' || !item) {
+            const name = String(item ?? '');
+            return { value: name, label: name, name, series: name, model_series: name, series_icon_url: '', icon_url: '' };
+          }
+          const name = String(item.value ?? item.name ?? item.series ?? '');
+          return {
+            ...item,
+            value: name,
+            label: String(item.label ?? item.name ?? name),
+            name: String(item.name || name),
+            series: String(item.series || item.model_series || name),
+            model_series: String(item.model_series || item.series || name),
+            series_icon_url: item.series_icon_url || item.icon_url || '',
+            icon_url: item.icon_url || ''
+          };
         });
       const tags = new Map();
       providers.forEach(p => (p.tags || []).forEach(tg => tags.set(String(tg.id), tg.name)));
@@ -669,6 +707,7 @@
 
     onInput(event) {
       const target = event.target.closest('blora-search[data-filter]') || event.target;
+      this.debug('input', { target: target.id || target.dataset.filter || target.tagName, value: target.value });
       if (target.matches('[data-team-search]')) {
         this.renderTeams(target.value.trim());
         return;
@@ -681,6 +720,7 @@
 
     onSelect(event) {
       const target = event.target;
+      this.debug('select', { target: target.id || target.tagName, value: event.detail?.value ?? target.value, open: event.detail?.open });
       if (target.matches('blora-select[data-filter]')) {
         this.filters[target.dataset.filter] = target.value;
         this.page = 1;
@@ -699,6 +739,7 @@
 
     onChange(event) {
       const target = event.target;
+      this.debug('change', { target: target.id || target.dataset.action || target.dataset.filter || target.tagName, value: target.value, checked: target.checked });
       if (target.closest?.('blora-switch[data-action="toggle-model"], blora-switch[data-action="toggle-provider"]')) return;
       if (target.matches('[data-select]')) {
         if (target.checked) this.selected.add(target.dataset.select);
@@ -719,6 +760,7 @@
       if (!control || !this.container?.contains(event.libraryMenu || control) || control.disabled) return;
       const action = control.dataset.action;
       const id = control.dataset.id;
+      this.debug('click', { action, id: id || null, target: event.target?.id || event.target?.tagName });
       try {
         if (action === 'team') {
           if (this.busy || !this.canManageTeams()) return;
@@ -741,7 +783,7 @@
         else if (action === 'system-enable') { this.filters.q = id; this.filters.provider = ''; this.filters.series = ''; this.filters.tag = ''; this.filters.test = ''; this.filters.systemEnabled = ''; this.app._writeAdminHash?.('adminModelLibrary', { teamId: null }); await this.load({ teamId: null }); this.notice(tr('已切换全部模型，请启用系统模型后返回 TEAM 配置。')); }
         else if (action === 'trace-model') window.ModelTrace?.open(id);
         else if (action === 'trace-provider') window.ModelTrace?.open(null, { providerId: id });
-        else if (action === 'uptime-model') await this.app.showModelUptimeDetail(id, this.findModel(id)?.name || id);
+        else if (action === 'uptime-model') await this.app.showModelUptimeDetail(id, this.findModel(id) || id);
         else if (action === 'quota-provider') { await this.app.checkProviderQuota(id); }
         else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
         else if (action === 'refresh-quotas') window.CrewRouterQuotaStats?.refresh('admin');
