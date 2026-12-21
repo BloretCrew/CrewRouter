@@ -8,6 +8,9 @@ _bindProviderEditorEvents() {
       dialog.dataset.editorBound = 'true';
       dialog.addEventListener('blora-before-close', event => {
         if (this._allowProviderClose || this._providerEditorSaving || !this._providerEditorDirty) return;
+        const reason = event.detail?.reason;
+        const source = event.detail?.source;
+        if (source === 'select' || reason === 'option-click' || reason === 'escape' || reason === 'tab' || reason === 'trigger-click') return;
         event.preventDefault();
         this._confirmDiscardProviderChanges();
       });
@@ -24,7 +27,6 @@ _bindProviderEditorEvents() {
         if (!target.matches?.('input, textarea, select, blora-select, blora-switch, blora-checkbox')) return;
         // Dropdown components can emit focus/open/close events without changing form values.
         if (target.matches('blora-select') && event.type !== 'change') return;
-        if (target.closest('#providerSectionModelsQuota') && target.matches('blora-select')) return;
         this._markProviderEditorDirty();
         this._clearProviderFieldError(target);
         this._updateProviderEditorSummary();
