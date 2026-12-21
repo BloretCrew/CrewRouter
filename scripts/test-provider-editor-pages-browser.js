@@ -91,6 +91,15 @@ async function main() {
       }
       await check("!!document.querySelector('#providerEditorSummary strong')", '编辑器标题摘要缺失');
 
+      assert.ok(await cdp.click('[data-provider-page="2"]'), '打开模型与额度');
+      assert.ok(await cdp.click('#providerQuotaEnabled'), '打开额度查询下拉');
+      await cdp.evaluate(`document.getElementById('providerQuotaEnabled').shadowRoot.querySelector('.blora-select__option:not([data-selected])').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+      await check("adminApp._providerEditorDirty && !document.querySelector('blora-dialog[open] [data-dialog-cancel]')", '修改下拉应保留未保存状态且不弹出关闭确认');
+      assert.ok(await cdp.click('#providerModelSyncEnabled'), '打开模型同步下拉');
+      assert.ok(await cdp.click('#providerModelSyncEnabled'), '关闭模型同步下拉');
+      await check("adminApp._providerEditorDirty && !document.querySelector('blora-dialog[open] [data-dialog-cancel]')", '关闭下拉后未保存状态应保留');
+      await cdp.evaluate("adminApp.setProviderEditorPage(0)");
+
       await cdp.evaluate(`document.getElementById('providerName').focus();document.getElementById('providerName').select()`);
       await cdp.send('Input.insertText', { text: 'Browser provider edit' });
       for (let i = 1; i < 8; i++) {

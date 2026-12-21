@@ -7,14 +7,12 @@ _bindProviderEditorEvents() {
       if (!dialog || dialog.dataset.editorBound === 'true') return;
       dialog.dataset.editorBound = 'true';
       dialog.addEventListener('blora-before-close', event => {
-        if (this._allowProviderClose || this._providerEditorSaving || !this._providerEditorDirty) return;
-        const reason = event.detail?.reason;
-        const source = event.detail?.source;
-        if (source === 'select' || reason === 'option-click' || reason === 'escape' || reason === 'tab' || reason === 'trigger-click') return;
+        if (event.target !== dialog || this._allowProviderClose || this._providerEditorSaving || !this._providerEditorDirty) return;
         event.preventDefault();
         this._confirmDiscardProviderChanges();
       });
-      dialog.addEventListener('blora-close', () => {
+      dialog.addEventListener('blora-close', event => {
+        if (event.target !== dialog) return;
         this._providerEditorDirty = false;
         this._updateProviderEditorDirty(false);
         this._providerEditorSource = null;
