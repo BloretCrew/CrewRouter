@@ -4,7 +4,7 @@ const protocolBridge = require('../protocol/bridge');
 const { createBridgeStreamUsage } = require('./bridge-stream-usage');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
-const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
+const { cleanBaseUrl, upstreamUrl, validateProviderUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { parseDataUri, mediaTypeFromMime } = require('../protocol/gemini-schema');
 
@@ -169,7 +169,7 @@ function imageSourceToUri(source) {
 }
 
 async function fetchMediaAsData(uri, options = {}) {
-  const urlCheck = await validateUrl(uri, { allowPrivate: options.allowPrivate === true });
+  const urlCheck = await validateProviderUrl(uri);
   if (!urlCheck.ok) {
     const error = new Error(`Media URL rejected: ${urlCheck.error}`);
     error.code = 'unsupported_media_source';
