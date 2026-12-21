@@ -404,10 +404,14 @@ router.get('/agent-web', requireAuth, requireAdmin, async (req, res) => {
 
 router.put('/provider-private-origins', requireAuth, requireAdmin, async (req, res) => {
   const raw = req.body?.origins;
-  if (!req.is('application/json') || typeof raw !== 'string' || raw.length > 10000) {
+  const entries = Array.isArray(raw)
+    ? raw.map(value => typeof value === 'string' ? value.trim() : '').filter(Boolean)
+    : typeof raw === 'string'
+      ? raw.split(',').map(value => value.trim()).filter(Boolean)
+      : null;
+  if (!req.is('application/json') || !entries || entries.length > 200 || entries.some(value => value.length > 500)) {
     return res.status(400).json({ error: '允许的 origin 格式无效' });
   }
-  const entries = raw.split(',').map(value => value.trim()).filter(Boolean);
   const { normalizeAllowlistOrigin } = require('../../utils/url-validator');
   if (entries.some(entry => !normalizeAllowlistOrigin(entry))) {
     return res.status(400).json({ error: '每项必须是完整 HTTP(S) origin，不能包含路径、通配符、CIDR 或用户名密码' });

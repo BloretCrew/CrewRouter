@@ -638,8 +638,8 @@
           if (category === 'billing') { this._applyAdminSettingsBilling(settings); await this.loadAutomaticBillingRatesSettings(); }
           if (category === 'models') {
             this._applyAdminSettingsModels(settings);
-            const providerPrivateOriginsInput = document.getElementById('providerPrivateOriginsInput');
-            if (providerPrivateOriginsInput) providerPrivateOriginsInput.value = settings['provider_private_origins'] || '';
+            this._providerPrivateOrigins = String(settings['provider_private_origins'] || '').split(',').map(value => value.trim()).filter(Boolean);
+            this.renderProviderPrivateOrigins();
             await window.CrewRouterBenchmarkRankingConfig?.load?.();
           }
           if (category === 'network') this._applyAdminSettingsNetwork(settings);
@@ -696,8 +696,46 @@
       return pending;
     },
 
+    renderProviderPrivateOrigins() {
+      const container = document.getElementById('providerPrivateOriginsList');
+      if (!container) return;
+      const origins = Array.isArray(this._providerPrivateOrigins) ? this._providerPrivateOrigins : [];
+      container.innerHTML = origins.length ? origins.map((origin, index) => `
+        <div class="provider-private-origin-item" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;margin-top:8px;">
+          <code>${escapeHtml(origin)}</code>
+          <button type="button" class="blora-button" data-variant="ghost" aria-label="${t('删除')} ${escapeHtml(origin)}" onclick="adminApp.removeProviderPrivateOrigin(${index})">${t('删除')}</button>
+        </div>`).join('') : `<p style="color:var(--muted-foreground);margin:8px 0;">${t('尚未添加私有上游地址')}</p>`;
+    },
+
+    addProviderPrivateOrigin() {
+      const input = document.getElementById('providerPrivateOriginsInput');
+      const origin = String(input?.value || '').trim();
+      let parsed;
+      try { parsed = new URL(origin); } catch { parsed = null; }
+      if (!parsed || !['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password
+          || parsed.pathname !== '/' || parsed.search || parsed.hash || /[*@]/.test(origin)) {
+        alert(t('格式无效：请输入完整 HTTP(S) origin，不要填写路径、通配符或凭据'));
+        return false;
+      }
+      const normalized = parsed.origin.toLowerCase();
+      const origins = Array.isArray(this._providerPrivateOrigins) ? this._providerPrivateOrigins : [];
+      if (!origins.some(item => item.toLowerCase() === normalized)) origins.push(normalized);
+      this._providerPrivateOrigins = origins;
+      if (input) input.value = '';
+      this.renderProviderPrivateOrigins();
+      return true;
+    },
+
+    removeProviderPrivateOrigin(index) {
+      const origins = Array.isArray(this._providerPrivateOrigins) ? this._providerPrivateOrigins : [];
+      if (!Number.isInteger(index) || index < 0 || index >= origins.length) return false;
+      this._providerPrivateOrigins = origins.filter((_, current) => current !== index);
+      this.renderProviderPrivateOrigins();
+      return true;
+    },
+
     async saveProviderPrivateOrigins() {
-      const button = document.querySelector('#providerPrivateOriginsForm button');
+      const button = document.getElementById('saveProviderPrivateOriginsButton');
       const status = document.getElementById('providerPrivateOriginsStatus');
       if (button) button.disabled = true;
       if (status) status.textContent = t('正在保存…');
@@ -738,13 +776,8 @@
         settings['model_sync_enabled'] = document.getElementById('modelSyncEnabled')?.checked === true;
         settings['model_sync_interval_sec'] = parseInt(textValue('modelSyncInterval'), 10) || 21600;
       } else if (scope === 'provider-private-origins') {
-        const origins = textValue('providerPrivateOriginsInput').trim();
-        const entries = origins.split(',').map(origin => origin.trim()).filter(Boolean);
-        const originPattern = /^https?:\/\/[^/?#]+$/i;
-        if (entries.some(origin => !originPattern.test(origin) || /[*@]/.test(origin))) {
-          alert(t('格式无效：请填写完整的 HTTP(S) origin，并以逗号分隔'));
-          return false;
-        }
+          const entries = Array.isArray(this._providerPrivateOrigins) ? this._providerPrivateOrigins : [];
+        const origins = [...new Set(entries)];
         const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
         const headers = { 'Content-Type': 'application/json' };
         if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
@@ -1190,7 +1223,8 @@
 
         // 私有供应商 origin 仅从受保护的服务端设置接口读取。
         const providerPrivateOriginsInput = document.getElementById('providerPrivateOriginsInput');
-        if (providerPrivateOriginsInput) providerPrivateOriginsInput.value = settings['provider_private_origins'] || '';
+        this._providerPrivateOrigins = String(settings['provider_private_origins'] || '').split(',').map(value => value.trim()).filter(Boolean);
+        this.renderProviderPrivateOrigins();
 
         // 模型列表自动同步
         const modelSyncEl = document.getElementById('modelSyncEnabled');

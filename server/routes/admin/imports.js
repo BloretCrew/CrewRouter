@@ -11,7 +11,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const proxyPool = require('../../proxy-pool');
-const { validateUrl, upstreamUrl } = require('../../utils/url-validator');
+const { validateProviderUrl, upstreamUrl } = require('../../utils/url-validator');
 const { encryptSecret, decryptSecret } = require('../../utils/secret-crypto');
 const { fillMissingModelSeries } = require('../../utils/model-series');
 
@@ -65,7 +65,7 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
         return res.status(400).json({ error: 'Claude Code 配置缺少 ANTHROPIC_BASE_URL 或 ANTHROPIC_AUTH_TOKEN' });
       }
       const modelsUrl = upstreamUrl(baseUrl, '/models');
-      const urlCheck = await validateUrl(modelsUrl);
+      const urlCheck = await validateProviderUrl(modelsUrl);
       if (!urlCheck.ok) {
         return res.status(400).json({ error: `供应商 URL 校验失败: ${urlCheck.error}` });
       }

@@ -12,7 +12,7 @@ const { requireAuth, requireAdmin, requireProviderManager } = require('../../mid
 const Logger = require('../../logger');
 const keyRefresher = require('../../key-refresher');
 const proxyPool = require('../../proxy-pool');
-const { validateUrl, upstreamUrl } = require('../../utils/url-validator');
+const { validateUrl, validateProviderUrl, upstreamUrl } = require('../../utils/url-validator');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const {
   normalizeProviderKeyEntries,
@@ -50,7 +50,7 @@ async function pingBaseUrl(baseUrl, headers) {
   for (const url of candidates) {
     const start = Date.now();
     try {
-      const urlCheck = await validateUrl(url);
+      const urlCheck = await validateProviderUrl(url);
       if (!urlCheck.ok) continue;
       const resp = await proxyPool.pinnedFetchValidated(urlCheck, {
         headers,
@@ -73,7 +73,7 @@ async function pingBaseUrl(baseUrl, headers) {
   // 所有候选都失败，用 base_url 做 TCP 连通性测试
   const start = Date.now();
   try {
-    const urlCheck = await validateUrl(clean);
+    const urlCheck = await validateProviderUrl(clean);
     if (!urlCheck.ok) {
       return { ok: false, latency_ms: null, error: `Base URL 校验失败: ${urlCheck.error}` };
     }
@@ -102,7 +102,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
           key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
           content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
           model_sync_enabled, models_dev_provider_id,
-          ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params } = req.body;
+          ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
+          magpie_gateway_url, magpie_gateway_key } = req.body;
   if (!name || !base_url) {
     return res.status(400).json({ error: '供应商名称和URL不能为空' });
   }
@@ -128,6 +129,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_url TEXT DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_use_system BOOLEAN DEFAULT FALSE`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_mode VARCHAR(32) DEFAULT 'script'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS magpie_gateway_url TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS magpie_gateway_key TEXT DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS cpa_management_url TEXT DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS cpa_management_key TEXT DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_access_key TEXT DEFAULT ''`);
@@ -162,7 +165,24 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const finalProxyUrl = typeof proxy_url === 'string' ? proxy_url.trim() : '';
     const finalProxyUseSystem = proxy_use_system === true || proxy_use_system === 'true';
     const normalizedQuotaMode = String(quota_mode || 'script').toLowerCase();
-    const finalQuotaMode = ['opencode_go', 'codex_wham', 'grok_billing', 'ark_inference', 'ark_afp', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor', 'cpa'].includes(normalizedQuotaMode) ? normalizedQuotaMode : 'script';
+    const finalQuotaMode = ['opencode_go', 'codex_wham', 'grok_billing', 'ark_inference', 'ark_afp', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor', 'cpa', 'magpie'].includes(normalizedQuotaMode) ? normalizedQuotaMode : 'script';
+    const magpieUrlProvided = Object.hasOwn(req.body, 'magpie_gateway_url');
+    const magpieUrl = typeof magpie_gateway_url === 'string' ? magpie_gateway_url.trim() : '';
+    const magpieKey = typeof magpie_gateway_key === 'string' ? magpie_gateway_key.trim() : '';
+    const existingMagpie = id ? await pool.query('SELECT magpie_gateway_url, magpie_gateway_key FROM providers WHERE id = $1', [id]) : { rows: [] };
+    const savedMagpie = existingMagpie.rows[0] || {};
+    const finalMagpieUrl = magpieUrl || savedMagpie.magpie_gateway_url || '';
+    if (finalQuotaMode === 'magpie') {
+      let parsedMagpie;
+      try { parsedMagpie = new URL(finalMagpieUrl); } catch { return res.status(400).json({ error: '请填写有效的 Magpie 网关地址' }); }
+      if (!['http:', 'https:'].includes(parsedMagpie.protocol) || parsedMagpie.username || parsedMagpie.password || parsedMagpie.search || parsedMagpie.hash) {
+        return res.status(400).json({ error: 'Magpie 网关地址必须是不带凭据、查询或片段的 HTTP(S) 地址' });
+      }
+      const checked = await validateProviderUrl(finalMagpieUrl);
+      if (!checked.ok) return res.status(400).json({ error: `Magpie 网关地址安全校验失败: ${checked.error}` });
+      if (!magpieKey && !savedMagpie.magpie_gateway_key) return res.status(400).json({ error: '请填写 Magpie 网关 Key' });
+    }
+    const encryptedMagpieKey = magpieKey ? encryptSecret(magpieKey) : '';
     let cpaQuotaScript = null;
     if (finalQuotaMode === 'cpa') {
       try {
@@ -239,8 +259,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
                              key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
                              content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
                              quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints,
-                             model_sync_enabled, models_dev_provider_id,billing_rates_url)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41,$44)
+                             model_sync_enabled, models_dev_provider_id,billing_rates_url,magpie_gateway_url,magpie_gateway_key)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $32, $35, $36, $39, COALESCE($41::jsonb, '[]'::jsonb), $43, $44, $47, $49, $50)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         base_url = EXCLUDED.base_url,
@@ -259,7 +279,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         models_url = COALESCE(NULLIF(EXCLUDED.models_url, ''), providers.models_url),
         quota_enabled = EXCLUDED.quota_enabled,
         quota_mode = EXCLUDED.quota_mode,
-        cpa_management_url = CASE WHEN $37 THEN EXCLUDED.cpa_management_url ELSE providers.cpa_management_url END,
+        cpa_management_url = CASE WHEN $40 THEN EXCLUDED.cpa_management_url ELSE providers.cpa_management_url END,
         cpa_management_key = CASE WHEN EXCLUDED.cpa_management_key <> '' THEN EXCLUDED.cpa_management_key ELSE providers.cpa_management_key END,
         quota_script = CASE WHEN EXCLUDED.quota_mode = 'cpa' THEN EXCLUDED.quota_script ELSE providers.quota_script END,
         notes = EXCLUDED.notes,
@@ -281,10 +301,12 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_usage_params = EXCLUDED.ark_usage_params,
         quota_schedule_enabled = CASE WHEN $33 THEN EXCLUDED.quota_schedule_enabled ELSE providers.quota_schedule_enabled END,
         quota_schedule_interval = CASE WHEN $33 THEN EXCLUDED.quota_schedule_interval ELSE providers.quota_schedule_interval END,
-        model_sync_enabled = CASE WHEN $42 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
-        models_dev_provider_id = CASE WHEN $43 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
-        billing_rates_url = CASE WHEN $45 THEN EXCLUDED.billing_rates_url ELSE providers.billing_rates_url END,
-        endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
+        model_sync_enabled = CASE WHEN $44 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
+        models_dev_provider_id = CASE WHEN $47 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
+        billing_rates_url = CASE WHEN $49 THEN EXCLUDED.billing_rates_url ELSE providers.billing_rates_url END,
+        magpie_gateway_url = CASE WHEN $51 THEN EXCLUDED.magpie_gateway_url ELSE providers.magpie_gateway_url END,
+        magpie_gateway_key = CASE WHEN EXCLUDED.magpie_gateway_key <> '' THEN EXCLUDED.magpie_gateway_key ELSE providers.magpie_gateway_key END,
+        endpoints = CASE WHEN $41 THEN EXCLUDED.endpoints ELSE providers.endpoints END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
         proxy_enabled === true, finalProxyMode, finalProxyUrl, finalProxyUseSystem,
@@ -293,7 +315,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_usage_action || (finalQuotaMode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'), ark_usage_params || '{}',
         testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
         finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided,
-        finalBillingRatesUrl, billingRatesUrlProvided]);
+        finalBillingRatesUrl, billingRatesUrlProvided, finalMagpieUrl, encryptedMagpieKey, magpieUrlProvided]);
 
     // 注册/更新密钥刷新计划
     keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });
@@ -435,12 +457,13 @@ router.get('/providers/:id', requireAuth, requireProviderManager, async (req, re
       tags = tr.rows;
     } catch (_) { /* 标签表可能未创建 */ }
 
-    const { cpa_management_key, ...publicProvider } = p;
+    const { cpa_management_key, magpie_gateway_key, ...publicProvider } = p;
     res.json({
       ...publicProvider,
       endpoints: normalizeProviderEndpoints(p).filter(e => !e.primary).map(({ index, primary, ...entry }) => ({ url: entry.url, format: entry.format, enabled: entry.enabled, label: entry.label })),
       endpoint_count: countProviderEndpoints(p),
       has_cpa_management_key: !!cpa_management_key,
+      has_magpie_gateway_key: !!magpie_gateway_key,
       api_keys: entries,
       api_key: entries[0]?.key || p.api_key || '',
       api_key_select_mode: getApiKeySelectMode(p),
