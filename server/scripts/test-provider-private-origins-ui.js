@@ -9,7 +9,7 @@ const root = path.join(__dirname, '../..');
 
 test('私有上游设置有保存按钮、回填已保存值并隐藏具体网络地址', () => {
   const html = fs.readFileSync(path.join(root, 'public/pages/admin.html'), 'utf8');
-  assert.match(html, /<form id="providerPrivateOriginsForm"[^>]*>[\s\S]*?type="submit"[^>]*>[\s\S]*?保存私有上游地址/);
+  assert.match(html, /id="providerPrivateOriginsForm"[\s\S]*?onclick="adminApp\.saveProviderPrivateOrigins\(\)"[\s\S]*?保存私有上游地址/);
   const inputTag = html.match(/<textarea\b[^>]*id="providerPrivateOriginsInput"[^>]*>/)?.[0];
   assert.ok(inputTag, '缺少 origin 输入框');
   assert.match(inputTag, /placeholder="[^"]+"/);
