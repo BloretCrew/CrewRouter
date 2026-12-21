@@ -38,7 +38,7 @@ async resetQuotaScript() {
       const cpaSection = document.getElementById('cpaQuotaConfigSection');
       if (cpaSection) cpaSection.style.display = quotaOn && mode === 'cpa' ? 'block' : 'none';
       const magpieSection = document.getElementById('magpieQuotaConfigSection');
-      if (magpieSection) magpieSection.style.display = mode === 'magpie' ? 'block' : 'none';
+      if (magpieSection) magpieSection.style.display = quotaOn && mode === 'magpie' ? 'block' : 'none';
       const section = document.getElementById('codexQuotaImportSection');
       const hint = document.getElementById('providerQuotaModeHint');
       const label = document.getElementById('providerQuotaAuthLabel');
