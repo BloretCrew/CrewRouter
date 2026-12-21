@@ -183,6 +183,7 @@ function providerUrlOptions() {
 }
 
 async function validateProviderUrl(url) {
+  await require('./provider-private-origins-store').getProviderPrivateOrigins();
   const validationOptions = providerUrlOptions();
   const result = await validateUrl(url, validationOptions);
   let origin = '';
