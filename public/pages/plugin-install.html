@@ -76,6 +76,7 @@
         'network': t('访问外部网络'),
         'gateway:modify': t('注册网关钩子（请求/响应/转发干预）'),
         'provider:register': t('注册上游格式/协议转换/供应商选择'),
+        'quota:register': t('注册供应商额度查询方式'),
         'apikey:modify': t('API Key 校验与创建钩子'),
         'billing:modify': t('调整计费/配额'),
         'cron:register': t('声明定时任务'),
@@ -157,7 +158,7 @@
       function confirmInstall() {
         var trust = document.getElementById('piTrustCode');
         var permissions = document.getElementById('piConfirmPermissions');
-        var requiresTrust = !!(info && info.executionMode === 'trusted-in-process' && (info.hasBackendCode || (info.permissions || []).some(function (p) { return ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'network', 'tasks:register'].includes(p); })));
+        var requiresTrust = !!(info && info.executionMode === 'trusted-in-process' && (info.hasBackendCode || (info.permissions || []).some(function (p) { return ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'quota:register', 'network', 'tasks:register'].includes(p); })));
         if (requiresTrust && (!trust || !trust.checked)) {
           renderError(t('需要确认后端信任'), t('该插件含后端代码或高影响后端权限，必须确认其进程内执行风险。')); return;
         }

@@ -18,6 +18,14 @@ export interface PluginEvent<T extends Record<string, unknown> = Record<string, 
   payload: Readonly<T>;
 }
 
+export interface PluginQuotaModeDefinition {
+  mode: string;
+  label?: string;
+  description?: string;
+  perKey?: boolean;
+  fetch(provider: Record<string, any>, options: { signal?: AbortSignal }): Record<string, any> | Promise<Record<string, any>>;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly version: string;
@@ -38,6 +46,7 @@ export interface PluginContext {
     on(event: PluginEvent['event'], handler: (event: PluginEvent) => void | Promise<void>): void;
   };
   expose?(method: string, path: string, handler: (req: Record<string, any>, res: Record<string, any>) => void | Promise<void>): void;
+  registerQuotaMode?(definition: PluginQuotaModeDefinition): { mode: string; label: string; description: string; perKey: boolean };
 }
 
 export type PluginFactory = (ctx: PluginContext) => void | Promise<void>;

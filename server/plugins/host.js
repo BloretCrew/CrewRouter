@@ -14,6 +14,7 @@
  *  - pages:register / slots:register 分别控制清单中声明的页面和插槽
  *  - routes:register 允许挂载自有 HTTP API
  *  - provider:register 允许注册新的客户端格式/上游适配器/协议转换器（provider:registerFormats）
+ *  - quota:register   允许注册供应商额度查询方式（ctx.registerQuotaMode）
  *  - apikey:modify    允许注册 apikey:validate / apikey:created 钩子
  *  - billing:modify   允许注册 billing:calculate 钩子（调整计费/配额）
  *  - cron:register    允许在清单中声明 cron 定时任务（由 host 调度）
@@ -57,7 +58,7 @@ const PLUGIN_FETCH_TIMEOUT_MS = 10000;
 const KNOWN_PERMISSIONS = new Set([
   // 既有权限
   'storage', 'network', 'gateway:modify', 'pages:register', 'slots:register',
-  'routes:register', 'provider:register', 'apikey:modify', 'billing:modify',
+  'routes:register', 'provider:register', 'quota:register', 'apikey:modify', 'billing:modify',
   'cron:register', 'themes:register',
   // 三期新增能力（数据只读/受控出口）
   'usage:read', 'models:read', 'preferences:read', 'audit:write',
@@ -226,6 +227,30 @@ function buildContext(plugin, hooksBus, logPrefix) {
       }
       providerRegistry.registerTransform(sourceFormat, targetFormat, transform);
       Logger.info(`[plugins] ${id} 注册了协议转换 ${sourceFormat}->${targetFormat}`);
+    };
+  }
+
+  // 供应商额度查询方式注册：声明 quota:register 权限后可注册自定义额度查询方式。
+  // 额度查询运行在宿主请求链路中，只支持 trusted-in-process。
+  if (perms.has('quota:register')) {
+    const quotaModeRegistry = require('../utils/quota-mode-registry');
+    ctx.registerQuotaMode = (definition) => {
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        throw new Error(`[plugins:${id}] registerQuotaMode 需要配置对象`);
+      }
+      if (typeof definition.fetch !== 'function') {
+        throw new Error(`[plugins:${id}] registerQuotaMode 需要 fetch 函数`);
+      }
+      const registered = quotaModeRegistry.register({
+        pluginId: id,
+        mode: definition.mode,
+        label: definition.label,
+        description: definition.description,
+        perKey: definition.perKey,
+        fetch: definition.fetch,
+      });
+      Logger.info(`[plugins] ${id} 注册了额度查询方式 ${registered.mode}`);
+      return registered;
     };
   }
 

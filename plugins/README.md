@@ -12,6 +12,7 @@
 | `billing:modify` | `ctx.on` 计费钩子 | 改积分/加权 |
 | `apikey:*` | API Key 钩子 | 改 Key 校验/创建 |
 | `provider:register` | `ctx.registerProviderFormat/registerTransform` | 注册上游格式/协议转换 |
+| **`quota:register`** | `ctx.registerQuotaMode` | 注册供应商额度查询方式，在后台供应商编辑「额度查询方式」中可选；查询运行于宿主链路，仅支持 `trusted-in-process` |
 | `stats:record` | `ctx.on` 统计钩子 | 加 plugin_meta 维度 |
 | `pages:register` | manifest.pages | 前端页面 |
 | `slots:register` | manifest.slots | 前端插槽 |
@@ -128,6 +129,35 @@ const recentFailures = await ctx.webhook.deliveries({ status: 'failed', limit: 2
 - 默认值在保存时填充；必填缺失、类型/范围/枚举不符、未知字段都会被拒绝，API 返回 HTTP 400，原有配置不会更新。
 - schema 本身在插件清单加载时校验。没有 schema 的现有插件配置保持旧版 JSON 编辑行为；增加 schema 后应迁移旧配置使其符合字段约束。
 - `ctx.config` 是插件初始化时传入的配置快照；保存会更新数据库和运行中插件对象的 config 引用，但不会自动重新执行插件 `main.js`。需要重新初始化逻辑时，请在管理页保存后显式重载插件。
+
+## 供应商额度查询方式（quota:register）
+
+插件声明 `quota:register` 权限后，可在 `main.js` 注册自定义额度查询方式，管理端供应商编辑页的「额度查询方式」下拉会自动追加该选项；保存供应商后按该方式查询、定时刷新与记录额度历史。
+
+```js
+ctx.registerQuotaMode({
+  mode: 'my_provider',            // 2-32 位小写字母/数字/连字符/下划线，不能与内置方式重名
+  label: 'My Provider',           // 下拉显示名
+  description: '查询说明（可选）',  // 选择该方式时展示的提示
+  perKey: true,                   // 可选：多 Key 供应商是否逐 Key 查询并汇总
+  async fetch(provider, { signal }) {
+    // provider 为 providers 表行：base_url、api_key/api_keys、quota_script 等
+    // 返回统一 quota 结构；抛错或 isValid:false 时视为查询失败
+    return {
+      planName: 'My Provider',
+      unit: 'percent',            // 'percent' 或 'balance'
+      total: 100, used: 30, remaining: 70, currentPercent: 30,
+      periods: [{ key: 'weekly', label: '每周窗口', percent: 30, resetsAt: '' }],
+      extra: '',
+    };
+  },
+});
+```
+
+- 每个插件最多注册 20 个方式；方式名与内置方式冲突或已被其他插件占用时注册失败（仅记录插件错误，不影响加载）。
+- 供应商为该方式保存的附加配置以 JSON 文本存于 `quota_script`，可在查询面板中「编辑配置」修改。
+- 插件卸载/禁用/重载时自动注销其注册的全部方式；已保存该方式但插件未启用的供应商查询时返回“方式未注册”错误。
+- 额度查询会以每次请求触发（手动查询、定时查询、凭证变更采集），请避免在 `fetch` 内执行长时间阻塞操作；宿主已提供 15 秒请求信号。
 
 ## 示例插件
 

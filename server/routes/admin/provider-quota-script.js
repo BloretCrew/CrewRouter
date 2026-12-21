@@ -27,12 +27,20 @@ router.post('/providers/:id/quota-script', requireAuth, requireProviderManager, 
     const providerResult = await pool.query('SELECT quota_mode FROM providers WHERE id = $1', [req.params.id]);
     if (!providerResult.rows.length) return res.status(404).json({ error: '供应商不存在' });
     const isCpa = providerResult.rows[0].quota_mode === 'cpa';
+    const isPluginMode = !!require('../../utils/quota-mode-registry').getQuotaMode(providerResult.rows[0].quota_mode);
     // 验证脚本格式
     if (isCpa) {
       try {
         require('../../utils/cpa-usage').parseCpaQuotaConfig(script);
       } catch (error) {
         return res.status(400).json({ error: error.message });
+      }
+    } else if (isPluginMode) {
+      try {
+        const parsed = JSON.parse(script || '{}');
+        if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') return res.status(400).json({ error: '插件额度配置必须是 JSON 对象' });
+      } catch (e) {
+        return res.status(400).json({ error: '插件额度配置格式错误: ' + e.message });
       }
     } else if (script && script.trim()) {
       try {

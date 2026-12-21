@@ -165,7 +165,14 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const finalProxyUrl = typeof proxy_url === 'string' ? proxy_url.trim() : '';
     const finalProxyUseSystem = proxy_use_system === true || proxy_use_system === 'true';
     const normalizedQuotaMode = String(quota_mode || 'script').toLowerCase();
-    const finalQuotaMode = ['opencode_go', 'codex_wham', 'grok_billing', 'ark_inference', 'ark_afp', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor', 'cpa', 'magpie'].includes(normalizedQuotaMode) ? normalizedQuotaMode : 'script';
+    let isKnownQuotaMode;
+    try {
+      isKnownQuotaMode = require('../../utils/quota-mode-registry').isKnownQuotaMode;
+    } catch (_) {
+      const builtinQuotaModes = ['opencode_go', 'codex_wham', 'grok_billing', 'ark_inference', 'ark_afp', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor', 'cpa', 'magpie', 'script'];
+      isKnownQuotaMode = mode => builtinQuotaModes.includes(mode);
+    }
+    const finalQuotaMode = isKnownQuotaMode(normalizedQuotaMode) ? normalizedQuotaMode : 'script';
     const magpieUrlProvided = Object.hasOwn(req.body, 'magpie_gateway_url');
     const magpieUrl = typeof magpie_gateway_url === 'string' ? magpie_gateway_url.trim() : '';
     const magpieKey = typeof magpie_gateway_key === 'string' ? magpie_gateway_key.trim() : '';

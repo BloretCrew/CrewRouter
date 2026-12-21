@@ -18,7 +18,7 @@
 <body class="blora-page blora-scope">
   <main class="blora-container blora-stack plugin-page">
   <h1 class="blora-h2"><span data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span> 全能力示例（all-capabilities）</h1>
-  <div class="blora-text-muted">演示插件系统全部 20 项权限与全部钩子。后端能力验证结果见服务日志。</div>
+  <div class="blora-text-muted">演示插件系统全部 21 项权限与全部钩子。后端能力验证结果见服务日志。</div>
 
   <div class="blora-row" id="badges"></div>
 
@@ -32,7 +32,7 @@
     (function () {
       var caps = [
         'storage', 'network', 'gateway:modify', 'billing:modify', 'apikey:modify',
-        'provider:register', 'stats:record', 'pages:register', 'slots:register',
+        'provider:register', 'quota:register', 'stats:record', 'pages:register', 'slots:register',
         'routes:register', 'cron:register', 'themes:register', 'usage:read',
         'models:read', 'preferences:read', 'audit:write', 'export:usage',
         'meta:read', 'webhook:register', 'admin:view'

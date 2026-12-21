@@ -452,6 +452,7 @@
     'network': t('访问外部网络（受限）'),
     'gateway:modify': t('改写网关请求/输出'),
     'provider:register': t('注册供应商格式/转换/路由选择'),
+    'quota:register': t('注册供应商额度查询方式'),
     'apikey:modify': t('API Key 校验、创建与计费行为'),
     'billing:modify': t('调整计费'),
     'cron:register': t('定时任务'),
@@ -730,7 +731,7 @@
     async toggle(id, enabled) {
       const plugin = manageState.plugins.find(item => item.id === id);
       const highRisk = plugin && plugin.executionMode !== 'isolated-task'
-        && ((plugin.permissions || []).some(permission => ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'network', 'tasks:register'].includes(permission)) || (plugin.onDisk && plugin.mainEntry));
+        && ((plugin.permissions || []).some(permission => ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'quota:register', 'network', 'tasks:register'].includes(permission)) || (plugin.onDisk && plugin.mainEntry));
       let trustInProcess = false;
       if (enabled && highRisk) {
         trustInProcess = confirm(t('该后端插件将在 CrewRouter 服务进程内执行；Node VM/权限声明不构成恶意代码隔离。请先审查源码。确认信任并启用？'));

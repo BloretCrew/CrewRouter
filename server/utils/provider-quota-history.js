@@ -11,6 +11,15 @@ const { normalizeProviderKeyEntries, getPrimaryApiKey } = require('./provider-ke
 const contexts = new WeakMap();
 const keyModes = new Set(['script', 'opencode_go', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor']);
 
+function pluginPerKey(mode) {
+  try {
+    const entry = require('./quota-mode-registry').getQuotaMode(mode);
+    return !!(entry && entry.perKey === true);
+  } catch (_) {
+    return false;
+  }
+}
+
 function identitySecret() {
   const secret = process.env.CRW_MASTER_KEY || process.env.CR_MASTER_KEY || config.gateway?.masterKey
     || config.masterKey || config.app?.sessionSecret;
@@ -31,7 +40,7 @@ function stableIdentity(provider, key, legacy = false) {
   } else if (provider.quota_mode === 'magpie') {
     scope = 'remote_gateway';
     parts = ['magpie', provider.magpie_gateway_url || '', decryptSecret(provider.magpie_gateway_key || '') || 'unconfigured'];
-  } else if (keyModes.has(provider.quota_mode || 'script')) {
+  } else if (keyModes.has(provider.quota_mode || 'script') || pluginPerKey(provider.quota_mode)) {
     scope = 'upstream_key';
     parts = [provider.id, provider.quota_mode || 'script', provider.base_url || '', provider.quota_script || '', key || getPrimaryApiKey(provider) || 'unconfigured'];
   } else {

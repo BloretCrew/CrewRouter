@@ -106,7 +106,7 @@ function createPluginsRoutes() {
         if (!['trusted-in-process', 'isolated-task', 'isolated-hooks', 'isolated-routes'].includes(executionMode) || executionMode !== confirmedExecutionMode) {
           return res.status(409).json({ error: '插件执行模式已变化，请重新检查并确认。' });
         }
-        const requiresBackendTrust = executionMode === 'trusted-in-process' && (hasBackendCode || actualPermissions.some(permission => ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'network', 'tasks:register'].includes(permission)));
+        const requiresBackendTrust = executionMode === 'trusted-in-process' && (hasBackendCode || actualPermissions.some(permission => ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'quota:register', 'network', 'tasks:register'].includes(permission)));
         if (requiresBackendTrust && req.body?.trustInProcess !== true) {
           return res.status(400).json({ error: '安装确认缺少后端进程信任确认，请返回确认页重新勾选。' });
         }
@@ -298,7 +298,7 @@ function createPluginsRoutes() {
       const next = !r.rows[0].enabled;
       if (next) {
         const manifest = registry().getKnownManifest(id);
-        const requiresTrust = manifest?.executionMode === 'trusted-in-process' && (fs.existsSync(path.join(registry().PLUGINS_DIR, id, 'main.js')) || (manifest?.permissions || []).some(permission => ['gateway:modify','billing:modify','apikey:modify','provider:register','network','tasks:register'].includes(permission)));
+        const requiresTrust = manifest?.executionMode === 'trusted-in-process' && (fs.existsSync(path.join(registry().PLUGINS_DIR, id, 'main.js')) || (manifest?.permissions || []).some(permission => ['gateway:modify','billing:modify','apikey:modify','provider:register','quota:register','network','tasks:register'].includes(permission)));
         if (requiresTrust && req.body?.trustInProcess !== true) return res.status(400).json({ error: '启用后端插件需要显式确认进程内信任风险。' });
         await registry().enable(id);
       }
@@ -464,6 +464,11 @@ function createPluginsRoutes() {
       Logger.error(`[plugins-api] 保存用户主题失败: ${err.message}`);
       res.status(500).json({ error: err.message });
     }
+  });
+
+  // 插件注册的供应商额度查询方式（供管理端供应商编辑页展示）
+  publicRouter.get('/quota-modes', requireAuth, (req, res) => {
+    res.json({ modes: require('../utils/quota-mode-registry').listPluginQuotaModes() });
   });
 
   // 插件自有 API：/api/plugins/:pluginId/*
