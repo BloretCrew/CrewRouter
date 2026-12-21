@@ -103,6 +103,13 @@
         if (!authIndex) add('providerCpaAuthIndex', 2, t('请选择 CPA 账号'));
         if (['.', '..'].includes(pluginId)) add('providerCpaPluginId', 2, t('CPA 插件 ID 无效'));
       }
+      if (quotaEnabled && quotaMode === 'magpie') {
+        const url = document.getElementById('providerMagpieGatewayUrl')?.value.trim() || '';
+        const key = document.getElementById('providerMagpieGatewayKey')?.value.trim() || '';
+        if (!url) add('providerMagpieGatewayUrl', 2, t('请填写 Magpie 网关地址'));
+        else if (!this._isHttpUrl(url)) add('providerMagpieGatewayUrl', 2, t('Magpie 网关地址需以 http:// 或 https:// 开头'));
+        if (!key && !this._hasMagpieGatewayKey) add('providerMagpieGatewayKey', 2, t('请填写 Magpie 网关 Key'));
+      }
       if (quotaEnabled && (quotaMode === 'ark_inference' || quotaMode === 'ark_afp')) {
         const accessKey = document.getElementById('providerArkAccessKey')?.value.trim() || '';
         const secretKey = document.getElementById('providerArkSecretKey')?.value.trim() || '';
@@ -141,6 +148,10 @@
       if (quotaEl) quotaEl.value = 'false';
       const quotaModeEl = document.getElementById('providerQuotaMode');
       if (quotaModeEl) quotaModeEl.value = 'script';
+      document.getElementById('providerMagpieGatewayUrl').value = '';
+      document.getElementById('providerMagpieGatewayKey').value = '';
+      document.getElementById('providerMagpieKeyStatus').textContent = '';
+      this._hasMagpieGatewayKey = false;
       document.getElementById('providerCpaManagementUrl').value = '';
       document.getElementById('providerCpaManagementKey').value = '';
       document.getElementById('providerCpaKeyStatus').textContent = '';
@@ -262,6 +273,7 @@
       const magpieKey = document.getElementById('providerMagpieGatewayKey');
       if (magpieUrl) magpieUrl.value = provider.magpie_gateway_url || '';
       if (magpieKey) magpieKey.value = '';
+      this._hasMagpieGatewayKey = !!provider.has_magpie_gateway_key;
       const magpieStatus = document.getElementById('providerMagpieKeyStatus');
       if (magpieStatus) magpieStatus.textContent = provider.has_magpie_gateway_key ? t('已配置，留空保留原值') : t('尚未配置');
       this._hasCpaManagementKey = !!provider.has_cpa_management_key;
@@ -412,7 +424,7 @@
           if (cpaManagementKey) body.cpa_management_key = cpaManagementKey;
         }
         if (quota_mode === 'magpie') {
-          body.magpie_gateway_url = magpieGatewayUrl;
+          if (magpieGatewayUrl) body.magpie_gateway_url = magpieGatewayUrl;
           if (magpieGatewayKey) body.magpie_gateway_key = magpieGatewayKey;
         }
         if (id) body.id = id;

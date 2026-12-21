@@ -56,6 +56,8 @@ async function main() {
     await save({ body }, res);
     return res;
   }
+  assert.equal((await saveBody({ name: 'Disabled Magpie', base_url: 'https://example.com', quota_mode: 'magpie', quota_enabled: false })).code, 200);
+  assert.equal((await saveBody({ name: 'Enabled Magpie', base_url: 'https://example.com', quota_mode: 'magpie', quota_enabled: true })).code, 400);
   const config = { name: 'CPA', base_url: 'https://example.com', quota_mode: 'cpa', quota_script: '{"plugin_id":"p","auth_index":"a"}', cpa_management_url: 'http://127.0.0.1:8317' };
   assert.equal((await saveBody(config)).code, 400);
   assert.equal(insert, null);

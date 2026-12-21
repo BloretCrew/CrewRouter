@@ -172,7 +172,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const existingMagpie = id ? await pool.query('SELECT magpie_gateway_url, magpie_gateway_key FROM providers WHERE id = $1', [id]) : { rows: [] };
     const savedMagpie = existingMagpie.rows[0] || {};
     const finalMagpieUrl = magpieUrl || savedMagpie.magpie_gateway_url || '';
-    if (finalQuotaMode === 'magpie') {
+    if (finalQuotaMode === 'magpie' && (quota_enabled === true || magpieUrl || magpieKey)) {
       let parsedMagpie;
       try { parsedMagpie = new URL(finalMagpieUrl); } catch { return res.status(400).json({ error: '请填写有效的 Magpie 网关地址' }); }
       if (!['http:', 'https:'].includes(parsedMagpie.protocol) || parsedMagpie.username || parsedMagpie.password || parsedMagpie.search || parsedMagpie.hash) {
