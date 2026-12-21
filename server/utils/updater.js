@@ -300,6 +300,7 @@ async function checkForUpdate() {
     state.latestName = latestName;
     state.hasUpdate = hasUpdate;
     state.lastCheckedAt = new Date().toISOString();
+    state.error = null;
 
     if (hasUpdate) {
       setState({
@@ -339,13 +340,27 @@ async function checkForUpdate() {
     const msg = err.response
       ? `版本检查失败: HTTP ${err.response.status}`
       : `版本检查失败: ${err.message}`;
-    Logger.error(`[update] ${msg}`, err.message);
-    setState({
-      phase: 'error',
-      message: msg,
-      error: msg,
-      progress: 0,
-    });
+    Logger.warn(`[update] ${msg}`, err.message);
+    if (state.latestVersion) {
+      state.phase = 'idle';
+      state.message = '版本检查暂不可用，显示上次检查结果';
+      state.error = msg;
+      state.progress = 0;
+      state.updatedAt = new Date().toISOString();
+      return {
+        currentVersion: state.currentVersion || runtime.currentVersion,
+        latestVersion: state.latestVersion,
+        latestName: state.latestName,
+        hasUpdate: state.hasUpdate,
+        canApply: runtime.canApply,
+        reason: runtime.reason,
+        cached: true,
+        lastCheckedAt: state.lastCheckedAt,
+        versionUrl: UPDATE_VERSION_URL,
+        packageUrl: UPDATE_PACKAGE_URL,
+      };
+    }
+    setState({ phase: 'idle', message: '', error: msg, progress: 0 });
     throw Object.assign(new Error(msg), { statusCode: 502 });
   }
 }

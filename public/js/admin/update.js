@@ -5,20 +5,21 @@
   Object.assign(parts, {
     async checkUpdateBanner() {
       try {
-        console.log(t('[Update] 静默检查官方版本…'));
         const resp = await fetch('/api/admin/update/check', { credentials: 'same-origin' });
-        if (!resp.ok) {
-          console.warn(t('[Update] 检查失败 HTTP'), resp.status);
-          return;
-        }
+        if (!resp.ok) return;
         const data = await resp.json();
         this._updateInfo = data;
-        console.log(t('[Update] 检查结果:'), data);
         this.renderUpdateBanner(data);
         this.renderUpdatePanel(data);
-      } catch (err) {
-        console.warn(t('[Update] checkUpdateBanner 异常:'), err);
+        if (data.cached) this._setUpdateCheckNotice(data.message || t('显示上次检查结果'));
+      } catch (_) {
+        // A background version check must stay silent when the update service is unavailable.
       }
+    },
+
+    _setUpdateCheckNotice(message) {
+      const el = document.getElementById('updateStatusLabel');
+      if (el) el.textContent = message;
     },
 
     renderUpdateBanner(data) {
@@ -88,8 +89,8 @@
         } else {
           this.renderUpdatePanel(this._updateInfo);
         }
-      } catch (err) {
-        console.error(t('[Update] loadUpdatePanel 失败:'), err);
+      } catch (_) {
+        // The status endpoint is optional while the updater is unreachable.
       }
     },
 
@@ -102,16 +103,15 @@
       this.setUpdateProgress(true, t('正在检查更新…'), 10);
 
       try {
-        console.log(t('[Update] 请求 /api/admin/update/check'));
         const resp = await fetch('/api/admin/update/check', { credentials: 'same-origin' });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           throw new Error(data.error || `${t('检查失败 (')}${resp.status})`);
         }
         this._updateInfo = data;
-        console.log(t('[Update] 结果:'), data);
         this.renderUpdateBanner(data);
         this.renderUpdatePanel(data);
+        if (data.cached) this._setUpdateCheckNotice(data.message || t('显示上次检查结果'));
         this.setUpdateProgress(false);
 
         if (interactive) {
@@ -134,7 +134,6 @@
         }
         return data;
       } catch (err) {
-        console.error(t('[Update] 检查更新失败:'), err);
         this.setUpdateProgress(true, err.message || t('检查失败'), 0);
         if (interactive) {
           if (typeof Dialog !== 'undefined') {
@@ -258,7 +257,6 @@
         confirmed = confirm(`${t('确认更新到 v')}${toVer}${t('？服务将短暂中断并自动重启。')}`);
       }
       if (!confirmed) {
-        console.log(t('[Update] 用户取消更新'));
         return;
       }
 
@@ -276,14 +274,12 @@
       this._startUpdateStatusPoll();
 
       try {
-        console.log('[Update] POST /api/admin/update/apply');
         const resp = await fetch('/api/admin/update/apply', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
         });
         const data = await resp.json().catch(() => ({}));
-        console.log(t('[Update] apply 响应:'), resp.status, data);
 
         if (!resp.ok) {
           throw new Error(data.error || `${t('更新失败 (')}${resp.status})`);
@@ -294,7 +290,6 @@
       } catch (err) {
         // 重启过程中 fetch 可能被中断，当作重启中处理
         const msg = err.message || String(err);
-        console.warn(t('[Update] apply 请求结束:'), msg);
         if (/Failed to fetch|NetworkError|network|fetch|ECONNRESET|aborted/i.test(msg)) {
           this.setUpdateProgress(true, t('连接已断开，等待服务重启…'), 90);
           await this._waitForServerRestart(toVer);
@@ -323,7 +318,6 @@
           const resp = await fetch('/api/admin/update/status', { credentials: 'same-origin' });
           if (!resp.ok) return;
           const st = await resp.json();
-          console.log(t('[Update] 状态轮询:'), st.phase, st.progress, st.message);
           if (st.message != null) {
             this.setUpdateProgress(true, st.message, st.progress != null ? st.progress : 50);
           }
@@ -347,7 +341,6 @@
     async _waitForServerRestart(expectedVersion) {
       this._stopUpdateStatusPoll();
       this.setUpdateProgress(true, t('服务正在重启，请稍候…'), 96);
-      console.log(t('[Update] 等待服务恢复，期望版本:'), expectedVersion);
 
       const maxAttempts = 60;
       for (let i = 0; i < maxAttempts; i++) {
@@ -356,7 +349,6 @@
           const resp = await fetch('/api/version', { credentials: 'same-origin', cache: 'no-store' });
           if (!resp.ok) continue;
           const data = await resp.json();
-          console.log(t('[Update] 重启探测 /api/version:'), data);
           if (data && data.version) {
             this.setUpdateProgress(true, `${t('服务已恢复（v')}${data.version}）`, 100);
             if (typeof Dialog !== 'undefined') {
@@ -370,8 +362,8 @@
             window.location.reload();
             return;
           }
-        } catch (e) {
-          console.log(t('[Update] 等待中…'), i + 1, e.message);
+        } catch (_) {
+          // The service may still be restarting; retry on the next poll.
         }
         this.setUpdateProgress(
           true,

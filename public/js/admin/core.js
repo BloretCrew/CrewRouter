@@ -105,9 +105,7 @@
         this._writeAdminHash(startPage, { replaceHash: true });
       }
       // 后台静默检查更新（不打扰；有更新时顶栏提示）
-      this.checkUpdateBanner().catch((err) => {
-        console.warn(t('[Update] 启动时检查更新失败:'), err);
-      });
+      this.checkUpdateBanner().catch(() => {});
     },
 
     async initInvitePanel() {
@@ -213,8 +211,7 @@
         } else {
           window.location.href = '/';
         }
-      } catch (error) {
-        console.error(t('加载用户信息失败:'), error);
+      } catch (_) {
         window.location.href = '/';
       }
     },

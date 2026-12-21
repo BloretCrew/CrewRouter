@@ -14,7 +14,7 @@ test('私有上游设置以单条列表项添加和删除 origin，并回填已�
   assert.ok(inputTag, '缺少单条 origin 输入框');
   assert.match(inputTag, /placeholder="[^"]+"/);
   assert.match(inputTag, /placeholder="http:\/\/100\.64\.0\.7:3425"/);
-  assert.match(html, /settings\.js\?v=private-origins-list-20261221b/);
+  assert.match(html, /settings\.js\?v=admin-quiet-methods-20261221b/);
   const pageScript = fs.readFileSync(path.join(root, 'public/js/admin/settings.js'), 'utf8');
   assert.match(pageScript, /this\._providerPrivateOrigins = String\(settings\['provider_private_origins'\] \|\| ''\)/);
   assert.match(pageScript, /removeProviderPrivateOrigin\(index\)/);

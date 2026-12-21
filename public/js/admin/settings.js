@@ -201,8 +201,7 @@
         } else {
           alert(t('保存失败'));
         }
-      } catch (error) {
-        console.error(t('保存设置失败:'), error);
+      } catch (_) {
         alert(t('保存失败'));
       }
     },
@@ -332,8 +331,7 @@
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
         }).join(' · ');
         setStatus(stateText + (sourceText ? ' · ' + sourceText : ''));
-      } catch (error) {
-        console.error(t('加载自动倍率状态失败:'), error);
+      } catch (_) {
         setStatus('自动倍率状态加载失败，其他设置不受影响');
       }
     },
@@ -688,8 +686,8 @@
           await window.CrewRouterRequestQuotaConfig?.load?.();
         }
         if (isCurrent()) this._adminSettingsCategoryLoaded[category] = true;
-      } catch (error) {
-        console.error(t('加载设置分类失败:'), error);
+      } catch (_) {
+        // Keep the settings page usable when an optional category request fails.
       }
       })().finally(() => { delete this._adminSettingsCategoryRequests[category]; });
       this._adminSettingsCategoryRequests[category] = pending;
@@ -744,7 +742,6 @@
         if (saved) this._adminSettingsCache = null;
         return saved;
       } catch (error) {
-        console.error('[私有上游设置] 保存失败:', error);
         if (status) status.textContent = t('保存失败，请检查网络后重试');
         alert(t('保存失败，请检查网络后重试'));
         return false;
@@ -1281,27 +1278,18 @@
         // 自有 OAuth 应用
         await this.loadOAuthClients();
         this.renderLoginMethods();
-      } catch (error) {
-        console.error(t('加载设置失败:'), error);
+      } catch (_) {
+        // The settings page remains available when optional settings fail to load.
       }
     },
 
     async loadFeishuLoginSettings() {
       try {
-        console.log(t('[飞书配置] 正在加载…'));
         const response = await fetch('/api/admin/feishu-login');
         if (!response.ok) {
-          console.warn(t('[飞书配置] 加载失败, status='), response.status);
-          return;
+            return;
         }
         const data = await response.json();
-        console.log(t('[飞书配置] 加载成功:'), {
-          enabled: data.enabled,
-          hasAppId: !!data.appId,
-          hasAppSecret: data.hasAppSecret,
-          source: data.source,
-          redirectUri: data.redirectUri,
-        });
 
         const enabledEl = document.getElementById('feishuEnabled');
         const appIdEl = document.getElementById('feishuAppId');
@@ -1331,8 +1319,8 @@
           source: data.source || 'settings',
         };
         this.renderLoginMethods();
-      } catch (error) {
-        console.error(t('[飞书配置] 加载异常:'), error);
+      } catch (_) {
+        // Keep the settings page usable if this optional login configuration is unavailable.
       }
     },
 
@@ -1863,13 +1851,6 @@
         appSecret: appSecret || undefined,
         tenantKey,
       };
-      console.log(t('[飞书配置] 正在保存…'), {
-        enabled,
-        appId: appId ? appId.slice(0, 8) + '…' : '',
-        secretProvided: !!appSecret,
-        tenantKey: tenantKey ? t('已设置') : t('未设置'),
-      });
-
       if (btn) {
         btn.disabled = true;
         setButtonLoading(btn, t('保存中…'));
@@ -1883,16 +1864,13 @@
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-          console.error(t('[飞书配置] 保存失败:'), data);
           alert(data.error || t('保存失败'));
           return;
         }
-        console.log(t('[飞书配置] 保存成功:'), data);
         alert(t('飞书登录配置已保存'));
         await this.loadFeishuLoginSettings();
         return true;
       } catch (error) {
-        console.error(t('[飞书配置] 保存异常:'), error);
         alert(t('保存失败'));
       } finally {
         if (btn) {
@@ -1911,10 +1889,8 @@
       }
       try {
         await navigator.clipboard.writeText(value);
-        console.log(t('[飞书配置] 已复制回调地址:'), value);
         alert(t('回调地址已复制'));
       } catch (err) {
-        console.warn(t('[飞书配置] 剪贴板复制失败，尝试选中输入框'), err);
         el.select();
         document.execCommand('copy');
         alert(t('回调地址已复制'));
