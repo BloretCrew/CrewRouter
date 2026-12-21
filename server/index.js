@@ -180,6 +180,7 @@ app.use(compression({
   level: 6,
   filter(req, res) {
     if (res.getHeader('Content-Encoding')) return false;
+    if (/^text\/event-stream/i.test(String(res.getHeader('Content-Type') || ''))) return false;
     return /^(?:text\/|application\/(?:javascript|json|xml|manifest\+json)|image\/(?:svg\+xml|x-icon))/i
       .test(String(res.getHeader('Content-Type') || ''));
   },
