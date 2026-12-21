@@ -80,7 +80,7 @@
   <script src="/js/liquid-switch.js?v=cr-liquid-52" defer></script>
   <script src="/js/liquid-glass.js?v=cr-liquid-52" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
-  <link rel="stylesheet" href="/css/model-library-console.css?v=library-quota-20261220a">
+  <link rel="stylesheet" href="/css/model-library-console.css?v=model-library-quota-20261221a">
   <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-1">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
@@ -119,9 +119,9 @@
   <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=library-quota-20261220b">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=model-library-quota-20261221a">
   <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=library-quota-20261220a">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=model-library-quota-20261221a">
 </head>
 <body class="blora-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载控制台…">
@@ -317,12 +317,16 @@
           </div>
         </div>
 
-        <!-- 供应商额度概览（最后有效观测） -->
-        <section id="providerQuotaSection" class="ml-model-quota-section" data-liquid-surface="panel" aria-label="供应商额度" data-i18n-aria-label="供应商额度" hidden>
-          <div id="providerQuotaGrid" data-blora-state="idle">
-            <section class="stats-quota-overview" data-quota-scope="user" data-quota-context="overview" aria-label="供应商额度" data-i18n-aria-label="供应商额度" tabindex="-1"></section>
+        <!-- 供应商额度概览 -->
+        <div id="providerQuotaSection" class="ml-model-quota-section" data-liquid-surface="panel" style="display:none;">
+          <div class="ml-model-quota-section-header">
+            <div>
+              <h3><span data-i18n="供应商额度">供应商额度</span></h3>
+            </div>
+            <button type="button" id="providerQuotaRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshProviderQuota()" title="刷新额度" data-i18n-title="刷新额度" aria-label="刷新额度" data-i18n-aria-label="刷新额度"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
           </div>
-        </section>
+          <div id="providerQuotaGrid" data-blora-state="idle" class="ml-model-quota-grid"></div>
+        </div>
 
         <!-- 排序模式工具条：拖拽 + 一键按测试结果排序 -->
 
@@ -2749,12 +2753,12 @@
   <script src="/js/app/my-upstream.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/my-team-models.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/shared/model-library-filter-bar.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/app/model-library-00-core.js?v=library-quota-20261220a" defer></script>
+  <script src="/js/app/model-library-00-core.js?v=model-library-quota-20261221a" defer></script>
   <script src="/js/app/model-library-01-filters.js?v=ui-polish-20261219" defer></script>
   <script src="/js/app/model-library-02-order.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-03-quota.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-04-render.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/model-library-04-render-1.js?v=library-quota-20261220a" defer></script>
+  <script src="/js/app/model-library-04-render-1.js?v=model-library-quota-20261221a" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=ui-polish-20261219" defer></script>
   <script src="/js/app/model-library-04-render-2.js?v=automatic-billing-concise-20261220" defer></script>
   <script src="/js/app/model-library-04-render-3.js?v=model-cards-44" defer></script>

@@ -64,8 +64,9 @@
         window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
         this._initLibraryStickyBar();
         this._syncLibraryStickyControlsFromState();
-        if (document.getElementById('providerQuotaGrid')) setBloraState('providerQuotaGrid', 'loading');
-        window.CrewRouterQuotaStats?.refresh('user');
+        // 渲染供应商额度（失败不影响模型库主体）：先展示缓存，后台刷新最新
+        await this.loadProviderQuota();
+        this._startQuotaBackgroundRefresh();
         await this.refreshModelTestResults?.();
       } catch (error) {
         console.error(t('加载模型库失败:'), error);
