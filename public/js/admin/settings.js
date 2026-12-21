@@ -698,9 +698,18 @@
 
     async saveProviderPrivateOrigins() {
       const button = document.querySelector('#providerPrivateOriginsForm button');
+      const status = document.getElementById('providerPrivateOriginsStatus');
       if (button) button.disabled = true;
+      if (status) status.textContent = t('正在保存…');
       try {
-        return await this._saveAdminSettingsScope('provider-private-origins', document.getElementById('providerPrivateOriginsForm'));
+        const saved = await this._saveAdminSettingsScope('provider-private-origins', document.getElementById('providerPrivateOriginsForm'));
+        if (saved) this._adminSettingsCache = null;
+        return saved;
+      } catch (error) {
+        console.error('[私有上游设置] 保存失败:', error);
+        if (status) status.textContent = t('保存失败，请检查网络后重试');
+        alert(t('保存失败，请检查网络后重试'));
+        return false;
       } finally {
         if (button) button.disabled = false;
       }
@@ -736,9 +745,13 @@
           alert(t('格式无效：请填写完整的 HTTP(S) origin，并以逗号分隔'));
           return false;
         }
+        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+        const headers = { 'Content-Type': 'application/json' };
+        if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
         const response = await fetch('/api/admin/provider-private-origins', {
+          credentials: 'same-origin',
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ origins })
         });
         const result = await response.json().catch(() => ({}));
