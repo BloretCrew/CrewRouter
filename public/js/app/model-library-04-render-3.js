@@ -68,8 +68,8 @@ _renderModelUptimeSlot(modelId, modelName) {
       const { danger } = this._libraryUptimeFillState(summary);
       if (opts.card) {
         const label = escapeHtml(t('近 24 小时可用率'));
-        return `<div role="button" tabindex="0" class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" aria-label="${label} ${escapeHtml(pct)}" title="${label}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();app.showModelUptimeDetailFromEl(this)}">
-          <span class="ml-card-uptime-head"><span>${label}</span><strong class="ml-model-uptime-pct">${escapeHtml(pct)}</strong></span>
+        return `<div class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}">
+          <button type="button" class="ml-card-uptime-head" aria-label="${label} ${escapeHtml(pct)}" title="${label}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this.parentElement)"><span>${label}</span><strong class="ml-model-uptime-pct">${escapeHtml(pct)}</strong></button>
           <span class="ml-uptime-track" aria-hidden="true">${segs}</span>
         </div>`;
       }

@@ -841,7 +841,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   cursor: pointer;
 }
 #modelLibraryPage .ml-card-uptime:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
-#modelLibraryPage .ml-card-uptime-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; justify-content: space-between; }
+#modelLibraryPage .ml-card-uptime-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; justify-content: space-between; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+#modelLibraryPage .ml-card-uptime-head:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
 #modelLibraryPage .ml-card-uptime-head strong { color: var(--lg-fg); font-variant-numeric: tabular-nums; }
 #modelLibraryPage .ml-card-uptime.is-danger strong { color: var(--lg-red-ink); }
 #modelLibraryPage .ml-card-uptime .ml-uptime-track { block-size: 10px; gap: 2px; }
