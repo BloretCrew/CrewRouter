@@ -32,12 +32,13 @@ function openAIQuotaUsage(counts) {
 }
 
 function geminiQuotaUsage(counts) {
-  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount } = counts;
+  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
+  const input = (promptTokenCount ?? 0) + (toolUsePromptTokenCount ?? 0);
   const output = geminiOutputTokens(candidatesTokenCount, thoughtsTokenCount);
   const total = geminiTotalTokens(counts, output);
-  if (output > MAX_USAGE_TOKEN_COUNT || total > MAX_USAGE_TOKEN_COUNT) return null;
+  if (input > MAX_USAGE_TOKEN_COUNT || output > MAX_USAGE_TOKEN_COUNT || total > MAX_USAGE_TOKEN_COUNT) return null;
   return {
-    input_tokens: promptTokenCount,
+    input_tokens: input,
     output_tokens: output,
     cache_read_input_tokens: cachedContentTokenCount,
     total_tokens: total,

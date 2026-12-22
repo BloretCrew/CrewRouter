@@ -59,7 +59,8 @@ test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模�
   const outer = { model_id: 'upstream', usage: { completionTokens: 3 }, [billingModel]: { model_multiplier: 7 }, [billingAttempt]: outerAttempt };
   // 默认 cache_multiplier=1（标准倍率）：缓存命中不额外打折
   assert.deepEqual(summarizeFusionUsage([panel, failure], judge, outer), {
-    promptTokens: 16, completionTokens: 5, weightedTokens: 69, totalTokens: 21,
+    promptTokens: 16, completionTokens: 5, cachedTokens: 10, cacheCreationTokens: 0,
+    weightedTokens: 69, imageTokens: 2, equivalentRequests: 5, totalTokens: 21,
     [billingAttemptWeights]: new Map([[panelAttempt, 36], [outerAttempt, 21]])
   });
   const sharedAttempt = summarizeFusionUsage([panel], null, { ...outer, [billingAttempt]: panelAttempt });

@@ -267,7 +267,8 @@ function decodeUsage(usage) {
 
 function encodeUsage(usage) {
   if (!usage) return undefined;
-  const result = { prompt_tokens: usage.inputTokens || 0, completion_tokens: usage.outputTokens || 0, total_tokens: usage.totalTokens ?? ((usage.inputTokens || 0) + (usage.outputTokens || 0)) };
+  const promptTokens = (usage.inputTokens || 0) + (usage.toolUseInputTokens || 0);
+  const result = { prompt_tokens: promptTokens, completion_tokens: usage.outputTokens || 0, total_tokens: usage.totalTokens ?? (promptTokens + (usage.outputTokens || 0)) };
   if (usage.cachedInputTokens || usage.cacheCreationInputTokens) result.prompt_tokens_details = {
     ...(usage.cachedInputTokens ? { cached_tokens: usage.cachedInputTokens } : {}),
     ...(usage.cacheCreationInputTokens ? { cache_creation_tokens: usage.cacheCreationInputTokens } : {})

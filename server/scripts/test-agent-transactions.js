@@ -50,7 +50,7 @@ async function main() {
       CREATE TABLE agent_messages(id SERIAL PRIMARY KEY,thread_id INTEGER REFERENCES agent_threads(id),role TEXT,content TEXT,tool_calls JSONB,tool_call_id TEXT,tool_name TEXT,attachments JSONB);
       CREATE TABLE agent_approvals(id INTEGER PRIMARY KEY,thread_id INTEGER REFERENCES agent_threads(id),user_id INTEGER,tool_call_id TEXT,tool_name TEXT,arguments JSONB,status TEXT,resolved_at TIMESTAMP,preview JSONB);
       INSERT INTO agent_approvals VALUES(1,1,1,'call-fixture','set_model_enabled','{"id":"fixture-model","enabled":false}','pending',NULL);
-      CREATE TABLE usage_records(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,tokens_used BIGINT,weighted_tokens NUMERIC,prompt_tokens BIGINT,completion_tokens BIGINT,image_tokens BIGINT DEFAULT 0,equivalent_requests NUMERIC(18,8),cost NUMERIC(18,6),request_type TEXT,provider_id TEXT,request_source TEXT,user_agent TEXT,requested_model TEXT,resolved_model TEXT,response_model TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE usage_records(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,tokens_used BIGINT,weighted_tokens NUMERIC,prompt_tokens BIGINT,completion_tokens BIGINT,cached_tokens BIGINT DEFAULT 0,image_tokens BIGINT DEFAULT 0,equivalent_requests NUMERIC(18,8),cost NUMERIC(18,6),request_type TEXT,provider_id TEXT,request_source TEXT,user_agent TEXT,requested_model TEXT,resolved_model TEXT,response_model TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE agent_images(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,prompt TEXT,size TEXT,mime TEXT,bytes BYTEA,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
 
     const claim = await claimThread(pool, 1, 1);

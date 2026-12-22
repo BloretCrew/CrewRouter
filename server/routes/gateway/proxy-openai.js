@@ -4,7 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
-const { normalizeUsageTokens, mergeOpenAIUsageSnapshot } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeOpenAIUsageFrame } = require('../../utils/token-normalize');
 const { buildInjectedPrompt, openaiAppend, anthropicAppend, anthropicMessageAppend, responsesAppend } = require('../../utils/inject-prompt');
 const {
   scrubInjectedEcho,
@@ -82,7 +82,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   if (body.tool_choice) upstreamBody.tool_choice = body.tool_choice;
   if (body.response_format) upstreamBody.response_format = body.response_format;
   if (body.n) upstreamBody.n = body.n;
-  if (body.stream_options) upstreamBody.stream_options = body.stream_options;
+  if (body.stream_options) upstreamBody.stream_options = stream ? { ...body.stream_options, include_usage: true } : body.stream_options;
   // 透传 max_completion_tokens（o 系列 / 新 OpenAI 模型）
   if (body.max_completion_tokens !== undefined) {
     upstreamBody.max_completion_tokens = body.max_completion_tokens;
@@ -229,7 +229,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
         totalContent += content;
         if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) hasToolCalls = true;
         if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
-        if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
+        if (parsed.usage || parsed.choices?.some(choice => choice?.usage) || parsed.timings) mergeOpenAIUsageFrame(lastUsage ||= {}, parsed);
         const normalizedChunk = ensureChatCompletionChunk(parsed, {
           id: streamChunkId,
           created: streamCreated,
@@ -413,7 +413,9 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
       logPrefix: `proxyOpenAI/${provider.id}`
     });
 
-    const normalized = normalizeUsageTokens(data.usage, 'openai');
+    const usageSnapshot = {};
+    mergeOpenAIUsageFrame(usageSnapshot, data);
+    const normalized = normalizeUsageTokens(usageSnapshot, 'openai');
     // 插件 gateway:finalResponse 钩子：追加自定义响应头，并按需替换最终响应体
     const finalOpenAiMeta = { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyOpenAI' };
     const finalOpenAiData = await pluginHooks.applyFinalResponseHeaders(res, finalOpenAiMeta, data);
@@ -572,12 +574,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   }
   const latency = Date.now() - startTime;
   let completion = ResponsesUpstream.responsesToChatCompletion(data, { model });
-  const usage = data?.usage || {};
-  const normalized = {
-    promptTokens: usage.input_tokens || 0,
-    completionTokens: usage.output_tokens || 0,
-    cachedTokens: usage.cached_tokens || 0
-  };
+  const normalized = normalizeUsageTokens(data?.usage, 'openai');
   // 注入提示词回显净化：返回体与入库内容同步剥离（仅启用注入的请求）
   if (req.apiUser?.injectPrompt) {
     scrubOpenAiChatCompletion(completion, req.apiUser.injectPrompt);

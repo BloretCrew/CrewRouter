@@ -55,6 +55,7 @@ async function recordAgentUsage({
   requestType,
   promptTokens = 0,
   completionTokens = 0,
+  cachedTokens = 0,
   req,
   identity = {},
   attempts,
@@ -66,7 +67,7 @@ async function recordAgentUsage({
   const billing = calculateCost(modelConfig || {}, {
     promptTokens,
     completionTokens,
-    cachedTokens: 0,
+    cachedTokens,
     imageTokens: reportedImageTokens
   }, requestBody);
   const { pointsCost: hookPointsCost, pluginMeta } = await applyAgentBillingHooks(
@@ -87,10 +88,10 @@ async function recordAgentUsage({
     if (!deducted.ok) throw Object.assign(new Error('积分扣除失败，请检查余额后重试'), { status: 402, billingFailure: true });
     pointsToDeduct = deducted.pointsToDeduct ?? 0;
     inserted = await client.query(
-      `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens, image_tokens, equivalent_requests, cost, request_type, provider_id, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+      `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens, cached_tokens, image_tokens, equivalent_requests, cost, request_type, provider_id, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
       [userId, modelConfig.id, promptTokens + completionTokens, billing.weightedTokens,
-        promptTokens, completionTokens, billing.imageTokens, billing.equivalentRequests, pointsToDeduct, requestType, modelConfig.provider || null,
+        promptTokens, completionTokens, cachedTokens, billing.imageTokens, billing.equivalentRequests, pointsToDeduct, requestType, modelConfig.provider || null,
         clientMeta.requestSource, clientMeta.userAgent, pluginMeta, identity.requested_model ?? null,
         identity.resolved_model ?? null, identity.response_model ?? null]
     );

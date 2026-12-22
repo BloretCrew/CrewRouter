@@ -12,6 +12,7 @@ const { cleanBaseUrl, upstreamUrl, validateProviderUrl } = require('./url-valida
 const { buildAuthHeaders } = require('./request-policy');
 const proxyPool = require('../proxy-pool');
 const { extractAttribution } = require('./attribution');
+const { normalizeUsageTokens } = require('./token-normalize');
 
 const CLASSIFY_TIMEOUT_MS = 6000;
 
@@ -220,14 +221,15 @@ async function classifyIntent(group, intents, userText, opts = {}) {
 
 async function recordClassifierUsage({ db, model, format, data, content, latency, opts }) {
   if (!opts.userId) return;
-  const usage = data?.usage || {};
-  const promptTokens = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0) || 0;
-  const completionTokens = Number(usage.completion_tokens ?? usage.output_tokens ?? 0) || 0;
-  const att = extractAttribution({ body: opts.requestBody || {} });
+  const usage = data?.usageMetadata || data?.usage || {};
+  const effectiveFormat = data?.usageMetadata ? 'gemini' : format;
+  const normalized = normalizeUsageTokens(usage, effectiveFormat);
+  const promptTokens = normalized.promptTokens;
+  const completionTokens = normalized.completionTokens;
   await db.query(
     `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
-       provider_id, request_type, latency_ms, request_source, response, plugin_meta)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'routing_group_classifier', $8, 'internal', $9, $10::jsonb)`,
+       cached_tokens, provider_id, request_type, latency_ms, request_source, response, plugin_meta)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'routing_group_classifier', $9, 'internal', $10, $11::jsonb)`,
     [
       opts.userId,
       model.id,
@@ -235,6 +237,7 @@ async function recordClassifierUsage({ db, model, format, data, content, latency
       promptTokens + completionTokens,
       promptTokens,
       completionTokens,
+      normalized.cachedTokens,
       model.provider_id,
       latency,
       String(content || '').slice(0, 500),

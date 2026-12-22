@@ -7,7 +7,10 @@ function usageImageTokens(usage, format) {
   const explicit = observedTokenCount(usage.image_tokens) ?? observedTokenCount(usage.imageTokens);
   if (explicit != null) return explicit;
   if (format === 'gemini') {
-    const details = Array.isArray(usage.promptTokensDetails) ? usage.promptTokensDetails : [];
+    const details = [
+      ...(Array.isArray(usage.promptTokensDetails) ? usage.promptTokensDetails : []),
+      ...(Array.isArray(usage.toolUsePromptTokensDetails) ? usage.toolUsePromptTokensDetails : []),
+    ];
     let total = null;
     for (const detail of details) {
       if (!/^image$/i.test(detail?.modality ?? '')) continue;

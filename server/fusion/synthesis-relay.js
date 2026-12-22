@@ -5,7 +5,7 @@ const { withSynthesisStream } = require('./synthesis-upstream');
 const { billingAttempt } = require('./billing');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('../utils/api-signature');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageFrame } = require('../utils/token-normalize');
 const {
   ensureChatCompletionChunk,
   buildChatCompletionChunk,
@@ -89,9 +89,9 @@ async function consumeOpenAISynthesis(reader, client, emitChunk) {
     if (choice?.finish_reason != null) finishReason = choice.finish_reason;
     if (typeof delta?.content === 'string') totalContent += delta.content;
     if (delta?.tool_calls?.length || delta?.function_call) hasToolCalls = true;
-    if (parsed.usage) {
-      lastUsage = parsed.usage;
-      mergeOpenAIUsageSnapshot(cumulativeUsage ||= {}, parsed.usage);
+    if (parsed.usage) lastUsage = parsed.usage;
+    if (parsed.usage || parsed.choices?.some(choice => choice?.usage) || parsed.timings) {
+      mergeOpenAIUsageFrame(cumulativeUsage ||= {}, parsed);
     }
     await emitChunk(parsed, choice, afterFinish);
   }
@@ -158,7 +158,11 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
         lastUsage = {
           prompt_tokens: usage.promptTokens,
           completion_tokens: usage.completionTokens,
-          total_tokens: usage.totalTokens
+          total_tokens: usage.totalTokens,
+          prompt_tokens_details: {
+            cached_tokens: usage.cachedTokens || 0,
+            ...(usage.cacheCreationTokens ? { cache_creation_tokens: usage.cacheCreationTokens } : {})
+          }
         };
       }
       await injectFusionSignature(res, {
@@ -226,7 +230,12 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
       await writeEvent({
         type: 'message_delta',
         delta: { stop_reason: stopReason, stop_sequence: null },
-        usage: { output_tokens: usage.completionTokens }
+        usage: {
+          input_tokens: Math.max(0, (usage.promptTokens || 0) - (usage.cachedTokens || 0) - (usage.cacheCreationTokens || 0)),
+          output_tokens: usage.completionTokens,
+          cache_read_input_tokens: usage.cachedTokens || 0,
+          cache_creation_input_tokens: usage.cacheCreationTokens || 0
+        }
       });
       await writeEvent({ type: 'message_stop' });
     }

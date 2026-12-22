@@ -1,3 +1,7 @@
+'use strict';
+
+const { normalizeUsageTokens } = require('../utils/token-normalize');
+
 /**
  * OpenAI Provider Adapter
  *
@@ -48,12 +52,13 @@ class OpenAIAdapter extends BaseProviderAdapter {
    * @returns {object} 标准化的 usage 信息
    */
   parseUsage(response) {
-    const usage = response.usage || {};
+    const normalized = normalizeUsageTokens(response?.usage, 'openai');
     return {
-      promptTokens: usage.prompt_tokens || 0,
-      completionTokens: usage.completion_tokens || 0,
-      totalTokens: (usage.prompt_tokens || 0) + (usage.completion_tokens || 0),
-      cachedTokens: usage.cached_tokens || 0
+      promptTokens: normalized.promptTokens,
+      completionTokens: normalized.completionTokens,
+      totalTokens: normalized.totalTokens,
+      cachedTokens: normalized.cachedTokens,
+      cacheCreationTokens: normalized.cacheCreationTokens
     };
   }
 

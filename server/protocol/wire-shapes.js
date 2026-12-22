@@ -56,8 +56,8 @@ function isAnthropicUsage(usage) {
   if (!usage || usage.prompt_tokens != null || usage.completion_tokens != null) return false;
   // Responses 的 input_tokens 已含缓存，明细在 input_tokens_details，不能按 Anthropic 未缓存输入再加一遍。
   if (usage.input_tokens_details != null || usage.output_tokens_details != null || usage.cached_tokens != null) return false;
-  return usage.input_tokens != null || usage.output_tokens != null
-    || usage.cache_read_input_tokens != null || usage.cache_creation_input_tokens != null;
+  // 只有 Anthropic 的 cache 字段才能确定 input_tokens 是未缓存部分；裸 input/output 按 OpenAI 处理。
+  return usage.cache_read_input_tokens != null || usage.cache_creation_input_tokens != null;
 }
 
 function anthropicUsage(usage) {
@@ -118,7 +118,7 @@ function irTotal(usage, input, output, normalize) {
 }
 
 function chatUsageFromIr(usage) {
-  const input = num(usage.inputTokens);
+  const input = num(usage.inputTokens) + num(usage.toolUseInputTokens);
   const output = num(usage.outputTokens);
   const created = num(usage.cacheCreationInputTokens);
   return {
@@ -133,8 +133,9 @@ function chatUsageFromIr(usage) {
 function anthropicUsageFromIr(usage) {
   const cached = num(usage.cachedInputTokens);
   const created = num(usage.cacheCreationInputTokens);
+  const totalInput = num(usage.inputTokens) + num(usage.toolUseInputTokens);
   return {
-    input_tokens: Math.max(0, num(usage.inputTokens) - cached - created),
+    input_tokens: Math.max(0, totalInput - cached - created),
     output_tokens: num(usage.outputTokens),
     cache_read_input_tokens: cached,
     cache_creation_input_tokens: created
@@ -142,7 +143,7 @@ function anthropicUsageFromIr(usage) {
 }
 
 function responsesUsageFromIr(usage) {
-  const input = intToken(usage.inputTokens);
+  const input = intToken(usage.inputTokens) + intToken(usage.toolUseInputTokens);
   const output = intToken(usage.outputTokens);
   return {
     input_tokens: input,

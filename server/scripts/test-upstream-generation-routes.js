@@ -166,7 +166,12 @@ mock('utils/url-validator.js', {
     const target = new URL(input);
     assert.equal(target.origin, `http://127.0.0.1:${state.upstreamPort}`);
     assert.equal(options.allowPrivate, false);
-    return realUrlValidator.validateUrl(input, { ...options, allowedPrivateOrigins: [target.origin] });
+    return realUrlValidator.validateUrl(input, { ...options, allowedPrivateOrigins: [target.origin], allowedPrivateOriginSet: new Set([target.origin]) });
+  },
+  async validateProviderUrl(input) {
+    const target = new URL(input);
+    assert.equal(target.origin, `http://127.0.0.1:${state.upstreamPort}`);
+    return realUrlValidator.validateUrl(input, { allowPrivate: false, allowedPrivateOrigins: [target.origin], allowedPrivateOriginSet: new Set([target.origin]) });
   },
 });
 
@@ -633,8 +638,8 @@ async function main() {
     assert.match(result.text, /buffered-fusion/);
     assert.equal(state.billingAttempts, 1);
     assert.equal(state.lastBilling.quotaAttemptWeights.size, 0);
-    assert.deepEqual(JSON.parse(state.lastBilling.usageValues[8]), [{ role: 'user', content: 'hello' }]);
-    assert.equal(state.lastBilling.usageValues[10], 0);
+    assert.deepEqual(JSON.parse(state.lastBilling.usageValues[11]), [{ role: 'user', content: 'hello' }]);
+    assert.equal(state.lastBilling.usageValues[13], 0);
     assert.equal(state.fusionDetail[7], 0.000007);
     assert.deepEqual(state.quotaEntries, [[1, 'fusion', 1, 7, 0.000007]]);
   });
@@ -664,15 +669,15 @@ async function main() {
       assert.equal(state.lastBilling.quotaAttemptWeights.size, 1);
       assert.equal(attempt.metadata.status, 'success');
       assert.equal(weight, 7);
-      assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [1, 0, 1, 7]);
+      assert.deepEqual(state.lastBilling.usageValues.slice(2, 9), [1, 0, 1, 0, 0, 0, 7]);
     });
     test(`Fusion accounts for Anthropic cache reads and writes on ${route}`, { format: 'anthropic', mode: 'fusion-cached' }, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' });
       assert.match(result.text, /local-text/);
       if (route === '/chat/completions') assert.match(result.text, /"prompt_tokens":21/);
       await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
-      assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [22, 21, 1, 91]);
-      assert.deepEqual([...state.lastBilling.quotaAttemptWeights.values()], [91]);
+      assert.deepEqual(state.lastBilling.usageValues.slice(2, 9), [22, 21, 1, 10, 0, 7, 154]);
+      assert.deepEqual([...state.lastBilling.quotaAttemptWeights.values()], [154]);
     });
     test(`Fusion exhausted attempt budget prevents any synthesis upstream on ${route}`, {}, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis-exhausted' });

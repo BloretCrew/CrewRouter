@@ -13,6 +13,7 @@ const { buildAuthHeaders } = require('./request-policy');
 const { canRetryUpstreamError } = require('./upstream-retry-policy');
 const { attachModelSeriesIcons } = require('./model-series');
 const pluginHooks = require('../plugins/hooks');
+const { normalizeUsageTokens } = require('./token-normalize');
 
 /** 模型测试用 UA：去换行、截断，避免请求头注入 */
 function normalizeTestUserAgent(value) {
@@ -63,44 +64,23 @@ function buildTestBody(upstreamModel, format) {
 }
 
 function extractTestUsage(data, format) {
-  const usage = data?.usage || {};
-  if (format === 'anthropic') {
-    return {
-      promptTokens: usage.input_tokens || 0,
-      completionTokens: usage.output_tokens || 0,
-      cachedTokens: usage.cache_read_input_tokens || 0,
-      imageTokens: usage.image_tokens ?? usage.imageTokens ?? null,
-      hasUsage: !!data?.usage
-    };
-  }
-  if (format === 'responses') {
-    const input = usage.input_tokens || usage.prompt_tokens || 0;
-    const output = usage.output_tokens || usage.completion_tokens || 0;
-    return {
-      promptTokens: input,
-      completionTokens: output,
-      cachedTokens: usage.input_tokens_details?.cached_tokens || usage.prompt_tokens_details?.cached_tokens || 0,
-      imageTokens: usage.input_tokens_details?.image_tokens ?? usage.prompt_tokens_details?.image_tokens ?? null,
-      hasUsage: !!data?.usage
-    };
-  }
   if (format === 'gemini') {
     const gemini = data?.usageMetadata || {};
+    const normalized = normalizeUsageTokens(gemini, 'gemini');
     return {
-      promptTokens: gemini.promptTokenCount || 0,
-      completionTokens: (gemini.candidatesTokenCount || 0) + (gemini.thoughtsTokenCount || 0),
-      cachedTokens: gemini.cachedContentTokenCount || 0,
-      imageTokens: Array.isArray(gemini.promptTokensDetails)
-        ? gemini.promptTokensDetails.filter(item => String(item?.modality).toLowerCase() === 'image').reduce((sum, item) => sum + (Number(item.tokenCount) || 0), 0)
-        : null,
+      promptTokens: normalized.promptTokens,
+      completionTokens: normalized.completionTokens,
+      cachedTokens: normalized.cachedTokens,
+      imageTokens: normalized.imageTokens,
       hasUsage: !!data?.usageMetadata
     };
   }
+  const normalized = normalizeUsageTokens(data?.usage || {}, format);
   return {
-    promptTokens: usage.prompt_tokens || 0,
-    completionTokens: usage.completion_tokens || 0,
-    cachedTokens: usage.prompt_tokens_details?.cached_tokens || 0,
-    imageTokens: usage.prompt_tokens_details?.image_tokens ?? usage.image_tokens ?? null,
+    promptTokens: normalized.promptTokens,
+    completionTokens: normalized.completionTokens,
+    cachedTokens: normalized.cachedTokens,
+    imageTokens: normalized.imageTokens,
     hasUsage: !!data?.usage
   };
 }
@@ -448,19 +428,27 @@ async function testModel(modelId, userId, options = {}) {
     try {
       const parsed = pluginFormat.decodeResponse(data, { provider: model }) || {};
       const usage = parsed.usage || {};
-      const promptTokens = Number(usage.promptTokens ?? usage.prompt_tokens ?? usage.inputTokens ?? usage.input_tokens ?? 0);
-      const completionTokens = Number(usage.completionTokens ?? usage.completion_tokens ?? usage.outputTokens ?? usage.output_tokens ?? 0);
-      const cachedTokens = Number(usage.cachedTokens ?? usage.cached_tokens ?? usage.cacheReadTokens ?? 0);
+      const prompt = usage.prompt_tokens ?? usage.promptTokens ?? usage.input_tokens ?? usage.inputTokens;
+      const completion = usage.completion_tokens ?? usage.completionTokens ?? usage.output_tokens ?? usage.outputTokens;
+      const usageFormat = usage.cache_read_input_tokens != null || usage.cache_creation_input_tokens != null
+        ? 'anthropic' : 'openai';
+      const normalized = normalizeUsageTokens({
+        ...usage,
+        ...(prompt != null ? { prompt_tokens: prompt } : {}),
+        ...(completion != null ? { completion_tokens: completion } : {}),
+        ...(usage.cache_read_input_tokens == null && usage.cache_creation_input_tokens == null
+          ? { cached_tokens: usage.cached_tokens ?? usage.cachedTokens ?? usage.cacheReadTokens } : {}),
+      }, usageFormat);
       const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
       content = parsed.content != null
         ? String(parsed.content)
         : blocks.filter(block => block?.type === 'text').map(block => block.text || '').join('');
       usageInfo = {
-        promptTokens,
-        completionTokens,
-        cachedTokens,
-        imageTokens: null,
-        hasUsage: promptTokens + completionTokens > 0,
+        promptTokens: normalized.promptTokens,
+        completionTokens: normalized.completionTokens,
+        cachedTokens: normalized.cachedTokens,
+        imageTokens: normalized.imageTokens,
+        hasUsage: normalized.promptTokens + normalized.completionTokens > 0,
       };
     } catch (error) {
       const r = failResult(modelMeta, `响应解析失败: ${error.message}`);

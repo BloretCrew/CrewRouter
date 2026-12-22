@@ -345,10 +345,12 @@ async function materializeMedia(ir, provider, options = {}) {
 function usageFromIrResponse(ir) {
   const usage = ir?.usage || {};
   return {
-    promptTokens: Number(usage.inputTokens || 0),
+    promptTokens: Number(usage.inputTokens || 0) + Number(usage.toolUseInputTokens || 0),
     completionTokens: Number(usage.outputTokens || 0),
     cachedTokens: Number(usage.cachedInputTokens || 0),
-    reasoningTokens: Number(usage.reasoningTokens || 0)
+    cacheCreationTokens: Number(usage.cacheCreationInputTokens || 0),
+    reasoningTokens: Number(usage.reasoningTokens || 0),
+    imageTokens: usage.imageTokens ?? null
   };
 }
 

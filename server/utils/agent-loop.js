@@ -1,6 +1,7 @@
 'use strict';
 
 const { isKnownTool, isWriteTool, asObject } = require('./agent-tools');
+const { normalizeUsageTokens } = require('./token-normalize');
 
 const MAX_ROUNDS = 10;
 const TOOL_BUDGET = Object.freeze({
@@ -49,12 +50,14 @@ function parseModelResponse(format, body) {
   return { content: message.content || '', toolCalls };
 }
 
-function extractUsage(body) {
-  const usage = body?.usage || {};
+function extractUsage(body, format = 'openai') {
+  const normalized = normalizeUsageTokens(body?.usage, format);
   return {
-    prompt_tokens: Number(usage.prompt_tokens || usage.input_tokens || 0),
-    completion_tokens: Number(usage.completion_tokens || usage.output_tokens || 0),
-    image_tokens: usage.image_tokens ?? usage.imageTokens ?? null
+    prompt_tokens: normalized.promptTokens,
+    completion_tokens: normalized.completionTokens,
+    cached_tokens: normalized.cachedTokens,
+    cache_creation_tokens: normalized.cacheCreationTokens,
+    image_tokens: normalized.imageTokens
   };
 }
 
