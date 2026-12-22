@@ -11,7 +11,7 @@ _renderModelUptimeSlot(modelId, modelName) {
         return this._renderModelUptimeCompact(modelId, modelName, cached);
       }
       const n = this._uptimeSlotCount || 96;
-      return `<div class="model-uptime" data-uptime-model="${idAttr}" data-uptime-name="${nameAttr}" title="${t('加载调用状态...')}" onclick="if(event.target.closest('.ml-card-uptime-head')){event.stopPropagation();app.showModelUptimeDetailFromEl(this)}">
+      return `<div class="model-uptime" data-uptime-model="${idAttr}" data-uptime-name="${nameAttr}" title="${t('加载调用状态...')}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
         <div class="model-uptime-spark">${Array(n).fill('<span class="model-uptime-bar none"></span>').join('')}</div>
         <span class="model-uptime-pct">—</span>
       </div>`;
@@ -68,12 +68,12 @@ _renderModelUptimeSlot(modelId, modelName) {
       const { danger } = this._libraryUptimeFillState(summary);
       if (opts.card) {
         const label = escapeHtml(t('近 24 小时可用率'));
-        return `<div role="button" tabindex="0" class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" aria-label="${label} ${escapeHtml(pct)}" title="${label}" onclick="if(event.target.closest('.ml-card-uptime-head')){event.stopPropagation();app.showModelUptimeDetailFromEl(this)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();app.showModelUptimeDetailFromEl(this)}">
+        return `<div role="button" tabindex="0" class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" aria-label="${label} ${escapeHtml(pct)}" title="${label}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();app.showModelUptimeDetailFromEl(this)}">
           <span class="ml-card-uptime-head"><span>${label}</span><strong class="ml-model-uptime-pct">${escapeHtml(pct)}</strong></span>
           <span class="ml-uptime-track" aria-hidden="true">${segs}</span>
-        </button>`;
+        </div>`;
       }
-      return `<div class="ml-model-uptime ml-uptime-timeline${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="if(event.target.closest('.ml-card-uptime-head')){event.stopPropagation();app.showModelUptimeDetailFromEl(this)}">
+      return `<div class="ml-model-uptime ml-uptime-timeline${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
         <div class="ml-uptime-track" role="img" aria-label="${escapeHtml(t('近 24 小时调用状态'))} ${escapeHtml(pct)}">${segs}</div>
         <div class="ml-uptime-axis"><span>${escapeHtml(t('24 小时前'))}</span><span class="ml-uptime-axis-end">${!opts.compact && this._libraryIsDemo ? `<span class="blora-tag ml-demo-tag" data-variant="neutral">${t('示例数据')}</span>` : ''}<span>${escapeHtml(t('现在'))}</span></span></div>
         <span class="ml-uptime-meta"><span class="ml-model-uptime-pct">${escapeHtml(pct)}</span></span>
@@ -96,7 +96,7 @@ _renderModelUptimeSlot(modelId, modelName) {
       const checkSvg = label === 'No data'
         ? ''
         : `<span class="model-uptime-check ${checkClass}" title="${escapeHtml(label)}">${this._libIcon('checkmark', 10)}</span>`;
-      return `<div class="model-uptime" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="if(event.target.closest('.ml-card-uptime-head')){event.stopPropagation();app.showModelUptimeDetailFromEl(this)}">
+      return `<div class="model-uptime" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
         <div class="model-uptime-spark">${barHtml}</div>
         <span class="model-uptime-pct">${escapeHtml(pct)}</span>
         ${checkSvg}
