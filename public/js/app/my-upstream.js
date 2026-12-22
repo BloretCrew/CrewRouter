@@ -345,12 +345,18 @@
         document.getElementById('editProviderForwardHeaders').checked = provider.forward_headers !== false;
         this.setEditProviderPage(0);
         this._editProviderEndpoints = (Array.isArray(provider.endpoints) ? provider.endpoints : [])
-          .map(e => ({
-            url: String(e?.url || ''),
-            format: ['openai', 'anthropic', 'responses', 'gemini'].includes(e?.format) ? e.format : 'openai',
-            enabled: e?.enabled !== false,
-            label: String(e?.label || ''),
-          }));
+          .map(e => {
+            const raw = String(e?.format || '').toLowerCase();
+            return {
+              url: String(e?.url || ''),
+              format: /^[a-z][a-z0-9_-]{1,31}$/.test(raw) ? raw : 'openai',
+              enabled: e?.enabled !== false,
+              label: String(e?.label || ''),
+            };
+          });
+        await this._loadPluginProviderFormats();
+        const formatSelect = document.getElementById('editProviderFormat');
+        if (formatSelect && provider.format) formatSelect.value = provider.format;
         this.renderEditProviderEndpoints();
         document.getElementById('editProviderError').style.display = 'none';
 
@@ -431,12 +437,41 @@
       }
     },
 
+    async _loadPluginProviderFormats() {
+      if (Array.isArray(this._pluginProviderFormats)) return;
+      this._pluginProviderFormats = [];
+      try {
+        const res = await fetch('/api/plugins/provider-extensions');
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const formats = Array.isArray(data.formats) ? data.formats : [];
+        this._pluginProviderFormats = formats.filter(item => item && item.value);
+      } catch (_) { /* 插件服务未启用时忽略 */ }
+      const select = document.getElementById('editProviderFormat');
+      if (select) {
+        select.querySelectorAll('blora-option[data-plugin-format]').forEach(el => el.remove());
+        for (const item of this._pluginProviderFormats) {
+          const option = document.createElement('blora-option');
+          option.setAttribute('value', item.value);
+          option.setAttribute('data-plugin-format', item.pluginId || 'plugin');
+          option.textContent = item.label || item.value;
+          select.appendChild(option);
+        }
+      }
+    },
+
+    _providerFormatValues() {
+      const builtins = ['openai', 'anthropic', 'responses', 'gemini'];
+      const plugin = (this._pluginProviderFormats || []).map(item => String(item.value || '').toLowerCase()).filter(Boolean);
+      return [...builtins, ...plugin.filter(v => !builtins.includes(v))];
+    },
+
     renderEditProviderEndpoints() {
       const list = document.getElementById('editProviderEndpointsList');
       if (!list) return;
       const items = Array.isArray(this._editProviderEndpoints) ? this._editProviderEndpoints : [];
-      const formatOptions = (selected) => ['openai', 'anthropic', 'responses', 'gemini']
-        .map(f => `<option value="${f}"${f === selected ? ' selected' : ''}>${f}</option>`).join('');
+      const formatOptions = (selected) => this._providerFormatValues()
+        .map(f => `<option value="${escapeHtml(f)}"${f === selected ? ' selected' : ''}>${escapeHtml(f)}</option>`).join('');
       setHTML(list, items.map((item, index) => `
         <div class="blora-field${item.enabled === false ? ' is-disabled' : ''}" data-edit-endpoint-index="${index}" style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px;${item.enabled === false ? 'opacity:.55;' : ''}">        <div style="flex:1 1 100%;">
             <input type="text" class="input edit-provider-endpoint-url" id="editProviderEndpointUrl-${index}"

@@ -60,7 +60,8 @@ async function getModelSyncSettings() {
 function providerFingerprint(provider) {
   return JSON.stringify([
     provider.base_url, provider.models_url, provider.api_key, provider.api_keys,
-    provider.format, provider.enabled, provider.created_by, provider.endpoints
+    provider.format, provider.enabled, provider.created_by, provider.endpoints,
+    provider.model_source || ''
   ]);
 }
 

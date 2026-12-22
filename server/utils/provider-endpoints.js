@@ -7,6 +7,21 @@
  */
 
 const SUPPORTED_FORMATS = new Set(['openai', 'anthropic', 'responses', 'gemini']);
+
+function isPluginFormat(format) {
+  const value = String(format || '').trim().toLowerCase();
+  if (!value) return false;
+  try {
+    return require('./provider-extension-registry').isRegisteredFormat(value);
+  } catch (_) {
+    return false;
+  }
+}
+
+function isSupportedFormat(format) {
+  const value = String(format || '').trim().toLowerCase();
+  return SUPPORTED_FORMATS.has(value) || isPluginFormat(value);
+}
 const CLIENT_NATIVE_FORMAT = Object.freeze({
   chat: 'openai',
   anthropic: 'anthropic',
@@ -30,7 +45,7 @@ function normalizeFormat(format) {
   if (value === 'google' || value === 'google-gemini' || value === 'gemini-native' || value === 'gemini-generate-content' || value === 'generativelanguage') {
     return 'gemini';
   }
-  return SUPPORTED_FORMATS.has(value) ? value : '';
+  return isSupportedFormat(value) ? value : '';
 }
 
 /** 端点 URL：去首尾空白与尾部斜杠，保留 /v1、/api/v1 版本前缀 */
@@ -141,7 +156,7 @@ function endpointCandidatesFor(provider, clientProtocol) {
   const denied = PROTOCOL_DENY_FORMATS[clientProtocol] || null;
   const candidates = normalizeProviderEndpoints(provider)
     .filter(e => e.enabled !== false)
-    .filter(e => SUPPORTED_FORMATS.has(e.format))
+    .filter(e => isSupportedFormat(e.format))
     .filter(e => !denied || !denied.has(e.format));
   const native = CLIENT_NATIVE_FORMAT[clientProtocol];
   if (!native) return candidates;
@@ -241,6 +256,9 @@ function normalizeEndpointsInput(raw, primary = {}) {
 
 module.exports = {
   SUPPORTED_FORMATS,
+  normalizeFormat,
+  isSupportedFormat,
+  isPluginFormat,
   MAX_ENDPOINTS,
   MAX_URL_LENGTH,
   parseEndpointsRaw,

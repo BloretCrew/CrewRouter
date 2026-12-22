@@ -66,9 +66,92 @@ async (ctx) => {
     }
   }
 
-  // ---- provider:register：仅标注接口可用，不真注册（避免污染全局） ----
+  // ---- provider:register：演示格式定义对象与供应商扩展注册 ----
   if (ctx.registerProviderFormat && ctx.registerTransform) {
-    log.info('[provider:register] 可用（registerProviderFormat / registerTransform 存在；演示不真注册自定义格式）');
+    try {
+      ctx.registerProviderFormat('allcap_demo_format', {
+        label: '全能力示例格式（演示）',
+        description: '示例插件提供的上游格式定义对象，仅用于演示，不会实际转发缺口请求。',
+        buildUrl: (provider, model) => {
+          const base = String(provider?.base_url || '').replace(/\/+$/, '');
+          return `${base}/demo/${encodeURIComponent(model || 'default')}`;
+        },
+        authHeaders: (provider) => ({ Authorization: `Bearer ${provider?.api_key || ''}` }),
+        encodeRequest: (ir) => ({ model: ir?.model || '', messages: ir?.messages || [] }),
+        decodeResponse: (body) => ({ choices: [{ message: { role: 'assistant', content: String(body?.text || '') } }] }),
+        decodeStreamEvent: (event) => ({ delta: String(event?.delta || ''), done: event?.done === true, finishReason: event?.finishReason || null }),
+      });
+      log.info('[provider:register] 可用（已注册演示格式 allcap_demo_format）');
+    } catch (e) {
+      log.warn('[provider:register] 格式注册失败:', e.message);
+    }
+    try {
+      ctx.registerKeyMode({
+        name: 'allcap_demo_key',
+        label: '全能力示例动态密钥（演示）',
+        description: '每次返回固定演示密钥，不请求上游。',
+        fetch: async () => ({ key: 'allcap-demo-key', expiresIn: 300 }),
+      });
+      log.info('[provider:register] 可用（已注册密钥方式 allcap_demo_key）');
+    } catch (e) {
+      log.warn('[provider:register] 密钥方式注册失败:', e.message);
+    }
+    try {
+      ctx.registerModelSource({
+        name: 'allcap_demo_models',
+        label: '全能力示例模型来源（演示）',
+        description: '返回固定演示模型列表。',
+        fetch: async () => ({ models: [{ id: 'allcap-demo-model', name: 'allcap-demo-model' }] }),
+      });
+      log.info('[provider:register] 可用（已注册模型来源 allcap_demo_models）');
+    } catch (e) {
+      log.warn('[provider:register] 模型来源注册失败:', e.message);
+    }
+    try {
+      ctx.registerBillingRateParser({
+        name: 'allcap_demo_prices',
+        label: '全能力示例价格解析（演示）',
+        description: '返回固定演示报价。',
+        parse: async (provider) => ({ quotes: [{ model_id: 'allcap-demo-model', input: 0.001, output: 0.002, currency: 'CNY' }] }),
+      });
+      log.info('[provider:register] 可用（已注册价格解析 allcap_demo_prices）');
+    } catch (e) {
+      log.warn('[provider:register] 价格解析注册失败:', e.message);
+    }
+    try {
+      ctx.registerProxyResolver({
+        name: 'allcap_demo_proxy',
+        label: '全能力示例代理策略（演示）',
+        description: '按供应商返回固定代理地址。',
+        resolve: async (provider) => (provider?.proxy_url ? [provider.proxy_url] : []),
+      });
+      log.info('[provider:register] 可用（已注册代理策略 allcap_demo_proxy）');
+    } catch (e) {
+      log.warn('[provider:register] 代理策略注册失败:', e.message);
+    }
+    try {
+      ctx.registerCredentialImporter({
+        name: 'allcap_demo_creds',
+        label: '全能力示例凭据导入（演示）',
+        description: '解析简单 JSON 凭据。',
+        parse: async (input) => {
+          const data = typeof input === 'string' ? JSON.parse(input) : (input || {});
+          return { apiKey: data.api_key || '', baseUrl: data.base_url || '' };
+        },
+      });
+      log.info('[provider:register] 可用（已注册凭据导入 allcap_demo_creds）');
+    } catch (e) {
+      log.warn('[provider:register] 凭据导入注册失败:', e.message);
+    }
+    try {
+      ctx.registerTransform('allcap_demo_format', 'openai', {
+        request: async (payload) => payload,
+        response: async (payload) => payload,
+      });
+      log.info('[provider:register] 可用（已注册协议转换 allcap_demo_format->openai）');
+    } catch (e) {
+      log.warn('[provider:register] 协议转换注册失败:', e.message);
+    }
   } else {
     log.warn('[provider:register] 被拒（未授予 provider:register 权限）');
   }

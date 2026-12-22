@@ -471,6 +471,19 @@ function createPluginsRoutes() {
     res.json({ modes: require('../utils/quota-mode-registry').listPluginQuotaModes() });
   });
 
+  // 插件注册的供应商编辑扩展选项（格式 / 密钥获取 / 模型列表来源 / 价格目录解析 / 代理解析 / 凭据导入）
+  publicRouter.get('/provider-extensions', requireAuth, (req, res) => {
+    const ext = require('../utils/provider-extension-registry');
+    res.json({
+      formats: ext.listFormats(),
+      keyModes: ext.listKeyModes(),
+      modelSources: ext.listModelSources(),
+      billingRateParsers: ext.listBillingRateParsers(),
+      proxyResolvers: ext.listProxyResolvers(),
+      credentialImporters: ext.listCredentialImporters(),
+    });
+  });
+
   // 插件自有 API：/api/plugins/:pluginId/*
   publicRouter.all('/:pluginId/*', async (req, res) => {
     try {

@@ -107,6 +107,14 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
   if (!name || !base_url) {
     return res.status(400).json({ error: '供应商名称和URL不能为空' });
   }
+  if (format != null) {
+    let supported = ['openai', 'anthropic', 'responses', 'gemini'].includes(String(format).trim().toLowerCase());
+    try {
+      if (!supported) supported = require('../../utils/provider-extension-registry').isSupportedFormat(format);
+    } catch (_) { /* 忽略 */ }
+    if (!supported) return res.status(400).json({ error: 'API 格式无效' });
+  }
+  const normalizedFormat = format != null ? String(format).trim().toLowerCase() : null;
   if (billing_rates_url != null) {
     if (typeof billing_rates_url !== 'string' || billing_rates_url.length > 1000) return res.status(400).json({ error: '价格目录 URL 最多 1000 个字符' });
     if (billing_rates_url.trim()) {
@@ -152,13 +160,24 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_ok BOOLEAN`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_result JSONB`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_error TEXT`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_source VARCHAR(64) DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_rates_parser VARCHAR(64) DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_resolver VARCHAR(64) DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ALTER COLUMN key_mode TYPE VARCHAR(64)`);
     } catch (_) { /* 迁移可能已完成 */ }
 
     // 有 id → 更新已有供应商；无 id → 生成随机 id 创建新供应商
     const providerId = id || crypto.randomUUID();
     req.providerAuditId = providerId;
-    const keyMode = key_mode || 'fixed';
-    const keyScript = key_mode === 'script' ? (key_script || '') : '';
+    let isRegisteredKeyMode;
+    try {
+      isRegisteredKeyMode = require('../../utils/provider-extension-registry').isRegisteredKeyMode;
+    } catch (_) {
+      isRegisteredKeyMode = () => false;
+    }
+    const rawKeyMode = String(key_mode || 'fixed').trim().toLowerCase();
+    const keyMode = rawKeyMode === 'fixed' || rawKeyMode === 'script' || isRegisteredKeyMode(rawKeyMode) ? rawKeyMode : 'fixed';
+    const keyScript = keyMode === 'fixed' ? '' : (key_script || '');
     const keyRefreshInterval = parseInt(key_refresh_interval) || 3600;
     const selectMode = String(api_key_select_mode || 'order').toLowerCase() === 'weight' ? 'weight' : 'order';
     const finalProxyMode = String(proxy_mode || 'pool').toLowerCase() === 'single' ? 'single' : 'pool';
@@ -228,7 +247,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const endpointsProvided = Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
     let finalEndpoints = null;
     if (endpointsProvided) {
-      const normalized = normalizeEndpointsInput(req.body.endpoints, { baseUrl: base_url, format: format || 'openai' });
+      const normalized = normalizeEndpointsInput(req.body.endpoints, { baseUrl: base_url, format: normalizedFormat || 'openai' });
       if (!normalized.ok) {
         return res.status(400).json({ error: '端点配置无效', errors: normalized.errors });
       }
@@ -241,6 +260,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
 
     // 无新 Key 时保留原值
     const billingRatesUrlProvided = Object.prototype.hasOwnProperty.call(req.body, 'billing_rates_url');
+    const billingRatesParserProvided = Object.prototype.hasOwnProperty.call(req.body, 'billing_rates_parser');
     let existing = null;
     if (id && (!storage || !billingRatesUrlProvided)) {
       const er = await pool.query('SELECT api_key, api_keys, enabled, billing_rates_url FROM providers WHERE id = $1', [id]);
@@ -314,7 +334,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         magpie_gateway_url = CASE WHEN $48 THEN EXCLUDED.magpie_gateway_url ELSE providers.magpie_gateway_url END,
         magpie_gateway_key = CASE WHEN EXCLUDED.magpie_gateway_key <> '' THEN EXCLUDED.magpie_gateway_key ELSE providers.magpie_gateway_key END,
         endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
-    `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
+    `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, normalizedFormat || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
         proxy_enabled === true, finalProxyMode, finalProxyUrl, finalProxyUseSystem,
         content_type_mode || 'hardcoded', forward_headers !== false, finalTestUserAgent,
@@ -324,17 +344,59 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided,
         finalBillingRatesUrl, billingRatesUrlProvided, finalMagpieUrl, encryptedMagpieKey, magpieUrlProvided]);
 
+    // 插件供应商扩展字段：模型列表来源 / 价格目录解析 / 代理策略（仅显式传入时更新）
+    let hasExtensionRegistry = false;
+    let extensionRegistry = null;
+    try {
+      extensionRegistry = require('../../utils/provider-extension-registry');
+      hasExtensionRegistry = true;
+    } catch (_) { /* 注册表不可用时忽略 */ }
+    const extensionColumns = [
+      ['model_source', name => hasExtensionRegistry && extensionRegistry.isRegisteredModelSource(name)],
+      ['billing_rates_parser', name => hasExtensionRegistry && extensionRegistry.isRegisteredBillingRateParser(name)],
+      ['proxy_resolver', name => hasExtensionRegistry && extensionRegistry.isRegisteredProxyResolver(name)]
+    ];
+    const extensionUpdates = [];
+    const extensionValues = [];
+    let finalBillingRatesParserValue = '';
+    for (const [column, isValid] of extensionColumns) {
+      if (!Object.hasOwn(req.body, column)) continue;
+      const value = String(req.body[column] || '').trim().toLowerCase().slice(0, 64);
+      const stored = isValid(value) ? value : '';
+      if (column === 'billing_rates_parser') finalBillingRatesParserValue = stored;
+      extensionUpdates.push(`${column} = $${extensionValues.length + 1}`);
+      extensionValues.push(stored);
+    }
+    if (!Object.hasOwn(req.body, 'billing_rates_parser')) {
+      let parserRow = { rows: [] };
+      if (id) {
+        try {
+          parserRow = await pool.query('SELECT billing_rates_parser FROM providers WHERE id = $1', [id]);
+        } catch (_) { /* 旧表结构可能尚未包含该列 */ }
+      }
+      finalBillingRatesParserValue = String(parserRow.rows[0]?.billing_rates_parser || '').trim().toLowerCase();
+    }
+    if (extensionUpdates.length) {
+      extensionValues.push(providerId);
+      try {
+        await pool.query(`UPDATE providers SET ${extensionUpdates.join(', ')} WHERE id = $${extensionValues.length}`, extensionValues);
+      } catch (extensionError) {
+        Logger.warn('[供应商扩展字段] ' + providerId + ' 保存失败: ' + extensionError.message);
+      }
+    }
+
     // 注册/更新密钥刷新计划
     keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });
 
+    let finalBillingRatesParser = String(finalBillingRatesParserValue || '').trim().toLowerCase();
     let billingRatesRefresh = null;
-    if (!finalEnabled || !finalBillingRatesUrl) {
+    if (!finalEnabled || (!finalBillingRatesUrl && !finalBillingRatesParser)) {
       try {
         await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, providerId);
       } catch (clearError) {
         Logger.warn('[供应商价格目录] ' + providerId + ' 清理旧报价失败: ' + clearError.message);
       }
-    } else if (billingRatesUrlProvided || (existing?.enabled === false && finalEnabled)) {
+    } else if (billingRatesUrlProvided || billingRatesParserProvided || (existing?.enabled === false && finalEnabled)) {
       try {
         billingRatesRefresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId });
       } catch (refreshError) {
@@ -411,12 +473,14 @@ router.post('/providers/:id/refresh-key', requireAuth, requireProviderManager, a
       return res.status(404).json({ success: false, error: '供应商不存在' });
     }
     const p = check.rows[0];
+    let pluginKeyEntry = null;
+    try { pluginKeyEntry = require('../../utils/provider-extension-registry').getKeyMode(p.key_mode); } catch (_) { /* 忽略 */ }
     Logger.info(`[手动刷新密钥] provider=${p.id}, key_mode=${p.key_mode}, has_script=${!!(p.key_script && p.key_script.trim())}`);
 
-    if (p.key_mode !== 'script') {
-      return res.status(400).json({ success: false, error: `供应商当前密钥模式为「${p.key_mode || 'fixed'}」，需先在编辑页面切换为「脚本刷新」模式并保存脚本后再刷新` });
+    if (p.key_mode !== 'script' && !pluginKeyEntry) {
+      return res.status(400).json({ success: false, error: `供应商当前密钥模式为「${p.key_mode || 'fixed'}」，需先在编辑页面切换为「脚本刷新」或插件密钥方式后再刷新` });
     }
-    if (!p.key_script || !p.key_script.trim()) {
+    if (p.key_mode === 'script' && (!p.key_script || !p.key_script.trim())) {
       return res.status(400).json({ success: false, error: '密钥脚本为空，请先编辑脚本内容' });
     }
 
@@ -506,14 +570,14 @@ router.post('/providers/:id/toggle-enabled', requireAuth, requireProviderManager
   try {
     const { enabled } = req.body;
     const nextEnabled = !!enabled;
-    const updated = await pool.query('UPDATE providers SET enabled = $1 WHERE id = $2 RETURNING billing_rates_url', [nextEnabled, req.params.id]);
+    const updated = await pool.query('UPDATE providers SET enabled = $1 WHERE id = $2 RETURNING billing_rates_url, billing_rates_parser', [nextEnabled, req.params.id]);
     if (!nextEnabled) {
       try {
         await require('../../utils/automatic-billing-rates').clearProviderPriceSource(pool, req.params.id);
       } catch (clearError) {
         Logger.warn('[切换供应商启用状态] 价格报价清理失败: ' + clearError.message);
       }
-    } else if (updated.rows[0]?.billing_rates_url) {
+    } else if (updated.rows[0]?.billing_rates_url || updated.rows[0]?.billing_rates_parser) {
       try {
         const refresh = await require('../../utils/automatic-billing-rates').refreshConfiguredPriceSources(pool, { providerId: req.params.id });
         res.json({ success: true, enabled: nextEnabled, billing_rates_refresh: refresh });
@@ -532,7 +596,7 @@ router.post('/providers/:id/toggle-enabled', requireAuth, requireProviderManager
 // 检测供应商连通性
 router.get('/providers/:id/ping', requireAuth, requireProviderManager, async (req, res) => {
   try {
-    const providerResult = await pool.query('SELECT base_url, format, api_key, api_keys, endpoints FROM providers WHERE id = $1', [req.params.id]);
+    const providerResult = await pool.query('SELECT base_url, format, api_key, api_keys, api_key_select_mode, endpoints FROM providers WHERE id = $1', [req.params.id]);
     if (providerResult.rows.length === 0) {
       return res.status(404).json({ error: '供应商不存在' });
     }
@@ -552,7 +616,14 @@ router.get('/providers/:id/ping', requireAuth, requireProviderManager, async (re
     const endpointResults = [];
     // 多端点：逐个端点探测；顶层字段保持与旧版一致（首个成功者）
     for (const endpoint of endpoints) {
-      const probe = await pingBaseUrl(endpoint.url, headers);
+      const endpointHeaders = { ...headers };
+      if (primaryKey) {
+        for (const key of Object.keys(endpointHeaders)) {
+          if (key.toLowerCase() === 'authorization') delete endpointHeaders[key];
+        }
+        Object.assign(endpointHeaders, require('../../utils/request-policy').buildAuthHeaders(endpoint.format, primaryKey, { ...provider, api_key: primaryKey, format: endpoint.format }));
+      }
+      const probe = await pingBaseUrl(endpoint.url, endpointHeaders);
       const entry = {
         url: endpoint.url,
         format: endpoint.format,

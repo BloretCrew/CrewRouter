@@ -8,6 +8,7 @@ const proxyPool = require('../proxy-pool');
 const { validateProviderUrl, upstreamUrl } = require('./url-validator');
 const { getPrimaryApiKey } = require('./provider-keys');
 const { normalizeProviderEndpoints } = require('./provider-endpoints');
+const providerExtensionRegistry = require('./provider-extension-registry');
 
 /**
  * 从上游拉取供应商模型列表（自定义 models_url + 多路径回退）
@@ -15,8 +16,51 @@ const { normalizeProviderEndpoints } = require('./provider-endpoints');
  * @returns {Promise<{ ok: true, models: Array<{id,name}>, succeededUrl: string, attempts: any[] }
  *          | { ok: false, error: string, status?: number, attempts?: any[] }>}
  */
+function normalizePluginModelList(result) {
+  const list = Array.isArray(result)
+    ? result
+    : (Array.isArray(result?.models) ? result.models : (Array.isArray(result?.data) ? result.data : null));
+  if (!list) return null;
+  const models = [];
+  const seen = new Set();
+  for (const item of list) {
+    const id = typeof item === 'string' ? item.trim() : String(item?.id ?? item?.name ?? '').trim();
+    if (!id || id.length > 200 || seen.has(id)) continue;
+    seen.add(id);
+    const name = typeof item === 'object' && item?.name ? String(item.name).slice(0, 255) : id;
+    models.push({ id, name });
+  }
+  return models;
+}
+
 async function fetchUpstreamModelsForProvider(provider) {
   const primaryKey = getPrimaryApiKey(provider);
+  const sourceName = String(provider?.model_source || '').trim().toLowerCase();
+  const pluginSource = sourceName ? providerExtensionRegistry.getModelSource(sourceName) : null;
+  if (pluginSource) {
+    try {
+      let fetchKey = primaryKey;
+      const keyMode = String(provider?.key_mode || 'fixed').toLowerCase();
+      if (keyMode !== 'fixed') {
+        try {
+          const fresh = await require('../key-refresher').ensureFreshKey({ ...provider, id: provider.id });
+          if (fresh) fetchKey = fresh;
+        } catch (_) { /* 动态密钥失败时回退主 Key */ }
+      }
+      const result = await pluginSource.fetch(provider, { apiKey: fetchKey, signal: AbortSignal.timeout(20000) });
+      const models = normalizePluginModelList(result);
+      if (!models) {
+        return { ok: false, error: `插件模型列表来源 ${sourceName} 返回值无效`, status: 502, attempts: [] };
+      }
+      return { ok: true, models, succeededUrl: `plugin:${sourceName}`, succeededUrls: [`plugin:${sourceName}`], attempts: [] };
+    } catch (error) {
+      Logger.error(`[获取供应商模型] 插件来源 ${sourceName} 失败: ${error.message}`);
+      return { ok: false, error: `插件模型列表来源 ${sourceName} 失败: ${error.message}`, status: 502, attempts: [] };
+    }
+  }
+  if (sourceName && !pluginSource) {
+    return { ok: false, error: `模型列表来源 ${sourceName} 未注册（对应插件可能未启用）`, status: 400, attempts: [] };
+  }
   const endpoints = normalizeProviderEndpoints(provider).filter(e => e.enabled !== false);
   if (!endpoints.length) {
     return { ok: false, error: '供应商未配置 Base URL', status: 400 };
@@ -63,9 +107,12 @@ async function fetchUpstreamModelsFromBase(provider, baseUrlRaw, apiKey) {
   }
 
   const isGemini = ['gemini', 'google'].includes(String(provider.format || '').toLowerCase());
+  const pluginFormat = providerExtensionRegistry.isRegisteredFormat(String(provider.format || '').toLowerCase());
   const headers = { 'Content-Type': 'application/json' };
   if (apiKey) {
-    if (isGemini) headers['x-goog-api-key'] = apiKey;
+    if (pluginFormat) {
+      Object.assign(headers, require('./request-policy').buildAuthHeaders(provider.format, apiKey, { ...provider, api_key: apiKey }));
+    } else if (isGemini) headers['x-goog-api-key'] = apiKey;
     else headers['Authorization'] = `Bearer ${apiKey}`;
   }
 
@@ -82,9 +129,13 @@ async function fetchUpstreamModelsFromBase(provider, baseUrlRaw, apiKey) {
     .replace(/\/(chat\/completions|completions|messages|responses|embeddings)\/?$/, '')
     .replace(/\/+$/, '');
 
-  candidateUrls.push(upstreamUrl(cleanBaseUrl, '/models', isGemini ? '/v1beta' : '/v1'));
-  if (!/\/v\d+(?:[a-z]+\d*)?\/?$/i.test(cleanBaseUrl)) {
-    candidateUrls.push(`${cleanBaseUrl}/${isGemini ? 'v1beta/' : ''}models`);
+  if (pluginFormat) {
+    candidateUrls.push(upstreamUrl(cleanBaseUrl, '/models'));
+  } else {
+    candidateUrls.push(upstreamUrl(cleanBaseUrl, '/models', isGemini ? '/v1beta' : '/v1'));
+    if (!/\/v\d+(?:[a-z]+\d*)?\/?$/i.test(cleanBaseUrl)) {
+      candidateUrls.push(`${cleanBaseUrl}/${isGemini ? 'v1beta/' : ''}models`);
+    }
   }
   const uniqueUrls = [...new Set(candidateUrls)];
 
@@ -128,10 +179,11 @@ async function fetchUpstreamModelsFromBase(provider, baseUrlRaw, apiKey) {
         continue;
       }
 
-      const models = (data.data || data.models || []).map(m => ({
-        id: isGemini ? String(m.name || m.id || '').replace(/^models\//, '') : m.id,
-        name: m.displayName || m.name || m.id
-      }));
+      const rawModels = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []);
+      const models = rawModels.map(m => ({
+        id: typeof m === 'string' ? m : (isGemini ? String(m.name || m.id || '').replace(/^models\//, '') : String(m?.id || '')),
+        name: typeof m === 'string' ? m : (m.displayName || m.name || m.id || '')
+      })).filter(m => m.id);
 
       attempt.success = true;
       attempt.modelCount = models.length;

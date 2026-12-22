@@ -39,6 +39,9 @@ handleProviderCodexConfigFileUpload(event) {
       document.getElementById('openCodeConfigFile').value = '';
       document.getElementById('importPreview').style.display = 'none';
       clearChildren(document.getElementById('importPreviewContent'));
+      this._ensurePluginProviderExtensions?.();
+      const importerEl = document.getElementById('importCredentialImporter');
+      if (importerEl) importerEl.value = '';
 
       this.showModal('importOpenCodeModal');
     },
@@ -137,10 +140,11 @@ handleProviderCodexConfigFileUpload(event) {
       }
 
       try {
+        const credentialImporter = document.getElementById('importCredentialImporter')?.value || '';
         const response = await fetch('/api/admin/import-opencode', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ providerName, config })
+          body: JSON.stringify({ providerName, config, ...(credentialImporter ? { credential_importer: credentialImporter } : {}) })
         });
 
         if (response.ok) {

@@ -23,6 +23,7 @@ function formatDisplayName(format) {
     case 'openai': return 'Chat Completions';
     case 'responses': return 'Responses';
     case 'anthropic': return 'Anthropic Messages';
+    case 'gemini': return 'Gemini (generateContent)';
     default: return format || '-';
   }
 }

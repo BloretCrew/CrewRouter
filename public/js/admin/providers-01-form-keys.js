@@ -234,6 +234,7 @@
       const pid = provider.id;
       const quotaEnabled = !!provider.quota_enabled;
       const isScriptKey = (provider.key_mode || 'fixed') === 'script';
+      const isDynamicKey = typeof this._isDynamicKeyMode === 'function' ? this._isDynamicKeyMode(provider.key_mode || 'fixed') : isScriptKey;
       const pingBtnId = isCard ? `ping-btn-card-${pid}` : `ping-btn-${pid}`;
       return `
         <div class="provider-row-actions">
@@ -245,7 +246,7 @@
             <div class="provider-row-dropdown" id="provider-row-menu-${pid}" style="display:none;" role="menu">
               <button type="button" class="provider-more-item" data-trace-provider="${pid}" role="menuitem">${t('模型归因')}</button>
               <button type="button" class="provider-more-item" id="${pingBtnId}" onclick="adminApp.pingProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">${t('检测连通性')}</button>
-              ${isScriptKey ? `<button type="button" class="provider-more-item" style="color:var(--warning);" onclick="adminApp.refreshProviderKey('${pid}');adminApp.toggleProviderRowMenu('${pid}\', event);" role="menuitem">${t('刷新密钥')}</button>` : ''}
+              ${isDynamicKey ? `<button type="button" class="provider-more-item" style="color:var(--warning);" onclick="adminApp.refreshProviderKey('${pid}');adminApp.toggleProviderRowMenu('${pid}\', event);" role="menuitem">${t('刷新密钥')}</button>` : ''}
               <div class="provider-more-item provider-more-item-toggle" role="menuitem">
                 <span>${t('额度查询')}</span>
                 <blora-switch aria-label="${t('额度查询')}" ${quotaEnabled ? 'checked' : ''} onclick="event.stopPropagation()" onchange="adminApp.toggleProviderQuota('${pid}', this.checked)"></blora-switch>
@@ -284,14 +285,15 @@
               const selected = this.selectedProviders.has(pid);
               const quotaEnabled = provider.quota_enabled;
               const isScriptKey = (provider.key_mode || 'fixed') === 'script';
+              const isDynamicKey = typeof this._isDynamicKeyMode === 'function' ? this._isDynamicKeyMode(provider.key_mode || 'fixed') : isScriptKey;
               const lastError = provider.key_last_error;
-              const hasError = isScriptKey && lastError && lastError.trim();
+              const hasError = isDynamicKey && lastError && lastError.trim();
               const errorIcon = hasError
                 ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}" data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>`
                 : '';
               const keyCount = provider.api_key_count || 0;
-              const keyModeDisplay = isScriptKey
-                ? `<span style="color:var(--warning);font-size:12px;" title="${t('脚本刷新模式')}${hasError ? t(' · 上次错误: ') + escapeHtml(lastError) : ''}"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('脚本')}${errorIcon}</span>`
+              const keyModeDisplay = isDynamicKey
+                ? `<span style="color:var(--warning);font-size:12px;" title="${escapeHtml(this._providerKeyModeLabel?.(provider.key_mode) || '')}${hasError ? t(' · 上次错误: ') + escapeHtml(lastError) : ''}"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${escapeHtml(isScriptKey ? t('脚本') : (this._providerKeyModeLabel?.(provider.key_mode) || provider.key_mode))}${errorIcon}</span>`
                 : (keyCount > 1
                   ? `<span style="font-size:12px;" title="${provider.api_key_select_mode === 'weight' ? t('权重模式') : t('顺序模式')}">${t('固定 ·')}${keyCount} Key${provider.api_key_select_mode === 'weight' ? t(' · 权重') : ''}</span>`
                   : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('固定') + '</span>');
@@ -394,13 +396,14 @@
 
     _syncProviderFixedKeysVisibility() {
       const mode = document.getElementById('providerKeyMode')?.value || 'fixed';
+      const dynamic = typeof this._isDynamicKeyMode === 'function' ? this._isDynamicKeyMode(mode) : mode === 'script';
       const section = document.getElementById('providerFixedKeysSection');
       if (section) {
-        // 脚本模式仍保留 Key 作为初始缓存；顺序/权重选择仅对固定模式生效
-        section.style.opacity = mode === 'script' ? '0.65' : '1';
+        // 动态密钥模式仍保留 Key 作为初始缓存；顺序/权重选择仅对固定模式生效
+        section.style.opacity = dynamic ? '0.65' : '1';
       }
       const selectMode = document.getElementById('providerKeySelectModeWrap');
-      if (selectMode) selectMode.style.display = mode === 'script' ? 'none' : 'flex';
+      if (selectMode) selectMode.style.display = dynamic ? 'none' : 'flex';
     },
 
     renderProviderApiKeysEditor(entries) {
@@ -636,13 +639,19 @@
     },
 
     renderProviderEndpointsEditor(extras = []) {
+      const supported = typeof this._pluginFormatValues === 'function'
+        ? this._pluginFormatValues()
+        : ['openai', 'anthropic', 'responses', 'gemini'];
       const items = (Array.isArray(extras) ? extras : [])
-        .map((e, i) => ({
-          url: String(e?.url || '').trim(),
-          format: ['openai', 'anthropic', 'responses', 'gemini'].includes(e?.format) ? e.format : 'openai',
-          enabled: e?.enabled !== false,
-          label: String(e?.label || '').trim() || this._defaultEndpointLabel(i),
-        }));
+        .map((e, i) => {
+          const raw = String(e?.format || '').toLowerCase();
+          return {
+            url: String(e?.url || '').trim(),
+            format: supported.includes(raw) || /^[a-z][a-z0-9_-]{1,31}$/.test(raw) ? raw : 'openai',
+            enabled: e?.enabled !== false,
+            label: String(e?.label || '').trim() || this._defaultEndpointLabel(i),
+          };
+        });
       this._providerEndpointEditorItems = items;
       this._providerEndpointsTouched = false;
       this._providerEndpointsBaseline = JSON.stringify(items.map(this._endpointSignature));

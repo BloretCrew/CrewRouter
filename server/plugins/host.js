@@ -13,7 +13,7 @@
  *  - gateway:modify 允许注册网关钩子（beforeUpstream / upstreamResponse 等）
  *  - pages:register / slots:register 分别控制清单中声明的页面和插槽
  *  - routes:register 允许挂载自有 HTTP API
- *  - provider:register 允许注册新的客户端格式/上游适配器/协议转换器（provider:registerFormats）
+ *  - provider:register 允许注册新的上游格式/协议转换器（provider:registerFormats），以及密钥获取方式、模型列表来源、价格目录解析、代理解析、凭据导入等供应商编辑扩展
  *  - quota:register   允许注册供应商额度查询方式（ctx.registerQuotaMode）
  *  - apikey:modify    允许注册 apikey:validate / apikey:created 钩子
  *  - billing:modify   允许注册 billing:calculate 钩子（调整计费/配额）
@@ -107,6 +107,13 @@ function validateManifest(manifest) {
   }
   if (manifest.pages && !Array.isArray(manifest.pages)) return 'pages 必须是数组';
   if (manifest.slots && !Array.isArray(manifest.slots)) return 'slots 必须是数组';
+  if (Array.isArray(manifest.slots)) {
+    for (const slot of manifest.slots) {
+      if (slot && slot.entry !== undefined && (typeof slot.entry !== 'string' || slot.entry.includes('..') || slot.entry.startsWith('/'))) {
+        return 'slots[].entry 必须是插件目录内的相对路径';
+      }
+    }
+  }
   if (manifest.routes && !Array.isArray(manifest.routes)) return 'routes 必须是数组';
   if (manifest.cron !== undefined) {
     if (!Array.isArray(manifest.cron)) return 'cron 必须是数组';
@@ -211,14 +218,26 @@ function buildContext(plugin, hooksBus, logPrefix) {
     },
   };
 
-  // 供应商格式注册：声明 provider:register 权限后，插件可新增客户端格式/上游适配器/协议转换器
+  // 供应商扩展注册：声明 provider:register 权限后，插件可新增上游格式/协议转换/密钥获取/模型列表来源/价格目录解析/代理解析/凭据导入
   if (perms.has('provider:register')) {
     const providerRegistry = require('../providers');
-    ctx.registerProviderFormat = (format, AdapterClass) => {
+    const extensionRegistry = require('../utils/provider-extension-registry');
+    ctx.registerProviderFormat = (format, definitionOrClass) => {
       if (!format || typeof format !== 'string') throw new Error(`[plugins:${id}] registerProviderFormat 需要格式名`);
-      if (typeof AdapterClass !== 'function') throw new Error(`[plugins:${id}] registerProviderFormat 需要适配器类`);
-      providerRegistry.registerAdapter(format, AdapterClass);
-      Logger.info(`[plugins] ${id} 注册了上游格式 ${format}`);
+      if (typeof definitionOrClass === 'function') {
+        providerRegistry.registerAdapter(format, definitionOrClass);
+        Logger.info(`[plugins] ${id} 注册了上游格式 ${format}`);
+        return;
+      }
+      if (!definitionOrClass || typeof definitionOrClass !== 'object' || Array.isArray(definitionOrClass)) {
+        throw new Error(`[plugins:${id}] registerProviderFormat 需要适配器类或格式定义对象`);
+      }
+      if (typeof definitionOrClass.buildUrl !== 'function' || typeof definitionOrClass.encodeRequest !== 'function' || typeof definitionOrClass.decodeResponse !== 'function') {
+        throw new Error(`[plugins:${id}] registerProviderFormat 格式定义需要 buildUrl / encodeRequest / decodeResponse 函数`);
+      }
+      const registered = extensionRegistry.registerFormat({ pluginId: id, name: format, ...definitionOrClass });
+      Logger.info(`[plugins] ${id} 注册了上游格式 ${registered.name}`);
+      return registered;
     };
     ctx.registerTransform = (sourceFormat, targetFormat, transform) => {
       if (!sourceFormat || !targetFormat) throw new Error(`[plugins:${id}] registerTransform 需要源/目标格式`);
@@ -228,6 +247,11 @@ function buildContext(plugin, hooksBus, logPrefix) {
       providerRegistry.registerTransform(sourceFormat, targetFormat, transform);
       Logger.info(`[plugins] ${id} 注册了协议转换 ${sourceFormat}->${targetFormat}`);
     };
+    ctx.registerKeyMode = (definition = {}) => extensionRegistry.registerKeyMode({ pluginId: id, ...definition });
+    ctx.registerModelSource = (definition = {}) => extensionRegistry.registerModelSource({ pluginId: id, ...definition });
+    ctx.registerBillingRateParser = (definition = {}) => extensionRegistry.registerBillingRateParser({ pluginId: id, ...definition });
+    ctx.registerProxyResolver = (definition = {}) => extensionRegistry.registerProxyResolver({ pluginId: id, ...definition });
+    ctx.registerCredentialImporter = (definition = {}) => extensionRegistry.registerCredentialImporter({ pluginId: id, ...definition });
   }
 
   // 供应商额度查询方式注册：声明 quota:register 权限后可注册自定义额度查询方式。

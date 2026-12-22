@@ -146,7 +146,26 @@ const REFRESH_AHEAD = 30;
  * @param {object} provider - 供应商记录
  * @returns {object} { key: string, expiresIn?: number }
  */
+function pluginKeyModeFor(provider) {
+  const mode = String(provider?.key_mode || '').trim().toLowerCase();
+  if (!mode || mode === 'fixed' || mode === 'script') return null;
+  try {
+    return require('./utils/provider-extension-registry').getKeyMode(mode);
+  } catch (_) {
+    return null;
+  }
+}
+
 async function executeKeyScript(provider) {
+  const pluginKeyMode = pluginKeyModeFor(provider);
+  if (pluginKeyMode) {
+    try {
+      const result = await pluginKeyMode.fetch(provider, { signal: AbortSignal.timeout(10000) });
+      return normalizeScriptResult(result);
+    } catch (err) {
+      throw new Error(`插件密钥方式 ${pluginKeyMode.name} 执行失败: ${err.message}`);
+    }
+  }
   if (!keyScriptsEnabled()) {
     throw new Error(KEY_SCRIPT_DISABLED_ERROR);
   }
@@ -207,20 +226,20 @@ function normalizeScriptResult(result) {
  * @returns {object} { success, key, expiresAt, error }
  */
 async function refreshProviderKeyInternal(providerId) {
-  if (!keyScriptsEnabled()) {
-    return { success: false, error: KEY_SCRIPT_DISABLED_ERROR };
-  }
-
   // 从数据库获取最新供应商数据
   const result = await pool.query('SELECT * FROM providers WHERE id = $1', [providerId]);
   if (result.rows.length === 0) {
     return { success: false, error: '供应商不存在' };
   }
   const provider = result.rows[0];
+  const pluginKeyMode = pluginKeyModeFor(provider);
+  if (!pluginKeyMode && !keyScriptsEnabled()) {
+    return { success: false, error: KEY_SCRIPT_DISABLED_ERROR };
+  }
   provider.api_key = decryptSecret(provider.api_key);
 
-  if (provider.key_mode !== 'script') {
-    return { success: false, error: '供应商非脚本模式' };
+  if (provider.key_mode !== 'script' && !pluginKeyMode) {
+    return { success: false, error: '供应商非动态密钥模式' };
   }
 
   const startTime = Date.now();
@@ -251,7 +270,7 @@ async function refreshProviderKeyInternal(providerId) {
     });
 
     // 重新调度下次刷新
-    scheduleRefresh(providerId, ttl);
+    scheduleRefresh(providerId, ttl, provider.key_mode);
 
     const elapsed = Date.now() - startTime;
     Logger.info(`[KeyRefresher] 密钥刷新成功: provider=${providerId}, 耗时=${elapsed}ms, 过期时间=${expiresAt.toISOString()}`);
@@ -281,7 +300,7 @@ async function refreshProviderKeyInternal(providerId) {
     }
 
     // 失败后安排重试
-    scheduleRefresh(providerId, RETRY_INTERVAL);
+    scheduleRefresh(providerId, RETRY_INTERVAL, provider.key_mode);
 
     Logger.error(`[KeyRefresher] 密钥刷新失败: provider=${providerId}, 耗时=${elapsed}ms, 错误=${errorMsg}`);
     return { success: false, error: errorMsg };
@@ -303,13 +322,18 @@ async function refreshProviderKey(providerId) {
 /**
  * 调度下一次刷新
  */
-function scheduleRefresh(providerId, intervalSeconds) {
+function scheduleRefresh(providerId, intervalSeconds, keyMode = 'script') {
   const cached = keyCache.get(providerId);
   if (cached?.timer) {
     clearTimeout(cached.timer);
     cached.timer = null;
   }
-  if (!keyScriptsEnabled()) {
+  const mode = String(keyMode || 'script').toLowerCase();
+  if (!['fixed', 'script'].includes(mode)) {
+    let pluginMode = null;
+    try { pluginMode = require('./utils/provider-extension-registry').getKeyMode(mode); } catch (_) { pluginMode = null; }
+    if (!pluginMode) return;
+  } else if (!keyScriptsEnabled()) {
     return;
   }
 
@@ -370,7 +394,7 @@ async function ensureFreshKey(provider) {
       }
       // 调度到过期时刷新
       const remaining = Math.max(5, (dbExpires - Date.now()) / 1000 - REFRESH_AHEAD);
-      scheduleRefresh(providerId, remaining);
+      scheduleRefresh(providerId, remaining, provider.key_mode);
       return provider.api_key;
     }
   }
@@ -395,21 +419,12 @@ async function ensureFreshKey(provider) {
  * 启动时初始化所有 script 模式的供应商
  */
 async function initAll() {
-  if (!keyScriptsEnabled()) {
-    for (const cached of keyCache.values()) {
-      if (cached.timer) clearTimeout(cached.timer);
-      cached.timer = null;
-    }
-    Logger.info(`[KeyRefresher] 密钥刷新脚本已禁用；${KEY_SCRIPT_DISABLED_ERROR}`);
-    return;
-  }
-
   try {
     const result = await pool.query(
-      `SELECT * FROM providers WHERE key_mode = 'script' AND enabled = TRUE`
+      `SELECT * FROM providers WHERE key_mode IS NOT NULL AND key_mode <> 'fixed' AND enabled = TRUE`
     );
 
-    Logger.info(`[KeyRefresher] 初始化: 发现 ${result.rows.length} 个脚本模式供应商`);
+    Logger.info(`[KeyRefresher] 初始化: 发现 ${result.rows.length} 个动态密钥供应商`);
 
     for (const provider of result.rows) {
       provider.api_key = decryptSecret(provider.api_key);
@@ -418,7 +433,7 @@ async function initAll() {
       if (cached?.key && cached.expiresAt > Date.now()) {
         // 已有缓存密钥，只调度刷新
         const remaining = Math.max(5, (cached.expiresAt - Date.now()) / 1000 - REFRESH_AHEAD);
-        scheduleRefresh(provider.id, remaining);
+        scheduleRefresh(provider.id, remaining, provider.key_mode);
         continue;
       }
 
@@ -434,7 +449,7 @@ async function initAll() {
             timer: null
           });
           const remaining = Math.max(5, (dbExpires - Date.now()) / 1000 - REFRESH_AHEAD);
-          scheduleRefresh(provider.id, remaining);
+          scheduleRefresh(provider.id, remaining, provider.key_mode);
           continue;
         }
       }
@@ -453,8 +468,8 @@ async function initAll() {
 async function getRefreshStatus() {
   try {
     const result = await pool.query(
-      `SELECT id, name, key_expires_at, key_last_refresh_at, key_last_error, key_refresh_interval
-       FROM providers WHERE key_mode = 'script' AND enabled = TRUE`
+      `SELECT id, name, key_mode, key_expires_at, key_last_refresh_at, key_last_error, key_refresh_interval
+       FROM providers WHERE key_mode IS NOT NULL AND key_mode <> 'fixed' AND enabled = TRUE`
     );
 
     return result.rows.map(p => {
@@ -467,6 +482,7 @@ async function getRefreshStatus() {
         lastRefreshAt: cached?.lastRefreshAt ? new Date(cached.lastRefreshAt).toISOString() : (p.key_last_refresh_at || null),
         lastError: cached?.lastError || p.key_last_error || null,
         refreshInterval: p.key_refresh_interval || DEFAULT_REFRESH_INTERVAL,
+        keyMode: p.key_mode || 'fixed',
         isExpired: (cached?.expiresAt || 0) < Date.now()
       };
     });
@@ -481,8 +497,13 @@ async function getRefreshStatus() {
  * 当供应商配置变更时调用
  */
 function registerProvider(provider) {
-  if (provider.key_mode !== 'script') {
-    // 非 script 模式，清除已有定时器
+  const mode = String(provider.key_mode || 'fixed').trim().toLowerCase();
+  let pluginMode = null;
+  if (!['fixed', 'script'].includes(mode)) {
+    try { pluginMode = require('./utils/provider-extension-registry').getKeyMode(mode); } catch (_) { pluginMode = null; }
+  }
+  if (mode === 'fixed' || (! ['script'].includes(mode) && !pluginMode)) {
+    // 固定密钥或未知模式，清除已有定时器
     const cached = keyCache.get(provider.id);
     if (cached?.timer) {
       clearTimeout(cached.timer);
@@ -491,7 +512,7 @@ function registerProvider(provider) {
     return;
   }
 
-  if (!keyScriptsEnabled()) {
+  if (mode === 'script' && !keyScriptsEnabled()) {
     const cached = keyCache.get(provider.id);
     if (cached?.timer) {
       clearTimeout(cached.timer);
@@ -500,9 +521,9 @@ function registerProvider(provider) {
     return;
   }
 
-  // script 模式：调度刷新
+  // 动态密钥模式：调度刷新
   const interval = provider.key_refresh_interval || DEFAULT_REFRESH_INTERVAL;
-  scheduleRefresh(provider.id, interval);
+  scheduleRefresh(provider.id, interval, mode);
 }
 
 /**

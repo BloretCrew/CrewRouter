@@ -95,7 +95,7 @@ async function getPreviewInputFingerprint(db, settings) {
   const quotes = await db.query(`SELECT q.model_id,q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at
       FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id
       WHERE q.fetched_at >= NOW()-INTERVAL '14 days'
-        AND (q.provider_id IS NULL OR (p.enabled=TRUE AND COALESCE(p.billing_rates_url,'') <> ''))
+        AND (q.provider_id IS NULL OR (p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')))
       ORDER BY q.model_id,q.source,q.fetched_at DESC,q.id DESC`);
   const sourceStatuses = await db.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
   const exchangeRates = await db.query(`SELECT DISTINCT ON(currency) currency,cny_per_unit,source,fetched_at FROM billing_rate_exchange_rates
@@ -286,12 +286,79 @@ async function fetchJson(url, { headers = {} } = {}) {
   return response.json();
 }
 
+function normalizePluginQuotes(rawQuotes) {
+  const list = Array.isArray(rawQuotes) ? rawQuotes : (Array.isArray(rawQuotes?.quotes) ? rawQuotes.quotes : null);
+  if (!list) return null;
+  const quotes = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const modelId = String(item.model_id || item.id || item.model || '').trim();
+    const currency = String(item.currency || 'USD').trim().toUpperCase();
+    const unit = String(item.unit || 'per_million_tokens').trim().toLowerCase();
+    const input = normalizePerMillion(item.input ?? item.prompt ?? item.input_price, unit);
+    const output = normalizePerMillion(item.output ?? item.completion ?? item.output_price, unit);
+    const cachedRaw = item.cached_input ?? item.cache_read ?? item.cached_input_price;
+    const cachedInput = cachedRaw == null ? null : normalizePerMillion(cachedRaw, unit);
+    const imageRaw = item.image_input ?? item.image_input_price;
+    const imageInput = imageRaw == null ? null : normalizePerMillion(imageRaw, unit);
+    if ((cachedRaw != null && cachedInput == null) || (imageRaw != null && imageInput == null)) continue;
+    if (!modelId || input == null || output == null || !CURRENCY_CODES.has(currency)) continue;
+    quotes.push({
+      source: 'plugin',
+      model_id: modelId,
+      upstream_model_id: String(item.upstream_model_id || modelId).trim(),
+      currency,
+      unit,
+      input,
+      output,
+      cached_input: cachedInput,
+      image_input: imageInput,
+    });
+  }
+  return quotes;
+}
+
+async function fetchPluginSourceQuotes(source, parser, models) {
+  const provider = { ...source.provider };
+  try {
+    if (String(provider.key_mode || 'fixed').toLowerCase() !== 'fixed') {
+      const fresh = await require('../key-refresher').ensureFreshKey(provider);
+      if (fresh) provider.api_key = fresh;
+    }
+  } catch (_) { /* 动态密钥失败时沿用已存 Key */ }
+  let raw;
+  try {
+    raw = await parser.parse(provider, { signal: AbortSignal.timeout(20000) });
+  } catch (err) {
+    return { quotes: [], status: 'error', error: redactUrlSecrets(err.message || err).slice(0, 500) };
+  }
+  const normalized = normalizePluginQuotes(raw);
+  if (!normalized) return { quotes: [], status: 'error', error: `插件价格解析方式 ${parser.name} 返回值无效` };
+  const quoteModels = models.filter(model => String(model.provider_id) === String(source.provider_id));
+  const quotes = [];
+  for (const quote of normalized) {
+    for (const model of quoteModels) {
+      if (!quoteMatchesModel(quote.model_id, model)) continue;
+      quotes.push({ ...quote, source: source.id, model_id: model.id });
+      break;
+    }
+  }
+  return { quotes, status: quotes.length ? 'ok' : 'no_matches', error: quotes.length ? null : '价格源有数据，但没有报价匹配已启用模型 ID' };
+}
+
 async function fetchSourceQuotes(source, settings, models) {
   let entries = [];
   let status = 'ok';
   let error = null;
   try {
     if (source.provider_id) {
+      const parserName = String(source.provider.billing_rates_parser || '').trim().toLowerCase();
+      if (parserName) {
+        let parser = null;
+        try { parser = require('./provider-extension-registry').getBillingRateParser(parserName); } catch (_) { parser = null; }
+        if (!parser) return { quotes: [], status: 'error', error: `价格目录解析方式 ${parserName} 未注册（对应插件可能未启用）` };
+        return await fetchPluginSourceQuotes(source, parser, models);
+      }
       const url = String(source.provider.billing_rates_url || '').trim();
       if (!url) return { quotes: [], status: 'not_configured', error: null };
       const parsed = new URL(url);
@@ -407,7 +474,7 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
   const quotes = [];
   let refreshHadError = false;
   const updatedSources = [];
-  const providersResult = await db.query("SELECT id,name,billing_rates_url,api_key,api_keys,api_key_select_mode FROM providers WHERE enabled=TRUE AND billing_rates_url <> '' ORDER BY id");
+  const providersResult = await db.query("SELECT id,name,billing_rates_url,api_key,api_keys,api_key_select_mode,billing_rates_parser,key_mode FROM providers WHERE enabled=TRUE AND (billing_rates_url <> '' OR COALESCE(billing_rates_parser,'') <> '') ORDER BY id");
   const providerSources = providersResult.rows.map(provider => ({ id: 'p:' + provider.id, provider_id: provider.id, label: provider.name, provider }));
   const sources = [...providerSources, ...PRICE_SOURCES];
   for (const source of sources) {
@@ -425,7 +492,7 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
     quotes.push(...result.quotes);
   }
   await db.query(`DELETE FROM billing_rate_quotes q USING providers p
-      WHERE q.provider_id=p.id AND (p.enabled=FALSE OR COALESCE(p.billing_rates_url,'')='')`);
+      WHERE q.provider_id=p.id AND (p.enabled=FALSE OR (COALESCE(p.billing_rates_url,'')='' AND COALESCE(p.billing_rates_parser,'')=''))`);
   const rates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quotes));
   if (!refreshHadError) await writeSetting(db, 'billing_rates_last_price_sync_at', new Date().toISOString());
   return { modelCount: models.length, updatedSources, rates: Object.fromEntries([...rates].map(([currency, value]) => [currency, value.rate])) };
@@ -433,7 +500,7 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
 
 async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
   await ensureBillingRatesSchema(db);
-  const providers = await db.query("SELECT id FROM providers WHERE enabled=TRUE AND billing_rates_url <> '' AND ($1::text IS NULL OR id=$1) ORDER BY id", [dependencies.providerId || null]);
+  const providers = await db.query("SELECT id FROM providers WHERE enabled=TRUE AND (billing_rates_url <> '' OR COALESCE(billing_rates_parser,'') <> '') AND ($1::text IS NULL OR id=$1) ORDER BY id", [dependencies.providerId || null]);
   const forceSources = providers.rows.map(row => 'p:' + row.id);
   if (forceSources.length === 0) return { modelCount: 0, updatedSources: [], rates: {}, multipliersUpdated: false, failedSources: [] };
   const result = await syncPriceQuotes(db, { ...dependencies, forceSources, onlySources: ['provider'] });
@@ -500,7 +567,7 @@ async function calculateModelTargets(db, settings) {
       provider_base_url: model.provider_base_url || ''
     };
     const seriesIconUrl = resolveModelSeriesIcon(modelIdentity, { seriesIndex });
-    const quoteRows = await db.query("SELECT DISTINCT ON (q.source) q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id WHERE q.model_id=$1 AND q.fetched_at >= NOW()-INTERVAL '14 days' AND ((q.provider_id=$2 AND p.enabled=TRUE AND COALESCE(p.billing_rates_url,'') <> '') OR (q.provider_id IS NULL AND q.source = ANY($3::varchar[]))) ORDER BY q.source,q.fetched_at DESC", [model.id, model.provider_id, PRICE_SOURCES.map(source => source.id)]);
+    const quoteRows = await db.query("SELECT DISTINCT ON (q.source) q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id WHERE q.model_id=$1 AND q.fetched_at >= NOW()-INTERVAL '14 days' AND ((q.provider_id=$2 AND p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')) OR (q.provider_id IS NULL AND q.source = ANY($3::varchar[]))) ORDER BY q.source,q.fetched_at DESC", [model.id, model.provider_id, PRICE_SOURCES.map(source => source.id)]);
     const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows));
     const selected = selectQuote(quoteRows.rows, exchangeRates, sourceStatuses);
     const availableQuotes = quoteRows.rows.filter(quote => (quote.provider_id || PRICE_SOURCES.some(source => source.id === quote.source))

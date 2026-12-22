@@ -40,6 +40,7 @@ const { convertResponsesInputToMessages, convertTextFormatToResponseFormat, conv
 const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
+const providerExtensionRegistry = require('../../utils/provider-extension-registry');
 const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
 const { modelRouteParameters } = require('./route-parameters');
 const { getModelConfig, getProviderForRequest } = require('./providers');
@@ -199,7 +200,7 @@ async function handleResponses(req, res) {
             hasMoreEndpoints: keyOpts.hasMoreEndpoints,
             beforeSuccess: usage => beforeSuccess(pwk, usage),
           };
-          if (pwk.format === 'gemini') {
+          if (pwk.format === 'gemini' || providerExtensionRegistry.isRegisteredFormat(pwk.format)) {
             return proxyViaBridge({
               provider: pwk,
               model: upstreamModel,
@@ -343,10 +344,10 @@ async function handleResponses(req, res) {
         req, res, provider: selectedProvider, modelConfig, model, upstreamModel, upstreamResp: response,
         attempt: streamAttempt, input, liveCallStart,
       });
-    } else if (selectedProvider.format === 'gemini') {
+    } else if (selectedProvider.format === 'gemini' || providerExtensionRegistry.isRegisteredFormat(selectedProvider.format)) {
       result = await streamBridgeAsClient({
         response,
-        upstreamFormat: 'gemini',
+        upstreamFormat: selectedProvider.format,
         clientDialect: 'responses',
         req,
         res,

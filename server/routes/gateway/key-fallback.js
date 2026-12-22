@@ -18,6 +18,7 @@ const {
 const { canRetryUpstreamError, upstreamBudgetExhausted } = require('../../utils/upstream-retry-policy');
 const { toAnthropicError } = require('../../utils/error-mapper');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
+const providerExtensionRegistry = require('../../utils/provider-extension-registry');
 
 const { clientErrorBody } = require('./formats-ir');
 const { isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
@@ -25,8 +26,8 @@ const { isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
 // 获取供应商有效的 API Key（支持动态密钥脚本模式；固定模式返回主 Key）
 async function getEffectiveApiKey(provider) {
   // key_mode 可能不存在（旧数据库迁移未完成），默认为 fixed
-  const keyMode = provider.key_mode || 'fixed';
-  if (keyMode === 'script') {
+  const keyMode = String(provider.key_mode || 'fixed').toLowerCase();
+  if (keyMode === 'script' || providerExtensionRegistry.isRegisteredKeyMode(keyMode)) {
     try {
       return await keyRefresher.ensureFreshKey(provider);
     } catch (err) {
@@ -44,8 +45,8 @@ async function getEffectiveApiKey(provider) {
  * @returns {Promise<string[]>}
  */
 async function resolveApiKeyAttempts(provider) {
-  const keyMode = provider?.key_mode || 'fixed';
-  if (keyMode === 'script') {
+  const keyMode = String(provider?.key_mode || 'fixed').toLowerCase();
+  if (keyMode === 'script' || providerExtensionRegistry.isRegisteredKeyMode(keyMode)) {
     const k = await getEffectiveApiKey(provider);
     return k ? [k] : [];
   }

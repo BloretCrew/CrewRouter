@@ -59,8 +59,14 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
   resourceIdFrom: (req, res) => res._logBody?.id,
   descriptionFrom: (req) => `创建供应商「${req.body?.name || '-'}」`,
 }), async (req, res) => {
-  const { name, base_url, api_key, format, models_url, billing_rates_url, notes } = req.body;
-  if (format != null && !['openai', 'anthropic', 'responses', 'gemini'].includes(format)) return res.status(400).json({ error: 'API 格式无效' });
+  const { name, base_url, api_key, models_url, billing_rates_url, notes } = req.body;
+  let format = req.body.format;
+  if (format != null) {
+    format = String(format).trim().toLowerCase();
+    let supported = ['openai', 'anthropic', 'responses', 'gemini'].includes(format);
+    try { if (!supported) supported = require('../../../utils/provider-extension-registry').isSupportedFormat(format); } catch (_) { /* 忽略 */ }
+    if (!supported) return res.status(400).json({ error: 'API 格式无效' });
+  }
   if (api_key != null && typeof api_key !== 'string') return res.status(400).json({ error: 'API Key 格式无效' });
   if (notes != null && typeof notes !== 'string') return res.status(400).json({ error: '备注格式无效' });
   if (billing_rates_url != null) {
@@ -333,10 +339,16 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
   descriptionFrom: (req) => `更新供应商 #${req.params.id}`,
 }), async (req, res) => {
   const providerId = req.params.id;
-  const { name, base_url, api_key, format, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers } = req.body;
+  const { name, base_url, api_key, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers } = req.body;
+  let format = req.body.format;
   if (name != null && (typeof name !== 'string' || !name.trim())) return res.status(400).json({ error: '供应商名称不能为空' });
   if (base_url != null && (typeof base_url !== 'string' || !base_url.trim())) return res.status(400).json({ error: 'Base URL 不能为空' });
-  if (format != null && !['openai', 'anthropic', 'responses', 'gemini'].includes(format)) return res.status(400).json({ error: 'API 格式无效' });
+  if (format != null) {
+    format = String(format).trim().toLowerCase();
+    let supported = ['openai', 'anthropic', 'responses', 'gemini'].includes(format);
+    try { if (!supported) supported = require('../../../utils/provider-extension-registry').isSupportedFormat(format); } catch (_) { /* 忽略 */ }
+    if (!supported) return res.status(400).json({ error: 'API 格式无效' });
+  }
   if (enabled != null && typeof enabled !== 'boolean') return res.status(400).json({ error: '启用状态无效' });
   if (notes != null && typeof notes !== 'string') return res.status(400).json({ error: '备注格式无效' });
   if (models_url != null && (typeof models_url !== 'string' || (models_url && !models_url.startsWith('/') && !/^https?:\/\//i.test(models_url)))) return res.status(400).json({ error: '模型列表 URL 格式无效' });

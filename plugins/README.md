@@ -11,11 +11,11 @@
 | `gateway:modify` | `ctx.on` 网关钩子 | 改请求/改写响应 chunk/加响应头 |
 | `billing:modify` | `ctx.on` 计费钩子 | 改积分/加权 |
 | `apikey:*` | API Key 钩子 | 改 Key 校验/创建 |
-| `provider:register` | `ctx.registerProviderFormat/registerTransform` | 注册上游格式/协议转换 |
+| `provider:register` | `ctx.registerProviderFormat/registerTransform/registerKeyMode/registerModelSource/registerBillingRateParser/registerProxyResolver/registerCredentialImporter` | 注册上游格式/协议转换、密钥获取方式、模型列表来源、价格目录解析、代理策略、凭据导入；运行于宿主链路，仅支持 `trusted-in-process` |
 | **`quota:register`** | `ctx.registerQuotaMode` | 注册供应商额度查询方式，在后台供应商编辑「额度查询方式」中可选；查询运行于宿主链路，仅支持 `trusted-in-process` |
 | `stats:record` | `ctx.on` 统计钩子 | 加 plugin_meta 维度 |
 | `pages:register` | manifest.pages | 前端页面 |
-| `slots:register` | manifest.slots | 前端插槽 |
+| `slots:register` | manifest.slots | 前端插槽；`slots[].entry` 可指定插件目录内的前端脚本，渲染前自动加载 |
 | `routes:register` | `ctx.expose` | 插件自有 HTTP API |
 | `cron:register` | `ctx.cronHandler`/`ctx.scheduleCron` | 进程内轻量定时任务（非持久化队列） |
 | `themes:register` | manifest.themes | 主题 |
@@ -158,6 +158,87 @@ ctx.registerQuotaMode({
 - 供应商为该方式保存的附加配置以 JSON 文本存于 `quota_script`，可在查询面板中「编辑配置」修改。
 - 插件卸载/禁用/重载时自动注销其注册的全部方式；已保存该方式但插件未启用的供应商查询时返回“方式未注册”错误。
 - 额度查询会以每次请求触发（手动查询、定时查询、凭证变更采集），请避免在 `fetch` 内执行长时间阻塞操作；宿主已提供 15 秒请求信号。
+
+## 供应商编辑扩展（provider:register）
+
+声明 `provider:register` 权限后，插件可注册供应商编辑页的各类扩展能力。管理端供应商编辑弹窗中的「API 格式」「密钥模式」「模型列表来源」「价格目录解析方式」「代理策略」下拉会通过 `GET /api/plugins/provider-extensions` 自动追加插件注册的选项；插件卸载/禁用/重载时自动注销。
+
+```js
+// 1) 对象式上游格式定义（完整接入供应商保存、网关转发、模型测试）
+ctx.registerProviderFormat('my_wire_format', {
+  label: 'My Format',
+  description: '自定义上游协议',
+  buildUrl(provider, model, options) { return `${provider.base_url}/custom/${model}`; },
+  authHeaders(provider) { return { Authorization: `Bearer ${provider.api_key || ''}` }; },
+  encodeRequest(ir, { stream, provider }) { return { model: ir.model, input: ir.messages }; },
+  decodeResponse(body, { provider }) { return { content: body.text || '', usage: body.usage }; },
+  decodeStreamEvent(event, { mergeUsage }) { return { delta: event.delta || '', finishReason: event.finish_reason || null }; },
+  isTerminal(event) { return event.done === true; },
+  buildTestUrl(provider, model) { return `${provider.base_url}/custom/${model}`; },
+  buildTestBody(model) { return { messages: [{ role: 'user', content: 'ping' }] }; },
+  parseTestResponse(body) { return { content: body.text || '', promptTokens: 0, completionTokens: 0 }; },
+});
+
+// 2) 密钥获取方式（对应供应商「密钥模式」，支持 key_script 之外的动态获取）
+ctx.registerKeyMode({
+  name: 'my_token',
+  label: 'My Token',
+  description: '调用上游换票',
+  async fetch(provider, { signal }) { return { key: '...', expiresIn: 3600 }; },
+});
+
+// 3) 模型列表来源（对应供应商「模型列表来源」，覆盖默认 /models 拉取）
+ctx.registerModelSource({
+  name: 'my_models',
+  label: 'My Models',
+  async fetch(provider, { apiKey, signal }) { return { models: [{ id: 'm1' }] }; },
+});
+
+// 4) 价格目录解析方式（对应供应商「价格目录解析方式」，可自定义抓取/解析）
+ctx.registerBillingRateParser({
+  name: 'my_prices',
+  label: 'My Prices',
+  async parse(provider, { signal }) { return { quotes: [{ model_id: 'm1', input: 0.001, output: 0.002 }] }; },
+});
+
+// 5) 代理策略（对应供应商「代理策略」，启用代理时动态返回地址列表）
+ctx.registerProxyResolver({
+  name: 'my_proxy',
+  label: 'My Proxy',
+  async resolve(provider, { signal }) { return ['http://127.0.0.1:7890']; },
+});
+
+// 6) 凭据导入解析（供自定义凭据导入流程调用）
+ctx.registerCredentialImporter({
+  name: 'my_creds',
+  label: 'My Credentials',
+  async parse(input) { return { apiKey: '...', baseUrl: '...' }; },
+});
+```
+
+- 各类名称统一小写，格式名需以字母开头（`^[a-z][a-z0-9_-]{1,31}$`），不能与内置格式 `openai/anthropic/responses/gemini` 重名；跨插件重名会被拒绝，每个插件最多注册 20 项扩展。
+- 插件注册的格式 `decodeStreamEvent` 请返回 `finishReason`/`terminal: true`/`done: true` 以通知流结束；`buildUrl` 必须返回 http/https 地址。
+- 保存供应商时仅接受已注册的 `model_source` / `billing_rates_parser` / `proxy_resolver` / 密钥模式，未注册值会被忽略（保存为空）。
+
+## 供应商编辑表单插槽（slots:register）
+
+除页面级插槽外，供应商编辑弹窗底部提供 `admin-providers:form` 插槽。插件可在 `plugin.json` 的 `slots` 中声明并通过 `entry` 提供前端脚本：
+
+```json
+{
+  "slots": [
+    { "page": "admin-providers", "position": "form", "render": "renderProviderFormSlot", "entry": "provider-slot.js" }
+  ]
+}
+```
+
+```js
+window.CrewPluginRegistry['my-plugin'].slots.renderProviderFormSlot = function (container, helpers) {
+  container.innerHTML = '<div class="my-note">' + helpers.esc('供应商扩展说明') + '</div>';
+};
+```
+
+打开/编辑供应商弹窗时前端运行时会自动加载 `entry` 并渲染 `[data-cr-slot="admin-providers:form"]`；其他常规页面仍需在页面 `entry` 中注册插槽渲染函数。
 
 ## 示例插件
 

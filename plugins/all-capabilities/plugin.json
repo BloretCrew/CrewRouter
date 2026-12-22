@@ -3,7 +3,7 @@
   "name": "全能力示例",
   "version": "1.0.0",
   "author": "CrewRouter",
-  "description": "总示例插件：演示插件系统全部 21 项权限与全部钩子，作为其他插件的完整模板。加载后日志会逐项标注每个能力「可用/被拒」。",
+  "description": "总示例插件：演示插件系统全部 21 项权限、全部钩子与供应商扩展注册能力，作为其他插件的完整模板。加载后日志会逐项标注每个能力「可用/被拒」。",
   "permissions": [
     "storage",
     "network",
@@ -37,7 +37,8 @@
     }
   ],
   "slots": [
-    { "page": "dashboard", "position": "top", "render": "renderDashboardCard" }
+    { "page": "dashboard", "position": "top", "render": "renderDashboardCard" },
+    { "page": "admin-providers", "position": "form", "render": "renderProviderFormSlot", "entry": "provider-slot.js" }
   ],
   "routes": [
     { "method": "get", "path": "/ping", "auth": "user", "handler": "ping" },

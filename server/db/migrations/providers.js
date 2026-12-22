@@ -307,4 +307,24 @@ async function ensureProviderHeaderFields() {
   }
 }
 
-module.exports = { ensureProviderQuotaScript, ensureProviderGrokOAuthColumns, ensureProviderQuotaMode, ensureProviderQuotaEnabled, ensureProviderArkUsageColumns, ensureProviderNotes, ensureProviderTestUserAgent, ensureProviderQuotaSchedule, ensureProviderModelSyncColumns, ensureProviderApiKeyLength, ensureProviderKeyScript, ensureProviderKeyEncryption, ensureProviderMultiApiKeyColumns, ensureProviderEndpointsColumn, ensureProviderProxyPool, ensureProviderHeaderFields };
+// 插件供应商扩展字段：模型列表来源 / 价格目录解析 / 代理解析，以及插件密钥模式所需的 key_mode 宽度
+async function ensureProviderExtensionColumns() {
+  try {
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_source VARCHAR(64) DEFAULT ''`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_rates_parser VARCHAR(64) DEFAULT ''`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_resolver VARCHAR(64) DEFAULT ''`);
+    const width = await pool.query(`
+      SELECT character_maximum_length FROM information_schema.columns
+      WHERE table_name = 'providers' AND column_name = 'key_mode'
+    `);
+    if (width.rows.length && (width.rows[0].character_maximum_length == null || Number(width.rows[0].character_maximum_length) < 64)) {
+      await pool.query(`ALTER TABLE providers ALTER COLUMN key_mode TYPE VARCHAR(64)`);
+    }
+    Logger.info('[迁移] providers 插件扩展字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] providers 插件扩展字段迁移跳过: ${err.message}`);
+    throw err;
+  }
+}
+
+module.exports = { ensureProviderQuotaScript, ensureProviderGrokOAuthColumns, ensureProviderQuotaMode, ensureProviderQuotaEnabled, ensureProviderArkUsageColumns, ensureProviderNotes, ensureProviderTestUserAgent, ensureProviderQuotaSchedule, ensureProviderModelSyncColumns, ensureProviderApiKeyLength, ensureProviderKeyScript, ensureProviderKeyEncryption, ensureProviderMultiApiKeyColumns, ensureProviderEndpointsColumn, ensureProviderProxyPool, ensureProviderHeaderFields, ensureProviderExtensionColumns };
