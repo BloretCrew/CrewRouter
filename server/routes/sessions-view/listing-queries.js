@@ -1,16 +1,19 @@
 'use strict';
 
-const { sessionKeySql, sessionOrderColumns } = require('../../utils/usage-session-sql');
+const { sessionKeySql, sessionOrderColumns, sessionVisibleFilter } = require('../../utils/usage-session-sql');
 const { orderKey, selectCompressionAnchor } = require('./compression-sql');
 
 const SESSION_KEY_SQL = sessionKeySql('u');
+const VISIBLE = `${sessionVisibleFilter('u')} AND ${SESSION_KEY_SQL} NOT LIKE 'unknown-v2:%'`;
 const previewSession = `usage.user_id = u.user_id AND md5(${sessionKeySql('usage')}) = md5(${SESSION_KEY_SQL})
   AND ${sessionKeySql('usage')} = ${SESSION_KEY_SQL}`;
 const isDelta = "(u.storage_mode = 'delta' AND u.delta_seq IS NOT NULL) IS TRUE";
 
 async function readSessionListing(db, { userId, days, offset, pageSize, source }) {
   const params = [userId, days, offset, pageSize];
-  const sourceFilter = source ? `AND COALESCE(u.request_source, 'unknown') = $${params.push(source)}` : '';
+  const sourceParam = source ? `$${params.push(source)}` : null;
+  const sourceFilter = sourceParam ? `AND COALESCE(u.request_source, 'unknown') = ${sourceParam}` : '';
+  const clientSourceFilter = sourceParam ? `AND COALESCE(harness, 'unknown') = ${sourceParam}` : '';
 
   const aggregated = await db.query(`
     WITH usage_agg AS (
@@ -21,7 +24,8 @@ async function readSessionListing(db, { userId, days, offset, pageSize, source }
         mode() WITHIN GROUP (ORDER BY COALESCE(u.request_source, 'unknown')) AS harness,
         array_agg(DISTINCT u.model_id) FILTER (WHERE u.model_id IS NOT NULL AND u.model_id <> '') AS models
       FROM usage_records u WHERE u.user_id = $1
-        AND u.created_at >= NOW() - ($2::int * INTERVAL '1 day') ${sourceFilter}
+        AND u.created_at >= NOW() - ($2::int * INTERVAL '1 day')
+        AND ${VISIBLE} ${sourceFilter}
       GROUP BY 1
     ), client_agg AS (
       SELECT logical_session_id AS session_key,
@@ -29,7 +33,7 @@ async function readSessionListing(db, { userId, days, offset, pageSize, source }
         0::bigint AS total_tokens, 0::bigint AS total_cached_tokens,
         mode() WITHIN GROUP (ORDER BY harness) AS harness, NULL::text[] AS models
       FROM client_events WHERE user_id = $1 AND ts >= NOW() - ($2::int * INTERVAL '1 day')
-        AND logical_session_id IS NOT NULL
+        AND logical_session_id IS NOT NULL ${clientSourceFilter}
       GROUP BY logical_session_id
     ), agg AS MATERIALIZED (
       SELECT * FROM usage_agg UNION ALL
@@ -40,15 +44,17 @@ async function readSessionListing(db, { userId, days, offset, pageSize, source }
       ORDER BY agg.last_seen DESC, agg.session_key ASC
       OFFSET $3::bigint LIMIT $4::int
     )
-    SELECT page_rows.*, metadata.grand_total, latest.id AS last_record_id, ss.summary, ss.created_at AS summary_created_at
+    SELECT page_rows.*, metadata.grand_total, latest.id AS last_record_id, latest.prompt_tokens AS last_prompt_tokens,
+           ss.summary, ss.created_at AS summary_created_at
     FROM (SELECT COUNT(*)::int AS grand_total FROM agg) metadata
     LEFT JOIN page_rows ON true
     LEFT JOIN LATERAL (
       -- 固定会话和时间后，按会话索引逆序取首条符合来源条件的记录。
-      SELECT u.id FROM usage_records u
+      SELECT u.id, u.prompt_tokens FROM usage_records u
       WHERE page_rows.request_count > 0 AND u.user_id = $1
         AND md5(${SESSION_KEY_SQL}) = md5(page_rows.session_key) AND ${SESSION_KEY_SQL} = page_rows.session_key
         AND (u.created_at IS NULL) = false AND COALESCE(u.created_at, '-infinity') = page_rows.last_seen
+        AND ${VISIBLE}
         ${sourceFilter}
       ORDER BY ${sessionOrderColumns('u', true)} LIMIT 1
     ) latest ON true

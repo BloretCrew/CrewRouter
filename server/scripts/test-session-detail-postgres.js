@@ -20,7 +20,8 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     id int PRIMARY KEY, user_id int, created_at timestamp, plugin_meta jsonb, messages jsonb,
     storage_mode text, delta_seq int, delta_base int, response text, reasoning_content text,
     model_id text, requested_model text, resolved_model text, response_model text, tokens_used int,
-    cached_tokens int, latency_ms int, request_source text, orig_ctx_msgs int, orig_ctx_bytes bigint
+    cached_tokens int, latency_ms int, request_source text, request_type text, history_hidden boolean,
+    orig_ctx_msgs int, orig_ctx_bytes bigint
   );
   INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages, storage_mode, delta_seq, delta_base, response, reasoning_content)
   SELECT id, user_id, date_trunc('day', NOW()) - make_interval(days => age),

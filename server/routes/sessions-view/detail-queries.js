@@ -1,12 +1,15 @@
 'use strict';
 
-const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
+const { sessionKeyFilter, sessionOrderColumns, sessionVisibleFilterSql } = require('../../utils/usage-session-sql');
 const { orderKey, selectCompressionAnchor } = require('./compression-sql');
+
+const VISIBLE = sessionVisibleFilterSql();
 
 async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset }) {
   const sessionWhere = `
     user_id = $1
     AND ${sessionKeyFilter()}
+    AND ${VISIBLE}
   `;
   const retentionStart = "NOW() - INTERVAL '90 days'";
   // 普通会话按时间限制范围，压缩会话需要沿用包含空时间戳的完整顺序。
@@ -20,7 +23,7 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
            messages, storage_mode, delta_seq, delta_base, orig_ctx_msgs, orig_ctx_bytes
   `;
 
-  const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
+  const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')} AND ${sessionVisibleFilterSql('usage')}`;
   // 游标存在时直接用排序键约束索引扫描，找不到游标时联接结果为空。
   const cursorJoin = cursor ? 'CROSS JOIN cursor_row cursor' : '';
   const beforeCursor = cursor ? `AND ${orderKey('usage')} < ${orderKey('cursor')}

@@ -355,7 +355,7 @@ test('供应商用量归档与清理索引', async context => {
     assert.equal(preview.candidateSessions, 1);
     assert.equal(preview.estimatedDeletionResult.batches, 2);
     assert.equal(preview.estimatedDeletionResult.stopReason, 'record-limit');
-    assert.match(previewPlans[0], /Limit\s*\n\s*->\s*Index Scan using idx_usage_records_purge_created_id/);
+    assert.match(previewPlans[0], /Limit\s*\n\s*->\s*Index Scan using idx_usage_records_purge_v2_created_id/);
     const fullPreview = await previewPurge({ dryRun: true });
     assert.equal(fullPreview.deleted, 10);
     assert.equal(fullPreview.analysisDeleted, 4);
@@ -371,7 +371,7 @@ test('供应商用量归档与清理索引', async context => {
         batches.push(ids);
         const { rows } = await client.query(`EXPLAIN (COSTS OFF) ${sql}`, params);
         const plan = rows.map(row => row['QUERY PLAN']).join('\n');
-        assert.match(plan, /Index Scan using idx_usage_records_purge_created_id/);
+        assert.match(plan, /Index Scan using idx_usage_records_purge_v2_created_id/);
         assert.match(plan, /Index Cond: .*created_at </);
         assert.doesNotMatch(plan, /\bSort\b/);
         await assert.rejects(lockProbe.query('SELECT id FROM usage_records WHERE id = ANY($1::bigint[]) FOR UPDATE NOWAIT', [ids]), { code: '55P03' });

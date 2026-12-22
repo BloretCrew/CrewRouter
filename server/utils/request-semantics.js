@@ -82,9 +82,16 @@ function result(type, confidence, reasonCodes) {
 
 function sessionKey(body, headers) {
   const metadata = body?.client_metadata || {};
-  return headerValue(headers, 'x-grok-session-id')
+  return headerValue(headers, 'x-crewrouter-session-id')
+    || headerValue(headers, 'x-session-id')
+    || headerValue(headers, 'x-opencode-session')
+    || headerValue(headers, 'x-claude-code-session-id')
+    || headerValue(headers, 'x-session-affinity')
+    || headerValue(headers, 'x-grok-session-id')
     || headerValue(headers, 'x-hermes-session-id')
+    || headerValue(headers, 'x-deepseek-harness-session-id')
     || headerValue(headers, 'x-codex-parent-thread-id')
+    || headerValue(headers, 'session_id')
     || metadata.thread_id
     || metadata.parent_thread_id
     || (/:subagent:/i.test(String(body?.session_key || body?.sessionKey || '')) ? String(body.session_key || body.sessionKey) : null)
@@ -101,10 +108,10 @@ function requestFingerprint(body) {
   return crypto.createHash('sha256').update(boundedSerialize(fingerprintBody)).digest('hex');
 }
 
-function isRetry(body, headers) {
+function isRetry(body, headers, userId = null) {
   const key = sessionKey(body, headers);
   if (!key) return null;
-  const cacheKey = String(key);
+  const cacheKey = userId == null ? String(key) : `${userId}:${key}`;
   const now = Date.now();
   const hash = requestFingerprint(body);
   const previous = recentRequests.get(cacheKey);
@@ -123,7 +130,7 @@ function isMeaningfulMessage(message) {
   return role === 'user' && textOf(message.content ?? message.input ?? message).trim().length > 0;
 }
 
-function classifyRequestSemantics({ body = {}, headers = {}, requestSource = null, url = '' } = {}) {
+function classifyRequestSemantics({ body = {}, headers = {}, requestSource = null, url = '', userId = null } = {}) {
   const safeBody = body && typeof body === 'object' ? body : {};
   const messages = messagesOf(safeBody);
   const allText = bodyText(safeBody, messages);
@@ -170,7 +177,7 @@ function classifyRequestSemantics({ body = {}, headers = {}, requestSource = nul
     return result('title', 'medium', ['system.title_prompt_marker']);
   }
 
-  const retryReason = isRetry(safeBody, headers);
+  const retryReason = isRetry(safeBody, headers, userId);
   if (retryReason) return result('retry', 'medium', [retryReason]);
 
   const hasMeaningfulUser = (typeof safeBody.input === 'string' && safeBody.input.trim().length > 0)

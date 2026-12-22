@@ -132,6 +132,7 @@ function buildPolicySignals(req) {
     headers: req.headers,
     requestSource: harness,
     url: req.originalUrl || req.url || '',
+    userId: req.apiUser?.userId ?? null,
   });
   const tools = extractTools(body);
   const mcpServers = mcpServersFromTools(tools);

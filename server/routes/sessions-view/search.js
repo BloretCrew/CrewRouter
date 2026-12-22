@@ -24,7 +24,8 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
 
   try {
     const maxPreviews = 3;
-    const rows = await readSessionSearch(pool, { userId, days, keyword: q });
+    const source = String(req.query.source || '').trim();
+    const rows = await readSessionSearch(pool, { userId, days, keyword: q, source });
 
     const sessions = new Map();
     for (const row of rows) {
@@ -42,16 +43,12 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
       }
     }
 
-    const source = String(req.query.source || '').trim();
-    let results = [...sessions.values()];
-    if (source) {
-      results = results.filter(entry => (entry.harness || 'unknown') === source);
-    }
+    const results = [...sessions.values()];
 
     res.json({
       q,
       days,
-      totalSessions: source ? results.length : (rows[0]?.total_sessions ?? 0),
+      totalSessions: rows[0]?.total_sessions ?? 0,
       results,
     });
   } catch (error) {

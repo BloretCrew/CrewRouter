@@ -97,8 +97,8 @@ function truncStr(value, max) {
   return str.length > max ? str.slice(0, max) : str;
 }
 
-function pressureLevel(totalTokens) {
-  const pct = (Number(totalTokens) || 0) / PRESSURE_WINDOW_TOKENS * 100;
+function pressureLevel(promptTokens) {
+  const pct = (Number(promptTokens) || 0) / PRESSURE_WINDOW_TOKENS * 100;
   return pct >= PRESSURE_CRITICAL_PCT ? 'critical' : pct >= PRESSURE_WARNING_PCT ? 'warning' : 'ok';
 }
 
@@ -149,7 +149,7 @@ function contentToText(content) {
       if (typeof part === 'string') out += `${part}\n`;
       else if (part && typeof part === 'object') {
         if (part.type === 'image_url' || part.type === 'image' || part.type === 'input_image') continue;
-        for (const key of ['text', 'content', 'input_text']) {
+        for (const key of ['text', 'content', 'input_text', 'output_text']) {
           if (typeof part[key] === 'string') { out += `${part[key]}\n`; break; }
         }
       }
@@ -158,7 +158,8 @@ function contentToText(content) {
   }
   if (typeof content === 'object') {
     if (['image_url', 'image', 'input_image'].includes(content.type)) return '';
-    for (const key of ['text', 'content', 'input_text']) {
+    if (Array.isArray(content.parts)) return contentToText(content.parts);
+    for (const key of ['text', 'content', 'input_text', 'output_text']) {
       if (typeof content[key] === 'string') return content[key];
     }
   }
@@ -193,13 +194,128 @@ function parseMessagesToEvents(messages, {
 } = {}) {
   const events = [];
   const list = Array.isArray(messages) ? messages : [];
+  if (typeof messages === 'string' && messages.trim()) {
+    const cleaned = cleanDisplayText(messages);
+    if (cleaned) events.push({ type: 'text', role: 'user', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT });
+    return events;
+  }
 
   const end = Math.min(endIndex, list.length);
   for (let index = startIndex; index < end; index++) {
     const m = list[index];
+    if (typeof m === 'string') {
+      if (summaryOnly || indexOnly) continue;
+      const cleaned = cleanDisplayText(m);
+      if (cleaned) events.push({ type: 'text', role: 'user', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT });
+      continue;
+    }
     if (!m || typeof m !== 'object') continue;
     const role = String(m.role || '');
-    if (indexOnly && role !== 'assistant') continue;
+    if (indexOnly && role !== 'assistant' && role !== 'model') continue;
+
+    // Responses API input/output item 结构
+    if (m.type === 'function_call') {
+      const name = m.name || m.function?.name || 'unknown';
+      if (m.call_id || m.id) pendingToolNames[m.call_id || m.id] = name;
+      if (!indexOnly) events.push({
+        type: 'tool_call',
+        name,
+        argsPreview: truncStr(typeof m.arguments === 'string' ? m.arguments : safeStringify(m.arguments), LIMIT_TOOL_ARGS),
+      });
+      continue;
+    }
+    if (m.type === 'function_call_output') {
+      if (!indexOnly) events.push({
+        type: 'tool_result',
+        name: pendingToolCallsLookup(m.call_id, pendingToolNames),
+        is_error: m.is_error === true,
+        resultPreview: truncStr(contentToText(m.output), LIMIT_TOOL_RESULT),
+      });
+      continue;
+    }
+    if (m.type === 'reasoning' || m.type === 'thinking') {
+      if (summaryOnly || indexOnly) continue;
+      const raw = String(m.text || contentToText(m.summary ?? m.content) || '').trim();
+      if (raw) events.push({ type: 'thinking', preview: truncStr(raw, LIMIT_THINKING), truncated: raw.length > LIMIT_THINKING });
+      continue;
+    }
+    if (m.type === 'message' && !role) {
+      const messageRole = String(m.role || 'user');
+      if (messageRole === 'system' || messageRole === 'developer') {
+        if (summaryOnly) continue;
+        const text = cleanDisplayText(contentToText(m.content));
+        if (text) events.push({ type: 'text', role: 'system', text: truncStr(text, LIMIT_TEXT), truncated: text.length > LIMIT_TEXT });
+      } else if (messageRole === 'assistant') {
+        const cleaned = indexOnly ? '' : cleanDisplayText(contentToText(m.content));
+        if (cleaned) events.push({ type: 'text', role: 'assistant', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT });
+      } else if (!summaryOnly || !indexOnly) {
+        const cleaned = cleanDisplayText(contentToText(m.content));
+        if (cleaned) events.push({ type: 'text', role: 'user', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT });
+      }
+      continue;
+    }
+
+    // Gemini contents: { role: 'user' | 'model', parts: [...] }
+    if (Array.isArray(m.parts)) {
+      const geminiRole = role === 'model' ? 'assistant' : role;
+      if (geminiRole === 'assistant') {
+        if (!summaryOnly && !indexOnly && m.reasoning_content) {
+          const raw = String(m.reasoning_content).trim();
+          if (raw) events.push({ type: 'thinking', preview: truncStr(raw, LIMIT_THINKING), truncated: raw.length > LIMIT_THINKING });
+        }
+        for (const part of m.parts) {
+          if (!part || typeof part !== 'object') continue;
+          if (part.thought === true && typeof part.text === 'string' && part.text.trim()) {
+            if (!summaryOnly && !indexOnly) {
+              events.push({ type: 'thinking', preview: truncStr(part.text.trim(), LIMIT_THINKING), truncated: part.text.length > LIMIT_THINKING });
+            }
+            continue;
+          }
+          if (part.functionCall) {
+            const call = part.functionCall;
+            const name = call.name || 'unknown';
+            if (call.id) pendingToolNames[call.id] = name;
+            if (indexOnly) continue;
+            const args = call.args;
+            const event = {
+              type: 'tool_call',
+              name,
+              argsPreview: truncStr(typeof args === 'string' ? args : safeStringify(args), LIMIT_TOOL_ARGS),
+            };
+            if (!summaryOnly) {
+              event.argsObj = args && typeof args === 'object' ? args : null;
+            }
+            events.push(event);
+            continue;
+          }
+          if (typeof part.text === 'string' && part.text) {
+            const cleaned = indexOnly ? '' : cleanDisplayText(part.text);
+            if (cleaned) events.push({ type: 'text', role: geminiRole, text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT });
+          }
+        }
+        continue;
+      }
+      for (const part of m.parts) {
+        if (!part || typeof part !== 'object') continue;
+        if (part.functionResponse) {
+          const response = part.functionResponse;
+          const text = typeof response.response === 'string' ? response.response : safeStringify(response.response);
+          const isError = response.response && typeof response.response === 'object' && response.response.error != null;
+          if (!indexOnly) events.push({
+            type: 'tool_result',
+            name: response.name || pendingToolCallsLookup(response.id, pendingToolNames),
+            is_error: isError,
+            resultPreview: truncStr(text, LIMIT_TOOL_RESULT),
+          });
+          continue;
+        }
+        if (typeof part.text === 'string' && part.text) {
+          const cleaned = cleanDisplayText(part.text);
+          if (cleaned) events.push({ type: 'text', role: geminiRole === 'system' ? 'system' : 'user', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT });
+        }
+      }
+      continue;
+    }
 
     if (role === 'system' || role === 'developer') {
       if (summaryOnly) continue;
@@ -294,6 +410,7 @@ function safeStringify(value) {
 function extractCwd(messages) {
   const list = Array.isArray(messages) ? messages : [];
   for (const m of list) {
+    if (typeof m === 'string') continue;
     const role = m && typeof m === 'object' ? String(m.role || '') : '';
     if (role !== 'system' && role !== 'developer') continue;
     const head = truncStr(contentToText(m && m.content), 4000);
@@ -320,19 +437,28 @@ function readMessagePreview(messages, { countTools, findLastTool }) {
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index];
     if (!message || typeof message !== 'object') continue;
-    const role = String(message.role || '');
+    const role = String(message.role === 'model' ? 'assistant' : message.role || '');
     if (role === 'assistant' && (countTools || (findLastTool && lastToolName === null))) {
       let nameInMessage = null;
       for (const { name } of assistantToolCalls(message)) {
         if (countTools) toolCallCount++;
         nameInMessage = name;
       }
+      if (Array.isArray(message.parts)) {
+        for (const part of message.parts) {
+          const name = part?.functionCall?.name;
+          if (!name) continue;
+          if (countTools) toolCallCount++;
+          nameInMessage = name;
+        }
+      }
       lastToolName ??= nameInMessage;
     }
     if (lastText === undefined && (role === 'user' || role === 'assistant')) {
       const content = message.content;
       const userBlocks = role === 'user' && Array.isArray(content) ? userContentBlocks(content) : null;
-      const cleaned = cleanDisplayText(contentToText(userBlocks ?? content));
+      const textSource = userBlocks ?? content ?? message.parts;
+      const cleaned = cleanDisplayText(contentToText(textSource));
       if (cleaned || userBlocks?.some(isImageBlock)) lastText = cleanDisplayText(truncStr(cleaned, LIMIT_TEXT));
     }
     if (lastText !== undefined && !countTools && (!findLastTool || lastToolName !== null)) break;

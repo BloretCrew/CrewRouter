@@ -66,8 +66,8 @@ cr-report queue prune --yes
 | 客户端 | 探测/展示 | Helper 自动安装 | 配置方式 |
 |---|---:|---:|---|
 | Grok Build | 支持 | 支持 | `clients setup grok --yes` 或 `hooks install` |
-| Claude Code | 支持 | 不自动修改 | 手动配置 `cr-report hook --harness claude` |
-| Qwen Code | 支持 | 不自动修改 | 手动配置 `cr-report hook --harness qwen` |
+| Claude Code | 支持 | 不自动修改 | 手动配置 `cr-report hook --harness claude_code` |
+| Qwen Code | 支持 | 不自动修改 | 手动配置 `cr-report hook --harness qwen_code` |
 | Codex | 支持 | 不自动修改 | 使用既有 `codex-cr`/手动集成 |
 
 `clients compatibility --verbose`、`clients list --verbose` 和 `compatibility` 只读输出版本、协议、事件 schema 及安装计划，不显示凭证。非 Grok 客户端仅探测和给出手动步骤。

@@ -51,4 +51,42 @@ const unknown = extractEventIdentity({ harness: 'hermes' });
 assert.strictEqual(unknown.logicalSessionKey, null);
 assert.strictEqual(unknown.confidence, 'unknown');
 
+// 新增客户端会话头：不需要提示词或 UA 参与，直接按客户端声明的 ID 归属会话。
+for (const [header, value] of [
+  ['x-opencode-session', 'opencode-session'],
+  ['x-claude-code-session-id', 'claude-session'],
+  ['x-session-affinity', 'pi-affinity'],
+  ['session_id', 'underscore-session'],
+  ['x-conversation-id', 'workbuddy-session'],
+  ['x-deepseek-harness-session-id', 'dsh-session'],
+  ['agent-session-id', 'agent-session'],
+  ['x-mavis-session-id', 'minimax-session'],
+]) {
+  const identity = extractRequestIdentity({ headers: { [header]: value }, body: {} }, { requestSource: 'opencode' });
+  assert.strictEqual(identity.sessionId, value, header);
+  assert.strictEqual(identity.sessionIdSource, 'header', header);
+}
+
+// Codex turn metadata / client_metadata 在缺少 header 时仍可恢复会话身份。
+assert.strictEqual(
+  extractRequestIdentity({
+    headers: { 'x-codex-turn-metadata': JSON.stringify({ thread_id: 'turn-thread', parent_thread_id: 'turn-parent' }) },
+    body: {},
+  }, { requestSource: 'codex' }).sessionId,
+  'turn-thread',
+);
+const clientMetadataIdentity = extractRequestIdentity({
+  headers: {},
+  body: { client_metadata: { thread_id: 'metadata-thread', parent_thread_id: 'metadata-parent' } },
+}, { requestSource: 'codex' });
+assert.strictEqual(clientMetadataIdentity.sessionId, 'metadata-thread');
+assert.strictEqual(clientMetadataIdentity.parentSessionId, 'metadata-parent');
+
+// Claude Code body 的 metadata.user_id 旧版字符串格式。
+const legacyClaude = extractRequestIdentity({
+  headers: {},
+  body: { metadata: { user_id: 'user_abcdef_account_account-uuid_session_legacy-session' } },
+}, { requestSource: 'claude_code' });
+assert.strictEqual(legacyClaude.sessionId, 'legacy-session');
+
 console.log('All session identity assertions passed.');

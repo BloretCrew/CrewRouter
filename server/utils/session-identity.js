@@ -41,6 +41,16 @@ function headerValue(headers, name) {
   return key ? headers[key] : null;
 }
 
+function parseTurnMetadata(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function extractEventIdentity(event = {}) {
   const harness = normalizeRequestSource(event.harness);
   const sessionId = firstString(
@@ -81,9 +91,17 @@ function extractRequestIdentity(req = {}, options = {}) {
     headerValue(headers, 'x-crewrouter-session-id'),
     headerValue(headers, 'x-session-id'),
     headerValue(headers, 'x-client-session-id'),
+    headerValue(headers, 'x-opencode-session'),
+    headerValue(headers, 'x-claude-code-session-id'),
+    headerValue(headers, 'x-session-affinity'),
+    headerValue(headers, 'session_id'),
     headerValue(headers, 'x-grok-session-id'),
     headerValue(headers, 'x-hermes-session-id'),
     headerValue(headers, 'session-id'),
+    headerValue(headers, 'x-conversation-id'),
+    headerValue(headers, 'x-deepseek-harness-session-id'),
+    headerValue(headers, 'agent-session-id'),
+    headerValue(headers, 'x-mavis-session-id'),
     headerValue(headers, 'x-codex-session-id'),
     headerValue(headers, 'thread-id'),
     headerValue(headers, 'x-codex-thread-id'),
@@ -101,7 +119,13 @@ function extractRequestIdentity(req = {}, options = {}) {
     body.session_key,
     body.sessionKey,
   );
-  const sessionId = headerSession || bodySession || safeString(attribution.sessionId);
+  const codexTurnMetadata = parseTurnMetadata(headerValue(headers, 'x-codex-turn-metadata'));
+  const clientMetadata = body.client_metadata && typeof body.client_metadata === 'object' ? body.client_metadata : null;
+  const sessionId = headerSession
+    || bodySession
+    || safeString(codexTurnMetadata?.thread_id)
+    || safeString(clientMetadata?.thread_id)
+    || safeString(attribution.sessionId);
   const source = headerSession
     ? 'header'
     : bodySession
@@ -118,6 +142,8 @@ function extractRequestIdentity(req = {}, options = {}) {
       body.parentSessionId,
       body.parent_thread_id,
       body.parentThreadId,
+      codexTurnMetadata?.parent_thread_id,
+      clientMetadata?.parent_thread_id,
       attribution.parentThreadId,
     ),
     subagentId: firstString(
