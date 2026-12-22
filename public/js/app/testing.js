@@ -476,7 +476,7 @@
           if (p.provider_name === providerName && !p.models_loaded) {
             const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(p.provider_id))}"]`);
             if (providerEl) {
-              providerEl.classList.remove('collapsed');
+              this._expandLibrarySection(providerEl, 'provider');
               tasks.push(this._loadProviderModels(team, p, providerEl));
             }
           }
@@ -506,7 +506,7 @@
       if (!provider.models_loaded) {
         const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(teamId))}"][data-provider-id="${CSS.escape(String(providerId))}"]`);
         if (providerEl) {
-          providerEl.classList.remove('collapsed');
+          this._expandLibrarySection(providerEl, 'provider');
           await this._loadProviderModels(team, provider, providerEl);
         }
       }
