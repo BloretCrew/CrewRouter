@@ -111,15 +111,19 @@ async function buildUsagePluginMeta(ctxMeta, messages, system, req) {
   let maskMeta = null;
   try { maskMeta = require('../../utils/masking/request').maskingMeta(req); } catch { /* 可选 */ }
   const withMasking = maskMeta ? { ...(withPurpose || {}), masking: maskMeta } : withPurpose;
-  if (messages == null) return withMasking;
+  const routingGroup = req?._routingGroupMeta
+    ? { routing_group: { ...req._routingGroupMeta, requestedMember: req._upstreamAttemptContext?.quotaModel?.id || null } }
+    : null;
+  const withRoutingGroup = routingGroup ? { ...(withMasking || {}), ...routingGroup } : withMasking;
+  if (messages == null) return withRoutingGroup;
   const res = extractCustomInstructions(messages, system, { requestSource });
   if (res.skipped === 'size') {
-    return { ...(withMasking || {}), customInstructions: { skipped: 'size' } };
+    return { ...(withRoutingGroup || {}), customInstructions: { skipped: 'size' } };
   }
   if (res.items && res.items.length) {
-    return { ...(withMasking || {}), customInstructions: res.items };
+    return { ...(withRoutingGroup || {}), customInstructions: res.items };
   }
-  return withMasking;
+  return withRoutingGroup;
 }
 
 module.exports = {

@@ -101,7 +101,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
   const { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, billing_rates_url, quota_enabled, quota_mode, notes,
           key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
           content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
-          model_sync_enabled, models_dev_provider_id,
+          model_sync_enabled, models_dev_provider_id, billing_kind,
           ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
           magpie_gateway_url, magpie_gateway_key } = req.body;
   if (!name || !base_url) {
@@ -163,6 +163,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_source VARCHAR(64) DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_rates_parser VARCHAR(64) DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_resolver VARCHAR(64) DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_kind VARCHAR(16) NOT NULL DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ALTER COLUMN key_mode TYPE VARCHAR(64)`);
     } catch (_) { /* 迁移可能已完成 */ }
 
@@ -260,6 +261,9 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const finalModelsDevProviderId = typeof models_dev_provider_id === 'string'
       ? models_dev_provider_id.trim().slice(0, 200)
       : '';
+    const billingKindProvided = Object.prototype.hasOwnProperty.call(req.body, 'billing_kind');
+    const rawBillingKind = String(billing_kind || '').trim().toLowerCase();
+    const finalBillingKind = ['plan', 'payg'].includes(rawBillingKind) ? rawBillingKind : '';
 
     // 多端点：仅在请求体显式包含 endpoints 时校验并写入，未触碰则保留原配置
     const endpointsProvided = Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
@@ -304,8 +308,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
                              key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
                              content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
                              quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints,
-                             model_sync_enabled, models_dev_provider_id,billing_rates_url,magpie_gateway_url,magpie_gateway_key)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41, $44, $46, $47)
+                             model_sync_enabled, models_dev_provider_id,billing_rates_url,magpie_gateway_url,magpie_gateway_key,billing_kind)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41, $44, $46, $47, $49)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         base_url = EXCLUDED.base_url,
@@ -351,7 +355,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         billing_rates_url = CASE WHEN $45 THEN EXCLUDED.billing_rates_url ELSE providers.billing_rates_url END,
         magpie_gateway_url = CASE WHEN $48 THEN EXCLUDED.magpie_gateway_url ELSE providers.magpie_gateway_url END,
         magpie_gateway_key = CASE WHEN EXCLUDED.magpie_gateway_key <> '' THEN EXCLUDED.magpie_gateway_key ELSE providers.magpie_gateway_key END,
-        endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
+        endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END,
+        billing_kind = CASE WHEN $50 THEN EXCLUDED.billing_kind ELSE providers.billing_kind END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, normalizedFormat || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
         proxy_enabled === true, finalProxyMode, finalProxyUrl, finalProxyUseSystem,
@@ -360,7 +365,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_usage_action || (finalQuotaMode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'), ark_usage_params || '{}',
         testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
         finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided,
-        finalBillingRatesUrl, billingRatesUrlProvided, finalMagpieUrl, encryptedMagpieKey, magpieUrlProvided]);
+        finalBillingRatesUrl, billingRatesUrlProvided, finalMagpieUrl, encryptedMagpieKey, magpieUrlProvided,
+        finalBillingKind, billingKindProvided]);
 
     if (pluginQuotaScript !== null) {
       await pool.query('UPDATE providers SET quota_script = $1 WHERE id = $2', [pluginQuotaScript, providerId]);

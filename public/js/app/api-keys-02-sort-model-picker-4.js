@@ -26,8 +26,14 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
 
       if (providerFilter !== 'all') this._ensureKeyPickerProviderModelsLoadedByName(providerFilter);
 
+      const routingGroups = (ctx.routingGroups || []).filter(group => {
+        if (providerFilter !== 'all' && providerFilter !== '路由组' && providerFilter !== t('路由组')) return false;
+        if (search && !`${group.name} ${group.id}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
       const filtered = {
         ...ctx.data,
+        routingGroups,
         teams: (ctx.data.teams || []).map(team => ({
           ...team,
           providers: (team.providers || [])
@@ -67,7 +73,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
       }
 
       const expandedState = this._captureKeyPickerExpandedState();
-      setBloraState('keyModelsContent', filtered.teams.some(team => team.providers?.some(provider => (provider.models || []).length)) ? 'success' : 'empty');
+      setBloraState('keyModelsContent', (filtered.routingGroups || []).length || filtered.teams.some(team => team.providers?.some(provider => (provider.models || []).length)) ? 'success' : 'empty');
       this._renderKeyModelPickerLibrary(filtered);
       this._restoreKeyPickerExpandedState(expandedState);
     },
@@ -101,20 +107,32 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
         const models = data.models || [];
         // 缓存搜索结果，供加入队列时解析展示名
         ctx._globalSearchModels = models;
+        const ql = (ctx.search || '').trim().toLowerCase();
+        const matchedGroups = (ctx.routingGroups || []).filter(group => {
+          if (ctx.providerFilter && ctx.providerFilter !== 'all' && ctx.providerFilter !== '路由组' && ctx.providerFilter !== t('路由组')) return false;
+          if (!ql) return true;
+          return `${group.name} ${group.id}`.toLowerCase().includes(ql);
+        });
         if (countEl) {
           countEl.hidden = false;
-          countEl.textContent = `${t('找到')}${data.pagination?.total ?? models.length}${t('个模型')}`;
+          countEl.textContent = `${t('找到')}${(data.pagination?.total ?? models.length) + matchedGroups.length}${t('个模型')}`;
         }
-        if (!models.length) {
+        if (!models.length && !matchedGroups.length) {
           setBloraState('keyModelsContent', 'empty');
           if (container) {
             setHTML(container, `<blora-empty title="${escapeHtml(t('没有符合条件的模型'))}"></blora-empty>`);
           }
           return;
         }
+        const matchedGroupTeam = matchedGroups.length ? [{
+          team_id: '__routing_groups__',
+          team_name: t('路由组'),
+          models: matchedGroups
+        }] : [];
 
         // 扁平结果：按 team 分组后直接列模型（不走供应商展开）
         const teamMap = new Map();
+        if (matchedGroupTeam.length) teamMap.set('__routing_groups__', matchedGroupTeam[0]);
         for (const model of models) {
           const tid = model.team_id;
           if (!teamMap.has(tid)) {
@@ -191,20 +209,53 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
     _renderKeyModelPickerLibrary(libraryData) {
       const container = document.getElementById('keyModelPickerContent');
       if (!container) return;
-      if (!libraryData.teams || libraryData.teams.length === 0) {
+      const routingGroups = Array.isArray(libraryData.routingGroups) ? libraryData.routingGroups : [];
+      const hasProviders = (libraryData.teams || []).some(team => team.providers && team.providers.length > 0);
+      if ((!libraryData.teams || libraryData.teams.length === 0) && routingGroups.length === 0) {
         setBloraState('keyModelsContent', 'empty');
         setHTML(container, '<div class="empty-state" style="padding:48px 20px;text-align:center;"><p style="font-size:15px;color:var(--muted-foreground);margin:0;">' + t('暂无可用模型') + '</p></div>');
         return;
       }
 
-      const hasProviders = libraryData.teams.some(team => team.providers && team.providers.length > 0);
-      if (!hasProviders) {
+      if (!hasProviders && routingGroups.length === 0) {
         setBloraState('keyModelsContent', 'empty');
         setHTML(container, '<div class="empty-state" style="padding:48px 20px;text-align:center;"><p style="font-size:15px;color:var(--muted-foreground);margin:0;">' + t('请尝试调整筛选条件') + '</p></div>');
         return;
       }
 
-      setHTML(container, libraryData.teams.map((team, teamIndex) => {
+      const routingGroupsHtml = routingGroups.length
+        ? `<div class="model-library-team rg-key-picker-team">
+            <div class="model-library-team-header" style="cursor:default;">
+              <span class="collapse-icon" data-fluent-icon="navigation-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+              <h3>${t('路由组')}</h3>
+              <span class="blora-badge team-badge" data-variant="info">${escapeHtml(t('路由组'))}</span>
+            </div>
+            <div class="model-library-list">${routingGroups.map(group => {
+              const queueIndex = (this._keyModelPicker?.queue || []).findIndex(m => String(m?.id) === String(group.id));
+              const meta = group.routing_group || {};
+              const badge = queueIndex >= 0
+                ? `<span class="blora-tag model-action-bound" data-variant="primary" title="${escapeHtml(t('再次点击可移出队列'))}">${escapeHtml(t('队列 #'))}${queueIndex + 1}</span>`
+                : `<button type="button" class="blora-button model-action-primary" data-variant="secondary" data-size="sm">${escapeHtml(t('加入队列'))}</button>`;
+              return `<div class="model-library-item rg-key-picker-item ${queueIndex >= 0 ? 'selected' : ''}" data-model-id="${escapeHtml(group.id)}" onclick="app.selectKeyModelFromPicker('${this._jsString(group.id)}','${this._jsString(group.name || group.id)}')">
+                  <div class="model-library-item-info">
+                    <div class="model-library-item-name">
+                      <span class="rg-key-picker-badge" data-fluent-icon="navigation-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+                      <span>${escapeHtml(group.name || group.id)}</span>
+                      <div class="model-item-badges">
+                        <span class="blora-badge" data-variant="info">${escapeHtml(t('路由组'))}</span>
+                        <span class="blora-badge" data-variant="neutral">${escapeHtml(group.id)}</span>
+                        <span class="blora-badge" data-variant="neutral">${escapeHtml(String(meta.member_count || 0))} ${escapeHtml(t('个成员'))}</span>
+                      </div>
+                    </div>
+                    <div class="model-library-item-desc">${escapeHtml(group.description || '')}</div>
+                  </div>
+                  <div class="model-library-item-actions">${badge}</div>
+                </div>`;
+            }).join('')}</div>
+          </div>`
+        : '';
+
+      setHTML(container, routingGroupsHtml + (libraryData.teams || []).map((team, teamIndex) => {
         if (!team.providers || team.providers.length === 0) return '';
         return `
           <div class="model-library-team" data-picker-team-index="${teamIndex}" data-team-id="${escapeHtml(String(team.team_id))}">

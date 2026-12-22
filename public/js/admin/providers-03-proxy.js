@@ -294,6 +294,8 @@
       document.getElementById('providerApiKey').value = '';
       document.getElementById('providerModelsUrl').value = '';
       document.getElementById('providerFormat').value = 'openai';
+      const billingKindReset = document.getElementById('providerBillingKind');
+      if (billingKindReset) billingKindReset.value = '';
       this._pendingProviderFormValues = null;
       document.getElementById('providerEnabled').value = 'true';
       const quotaEl = document.getElementById('providerQuotaEnabled');
@@ -423,6 +425,8 @@
       document.getElementById('providerApiKey').value = '';
       document.getElementById('providerModelsUrl').value = provider.models_url || '';
       document.getElementById('providerBillingRatesUrl').value = provider.billing_rates_url || '';
+      const billingKindEl = document.getElementById('providerBillingKind');
+      if (billingKindEl) billingKindEl.value = provider.billing_kind || '';
       const modelSourceEl = document.getElementById('providerModelSource');
       if (modelSourceEl) modelSourceEl.value = provider.model_source || '';
       const billingParserEl = document.getElementById('providerBillingRatesParser');
@@ -622,6 +626,7 @@
         if (id) body.id = id;
         body.models_url = models_url || '';
         body.billing_rates_url = document.getElementById('providerBillingRatesUrl')?.value.trim() || '';
+        body.billing_kind = document.getElementById('providerBillingKind')?.value || '';
 
         // 端点：只有实际改动过才提交，避免覆盖其他会话的并发修改；显式 [] 表示清空附加端点
         const collectedEndpoints = this._collectProviderEndpointsFromForm();

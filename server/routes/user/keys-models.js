@@ -24,8 +24,71 @@ const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
 
 const MAX_MODEL_QUEUE_SIZE = 10;
 
-/** 校验模型是否可被 Key 发起者使用（与默认模型队列一致） */
+/** API Key 模型库可选项中的路由组：user 拥有/可见的启用组，带成员摘要。 */
+async function listUserRoutingGroupsForKey(db, ownerUserId, apiKeyId) {
+  try {
+    const r = await db.query(
+      'SELECT id, name, enabled, routing, members, template FROM routing_groups WHERE (user_id IS NULL OR user_id = $1) AND enabled = TRUE ORDER BY name',
+      [ownerUserId]
+    );
+    return r.rows.map(row => {
+      const members = Array.isArray(row.members) ? row.members : [];
+      return {
+        id: require('../../utils/routing-groups').groupRefName(row.id),
+        model_id: require('../../utils/routing-groups').groupRefName(row.id),
+        name: row.name || row.id,
+        provider: 'routing_group',
+        provider_name: '路由组',
+        series: 'routing-group',
+        icon_url: '',
+        upstream_model_id: row.id,
+        description: `路由组 · ${members.length} 个成员`,
+        is_routing_group: true,
+        routing_group: { id: row.id, routing: row.routing, member_count: members.length, template: row.template || '' },
+        assigned: false,
+        sort_order: null,
+      };
+    });
+  } catch (_) {
+    return [];
+  }
+}
+
+/** 路由组引用 group/<id> 是否可被发起者使用；是则返回组行。 */
+async function findUserGroupId(groupRef, ownerUserId, db = pool) {
+  const gid = require('../../utils/routing-groups').groupIdFromRef(groupRef);
+  if (!gid) return null;
+  try {
+    const r = await db.query(
+      'SELECT id, name, enabled, user_id, members FROM routing_groups WHERE id = $1',
+      [gid]
+    );
+    const row = r.rows[0];
+    if (!row) return null;
+    if (row.user_id != null && Number(row.user_id) !== Number(ownerUserId)) return null;
+    return row;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** 校验模型（或路由组引用）是否可被 Key 发起者使用（与默认模型队列一致） */
 async function assertOwnerCanUseModel(modelId, ownerUserId, db = pool) {
+  const groupRef = require('../../utils/routing-groups').groupIdFromRef(modelId);
+  if (groupRef) {
+    const group = await findUserGroupId(modelId, ownerUserId, db);
+    if (!group) return { error: `路由组不存在: ${modelId}`, status: 404 };
+    if (group.enabled === false) return { error: `路由组已停用: ${modelId}`, status: 400 };
+    return {
+      row: {
+        id: modelId,
+        name: group.name || groupRef,
+        provider_name: '路由组',
+        upstream_model_id: modelId,
+        is_routing_group: true,
+      },
+    };
+  }
   const modelCheck = await db.query(
     `SELECT m.id, m.name, m.enabled AS model_enabled, p.enabled AS provider_enabled, p.name AS provider_name, m.upstream_model_id, m.series, m.alias, m.icon_url, m.benchmark_rankings, p.base_url, p.format, p.endpoints,
             EXISTS (
@@ -71,20 +134,43 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
        ORDER BY akm.sort_order ASC, akm.id ASC`,
       [apiKeyId]
     );
-    const queue = queueResult.rows.map((row, idx) => ({
-      model_id: row.model_id,
-      id: row.model_id,
-      name: row.name || row.model_id,
-      provider: row.provider,
-      provider_name: row.provider_name || '',
-      provider_base_url: row.provider_base_url || '',
-      series: row.series,
-      icon_url: row.icon_url,
-      upstream_model_id: row.upstream_model_id,
-      alias: row.alias,
-      benchmark_rankings: row.benchmark_rankings,
-      sort_order: row.sort_order != null ? row.sort_order : idx
-    }));
+    const queueGroupRows = await listUserRoutingGroupsForKey(pool, keyAccess.owner_user_id, apiKeyId);
+    const queueGroupById = new Map(queueGroupRows.map(g => [String(g.id), g]));
+    const queue = queueResult.rows.map((row, idx) => {
+      const groupOption = queueGroupById.get(String(row.model_id));
+      if (groupOption) {
+        return {
+          model_id: row.model_id,
+          id: row.model_id,
+          name: groupOption.name,
+          provider: 'routing_group',
+          provider_name: '路由组',
+          provider_base_url: '',
+          series: 'routing-group',
+          icon_url: '',
+          upstream_model_id: groupOption.routing_group?.id || row.model_id,
+          alias: '',
+          benchmark_rankings: null,
+          is_routing_group: true,
+          routing_group: groupOption.routing_group,
+          sort_order: row.sort_order != null ? row.sort_order : idx
+        };
+      }
+      return {
+        model_id: row.model_id,
+        id: row.model_id,
+        name: row.name || row.model_id,
+        provider: row.provider,
+        provider_name: row.provider_name || '',
+        provider_base_url: row.provider_base_url || '',
+        series: row.series,
+        icon_url: row.icon_url,
+        upstream_model_id: row.upstream_model_id,
+        alias: row.alias,
+        benchmark_rankings: row.benchmark_rankings,
+        sort_order: row.sort_order != null ? row.sort_order : idx
+      };
+    });
     await attachBenchmarkRankings(pool, queue);
     await attachModelSeriesIcons(pool, queue);
     queue.forEach(row => { row.benchmark_rankings = normalizeExternalRankings(row.benchmark_rankings); });
@@ -118,11 +204,12 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
 
     await attachBenchmarkRankings(pool, result.rows);
     await attachModelSeriesIcons(pool, result.rows);
+    const groupRows = await listUserRoutingGroupsForKey(pool, keyAccess.owner_user_id, apiKeyId);
     res.json({
       models: result.rows.map(row => ({
         ...row,
         benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
-      })),
+      })).concat(groupRows),
       queue
     });
   } catch (error) {
@@ -165,6 +252,13 @@ router.put('/api-keys/:id/models', requireAuth, auditMiddleware(ACTIONS.API_KEY_
 
       // 校验每个模型存在、供应商启用，且属于发起者可用的 Team。
       for (const mid of orderedIds) {
+        const groupRefId = require('../../utils/routing-groups').groupIdFromRef(mid);
+        if (groupRefId) {
+          const group = await findUserGroupId(mid, keyAccess.owner_user_id, db);
+          if (!group) return res.status(404).json({ error: `路由组不存在: ${mid}` });
+          if (group.enabled === false) return res.status(400).json({ error: `路由组已停用: ${mid}` });
+          continue;
+        }
         const modelCheck = await db.query(
           `SELECT m.id, p.enabled AS provider_enabled,
                   EXISTS (
@@ -360,26 +454,55 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
         ORDER BY m.name`, [access.owner_user_id]),
     ]);
     const models = modelRows.rows;
-    const bindings = bindingRows.rows.map(row => ({
-      request_model_name: row.request_model_name,
-      requestModelName: row.request_model_name,
-      harness: row.harness,
-      model_id: row.model_id,
-      modelId: row.model_id,
-      name: row.name || row.model_id,
-      series: row.series,
-      icon_url: row.icon_url,
-      upstream_model_id: row.upstream_model_id,
-      alias: row.alias,
-      benchmark_rankings: row.benchmark_rankings,
-      provider_name: row.provider_name || '',
-      provider_base_url: row.provider_base_url || '',
-      providerName: row.provider_name || '',
-      created_at: row.created_at,
-      createdAt: row.created_at,
-      last_used_at: row.last_used_at,
-      lastUsedAt: row.last_used_at,
-    }));
+    const bindingGroupOptions = await listUserRoutingGroupsForKey(pool, access.owner_user_id, req.params.id);
+    const bindingGroupById = new Map(bindingGroupOptions.map(g => [String(g.id), g]));
+    const bindings = bindingRows.rows.map(row => {
+      const groupOption = bindingGroupById.get(String(row.model_id));
+      if (groupOption) {
+        return {
+          request_model_name: row.request_model_name,
+          requestModelName: row.request_model_name,
+          harness: row.harness,
+          model_id: row.model_id,
+          modelId: row.model_id,
+          name: groupOption.name,
+          series: 'routing-group',
+          icon_url: '',
+          upstream_model_id: groupOption.routing_group?.id || row.model_id,
+          alias: '',
+          benchmark_rankings: null,
+          provider_name: '路由组',
+          provider_base_url: '',
+          providerName: '路由组',
+          is_routing_group: true,
+          routing_group: groupOption.routing_group,
+          created_at: row.created_at,
+          createdAt: row.created_at,
+          last_used_at: row.last_used_at,
+          lastUsedAt: row.last_used_at,
+        };
+      }
+      return {
+        request_model_name: row.request_model_name,
+        requestModelName: row.request_model_name,
+        harness: row.harness,
+        model_id: row.model_id,
+        modelId: row.model_id,
+        name: row.name || row.model_id,
+        series: row.series,
+        icon_url: row.icon_url,
+        upstream_model_id: row.upstream_model_id,
+        alias: row.alias,
+        benchmark_rankings: row.benchmark_rankings,
+        provider_name: row.provider_name || '',
+        provider_base_url: row.provider_base_url || '',
+        providerName: row.provider_name || '',
+        created_at: row.created_at,
+        createdAt: row.created_at,
+        last_used_at: row.last_used_at,
+        lastUsedAt: row.last_used_at,
+      };
+    });
     const decorated = [...bindings, ...models];
     await attachBenchmarkRankings(pool, decorated);
     await attachModelSeriesIcons(pool, decorated);
@@ -389,7 +512,8 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     }
     res.json({
       bindings,
-      models,
+      models: models.concat(bindingGroupOptions),
+      routing_group_targets: bindingGroupOptions.map(g => ({ id: g.id, name: g.name, routing: g.routing_group?.routing || 'order', member_count: g.routing_group?.member_count || 0 })),
       available_harnesses: HARNESS_SOURCES.map(harness => ({ id: harness, label: sourceLabel(harness) })),
     });
   } catch (error) {

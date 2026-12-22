@@ -127,6 +127,30 @@ router.get('/models', oauthBearer, policyGate, async (req, res) => {
       }
     }
 
+    // 用户的路由组以 group/<id> 列出，客户端可像模型一样选择。
+    try {
+      const groupRows = await pool.query(
+        `SELECT id, name, routing, members FROM routing_groups
+          WHERE enabled = TRUE AND (user_id IS NULL OR user_id = $1)
+          ORDER BY name`,
+        [req.apiUser.userId]
+      );
+      for (const row of groupRows.rows) {
+        const ref = `group/${row.id}`;
+        if (modelSet.has(ref)) continue;
+        modelSet.add(ref);
+        const memberCount = Array.isArray(row.members) ? row.members.length : 0;
+        models.push({
+          id: ref,
+          object: 'model',
+          created: Math.floor(Date.now() / 1000),
+          owned_by: 'crewrouter',
+          description: `路由组：${row.name || row.id}（${memberCount} 个成员）`,
+          x_crewrouter: { routing_group: { id: row.id, routing: row.routing, member_count: memberCount } }
+        });
+      }
+    } catch (_) { /* 路由组表可能尚未建立 */ }
+
     // 当前 Key 的请求名映射与 Harness 绑定也参与发现，避免客户端拿不到可用的请求名。
     for (const entry of collectDiscoverableKeyModels(req.apiUser)) {
       if (entry.id === 'fusion' || modelSet.has(entry.id)) continue;

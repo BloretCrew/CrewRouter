@@ -18,6 +18,7 @@ const { collectDiscoverableKeyModels } = require('./handler-chat');
 const { fetchWithModelIdentity } = require('./identity');
 const { discardEndpointErrorForFallback, runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
+const { resolveRoutingGroupsForRequest } = require('./routing-group-queue');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, isProxyErrorResult } = require('./upstream');
 
@@ -199,7 +200,7 @@ async function handleGeminiCountTokens(req, res) {
       if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
       if (out?.body !== undefined) req.body = out.body;
     }
-    const resolved = resolveModelQueueForRequest(req.apiUser, { ...req, body: req.body?.generateContentRequest || req.body });
+    const resolved = await resolveRoutingGroupsForRequest(req, resolveModelQueueForRequest(req.apiUser, { ...req, body: req.body?.generateContentRequest || req.body }));
     const queueModelId = resolved.queue[0];
     if (resolved.mappingDenied) {
       return googleError.sendGoogleError(res, 403, `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, { reason: 'PERMISSION_DENIED' });
