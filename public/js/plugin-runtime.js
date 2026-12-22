@@ -20,7 +20,7 @@
     ready: false,
     area: null,            // 'console' | 'admin'
     pages: [],             // { pluginId, pageId, title, render }
-    slots: [],             // { pluginId, page, position, render }
+    slots: [],             // { pluginId, page, position, render, entry }
     themes: [],            // [{ id, name, url, pluginId }]
     userThemeId: '',       // 用户个人选择（'' = 跟随默认）
     defaultThemeId: '',    // 站点默认主题
@@ -60,10 +60,12 @@
 
   function loadScript(src) {
     if (state.failedScripts.has(src)) return Promise.resolve(false);
+    if (state.loadedScripts && state.loadedScripts.has(src)) return Promise.resolve(true);
+    if (!state.loadedScripts) state.loadedScripts = new Set();
     return new Promise((resolve) => {
       const el = document.createElement('script');
       el.src = withRestoreVersion(src);
-      el.onload = () => resolve(true);
+      el.onload = () => { state.loadedScripts.add(src); resolve(true); };
       el.onerror = () => { state.failedScripts.add(src); resolve(false); };
       document.head.appendChild(el);
     });
@@ -120,18 +122,36 @@
 
   // ---------- 插槽 ----------
 
+  function normalizePageKey(pageId) {
+    return String(pageId || '').toLowerCase().replace(/[-_]/g, '');
+  }
+
+  function slotContainerNames(slot) {
+    const names = new Set();
+    const rawPage = String(slot.page || '');
+    const normalized = normalizePageKey(rawPage);
+    names.add(`${rawPage}:${slot.position}`);
+    if (normalized && normalized !== rawPage) names.add(`${normalized}:${slot.position}`);
+    return [...names];
+  }
+
   async function renderSlotsFor(pageId) {
     if (!state.ready) return;
-    const slots = state.slots.filter(s => s.page === pageId);
+    const targetKey = normalizePageKey(pageId);
+    const slots = state.slots.filter(s => s.page === pageId || normalizePageKey(s.page) === targetKey);
     if (slots.length === 0) return;
     for (const s of slots) {
-      const name = `${s.page}:${s.position}`;
-      const container = document.querySelector(`[data-cr-slot="${name}"]`);
+      if (s.entry && !s._entryLoaded) {
+        const src = `${s.assetsBase || ''}/${String(s.entry).replace(/^\/+/, '')}`;
+        await loadScript(src + '?v=' + encodeURIComponent(s.version || ''));
+        s._entryLoaded = true;
+      }
+      const container = slotContainerNames(s).map(n => document.querySelector(`[data-cr-slot="${n}"]`)).find(Boolean);
       if (!container) continue;
       const regFn = window.CrewPluginRegistry[s.pluginId]?.slots?.[s.render];
       container.innerHTML = '';
       if (typeof regFn === 'function') {
-        try { regFn(container, helpers); } catch (e) { console.warn('[plugins] 插槽渲染失败', name, e); }
+        try { regFn(container, helpers); } catch (e) { console.warn('[plugins] 插槽渲染失败', s.page + ':' + s.position, e); }
       }
     }
   }
@@ -412,7 +432,15 @@
         });
       }
       for (const sl of p.slots || []) {
-        state.slots.push({ pluginId: p.id, page: sl.page, position: sl.position, render: sl.render || 'render' });
+        state.slots.push({
+          pluginId: p.id,
+          page: sl.page,
+          position: sl.position,
+          render: sl.render || 'render',
+          entry: sl.entry || '',
+          assetsBase: p.assetsBase || '',
+          version: p.version || '',
+        });
       }
     }
 
@@ -451,7 +479,7 @@
     'storage': t('读写私有 KV 存储'),
     'network': t('访问外部网络（受限）'),
     'gateway:modify': t('改写网关请求/输出'),
-    'provider:register': t('注册供应商格式/转换/路由选择'),
+    'provider:register': t('注册供应商格式/转换/密钥模式/模型来源/价格解析/代理策略'),
     'quota:register': t('注册供应商额度查询方式'),
     'apikey:modify': t('API Key 校验、创建与计费行为'),
     'billing:modify': t('调整计费'),
@@ -798,6 +826,11 @@
         this.refresh();
       } catch (e) { alert(e.message); }
     },
+  };
+
+  window.CrewPluginRuntime = {
+    renderSlotsFor,
+    refreshSlots: () => renderSlotsFor(currentPage()),
   };
 
   if (document.readyState === 'loading') {

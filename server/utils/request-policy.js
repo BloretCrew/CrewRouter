@@ -16,10 +16,31 @@ function normalizeFormat(format) {
   return value === 'google' ? 'gemini' : value;
 }
 
+function sanitizeAuthHeaders(headers) {
+  const out = {};
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return out;
+  for (const [name, value] of Object.entries(headers)) {
+    if (!/^[A-Za-z0-9-]{1,128}$/.test(String(name)) || value == null) continue;
+    const text = String(value);
+    if (/[\r\n]/.test(text)) continue;
+    out[name] = text;
+  }
+  return out;
+}
+
 /** Return only headers required for provider authentication. */
-function buildAuthHeaders(format, apiKey) {
+function buildAuthHeaders(format, apiKey, provider = null) {
   const key = apiKey == null ? '' : String(apiKey);
-  switch (normalizeFormat(format)) {
+  const normalized = normalizeFormat(format);
+  if (!['openai', 'anthropic', 'responses', 'gemini'].includes(normalized)) {
+    try {
+      const entry = require('./provider-extension-registry').getFormat(normalized);
+      if (entry && typeof entry.authHeaders === 'function') {
+        return sanitizeAuthHeaders(entry.authHeaders(provider ? { ...provider, api_key: key } : { api_key: key }));
+      }
+    } catch (_) { /* 插件扩展未注册时按默认 Bearer 处理 */ }
+  }
+  switch (normalized) {
     case 'anthropic':
       return { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
     case 'gemini':

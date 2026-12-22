@@ -22,8 +22,11 @@ _endpointSignature(e) {
       const multi = items.length > 1;
       const primaryUrl = document.getElementById('providerBaseUrl')?.value.trim() || t('未填写 Base URL');
       const primaryFormat = document.getElementById('providerFormat')?.value || 'openai';
-      const formatOptions = (selected) => ['openai', 'anthropic', 'responses', 'gemini'].map(f =>
-        `<option value="${f}"${f === selected ? ' selected' : ''}>${f}</option>`).join('');
+      const formats = typeof this._pluginFormatValues === 'function'
+        ? this._pluginFormatValues()
+        : ['openai', 'anthropic', 'responses', 'gemini'];
+      const formatOptions = (selected) => formats.map(f =>
+        `<option value="${escapeHtml(f)}"${f === selected ? ' selected' : ''}>${escapeHtml(f)}</option>`).join('');
 
       const primaryRow = `
         <div class="provider-api-key-row provider-endpoint-primary is-disabled">

@@ -4,6 +4,7 @@ const Logger = require('../../logger');
 const protocolBridge = require('../../protocol/bridge');
 const bridgeProxy = require('../../gateway/bridge-proxy');
 const { endpointCandidatesFor, makeEndpointProvider } = require('../../utils/provider-endpoints');
+const providerExtensionRegistry = require('../../utils/provider-extension-registry');
 const { getRequestMetrics } = require('../../utils/request-metrics');
 const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
 const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
@@ -31,7 +32,7 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
       if (isNative) {
         payload = buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
         if (!payload.input) return { invalidInput: true };
-      } else if (format !== 'openai') {
+      } else if (format !== 'openai' || providerExtensionRegistry.isRegisteredFormat(format)) {
         decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
         payload = bridgeProxy.buildUpstreamPayload(endpointProvider, decodedChatBody, { stream: true });
       } else if (upstreamModel === 'gpt-6-luna' && payload.tools?.length) {

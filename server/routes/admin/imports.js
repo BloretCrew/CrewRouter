@@ -130,10 +130,6 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
         if (entry && entry.key) keys.push(entry.key);
       }
 
-      if (keys.length === 0) {
-        return res.status(400).json({ error: '未找到有效的 API Key' });
-      }
-
       // 尝试从已知供应商匹配 base URL
       const providerHints = {
         'openai': 'https://api.openai.com',
@@ -150,6 +146,36 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
           importedFormat = k === 'google' ? 'gemini' : (k === 'anthropic' ? 'anthropic' : 'openai');
           break;
         }
+      }
+
+      // 插件凭据导入器：解析插件自定义凭据格式，优先提供 apiKey/baseUrl/format
+      let pluginImporter = null;
+      try {
+        const importerName = String(req.body.credential_importer || '').trim().toLowerCase();
+        if (importerName) {
+          pluginImporter = require('../../utils/provider-extension-registry').getCredentialImporter(importerName);
+          if (!pluginImporter) return res.status(400).json({ error: '凭据导入方式未注册或对应插件未启用' });
+        }
+      } catch (_) { pluginImporter = null; }
+      if (pluginImporter) {
+        try {
+          const parsed = await pluginImporter.parse(config, { providerName }) || {};
+          if (parsed.baseUrl || parsed.base_url) baseUrl = String(parsed.baseUrl || parsed.base_url).trim();
+          if (parsed.format) {
+            const fmt = String(parsed.format).trim().toLowerCase();
+            const supported = ['openai', 'anthropic', 'responses', 'gemini'].includes(fmt)
+              || require('../../utils/provider-extension-registry').isSupportedFormat(fmt);
+            if (supported) importedFormat = fmt;
+          }
+          const parsedKey = String(parsed.apiKey || parsed.api_key || '').trim();
+          if (parsedKey) keys.unshift(parsedKey);
+        } catch (error) {
+          return res.status(400).json({ error: `凭据导入方式 ${pluginImporter.name} 解析失败: ${error.message}` });
+        }
+      }
+
+      if (keys.length === 0) {
+        return res.status(400).json({ error: pluginImporter ? `凭据导入方式 ${pluginImporter.name} 未解析出 API Key` : '未找到有效的 API Key' });
       }
 
       const existing = await pool.query('SELECT id FROM providers WHERE id = $1', [effectiveProviderId]);

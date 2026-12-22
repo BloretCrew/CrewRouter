@@ -16,8 +16,9 @@ setProviderView(mode) {
           const pid = provider.id;
           const selected = this.selectedProviders.has(pid);
           const isScriptKey = (provider.key_mode || 'fixed') === 'script';
+          const isDynamicKey = typeof this._isDynamicKeyMode === 'function' ? this._isDynamicKeyMode(provider.key_mode || 'fixed') : isScriptKey;
           const lastError = provider.key_last_error;
-          const hasError = isScriptKey && lastError && lastError.trim();
+          const hasError = isDynamicKey && lastError && lastError.trim();
           const safePid = String(pid).replace(/'/g, "\\'");
 
           const hasTags = Array.isArray(provider.tags) && provider.tags.length > 0;
@@ -48,8 +49,8 @@ setProviderView(mode) {
                 <div class="admin-card-row">
                   <span class="admin-card-row-label">${t('密钥模式')}</span>
                   <span class="admin-card-row-value">
-                    ${isScriptKey
-                      ? `${'<span style="color:var(--warning);"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ' + t('脚本')}${hasError ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}" data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>` : ''}</span>`
+                    ${isDynamicKey
+                      ? `${'<span style="color:var(--warning);"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ' + escapeHtml(isScriptKey ? t('脚本') : (this._providerKeyModeLabel?.(provider.key_mode) || provider.key_mode))}${hasError ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}" data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>` : ''}</span>`
                       : ((provider.api_key_count || 0) > 1
                         ? `${'<span>' + t('固定 ·')}${provider.api_key_count} Key${provider.api_key_select_mode === 'weight' ? t(' · 权重') : ''}</span>`
                         : '<span style="color:var(--muted-foreground);">' + t('固定') + '</span>')}

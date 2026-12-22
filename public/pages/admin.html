@@ -2849,9 +2849,23 @@
               <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="覆盖默认的模型列表获取地址，留空则根据 Base URL 自动拼接">覆盖默认的模型列表获取地址，留空则根据 Base URL 自动拼接</span></small>
             </div>
             <div class="form-group">
+              <label for="providerModelSource"><span data-i18n="模型列表来源">模型列表来源</span></label>
+              <blora-select id="providerModelSource">
+                <blora-option value=""><span data-i18n="默认（HTTP 接口或 URL 推导）">默认（HTTP 接口或 URL 推导）</span></blora-option>
+              </blora-select>
+              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="由插件注册的自定义模型列表供给方式，可覆盖默认 HTTP /models 请求。">由插件注册的自定义模型列表供给方式，可覆盖默认 HTTP /models 请求。</span></small>
+            </div>
+            <div class="form-group">
               <label for="providerBillingRatesUrl">供应商价格目录 JSON URL（可选）</label>
               <input type="url" id="providerBillingRatesUrl" class="input" placeholder="留空则不从此供应商采集">
               <small style="color:var(--muted-foreground);margin-top:4px;display:block;">使用此供应商的主 API Key 请求。返回数组或含 data/models 数组的 JSON，模型 ID 需匹配本供应商模型。</small>
+            </div>
+            <div class="form-group">
+              <label for="providerBillingRatesParser"><span data-i18n="价格目录解析方式">价格目录解析方式</span></label>
+              <blora-select id="providerBillingRatesParser">
+                <blora-option value=""><span data-i18n="默认（内置 JSON 解析）">默认（内置 JSON 解析）</span></blora-option>
+              </blora-select>
+              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="由插件注册的价格目录解析器，可自定义抓取或解析价格报价。">由插件注册的价格目录解析器，可自定义抓取或解析价格报价。</span></small>
             </div>
             <div class="form-group">
               <label for="providerQuotaEnabled"><span data-i18n="额度查询">额度查询</span></label>
@@ -3019,6 +3033,13 @@
               <div id="providerProxyPoolHint" style="display:none;">
                 <p style="color:var(--muted-foreground);font-size:12px;margin:0;"><span data-i18n="将使用「系统设置 → 代理池设置」中的全局列表/订阅。限速（429）时会自动切换代理。">将使用「系统设置 → 代理池设置」中的全局列表/订阅。限速（429）时会自动切换代理。</span></p>
               </div>
+              <div class="form-group" style="margin-top:12px;">
+                <label for="providerProxyResolver"><span data-i18n="代理策略">代理策略</span></label>
+                <blora-select id="providerProxyResolver">
+                  <blora-option value=""><span data-i18n="默认（按上方代理方式）">默认（按上方代理方式）</span></blora-option>
+                </blora-select>
+                <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="由插件注册的代理解析策略，可按供应商动态返回代理地址列表。">由插件注册的代理解析策略，可按供应商动态返回代理地址列表。</span></small>
+              </div>
             </div>
           </div>
         </details>
@@ -3106,6 +3127,9 @@
             </div>
           </div>
         </details>
+
+        <!-- 插件插槽：供应商编辑表单扩展 -->
+        <div data-cr-slot="admin-providers:form"></div>
       </div>
       <div class="modal-footer provider-editor-footer">
         <span id="providerEditorPageStatus" role="status"></span>
@@ -3134,6 +3158,12 @@
         <div class="form-group">
           <label for="importProviderName"><span data-i18n="供应商名称">供应商名称 </span><span style="color:var(--destructive);">*</span></label>
           <input type="text" id="importProviderName" class="input" placeholder="例如: 我的 OpenAI, Claude 代理" data-i18n-placeholder="例如: 我的 OpenAI, Claude 代理">
+        </div>
+        <div class="form-group">
+          <label for="importCredentialImporter"><span data-i18n="凭据解析方式">凭据解析方式</span></label>
+          <blora-select id="importCredentialImporter">
+            <blora-option value=""><span data-i18n="内置解析">内置解析</span></blora-option>
+          </blora-select>
         </div>
         <div class="form-group">
           <label for="openCodeConfigText"><span data-i18n="配置内容 (JSON)">配置内容 (JSON)</span></label>

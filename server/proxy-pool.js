@@ -282,8 +282,38 @@ async function getGlobalProxies() {
  * - 供应商启用 + pool：供应商级列表/订阅，否则全局代理池
  * - 供应商未启用：若系统开启「为所有连接使用代理」，返回系统代理
  */
+async function resolvePluginProxyResolver(provider) {
+  if (!provider?.proxy_enabled) return null;
+  const name = String(provider.proxy_resolver || '').trim().toLowerCase();
+  if (!name) return null;
+  let entry = null;
+  try { entry = require('./utils/provider-extension-registry').getProxyResolver(name); } catch (_) { entry = null; }
+  if (!entry) return null;
+  let resolved;
+  try {
+    resolved = await entry.resolve(provider, { signal: AbortSignal.timeout(5000) });
+  } catch (error) {
+    Logger.warn(`[ProxyPool] 供应商 ${provider.id} 插件代理策略 ${name} 执行失败，回退内置策略: ${error.message}`);
+    return null;
+  }
+  const items = Array.isArray(resolved)
+    ? resolved
+    : (typeof resolved === 'string' ? [{ url: resolved }] : (resolved && typeof resolved === 'object' ? [resolved] : []));
+  const list = [];
+  items.forEach((item, index) => {
+    const rawUrl = typeof item === 'string' ? item : item?.url;
+    const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    if (!isValidProxyUrl(url)) return;
+    const rawId = typeof item === 'object' && item?.id != null ? String(item.id).slice(0, 64) : String(index);
+    list.push({ id: `plugin:${entry.pluginId}:${name}:${rawId}`, url, enabled: item?.enabled !== false });
+  });
+  return list.length ? list : null;
+}
+
 async function getProxies(provider, { logInvalidSingleProxy = false } = {}) {
   if (provider?.proxy_enabled) {
+    const pluginProxies = await resolvePluginProxyResolver(provider);
+    if (pluginProxies) return pluginProxies;
     const mode = (provider.proxy_mode || 'pool').toLowerCase();
 
     if (mode === 'single') {
@@ -666,7 +696,11 @@ async function proxyFetchTransport(url, options = {}) {
  */
 async function getProxyRoute(provider, affinityKey = null) {
   const proxies = (await getProxies(provider, { logInvalidSingleProxy: true })).filter(proxy => proxy.enabled !== false);
-  const usesPool = provider?.proxy_enabled && (provider.proxy_mode || 'pool').toLowerCase() !== 'single';
+  let hasPluginResolver = false;
+  if (provider?.proxy_enabled && provider.proxy_resolver) {
+    try { hasPluginResolver = require('./utils/provider-extension-registry').isRegisteredProxyResolver(provider.proxy_resolver); } catch (_) { hasPluginResolver = false; }
+  }
+  const usesPool = provider?.proxy_enabled && (hasPluginResolver ? proxies.length > 1 : (provider.proxy_mode || 'pool').toLowerCase() !== 'single');
   const attempted = new Set();
   const nextProxy = () => {
     const selected = usesPool ? selectBestProxy(proxies, provider.id, affinityKey, attempted) : proxies[0];

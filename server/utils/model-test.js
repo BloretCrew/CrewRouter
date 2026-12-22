@@ -7,6 +7,9 @@ const Logger = require('../logger');
 const { buildKeyAttemptOrder, getPrimaryApiKey } = require('./provider-keys');
 const { cleanBaseUrl, upstreamUrl, validateProviderUrl } = require('./url-validator');
 const proxyPool = require('../proxy-pool');
+const keyRefresher = require('../key-refresher');
+const providerExtensionRegistry = require('./provider-extension-registry');
+const { buildAuthHeaders } = require('./request-policy');
 const { canRetryUpstreamError } = require('./upstream-retry-policy');
 const { attachModelSeriesIcons } = require('./model-series');
 
@@ -231,8 +234,8 @@ async function testModel(modelId, userId, options = {}) {
     `SELECT m.id, m.name, m.upstream_model_id, m.enabled AS model_enabled, m.model_multiplier, m.cache_multiplier,
             m.image_ratio, m.automatic_billing_rates_enabled, m.series, m.icon_url,
             p.id AS provider_id, p.name AS provider_name, p.enabled AS provider_enabled,
-            p.base_url, p.api_key, p.api_keys, p.api_key_select_mode, p.format,
-            p.test_user_agent, p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system, p.proxy_pool
+            p.base_url, p.api_key, p.api_keys, p.api_key_select_mode, p.format, p.key_mode,
+            p.test_user_agent, p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system, p.proxy_pool, p.proxy_resolver
      FROM models m
      LEFT JOIN providers p ON m.provider = p.id
      WHERE m.id = $1`,
@@ -275,8 +278,21 @@ async function testModel(modelId, userId, options = {}) {
   const testUserAgent = normalizeTestUserAgent(model.test_user_agent);
   const rawFormat = String(model.format || 'openai').toLowerCase();
   const format = rawFormat === 'google' ? 'gemini' : rawFormat;
+  const pluginFormat = providerExtensionRegistry.getFormat(format);
   const upstreamModel = model.upstream_model_id || model.name || model.id;
-  const url = baseUrl ? buildTestUrl(baseUrl, format, upstreamModel) : '';
+  let url = '';
+  if (baseUrl) {
+    if (pluginFormat && typeof pluginFormat.buildTestUrl === 'function') {
+      url = String(pluginFormat.buildTestUrl(model, upstreamModel) || '');
+    } else if (pluginFormat && typeof pluginFormat.buildUrl === 'function') {
+      try {
+        const built = pluginFormat.buildUrl(model, upstreamModel, { stream: false });
+        url = String(typeof built === 'string' ? built : built?.url || '');
+      } catch (_) { url = ''; }
+    } else {
+      url = buildTestUrl(baseUrl, format, upstreamModel);
+    }
+  }
   Logger.info(`[模型测试] modelId=${modelId} name=${model.name} upstream=${upstreamModel} provider=${model.provider_name}(${model.provider_id}) format=${format} url=${url} ua=${testUserAgent ? 'custom' : 'default'} userId=${userId}`);
 
   if (!baseUrl) {
@@ -290,7 +306,19 @@ async function testModel(modelId, userId, options = {}) {
     return finish(r);
   }
 
-  const testBody = buildTestBody(upstreamModel, format);
+  let testBody;
+  if (pluginFormat && typeof pluginFormat.buildTestBody === 'function') {
+    testBody = pluginFormat.buildTestBody(upstreamModel, { provider: model });
+  } else if (pluginFormat && typeof pluginFormat.encodeRequest === 'function') {
+    testBody = pluginFormat.encodeRequest({
+      model: upstreamModel,
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }],
+      maxTokens: 16,
+      stream: false,
+    }, { stream: false, provider: model });
+  } else {
+    testBody = buildTestBody(upstreamModel, format);
+  }
   let proxyInfo = null;
   try {
     proxyInfo = await proxyPool.getProxyAgent(model);
@@ -302,7 +330,16 @@ async function testModel(modelId, userId, options = {}) {
   const doFetch = (reqUrl, opts) => proxyPool.proxyFetch(reqUrl, { ...opts, agent: proxyInfo?.agent, requestContext });
 
   const start = Date.now();
-  const keyAttempts = buildKeyAttemptOrder(model);
+  let keyAttempts = buildKeyAttemptOrder(model);
+  const keyMode = String(model.key_mode || 'fixed').toLowerCase();
+  if (keyMode !== 'fixed' && (keyMode === 'script' || providerExtensionRegistry.isRegisteredKeyMode(keyMode))) {
+    try {
+      const dynamicKey = await keyRefresher.ensureFreshKey({ ...model, id: model.provider_id });
+      if (dynamicKey) keyAttempts = [dynamicKey];
+    } catch (error) {
+      Logger.warn(`[模型测试] 获取动态密钥失败，回退固定 Key: ${error.message}`);
+    }
+  }
   const keys = keyAttempts.length ? keyAttempts : (getPrimaryApiKey(model) ? [getPrimaryApiKey(model)] : ['']);
 
   let response = null;
@@ -310,15 +347,8 @@ async function testModel(modelId, userId, options = {}) {
   for (let ki = 0; ki < keys.length; ki++) {
     const headers = {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${keys[ki]}`
+      ...buildAuthHeaders(format, keys[ki], { ...model, api_key: keys[ki] })
     };
-    if (format === 'anthropic') {
-      headers['x-api-key'] = keys[ki];
-      headers['anthropic-version'] = '2023-06-01';
-    } else if (format === 'gemini') {
-      delete headers.Authorization;
-      headers['x-goog-api-key'] = keys[ki];
-    }
     if (testUserAgent) headers['User-Agent'] = testUserAgent;
     if (isOpenCodeZenUrl(url)) applyOpenCodeTestHeaders(headers, testUserAgent);
     try {
@@ -368,8 +398,49 @@ async function testModel(modelId, userId, options = {}) {
     return finish(r);
   }
 
-  const usageInfo = extractTestUsage(data, format);
-  const content = extractTestContent(data, format);
+  let usageInfo;
+  let content;
+  if (pluginFormat && typeof pluginFormat.parseTestResponse === 'function') {
+    try {
+      const parsed = pluginFormat.parseTestResponse(data, { format, model, upstreamModel }) || {};
+      usageInfo = {
+        promptTokens: Number(parsed.promptTokens || 0),
+        completionTokens: Number(parsed.completionTokens || 0),
+        cachedTokens: Number(parsed.cachedTokens || 0),
+        imageTokens: parsed.imageTokens ?? null,
+        hasUsage: parsed.hasUsage !== undefined ? !!parsed.hasUsage : (Number(parsed.promptTokens || 0) + Number(parsed.completionTokens || 0) > 0),
+      };
+      content = String(parsed.content || '');
+    } catch (error) {
+      const r = failResult(modelMeta, `响应解析失败: ${error.message}`);
+      return finish(r);
+    }
+  } else if (pluginFormat && typeof pluginFormat.decodeResponse === 'function') {
+    try {
+      const parsed = pluginFormat.decodeResponse(data, { provider: model }) || {};
+      const usage = parsed.usage || {};
+      const promptTokens = Number(usage.promptTokens ?? usage.prompt_tokens ?? usage.inputTokens ?? usage.input_tokens ?? 0);
+      const completionTokens = Number(usage.completionTokens ?? usage.completion_tokens ?? usage.outputTokens ?? usage.output_tokens ?? 0);
+      const cachedTokens = Number(usage.cachedTokens ?? usage.cached_tokens ?? usage.cacheReadTokens ?? 0);
+      const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
+      content = parsed.content != null
+        ? String(parsed.content)
+        : blocks.filter(block => block?.type === 'text').map(block => block.text || '').join('');
+      usageInfo = {
+        promptTokens,
+        completionTokens,
+        cachedTokens,
+        imageTokens: null,
+        hasUsage: promptTokens + completionTokens > 0,
+      };
+    } catch (error) {
+      const r = failResult(modelMeta, `响应解析失败: ${error.message}`);
+      return finish(r);
+    }
+  } else {
+    usageInfo = extractTestUsage(data, format);
+    content = extractTestContent(data, format);
+  }
   if (!usageInfo.hasUsage && !String(content || '').trim()) {
     const r = failResult(modelMeta, '响应缺少 usage 信息，且没有返回内容');
     return finish(r);

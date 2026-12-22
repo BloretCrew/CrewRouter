@@ -3,6 +3,8 @@
   'use strict';
   Object.assign(parts, {
     _pluginQuotaModes: null,
+    _pluginProviderExtensions: null,
+    _pluginFormatOptions: null,
 
     async loadPluginQuotaModes() {
       try {
@@ -39,6 +41,109 @@
     _getPluginQuotaMode(mode) {
       if (!mode || !Array.isArray(this._pluginQuotaModes)) return null;
       return this._pluginQuotaModes.find(item => item.value === mode) || null;
+    },
+
+    async loadPluginProviderExtensions() {
+      try {
+        const res = await fetch('/api/plugins/provider-extensions');
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        this._pluginProviderExtensions = {
+          formats: Array.isArray(data.formats) ? data.formats : [],
+          keyModes: Array.isArray(data.keyModes) ? data.keyModes : [],
+          modelSources: Array.isArray(data.modelSources) ? data.modelSources : [],
+          billingRateParsers: Array.isArray(data.billingRateParsers) ? data.billingRateParsers : [],
+          proxyResolvers: Array.isArray(data.proxyResolvers) ? data.proxyResolvers : [],
+          credentialImporters: Array.isArray(data.credentialImporters) ? data.credentialImporters : []
+        };
+        this._pluginFormatOptions = this._pluginProviderExtensions.formats;
+        this._renderPluginProviderExtensionOptions();
+      } catch (_) { /* 插件服务未启用时静默 */ }
+    },
+
+    _renderPluginProviderExtensionOptions() {
+      const ext = this._pluginProviderExtensions;
+      if (!ext) return;
+      const targets = [
+        ['providerFormat', ext.formats, 'plugin-format'],
+        ['providerKeyMode', ext.keyModes, 'plugin-key-mode'],
+        ['providerModelSource', ext.modelSources, 'plugin-model-source'],
+        ['providerBillingRatesParser', ext.billingRateParsers, 'plugin-billing-rate-parser'],
+        ['providerProxyResolver', ext.proxyResolvers, 'plugin-proxy-resolver'],
+        ['importCredentialImporter', ext.credentialImporters, 'plugin-credential-importer']
+      ];
+      for (const [id, list, attr] of targets) {
+        const select = document.getElementById(id);
+        if (!select) continue;
+        select.querySelectorAll(`blora-option[data-${attr}]`).forEach(el => el.remove());
+        for (const item of list || []) {
+          if (!item || !item.value) continue;
+          const option = document.createElement('blora-option');
+          option.setAttribute('value', item.value);
+          option.setAttribute(attr, item.pluginId || 'plugin');
+          option.textContent = item.label || item.value;
+          select.appendChild(option);
+        }
+      }
+      const pending = this._pendingProviderFormValues;
+      if (pending) {
+        for (const [id, value] of Object.entries(pending)) {
+          const el = document.getElementById(id);
+          if (el && value) el.value = value;
+        }
+        this._pendingProviderFormValues = null;
+        this._syncEndpointFormatOptions();
+      }
+    },
+
+    _ensurePluginProviderExtensions() {
+      this._renderPluginProviderExtensionOptions();
+      if (this._pluginProviderExtensions === null) {
+        this.loadPluginProviderExtensions();
+      }
+      if (Array.isArray(this._pluginFormatOptions)) {
+        this._syncEndpointFormatOptions();
+      }
+    },
+
+    _pluginFormatValues() {
+      const builtins = ['openai', 'anthropic', 'responses', 'gemini'];
+      const pluginFormats = (this._pluginProviderExtensions?.formats || [])
+        .map(item => String(item.value || '').toLowerCase())
+        .filter(Boolean);
+      return [...builtins, ...pluginFormats.filter(v => !builtins.includes(v))];
+    },
+
+    _getProviderExtensionValues() {
+      return {
+        model_source: document.getElementById('providerModelSource')?.value || '',
+        billing_rates_parser: document.getElementById('providerBillingRatesParser')?.value || '',
+        proxy_resolver: document.getElementById('providerProxyResolver')?.value || ''
+      };
+    },
+
+    _syncEndpointFormatOptions() {
+      const select = document.getElementById('providerFormat');
+      if (!select) return;
+      const primaryFormat = select.value || 'openai';
+      if (typeof this._renderProviderEndpointRows === 'function') {
+        this._renderProviderEndpointRows();
+      }
+      if (select.value !== primaryFormat) select.value = primaryFormat;
+      this._syncProviderEndpointPrimaryRow?.();
+    },
+
+    _providerKeyModeLabel(mode) {
+      if (!mode || mode === 'fixed') return t('固定密钥（传统模式）');
+      if (mode === 'script') return t('脚本刷新（动态密钥）');
+      const entry = (this._pluginProviderExtensions?.keyModes || []).find(item => item.value === mode);
+      return entry?.label || mode;
+    },
+
+    _isDynamicKeyMode(mode) {
+      if (!mode || mode === 'fixed') return false;
+      if (mode === 'script') return true;
+      return (this._pluginProviderExtensions?.keyModes || []).some(item => item.value === mode);
     },
 
     _clearProviderEditorErrors() {
@@ -127,7 +232,7 @@
       const keyScript = document.getElementById('providerKeyScript')?.value || '';
       const keyInterval = parseInt(document.getElementById('providerKeyRefreshInterval')?.value, 10);
       if (keyMode === 'script' && !keyScript.trim()) add('providerKeyScript', 1, t('脚本模式下必须填写密钥刷新脚本'));
-      if (keyMode === 'script' && (!Number.isFinite(keyInterval) || keyInterval < 60)) add('providerKeyRefreshInterval', 1, t('刷新间隔不能少于 60 秒'));
+      if (this._isDynamicKeyMode(keyMode) && (!Number.isFinite(keyInterval) || keyInterval < 60)) add('providerKeyRefreshInterval', 1, t('刷新间隔不能少于 60 秒'));
 
       const quotaEnabled = document.getElementById('providerQuotaEnabled')?.value === 'true';
       const quotaMode = document.getElementById('providerQuotaMode')?.value || 'script';
@@ -176,6 +281,7 @@
     showAddProviderModal(source = 'panel') {
       this._initProviderEditorSession(source);
       this._ensurePluginQuotaModes();
+      this._ensurePluginProviderExtensions();
       document.getElementById('providerModalTitle').textContent = t('添加供应商');
       document.getElementById('providerId').value = '';
       document.getElementById('providerName').value = '';
@@ -183,6 +289,7 @@
       document.getElementById('providerApiKey').value = '';
       document.getElementById('providerModelsUrl').value = '';
       document.getElementById('providerFormat').value = 'openai';
+      this._pendingProviderFormValues = null;
       document.getElementById('providerEnabled').value = 'true';
       const quotaEl = document.getElementById('providerQuotaEnabled');
       if (quotaEl) quotaEl.value = 'false';
@@ -241,6 +348,10 @@
       this.renderProviderApiKeysEditor([{ key: '', weight: 1, label: this._defaultKeyLabel(0) }]);
       this.renderProviderEndpointsEditor([]);
       this.toggleKeyMode();
+      for (const id of ['providerModelSource', 'providerBillingRatesParser', 'providerProxyResolver']) {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      }
 
       this._setProviderProxyForm({
         proxy_enabled: false,
@@ -266,6 +377,7 @@
       this.showModal('addProviderModal');
       this._updateProviderEditorSummary();
       this._focusProviderEditorFirstField();
+      window.CrewPluginRuntime?.renderSlotsFor?.('admin-providers');
     },
 
     async lookupProviderInfo() {
@@ -295,6 +407,7 @@
     editProvider(provider, source = 'panel') {
       this._initProviderEditorSession(source);
       this._ensurePluginQuotaModes();
+      this._ensurePluginProviderExtensions();
       document.getElementById('providerModalTitle').textContent = t('编辑供应商');
       document.getElementById('providerId').value = provider.id;
       document.getElementById('providerName').value = provider.name;
@@ -302,7 +415,20 @@
       document.getElementById('providerApiKey').value = '';
       document.getElementById('providerModelsUrl').value = provider.models_url || '';
       document.getElementById('providerBillingRatesUrl').value = provider.billing_rates_url || '';
+      const modelSourceEl = document.getElementById('providerModelSource');
+      if (modelSourceEl) modelSourceEl.value = provider.model_source || '';
+      const billingParserEl = document.getElementById('providerBillingRatesParser');
+      if (billingParserEl) billingParserEl.value = provider.billing_rates_parser || '';
+      const proxyResolverEl = document.getElementById('providerProxyResolver');
+      if (proxyResolverEl) proxyResolverEl.value = provider.proxy_resolver || '';
       document.getElementById('providerFormat').value = provider.format;
+      this._pendingProviderFormValues = {
+        providerFormat: provider.format || 'openai',
+        providerKeyMode: provider.key_mode || 'fixed',
+        providerModelSource: provider.model_source || '',
+        providerBillingRatesParser: provider.billing_rates_parser || '',
+        providerProxyResolver: provider.proxy_resolver || ''
+      };
       document.getElementById('providerEnabled').value = provider.enabled.toString();
       const quotaEl = document.getElementById('providerQuotaEnabled');
       if (quotaEl) quotaEl.value = (provider.quota_enabled || false).toString();
@@ -394,6 +520,7 @@
       this.showModal('addProviderModal');
       this._updateProviderEditorSummary();
       this._focusProviderEditorFirstField();
+      window.CrewPluginRuntime?.renderSlotsFor?.('admin-providers');
     },
 
     async saveProvider() {
@@ -422,6 +549,7 @@
       const key_mode = document.getElementById('providerKeyMode')?.value || 'fixed';
       const key_script = document.getElementById('providerKeyScript')?.value || '';
       const key_refresh_interval = parseInt(document.getElementById('providerKeyRefreshInterval')?.value) || 3600;
+      const extensionFields = this._getProviderExtensionValues();
       const proxyFields = this._collectProviderProxyFromForm();
       const content_type_mode = document.getElementById('providerContentTypeMode')?.value || 'hardcoded';
       const forward_headers = document.getElementById('providerForwardHeaders')?.value !== 'false';
@@ -457,6 +585,7 @@
           ark_service: document.getElementById('providerArkService')?.value.trim() || 'ark',
           ark_usage_action: document.getElementById('providerArkAction')?.value.trim() || (quota_mode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'),
           ark_usage_params: document.getElementById('providerArkParams')?.value.trim() || '{}',
+          ...extensionFields,
           ...proxyFields
         };
         if (cpaConfig) {
@@ -552,7 +681,15 @@
       if (section) {
         section.style.display = mode === 'script' ? 'block' : 'none';
       }
-      this._syncProviderFixedKeysVisibility();
+      const dynamic = this._isDynamicKeyMode(mode);
+      const fixedSection = document.getElementById('providerFixedKeysSection');
+      if (fixedSection) {
+        fixedSection.style.opacity = dynamic ? '0.65' : '1';
+      }
+      const selectMode = document.getElementById('providerKeySelectModeWrap');
+      if (selectMode) {
+        selectMode.style.display = dynamic ? 'none' : 'flex';
+      }
     },
 
     // 供应商代理表单：填充

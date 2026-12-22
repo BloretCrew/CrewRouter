@@ -36,6 +36,7 @@ const {
 } = require('../../utils/provider-endpoints');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const protocolBridge = require('../../protocol/bridge');
+const providerExtensionRegistry = require('../../utils/provider-extension-registry');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
@@ -306,7 +307,7 @@ async function handleChatCompletion(req, res) {
       result = await runWithEndpointFallback(provider, req, res, suppressErrorResponse, 'chat', async (pwk, keyOpts) => {
         providerWithKey = pwk;
         const proxyOpts = { routeParameters, suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };
-        if (pwk.format === 'gemini') {
+        if (pwk.format === 'gemini' || providerExtensionRegistry.isRegisteredFormat(pwk.format)) {
           return proxyViaBridge({
             provider: pwk,
             model,

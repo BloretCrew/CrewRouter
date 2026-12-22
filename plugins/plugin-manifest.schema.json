@@ -41,7 +41,7 @@
       }
     },
     "pages": { "type": "array", "items": { "type": "object", "required": ["path", "title", "entry"], "properties": { "path": { "type": "string" }, "title": { "type": "string" }, "entry": { "type": "string" }, "area": { "type": "string" } } } },
-    "slots": { "type": "array", "items": { "type": "object", "required": ["page", "position", "render"], "properties": { "page": { "type": "string" }, "position": { "type": "string" }, "render": { "type": "string" } } } },
+    "slots": { "type": "array", "items": { "type": "object", "required": ["page", "position", "render"], "properties": { "page": { "type": "string" }, "position": { "type": "string" }, "render": { "type": "string" }, "entry": { "type": "string" } } } },
     "routes": { "type": "array", "items": { "type": "object", "required": ["method", "path"], "properties": { "method": { "enum": ["get", "post", "put", "patch", "delete"] }, "path": { "type": "string" }, "auth": { "enum": ["user", "admin", "none"] } } } },
     "cron": { "type": "array", "items": { "type": "object", "required": ["expr", "handler"], "properties": { "expr": { "type": "string" }, "handler": { "type": "string" } } } },
     "themes": { "type": "array", "items": { "type": "object", "required": ["id", "entry"], "properties": { "id": { "type": "string" }, "entry": { "type": "string" }, "js": { "type": "string" } } } }

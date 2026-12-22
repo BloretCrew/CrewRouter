@@ -7,6 +7,24 @@ const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateProviderUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { parseDataUri, mediaTypeFromMime } = require('../protocol/gemini-schema');
+const extensionRegistry = require('../utils/provider-extension-registry');
+
+function pluginFormatFor(format) {
+  try {
+    return extensionRegistry.getFormat(format);
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizePluginUrl(raw) {
+  const text = String(raw || '').trim();
+  if (!text || /[\r\n\u0000]/.test(text)) throw new Error('Plugin provider format returned an invalid URL');
+  let parsed;
+  try { parsed = new URL(text); } catch (_) { throw new Error('Plugin provider format returned an invalid URL'); }
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Plugin provider format URL must use http:// or https://');
+  return parsed.toString();
+}
 
 const MEDIA_LIMIT_BYTES = 25 * 1024 * 1024;
 const MEDIA_TIMEOUT_MS = 20000;
@@ -26,6 +44,12 @@ function buildUpstreamEndpoint(provider, model, options = {}) {
   const format = String(provider?.format || 'openai');
   const base = cleanBaseUrl(provider?.base_url || '');
   const stream = !!options.stream;
+  const pluginFormat = pluginFormatFor(format);
+  if (pluginFormat) {
+    const built = pluginFormat.buildUrl(provider, model, { ...options, stream });
+    const url = normalizePluginUrl(typeof built === 'string' ? built : built?.url);
+    return { url, format };
+  }
   if (format === 'gemini') {
     const action = options.action || (stream ? 'streamGenerateContent' : 'generateContent');
     let url = upstreamUrl(base, `/models/${encodeModelPath(model)}:${action}`, '/v1beta');
@@ -38,11 +62,32 @@ function buildUpstreamEndpoint(provider, model, options = {}) {
 }
 
 function providerAuthHeaders(provider) {
-  return buildAuthHeaders(provider?.format || 'openai', provider?.api_key);
+  const format = String(provider?.format || 'openai');
+  const pluginFormat = pluginFormatFor(format);
+  if (pluginFormat) {
+    const headers = typeof pluginFormat.authHeaders === 'function' ? pluginFormat.authHeaders(provider) : null;
+    if (headers && typeof headers === 'object' && !Array.isArray(headers)) {
+      const out = {};
+      for (const [name, value] of Object.entries(headers)) {
+        if (!/^[A-Za-z0-9-]{1,128}$/.test(String(name)) || value == null || /[\r\n]/.test(String(value))) continue;
+        out[name] = String(value);
+      }
+      return out;
+    }
+  }
+  return buildAuthHeaders(format, provider?.api_key, provider);
 }
 
 function buildUpstreamPayload(provider, ir, options = {}) {
   const format = String(provider?.format || 'openai');
+  const pluginFormat = pluginFormatFor(format);
+  if (pluginFormat) {
+    const body = pluginFormat.encodeRequest(ir, { stream: !!options.stream, provider });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new Error(`Plugin provider format ${format} returned an invalid request body`);
+    }
+    return body;
+  }
   const body = protocolBridge.encodeRequest(format, ir, {
     quirks: protocolBridge.getDialectCapability?.(format)?.quirks
   });
@@ -62,10 +107,23 @@ function buildUpstreamPayload(provider, ir, options = {}) {
 }
 
 function decodeUpstreamResponse(format, body) {
+  const pluginFormat = pluginFormatFor(format);
+  if (pluginFormat) {
+    const ir = pluginFormat.decodeResponse(body || {}, { provider: null });
+    if (!ir || typeof ir !== 'object' || Array.isArray(ir)) {
+      throw new Error(`Plugin provider format ${format} returned an invalid response`);
+    }
+    return ir;
+  }
   return protocolBridge.decodeResponse(format, body || {});
 }
 
 function isTerminalEvent(format, event) {
+  const pluginFormat = pluginFormatFor(format);
+  if (pluginFormat) {
+    if (typeof pluginFormat.isTerminal === 'function') return !!pluginFormat.isTerminal(event);
+    return Boolean(event?.finishReason || event?.terminal || event?.eventType === 'finish');
+  }
   switch (format) {
     case 'anthropic': return event.eventType === 'message_stop';
     case 'responses': return event.eventType === 'response.completed' || event.eventType === 'response.incomplete';
@@ -101,6 +159,14 @@ function parseFrame(format, frame, mergeUsage) {
     error.status = Number(upstreamError?.code) || 502;
     throw error;
   }
+  const pluginFormat = pluginFormatFor(format);
+  if (pluginFormat) {
+    const event = parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)
+      ? null
+      : pluginFormat.decodeStreamEvent(mergeUsage(parsed), { mergeUsage });
+    if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+    return { event, terminal: isTerminalEvent(format, event) };
+  }
   const event = protocolBridge.decodeStreamEvent(format, mergeUsage(parsed));
   return { event, terminal: isTerminalEvent(format, event) };
 }
@@ -121,13 +187,15 @@ async function* readUpstreamEvents(response, format, options = {}) {
   const readChunk = createUpstreamSSEChunkReader(frame => {
     const parsed = parseFrame(format, frame, mergeUsage);
     if (!parsed) return;
+    const pluginFormat = !!pluginFormatFor(format);
     if (parsed.done) {
-      if (format !== 'openai' && !terminal) throw incompleteStream();
+      if (format !== 'openai' && !pluginFormat && !terminal) throw incompleteStream();
       finished = true;
       return { stop: true };
     }
     terminal ||= parsed.terminal;
-    finished = parsed.terminal && format !== 'gemini';
+    const pluginExplicitTerminal = pluginFormat && typeof pluginFormatFor(format)?.isTerminal === 'function';
+    finished = parsed.terminal && format !== 'gemini' && (!pluginFormat || pluginExplicitTerminal);
     return { value: parsed.event, stop: finished };
   });
   signal?.addEventListener('abort', onAbort, { once: true });
@@ -286,6 +354,7 @@ function usageFromIrResponse(ir) {
 
 module.exports = {
   MEDIA_LIMIT_BYTES,
+  pluginFormatFor,
   encodeModelPath,
   buildUpstreamEndpoint,
   providerAuthHeaders,

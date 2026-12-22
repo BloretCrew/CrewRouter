@@ -65,7 +65,7 @@ _bindProviderEditorEvents() {
       const format = document.getElementById('providerFormat')?.value || 'openai';
       const enabled = document.getElementById('providerEnabled')?.value !== 'false';
       const keyMode = document.getElementById('providerKeyMode')?.value || 'fixed';
-      host.innerHTML = `${name ? `<strong>${escapeHtml(name)}</strong>` : `<span>${t('新供应商')}</span>`}<span class="blora-badge" data-variant="${enabled ? 'success' : 'danger'}">${t(enabled ? t('启用') : t('禁用'))}</span><span>${escapeHtml(formatDisplayName(format))}</span><span>${keyMode === 'script' ? t('脚本刷新（动态密钥）') : t('固定密钥（传统模式）')}</span>`;
+      host.innerHTML = `${name ? `<strong>${escapeHtml(name)}</strong>` : `<span>${t('新供应商')}</span>`}<span class="blora-badge" data-variant="${enabled ? 'success' : 'danger'}">${t(enabled ? t('启用') : t('禁用'))}</span><span>${escapeHtml(formatDisplayName(format))}</span><span>${escapeHtml(this._providerKeyModeLabel?.(keyMode) || (keyMode === 'script' ? t('脚本刷新（动态密钥）') : t('固定密钥（传统模式）')))}</span>`;
     },
 
     _focusProviderEditorFirstField() {

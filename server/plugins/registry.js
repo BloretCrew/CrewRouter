@@ -216,6 +216,7 @@ function unloadOne(id) {
   require('./events').unsubscribePluginEvents(id);
   hooksBus.unsubscribePlugin(id);
   try { require('../utils/quota-mode-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/provider-extension-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
   clearPluginCron(id);
   taskHandlers.delete(id);
   for (const key of exposedHandlers.keys()) {
