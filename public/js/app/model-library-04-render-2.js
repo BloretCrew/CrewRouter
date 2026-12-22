@@ -303,7 +303,7 @@ async _expandLibraryProvidersInitial(container) {
       }
       if (details.estimate === '50_50_initial') notes.push(t('新模型按输入/输出均价估算初始倍率'));
       if (notes.length) rows.push(`<span class="ml-mult-tip-note">${escapeHtml(notes.join(' · '))}</span>`);
-      return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom" onclick="event.stopPropagation()"' : 'tabindex="-1"'}>
+      return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>
         ${showPrices ? `<button type="button" class="ml-mult-value">${escapeHtml(text)}</button>` : `<span class="ml-mult-value">${escapeHtml(text)}</span>`}
         <span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span>
       </span>`;
