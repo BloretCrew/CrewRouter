@@ -30,6 +30,27 @@ CrewRouter 目前已经有一套可用的会话时间线、工具折叠、AI 总
 
 建议先做 **身份统一与会话卫生**（P0），再做 **客户端识别注册表与协议归一化**（P1），最后完善 **会话标题/管理/检索与展示**（P2）。详细方案见第四节。
 
+### 务实修订：不必照搬 magpie 的严格规则
+
+magpie 是本地桌面应用，很多严格约束是为它的本机文件读取、多 agent 共存和反作弊场景服务的。CrewRouter 是中心化多用户网关，不需要逐条对齐：
+
+- **不需要坚持“无显式 session ID 就不算会话”**。保留现有兜底、提示词指纹和 `unknown` 都可以；重点只是把最影响使用的 header 缺口补上，并避免大量噪声会话挤占列表和摘要。
+- **不需要一次统一所有会话键或迁移 v3**。先让 retention/purge/compress 用 `COALESCE(logicalSessionKey, attribution.sessionId)` 兼容两种口径、修掉误删即可；新列/迁移可以以后按需要做。
+- **不需要完整 purpose 枚举、结构化摘要、独立元数据表、全文索引**。这些小工程不是当前必须；先修过滤、筛选、压力指标、helper 命名等直接问题更划算。
+- **不需要照抄本地功能**：原生会话文件读取、按 agent 读取授权、carry/relocate、录制显式 opt-in、回收站、插件 agent 注册表、本机进程识别，都是 magpie 作为本机应用才需要的；CrewRouter 可忽略。
+- 下文 P0/P1/P2 当作**可挑选的问题清单**，不是必须全部执行的门槛。
+
+如果只想做一小步，宽松版最小改动建议：
+
+1. `session-identity.js` 补读常用 header（`x-opencode-session`、`x-claude-code-session-id`、`session_id`、`x-session-affinity`、`x-conversation-id`、`client_metadata.thread_id`），并兼容 Claude `metadata.user_id` 的字符串格式。
+2. `usage-retention-sql.js` 的会话判断改成与 `usage-session-sql.js` 相同的 `COALESCE` 口径，避免只有 `session_identity` 的记录被当作“无主记录”提前清理。
+3. 会话视图排除明显内部记录（`request_type='model_trace'`、`history_hidden`、`call_purpose=session_summary`）；至少给内部调用打上标记，不让它们继续制造 `unknown-v2` 会话。
+4. 前端会话卡片优先显示标题或首条用户文本，而不是 `session-v2:...` 哈希前缀；`pressureLevel` 改用最近一次请求的上下文 token 数。
+5. `listing-queries.js` 的 `sourceFilter` 也应用到 `client_agg`；搜索的 source 过滤放进 SQL；helper 的 `claude`/`qwen` 自动映射到 `claude_code`/`qwen_code`。
+6. `sessions-view-data.js` 增加 Responses `input` 和 Gemini `contents/parts` 的基本解析，让这两类会话至少有内容。
+
+其余项（FTS、重命名/删除/导出、完整注册表、结构化摘要、摘要过期标记、会话键 v3 迁移）都可以按实际需求再做，不影响当前功能可用。
+
 ---
 
 ## 二、magpie 的会话分类与整理模型
@@ -280,7 +301,9 @@ COALESCE(
 6. **列表/详情/摘要的日期与清理一致性**
    - 会话列表默认 7 天、最大 90 天；搜索 7 天；详情 90 天；压缩/清理按配置保留；清理在未压缩时可能只清理无主记录，压缩后才能清理已归档会话。建议把"列表可见范围/详情可见范围/压缩/清理"统一成同一份 retention 配置和文档，并明确被清理记录是否会从会话列表消失；`history_hidden`/内部记录需显式过滤。
 
-### 3.5 建议的改动优先级（落地顺序）
+### 3.5 建议的改动优先级（完整方案，可挑选）
+
+> 本节是严格对标 magpie 的完整清单，不是必须全做；优先参考前面“务实修订”里的宽松版最小改动。
 
 **P0（先修复会话正确性，避免继续产生脏数据）**
 
