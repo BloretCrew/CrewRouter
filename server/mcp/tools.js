@@ -7,6 +7,8 @@ const {
   sanitizePayload,
 } = require('./contract-engine');
 
+const pluginToolRegistry = require('../utils/plugin-tool-registry');
+
 function textResult(data, isError = false) {
   const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
   return {
@@ -639,13 +641,31 @@ const TOOL_DEFINITIONS = [
 const TOOL_BY_NAME = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, tool]));
 
 function listVisibleTools(authContext) {
-  return TOOL_DEFINITIONS
+  const builtin = TOOL_DEFINITIONS
     .filter((tool) => canUseTool(tool, authContext))
     .map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  const pluginTools = pluginToolRegistry.listPluginTools()
+    .filter((tool) => canUseTool(tool, authContext))
+    .map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  return [...builtin, ...pluginTools];
 }
 
 async function executeTool(name, args, context) {
   const tool = TOOL_BY_NAME.get(name);
+  if (!tool && pluginToolRegistry.isPluginTool(name)) {
+    const entry = pluginToolRegistry.get(name);
+    if (!canUseTool(entry, context.authContext)) {
+      return textResult({ ok: false, error: `当前账号或令牌权限不足，无法调用 ${name}` }, true);
+    }
+    const result = await pluginToolRegistry.execute(name, args || {}, {
+      userId: context.authContext?.userId ?? null,
+      isAdmin: context.authContext?.isAdmin === true,
+      authType: context.authContext?.authType || null,
+      approved: true,
+    });
+    const isError = !!(result && (result.error || result.code === 'invalid_arguments'));
+    return textResult({ ok: !isError, ...result }, isError);
+  }
   if (!tool) {
     return textResult({ ok: false, error: `未知工具: ${name}` }, true);
   }

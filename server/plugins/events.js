@@ -3,6 +3,7 @@
 const subscriptions = new Map();
 const MAX_EVENT_BYTES = 32 * 1024;
 const lastHealthState = new Map();
+const lastProviderHealthState = new Map();
 const lastQuotaThreshold = new Map();
 const deliveryQueue = [];
 let deliveryTimer = null;
@@ -12,6 +13,19 @@ const EVENT_DEFINITIONS = Object.freeze({
   'plugin.lifecycle.v1': { permissions: ['events:subscribe'], fields: ['pluginId', 'action', 'version'] },
   'model.health.changed.v1': { permissions: ['events:subscribe', 'models:read'], fields: ['modelId', 'health', 'statusCode', 'observedAt'] },
   'quota.threshold.v1': { permissions: ['events:subscribe', 'usage:read'], fields: ['scope', 'remaining', 'threshold', 'observedAt'] },
+  'gateway.request.completed.v1': { permissions: ['events:subscribe'], fields: ['model', 'providerId', 'requestType', 'statusCode', 'latencyMs', 'observedAt'] },
+  'gateway.request.failed.v1': { permissions: ['events:subscribe'], fields: ['model', 'providerId', 'requestType', 'statusCode', 'errorType', 'latencyMs', 'observedAt'] },
+  'usage.recorded.v1': { permissions: ['events:subscribe'], fields: ['recordId', 'userId', 'model', 'providerId', 'requestType', 'tokensUsed', 'points', 'observedAt'] },
+  'apikey.created.v1': { permissions: ['events:subscribe'], fields: ['keyId', 'keyPrefix', 'userId', 'observedAt'] },
+  'apikey.updated.v1': { permissions: ['events:subscribe'], fields: ['keyId', 'keyPrefix', 'userId', 'field', 'observedAt'] },
+  'apikey.revoked.v1': { permissions: ['events:subscribe'], fields: ['keyId', 'keyPrefix', 'userId', 'observedAt'] },
+  'apikey.deleted.v1': { permissions: ['events:subscribe'], fields: ['keyId', 'keyPrefix', 'userId', 'observedAt'] },
+  'apikey.rotated.v1': { permissions: ['events:subscribe'], fields: ['keyId', 'keyPrefix', 'userId', 'observedAt'] },
+  'provider.health.changed.v1': { permissions: ['events:subscribe'], fields: ['providerId', 'health', 'statusCode', 'observedAt'] },
+  'quota.updated.v1': { permissions: ['events:subscribe', 'usage:read'], fields: ['providerId', 'ok', 'source', 'observedAt'] },
+  'policy.hit.v1': { permissions: ['events:subscribe'], fields: ['policyId', 'policyName', 'action', 'userId', 'username', 'observedAt'] },
+  'balance.low.v1': { permissions: ['events:subscribe'], fields: ['userId', 'remaining', 'threshold', 'observedAt'] },
+  'task.failed.v1': { permissions: ['events:subscribe'], fields: ['pluginId', 'taskId', 'taskName', 'attempts', 'observedAt'] },
 });
 
 function sanitize(eventName, value) {
@@ -48,6 +62,7 @@ function unsubscribePluginEvents(pluginId) {
 
 function resetEventStateForTests() {
   lastHealthState.clear();
+  lastProviderHealthState.clear();
   lastQuotaThreshold.clear();
   deliveryQueue.length = 0;
 }
@@ -74,6 +89,12 @@ function scheduleDelivery() {
 function publish(eventName, value) {
   const event = sanitize(eventName, value);
   const payload = event.payload;
+  if (eventName === 'provider.health.changed.v1') {
+    const key = String(payload.providerId || '');
+    const next = String(payload.health || 'unknown');
+    if (!key || lastProviderHealthState.get(key) === next) return null;
+    lastProviderHealthState.set(key, next);
+  }
   if (eventName === 'model.health.changed.v1') {
     const key = String(payload.modelId || '');
     const next = String(payload.health || 'unknown');

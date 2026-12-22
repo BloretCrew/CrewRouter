@@ -45,6 +45,7 @@ async function withApiKeyWrite(req, res, options, write) {
   let responseBody;
   let statusCode = 200;
   const invalidations = new Set();
+  const lifecycleEvents = [];
   const reply = {
     status(code) { statusCode = code; return this; },
     json(body) { responseBody = body; return this; },
@@ -61,7 +62,12 @@ async function withApiKeyWrite(req, res, options, write) {
     } else if (options.memberOnly && access.is_owner) {
       reply.status(403).json({ error: '发起者不能退出自己的密钥，请使用成员管理或删除密钥' });
     } else {
-      await write(client, reply, id => invalidations.add(Number(id)), access);
+      await write(client, reply, (id, event) => {
+        invalidations.add(Number(id));
+        if (event && event.action) {
+          lifecycleEvents.push({ action: String(event.action), payload: { ...event.payload, keyId: Number(id) } });
+        }
+      }, access);
     }
     await client.query(statusCode < 400 ? 'COMMIT' : 'ROLLBACK');
     transactionOpen = false;
@@ -77,6 +83,16 @@ async function withApiKeyWrite(req, res, options, write) {
     for (const id of invalidations) {
       try { await invalidateApiKeyCacheByKeyId(id); }
       catch (error) { Logger.warn('[API Key 缓存失效] 写入已提交:', error.message); }
+    }
+    if (lifecycleEvents.length) {
+      const { emitKeyLifecycle } = require('../../utils/plugin-key-events');
+      for (const event of lifecycleEvents) {
+        await emitKeyLifecycle(event.action, {
+          ...event.payload,
+          userId: req.authUser?.id ?? null,
+          username: req.authUser?.username || null,
+        });
+      }
     }
   }
   return res.status(statusCode).json(responseBody);

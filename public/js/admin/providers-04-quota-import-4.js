@@ -76,6 +76,94 @@ async resetQuotaScript() {
       if (textarea) textarea.placeholder = isGrok ? '{"access_token":"...","user_id":"..."}' : '{"tokens":{"access_token":"...","refresh_token":"..."}}';
     },
 
+    // 插件额度配置字段：显示在供应商编辑弹窗内（providerPluginQuotaFields）。
+    _renderPluginQuotaConfigFields(mode, values = {}) {
+      const container = document.getElementById('providerPluginQuotaFields');
+      if (!container) return;
+      const pluginMode = this._getPluginQuotaMode(mode);
+      const fields = Array.isArray(pluginMode?.configFields) ? pluginMode.configFields : [];
+      if (!pluginMode || !fields.length) {
+        container.style.display = 'none';
+        setHTML(container, '');
+        return;
+      }
+      let parsed = values && typeof values === 'object' && !Array.isArray(values) ? values : {};
+      if (typeof values === 'string') {
+        try { parsed = JSON.parse(values) || {}; } catch (_) { parsed = {}; }
+      }
+      container.style.display = 'block';
+      const html = fields.map(field => {
+        const key = `pluginQuota_${field.key}`;
+        const current = parsed[field.key] !== undefined ? parsed[field.key] : (field.default !== undefined ? field.default : '');
+        const label = escapeHtml(field.label || field.key) + (field.required ? ' *' : '');
+        const desc = field.description ? `<small style="display:block;color:var(--muted-foreground);margin-top:4px;">${escapeHtml(field.description)}</small>` : '';
+        if (field.options && field.options.length) {
+          const opts = field.options.map(opt => {
+            const val = opt && typeof opt === 'object' ? opt.value : opt;
+            const text = opt && typeof opt === 'object' ? (opt.label ?? opt.value) : opt;
+            return `<option value="${escapeHtml(String(val))}" ${String(current) === String(val) ? 'selected' : ''}>${escapeHtml(String(text))}</option>`;
+          }).join('');
+          return `<div class="form-group" data-plugin-quota-field="${escapeHtml(field.key)}"><label for="${key}">${label}</label><select class="select" id="${key}"><option value=""></option>${opts}</select>${desc}</div>`;
+        }
+        if (field.type === 'boolean') {
+          return `<div class="form-group" data-plugin-quota-field="${escapeHtml(field.key)}"><label for="${key}">${label}</label><select class="select" id="${key}"><option value="true" ${current === true ? 'selected' : ''}>${t('启用')}</option><option value="false" ${current !== true ? 'selected' : ''}>${t('停用')}</option></select>${desc}</div>`;
+        }
+        if (field.type === 'textarea' || field.type === 'json' || field.type === 'array') {
+          const text = field.type === 'string' ? String(current ?? '') : (typeof current === 'string' ? current : JSON.stringify(current ?? (field.type === 'array' ? [] : {}), null, 2));
+          return `<div class="form-group" data-plugin-quota-field="${escapeHtml(field.key)}"><label for="${key}">${label}</label><textarea class="textarea textarea-mono" id="${key}" rows="4">${escapeHtml(text)}</textarea>${desc}</div>`;
+        }
+        const inputType = field.type === 'number' || field.type === 'integer' ? 'number' : (field.type === 'secret' ? 'password' : 'text');
+        const attrs = [
+          field.min !== undefined && (field.type === 'number' || field.type === 'integer') ? `min="${field.min}"` : '',
+          field.max !== undefined && (field.type === 'number' || field.type === 'integer') ? `max="${field.max}"` : '',
+          field.type === 'integer' ? 'step="1"' : (field.type === 'number' ? 'step="any"' : ''),
+        ].filter(Boolean).join(' ');
+        return `<div class="form-group" data-plugin-quota-field="${escapeHtml(field.key)}"><label for="${key}">${label}</label><input class="input" type="${inputType}" id="${key}" value="${escapeHtml(String(current ?? ''))}" ${attrs}>${desc}</div>`;
+      }).join('');
+      setHTML(container, `<div style="font-size:13px;font-weight:600;margin:12px 0 8px;">${escapeHtml(t('插件额度配置'))}</div>${html}`);
+    },
+
+    _collectPluginQuotaConfigFields(mode) {
+      const pluginMode = this._getPluginQuotaMode(mode);
+      const fields = Array.isArray(pluginMode?.configFields) ? pluginMode.configFields : [];
+      if (!pluginMode || !fields.length) return undefined;
+      const config = {};
+      for (const field of fields) {
+        const el = document.getElementById(`pluginQuota_${field.key}`);
+        if (!el) continue;
+        let value = el.value;
+        if (field.type === 'number') {
+          if (value === '') continue;
+          value = Number(value);
+        } else if (field.type === 'integer') {
+          if (value === '') continue;
+          value = parseInt(value, 10);
+        } else if (field.type === 'boolean') {
+          value = value === 'true';
+        } else if (field.type === 'json' || field.type === 'array') {
+          if (value.trim() === '') continue;
+          try { value = JSON.parse(value); } catch (e) { throw new Error(`${field.label || field.key}: ${t('JSON 格式错误')}`); }
+        }
+        if (field.required && (value === '' || value === undefined || value === null)) {
+          throw new Error(`${field.label || field.key}: ${t('必填项')}`);
+        }
+        config[field.key] = value;
+      }
+      return config;
+    },
+
+    togglePluginQuotaFields() {
+      const mode = document.getElementById('providerQuotaMode')?.value;
+      const quotaOn = document.getElementById('providerQuotaEnabled')?.value === 'true';
+      if (!quotaOn) {
+        const container = document.getElementById('providerPluginQuotaFields');
+        if (container) container.style.display = 'none';
+        return;
+      }
+      const existing = document.getElementById('providerPluginQuotaConfig')?.value;
+      this._renderPluginQuotaConfigFields(mode, existing || '{}');
+    },
+
     toggleQuotaScheduleFields() {
       const quotaOn = document.getElementById('providerQuotaEnabled')?.value === 'true';
       const scheduleOn = document.getElementById('providerQuotaScheduleEnabled')?.value === 'true';

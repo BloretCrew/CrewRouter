@@ -1,6 +1,7 @@
 'use strict';
 
 const Logger = require('../logger');
+const pluginHooks = require('../plugins/hooks');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { buildAnthropicRequestBody } = require('./request-body');
@@ -24,8 +25,14 @@ async function callBufferedModel(provider, body, requestContext, clientSignal) {
 
   try {
     const response = await sendFusionRequest(provider.base_url, provider, requestBody, requestContext, signal);
-    const data = await response.json();
+    let data = await response.json();
     signal.throwIfAborted();
+    if (response.ok && pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+      const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+        provider: { id: provider.id, name: provider.name }, model: body.model, requestType: 'fusion'
+      });
+      if (rewritten !== undefined && rewritten !== null) data = rewritten;
+    }
     if (!response.ok) {
       Logger.error(`[Fusion] ${format} 调用失败: status=${response.status}, body=${JSON.stringify(data).substring(0, 500)}`);
       throw new Error(`上游调用失败: ${data.error?.message || 'Unknown error'}`);

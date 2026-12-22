@@ -192,6 +192,24 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       isKnownQuotaMode = mode => builtinQuotaModes.includes(mode);
     }
     const finalQuotaMode = isKnownQuotaMode(normalizedQuotaMode) ? normalizedQuotaMode : 'script';
+    let pluginQuotaScript = null;
+    if (finalQuotaMode !== 'cpa') {
+      try {
+        const quotaModeEntry = require('../../utils/quota-mode-registry').getQuotaMode(finalQuotaMode);
+        if (quotaModeEntry) {
+          let parsed = {};
+          if (req.body?.quota_script !== undefined && req.body.quota_script !== null && String(req.body.quota_script).trim() !== '') {
+            try { parsed = JSON.parse(String(req.body.quota_script)); } catch { return res.status(400).json({ error: '插件额度配置格式错误' }); }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return res.status(400).json({ error: '插件额度配置必须是 JSON 对象' });
+          }
+          const configError = require('../../utils/quota-mode-registry').validateConfig(parsed, quotaModeEntry.configFields);
+          if (configError) return res.status(400).json({ error: configError });
+          pluginQuotaScript = JSON.stringify(require('../../utils/quota-mode-registry').applyConfigDefaults(parsed, quotaModeEntry.configFields));
+        }
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+    }
     const magpieUrlProvided = Object.hasOwn(req.body, 'magpie_gateway_url');
     const magpieUrl = typeof magpie_gateway_url === 'string' ? magpie_gateway_url.trim() : '';
     const magpieKey = typeof magpie_gateway_key === 'string' ? magpie_gateway_key.trim() : '';
@@ -344,7 +362,11 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided,
         finalBillingRatesUrl, billingRatesUrlProvided, finalMagpieUrl, encryptedMagpieKey, magpieUrlProvided]);
 
-    // 插件供应商扩展字段：模型列表来源 / 价格目录解析 / 代理策略（仅显式传入时更新）
+    if (pluginQuotaScript !== null) {
+      await pool.query('UPDATE providers SET quota_script = $1 WHERE id = $2', [pluginQuotaScript, providerId]);
+    }
+
+    // 插件供应商扩展字段：模型列表来源 / 价格目录解析 / 代理策略等（仅显式传入时更新）
     let hasExtensionRegistry = false;
     let extensionRegistry = null;
     try {
@@ -354,8 +376,21 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const extensionColumns = [
       ['model_source', name => hasExtensionRegistry && extensionRegistry.isRegisteredModelSource(name)],
       ['billing_rates_parser', name => hasExtensionRegistry && extensionRegistry.isRegisteredBillingRateParser(name)],
-      ['proxy_resolver', name => hasExtensionRegistry && extensionRegistry.isRegisteredProxyResolver(name)]
+      ['proxy_resolver', name => hasExtensionRegistry && extensionRegistry.isRegisteredProxyResolver(name)],
+      ['health_check', name => hasExtensionRegistry && extensionRegistry.isRegisteredHealthCheck(name)],
+      ['key_check', name => hasExtensionRegistry && extensionRegistry.isRegisteredKeyCheck(name)],
+      ['model_normalizer', name => hasExtensionRegistry && extensionRegistry.isRegisteredModelNormalizer(name)],
+      ['error_classifier', name => hasExtensionRegistry && extensionRegistry.isRegisteredErrorClassifier(name)],
+      ['retry_policy', name => hasExtensionRegistry && extensionRegistry.isRegisteredRetryPolicy(name)],
+      ['price_override', name => hasExtensionRegistry && extensionRegistry.isRegisteredPriceOverride(name)],
+      ['credential_exporter', name => hasExtensionRegistry && extensionRegistry.isRegisteredCredentialExporter(name)]
     ];
+    const extensionColumnNames = extensionColumns.map(([column]) => column);
+    try {
+      for (const column of extensionColumnNames.slice(3)) {
+        await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ${column} VARCHAR(64) DEFAULT ''`);
+      }
+    } catch (_) { /* 迁移可能已完成 */ }
     const extensionUpdates = [];
     const extensionValues = [];
     let finalBillingRatesParserValue = '';
@@ -484,11 +519,29 @@ router.post('/providers/:id/refresh-key', requireAuth, requireProviderManager, a
       return res.status(400).json({ success: false, error: '密钥脚本为空，请先编辑脚本内容' });
     }
 
+    // 插件 Key 校验方式：供应商配置了 key_check 时执行校验（不阻断刷新失败回退）
+    let keyCheckResult = null;
+    try {
+      const full = (await pool.query('SELECT * FROM providers WHERE id = $1', [req.params.id])).rows[0];
+      const ext = require('../../utils/provider-extension-registry');
+      const keyCheck = full ? ext.getForProvider('keyChecks', full) : null;
+      if (keyCheck) {
+        const result = await keyCheck.check(full, {
+          apiKey: getPrimaryApiKey(full || {}),
+          signal: AbortSignal.timeout(15000),
+        });
+        keyCheckResult = result && typeof result === 'object'
+          ? { ok: result.ok === true, valid: result.valid !== false, remaining: result.remaining ?? null, message: result.message || result.error || '' }
+          : null;
+      }
+    } catch (error) {
+      keyCheckResult = { ok: false, valid: true, remaining: null, message: String(error.message || error).slice(0, 300) };
+    }
     const result = await keyRefresher.refreshProviderKey(req.params.id);
     if (result.success) {
-      res.json({ success: true, expiresAt: result.expiresAt });
+      res.json({ success: true, expiresAt: result.expiresAt, ...(keyCheckResult ? { key_check: keyCheckResult } : {}) });
     } else {
-      res.status(400).json({ success: false, error: result.error });
+      res.status(400).json({ success: false, error: result.error, ...(keyCheckResult ? { key_check: keyCheckResult } : {}) });
     }
   } catch (error) {
     Logger.error('[手动刷新密钥] 错误:', error);
@@ -612,6 +665,51 @@ router.get('/providers/:id/ping', requireAuth, requireProviderManager, async (re
       headers['Authorization'] = `Bearer ${primaryKey}`;
     }
 
+    // 插件健康检查：供应商配置了 health_check 时优先使用插件探测结果
+    try {
+      const fullProvider = (await pool.query('SELECT * FROM providers WHERE id = $1', [req.params.id])).rows[0] || provider;
+      const ext = require('../../utils/provider-extension-registry');
+      const pluginCheck = ext.getForProvider('healthChecks', fullProvider);
+      if (pluginCheck) {
+        try {
+          const result = await pluginCheck.check({ ...fullProvider, api_key: primaryKey }, {
+            signal: AbortSignal.timeout(15000),
+            pingUrl: pingBaseUrl,
+            provider: { ...fullProvider, api_key: primaryKey },
+          });
+          if (result && typeof result === 'object') {
+            const healthy = result.ok === true;
+            try {
+              require('../../plugins/events').publish('provider.health.changed.v1', {
+                providerId: fullProvider.id ?? req.params.id,
+                health: healthy ? 'healthy' : 'unhealthy',
+                statusCode: Number.isInteger(result.status_code) ? result.status_code : (healthy ? 200 : 0),
+                observedAt: new Date().toISOString(),
+              });
+            } catch (_) { /* 事件不可用忽略 */ }
+            return res.json({
+              ok: healthy,
+              latency_ms: Number.isFinite(Number(result.latency_ms)) ? Number(result.latency_ms) : null,
+              url: result.url || fullProvider.base_url || null,
+              ...(result.note ? { note: String(result.note).slice(0, 300) } : {}),
+              ...(result.error ? { error: String(result.error).slice(0, 500) } : {}),
+              plugin_health_check: pluginCheck.name,
+            });
+          }
+        } catch (pluginError) {
+          try {
+            require('../../plugins/events').publish('provider.health.changed.v1', {
+              providerId: fullProvider.id ?? req.params.id,
+              health: 'unhealthy',
+              statusCode: 0,
+              observedAt: new Date().toISOString(),
+            });
+          } catch (_) { /* 事件不可用忽略 */ }
+          return res.json({ ok: false, latency_ms: null, error: `插件健康检查失败: ${String(pluginError.message || pluginError).slice(0, 400)}`, plugin_health_check: pluginCheck.name });
+        }
+      }
+    } catch (_) { /* 插件注册表不可用时回退内置探测 */ }
+
     const endpoints = normalizeProviderEndpoints(provider).filter(e => e.enabled !== false);
     const endpointResults = [];
     // 多端点：逐个端点探测；顶层字段保持与旧版一致（首个成功者）
@@ -633,6 +731,14 @@ router.get('/providers/:id/ping', requireAuth, requireProviderManager, async (re
       };
       endpointResults.push(entry);
       if (probe.ok) {
+        try {
+          require('../../plugins/events').publish('provider.health.changed.v1', {
+            providerId: provider.id ?? req.params.id,
+            health: 'healthy',
+            statusCode: 200,
+            observedAt: new Date().toISOString(),
+          });
+        } catch (_) { /* 事件不可用忽略 */ }
         return res.json({
           ...(endpoints.length > 1 ? { endpoint_results: endpointResults } : {}),
           ok: true,

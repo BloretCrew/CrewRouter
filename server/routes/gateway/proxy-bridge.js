@@ -3,6 +3,7 @@
 // 网关实现：proxyViaBridge, streamBridgeAsClient
 
 const Logger = require('../../logger');
+const pluginHooks = require('../../plugins/hooks');
 const {
   resolveSignatureConfig,
   preloadSignatureData,
@@ -44,7 +45,7 @@ function bridgeTokenUsage(usage) {
   };
 }
 
-async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, beforeSuccess, signal = req._requestLifecycle?.signal }) {
+async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, beforeSuccess, requestType, signal = req._requestLifecycle?.signal }) {
   const mayAppendSignature = canAppendStreamSignature(req, body);
   const trailingEvents = [];
   let usage;
@@ -58,17 +59,33 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
 
   const onStart = async () => {
     signal?.throwIfAborted();
-    startResponse?.();
+    await startResponse?.();
     signal?.throwIfAborted();
     await writer.start?.();
     signal?.throwIfAborted();
     await historyWriter?.start();
   };
+  const chunkHooks = typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && typeof pluginHooks.maybeRewriteChunk === 'function' && pluginHooks.hasSubscribers('gateway:responseChunk');
   for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal, onStart })) {
     const { completedTools, delta } = event;
     const blocks = delta?.blocks;
     geminiSignatures.rememberBlocks(blocks);
     scrubPromptFromBlocks(blocks, scrubPrompt);
+    if (chunkHooks && Array.isArray(blocks)) {
+      for (const block of blocks) {
+        if (!block || block.type !== 'text' || typeof block.text !== 'string' || !block.text) continue;
+        let rewritten;
+        try {
+          rewritten = await pluginHooks.maybeRewriteChunk(block.text, {
+            model, requestType: requestType || 'bridge', affinityKey: affinityKeyForRequest(req, req.body)
+          });
+        } catch (error) {
+          Logger.warn(`[Bridge] responseChunk 钩子异常: ${error.message}`);
+          rewritten = block.text;
+        }
+        block.text = rewritten === null ? '' : (typeof rewritten === 'string' ? rewritten : block.text);
+      }
+    }
     if (historyWriter && (blocks?.length || completedTools?.length)) {
       await historyWriter.push(structuredClone({ delta: blocks?.length ? { blocks } : undefined, completedTools }));
     }
@@ -163,11 +180,31 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     throw error;
   }
   geminiSignatures.attachToRequest(ir);
-  const upstreamBody = bridgeProxy.buildUpstreamPayload(provider, ir, { stream });
-  const endpoint = bridgeProxy.buildUpstreamEndpoint(provider, model, { stream, action: options.upstreamAction });
-  const headers = buildUpstreamHeaders(provider, req, { 'Content-Type': 'application/json' }, format);
+  let upstreamBody = bridgeProxy.buildUpstreamPayload(provider, ir, { stream });
+  let endpoint = bridgeProxy.buildUpstreamEndpoint(provider, model, { stream, action: options.upstreamAction });
+  let headers = buildUpstreamHeaders(provider, req, { 'Content-Type': 'application/json' }, format);
   Object.assign(headers, bridgeProxy.providerAuthHeaders(provider));
   if (format === 'anthropic' && !headers['anthropic-version']) headers['anthropic-version'] = '2023-06-01';
+  let upstreamBodyText = JSON.stringify(upstreamBody);
+  let upstreamBodyMetadata;
+  if (typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:beforeUpstream')) {
+    const originalPayload = { url: endpoint.url, headers: { ...headers }, bodyText: upstreamBodyText, model, provider: provider?.id || null, providerId: provider?.id || null };
+    try {
+      const out = await pluginHooks.applyBeforeUpstream(originalPayload, {
+        provider: { id: provider.id, name: provider.name, format: provider.format || format },
+        model, requestType
+      }, { authorizedModel: model, authorizedProviderId: provider?.id || null });
+      if (out?.changed && out.override) {
+        endpoint = { ...endpoint, url: out.override.url || endpoint.url };
+        headers = out.override.headers || headers;
+        upstreamBodyText = out.override.bodyText ?? upstreamBodyText;
+        upstreamBodyMetadata = out.override.bodyMetadata;
+      }
+    } catch (error) {
+      if (error?.code && String(error.code).startsWith('plugin_')) throw error;
+      Logger.warn(`[Bridge] beforeUpstream 钩子失败: ${error.message}`);
+    }
+  }
 
   const attempt = getRequestMetrics(req).beginAttempt({
     stream: !!stream, model, providerId: provider.id, format
@@ -182,7 +219,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       quotaKey: provider.api_key,
       method: 'POST',
       headers,
-      body: JSON.stringify(upstreamBody),
+      body: upstreamBodyText,
       signal: requestLifecycle.combineAbortSignals(
         AbortSignal.timeout(stream ? UPSTREAM_STREAM_TIMEOUT : UPSTREAM_TIMEOUT),
         req._requestLifecycle?.signal,
@@ -190,7 +227,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       ),
       agent: proxyInfo?.agent,
       requestContext: req._upstreamAttemptContext
-    });
+    }, upstreamBodyMetadata);
   } catch (error) {
     attempt.finish({ completed: false });
     throw error;
@@ -223,7 +260,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
 
   if (stream) {
     const alt = options.clientAlt === 'json' ? 'json' : 'sse';
-    const startResponse = () => {
+    const startResponse = async () => {
       res.setHeader('Cache-Control', 'no-cache, no-store');
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
@@ -231,6 +268,9 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       res.setHeader('Content-Type', clientDialect === 'gemini' && alt === 'json'
         ? 'application/json; charset=utf-8'
         : 'text/event-stream; charset=utf-8');
+      if (typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+        await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType });
+      }
       res.flushHeaders();
     };
 
@@ -255,7 +295,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       ? createStreamWriter('interactions') : null;
     let result;
     try {
-      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, signal: streamSignal });
+      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, requestType, signal: streamSignal });
     } catch (error) {
       const failure = streamSignal?.aborted ? streamSignal.reason : error;
       Logger.warn(`[Bridge] stream error: ${failure.message}`);
@@ -290,6 +330,16 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     return respondProxyError(res, 502, clientErrorBody(clientDialect, 502, 'Upstream returned invalid JSON'), {
       suppressErrorResponse, retryable: false
     });
+  }
+  if (typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:upstreamResponse')) {
+    try {
+      const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+        provider: { id: provider.id, name: provider.name }, model, requestType
+      });
+      if (rewritten !== undefined && rewritten !== null) data = rewritten;
+    } catch (error) {
+      Logger.warn(`[Bridge] upstreamResponse 钩子异常: ${error.message}`);
+    }
   }
   const irResponse = bridgeProxy.decodeUpstreamResponse(format, data);
   geminiSignatures.rememberBlocks(irResponse.message?.blocks);
@@ -330,7 +380,12 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     irResponse: recordedIrResponse
   };
   if (options.beforeSuccess) await options.beforeSuccess(result);
-  res.json(out);
+  let finalOut = out;
+  if (typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+    const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType }, out);
+    if (replaced && typeof replaced === 'object') finalOut = replaced;
+  }
+  res.json(finalOut);
   return result;
 }
 
@@ -345,7 +400,7 @@ async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, r
     };
     const writer = createStreamWriter(clientDialect, { model, id, alt, write });
     const result = await relayBridgeStream({
-      response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer, signal, beforeSuccess,
+      response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer, signal, beforeSuccess, requestType: clientDialect,
     });
     return { ...result, interactionSteps: writer.getSteps?.() };
   } finally {

@@ -157,6 +157,90 @@ async function extractXlsxText(buffer) {
   return { text: lines.join('\n'), warnings: [...new Set(warnings)], meta: { sheets: workbook.worksheets.length } };
 }
 
+// ---------- 插件文档提取器注册表 ----------
+const pluginExtractors = new Map();
+const MAX_EXTRACTORS_PER_PLUGIN = 10;
+
+function registerPluginExtractor(definition = {}) {
+  const pluginId = String(definition.pluginId || '').trim();
+  if (!pluginId) throw new Error('registerDocumentExtractor 需要插件 ID');
+  const name = String(definition.name || '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_-]{1,31}$/.test(name)) throw new Error(`文档提取器名称无效: ${definition.name || ''}`);
+  if (typeof definition.extract !== 'function') throw new Error(`文档提取器 ${name} 需要 extract 函数`);
+  if (pluginExtractors.has(name)) throw new Error(`文档提取器 ${name} 已被占用`);
+  const own = [...pluginExtractors.values()].filter(item => item.pluginId === pluginId).length;
+  if (own >= MAX_EXTRACTORS_PER_PLUGIN) throw new Error(`每个插件最多注册 ${MAX_EXTRACTORS_PER_PLUGIN} 个文档提取器`);
+  const entry = {
+    pluginId,
+    name,
+    label: typeof definition.label === 'string' && definition.label.trim() ? definition.label.trim().slice(0, 100) : name,
+    extensions: Array.isArray(definition.extensions) ? definition.extensions.map(ext => String(ext).toLowerCase()).filter(ext => /^\.[a-z0-9]{1,16}$/.test(ext)).slice(0, 20) : [],
+    mimes: Array.isArray(definition.mimes) ? definition.mimes.map(v => String(v).toLowerCase()).slice(0, 20) : [],
+    priority: Number.isFinite(Number(definition.priority)) ? Number(definition.priority) : 100,
+    extract: definition.extract,
+  };
+  pluginExtractors.set(name, entry);
+  return { name: entry.name, label: entry.label, extensions: entry.extensions, mimes: entry.mimes };
+}
+
+function unregisterPluginExtractors(pluginId) {
+  let removed = 0;
+  for (const [name, entry] of pluginExtractors.entries()) {
+    if (entry.pluginId === pluginId) { pluginExtractors.delete(name); removed++; }
+  }
+  return removed;
+}
+
+function listPluginExtractors() {
+  return [...pluginExtractors.values()].map(entry => ({
+    name: entry.name, label: entry.label, extensions: entry.extensions, mimes: entry.mimes, pluginId: entry.pluginId,
+  }));
+}
+
+function findPluginExtractor(filename, mime) {
+  const lowerName = String(filename || '').toLowerCase();
+  const lowerMime = String(mime || '').toLowerCase();
+  const matches = [];
+  for (const entry of pluginExtractors.values()) {
+    const extMatch = entry.extensions.some(ext => lowerName.endsWith(ext));
+    const mimeMatch = lowerMime && entry.mimes.some(candidate => lowerMime === candidate || lowerMime.startsWith(`${candidate};`));
+    if (extMatch || mimeMatch) matches.push(entry);
+  }
+  matches.sort((a, b) => a.priority - b.priority);
+  return matches[0] || null;
+}
+
+async function tryPluginExtractor(bytes, filename, mime) {
+  const extractor = findPluginExtractor(filename, mime);
+  if (!extractor) return null;
+  try {
+    const timeout = new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(new Error('插件文档提取超时')), 30000);
+      timer.unref?.();
+    });
+    const result = await Promise.race([
+      Promise.resolve().then(() => extractor.extract({ bytes, buffer: bytes, filename, mime, maxChars: MAX_EXTRACTED_CHARS, content: bytes.toString('base64') })),
+      timeout,
+    ]);
+    if (!result || typeof result !== 'object') {
+      return { ok: false, code: 'extract_failed', error: `插件提取器 ${extractor.name} 返回无效结果` };
+    }
+    if (result.ok === false) {
+      return { ok: false, code: result.code || 'unsupported_type', error: String(result.error || '不支持的文件类型').slice(0, 500) };
+    }
+    const limited = limitText(result.text || '');
+    return {
+      ok: true, kind: result.kind || 'document', mime: result.mime || mime || 'application/octet-stream',
+      text: limited.text, truncated: limited.truncated || result.truncated === true,
+      warnings: Array.isArray(result.warnings) ? result.warnings.slice(0, 20).map(String) : [],
+      meta: result.meta && typeof result.meta === 'object' ? result.meta : {},
+      pluginExtractor: extractor.name,
+    };
+  } catch (error) {
+    return { ok: false, code: 'extract_failed', error: `插件提取器 ${extractor.name} 解析失败: ${String(error?.message || error).slice(0, 300)}` };
+  }
+}
+
 /**
  * 根据魔数判断附件类型并提取文本。
  * @returns {Promise<{ok:boolean, code?:string, error?:string, kind?:string, mime?:string,
@@ -166,6 +250,8 @@ async function extractDocumentText({ bytes, filename = '', mime = '' } = {}) {
   if (!Buffer.isBuffer(bytes) || !bytes.length) {
     return { ok: false, code: 'empty_file', error: '文件为空' };
   }
+  const pluginResult = await tryPluginExtractor(bytes, filename, mime);
+  if (pluginResult) return pluginResult;
   const imageMime = sniffImageMime(bytes);
   if (imageMime) {
     return { ok: true, kind: 'image', mime: imageMime, text: '', truncated: false, warnings: [], meta: {} };
@@ -237,5 +323,9 @@ module.exports = {
   sniffImageMime,
   decodeText,
   limitText,
-  extractDocumentText
+  extractDocumentText,
+  registerPluginExtractor,
+  unregisterPluginExtractors,
+  listPluginExtractors,
+  findPluginExtractor
 };

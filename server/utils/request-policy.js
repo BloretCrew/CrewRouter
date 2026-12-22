@@ -66,7 +66,26 @@ function getCapabilityPolicy(sourceFormat, targetFormat) {
   });
 }
 
-function classifyRequestError({ status, code, format = 'openai', timeout = false } = {}) {
+function classifyRequestError({ status, code, format = 'openai', timeout = false, provider = null } = {}) {
+  // 插件错误分类器：providers.error_classifier 或所有已注册 classifier 可覆盖分类
+  try {
+    const ext = require('./provider-extension-registry');
+    const selected = provider ? ext.getForProvider('errorClassifiers', provider) : null;
+    const classifiers = selected ? [selected] : ext.listForProvider('errorClassifiers', provider || {});
+    for (const classifier of classifiers) {
+      try {
+        const custom = classifier.classify({ status, code, format, timeout, provider });
+        if (custom && typeof custom === 'object' && custom.category) {
+          return Object.freeze({
+            category: String(custom.category),
+            status: Number.isInteger(custom.status) ? custom.status : (Number.isInteger(status) ? status : 502),
+            retryable: custom.retryable === true,
+            type: String(custom.type || 'server_error'),
+          });
+        }
+      } catch (_) { /* 单个插件分类失败忽略 */ }
+    }
+  } catch (_) { /* 注册表不可用 */ }
   const httpStatus = Number.isInteger(status) ? status : 502;
   const normalizedCode = String(code || '').toLowerCase();
   const isTimeout = timeout || normalizedCode === 'upstream_timeout' || normalizedCode === 'etimedout';

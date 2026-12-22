@@ -3,7 +3,7 @@
   "name": "全能力示例",
   "version": "1.0.0",
   "author": "CrewRouter",
-  "description": "总示例插件：演示插件系统全部 21 项权限、全部钩子与供应商扩展注册能力，作为其他插件的完整模板。加载后日志会逐项标注每个能力「可用/被拒」。",
+  "description": "总示例插件：演示插件系统全部权限、全部钩子与供应商扩展注册能力，作为其他插件的完整模板。加载后日志会逐项标注每个能力「可用/被拒」。",
   "permissions": [
     "storage",
     "network",
@@ -25,9 +25,21 @@
     "export:usage",
     "meta:read",
     "webhook:register",
-    "admin:view"
+    "admin:view",
+    "policy:modify",
+    "ratelimit:modify",
+    "masking:modify",
+    "notifications:send",
+    "tools:register",
+    "documents:register",
+    "commands:register",
+    "events:subscribe",
+    "tasks:register"
   ],
-  "allowedHosts": ["webhook.bloret.net", "hooks.example.com"],
+  "allowedHosts": [
+    "webhook.bloret.net",
+    "hooks.example.com"
+  ],
   "pages": [
     {
       "path": "/settings/all-capabilities",
@@ -37,17 +49,71 @@
     }
   ],
   "slots": [
-    { "page": "dashboard", "position": "top", "render": "renderDashboardCard" },
-    { "page": "admin-providers", "position": "form", "render": "renderProviderFormSlot", "entry": "provider-slot.js" }
+    {
+      "name": "dashboard:top",
+      "page": "dashboard",
+      "position": "top",
+      "render": "renderDashboardCard"
+    },
+    {
+      "name": "admin-providers:form",
+      "page": "admin-providers",
+      "position": "form",
+      "render": "renderProviderFormSlot",
+      "entry": "provider-slot.js"
+    },
+    {
+      "name": "admin-stats:top",
+      "page": "admin-stats",
+      "position": "top",
+      "render": "renderProviderFormSlot",
+      "entry": "provider-slot.js",
+      "when": "area === 'admin'"
+    }
   ],
   "routes": [
-    { "method": "get", "path": "/ping", "auth": "user", "handler": "ping" },
-    { "method": "get", "path": "/usage", "auth": "user", "handler": "usage" }
+    {
+      "method": "get",
+      "path": "/ping",
+      "auth": "user",
+      "handler": "ping"
+    },
+    {
+      "method": "get",
+      "path": "/usage",
+      "auth": "user",
+      "handler": "usage"
+    }
   ],
   "themes": [
-    { "id": "all-capabilities-theme", "name": "全能力示例主题", "entry": "theme.css", "js": "theme.js" }
+    {
+      "id": "all-capabilities-theme",
+      "name": "全能力示例主题",
+      "entry": "theme.css",
+      "js": "theme.js"
+    }
   ],
   "cron": [
-    { "expr": "*/15 * * * *", "handler": "heartbeat" }
+    {
+      "expr": "*/15 * * * *",
+      "handler": "heartbeat"
+    }
+  ],
+  "menus": [
+    {
+      "id": "demo",
+      "label": "全能力示例",
+      "surface": "admin",
+      "page": "page.html",
+      "permission": "pages:register"
+    }
+  ],
+  "commands": [
+    {
+      "id": "demo-ping",
+      "title": "全能力示例 Ping",
+      "description": "演示插件命令",
+      "endpoint": "ping"
+    }
   ]
 }

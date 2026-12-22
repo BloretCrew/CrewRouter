@@ -149,6 +149,20 @@ async function flush() {
       [JSON.stringify(batch.map(row => ({ ...row, matched_conditions: row.matched_conditions || '{}', metadata: row.metadata || '{}' })))]
     );
     try {
+      const pluginEvents = require('../../plugins/events');
+      for (const row of batch) {
+        if (row.decision === 'block' || row.action && row.action !== 'allow') {
+          pluginEvents.publish('policy.hit.v1', {
+            policyId: row.policy_id,
+            policyName: row.policy_name,
+            action: row.action,
+            userId: row.user_id,
+            observedAt: new Date().toISOString(),
+          });
+        }
+      }
+    } catch (_) { /* ignore */ }
+    try {
       const { emitPolicyEvent } = require('./events');
       for (const row of batch) {
         emitPolicyEvent({

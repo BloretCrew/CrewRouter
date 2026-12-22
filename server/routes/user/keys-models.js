@@ -201,7 +201,7 @@ router.put('/api-keys/:id/models', requireAuth, auditMiddleware(ACTIONS.API_KEY_
       );
 
       // 立即失效 API Key 缓存，使新队列即时生效
-      invalidateAfterCommit(apiKeyId);
+      invalidateAfterCommit(apiKeyId, { action: 'updated', payload: { fields: ['model_queue'] } });
 
       res.json({ success: true, modelIds: orderedIds, current_model_id: orderedIds[0] || null });
     });
@@ -286,7 +286,7 @@ router.put('/api-keys/:id/harness-models', requireAuth, auditMiddleware(ACTIONS.
           'DELETE FROM api_key_harness_models WHERE api_key_id = $1 AND harness = $2',
           [apiKeyId, harness]
         );
-        invalidateAfterCommit(apiKeyId);
+        invalidateAfterCommit(apiKeyId, { action: 'updated', payload: { fields: ['harness_model'] } });
         return res.json({
           success: true,
           harness,
@@ -309,7 +309,7 @@ router.put('/api-keys/:id/harness-models', requireAuth, auditMiddleware(ACTIONS.
         [apiKeyId, harness, modelId]
       );
 
-      invalidateAfterCommit(apiKeyId);
+      invalidateAfterCommit(apiKeyId, { action: 'updated', payload: { fields: ['harness_model'] } });
       const model = { ...check.row };
       await attachBenchmarkRankings(db, [model], { inTransaction: true });
       await attachModelSeriesIcons(db, [model], { inTransaction: true });
@@ -472,7 +472,7 @@ router.put('/api-keys/:id/request-model-bindings', requireAuth, auditMiddleware(
           last_used_at: row.last_used_at,
         });
       }
-      invalidateAfterCommit(apiKeyId);
+      invalidateAfterCommit(apiKeyId, { action: 'updated', payload: { fields: ['request_model_bindings'] } });
       return reply.json({ success: true, bindings: savedBindings });
     });
   } catch (error) {
@@ -569,7 +569,7 @@ router.put('/api-keys/:id/fusion-config', requireAuth, auditMiddleware(ACTIONS.A
         ]
       );
 
-      invalidateAfterCommit(parseInt(req.params.id));
+      invalidateAfterCommit(parseInt(req.params.id), { action: 'updated', payload: { fields: ['fusion_config'] } });
       Logger.info(`[Fusion] 更新 API Key ${req.params.id} 的 Fusion 配置: enabled=${fusion_enabled !== false}, synthesisPrompt=${fusion_synthesis_prompt_enabled !== false}, panel=${normalizedPanelModels.length}, judge=${normalizedJudgeModel}, outer=${normalizedOuterModel}`);
       res.json({ success: true });
     });
@@ -604,7 +604,7 @@ router.put('/api-keys/:id/quota-warning', requireAuth, auditMiddleware(ACTIONS.A
         'UPDATE api_keys SET quota_warning_enabled = $1 WHERE id = $2 RETURNING id, quota_warning_enabled',
         [req.body?.quota_warning_enabled === true, req.params.id]
       );
-      invalidateAfterCommit(parseInt(req.params.id, 10));
+      invalidateAfterCommit(parseInt(req.params.id, 10), { action: 'updated', payload: { fields: ['quota_warning'] } });
       res.json({ success: true, quota_warning_enabled: result.rows[0].quota_warning_enabled });
     });
   } catch (error) {
@@ -690,7 +690,7 @@ router.put(routeParametersPath, requireAuth, auditMiddleware(ACTIONS.API_KEY_MOD
           ON CONFLICT (api_key_id, model_id) DO UPDATE SET settings = EXCLUDED.settings
         `, [access.id, modelId, parsed]);
       }
-      invalidateAfterCommit(access.id);
+      invalidateAfterCommit(access.id, { action: 'updated', payload: { fields: ['route_parameters'] } });
       const model = { ...check.row };
       await attachBenchmarkRankings(db, [model], { inTransaction: true });
       await attachModelSeriesIcons(db, [model], { inTransaction: true });

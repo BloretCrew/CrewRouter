@@ -2,6 +2,7 @@
 
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
+const pluginHooks = require('../../plugins/hooks');
 const { processFusion } = require('../../fusion');
 const { billingAttemptWeights } = require('../../fusion/billing');
 const { finalizeJsonSignature } = require('../../utils/api-signature');
@@ -86,6 +87,11 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
 }
 
 async function handleFusionRequest(req, res, format = 'openai') {
+  if (pluginHooks.hasSubscribers('gateway:requestReceived')) {
+    const out = await pluginHooks.apply('gateway:requestReceived', { body: req.body }, { model: req.body?.model || 'fusion', requestType: 'fusion' });
+    if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
+    if (out?.body !== undefined) req.body = out.body;
+  }
   const { messages, temperature, max_tokens, stream, fusion_preset, tools, tool_choice, response_format } = req.body;
 
   Logger.info(`[Fusion] 收到请求: stream=${!!stream}, messages=${messages?.length}, user=${req.apiUser.username}, format=${format}`);
@@ -189,7 +195,14 @@ async function handleFusionRequest(req, res, format = 'openai') {
       } catch (error) {
         Logger.warn(`[Fusion] 签名生成失败: ${error.message}`);
       }
-      if (!res.destroyed && !req._requestLifecycle?.signal.aborted) res.json(jsonResponse);
+      if (!res.destroyed && !req._requestLifecycle?.signal.aborted) {
+        let finalResponse = jsonResponse;
+        if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+          const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: null, model: 'fusion', requestType: 'fusion' }, jsonResponse);
+          if (replaced && typeof replaced === 'object') finalResponse = replaced;
+        }
+        res.json(finalResponse);
+      }
     }
     Logger.info(`[Fusion] 完成: latency=${Date.now() - startTime}ms, tokens=${result.billing.totalTokens}, weightedTokens=${result.billing.weightedTokens}`);
   } catch (error) {

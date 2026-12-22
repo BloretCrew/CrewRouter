@@ -1,6 +1,7 @@
 'use strict';
 
 const Logger = require('../../logger');
+const pluginHooks = require('../../plugins/hooks');
 const protocolBridge = require('../../protocol/bridge');
 const bridgeProxy = require('../../gateway/bridge-proxy');
 const { endpointCandidatesFor, makeEndpointProvider } = require('../../utils/provider-endpoints');
@@ -60,15 +61,32 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
       stream: true, model: upstreamModel, providerId: endpointProvider.id, format,
       serviceTier: isNative || routeParameters?.settings.fast ? serviceTier : undefined,
     });
+    let requestUrl = url;
+    let requestHeaders = headers;
+    let requestPayloadText = payloadText;
+    let requestBodyMetadata = bodyMetadata;
+    if (pluginHooks.hasSubscribers('gateway:beforeUpstream')) {
+      const originalPayload = { url, headers: { ...headers }, bodyText: payloadText, model: upstreamModel, provider: endpointProvider?.id || null, providerId: endpointProvider?.id || null };
+      const out = await pluginHooks.applyBeforeUpstream(originalPayload, {
+        provider: { id: endpointProvider.id, name: endpointProvider.name, format: endpointProvider.format || format },
+        model: upstreamModel, requestType: 'responses'
+      }, { authorizedModel: upstreamModel, authorizedProviderId: endpointProvider?.id || null });
+      if (out?.changed && out.override) {
+        requestUrl = out.override.url || requestUrl;
+        requestHeaders = out.override.headers || requestHeaders;
+        requestPayloadText = out.override.bodyText ?? requestPayloadText;
+        requestBodyMetadata = out.override.bodyMetadata || requestBodyMetadata;
+      }
+    }
     let response;
     try {
-      response = await fetchWithModelIdentity(url, {
+      response = await fetchWithModelIdentity(requestUrl, {
         quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
-        method: 'POST', headers, body: payloadText,
+        method: 'POST', headers: requestHeaders, body: requestPayloadText,
         signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
         agent,
         requestContext: req._upstreamAttemptContext
-      }, bodyMetadata);
+      }, requestBodyMetadata);
     } catch (error) {
       if (shouldFallbackEndpoint({ error, req, res, hasMore: hasMoreEndpoints })) {
         Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} 异常，切换下一端点: ${error.message}`);

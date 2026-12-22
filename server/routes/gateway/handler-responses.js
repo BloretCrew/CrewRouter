@@ -45,7 +45,7 @@ const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestMode
 const { modelRouteParameters } = require('./route-parameters');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
-const { createModelRateLimitCheck } = require('./rate-limit');
+const { createModelRateLimitCheck, checkPluginRateLimit } = require('./rate-limit');
 const { buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult } = require('./upstream');
 
 async function handleResponses(req, res) {
@@ -143,6 +143,11 @@ async function handleResponses(req, res) {
     const rateLimitReason = checkModelRateLimit(cfg, upModel);
     if (rateLimitReason) {
       return res.status(429).json({ error: { message: rateLimitReason, type: 'rate_limit_error' } });
+    }
+    const pluginRateLimited = await checkPluginRateLimit(req, cfg, upModel);
+    if (pluginRateLimited) {
+      if (pluginRateLimited.retryAfter !== null) res.setHeader('Retry-After', String(pluginRateLimited.retryAfter));
+      return res.status(pluginRateLimited.status).json({ error: { message: pluginRateLimited.reason, type: 'rate_limit_error' } });
     }
 
     const prov = await getProviderForRequest(cfg.provider);
@@ -329,6 +334,9 @@ async function handleResponses(req, res) {
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     forwardUpstreamHeaders(res, response.headers);
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: selectedProvider.id, name: selectedProvider.name }, model: upstreamModel, requestType: 'responses' });
+    }
     res.flushHeaders();
     const beforeSuccess = async usage => {
       const metrics = streamAttempt.finish({

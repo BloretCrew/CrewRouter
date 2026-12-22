@@ -427,7 +427,11 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     switch (obj.type) {
       case 'response.output_text.delta': {
         const original = obj.delta || '';
-        const d = opts.scrubber ? opts.scrubber.feed(original) : original;
+        let d = opts.scrubber ? opts.scrubber.feed(original) : original;
+        if (typeof opts.rewriteText === 'function' && d) {
+          const rewritten = await opts.rewriteText(d);
+          d = rewritten === null ? '' : (typeof rewritten === 'string' ? rewritten : d);
+        }
         if (d) { content += d; sawContentDelta = true; sawReasoningDelta = false; opts.onToken?.('content'); }
         if (d) await sendChunk({ content: d });
         break;

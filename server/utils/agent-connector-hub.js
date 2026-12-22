@@ -51,6 +51,14 @@ function bearerToken(req) {
   return header.slice(7);
 }
 
+function emitConnectorSynced(payload) {
+  try {
+    const hooks = require('../plugins/hooks');
+    if (!hooks.hasSubscribers('connector:synced')) return;
+    hooks.apply('connector:synced', payload, { connectorId: payload.connectorId, threadId: payload.threadId }).catch(() => {});
+  } catch (_) { /* 钩子不可用忽略 */ }
+}
+
 class ConnectorHub {
   constructor(db = pool, { reconcileOnHello = true, offlineGraceMs = OFFLINE_GRACE_MS } = {}) {
     this.db = db;
@@ -617,6 +625,8 @@ class ConnectorHub {
     if (type === 'tool.failed' || (type === 'tool.completed' && eventPayload.ok === false)) {
       this._notifyToolFailure(thread, eventPayload, sequence);
     }
+  
+    try { emitConnectorSynced({ connectorId: connection?.connector?.id || connection?.connectorId || null, threadId: payload?.threadId || null, sessionId: payload?.sessionId || null, eventType: String(payload?.event?.type || payload?.type || 'run.event').slice(0, 64) }); } catch (_) {}
   }
 
   _notifyHook(event) {

@@ -185,7 +185,8 @@ function createPluginsRoutes() {
           });
         } catch (e) { /* 忽略 */ }
         Logger.info(`[plugins-api] 插件 ${id} 已从商店安装并启用（管理员 ${req.authUser?.username}）`);
-        res.json({ ok: true, id, name: manifest.name || id, version: manifest.version || '', reloadRequired: true });
+        registry().dispatchLifecycle(id, 'install', { version: manifest.version || '' }).catch(() => {});
+      res.json({ ok: true, id, name: manifest.name || id, version: manifest.version || '', reloadRequired: true });
       } finally {
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
       }
@@ -273,6 +274,7 @@ function createPluginsRoutes() {
         `安装插件「${manifest.name || id}」v${manifest.version || ''}`,
         { file: file.originalFilename || '' });
       Logger.info(`[plugins-api] 插件 ${id} 已从 zip 安装（管理员 ${req.authUser.username}）`);
+      registry().dispatchLifecycle(id, 'install', { version: manifest.version || '' }).catch(() => {});
       res.json({ ok: true, id, name: manifest.name || id, version: manifest.version || '', reloadRequired: true });
     } catch (err) {
       Logger.error(`[plugins-api] 上传安装失败: ${err.message}`);
@@ -352,6 +354,72 @@ function createPluginsRoutes() {
   });
 
   // 插件私有 KV（plugin_data）管理：列表与删除
+  adminRouter.get('/:id/diagnostics', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const reg = registry();
+      const hooksBus = require('../plugins/hooks');
+      const manifest = reg.getLoadedManifest(id) || reg.getKnownManifest(id);
+      const subscriptions = {};
+      for (const hookName of Object.keys(require('../plugins/host').HOOK_PERMISSIONS || {})) {
+        const list = hooksBus.snapshot(hookName);
+        const own = list.filter(entry => entry.pluginId === id);
+        if (own.length) subscriptions[hookName] = own.length;
+      }
+      const extensions = {};
+      for (const [label, mod, fn] of [
+        ['formats', '../utils/provider-extension-registry', 'listFormats'],
+        ['keyModes', '../utils/provider-extension-registry', 'listKeyModes'],
+        ['modelSources', '../utils/provider-extension-registry', 'listModelSources'],
+        ['billingRateParsers', '../utils/provider-extension-registry', 'listBillingRateParsers'],
+        ['proxyResolvers', '../utils/provider-extension-registry', 'listProxyResolvers'],
+        ['credentialImporters', '../utils/provider-extension-registry', 'listCredentialImporters'],
+        ['healthChecks', '../utils/provider-extension-registry', 'listHealthChecks'],
+        ['keyChecks', '../utils/provider-extension-registry', 'listKeyChecks'],
+        ['modelNormalizers', '../utils/provider-extension-registry', 'listModelNormalizers'],
+        ['errorClassifiers', '../utils/provider-extension-registry', 'listErrorClassifiers'],
+        ['retryPolicies', '../utils/provider-extension-registry', 'listRetryPolicies'],
+        ['priceOverrides', '../utils/provider-extension-registry', 'listPriceOverrides'],
+        ['credentialExporters', '../utils/provider-extension-registry', 'listCredentialExporters'],
+        ['quotaModes', '../utils/quota-mode-registry', 'listPluginQuotaModes'],
+      ]) {
+        try {
+          const api = require(mod);
+          if (typeof api[fn] !== 'function') continue;
+          const all = api[fn]();
+          const owned = (Array.isArray(all) ? all : (all?.modes || []))
+            .filter(item => item && (item.pluginId === id || item.plugin === id));
+          if (owned.length) extensions[label] = owned.map(item => item.name || item.mode || item.id).slice(0, 50);
+        } catch (_) { /* 可选注册表 */ }
+      }
+      let taskStats = null;
+      try { taskStats = await reg.getTaskQueueStats(id); } catch (_) { taskStats = null; }
+      let webhooks = null;
+      try {
+        const wh = await pool.query(
+          `SELECT status, COUNT(*)::int AS count FROM plugin_webhook_deliveries WHERE plugin_id = $1 GROUP BY status`, [id]
+        );
+        webhooks = Object.fromEntries(wh.rows.map(row => [row.status, row.count]));
+      } catch (_) { /* 表可能尚未建立 */ }
+      const pluginRow = await pool.query('SELECT id, version, enabled, error_count, last_error FROM plugins WHERE id = $1', [id]);
+      res.json({
+        id,
+        manifest: manifest ? { name: manifest.name, version: manifest.version || '', executionMode: manifest.executionMode || 'trusted-in-process' } : null,
+        loaded: reg.isLoaded(id),
+        status: pluginRow.rows[0] || null,
+        hooks: subscriptions,
+        hookStats: Object.fromEntries(Object.entries(hooksBus.stats()).filter(([name]) => subscriptions[name])),
+        extensions,
+        tasks: taskStats,
+        webhooks,
+        diagnosticsAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      Logger.error(`[plugins-api] 插件诊断失败: ${err.message}`);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   adminRouter.get('/:id/tasks', async (req, res) => {
     try {
       const stats = await registry().getTaskQueueStats(req.params.id);
@@ -399,6 +467,7 @@ function createPluginsRoutes() {
       await pool.query('DELETE FROM plugins WHERE id = $1', [id]);
       // 二期：卸载时清理磁盘目录（含 plugin_data 级联删除）
       const reg = registry();
+      await reg.dispatchLifecycle(id, 'uninstall', { version: r.rows[0]?.version || '' }).catch(() => {});
       const dir = path.join(reg.PLUGINS_DIR, id);
       if (fs.existsSync(dir)) {
         // 防目录名穿越：id 已通过插件表约束（小写字母数字连字符），再校验一次
@@ -481,6 +550,13 @@ function createPluginsRoutes() {
       billingRateParsers: ext.listBillingRateParsers(),
       proxyResolvers: ext.listProxyResolvers(),
       credentialImporters: ext.listCredentialImporters(),
+      healthChecks: ext.listHealthChecks(),
+      keyChecks: ext.listKeyChecks(),
+      modelNormalizers: ext.listModelNormalizers(),
+      errorClassifiers: ext.listErrorClassifiers(),
+      retryPolicies: ext.listRetryPolicies(),
+      priceOverrides: ext.listPriceOverrides(),
+      credentialExporters: ext.listCredentialExporters(),
     });
   });
 

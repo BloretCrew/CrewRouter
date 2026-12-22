@@ -15,6 +15,66 @@ const NOTIFICATION_TITLES = {
   [NOTIFICATION_TYPES.REQUEST_ERROR]: '请求异常',
 };
 
+// 插件通知渠道注册表：插件经 ctx.registerNotificationChannel({ name, label, send }) 注册。
+// 渠道在站内信 + Bark 之后 best-effort 调用，失败不影响通知主流程。
+const pluginChannels = new Map();
+const MAX_CHANNELS_PER_PLUGIN = 10;
+
+function registerPluginChannel(definition = {}) {
+  const pluginId = String(definition.pluginId || '').trim();
+  if (!pluginId) throw new Error('registerNotificationChannel 需要插件 ID');
+  const name = String(definition.name || '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_-]{1,31}$/.test(name)) throw new Error(`通知渠道名称无效: ${definition.name || ''}`);
+  if (typeof definition.send !== 'function') throw new Error(`通知渠道 ${name} 需要 send 函数`);
+  if (pluginChannels.has(name)) throw new Error(`通知渠道 ${name} 已被占用`);
+  const ownCount = [...pluginChannels.values()].filter(item => item.pluginId === pluginId).length;
+  if (ownCount >= MAX_CHANNELS_PER_PLUGIN) throw new Error(`每个插件最多注册 ${MAX_CHANNELS_PER_PLUGIN} 个通知渠道`);
+  const entry = {
+    pluginId,
+    name,
+    label: typeof definition.label === 'string' && definition.label.trim() ? definition.label.trim().slice(0, 100) : name,
+    description: typeof definition.description === 'string' ? definition.description.trim().slice(0, 300) : '',
+    send: definition.send,
+  };
+  pluginChannels.set(name, entry);
+  return { name: entry.name, label: entry.label, description: entry.description };
+}
+
+function unregisterPluginChannels(pluginId) {
+  let removed = 0;
+  for (const [name, entry] of pluginChannels.entries()) {
+    if (entry.pluginId === pluginId) { pluginChannels.delete(name); removed++; }
+  }
+  return removed;
+}
+
+function listPluginChannels() {
+  return [...pluginChannels.values()].map(entry => ({
+    name: entry.name, label: entry.label, description: entry.description, pluginId: entry.pluginId,
+  }));
+}
+
+async function dispatchPluginChannels({ userId, type, title, body, metadata = {}, event = 'user.notification' }) {
+  if (!pluginChannels.size) return;
+  const payload = {
+    userId: userId ?? null,
+    type: String(type || '').slice(0, 64),
+    title: truncate(title, 200),
+    body: truncate(body, 4000),
+    metadata: metadata && typeof metadata === 'object' ? JSON.parse(JSON.stringify(metadata)) : {},
+    timestamp: new Date().toISOString(),
+  };
+  for (const entry of pluginChannels.values()) {
+    try {
+      Promise.resolve(entry.send(payload, { event })).catch(error => {
+        Logger.warn(`[通知] 插件渠道 ${entry.name} 发送失败: ${error.message}`);
+      });
+    } catch (error) {
+      Logger.warn(`[通知] 插件渠道 ${entry.name} 发送失败: ${error.message}`);
+    }
+  }
+}
+
 function normalizeEndpoint(endpoint) {
   const value = String(endpoint || 'https://api.day.app').trim().replace(/\/+$/, '');
   try {
@@ -151,6 +211,7 @@ async function notifyUser(userId, type, body, metadata = {}) {
 
     await createNotification(userId, type, title, body, metadata);
     await sendBark(userId, title, body);
+    dispatchPluginChannels({ userId, type, title, body, metadata });
   } catch (error) {
     Logger.warn(`[通知] 创建通知失败 userId=${userId}: ${error.message}`);
   }
@@ -197,6 +258,10 @@ async function clearNotifications(userId) {
 
 module.exports = {
   NOTIFICATION_TYPES,
+  registerPluginChannel,
+  unregisterPluginChannels,
+  listPluginChannels,
+  dispatchPluginChannels,
   getNotificationSettings,
   updateNotificationSettings,
   createNotification,

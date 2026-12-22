@@ -12,6 +12,7 @@ const providerExtensionRegistry = require('./provider-extension-registry');
 const { buildAuthHeaders } = require('./request-policy');
 const { canRetryUpstreamError } = require('./upstream-retry-policy');
 const { attachModelSeriesIcons } = require('./model-series');
+const pluginHooks = require('../plugins/hooks');
 
 /** 模型测试用 UA：去换行、截断，避免请求头注入 */
 function normalizeTestUserAgent(value) {
@@ -345,17 +346,39 @@ async function testModel(modelId, userId, options = {}) {
   let response = null;
   let lastFetchError = null;
   for (let ki = 0; ki < keys.length; ki++) {
-    const headers = {
+    let headers = {
       'Content-Type': 'application/json',
       ...buildAuthHeaders(format, keys[ki], { ...model, api_key: keys[ki] })
     };
     if (testUserAgent) headers['User-Agent'] = testUserAgent;
     if (isOpenCodeZenUrl(url)) applyOpenCodeTestHeaders(headers, testUserAgent);
+    let requestUrl = urlCheck.url.toString();
+    let requestBodyText = JSON.stringify(testBody);
+    if (pluginHooks.hasSubscribers('gateway:beforeUpstream') && typeof pluginHooks.applyBeforeUpstream === 'function') {
+      const originalPayload = { url: requestUrl, headers: { ...headers }, bodyText: requestBodyText, model: upstreamModel, provider: model.provider_id || null, providerId: model.provider_id || null };
+      try {
+        const out = await pluginHooks.applyBeforeUpstream(originalPayload, {
+          provider: { id: model.provider_id, name: model.provider_name, format },
+          model: upstreamModel, requestType: 'model_test'
+        }, { authorizedModel: upstreamModel, authorizedProviderId: model.provider_id || null });
+        if (out?.changed && out.override) {
+          requestUrl = out.override.url || requestUrl;
+          headers = out.override.headers || headers;
+          requestBodyText = out.override.bodyText ?? requestBodyText;
+        }
+      } catch (hookError) {
+        if (hookError?.code && String(hookError.code).startsWith('plugin_')) {
+          const r = failResult(modelMeta, `插件校验失败: ${hookError.message}`);
+          return finish(r);
+        }
+        Logger.warn(`[模型测试] beforeUpstream 钩子失败: ${hookError.message}`);
+      }
+    }
     try {
-      response = await doFetch(urlCheck.url.toString(), {
+      response = await doFetch(requestUrl, {
         method: 'POST',
         headers,
-        body: JSON.stringify(testBody),
+        body: requestBodyText,
         signal: AbortSignal.any([signal, AbortSignal.timeout(30000)])
       });
       lastFetchError = null;
@@ -392,6 +415,12 @@ async function testModel(modelId, userId, options = {}) {
   let data;
   try {
     data = await response.json();
+    if (pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+      const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+        provider: { id: model.provider_id, name: model.provider_name }, model: upstreamModel, requestType: 'model_test'
+      });
+      if (rewritten !== undefined && rewritten !== null) data = rewritten;
+    }
   } catch (e) {
     throwIfAborted(signal);
     const r = failResult(modelMeta, `响应解析失败: ${e.message}`);

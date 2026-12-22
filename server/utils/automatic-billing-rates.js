@@ -318,6 +318,26 @@ function normalizePluginQuotes(rawQuotes) {
   return quotes;
 }
 
+async function applyPriceOverrides(provider, quote, model) {
+  let overrides = [];
+  try {
+    const ext = require('./provider-extension-registry');
+    const selected = ext.getForProvider('priceOverrides', provider);
+    overrides = selected ? [selected] : ext.listForProvider('priceOverrides', provider);
+  } catch (_) { return quote; }
+  if (!overrides.length) return quote;
+  let current = { ...quote };
+  for (const override of overrides) {
+    try {
+      const next = await override.apply(current, { provider, model });
+      if (next && typeof next === 'object' && !Array.isArray(next)) current = { ...current, ...next };
+    } catch (error) {
+      Logger.warn(`[价格覆盖] ${override.name} 失败: ${error.message}`);
+    }
+  }
+  return current;
+}
+
 async function fetchPluginSourceQuotes(source, parser, models) {
   const provider = { ...source.provider };
   try {
@@ -339,7 +359,8 @@ async function fetchPluginSourceQuotes(source, parser, models) {
   for (const quote of normalized) {
     for (const model of quoteModels) {
       if (!quoteMatchesModel(quote.model_id, model)) continue;
-      quotes.push({ ...quote, source: source.id, model_id: model.id });
+      const overridden = await applyPriceOverrides(provider, quote, model);
+      quotes.push({ ...overridden, source: source.id, model_id: model.id });
       break;
     }
   }

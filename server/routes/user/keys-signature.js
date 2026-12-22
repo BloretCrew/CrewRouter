@@ -90,7 +90,7 @@ router.put('/api-keys/:id/signature', requireAuth, auditMiddleware(ACTIONS.API_K
       );
 
       // 失效缓存，使签名配置立即生效
-      invalidateAfterCommit(parseInt(req.params.id, 10));
+      invalidateAfterCommit(parseInt(req.params.id, 10), { action: 'updated', payload: { field: 'signature' } });
 
       res.json({
         success: true,
@@ -125,7 +125,10 @@ router.put('/api-keys/:id/enabled', requireAuth, auditMiddleware(ACTIONS.API_KEY
         'UPDATE api_keys SET enabled = $1 WHERE id = $2 RETURNING id, enabled',
         [!!enabled, req.params.id]
       );
-      invalidateAfterCommit(parseInt(req.params.id));
+      invalidateAfterCommit(parseInt(req.params.id), {
+        action: enabled ? 'updated' : 'revoked',
+        payload: { enabled: !!enabled, name: nameCheck.rows[0]?.name || '' },
+      });
       res.json({ success: true, enabled: result.rows[0].enabled });
     });
   } catch (error) {
@@ -148,7 +151,7 @@ router.put('/api-keys/:id/swallow-images', requireAuth, auditMiddleware(ACTIONS.
         'UPDATE api_keys SET swallow_images = $1 WHERE id = $2 RETURNING id, swallow_images',
         [!!swallow_images, req.params.id]
       );
-      invalidateAfterCommit(parseInt(req.params.id, 10));
+      invalidateAfterCommit(parseInt(req.params.id, 10), { action: 'updated', payload: { field: 'swallow_images', value: !!swallow_images } });
       Logger.info(`[吞图] 更新 API Key ${req.params.id}: swallow_images=${!!swallow_images}`);
       res.json({ success: true, swallow_images: result.rows[0].swallow_images });
     });
@@ -185,7 +188,7 @@ router.put('/api-keys/:id/mask-mode', requireAuth, auditMiddleware(ACTIONS.API_K
         'UPDATE api_keys SET mask_mode = $1 WHERE id = $2 RETURNING id, mask_mode',
         [mode, req.params.id]
       );
-      invalidateAfterCommit(parseInt(req.params.id, 10));
+      invalidateAfterCommit(parseInt(req.params.id, 10), { action: 'updated', payload: { field: 'mask_mode', value: mode } });
       Logger.info(`[隐私脱敏] 更新 API Key ${req.params.id}: mask_mode=${mode}`);
       res.json({ success: true, mask_mode: result.rows[0].mask_mode });
     });
@@ -208,7 +211,7 @@ router.put('/api-keys/:id/crewrouter-commands', requireAuth, auditMiddleware(ACT
         'UPDATE api_keys SET crewrouter_commands = $1 WHERE id = $2 RETURNING id, crewrouter_commands',
         [!!crewrouter_commands, req.params.id]
       );
-      invalidateAfterCommit(parseInt(req.params.id, 10));
+      invalidateAfterCommit(parseInt(req.params.id, 10), { action: 'updated', payload: { field: 'crewrouter_commands', value: !!crewrouter_commands } });
       Logger.info(`[CrewRouter指令] 更新 API Key ${req.params.id}: crewrouter_commands=${!!crewrouter_commands}`);
       res.json({ success: true, crewrouter_commands: result.rows[0].crewrouter_commands });
     });
@@ -282,7 +285,7 @@ router.put('/api-keys/:id/schedule', requireAuth, auditMiddleware(ACTIONS.API_KE
         ]
       );
 
-      invalidateAfterCommit(parseInt(req.params.id));
+      invalidateAfterCommit(parseInt(req.params.id), { action: 'updated', payload: { field: 'schedule' } });
       res.json({ success: true });
     });
   } catch (error) {

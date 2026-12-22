@@ -67,9 +67,76 @@ function parseOnOffAround(rest, keywords) {
 }
 
 const COMMANDS = [];
+const pluginCommands = new Map();
+const MAX_PLUGIN_COMMANDS = 10;
 
 function register(cmd) {
   COMMANDS.push(cmd);
+}
+
+// 插件命令扩展：ctx.registerCommand({ id, aliases, description?, run })
+// run 收到宿主上下文 { apiUser, args, rest, req }，必须返回不超过 4000 字符的文本。
+function registerPluginCommand(definition = {}) {
+  const pluginId = String(definition.pluginId || '').trim();
+  if (!pluginId) throw new Error('registerCommand 需要插件 ID');
+  const rawId = String(definition.id || '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_-]{1,31}$/.test(rawId)) throw new Error(`插件命令 id 无效: ${definition.id || ''}`);
+  const id = `plugin_${pluginId.replace(/[^a-z0-9_-]/gi, '_').toLowerCase()}_${rawId}`.slice(0, 64);
+  if (pluginCommands.has(id)) throw new Error(`插件命令 ${rawId} 已注册`);
+  const own = [...pluginCommands.values()].filter(item => item.pluginId === pluginId).length;
+  if (own >= MAX_PLUGIN_COMMANDS) throw new Error(`每个插件最多注册 ${MAX_PLUGIN_COMMANDS} 个命令`);
+  const aliases = [...new Set((Array.isArray(definition.aliases)
+    ? definition.aliases.map(value => String(value || '').trim().slice(0, 60))
+    : []).filter(Boolean))].slice(0, 10);
+  if (!aliases.length) throw new Error(`插件命令 ${rawId} 需要至少一个 aliases`);
+  for (const alias of aliases) {
+    if (COMMANDS.some(cmd => (cmd.aliases || []).some(existing => String(existing).toLowerCase() === alias.toLowerCase()))) {
+      throw new Error(`插件命令别名与内置命令冲突: ${alias}`);
+    }
+    for (const entry of pluginCommands.values()) {
+      if ((entry.aliases || []).some(existing => String(existing).toLowerCase() === alias.toLowerCase())) {
+        throw new Error(`插件命令别名已被占用: ${alias}`);
+      }
+    }
+  }
+  if (typeof definition.run !== 'function') throw new Error(`插件命令 ${rawId} 需要 run 函数`);
+  const entry = {
+    id,
+    pluginId,
+    aliases,
+    description: typeof definition.description === 'string' ? definition.description.trim().slice(0, 200) : '',
+    pluginCommand: true,
+    async run({ req, apiUser, args }) {
+      const rawRest = String(args?.rest ?? '').trim().slice(0, 500);
+      const result = await Promise.race([
+        Promise.resolve().then(() => definition.run({ apiUser, args: { rest: rawRest }, rest: rawRest, req })),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('插件命令执行超时')), 5000).unref?.()),
+      ]);
+      const text = typeof result === 'string' ? result : (result && typeof result.text === 'string' ? result.text : '');
+      return composeReply(String(text || '').slice(0, 4000) || '（插件命令无输出）', '', apiUser, { footer: false });
+    },
+  };
+  pluginCommands.set(id, entry);
+  COMMANDS.push(entry);
+  return { id: entry.id, aliases: entry.aliases };
+}
+
+function unregisterPluginCommands(pluginId) {
+  let removed = 0;
+  for (const [id, entry] of pluginCommands.entries()) {
+    if (entry.pluginId !== pluginId) continue;
+    pluginCommands.delete(id);
+    const index = COMMANDS.findIndex(cmd => cmd.id === id);
+    if (index >= 0) COMMANDS.splice(index, 1);
+    removed++;
+  }
+  return removed;
+}
+
+function listPluginCommands() {
+  return [...pluginCommands.values()].map(entry => ({
+    id: entry.id, aliases: entry.aliases, description: entry.description, pluginId: entry.pluginId,
+  }));
 }
 
 function matchCommand(rest) {
@@ -143,6 +210,7 @@ function helpText(topic = '') {
     开关: '开关', switch: '开关', 统计: '统计', stats: '统计', 跟踪: '跟踪', trace: '跟踪', 查询: '查询', query: '查询' }[t];
   if (topicKey && groups[topicKey]) return block(topicKey, groups[topicKey]);
   return Object.entries(groups).map(([name, lines]) => block(name, lines)).join('\n\n')
+    + (pluginCommands.size ? `\n\n插件命令\n${[...pluginCommands.values()].map(cmd => `  ${cmd.aliases[0]}  (${cmd.id})${cmd.description ? ` · ${cmd.description}` : ''}`).join('\n')}` : '')
     + '\n\n激活词：@CrewRouter 或 @CR（不区分大小写）\n指定分类：@CR help models';
 }
 
@@ -978,5 +1046,8 @@ module.exports = {
   tryHandleCrewRouterCommand,
   sendLocalSuccess,
   COMMANDS,
+  registerPluginCommand,
+  unregisterPluginCommands,
+  listPluginCommands,
   saveRequestModelBinding,
 };

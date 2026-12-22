@@ -321,9 +321,17 @@ async function queryProviderQuotaInternal(provider, options = {}) {
   const pluginQuotaMode = require('./quota-mode-registry').getQuotaMode(provider.quota_mode);
   if (pluginQuotaMode) {
     try {
-      const quota = await pluginQuotaMode.fetch(provider, { signal: options.signal });
+      let quota = await pluginQuotaMode.fetch(provider, { signal: options.signal });
       if (!quota || typeof quota !== 'object' || Array.isArray(quota)) {
         return { ok: false, status: 502, error: '插件额度查询返回无效结果', provider: meta };
+      }
+      if (typeof pluginQuotaMode.normalize === 'function') {
+        try {
+          const normalized = await pluginQuotaMode.normalize(quota, provider);
+          if (normalized && typeof normalized === 'object' && !Array.isArray(normalized)) quota = normalized;
+        } catch (normalizeError) {
+          Logger.warn(`[查询 ${pluginQuotaMode.label} 额度] 归一化失败: ${quotaHistory.safeText(normalizeError.message, provider)}`);
+        }
       }
       if (quota.isValid === false) {
         return { ok: false, status: 502, error: quota.invalidMessage || '插件额度查询失败', provider: meta };
@@ -602,6 +610,15 @@ async function saveQuotaSnapshot(providerId, result, options = {}) {
     if (!provider.rows.length) return { recorded: false, error: 'missing_provider' };
     const recording = await quotaHistory.recordQuotaHistory(pool, provider.rows[0], result, options);
     result.history = recording;
+    try {
+      const events = require('../plugins/events');
+      events.publish('quota.updated.v1', {
+        providerId: providerId != null ? String(providerId) : null,
+        ok: result.ok === true,
+        source: options.source || 'query',
+        observedAt: new Date().toISOString(),
+      });
+    } catch (_) { /* ignore */ }
     return recording;
   } catch (err) {
     result.history = { recorded: false, error: 'history_write_failed' };

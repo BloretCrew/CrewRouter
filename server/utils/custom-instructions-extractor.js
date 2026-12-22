@@ -159,7 +159,7 @@ function buildSegments(messages, system) {
 }
 
 /** 把提取片段装填成输出 item */
-function makeItem(file, content, position) {
+function makeItem(file, content, position, sourceOverride = null) {
   const contentStr = String(content || '').replace(/\s+$/, '');
   const chars = contentStr.length;
   let out = contentStr;
@@ -170,7 +170,7 @@ function makeItem(file, content, position) {
   }
   return {
     file: file || 'unknown',
-    source: classifyFile(file),
+    source: sourceOverride || classifyFile(file),
     content: out,
     chars,
     position,
@@ -340,11 +340,83 @@ function parsersFor(requestSource, segment) {
   return list;
 }
 
+// ---------- 插件声明式解析器 ----------
+// 插件经 ctx.registerInstructionParser({ name, match?, files, patterns }) 注册。
+// 声明式规则：patterns 为仅支持字面量/有限通配的正则字符串，最多 20 条，不执行插件回调。
+const pluginParsers = new Map();
+const MAX_PARSERS_PER_PLUGIN = 10;
+
+function registerPluginParser(definition = {}) {
+  const pluginId = String(definition.pluginId || '').trim();
+  if (!pluginId) throw new Error('registerInstructionParser 需要插件 ID');
+  const name = String(definition.name || '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_-]{1,31}$/.test(name)) throw new Error(`提示词解析器名称无效: ${definition.name || ''}`);
+  if (pluginParsers.has(name)) throw new Error(`提示词解析器 ${name} 已被占用`);
+  const own = [...pluginParsers.values()].filter(item => item.pluginId === pluginId).length;
+  if (own >= MAX_PARSERS_PER_PLUGIN) throw new Error(`每个插件最多注册 ${MAX_PARSERS_PER_PLUGIN} 个提示词解析器`);
+  const patterns = [];
+  for (const raw of Array.isArray(definition.patterns) ? definition.patterns.slice(0, 20) : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const reSource = String(raw.regex || '').trim();
+    if (!reSource || reSource.length > 300) continue;
+    try {
+      const re = new RegExp(reSource, 'gi');
+      if (re.test('')) continue;
+      re.lastIndex = 0;
+      patterns.push({ re, fileGroup: Number.isInteger(raw.fileGroup) ? raw.fileGroup : 1, contentGroup: Number.isInteger(raw.contentGroup) ? raw.contentGroup : 2 });
+    } catch (_) { /* 非法正则忽略 */ }
+  }
+  if (!patterns.length) throw new Error(`提示词解析器 ${name} 需要至少一条合法 patterns`);
+  const entry = {
+    pluginId,
+    name,
+    source: `plugin_${name}`.slice(0, 32),
+    match: String(definition.match || '').slice(0, 200).toLowerCase(),
+    patterns,
+  };
+  pluginParsers.set(name, entry);
+  return { name: entry.name };
+}
+
+function unregisterPluginParsers(pluginId) {
+  let removed = 0;
+  for (const [name, entry] of pluginParsers.entries()) {
+    if (entry.pluginId === pluginId) { pluginParsers.delete(name); removed++; }
+  }
+  return removed;
+}
+
+function listPluginParsers() {
+  return [...pluginParsers.values()].map(entry => ({ name: entry.name, source: entry.source, pluginId: entry.pluginId }));
+}
+
+function parseWithPluginParsers(text, position) {
+  if (!pluginParsers.size) return [];
+  const items = [];
+  const lower = String(text || '').toLowerCase();
+  for (const entry of pluginParsers.values()) {
+    if (entry.match && !lower.includes(entry.match)) continue;
+    for (const pattern of entry.patterns) {
+      pattern.re.lastIndex = 0;
+      let match;
+      let count = 0;
+      while ((match = pattern.re.exec(text)) && count < 50) {
+        count += 1;
+        const file = match[pattern.fileGroup];
+        const content = match[pattern.contentGroup];
+        if (!file || !content || !content.trim()) continue;
+        items.push({ file: baseName(file), content, position, source: entry.source });
+      }
+    }
+  }
+  return items;
+}
+
 /** 汇总原始片段，装填 + 去重（同名保留内容更长者） */
 function finalize(rawItems) {
   const byFile = new Map();
   for (const item of rawItems) {
-    const out = makeItem(item.file, item.content, item.position);
+    const out = makeItem(item.file, item.content, item.position, item.source || null);
     const key = baseName(out.file).toLowerCase();
     const existing = byFile.get(key);
     if (!existing || out.chars > existing.chars) byFile.set(key, out);
@@ -376,6 +448,11 @@ function extractCustomInstructions(messages, system, opts = {}) {
         try { out = parse(seg.text, seg.position) || []; } catch { out = []; }
         for (const o of out) if (o && o.content && o.content.trim()) raw.push(o);
       }
+      if (pluginParsers.size) {
+        for (const o of parseWithPluginParsers(seg.text, seg.position)) {
+          if (o && o.content && o.content.trim()) raw.push(o);
+        }
+      }
     }
     return { items: finalize(raw), skipped: null };
   } catch (err) {
@@ -388,4 +465,7 @@ module.exports = {
   SOURCE,
   classifyFile,
   extractCustomInstructions,
+  registerPluginParser,
+  unregisterPluginParsers,
+  listPluginParsers,
 };

@@ -7,6 +7,7 @@ const {
   applyMultiplierBatch,
   toApprovalPreview
 } = require('./agent-multiplier');
+const pluginToolRegistry = require('./plugin-tool-registry');
 
 const TOOL_SPECS = Object.freeze([
   {
@@ -270,11 +271,20 @@ const WRITE_TOOLS = new Set(TOOL_SPECS.filter(spec => spec.write).map(spec => sp
 const PERSONAL_USER_MESSAGE = '当前版本没有用户管理';
 
 function isKnownTool(name) {
-  return TOOL_NAMES.includes(name);
+  return TOOL_NAMES.includes(name) || pluginToolRegistry.isPluginTool(name);
 }
 
 function isWriteTool(name) {
-  return WRITE_TOOLS.has(name);
+  return WRITE_TOOLS.has(name) || pluginToolRegistry.isWriteTool(name);
+}
+
+function pluginToolSpecs() {
+  return pluginToolRegistry.listPluginTools().map(tool => ({
+    name: tool.name,
+    write: tool.write,
+    description: tool.description,
+    parameters: tool.inputSchema,
+  }));
 }
 
 function redactSecrets(value) {
@@ -294,7 +304,7 @@ function redactSecrets(value) {
 }
 
 function openAiTools() {
-  return TOOL_SPECS.map(spec => ({
+  return [...TOOL_SPECS, ...pluginToolSpecs()].map(spec => ({
     type: 'function',
     function: {
       name: spec.name,
@@ -305,7 +315,7 @@ function openAiTools() {
 }
 
 function anthropicTools() {
-  return TOOL_SPECS.map(spec => ({
+  return [...TOOL_SPECS, ...pluginToolSpecs()].map(spec => ({
     name: spec.name,
     description: spec.description,
     input_schema: spec.parameters
@@ -313,7 +323,7 @@ function anthropicTools() {
 }
 
 function systemPrompt() {
-  const lines = TOOL_SPECS.map(spec => `- ${spec.name}：${spec.write ? '需管理员允许' : '立即执行'}。${spec.description}`);
+  const lines = [...TOOL_SPECS, ...pluginToolSpecs()].map(spec => `- ${spec.name}：${spec.write ? '需管理员允许' : '立即执行'}。${spec.description}`);
   return [
     '你是 CrewRouter 的管理助手，只通过给定工具管理本实例。',
     '只读工具会立即执行。写入工具在管理员点允许之前没有生效，不要声称已经改完。',
@@ -652,6 +662,15 @@ async function executeTool(db, call, ctx = {}) {
   if (isWriteTool(name) && ctx.approved !== true) {
     return { status: 'pending', name, arguments: args };
   }
+  if (pluginToolRegistry.isPluginTool(name)) {
+    return pluginToolRegistry.execute(name, args, {
+      userId: ctx.userId ?? null,
+      threadId: ctx.threadId ?? null,
+      round: ctx.round ?? null,
+      isAdmin: ctx.isAdmin === true,
+      approved: ctx.approved === true,
+    });
+  }
   if (name === 'list_models') {
     const result = await db.query(
       `SELECT id, name, provider, enabled, COALESCE(output_kind, 'chat') AS output_kind
@@ -772,7 +791,20 @@ async function validateToolCall(db, call, ctx = {}) {
   const name = call?.name;
   const args = asObject(call?.arguments);
   if (!isKnownTool(name)) return { ok: false, code: 'unknown_tool', error: '未知工具' };
-  if (!isWriteTool(name)) return { ok: true };
+  if (!isWriteTool(name)) {
+    if (pluginToolRegistry.isPluginTool(name)) {
+      const entry = pluginToolRegistry.get(name);
+      const argError = pluginToolRegistry.validateArgs(entry.inputSchema, args);
+      if (argError) return { ok: false, code: 'invalid_arguments', error: argError };
+    }
+    return { ok: true };
+  }
+  if (pluginToolRegistry.isPluginTool(name)) {
+    const entry = pluginToolRegistry.get(name);
+    const argError = pluginToolRegistry.validateArgs(entry.inputSchema, args);
+    if (argError) return { ok: false, code: 'invalid_arguments', error: argError };
+    return { ok: true };
+  }
   if (name === 'batch_set_model_multipliers') {
     const normalized = await normalizeMultiplierBatch(db, args, { requireExpected: true });
     const problem = draftProblem(normalized);
@@ -806,7 +838,13 @@ async function validateToolCall(db, call, ctx = {}) {
 async function runToolCall(db, call, ctx = {}) {
   if (!isKnownTool(call?.name)) return { error: '未知工具' };
   if (isWriteTool(call.name) && ctx.approved !== true) {
-    return { status: 'pending', name: call.name, arguments: asObject(call.arguments) };
+    const args = asObject(call.arguments);
+    if (pluginToolRegistry.isPluginTool(call.name)) {
+      const entry = pluginToolRegistry.get(call.name);
+      const argError = pluginToolRegistry.validateArgs(entry.inputSchema, args);
+      if (argError) return { error: argError, code: 'invalid_arguments' };
+    }
+    return { status: 'pending', name: call.name, arguments: args };
   }
   return executeTool(db, call, ctx);
 }

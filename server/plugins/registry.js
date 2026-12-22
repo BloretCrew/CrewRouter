@@ -33,6 +33,8 @@ const PLUGINS_DIR = (() => {
 
 // 已加载的运行中插件：id -> { id, dir, manifest, config, frontendEntries: Set }
 const loaded = new Map();
+// 生命周期处理器：pluginId -> Map(action -> Set(handler))
+const lifecycleHandlers = new Map();
 
 // 已同步到 DB 的磁盘清单：id -> manifest（含未启用的）
 const knownManifests = new Map();
@@ -198,25 +200,62 @@ async function loadOne(id, manifest, rowConfig) {
     }
 
     rebuildCron(id, manifest);
-    if (manifest.permissions?.includes('events:subscribe')) {
+    try {
       require('./events').publish('plugin.lifecycle.v1', { pluginId: id, action: 'loaded', version: manifest.version || '' });
-    }
+    } catch (_) { /* 事件不可用忽略 */ }
   } catch (error) {
     unloadOne(id);
     throw error;
   }
 }
 
+function registerLifecycleHandler(pluginId, action, handler) {
+  const key = pluginId;
+  const map = lifecycleHandlers.get(key) || new Map();
+  const set = map.get(action) || new Set();
+  set.add(handler);
+  map.set(action, set);
+  lifecycleHandlers.set(key, map);
+}
+
+async function dispatchLifecycle(id, action, meta = {}) {
+  const map = lifecycleHandlers.get(id);
+  const handlers = map?.get(action);
+  if (handlers) {
+    for (const handler of [...handlers]) {
+      let timer;
+      try {
+        await Promise.race([
+          Promise.resolve().then(() => handler({ action, pluginId: id, ...meta })),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('生命周期钩子执行超时')), host.HOOK_TIMEOUT_MS); }),
+        ]);
+      } catch (err) {
+        Logger.warn(`[plugins] ${id} 生命周期 ${action} 钩子异常: ${err.message}`);
+      } finally { clearTimeout(timer); }
+    }
+  }
+  try {
+    require('./events').publish('plugin.lifecycle.v1', { pluginId: id, action, version: String(meta.version || '') });
+  } catch (_) { /* 事件不可用忽略 */ }
+}
+
 function unloadOne(id) {
   const previous = loaded.get(id);
   const cancellation = taskQueue.cancelPlugin(id).catch(err => Logger.warn(`[plugins] 取消 ${id} 任务失败: ${err.message}`));
-  if (previous?.manifest?.permissions?.includes('events:subscribe')) {
-    require('./events').publish('plugin.lifecycle.v1', { pluginId: id, action: 'unloaded', version: previous.manifest.version || '' });
-  }
+  try {
+    require('./events').publish('plugin.lifecycle.v1', { pluginId: id, action: 'unloaded', version: previous?.manifest?.version || '' });
+  } catch (_) { /* 事件不可用忽略 */ }
+  lifecycleHandlers.delete(id);
   require('./events').unsubscribePluginEvents(id);
   hooksBus.unsubscribePlugin(id);
   try { require('../utils/quota-mode-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
   try { require('../utils/provider-extension-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/plugin-tool-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/masking/rules').unregisterPluginRules(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/notifications').unregisterPluginChannels(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/crewrouter-command').unregisterPluginCommands(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/document-extract').unregisterPluginExtractors(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/custom-instructions-extractor').unregisterPluginParsers(id); } catch (_) { /* 注册表未加载时忽略 */ }
   clearPluginCron(id);
   taskHandlers.delete(id);
   for (const key of exposedHandlers.keys()) {
@@ -456,6 +495,7 @@ async function enable(id) {
     'UPDATE plugins SET enabled = TRUE, error_count = 0, last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
     [id]
   );
+  await dispatchLifecycle(id, 'enable', { version: m.version || '' });
   return true;
 }
 
@@ -463,6 +503,7 @@ async function enable(id) {
  * 禁用插件（管理员操作）
  */
 async function disable(id) {
+  await dispatchLifecycle(id, 'disable', { version: knownManifests.get(id)?.version || '' });
   unloadOne(id);
   await pool.query('UPDATE plugins SET enabled = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1', [id]);
   return true;
@@ -481,8 +522,12 @@ async function reload(id) {
   knownManifests.set(id, m);
   delete require.cache[path.join(dir, 'main.js')];
 
+  const previousVersion = knownManifests.get(id)?.version || '';
   if (st.rows[0].enabled) {
     await loadOne(id, m, st.rows[0].config);
+    if (m.version && m.version !== previousVersion) {
+      await dispatchLifecycle(id, 'upgrade', { version: m.version || '', fromVersion: previousVersion });
+    }
   }
   await pool.query(
     'UPDATE plugins SET version = $2, description = $3, author = $4, permissions = $5::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
@@ -599,11 +644,13 @@ function getRuntimeManifest() {
       version: p.manifest.version || '',
       pages: perms.includes('pages:register') ? (p.manifest.pages || []) : [],
       slots: perms.includes('slots:register') ? (p.manifest.slots || []) : [],
+      menus: (p.manifest.menus || []).filter(menu => !menu.permission || perms.includes(menu.permission)),
+      commands: (p.manifest.commands || []).filter(cmd => !cmd.permission || perms.includes(cmd.permission)),
       themes,
       assetsBase: `/plugins/${id}`,
     });
   }
-  return { plugins: out };
+  return { plugins: out, permissionLabels: host.PERMISSION_LABELS || {} };
 }
 
 /**
@@ -648,6 +695,8 @@ module.exports = {
   clearPluginCron,
   isLoaded: id => loaded.has(id),
   getLoadedManifest: id => loaded.get(id)?.manifest || null,
+  registerLifecycleHandler,
+  dispatchLifecycle,
   getKnownManifest: id => knownManifests.get(id) || null,
   registerTaskHandler(pluginId, name, handler) {
     if (!loaded.has(pluginId)) throw new Error('插件必须在初始化完成后注册任务');

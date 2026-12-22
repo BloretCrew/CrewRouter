@@ -425,6 +425,20 @@ router.post('/api-keys', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREATE, {
     } catch (err) {
       Logger.warn(`[apikey:created] 钩子异常: ${err.message}`);
     }
+    try {
+      const { emitKeyLifecycle, emitKeyEvent } = require('../../utils/plugin-key-events');
+      await emitKeyLifecycle('created', {
+        keyId: result.rows[0].id, keyPrefix: result.rows[0].key_prefix,
+        userId: req.authUser?.id ?? null, username: req.authUser?.username || null,
+        name: name || 'API Key',
+      });
+      emitKeyEvent('apikey.created.v1', {
+        keyId: result.rows[0].id, keyPrefix: result.rows[0].key_prefix,
+        userId: req.authUser?.id ?? null, observedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      Logger.warn(`[apikey:created] 生命周期分发异常: ${err.message}`);
+    }
 
     res.json({ ...result.rows[0], key: rawKey });
   } catch (error) {
@@ -542,7 +556,7 @@ router.delete('/api-keys/:id', requireAuth, auditMiddleware(ACTIONS.API_KEY_DELE
     return await withApiKeyWrite(req, res, { ownerOnly: true, deniedStatus: 404, deniedMessage: '密钥不存在或无权删除' }, async (db, res, invalidateAfterCommit) => {
       const client = db;
       const owned = await client.query(
-        'SELECT id, name FROM api_keys WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        'SELECT id, name, key_prefix FROM api_keys WHERE id = $1 AND user_id = $2 FOR UPDATE',
         [req.params.id, req.authUser.id]
       );
       // CrewRouter 内部密钥受保护：禁止删除（客户端上报/凭证依赖此 key）
@@ -553,7 +567,7 @@ router.delete('/api-keys/:id', requireAuth, auditMiddleware(ACTIONS.API_KEY_DELE
       await client.query('UPDATE usage_records SET api_key_id = NULL WHERE api_key_id = $1', [req.params.id]);
       await client.query('DELETE FROM api_keys WHERE id = $1 AND user_id = $2', [req.params.id, req.authUser.id]);
 
-      invalidateAfterCommit(Number(req.params.id));
+      invalidateAfterCommit(Number(req.params.id), { action: 'deleted', payload: { keyPrefix: owned.rows[0]?.key_prefix || '', name: owned.rows[0]?.name || '' } });
       res.json({ success: true });
     });
   } catch (error) {
@@ -636,11 +650,44 @@ router.put('/api-keys/:id', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE,
         params
       );
       // 名称可能进入签名等缓存字段
-      invalidateAfterCommit(parseInt(req.params.id, 10));
+      invalidateAfterCommit(parseInt(req.params.id, 10), {
+        action: 'updated',
+        payload: { keyPrefix: result.rows[0].key_prefix || '', fields: Object.keys(req.body || {}) },
+      });
       res.json(result.rows[0]);
     });
   } catch (error) {
     Logger.error('[更新API密钥] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 轮换 API Key 明文：仅发起者可操作；旧 Key 立即失效，新明文仅在本次响应返回
+router.post('/api-keys/:id/rotate', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE, {
+  resourceType: 'api_key',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `轮换 API Key #${req.params.id} 密钥`,
+}), async (req, res) => {
+  try {
+    return await withApiKeyWrite(req, res, { ownerOnly: true }, async (db, res, invalidateAfterCommit) => {
+      const crypto = require('crypto');
+      const rawKey = `sk-${crypto.randomBytes(24).toString('hex')}`;
+      const keyPrefix = rawKey.substring(0, 12);
+      const keyHash = require('../../utils/key-hash').sha256Hex(rawKey);
+      const result = await db.query(
+        `UPDATE api_keys SET key_hash = $1, key_prefix = $2, key_encrypted = $3 WHERE id = $4
+         RETURNING id, name, key_prefix, custom_model_name, permissions, key_group`,
+        [keyHash, keyPrefix, encryptApiKeySecret(rawKey), req.params.id]
+      );
+      if (!result.rows.length) return res.status(404).json({ error: '密钥不存在' });
+      invalidateAfterCommit(parseInt(req.params.id, 10), {
+        action: 'rotated',
+        payload: { keyPrefix, name: result.rows[0].name || '' },
+      });
+      res.json({ ...result.rows[0], key: rawKey });
+    });
+  } catch (error) {
+    Logger.error('[轮换API密钥] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
   }
 });

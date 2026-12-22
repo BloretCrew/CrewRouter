@@ -18,6 +18,24 @@ const ERROR_THRESHOLD = 5;
 const consecutiveErrors = new Map(); // pluginId -> count
 
 let errorReporter = null; // (pluginId, hookName, err) => void，由 registry 注入
+// 轻量诊断统计：hookName -> { calls, errors, totalMs }
+const hookStats = new Map();
+
+function recordHookStat(hookName, ms, failed) {
+  const stat = hookStats.get(hookName) || { calls: 0, errors: 0, totalMs: 0 };
+  stat.calls += 1;
+  if (failed) stat.errors += 1;
+  stat.totalMs = Math.round((stat.totalMs + ms) * 100) / 100;
+  hookStats.set(hookName, stat);
+}
+
+function stats() {
+  const out = {};
+  for (const [name, stat] of hookStats.entries()) out[name] = { ...stat, avgMs: stat.calls ? Math.round((stat.totalMs / stat.calls) * 100) / 100 : 0 };
+  return out;
+}
+
+function resetStats() { hookStats.clear(); }
 
 function setErrorReporter(fn) {
   errorReporter = fn;
@@ -29,6 +47,11 @@ function setErrorReporter(fn) {
 function hasSubscribers(hookName) {
   const list = subscribers.get(hookName);
   return !!(list && list.length > 0);
+}
+
+function snapshot(hookName) {
+  const list = subscribers.get(hookName);
+  return list ? list.map(entry => ({ ...entry })) : [];
 }
 
 /**
@@ -78,6 +101,7 @@ async function apply(hookName, payload, meta = {}) {
   for (const sub of list) {
     try {
       let timer;
+      const startedAt = Date.now();
       try {
         const timeout = new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error(`插件钩子 ${hookName} 执行超时`)), 2000);
@@ -85,10 +109,12 @@ async function apply(hookName, payload, meta = {}) {
         const result = await Promise.race([Promise.resolve().then(() => sub.handler(current, meta)), timeout]);
         if (result !== undefined && result !== null) current = result;
         consecutiveErrors.set(sub.pluginId, 0);
+        recordHookStat(hookName, Date.now() - startedAt, false);
       } finally {
         clearTimeout(timer);
       }
     } catch (err) {
+      recordHookStat(hookName, 0, true);
       reportError(sub.pluginId, hookName, err);
     }
   }
@@ -105,21 +131,70 @@ function maybeRewriteChunk(chunkText, meta = {}) {
   );
 }
 
+// 单个插件返回的响应头/响应体安全上限
+const MAX_FINAL_RESPONSE_HEADERS = 50;
+const MAX_FINAL_RESPONSE_BODY_BYTES = 10 * 1024 * 1024;
+
 /**
- * 响应头追加：finalResponse 钩子的便捷封装，把返回的 headers 应用到 res 上
+ * gateway:beforeUpstream 便捷封装：执行钩子并做模型/供应商/SSRF/body 安全重查。
+ * 返回 { changed, override }；插件安全校验失败时抛出 plugin_* 错误。
  */
-async function applyFinalResponseHeaders(res, meta = {}) {
-  if (!hasSubscribers('gateway:finalResponse')) return;
+async function applyBeforeUpstream(originalPayload, meta = {}, policyOptions = {}) {
+  if (!hasSubscribers('gateway:beforeUpstream')) return { changed: false, override: {} };
+  const payload = { ...originalPayload, headers: { ...(originalPayload.headers || {}) } };
+  const out = await apply('gateway:beforeUpstream', payload, meta);
+  if (!out || typeof out !== 'object') return { changed: false, override: {} };
+  const { validateBeforeUpstreamRewrite } = require('../utils/before-upstream-policy');
+  const checked = await validateBeforeUpstreamRewrite(originalPayload, out, policyOptions);
+  return { changed: true, override: checked.override || {} };
+}
+
+/**
+ * gateway:upstreamResponse 便捷封装：返回插件改写后的响应体（未改写时原样返回）。
+ */
+async function applyUpstreamResponse(payload, meta = {}) {
+  if (!hasSubscribers('gateway:upstreamResponse')) return payload?.body;
   try {
-    const out = await apply('gateway:finalResponse', { statusCode: res.statusCode, headers: {} }, meta);
-    if (out?.headers && typeof out.headers === 'object') {
-      for (const [k, v] of Object.entries(out.headers)) {
+    const out = await apply('gateway:upstreamResponse', payload, meta);
+    if (out && out.body !== undefined && out.body !== null) return out.body;
+  } catch (err) {
+    // apply 已隔离单个插件错误，这里兜底
+  }
+  return payload?.body;
+}
+
+/**
+ * gateway:finalResponse 钩子的便捷封装：应用状态码/响应头，并在非流式场景返回可替换的响应体。
+ * 无订阅者时直接返回原响应体。
+ */
+async function applyFinalResponseHeaders(res, meta = {}, body) {
+  if (!hasSubscribers('gateway:finalResponse')) return body;
+  try {
+    const payload = { statusCode: res.statusCode, headers: {} };
+    if (body !== undefined) payload.body = body;
+    const out = await apply('gateway:finalResponse', payload, meta);
+    if (!out || typeof out !== 'object') return body;
+    if (Number.isInteger(out.statusCode) && out.statusCode >= 100 && out.statusCode <= 599 && !res.headersSent) {
+      res.statusCode = out.statusCode;
+    }
+    if (out.headers && typeof out.headers === 'object' && !Array.isArray(out.headers)) {
+      for (const [k, v] of Object.entries(out.headers).slice(0, MAX_FINAL_RESPONSE_HEADERS)) {
         if (v === null || v === undefined) continue;
-        try { res.setHeader(k, String(v)); } catch { /* 非法头名忽略 */ }
+        if (!/^[A-Za-z0-9-]{1,128}$/.test(String(k))) continue;
+        const text = String(v);
+        if (/[\r\n]/.test(text) || text.length > 4096) continue;
+        try { res.setHeader(k, text); } catch { /* 非法头名忽略 */ }
       }
     }
+    if (body !== undefined && out.body !== undefined && out.body !== null && typeof out.body === 'object') {
+      try {
+        if (Buffer.byteLength(JSON.stringify(out.body), 'utf8') <= MAX_FINAL_RESPONSE_BODY_BYTES) return out.body;
+      } catch { /* 不可序列化则忽略 */ }
+    }
+    return body;
   } catch (err) {
     // 理论上 apply 已隔离单插件错误，这里兜底总线级异常
+    return body;
   }
 }
 
@@ -146,11 +221,16 @@ async function applyStatsRecord(meta, ctxMeta = {}) {
 module.exports = {
   setErrorReporter,
   hasSubscribers,
+  snapshot,
   subscribe,
   unsubscribePlugin,
   apply,
   maybeRewriteChunk,
+  applyBeforeUpstream,
+  applyUpstreamResponse,
   applyFinalResponseHeaders,
   applyStatsRecord,
+  stats,
+  resetStats,
   ERROR_THRESHOLD,
 };
