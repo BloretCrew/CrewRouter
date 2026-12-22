@@ -382,7 +382,7 @@
         if (provider.models_loaded && provider.models_page === page && provider.models_query_key === queryKey) {
           const freshEl = this._findProviderEl(team.team_id, provider.provider_id, providerEl);
           if (freshEl) {
-            freshEl.classList.remove('collapsed');
+            this._expandLibrarySection(freshEl, 'provider');
             try { this._renderProviderModelsInto(freshEl, provider, team); } catch (renderErr) {
               console.warn(t('[模型库] 渲染已加载模型失败:'), renderErr);
             }
@@ -454,7 +454,7 @@
         // 注意：不要要求原始 providerEl 仍有效，否则成功加载后不渲染
         const freshEl = this._findProviderEl(team.team_id, provider.provider_id, providerEl);
         if (freshEl) {
-          freshEl.classList.remove('collapsed');
+          this._expandLibrarySection(freshEl, 'provider');
           try {
             this._renderProviderModelsInto(freshEl, provider, team);
           } catch (renderErr) {

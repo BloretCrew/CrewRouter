@@ -400,15 +400,15 @@
 
       // 展开所属 Team
       const teamEl = providerEl.closest('.model-library-team');
-      if (teamEl) teamEl.classList.remove('collapsed');
+      if (teamEl) this._expandLibrarySection(teamEl, 'team');
 
-      providerEl.classList.remove('collapsed');
+      this._expandLibrarySection(providerEl, 'provider');
 
       // 按需加载该供应商（仅此一个）
       if (!provider.models_loaded || provider.models_query_key !== this._getProviderModelsQueryKey(team, provider)) {
         await this._loadProviderModels(team, provider, providerEl, { page: 1, force: true });
         providerEl = document.querySelector(selector) || providerEl;
-        providerEl.classList.remove('collapsed');
+        this._expandLibrarySection(providerEl, 'provider');
       }
 
       // 当前页找不到时，用模型名搜索该供应商分页
