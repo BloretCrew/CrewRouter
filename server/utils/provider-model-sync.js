@@ -14,7 +14,8 @@ const { fillMissingModelSeries } = require('./model-series');
 const {
   fetchProvidersIndex,
   resolveModelMetadata,
-  buildModelPriceUpdate
+  buildModelPriceUpdate,
+  buildModelMetadataUpdate
 } = require('../provider-lookup');
 
 const MODEL_SYNC_INTERVALS = Object.freeze([
@@ -157,7 +158,10 @@ async function syncProviderModels(providerId) {
 
       if (!existing) {
         const id = crypto.randomUUID();
-        const priceUpdate = buildModelPriceUpdate({}, metadata?.model) || {};
+        const priceUpdate = {
+          ...(buildModelPriceUpdate({}, metadata?.model) || {}),
+          ...(buildModelMetadataUpdate(metadata?.model) || {}),
+        };
         const priceColumns = Object.keys(priceUpdate);
         const columns = ['id', 'name', 'provider', 'enabled', 'upstream_model_id', ...priceColumns];
         const values = [id, model.name, providerId, true, model.id, ...priceColumns.map(c => priceUpdate[c])];
@@ -175,8 +179,11 @@ async function syncProviderModels(providerId) {
         continue;
       }
 
-      const priceUpdate = buildModelPriceUpdate(existing, metadata?.model);
-      if (priceUpdate) {
+      const priceUpdate = {
+        ...(buildModelPriceUpdate(existing, metadata?.model) || {}),
+        ...(buildModelMetadataUpdate(metadata?.model) || {}),
+      };
+      if (Object.keys(priceUpdate).length > 0) {
         const columns = Object.keys(priceUpdate);
         const assignments = columns.map((c, i) => `${c} = $${i + 2}`).join(', ');
         await client.query(

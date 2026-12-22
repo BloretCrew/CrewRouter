@@ -629,7 +629,9 @@
         const nameSuggestions = [...new Set(models.flatMap(item => [item.id, item.name, item.alias, item.upstream_model_id]).filter(Boolean))];
         const harnessOptions = harnesses.map(item => `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</blora-option>`).join('');
         const modelOptions = models.map(item => {
-          const display = item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id;
+          const display = item.is_routing_group
+            ? `${t('路由组')} · ${item.name || item.id} · ${item.id}`
+            : (item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id);
           const iconAttr = window.ModelIcon?.modelIconOptionAttr(item, escapeHtml)
             || (safeHttpUrl(item.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(item.series_icon_url))}"` : '');
           return `<blora-option value="${escapeHtml(item.id)}"${iconAttr}>${escapeHtml(display)}</blora-option>`;
@@ -759,6 +761,7 @@
           if (!modelId) return showError(t('请选择目标模型'));
           if (/[\u0000-\u001f\u007f]/.test(name)) return showError(t('请求名不能包含控制字符'));
           if (/^fusion(?:$|[:/])/i.test(name)) return showError(t('请求名不能与 Fusion 路由名称冲突'));
+          if (/^group\//i.test(name)) return showError(t('请求名不能以 group/ 开头，这是路由组保留前缀'));
           const duplicate = draft.findIndex((item, index) => index !== editIndex
             && item.request_model_name.toLowerCase() === name.toLowerCase()
             && (item.harness || null) === harness);

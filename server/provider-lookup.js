@@ -193,9 +193,26 @@ function buildModelPriceUpdate(current, modelEntry) {
   return Object.keys(update).length ? update : null;
 }
 
+// models.dev 条目的目录元数据 → models 表列（发布日期、推理、图片输入）。
+// 缺失时返回空对象，由模板引擎回退到价格与命名词法推导。
+function buildModelMetadataUpdate(modelEntry) {
+  if (!modelEntry || typeof modelEntry !== 'object') return null;
+  const update = {};
+  const released = modelEntry.release_date || modelEntry.releaseDate || modelEntry.release || modelEntry.knowledge_cutoff;
+  if (typeof released === 'string' && /^\d{4}-\d{2}-\d{2}/.test(released)) {
+    update.release_date = released.slice(0, 10);
+  }
+  if (typeof modelEntry.reasoning === 'boolean') update.reasoning = modelEntry.reasoning;
+  const modalities = modelEntry.modalities && typeof modelEntry.modalities === 'object' ? modelEntry.modalities : null;
+  const input = Array.isArray(modalities?.input) ? modalities.input : (Array.isArray(modelEntry.input_modalities) ? modelEntry.input_modalities : null);
+  if (input) update.supports_images = input.some(m => String(m).toLowerCase() === 'image');
+  else if (modelEntry.attachment === true) update.supports_images = true;
+  return Object.keys(update).length ? update : null;
+}
+
 async function lookupModelMetadata(provider, modelId) {
   const index = await fetchProvidersIndex();
   return resolveModelMetadata(index, provider, modelId);
 }
 
-module.exports = { lookupProvider, searchProviders, fetchProvidersIndex, getCacheStatus, resetCacheStats, resolveModelMetadata, buildModelPriceUpdate, pricesFromModelsDevCost, lookupModelMetadata };
+module.exports = { lookupProvider, searchProviders, fetchProvidersIndex, getCacheStatus, resetCacheStats, resolveModelMetadata, buildModelPriceUpdate, buildModelMetadataUpdate, pricesFromModelsDevCost, lookupModelMetadata };

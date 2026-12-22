@@ -93,6 +93,7 @@
   <link rel="stylesheet" href="/css/leaderboard-blora.css?v=lg-8">
   <link rel="stylesheet" href="/css/balance-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
+  <link rel="stylesheet" href="/css/routing-groups.css?v=routing-groups-20261222a">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
@@ -173,6 +174,10 @@
           <div class="nav-item" data-page="modelLibrary">
             <span data-fluent-icon="library-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="模型库">模型库</span></span>
+          </div>
+          <div class="nav-item" data-page="routingGroups">
+            <span data-fluent-icon="navigation-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span><span data-i18n="路由组">路由组</span></span>
           </div>
           <div class="nav-item" data-page="myUpstream" data-capability="personalProviders">
             <span data-fluent-icon="server-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -1390,6 +1395,11 @@
     </div>
       </div>
 
+      <!-- 路由组页面 -->
+      <div id="routingGroupsPage" class="page lg-page blora-routing-groups-page">
+        <div id="routingGroupsRoot" class="rg-shell"></div>
+      </div>
+
       <!-- 生态套件页面（全部概览 + 详情子页） -->
       <div id="suitesPage" class="page lg-page blora-suites-page">
         <div id="suitesOverview" class="suites-overview">
@@ -2178,6 +2188,7 @@
         <div class="blora-field"><label class="blora-field__label" for="providerFormat"><span data-i18n="API 格式">API 格式</span></label><blora-select id="providerFormat"><blora-option value="openai">Chat Completions</blora-option><blora-option value="responses">Responses</blora-option><blora-option value="anthropic">Anthropic Messages</blora-option><blora-option value="gemini">Gemini (generateContent)</blora-option></blora-select></div>
       </div>
       <blora-field label="API Key" hint="可留空，保存后稍后补全"><input type="password" id="providerApiKey" placeholder="sk-xxx（可选）" data-i18n-placeholder="sk-xxx（可选）" autocomplete="new-password" form="providerForm"></blora-field>
+      <div class="blora-field"><label class="blora-field__label" for="addProviderBillingKind"><span data-i18n="计费方式">计费方式</span></label><blora-select id="addProviderBillingKind"><blora-option value=""><span data-i18n="自动">自动</span></blora-option><blora-option value="plan"><span data-i18n="订阅或 Token 套餐">订阅或 Token 套餐</span></blora-option><blora-option value="payg"><span data-i18n="按量付费">按量付费</span></blora-option></blora-select></div>
     </div>
     <div slot="footer" id="providerFooterStep1" class="up-dialog-actions">
       <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
@@ -2208,6 +2219,7 @@
             <blora-field label="供应商名称" data-i18n-label="供应商名称"><input type="text" id="editProviderName"></blora-field>
             <blora-field label="Base URL"><input type="text" id="editProviderBaseUrl"></blora-field>
             <div class="blora-field"><label class="blora-field__label" for="editProviderFormat"><span data-i18n="API 格式">API 格式</span></label><blora-select id="editProviderFormat"><blora-option value="openai">Chat Completions</blora-option><blora-option value="responses">Responses</blora-option><blora-option value="anthropic">Anthropic Messages</blora-option><blora-option value="gemini">Gemini (generateContent)</blora-option></blora-select></div>
+            <div class="blora-field"><label class="blora-field__label" for="editProviderBillingKind"><span data-i18n="计费方式">计费方式</span></label><blora-select id="editProviderBillingKind"><blora-option value=""><span data-i18n="自动">自动</span></blora-option><blora-option value="plan"><span data-i18n="订阅或 Token 套餐">订阅或 Token 套餐</span></blora-option><blora-option value="payg"><span data-i18n="按量付费">按量付费</span></blora-option></blora-select></div>
             <label class="up-check-label"><input type="checkbox" id="editProviderEnabled"><span data-i18n="启用供应商">启用供应商</span></label>
             <blora-field label="备注" data-i18n-label="备注"><input type="text" id="editProviderNotes" placeholder="供应商备注（可选）" data-i18n-placeholder="供应商备注（可选）"></blora-field>
           </div>
@@ -2779,6 +2791,8 @@
   <script src="/js/app/model-library-07-sticky-selection.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/year-recap.js?v=year-recap-1" defer></script>
+  <script src="/js/app/routing-groups-00-core.js?v=routing-groups-20261222a" defer></script>
+  <script src="/js/app/routing-groups-01-editor.js?v=routing-groups-20261222a" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
   <script src="/js/ba-pty.js?v=1" defer></script>
@@ -2928,7 +2942,7 @@
       let mobileBrowseActive = false;
 
       const BROWSE_GROUPS = [
-        { title: t('常用功能'), keys: ['sessions', 'bloraAgent', 'myUpstream', 'balance', 'leaderboard'] },
+        { title: t('常用功能'), keys: ['routingGroups', 'sessions', 'bloraAgent', 'myUpstream', 'balance', 'leaderboard'] },
         { title: t('工作与记录'), keys: ['projectWork', 'auditLogs', 'prompts'] },
         { title: t('偏好与管理'), keys: ['policyCenter', 'settings', 'adminLink'] }
       ];

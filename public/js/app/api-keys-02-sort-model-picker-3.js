@@ -70,9 +70,11 @@ copyFullKey(key, btnEl) {
         const selectedModel = queue[0] || assignedModels.find(m => m.assigned);
         const tags = tagsRes && tagsRes.ok ? await tagsRes.json().catch(() => []) : [];
 
+        const routingGroupModels = assignedModels.filter(m => m && m.is_routing_group);
         this._keyModelPicker = {
           keyId,
           data: libraryData,
+          routingGroups: routingGroupModels,
           queue: queue.map(m => ({
             ...m,
             id: String(m.model_id || m.id),

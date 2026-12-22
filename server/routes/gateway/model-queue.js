@@ -92,9 +92,28 @@ async function refreshApiUserModelAuthorization(apiUser) {
   const authorized = await require('../../utils/resolved-model-access').getAuthorizedModelMatches(
     pool, apiUser.userId, [...allConfiguredIds, ...mappingIds], { allowUpstream: true }
   );
-  const allowedMappingIds = new Set(mappingIds.filter(id => authorized.get(id)?.upstreamOnly === false));
+  // 路由组引用（group/<id>）不是 models 表中的行：按 routing_groups 归属与启停判定可用性。
+  const groupRefIds = [...new Set([...allConfiguredIds, ...mappingIds].map(id => require('../../utils/routing-groups').groupIdFromRef(id)).filter(Boolean))];
+  const allowedGroupIds = new Set();
+  if (groupRefIds.length > 0) {
+    try {
+      const groupRows = await pool.query(
+        `SELECT id FROM routing_groups
+          WHERE id = ANY($1::text[]) AND enabled = TRUE
+            AND (user_id IS NULL OR user_id = $2)`,
+        [groupRefIds, apiUser.userId]
+      );
+      for (const row of groupRows.rows) allowedGroupIds.add(require('../../utils/routing-groups').groupRefName(row.id));
+    } catch (_) { /* 表尚未建立时按未授权处理 */ }
+  }
+  const isAuthorizedId = id => authorized.has(String(id).trim()) || allowedGroupIds.has(String(id).trim());
+  const allowedMappingIds = new Set(mappingIds.filter(id => {
+    const gid = require('../../utils/routing-groups').groupIdFromRef(id);
+    if (gid) return allowedGroupIds.has(String(id).trim());
+    return authorized.get(id)?.upstreamOnly === false;
+  }));
   apiUser.modelAuthorization = {
-    deniedModelIds: allConfiguredIds.filter(id => !authorized.has(id.trim())),
+    deniedModelIds: allConfiguredIds.filter(id => !isAuthorizedId(id)),
     deniedRequestModelBindings: requestModelBindings
       .filter(binding => !allowedMappingIds.has(binding.modelId))
       .map(binding => JSON.stringify([binding.harness || null, binding.requestModelName])),

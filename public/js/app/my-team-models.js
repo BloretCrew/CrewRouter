@@ -720,7 +720,8 @@
         const saveBtn = document.querySelector('#providerStep2 .btn-primary');
         setButtonLoading(saveBtn, t('添加中...'));
 
-        const body = { name, base_url: baseUrl, format };
+        const billingKindEl = document.getElementById('addProviderBillingKind');
+        const body = { name, base_url: baseUrl, format, billing_kind: billingKindEl ? billingKindEl.value : '' };
         if (apiKey) body.api_key = apiKey;
         const res = await fetch('/api/user/providers', {
           method: 'POST',

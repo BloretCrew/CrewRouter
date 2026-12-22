@@ -343,6 +343,8 @@
         document.getElementById('editProviderBillingRatesUrl').value = provider.billing_rates_url || '';
         document.getElementById('editProviderTestUserAgent').value = provider.test_user_agent || '';
         document.getElementById('editProviderForwardHeaders').checked = provider.forward_headers !== false;
+        const billingKindEl = document.getElementById('editProviderBillingKind');
+        if (billingKindEl) billingKindEl.value = provider.billing_kind || '';
         this.setEditProviderPage(0);
         this._editProviderEndpoints = (Array.isArray(provider.endpoints) ? provider.endpoints : [])
           .map(e => {
@@ -396,6 +398,7 @@
       const billing_rates_url = document.getElementById('editProviderBillingRatesUrl').value.trim();
       const test_user_agent = document.getElementById('editProviderTestUserAgent').value.trim();
       const forward_headers = document.getElementById('editProviderForwardHeaders').checked;
+      const billing_kind = document.getElementById('editProviderBillingKind')?.value || '';
 
       if (!name) {
         errorEl.textContent = t('请输入供应商名称');
@@ -409,7 +412,7 @@
       }
 
       try {
-        const body = { name, base_url: baseUrl, format, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers };
+        const body = { name, base_url: baseUrl, format, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers, billing_kind };
         if (apiKey) body.api_key = apiKey;
         if (Array.isArray(this._editProviderEndpoints)) {
           body.endpoints = this._collectEditProviderEndpoints();

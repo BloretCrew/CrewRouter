@@ -91,6 +91,9 @@ const ACTIONS = {
   USER_PASSKEY_REGISTER: 'user.passkey_register',
   USER_PASSKEY_DELETE: 'user.passkey_delete',
   USER_CONVERSATION: 'user.conversation',
+  ROUTING_GROUP_CREATE: 'routing_group.create',
+  ROUTING_GROUP_UPDATE: 'routing_group.update',
+  ROUTING_GROUP_DELETE: 'routing_group.delete',
 
   // 会话级 sudo / 二次验证
   SECURITY_SUDO_GRANT: 'security.sudo_grant',

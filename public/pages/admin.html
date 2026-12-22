@@ -2738,6 +2738,16 @@
               </blora-select>
             </div>
             <div class="form-group">
+              <label for="providerBillingKind"><span data-i18n="计费方式">计费方式</span></label>
+              <blora-select id="providerBillingKind">
+                <blora-option value=""><span data-i18n="自动">自动</span></blora-option>
+                <blora-option value="plan"><span data-i18n="订阅或 Token 套餐">订阅或 Token 套餐</span></blora-option>
+                <blora-option value="payg"><span data-i18n="按量付费">按量付费</span></blora-option>
+              </blora-select>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
               <label for="providerEnabled"><span data-i18n="启用状态">启用状态</span></label>
               <blora-select id="providerEnabled">
                 <blora-option value="true"><span data-i18n="启用">启用</span></blora-option>

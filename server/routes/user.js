@@ -18,6 +18,7 @@ router.use(require('./user/keys-signature'));
 router.use(require('./user/usage'));
 router.use(require('./user/balance'));
 router.use(require('./user/library'));
+router.use(require('./user/routing-groups').router);
 router.use(require('./user/providers'));
 router.use(require('./user/models'));
 router.use(require('./user/usage-logs'));

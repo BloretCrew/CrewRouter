@@ -59,7 +59,9 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
   resourceIdFrom: (req, res) => res._logBody?.id,
   descriptionFrom: (req) => `创建供应商「${req.body?.name || '-'}」`,
 }), async (req, res) => {
-  const { name, base_url, api_key, models_url, billing_rates_url, notes } = req.body;
+  const { name, base_url, api_key, models_url, billing_rates_url, notes, billing_kind } = req.body;
+  const normalizedBillingKind = ['plan', 'payg'].includes(String(billing_kind || '').trim().toLowerCase())
+    ? String(billing_kind).trim().toLowerCase() : '';
   let format = req.body.format;
   if (format != null) {
     format = String(format).trim().toLowerCase();
@@ -114,6 +116,10 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
     if (colNames.includes('notes')) {
       insertCols.push('notes');
       insertValues.push(notes || '');
+    }
+    if (colNames.includes('billing_kind')) {
+      insertCols.push('billing_kind');
+      insertValues.push(normalizedBillingKind);
     }
     if (colNames.includes('created_by')) {
       insertCols.push('created_by');
@@ -225,17 +231,21 @@ router.get('/my-providers', requireAuth, async (req, res) => {
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'providers' AND column_name = 'billing_rates_url'"
     );
     const billingRatesSelect = billingRatesCol.rows.length ? 'p.billing_rates_url' : "'' AS billing_rates_url";
+    const billingKindCol = await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'providers' AND column_name = 'billing_kind'"
+    );
+    const billingKindSelect = billingKindCol.rows.length ? 'p.billing_kind' : "'' AS billing_kind";
 
     let result;
     if (req.personalProviderManager) {
       result = await pool.query(
-      `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, ${billingRatesSelect}, p.test_user_agent, p.forward_headers, p.created_at,
+      `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, ${billingRatesSelect}, ${billingKindSelect}, p.test_user_agent, p.forward_headers, p.created_at,
                 (SELECT COUNT(*)::int FROM models m WHERE m.provider = p.id) AS model_count
            FROM providers p ORDER BY p.created_at DESC`
       );
     } else if (hasCreatedBy) {
       result = await pool.query(
-        `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, ${billingRatesSelect}, p.test_user_agent, p.forward_headers, p.created_at,
+        `SELECT p.id, p.name, p.base_url, p.format, p.endpoints, p.enabled, p.notes, p.models_url, ${billingRatesSelect}, ${billingKindSelect}, p.test_user_agent, p.forward_headers, p.created_at,
                 (SELECT COUNT(*)::int FROM models m WHERE m.provider = p.id) AS model_count
            FROM providers p
           WHERE p.created_by = $1
@@ -257,6 +267,7 @@ router.get('/my-providers', requireAuth, async (req, res) => {
     res.json(result.rows.map(row => ({
       ...row,
       billing_rates_url: row.billing_rates_url || '',
+      billing_kind: row.billing_kind || '',
       endpoints: hasEndpointsColumn
         ? normalizeProviderEndpoints(row).filter(e => !e.primary)
           .map(({ url, format, enabled, label }) => ({ url, format, enabled, label }))
@@ -339,7 +350,7 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
   descriptionFrom: (req) => `更新供应商 #${req.params.id}`,
 }), async (req, res) => {
   const providerId = req.params.id;
-  const { name, base_url, api_key, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers } = req.body;
+  const { name, base_url, api_key, notes, enabled, models_url, billing_rates_url, test_user_agent, forward_headers, billing_kind } = req.body;
   let format = req.body.format;
   if (name != null && (typeof name !== 'string' || !name.trim())) return res.status(400).json({ error: '供应商名称不能为空' });
   if (base_url != null && (typeof base_url !== 'string' || !base_url.trim())) return res.status(400).json({ error: 'Base URL 不能为空' });
@@ -426,6 +437,14 @@ router.put('/providers/:id', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_
     if (forward_headers != null) {
       updates.push(`forward_headers = $${paramIndex++}`);
       values.push(forward_headers);
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body, 'billing_kind')) {
+      const billingCol = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'providers' AND column_name = 'billing_kind'");
+      if (billingCol.rows.length > 0) {
+        const raw = String(billing_kind || '').trim().toLowerCase();
+        updates.push(`billing_kind = $${paramIndex++}`);
+        values.push(['plan', 'payg'].includes(raw) ? raw : '');
+      }
     }
     if (enabled != null) {
       updates.push(`enabled = $${paramIndex++}`);
