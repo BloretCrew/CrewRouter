@@ -311,5 +311,96 @@ async (ctx) => {
     log.warn('[quota:register] 被拒（未授予 quota:register 权限）');
   }
 
+  // ---- 新增扩展能力：健康检查/Key 校验/模型归一化/错误分类/重试/价格覆盖/凭据导出 ----
+  if (ctx.registerHealthCheck) {
+    try {
+      ctx.registerHealthCheck({ name: 'allcap_demo_health', label: '全能力示例健康检查', check: async () => ({ ok: true, latency_ms: 1 }) });
+      ctx.registerKeyCheck({ name: 'allcap_demo_keycheck', label: '全能力示例 Key 校验', check: async () => ({ ok: true }) });
+      ctx.registerModelNormalizer({ name: 'allcap_demo_normalize', label: '全能力示例模型归一化', normalize: model => model });
+      ctx.registerErrorClassifier({ name: 'allcap_demo_error', label: '全能力示例错误分类', classify: () => null });
+      ctx.registerRetryPolicy({ name: 'allcap_demo_retry', label: '全能力示例重试策略', decide: () => null });
+      ctx.registerPriceOverride({ name: 'allcap_demo_price', label: '全能力示例价格覆盖', apply: quote => quote });
+      ctx.registerCredentialExporter({ name: 'allcap_demo_export', label: '全能力示例凭据导出', export: provider => ({ api_key_present: !!provider.api_key }) });
+      log.info('[provider:register] 可用（已注册健康检查/Key 校验/归一化/错误分类/重试/价格覆盖/凭据导出）');
+    } catch (e) {
+      log.warn('[provider:register] 扩展注册失败:', e.message);
+    }
+  }
+
+  // ---- 策略/限流钩子 ----
+  if (ctx.on) {
+    try {
+      ctx.on('policy:preCheck', async () => ({ blocked: false }));
+      ctx.on('rateLimit:check', async () => null);
+      log.info('[policy:modify] / [ratelimit:modify] 可用（已注册 preCheck 与 rateLimit:check）');
+    } catch (e) {
+      log.warn('[policy:modify] / [ratelimit:modify] 被拒:', e.message);
+    }
+  }
+
+  // ---- 工具/解析器/命令/脱敏/通知 ----
+  if (ctx.registerTool) {
+    try {
+      ctx.registerTool({
+        name: 'allcap_demo_echo',
+        description: '全能力示例工具：回显输入文本',
+        inputSchema: { type: 'object', properties: { text: { type: 'string' } } },
+        handler: async args => ({ text: String(args?.text || '') }),
+      });
+      log.info('[tools:register] 可用（已注册 allcap_demo_echo 工具）');
+    } catch (e) {
+      log.warn('[tools:register] 注册失败:', e.message);
+    }
+  }
+  if (ctx.registerDocumentExtractor) {
+    try {
+      ctx.registerDocumentExtractor({ name: 'allcap_demo_text', label: '全能力示例文本提取', extensions: ['demo'], extract: buffer => buffer.toString('utf8') });
+      ctx.registerInstructionParser({ name: 'allcap_demo_rule', patterns: ['^ALLOC\\((.+)$'] });
+      log.info('[documents:register] 可用（已注册提取器与解析器）');
+    } catch (e) {
+      log.warn('[documents:register] 注册失败:', e.message);
+    }
+  }
+  if (ctx.registerCommand) {
+    try {
+      ctx.registerCommand({ id: 'demo', aliases: ['demo-ping'], description: '全能力示例命令', run: async args => `all-capabilities demo: ${args || 'ok'}` });
+      log.info('[commands:register] 可用（已注册 /crewrouter demo 命令）');
+    } catch (e) {
+      log.warn('[commands:register] 注册失败:', e.message);
+    }
+  }
+  if (ctx.registerMaskingRule) {
+    try {
+      ctx.registerMaskingRule({ name: 'allcap_demo_secret', kind: 'custom_secret', prefix: 'ALLCAP-SECRET-' });
+      log.info('[masking:modify] 可用（已注册脱敏规则）');
+    } catch (e) {
+      log.warn('[masking:modify] 注册失败:', e.message);
+    }
+  }
+  if (ctx.registerNotificationChannel) {
+    try {
+      ctx.registerNotificationChannel({ name: 'allcap_demo_channel', label: '全能力示例通知渠道', send: async () => {} });
+      log.info('[notifications:send] 可用（已注册通知渠道）');
+    } catch (e) {
+      log.warn('[notifications:send] 注册失败:', e.message);
+    }
+  }
+  if (ctx.events) {
+    try {
+      ctx.events.on('gateway.request.completed.v1', async event => log.info('[events:subscribe] 收到请求完成事件', event.payload.model || ''));
+      log.info('[events:subscribe] 可用（已订阅 gateway.request.completed.v1）');
+    } catch (e) {
+      log.warn('[events:subscribe] 被拒:', e.message);
+    }
+  }
+  if (ctx.onLifecycle) {
+    try {
+      ctx.onLifecycle('enable', async event => log.info('[lifecycle] 插件已启用', event.version || ''));
+      log.info('[lifecycle] 可用（已注册 enable 生命周期钩子）');
+    } catch (e) {
+      log.warn('[lifecycle] 注册失败:', e.message);
+    }
+  }
+
   log.info('全能力示例插件能力验证完毕');
 }

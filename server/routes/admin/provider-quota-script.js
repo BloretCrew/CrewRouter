@@ -39,6 +39,9 @@ router.post('/providers/:id/quota-script', requireAuth, requireProviderManager, 
       try {
         const parsed = JSON.parse(script || '{}');
         if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') return res.status(400).json({ error: '插件额度配置必须是 JSON 对象' });
+        const quotaModeEntry = require('../../utils/quota-mode-registry').getQuotaMode(providerResult.rows[0].quota_mode);
+        const configError = require('../../utils/quota-mode-registry').validateConfig(parsed, quotaModeEntry?.configFields);
+        if (configError) return res.status(400).json({ error: configError });
       } catch (e) {
         return res.status(400).json({ error: '插件额度配置格式错误: ' + e.message });
       }

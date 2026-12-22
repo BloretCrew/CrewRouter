@@ -127,21 +127,25 @@ async function validateBeforeUpstreamRewrite(original, rewritten, options = {}) 
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw policyError('beforeUpstream bodyText must contain a JSON object', 'plugin_body_invalid');
     }
-    if (typeof body.model !== 'string' || !body.model.trim()) {
-      throw policyError('beforeUpstream bodyText must contain model', 'plugin_model_required');
-    }
-
     let originalBody;
     try {
       originalBody = JSON.parse(original.bodyText);
     } catch {
       throw policyError('Original upstream body is invalid JSON', 'upstream_body_invalid');
     }
-    if (body.model !== originalBody.model) {
-      throw policyError('beforeUpstream body model is not authorized', 'plugin_model_unauthorized');
-    }
-    if (options.authorizedModel !== undefined && body.model !== options.authorizedModel) {
-      throw policyError('beforeUpstream body model is not authorized', 'plugin_model_unauthorized');
+    // Gemini 等协议把模型放在 URL 路径中，原始 body 不含 model 字段；
+    // 仅在原 body 或改写后 body 声明了 model 时执行模型绑定校验。
+    const originalHasModel = Object.prototype.hasOwnProperty.call(originalBody, 'model');
+    if (originalHasModel || Object.prototype.hasOwnProperty.call(body, 'model')) {
+      if (typeof body.model !== 'string' || !body.model.trim()) {
+        throw policyError('beforeUpstream bodyText must contain model', 'plugin_model_required');
+      }
+      if (originalHasModel && body.model !== originalBody.model) {
+        throw policyError('beforeUpstream body model is not authorized', 'plugin_model_unauthorized');
+      }
+      if (options.authorizedModel !== undefined && body.model !== options.authorizedModel) {
+        throw policyError('beforeUpstream body model is not authorized', 'plugin_model_unauthorized');
+      }
     }
     override.bodyText = effective.bodyText;
     override.bodyMetadata = metadataFromPayload(body);

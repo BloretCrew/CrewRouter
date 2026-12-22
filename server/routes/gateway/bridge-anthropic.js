@@ -107,6 +107,9 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     res.setHeader('Cache-Control', 'no-cache, no-store');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyAnthropicToAnthropic' });
+    }
     res.flushHeaders();
 
     Logger.stream(`[proxyAnthropicToAnthropic] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
@@ -176,13 +179,13 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     const data = await response.json();
     // 插件 gateway:upstreamResponse 钩子：改写上游返回的响应体
     let hookData = data;
-    if (pluginHooks.hasSubscribers('gateway:upstreamResponse')) {
-      const out = await pluginHooks.apply('gateway:upstreamResponse', { status: response.status, body: data }, {
+    if (pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+      const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
         provider: { id: provider.id, name: provider.name },
         model,
         requestType: 'proxyAnthropicToAnthropic',
       });
-      if (out?.body !== undefined && out.body !== null) hookData = out.body;
+      if (rewritten !== undefined && rewritten !== null) hookData = rewritten;
     }
 
     if (currentProxyInfo?.proxyId) {
@@ -191,23 +194,27 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
 
     const normalized = normalizeUsageTokens(hookData.usage, 'anthropic');
 
-    // 插件 gateway:finalResponse 钩子：追加自定义响应头
-    await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id }, model, requestType: 'proxyAnthropicToAnthropic' });
+    // 插件 gateway:finalResponse 钩子：追加自定义响应头，并按需替换最终响应体
+    let finalHookData = hookData;
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyAnthropicToAnthropic' }, hookData);
+      if (replaced && typeof replaced === 'object') finalHookData = replaced;
+    }
     // 注入提示词回显净化：模型复述 system 注入块时，返回前剥离（仅启用注入的请求）
     if (req.apiUser?.injectPrompt) {
-      scrubAnthropicResponse(hookData, req.apiUser.injectPrompt);
+      scrubAnthropicResponse(finalHookData, req.apiUser.injectPrompt);
     }
-    const recordedContent = hookData.content?.map(b => b.text || '').join('') || '';
-    if (hookData.service_tier) attempt.setServiceTier(hookData.service_tier);
+    const recordedContent = finalHookData.content?.map(b => b.text || '').join('') || '';
+    if (finalHookData.service_tier) attempt.setServiceTier(finalHookData.service_tier);
     forwardUpstreamHeaders(res, response.headers);
     try {
-      await finalizeJsonSignature(req, res, 'anthropic', hookData, {
+      await finalizeJsonSignature(req, res, 'anthropic', finalHookData, {
         model, normalized, providerName: provider.name, provider
       });
     } catch (e) {
       Logger.warn(`[proxyAnthropicToAnthropic] 非流式签名生成失败: ${e.message}`);
     }
-    res.json(hookData);
+    res.json(finalHookData);
     const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;
     Logger.info(`[proxyAnthropicToAnthropic] 非流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${normalized.promptTokens || 0}, completion_tokens=${normalized.completionTokens || 0}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
     const metricsSnapshot = attempt.finish({
@@ -282,6 +289,9 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   res.setHeader('Cache-Control', 'no-cache, no-store');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
+  if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+    await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyOpenAIToAnthropic' });
+  }
   res.flushHeaders();
 
   Logger.stream(`[proxyOpenAIToAnthropic] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
@@ -599,18 +609,28 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
       type: 'error', error: { type: 'api_error', message: 'Upstream returned invalid JSON' }
     }, { suppressErrorResponse, retryable: false });
   }
+  if (pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+    const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+      provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyOpenAIToAnthropic'
+    });
+    if (rewritten !== undefined && rewritten !== null) data = rewritten;
+  }
   if (currentProxyInfo?.proxyId) {
     proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
   }
 
-  const anthropicResp = convertOpenAIToAnthropicResponse(data, model);
+  let anthropicResp = convertOpenAIToAnthropicResponse(data, model);
   const normalized = normalizeUsageTokens(data.usage, 'openai');
 
   // 注入提示词回显净化：模型复述 system 注入块时，返回前剥离（仅启用注入的请求）
   if (req.apiUser?.injectPrompt) {
     scrubAnthropicResponse(anthropicResp, req.apiUser.injectPrompt);
   }
-  const recordedContent = anthropicResp.content.map(b => b.text || '').join('');
+  if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+    const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyOpenAIToAnthropic' }, anthropicResp);
+    if (replaced && typeof replaced === 'object') anthropicResp = replaced;
+  }
+  const recordedContent = anthropicResp.content?.map(b => b.text || '').join('') || '';
   if (data.service_tier) attempt.setServiceTier(data.service_tier);
   forwardUpstreamHeaders(res, response.headers);
   try {

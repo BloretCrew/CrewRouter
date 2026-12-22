@@ -690,7 +690,19 @@
       'cron:register': t('声明定时任务'),
       'pages:register': t('新增控制台页面/插槽'),
       'routes:register': t('挂载自有 HTTP 接口'),
-      'themes:register': t('注册界面主题')
+      'themes:register': t('注册界面主题'),
+      'stats:record': t('统计维度扩展'),
+      'models:list': t('模型列表改写'),
+      'usage:read': t('读取当前用户用量聚合'),
+      'models:read': t('读取模型目录与健康状态'),
+      'preferences:read': t('读取用户偏好'), 'audit:write': t('写入插件审计日志'),
+      'export:usage': t('导出当前用户用量'), 'meta:read': t('读取插件自身元数据'),
+      'webhook:register': t('注册出站 Webhook'), 'admin:view': t('读取管理端只读视图'),
+      'tasks:register': t('持久化后台任务'), 'events:subscribe': t('订阅插件事件'),
+      'policy:modify': t('注册策略扩展'), 'ratelimit:modify': t('注册限流检查'),
+      'masking:modify': t('注册脱敏规则'), 'notifications:send': t('发送通知'),
+      'tools:register': t('注册工具'), 'documents:register': t('注册文档解析'),
+      'commands:register': t('注册扩展命令')
     };
     return map[p] || p;
   }

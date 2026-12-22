@@ -126,18 +126,50 @@ async function proxyGeminiCountTokens(req, res, provider, upstreamModel) {
   const { text, metadata: bodyMetadata } = prepareUpstreamJsonBody(req.body || {});
   const result = await runWithEndpointFallback(provider, req, res, false, 'gemini', async (endpointProvider, { hasMoreEndpoints }) => {
     const { url } = bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { action: 'countTokens' });
-    const headers = buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, 'gemini');
+    let headers = buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, 'gemini');
     Object.assign(headers, bridgeProxy.providerAuthHeaders(endpointProvider));
-    const response = await fetchWithModelIdentity(url, {
+    let requestUrl = url;
+    let requestBodyText = text;
+    let requestBodyMetadata = bodyMetadata;
+    if (pluginHooks.hasSubscribers('gateway:beforeUpstream') && typeof pluginHooks.applyBeforeUpstream === 'function') {
+      const originalPayload = { url: requestUrl, headers: { ...headers }, bodyText: requestBodyText, model: upstreamModel, provider: endpointProvider?.id || null, providerId: endpointProvider?.id || null };
+      try {
+        const out = await pluginHooks.applyBeforeUpstream(originalPayload, {
+          provider: { id: endpointProvider.id, name: endpointProvider.name, format: endpointProvider.format || 'gemini' },
+          model: upstreamModel, requestType: 'gemini/countTokens'
+        }, { authorizedModel: upstreamModel, authorizedProviderId: endpointProvider?.id || null });
+        if (out?.changed && out.override) {
+          requestUrl = out.override.url || requestUrl;
+          headers = out.override.headers || headers;
+          requestBodyText = out.override.bodyText ?? requestBodyText;
+          requestBodyMetadata = out.override.bodyMetadata || requestBodyMetadata;
+        }
+      } catch (hookErr) {
+        if (hookErr?.code && String(hookErr.code).startsWith('plugin_')) {
+          return { __proxyError: true, status: hookErr.status || 400, body: googleError.googleErrorBody(hookErr.status || 400, hookErr.message, { reason: 'INVALID_ARGUMENT' }), retryable: false };
+        }
+        Logger.warn(`[Gemini countTokens beforeUpstream] 钩子失败: ${hookErr.message}`);
+      }
+    }
+    const response = await fetchWithModelIdentity(requestUrl, {
       quotaProvider: endpointProvider,
       quotaKey: endpointProvider.api_key,
       method: 'POST',
       headers,
-      body: text,
+      body: requestBodyText,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
       requestContext: req._upstreamAttemptContext
-    }, bodyMetadata);
-    if (response.ok) return { body: await response.json() };
+    }, requestBodyMetadata);
+    if (response.ok) {
+      let data = await response.json();
+      if (pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+        const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+          provider: { id: endpointProvider.id, name: endpointProvider.name }, model: upstreamModel, requestType: 'gemini/countTokens'
+        });
+        if (rewritten !== undefined && rewritten !== null) data = rewritten;
+      }
+      return { body: data, provider: endpointProvider };
+    }
     const fallback = await discardEndpointErrorForFallback(response, req, res, hasMoreEndpoints, 'gemini');
     if (fallback) return fallback;
     const errorText = await response.text().catch(() => '');
@@ -148,12 +180,25 @@ async function proxyGeminiCountTokens(req, res, provider, upstreamModel) {
   }, endpoint => endpoint.format === 'gemini');
   if (req._upstreamAttemptContext?.signal?.aborted || res.headersSent) return;
   if (isProxyErrorResult(result)) res.status(result.status);
-  return res.json(result.body);
+  let finalBody = result.body;
+  if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+    const replaced = await pluginHooks.applyFinalResponseHeaders(res, {
+      provider: result.provider ? { id: result.provider.id, name: result.provider.name } : { id: provider?.id || null, name: provider?.name || null },
+      model: upstreamModel, requestType: 'gemini/countTokens'
+    }, finalBody);
+    if (replaced && typeof replaced === 'object') finalBody = replaced;
+  }
+  return res.json(finalBody);
 }
 
 async function handleGeminiCountTokens(req, res) {
   if (!await refreshApiUserForRequest(req, res)) return;
   try {
+    if (pluginHooks.hasSubscribers('gateway:requestReceived')) {
+      const out = await pluginHooks.apply('gateway:requestReceived', { body: req.body }, { model: req.params?.[0] || req.body?.model || null, requestType: 'gemini/countTokens' });
+      if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
+      if (out?.body !== undefined) req.body = out.body;
+    }
     const resolved = resolveModelQueueForRequest(req.apiUser, { ...req, body: req.body?.generateContentRequest || req.body });
     const queueModelId = resolved.queue[0];
     if (resolved.mappingDenied) {

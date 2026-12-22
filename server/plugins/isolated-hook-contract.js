@@ -30,6 +30,13 @@ function sanitizeIsolatedHookInput(pluginId, hookName, payload, meta) {
     const candidates = Array.isArray(payload?.candidates) ? payload.candidates.slice(0, 100).map(candidate => ({ id: String(candidate?.id || candidate?.provider_id || '').slice(0, 128), name: String(candidate?.name || '').slice(0, 128) })).filter(candidate => candidate.id) : [];
     return { payload: { candidates }, meta: { providerId: String(meta?.providerId || '').slice(0, 128), group: String(meta?.group || '').slice(0, 128) } };
   }
+  if (hookName === 'gateway:responseChunk') {
+    return { payload: { chunkText: String(payload?.chunkText ?? '').slice(0, 64 * 1024) }, meta: safeMeta };
+  }
+  if (hookName === 'apikey:validate') {
+    const safe = scalarFields(payload, key => ['allow', 'reason', 'status'].includes(key));
+    return { payload: { allow: payload?.allow !== false, ...safe }, meta: safeMeta };
+  }
   throw new Error(`isolated-hooks 不支持 hook ${hookName}`);
 }
 
@@ -88,6 +95,16 @@ function sanitizeIsolatedHookResult(pluginId, hookName, result, original) {
       if (key.toLowerCase().startsWith(safeName) && typeof value === 'string' && value.length <= 1024 && !/[\r\n]/.test(value)) originalHeaders[key] = value;
     }
     return { statusCode: original.statusCode, headers: { ...originalHeaders, ...headers } };
+  }
+  if (hookName === 'gateway:responseChunk') {
+    if (typeof result.chunkText !== 'string' || result.chunkText.length > 128 * 1024) throw new Error('isolated chunk hook invalid chunkText');
+    return { ...original, chunkText: result.chunkText };
+  }
+  if (hookName === 'apikey:validate') {
+    if (result.allow === false) {
+      return { allow: false, reason: String(result.reason || '').slice(0, 200), status: [401, 403, 429].includes(Number(result.status)) ? Number(result.status) : 403 };
+    }
+    return { ...original, allow: result.allow !== false };
   }
   const ownMeta = scalarFields(result.meta, key => key === `plugin:${pluginId}` || key.startsWith(`dim:${pluginId}:`));
   return { ...original, meta: { ...(original.meta || {}), ...ownMeta } };

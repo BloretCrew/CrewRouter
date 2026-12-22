@@ -161,8 +161,47 @@ async function executeDecision(req, res, decision) {
       return { handled: false };
     case 'notify':
     case 'shadow':
-    default:
       return { handled: false };
+    default: {
+      try {
+        const hooks = require('../../plugins/hooks');
+        if (hooks && typeof hooks.hasSubscribers === 'function' && hooks.hasSubscribers('policy:action')) {
+          const out = await hooks.apply('policy:action', {
+            action: decision.action,
+            handled: false,
+            statusCode: decision.statusCode || 403,
+            body: null,
+            headers: {},
+          }, {
+            policyId: policy.id || null,
+            policyName: policy.name || null,
+            action: decision.action,
+            message: decision.message || '',
+            code: decision.code || 'policy_blocked',
+            requestType: req.path || '',
+            model: req.body?.model || null,
+          });
+          if (out && out.handled === true) {
+            if (out.headers && typeof out.headers === 'object' && !Array.isArray(out.headers)) {
+              for (const [name, value] of Object.entries(out.headers).slice(0, 20)) {
+                if (!/^[A-Za-z0-9-]{1,128}$/.test(String(name)) || value == null) continue;
+                const text = String(value);
+                if (/[\r\n]/.test(text) || text.length > 1024) continue;
+                try { res.setHeader(name, text); } catch { /* ignore */ }
+              }
+            }
+            if (!res.headersSent) {
+              res.status(Number.isInteger(out.statusCode) && out.statusCode >= 400 && out.statusCode <= 599 ? out.statusCode : 403)
+                .json(out.body && typeof out.body === 'object' ? out.body : { error: { message: decision.message, type: 'permission_error', code: decision.code || 'policy_blocked' } });
+            }
+            return { handled: true };
+          }
+        }
+      } catch (error) {
+        Logger.warn(`[策略] policy:action 钩子异常: ${error.message}`);
+      }
+      return { handled: false };
+    }
   }
 }
 

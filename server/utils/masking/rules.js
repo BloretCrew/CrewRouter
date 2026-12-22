@@ -382,6 +382,111 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// ---------- 插件脱敏规则提供者 ----------
+// 插件经 ctx.on('masking:rules', handler) 或 masking 规则提供者注册；
+// 只允许声明新的匹配规则（kind + 正则/前缀/校验），不能接触原始 Key/凭证。
+const registeredPluginRules = new Map();
+
+function registerPluginRule({ pluginId, ...raw } = {}) {
+  const id = String(pluginId || '').trim();
+  if (!id) throw new Error('registerMaskingRule 需要插件 ID');
+  const rule = normalizePluginRule(raw);
+  if (!rule) throw new Error('registerMaskingRule 规则无效（需要合法前缀或正则）');
+  const key = `${id}:${String(raw.name || rule.kind || 'rule').slice(0, 64)}:${registeredPluginRules.size}`;
+  registeredPluginRules.set(key, { ...rule, pluginId: id });
+  invalidatePluginRulesCache();
+  return { kind: rule.kind, pluginId: id };
+}
+
+function unregisterPluginRules(pluginId) {
+  let removed = 0;
+  for (const [key, rule] of registeredPluginRules.entries()) {
+    if (rule.pluginId !== pluginId) continue;
+    registeredPluginRules.delete(key);
+    removed++;
+  }
+  if (removed) invalidatePluginRulesCache();
+  return removed;
+}
+
+function clearPluginRules() {
+  registeredPluginRules.clear();
+  invalidatePluginRulesCache();
+}
+
+let pluginRulesCache = null;
+
+function normalizePluginRule(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = normalizeKind(raw.kind);
+  const regex = String(raw.regex || '').trim();
+  const prefix = String(raw.prefix || '').trim();
+  if (!regex && !prefix) return null;
+  let re;
+  let group = 0;
+  try {
+    if (prefix) {
+      if (prefix.length > 64 || prefix.length < 2) return null;
+      re = new RegExp(escapeRegExp(prefix) + '[A-Za-z0-9_\\-]{4,}', 'g');
+    } else {
+      if (regex.length > 300) return null;
+      re = new RegExp(regex, 'g');
+      if (re.test('')) return null;
+      re.lastIndex = 0;
+      group = /^\^?\([^?]/.test(regex) ? 1 : 0;
+    }
+  } catch {
+    return null;
+  }
+  return {
+    kind: kind || 'CUSTOM',
+    re,
+    group,
+    custom: true,
+    plugin: true,
+    check: typeof raw.check === 'function' ? raw.check : (value => typeof value === 'string' && value.length >= 4),
+    order: 2000,
+  };
+}
+
+function collectPluginRules() {
+  if (pluginRulesCache) return pluginRulesCache;
+  const out = [...registeredPluginRules.values()];
+  try {
+    const hooks = require('../../plugins/hooks');
+    if (!hooks || typeof hooks.hasSubscribers !== 'function' || !hooks.hasSubscribers('masking:rules')) {
+      pluginRulesCache = out;
+      return out;
+    }
+    const snapshot = hooks.snapshot ? hooks.snapshot('masking:rules') : null;
+    if (Array.isArray(snapshot)) {
+      for (const entry of snapshot) {
+        let contributed = [];
+        try {
+          const result = typeof entry.handler === 'function'
+            ? entry.handler({ rules: [] }, { pluginId: entry.pluginId })
+            : null;
+          if (result && Array.isArray(result.rules)) contributed = result.rules;
+        } catch { contributed = []; }
+        for (const raw of contributed.slice(0, 20)) {
+          const rule = normalizePluginRule(raw);
+          if (rule) out.push({ ...rule, pluginId: entry.pluginId });
+        }
+      }
+    }
+  } catch { /* 插件系统不可用时按无规则处理 */ }
+  pluginRulesCache = out.slice(0, 100);
+  return pluginRulesCache;
+}
+
+function invalidatePluginRulesCache() {
+  pluginRulesCache = null;
+}
+
+function getPluginRules() {
+  return collectPluginRules();
+}
+
 function normalizeKind(kind) {
   const cleaned = String(kind || '').toUpperCase().trim().replace(/[\s.-]+/g, '_').replace(/[^A-Z0-9_]/g, '');
   const trimmed = cleaned.replace(/^_+|_+$/g, '').slice(0, 24);
@@ -394,6 +499,11 @@ module.exports = {
   builtinRules,
   compileCustomRules,
   normalizeKind,
+  getPluginRules,
+  registerPluginRule,
+  unregisterPluginRules,
+  clearPluginRules,
+  invalidatePluginRulesCache,
   SECRET_KINDS,
   PERSONAL_CATEGORIES,
   PERSONAL_KINDS,

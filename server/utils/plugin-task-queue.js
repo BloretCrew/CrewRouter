@@ -87,6 +87,17 @@ function createTaskQueue({ pool, isLoaded, getHandlers, getPluginDir = () => nul
     const finalStatus = status === 'succeeded' ? 'succeeded' : 'failed';
     const safeResult = resultValue == null ? null : JSON.stringify(validatePayload(resultValue));
     await pool.query(`UPDATE plugin_tasks SET status=$2, result=$3::jsonb, last_error=$4, locked_at=NULL, locked_by=NULL, updated_at=now() WHERE id=$1 AND locked_by=$5`, [task.id, finalStatus, safeResult, error ? String(error.message || error).slice(0, 2000) : null, task.locked_by]);
+    if (finalStatus === 'failed') {
+      try {
+        require('../plugins/events').publish('task.failed.v1', {
+          pluginId: task.plugin_id,
+          taskId: task.id,
+          taskName: task.task_name,
+          attempts: task.attempts,
+          observedAt: new Date().toISOString(),
+        });
+      } catch (_) { /* 事件不可用忽略 */ }
+    }
   }
 
   async function tick() {

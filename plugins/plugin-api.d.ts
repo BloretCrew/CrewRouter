@@ -13,9 +13,26 @@ export interface PluginTaskRecord<Result extends Record<string, unknown> = Recor
 
 export interface PluginEvent<T extends Record<string, unknown> = Record<string, unknown>> {
   schemaVersion: 1;
-  event: 'plugin.lifecycle.v1' | 'model.health.changed.v1' | 'quota.threshold.v1';
+  event:
+    | 'plugin.lifecycle.v1' | 'model.health.changed.v1' | 'quota.threshold.v1'
+    | 'gateway.request.completed.v1' | 'gateway.request.failed.v1' | 'usage.recorded.v1'
+    | 'apikey.created.v1' | 'apikey.updated.v1' | 'apikey.revoked.v1' | 'apikey.deleted.v1' | 'apikey.rotated.v1'
+    | 'provider.health.changed.v1' | 'quota.updated.v1' | 'policy.hit.v1' | 'balance.low.v1' | 'task.failed.v1';
   occurredAt: string;
   payload: Readonly<T>;
+}
+
+export interface PluginQuotaConfigField {
+  key: string;
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'secret' | 'textarea' | 'json' | 'array';
+  label?: string;
+  description?: string;
+  required?: boolean;
+  default?: unknown;
+  options?: Array<{ value: string; label?: string } | string>;
+  min?: number;
+  max?: number;
+  secret?: boolean;
 }
 
 export interface PluginQuotaModeDefinition {
@@ -23,6 +40,10 @@ export interface PluginQuotaModeDefinition {
   label?: string;
   description?: string;
   perKey?: boolean;
+  configFields?: PluginQuotaConfigField[];
+  defaultThreshold?: number | { remaining?: number; percent?: number };
+  scheduleInterval?: number;
+  normalize?(raw: Record<string, any>): { remaining?: number; windows?: Array<Record<string, any>>; error?: string };
   fetch(provider: Record<string, any>, options: { signal?: AbortSignal }): Record<string, any> | Promise<Record<string, any>>;
 }
 
@@ -80,6 +101,95 @@ export interface PluginCredentialImporterDefinition {
   parse(input: unknown): Record<string, any> | Promise<Record<string, any>>;
 }
 
+export interface PluginHealthCheckDefinition {
+  name: string;
+  label?: string;
+  check(provider: Record<string, any>, options: { signal?: AbortSignal; pingUrl?: Function; provider?: Record<string, any> }): { ok: boolean; latency_ms?: number; status_code?: number; note?: string; error?: string } | Promise<{ ok: boolean; latency_ms?: number; status_code?: number; note?: string; error?: string }>;
+}
+
+export interface PluginKeyCheckDefinition {
+  name: string;
+  label?: string;
+  check(provider: Record<string, any>, options: { apiKey?: string; signal?: AbortSignal }): { ok: boolean; error?: string; balance?: unknown } | Promise<{ ok: boolean; error?: string; balance?: unknown }>;
+}
+
+export interface PluginModelNormalizerDefinition {
+  name: string;
+  label?: string;
+  normalize(model: Record<string, any>, options: { provider?: Record<string, any> }): Record<string, any> | Promise<Record<string, any>>;
+}
+
+export interface PluginErrorClassifierDefinition {
+  name: string;
+  label?: string;
+  classify(input: { status?: number; code?: string; format?: string; timeout?: boolean; provider?: Record<string, any> | null }): { category: string; retryable?: boolean; type?: string; status?: number };
+}
+
+export interface PluginRetryPolicyDefinition {
+  name: string;
+  label?: string;
+  decide(error: Record<string, any>, options: { context?: Record<string, any>; status?: number; code?: string }): boolean | { retry: boolean };
+}
+
+export interface PluginPriceOverrideDefinition {
+  name: string;
+  label?: string;
+  apply(quote: Record<string, any>, options: { provider?: Record<string, any>; model?: Record<string, any> }): Record<string, any> | Promise<Record<string, any>>;
+}
+
+export interface PluginCredentialExporterDefinition {
+  name: string;
+  label?: string;
+  export(provider: Record<string, any>, options: { includeSecrets?: boolean }): Record<string, any> | Promise<Record<string, any>>;
+}
+
+export interface PluginToolDefinition {
+  name: string;
+  description: string;
+  inputSchema?: Record<string, any>;
+  write?: boolean;
+  adminOnly?: boolean;
+  requiredScope?: string;
+  handler(args: Record<string, any>, context: Record<string, any>): Record<string, any> | Promise<Record<string, any>>;
+}
+
+export interface PluginDocumentExtractorDefinition {
+  name: string;
+  label?: string;
+  extensions?: string[];
+  mimeTypes?: string[];
+  extract(buffer: Buffer, options: { fileName?: string; mimeType?: string }): string | Promise<string> | { text: string; [key: string]: unknown } | Promise<{ text: string; [key: string]: unknown }>;
+}
+
+export interface PluginInstructionParserDefinition {
+  name: string;
+  label?: string;
+  patterns: string[];
+  flags?: string;
+}
+
+export interface PluginCommandDefinition {
+  id: string;
+  aliases?: string[];
+  description?: string;
+  run(args: string): string | Promise<string>;
+}
+
+export interface PluginNotificationChannelDefinition {
+  name: string;
+  label?: string;
+  send(payload: { userId: number; type: string; title?: string; body: string; metadata?: Record<string, any> }): void | Promise<void>;
+}
+
+export interface PluginMaskingRuleDefinition {
+  name: string;
+  kind: string;
+  prefix?: string;
+  regex?: string;
+  flags?: string;
+  check?: (value: string) => boolean;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly version: string;
@@ -108,6 +218,43 @@ export interface PluginContext {
   registerBillingRateParser?(definition: PluginBillingRateParserDefinition): { name: string; value: string; label: string; description: string };
   registerProxyResolver?(definition: PluginProxyResolverDefinition): { name: string; value: string; label: string; description: string };
   registerCredentialImporter?(definition: PluginCredentialImporterDefinition): { name: string; value: string; label: string; description: string };
+  registerHealthCheck?(definition: PluginHealthCheckDefinition): { name: string; value: string; label: string; description: string };
+  registerKeyCheck?(definition: PluginKeyCheckDefinition): { name: string; value: string; label: string; description: string };
+  registerModelNormalizer?(definition: PluginModelNormalizerDefinition): { name: string; value: string; label: string; description: string };
+  registerErrorClassifier?(definition: PluginErrorClassifierDefinition): { name: string; value: string; label: string; description: string };
+  registerRetryPolicy?(definition: PluginRetryPolicyDefinition): { name: string; value: string; label: string; description: string };
+  registerPriceOverride?(definition: PluginPriceOverrideDefinition): { name: string; value: string; label: string; description: string };
+  registerCredentialExporter?(definition: PluginCredentialExporterDefinition): { name: string; value: string; label: string; description: string };
+  onLifecycle?(action: 'install' | 'enable' | 'disable' | 'upgrade' | 'uninstall', handler: (event: { action: string; pluginId: string; version?: string; fromVersion?: string }) => void | Promise<void>): void;
+  usage?: {
+    summary(req: Record<string, any>, opts?: Record<string, any>): Promise<Record<string, any>>;
+    models(req: Record<string, any>, opts?: Record<string, any>): Promise<Record<string, any>>;
+    providers(req: Record<string, any>, opts?: Record<string, any>): Promise<Record<string, any>>;
+    requestTypes(req: Record<string, any>, opts?: Record<string, any>): Promise<Record<string, any>>;
+    apiKeys(req: Record<string, any>, opts?: Record<string, any>): Promise<Record<string, any>>;
+  };
+  exportUsage?: {
+    json(req: Record<string, any>, opts?: Record<string, any>): Promise<Record<string, any>>;
+    csv(req: Record<string, any>, opts?: Record<string, any>): Promise<string>;
+    ndjson(req: Record<string, any>, opts?: Record<string, any>): Promise<string>;
+  };
+  preferences?: {
+    get(req: Record<string, any>): Promise<Record<string, any>>;
+    granted(req: Record<string, any>): Promise<boolean>;
+    set(req: Record<string, any>, patch: Record<string, any>): Promise<Record<string, any>>;
+  };
+  adminView?: {
+    plugins(): Promise<Array<Record<string, any>>>;
+    providers(): Promise<Array<Record<string, any>>>;
+    pluginStats(): Promise<Record<string, any>>;
+  };
+  registerTool?(definition: PluginToolDefinition): Record<string, any>;
+  registerDocumentExtractor?(definition: PluginDocumentExtractorDefinition): Record<string, any>;
+  registerInstructionParser?(definition: PluginInstructionParserDefinition): Record<string, any>;
+  registerCommand?(definition: PluginCommandDefinition): Record<string, any>;
+  registerNotificationChannel?(definition: PluginNotificationChannelDefinition): Record<string, any>;
+  notify?(userId: number, type: string, body: string, metadata?: Record<string, any>): Promise<unknown>;
+  registerMaskingRule?(definition: PluginMaskingRuleDefinition): Record<string, any>;
 }
 
 export type PluginFactory = (ctx: PluginContext) => void | Promise<void>;

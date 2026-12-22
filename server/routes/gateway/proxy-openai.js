@@ -171,6 +171,9 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     res.setHeader('Cache-Control', 'no-cache, no-store');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyOpenAI' });
+    }
     res.flushHeaders();
 
     Logger.stream(`[proxyOpenAI] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
@@ -411,8 +414,10 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     });
 
     const normalized = normalizeUsageTokens(data.usage, 'openai');
-    // 插件 gateway:finalResponse 钩子：追加自定义响应头
-    await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id }, model, requestType: 'proxyOpenAI' });
+    // 插件 gateway:finalResponse 钩子：追加自定义响应头，并按需替换最终响应体
+    const finalOpenAiMeta = { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyOpenAI' };
+    const finalOpenAiData = await pluginHooks.applyFinalResponseHeaders(res, finalOpenAiMeta, data);
+    if (finalOpenAiData !== undefined) data = finalOpenAiData;
     // 注入提示词回显净化：模型复述 system 注入块时，返回前剥离（仅启用注入的请求）
     if (req.apiUser?.injectPrompt) {
       scrubOpenAiChatCompletion(data, req.apiUser.injectPrompt);
@@ -518,6 +523,9 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
     res.setHeader('Cache-Control', 'no-cache, no-store');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyChatToResponses' });
+    }
     res.flushHeaders();
     Logger.stream(`[proxyChatToResponses] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
@@ -528,6 +536,10 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
       scrubber: createStreamScrubber(req.apiUser?.injectPrompt),
       onFirstByte: () => attempt.markFirstByte(),
       onToken: kind => attempt.markToken(kind),
+      rewriteText: async text => {
+        if (!pluginHooks.hasSubscribers('gateway:responseChunk')) return text;
+        return pluginHooks.maybeRewriteChunk(text, { model, requestType: 'proxyChatToResponses', affinityKey: affinityKeyForRequest(req, req.body) });
+      },
       onBeforeFinish: async ({ hasTextContent, hasToolCalls, finishReason, normalized }) => {
         let captured = null;
         try {
@@ -552,9 +564,14 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   }
 
   // 非流式：Responses → chat.completion
-  const data = await response.json();
+  let data = await response.json();
+  if (pluginHooks.hasSubscribers('gateway:upstreamResponse')) {
+    data = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+      provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyChatToResponses'
+    });
+  }
   const latency = Date.now() - startTime;
-  const completion = ResponsesUpstream.responsesToChatCompletion(data, { model });
+  let completion = ResponsesUpstream.responsesToChatCompletion(data, { model });
   const usage = data?.usage || {};
   const normalized = {
     promptTokens: usage.input_tokens || 0,
@@ -577,6 +594,9 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   } catch (e) {
     Logger.warn(`[proxyChatToResponses] 签名生成失败: ${e.message}`);
   }
+  const finalChatMeta = { provider: { id: provider.id, name: provider.name }, model, requestType: 'proxyChatToResponses' };
+  const finalChatData = await pluginHooks.applyFinalResponseHeaders(res, finalChatMeta, completion);
+  if (finalChatData !== undefined) completion = finalChatData;
   res.json(completion);
   Logger.info(`[proxyChatToResponses] 非流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${normalized.promptTokens}, completion_tokens=${normalized.completionTokens}`);
   const metricsSnapshot = attempt.finish({

@@ -91,7 +91,7 @@ function probeRuntime({ env = process.env, timeoutMs = 3000 } = {}) {
   return { bwrap, uid: 65534, networkNamespace: true, pidNamespace: true, capabilitiesDropped: true };
 }
 
-const ISOLATED_HOOK_PERMISSIONS = Object.freeze({ 'billing:calculate': 'billing:modify', 'stats:record': 'gateway:modify', 'gateway:finalResponse': 'gateway:modify', 'models:list': 'models:read', 'provider:select': 'provider:register' });
+const ISOLATED_HOOK_PERMISSIONS = Object.freeze({ 'billing:calculate': 'billing:modify', 'stats:record': 'gateway:modify', 'gateway:finalResponse': 'gateway:modify', 'gateway:responseChunk': 'gateway:modify', 'models:list': 'models:read', 'provider:select': 'provider:register', 'apikey:validate': 'apikey:modify' });
 
 function assertModeSupported(manifest, env = process.env) {
   const permissions = new Set(manifest.permissions || []);
@@ -116,20 +116,6 @@ function assertModeSupported(manifest, env = process.env) {
   if (manifest.executionMode === 'isolated-routes') {
     const extraPermissions = [...permissions].filter(permission => permission !== 'routes:register');
     if (extraPermissions.length || !permissions.has('routes:register')) throw new Error(`isolated-routes 权限只允许 routes:register: ${extraPermissions.join(', ')}`);
-    const routes = manifest.routes;
-    if (!Array.isArray(routes) || !routes.length) throw new Error('isolated-routes 需要 manifest.routes');
-    for (const route of routes) {
-      if (!['get', 'post', 'put', 'delete'].includes(String(route.method || 'get').toLowerCase())) throw new Error('isolated-routes method 不受支持');
-      if (!['user', 'admin'].includes(route.auth || 'user')) throw new Error('isolated-routes 禁止公开路由 auth:none');
-      if (typeof route.path !== 'string' || !route.path.startsWith('/') || route.path.includes(':') || route.path.includes('*')) throw new Error('isolated-routes 只支持精确静态路径');
-      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(String(route.handler || ''))) throw new Error('isolated-routes handler 名无效');
-    }
-    if (manifest.hooks || (manifest.cron || []).length || (manifest.pages || []).length || (manifest.slots || []).length || manifest.taskHandlers) throw new Error('isolated-routes 不支持 hooks/cron/pages/slots/tasks');
-    return;
-  }
-  if (manifest.executionMode === 'isolated-routes') {
-    const extraPermissions = [...permissions].filter(permission => permission !== 'routes:register');
-    if (!permissions.has('routes:register') || extraPermissions.length) throw new Error(`isolated-routes 权限只允许 routes:register: ${extraPermissions.join(', ')}`);
     const routes = manifest.routes;
     if (!Array.isArray(routes) || !routes.length) throw new Error('isolated-routes 需要 manifest.routes');
     for (const route of routes) {

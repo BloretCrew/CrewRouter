@@ -36,7 +36,7 @@ const { runWithEndpointFallback } = require('./key-fallback');
 const { getAuthorizedModelIds, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
-const { createModelRateLimitCheck } = require('./rate-limit');
+const { createModelRateLimitCheck, checkPluginRateLimit } = require('./rate-limit');
 const { isProxyErrorResult, isUpstreamTimeoutError } = require('./upstream');
 
 // ========== Gemini / Interactions 入站协议 ==========
@@ -171,6 +171,12 @@ async function runBridgeModelQueue({
     const rateLimited = checkModelRateLimit(modelConfig, upstreamModel);
     if (rateLimited) {
       sendBridgeError(res, clientDialect, 429, rateLimited, { reason: 'RESOURCE_EXHAUSTED' });
+      return null;
+    }
+    const pluginRateLimited = await checkPluginRateLimit(req, modelConfig, upstreamModel);
+    if (pluginRateLimited) {
+      if (pluginRateLimited.retryAfter !== null) res.setHeader('Retry-After', String(pluginRateLimited.retryAfter));
+      sendBridgeError(res, clientDialect, pluginRateLimited.status, pluginRateLimited.reason, { reason: 'RESOURCE_EXHAUSTED' });
       return null;
     }
     const provider = await getProviderForRequest(modelConfig.provider);

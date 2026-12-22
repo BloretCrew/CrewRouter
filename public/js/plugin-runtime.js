@@ -26,6 +26,11 @@
     defaultThemeId: '',    // 站点默认主题
     isAdminUser: false,
     failedScripts: new Set(),
+    permissionLabels: {},
+    commands: [],
+    slotCleanups: new Map(),   // pluginId -> [fn]
+    pageCleanups: new Map(),
+    settings: [],
   };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -43,6 +48,76 @@
       if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
       return data;
     },
+    toast(message, type) {
+      try {
+        const el = document.createElement('div');
+        el.className = 'cr-plugin-toast';
+        el.textContent = String(message == null ? '' : message);
+        el.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:99999;max-width:360px;padding:10px 14px;border-radius:10px;background:var(--card,#1f2937);color:var(--foreground,#fff);border:1px solid var(--border,#374151);box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px;';
+        if (typeof type === 'string' && type) el.dataset.type = type;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3600);
+      } catch (e) { console.warn('[plugins] toast 失败', e); }
+    },
+    confirm(message) { return Promise.resolve(window.confirm(String(message == null ? '' : message))); },
+    alert(message) { window.alert(String(message == null ? '' : message)); },
+    async modal(options = {}) {
+      return new Promise(resolve => {
+        try {
+          const overlay = document.createElement('div');
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+          const box = document.createElement('div');
+          box.style.cssText = 'background:var(--card,#111827);color:var(--foreground,#fff);border:1px solid var(--border,#374151);border-radius:14px;padding:18px;max-width:560px;width:100%;max-height:80vh;overflow:auto;';
+          const title = document.createElement('div');
+          title.style.cssText = 'font-weight:600;margin-bottom:10px;';
+          title.textContent = String(options.title || '');
+          const body = document.createElement('div');
+          body.style.cssText = 'font-size:13px;';
+          if (typeof options.html === 'string') body.innerHTML = options.html; // 插件前端自身即受信渲染上下文
+          else body.textContent = String(options.message || '');
+          const actions = document.createElement('div');
+          actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:14px;';
+          const close = value => { overlay.remove(); resolve(value); };
+          const ok = document.createElement('button');
+          ok.className = 'btn btn-primary btn-sm';
+          ok.textContent = String(options.okText || t('确定'));
+          ok.onclick = () => close(true);
+          const cancel = document.createElement('button');
+          cancel.className = 'btn btn-ghost btn-sm';
+          cancel.textContent = String(options.cancelText || t('取消'));
+          cancel.onclick = () => close(false);
+          actions.appendChild(cancel);
+          actions.appendChild(ok);
+          box.appendChild(title); box.appendChild(body); box.appendChild(actions);
+          overlay.appendChild(box);
+          overlay.addEventListener('click', e => { if (e.target === overlay) close(false); });
+          document.body.appendChild(overlay);
+        } catch (e) { resolve(false); }
+      });
+    },
+    api(pluginId, path, options) {
+      const clean = String(path || '').replace(/^\/+/, '');
+      return helpers.fetchJSON(`/api/plugins/${encodeURIComponent(pluginId)}/${clean}`, options);
+    },
+    i18n: {},
+    registerCommand(def = {}) {
+      if (!def || !def.id || typeof def.run !== 'function') return;
+      state.commands.push({
+        id: String(def.id).slice(0, 64),
+        title: String(def.title || def.id).slice(0, 100),
+        description: String(def.description || '').slice(0, 300),
+        run: def.run,
+      });
+      renderCommandPalette();
+    },
+    onCleanup(fn) {
+      if (typeof fn !== 'function') return;
+      const key = helpers.context?.pluginId || '_';
+      const list = state.slotCleanups.get(key) || [];
+      list.push(fn);
+      state.slotCleanups.set(key, list);
+    },
+    context: {},
   };
 
   function detectArea() {
@@ -135,12 +210,56 @@
     return [...names];
   }
 
+  function evalSlotWhen(when, ctx) {
+    if (when === undefined || when === null || when === '') return true;
+    if (typeof when === 'boolean') return when;
+    if (typeof when === 'object') {
+      return Object.entries(when).every(([key, expected]) => {
+        if (Array.isArray(expected)) return expected.includes(ctx[key]);
+        return ctx[key] === expected;
+      });
+    }
+    const text = String(when).trim();
+    // 支持常见字段匹配：isAdmin、area === 'admin'、page == 'foo'
+    const simple = /^(isAdmin|area|page|pluginId)\s*(===|==|!==|!=)\s*['"]?([A-Za-z0-9_-]+)['"]?$/.exec(text);
+    if (simple) {
+      const actual = ctx[simple[1]];
+      const expected = simple[3] === 'true' ? true : simple[3] === 'false' ? false : simple[3];
+      if (simple[2] === '===' || simple[2] === '==') return actual === expected;
+      return actual !== expected;
+    }
+    return true;
+  }
+
+  function runCleanups(map, pluginId) {
+    const list = map.get(pluginId);
+    if (!list) return;
+    map.delete(pluginId);
+    for (const fn of list) {
+      try { fn(); } catch (e) { console.warn('[plugins] 清理函数异常', e); }
+    }
+  }
+
   async function renderSlotsFor(pageId) {
     if (!state.ready) return;
     const targetKey = normalizePageKey(pageId);
-    const slots = state.slots.filter(s => s.page === pageId || normalizePageKey(s.page) === targetKey);
+    const slots = state.slots
+      .filter(s => s.page === pageId || normalizePageKey(s.page) === targetKey)
+      .map((s, idx) => ({ s, idx }))
+      .sort((a, b) => (Number(a.s.priority) || 0) - (Number(b.s.priority) || 0) || a.idx - b.idx)
+      .map(x => x.s);
     if (slots.length === 0) return;
     for (const s of slots) {
+      const slotCtx = {
+        pluginId: s.pluginId,
+        page: pageId,
+        position: s.position,
+        area: state.area,
+        isAdmin: state.isAdminUser === true,
+        t,
+        esc,
+      };
+      if (!evalSlotWhen(s.when, slotCtx)) continue;
       if (s.entry && !s._entryLoaded) {
         const src = `${s.assetsBase || ''}/${String(s.entry).replace(/^\/+/, '')}`;
         await loadScript(src + '?v=' + encodeURIComponent(s.version || ''));
@@ -149,9 +268,14 @@
       const container = slotContainerNames(s).map(n => document.querySelector(`[data-cr-slot="${n}"]`)).find(Boolean);
       if (!container) continue;
       const regFn = window.CrewPluginRegistry[s.pluginId]?.slots?.[s.render];
+      runCleanups(state.slotCleanups, s.pluginId);
       container.innerHTML = '';
       if (typeof regFn === 'function') {
-        try { regFn(container, helpers); } catch (e) { console.warn('[plugins] 插槽渲染失败', s.page + ':' + s.position, e); }
+        const scoped = { ...helpers, context: slotCtx, t: slotCtx.t, esc: slotCtx.esc };
+        const previousContext = helpers.context;
+        helpers.context = slotCtx;
+        try { regFn(container, scoped); } catch (e) { console.warn('[plugins] 插槽渲染失败', s.page + ':' + s.position, e); }
+        finally { helpers.context = previousContext; }
       }
     }
   }
@@ -164,10 +288,13 @@
     const regFn = window.CrewPluginRegistry[p.pluginId]?.pages?.[p.render];
     container.innerHTML = '';
     if (typeof regFn === 'function') {
-      try { regFn(container, helpers); } catch (e) {
+      const pageCtx = { pluginId: p.pluginId, page: pageId, area: state.area, isAdmin: state.isAdminUser === true, t, esc };
+      const previousContext = helpers.context;
+      helpers.context = pageCtx;
+      try { regFn(container, { ...helpers, context: pageCtx }); } catch (e) {
         console.warn('[plugins] 页面渲染失败', pageId, e);
         container.innerHTML = `<div class="page-loading-text">${esc(t('插件页面加载失败'))}: ${esc(e.message)}</div>`;
-      }
+      } finally { helpers.context = previousContext; }
     }
     return true;
   }
@@ -416,6 +543,7 @@
     const plugins = (runtime && Array.isArray(runtime.plugins)) ? runtime.plugins : [];
 
     state.area = area;
+    state.permissionLabels = runtime.permissionLabels || {};
     for (const p of plugins) {
       for (const th of p.themes || []) {
         state.themes.push({ id: th.id, name: th.name, url: th.url, jsUrl: th.jsUrl || '', pluginId: p.id });
@@ -440,6 +568,32 @@
           entry: sl.entry || '',
           assetsBase: p.assetsBase || '',
           version: p.version || '',
+          priority: sl.priority,
+          when: sl.when,
+        });
+      }
+      for (const menu of p.menus || []) {
+        const surface = menu.surface || 'console';
+        if (surface !== 'both' && surface !== area) continue;
+        state.pages.push({
+          pluginId: p.id,
+          pageId: sanitizePageId(`plugin_${p.id}_${menu.id || 'main'}`),
+          title: menu.label || menu.title || p.name,
+          render: menu.render || 'renderPage',
+          href: menu.page || '',
+        });
+      }
+      for (const cmd of p.commands || []) {
+        state.commands.push({
+          id: `${p.id}:${cmd.id}`,
+          title: cmd.title || cmd.id,
+          description: cmd.description || '',
+          pluginId: p.id,
+          run: async () => {
+            try {
+              await helpers.fetchJSON(`/api/plugins/${encodeURIComponent(p.id)}/${String(cmd.endpoint || cmd.id).replace(/^\/+/, '')}`, { method: 'POST' });
+            } catch (e) { console.warn('[plugins] 命令执行失败', e); }
+          },
         });
       }
     }
@@ -490,6 +644,9 @@
     'stats:record': t('统计维度扩展'),
     'models:list': t('模型列表改写'),
   };
+  function permLabel(p) {
+    return state.permissionLabels[p] || PERM_GLOSSARY[p] || p;
+  }
 
   let manageState = { plugins: [], expanded: {}, search: '', sort: 'id' };
 
@@ -519,12 +676,16 @@
     .mmut{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
   `;
 
+  function FieldRows(field) {
+    return field && Number.isInteger(field.rows) ? field.rows : 4;
+  }
+
   function statCard(v, label, cls) {
     return `<div class="mstat ${cls || ''}"><div class="v">${esc(String(v))}</div><div class="l">${esc(label)}</div></div>`;
   }
 
   function permChip(p) {
-    const label = PERM_GLOSSARY[p] || p;
+    const label = permLabel(p);
     return `<span class="chip perm" title="${esc(label)}">${esc(p)}</span>`;
   }
 
@@ -597,6 +758,13 @@
           } else if (field.type === 'secret') {
             const configured = pl.configSecrets?.[key] === true;
             control = `<input type="password" ${attrs} value="" autocomplete="new-password" placeholder="${esc(configured ? t('已设置，留空保持不变') : t('尚未设置'))}" style="width:100%;">`;
+          } else if (field.type === 'textarea') {
+            const rows = FieldRows(field);
+            control = `<textarea ${attrs} rows="${rows}" style="width:100%;font-family:monospace;font-size:12px;">${esc(value === undefined || value === null ? '' : String(value))}</textarea>`;
+          } else if (field.type === 'array' || field.type === 'json') {
+            const rows = FieldRows(field);
+            const text = value === undefined || value === null ? '' : JSON.stringify(value, null, 2);
+            control = `<textarea ${attrs} rows="${rows}" style="width:100%;font-family:monospace;font-size:12px;" placeholder="${esc(field.type === 'array' ? 'JSON 数组，例如 ["a","b"]' : 'JSON 对象')}">${esc(text)}</textarea>`;
           } else if (Array.isArray(field.options)) {
             control = `<select ${attrs} style="width:100%;">${field.options.map(option => `<option value="${esc(String(option))}" ${String(value) === String(option) ? 'selected' : ''}>${esc(String(option))}</option>`).join('')}</select>`;
           } else {
@@ -801,7 +969,13 @@
           else if (field.dataset.configType === 'number' || field.dataset.configType === 'integer') value = field.value === '' ? undefined : Number(field.value);
           else if (field.tagName === 'SELECT' && field.dataset.configType === 'number') value = Number(field.value);
           else if (field.tagName === 'SELECT' && field.dataset.configType === 'integer') value = Number(field.value);
-          else value = field.value;
+          else if (field.dataset.configType === 'array' || field.dataset.configType === 'json') {
+            const raw = field.value.trim();
+            if (!raw) { value = undefined; }
+            else {
+              try { value = JSON.parse(raw); } catch (e) { msg(id, `${t('JSON 无效:')} ${key} ${e.message}`, false); return; }
+            }
+          } else value = field.value;
           if (value !== undefined && field.dataset.configType === 'secret' && field.value === '') continue;
           if (value !== undefined) config[key] = value;
         }
@@ -828,9 +1002,47 @@
     },
   };
 
+  let paletteEl = null;
+  function renderCommandPalette() {
+    if (!state.commands.length) return;
+    if (!paletteEl) {
+      paletteEl = document.createElement('div');
+      paletteEl.className = 'cr-command-palette';
+      paletteEl.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:99997;width:min(520px,92vw);background:var(--card,#111827);color:var(--foreground,#fff);border:1px solid var(--border,#374151);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35);display:none;overflow:hidden;';
+      document.body.appendChild(paletteEl);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && paletteEl.style.display !== 'none') paletteEl.style.display = 'none';
+        if (e.key === 'k' && (e.metaKey || e.ctrlKey) && (e.shiftKey || e.altKey)) {
+          e.preventDefault();
+          paletteEl.style.display = paletteEl.style.display === 'none' ? 'block' : 'none';
+        }
+      });
+    }
+    paletteEl.innerHTML = `<div style="padding:8px 12px;font-size:12px;color:var(--muted-foreground);border-bottom:1px solid var(--border);">${esc(t('插件命令'))}</div>` +
+      state.commands.map((cmd, index) => `<button data-cmd-index="${index}" style="display:block;width:100%;text-align:left;padding:10px 12px;background:none;border:0;color:inherit;cursor:pointer;">
+        <div style="font-size:13px;font-weight:500;">${esc(cmd.title)}</div>
+        ${cmd.description ? `<div style="font-size:11px;color:var(--muted-foreground);">${esc(cmd.description)}</div>` : ''}
+      </button>`).join('');
+    paletteEl.querySelectorAll('[data-cmd-index]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cmd = state.commands[Number(btn.dataset.cmdIndex)];
+        paletteEl.style.display = 'none';
+        try { Promise.resolve(cmd.run()).catch(e => helpers.toast(e.message, 'error')); } catch (e) { helpers.toast(e.message, 'error'); }
+      });
+    });
+  }
+
   window.CrewPluginRuntime = {
     renderSlotsFor,
     refreshSlots: () => renderSlotsFor(currentPage()),
+    toast: helpers.toast,
+    confirm: helpers.confirm,
+    modal: helpers.modal,
+    api: helpers.api,
+    registerCommand: helpers.registerCommand,
+    registerI18n: (dict) => { if (dict && typeof dict === 'object') Object.assign(helpers.i18n, dict); },
+    permissionLabel: permLabel,
+    runCleanups: (pluginId) => { runCleanups(state.slotCleanups, pluginId); runCleanups(state.pageCleanups, pluginId); },
   };
 
   if (document.readyState === 'loading') {

@@ -469,6 +469,7 @@
 
       <!-- 模型管理页面（界面与用户侧模型库对齐） -->
       <div id="adminModelsPage" class="page lg-page blora-admin-models-page">
+        <div data-cr-slot="admin-models:header"></div>
         <!-- 滚动后悬浮顶栏：筛选 + 搜索（默认隐藏，由 JS 控制） -->
         <div id="adminModelsStickyBar" class="model-library-sticky-bar" aria-hidden="true">
           <div class="model-library-sticky-inner">
@@ -551,6 +552,7 @@
               <button type="button" id="addModelBtn" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="添加模型">添加模型</span></button>
             </div>
           </div>
+          <div data-cr-slot="admin-models:top"></div>
           <div id="modelStatsCards" class="admin-stat-cards"></div>
           <!-- 筛选器（模型库风格） -->
           <div class="model-filter-bar admin-models-filter-bar" id="adminModelsFilters">
@@ -592,6 +594,7 @@
 
       <!-- 供应商管理页面 -->
       <div id="adminProvidersPage" class="page lg-page blora-admin-providers-page">
+        <div data-cr-slot="admin-providers:header"></div>
         <!-- 滚动后悬浮顶栏：筛选 + 可拖拽标签（默认隐藏，由 JS 控制） -->
         <div id="adminProvidersStickyBar" class="model-library-sticky-bar" aria-hidden="true">
           <div class="model-library-sticky-inner">
@@ -738,6 +741,7 @@
           <div id="adminProvidersList" class="models-table">
             <!-- 供应商列表将通过JS动态加载 -->
           </div>
+          <div data-cr-slot="admin-providers:list-footer"></div>
         </div>
 
         <!-- DeepSeek 账号管理 -->
@@ -745,11 +749,13 @@
 
       <!-- DS2API 独立页面 -->
       <div id="adminPluginsPage" class="page lg-page blora-admin-plugins-page">
+        <div data-cr-slot="admin-plugins:top"></div>
         <div class="content-section" id="adminPluginsContent">
           <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
         </div>
       </div>
       <div id="adminStatsPage" class="page active lg-page blora-admin-stats-page">
+        <div data-cr-slot="admin-stats:header"></div>
         <div class="content-section">
           <div class="section-header">
             <div>
@@ -1299,6 +1305,7 @@
               <button class="blora-button" id="usageAggregateExportBtn" onclick="adminApp.exportUsageAggregate()" title="导出最近 N 天的用量聚合 JSON（按模型分组，不含任何请求/响应正文）" data-i18n-title="导出最近 N 天的用量聚合 JSON（按模型分组，不含任何请求/响应正文）" data-variant="secondary"><span data-i18n="导出用量聚合">导出用量聚合</span></button>
               <span id="usageLogCount" class="filter-info"></span>
             </div>
+            <div data-cr-slot="admin-usage:top"></div>
             <div id="usageLogsList" class="models-table">
               <!-- API 调用记录将通过JS动态加载 -->
             </div>
@@ -2869,7 +2876,7 @@
             </div>
             <div class="form-group">
               <label for="providerQuotaEnabled"><span data-i18n="额度查询">额度查询</span></label>
-              <blora-select id="providerQuotaEnabled" onchange="adminApp.toggleQuotaScheduleFields();adminApp.toggleCodexQuotaImport();adminApp.toggleArkQuotaConfig()">
+              <blora-select id="providerQuotaEnabled" onchange="adminApp.toggleQuotaScheduleFields();adminApp.toggleCodexQuotaImport();adminApp.toggleArkQuotaConfig();adminApp.togglePluginQuotaFields()">
                 <blora-option value="true"><span data-i18n="启用（用户可查看此供应商额度）">启用（用户可查看此供应商额度）</span></blora-option>
                 <blora-option value="false"><span data-i18n="关闭">关闭</span></blora-option>
               </blora-select>
@@ -2912,7 +2919,7 @@
             <div id="providerModelSyncMeta" style="display:none;font-size:12px;color:var(--muted-foreground);margin:-4px 0 12px;"></div>
             <div class="form-group" id="providerQuotaModeGroup">
               <label for="providerQuotaMode"><span data-i18n="额度查询方式">额度查询方式</span></label>
-              <blora-select id="providerQuotaMode" onchange="adminApp.toggleCodexQuotaImport();adminApp.toggleArkQuotaConfig()">
+              <blora-select id="providerQuotaMode" onchange="adminApp.toggleCodexQuotaImport();adminApp.toggleArkQuotaConfig();adminApp.togglePluginQuotaFields()">
                 <blora-option value="script"><span data-i18n="通用脚本（按 Base URL 查询）">通用脚本（按 Base URL 查询）</span></blora-option>
                 <blora-option value="cpa"><span data-i18n="CPA 额度查询（服务器管理接口）">CPA 额度查询（服务器管理接口）</span></blora-option>
                 <blora-option value="magpie"><span data-i18n="Magpie 网关（/v1/magpie/quotas）">Magpie 网关（/v1/magpie/quotas）</span></blora-option>
@@ -2930,6 +2937,8 @@
                 <blora-option value="ark_afp"><span data-i18n="火山方舟 Agent Plan（GetAFPUsage）">火山方舟 Agent Plan（GetAFPUsage）</span></blora-option>
               </blora-select>
               <small id="providerQuotaModeHint" style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="Codex WHAM 使用导入的 OAuth Token 查询 ChatGPT Codex 的 5 小时与 7 天窗口，接口为非公开接口，字段可能变化">Codex WHAM 使用导入的 OAuth Token 查询 ChatGPT Codex 的 5 小时与 7 天窗口，接口为非公开接口，字段可能变化</span></small>
+              <input type="hidden" id="providerPluginQuotaConfig" value="">
+              <div id="providerPluginQuotaFields" style="display:none;margin-top:8px;"></div>
             </div>
             <div id="magpieQuotaConfigSection" style="display:none;">
               <div class="form-group">

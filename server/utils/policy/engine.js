@@ -181,6 +181,19 @@ async function evaluatePolicies(signals, deps = {}) {
 
   const decisions = [];
   const allowPolicies = [];
+  for (const pluginDecision of Array.isArray(deps.pluginDecisions) ? deps.pluginDecisions : []) {
+    if (!pluginDecision || typeof pluginDecision !== 'object') continue;
+    decisions.push({
+      policy: pluginDecision.policy || null,
+      action: pluginDecision.action,
+      severity: severityOf(pluginDecision.action) + (Number(pluginDecision.severityBoost) || 0),
+      options: pluginDecision.options || {},
+      reasons: pluginDecision.reasons || ['plugin_rule_provider'],
+      statusCode: pluginDecision.statusCode || statusFor(pluginDecision.policy, []),
+      code: pluginDecision.code || codeFor(pluginDecision.policy, []),
+      message: pluginDecision.message || buildMessage(pluginDecision.policy, signals, []),
+    });
+  }
   for (const policy of policies) {
     const result = await matchPolicy(policy, signals, matchDeps);
     if (signals.trace) base.trace.push({ policyId: policy.id, name: policy.name, match: result.match, reasons: result.reasons });

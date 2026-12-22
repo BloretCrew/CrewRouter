@@ -66,4 +66,41 @@ function createModelRateLimitCheck(req, estimateTokens) {
   };
 }
 
-module.exports = { createModelRateLimitCheck, startRateLimitCleanupTimer, stopRateLimitCleanupTimer };
+/**
+ * 插件限流检查：无订阅者时返回 null（零开销）。
+ * 钩子可返回 { blocked: true, reason, status, retryAfter } 或 { limit: { rpm, tpm } }。
+ */
+async function checkPluginRateLimit(req, modelConfig, upstreamModel) {
+  const pluginHooks = require('../../plugins/hooks');
+  if (!pluginHooks.hasSubscribers('rateLimit:check') || typeof pluginHooks.apply !== 'function') return null;
+  try {
+    const out = await pluginHooks.apply('rateLimit:check', {
+      blocked: false,
+      reason: '',
+      status: 429,
+    }, {
+      userId: req?.apiUser?.userId ?? null,
+      apiKeyId: req?.apiUser?.keyId ?? null,
+      teamId: req?.apiUser?.teamId ?? null,
+      model: modelConfig?.id || null,
+      upstreamModel: upstreamModel || modelConfig?.upstream_model_id || null,
+      provider: modelConfig?.provider || null,
+      path: req?.path || '',
+      ip: req?.ip || '',
+      requestType: req?.body?.stream ? 'stream' : 'json',
+    });
+    if (out && out.blocked === true) {
+      return {
+        reason: String(out.reason || 'Rate limit exceeded by plugin').slice(0, 300),
+        status: Number.isInteger(out.status) && out.status >= 400 && out.status <= 599 ? out.status : 429,
+        retryAfter: Number.isFinite(Number(out.retryAfter)) ? Math.max(0, Math.floor(Number(out.retryAfter))) : null,
+      };
+    }
+  } catch (error) {
+    const { Logger } = { Logger: require('../../logger') };
+    Logger.warn(`[rateLimit:check] 钩子异常: ${error.message}`);
+  }
+  return null;
+}
+
+module.exports = { createModelRateLimitCheck, checkPluginRateLimit, startRateLimitCleanupTimer, stopRateLimitCleanupTimer };

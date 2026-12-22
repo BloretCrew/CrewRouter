@@ -1,6 +1,6 @@
 'use strict';
 
-const SUPPORTED_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'secret']);
+const SUPPORTED_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'secret', 'textarea', 'array', 'json']);
 
 function validateConfigSchema(schema) {
   if (schema === undefined) return null;
@@ -14,7 +14,17 @@ function validateConfigSchema(schema) {
     }
     if (field.required !== undefined && typeof field.required !== 'boolean') return `configSchema.${key}.required 必须是布尔值`;
     if (field.options !== undefined && (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 100)) return `configSchema.${key}.options 必须是 1–100 项的数组`;
-    if ((field.type === 'boolean' || field.type === 'secret') && field.options !== undefined) return `configSchema.${key} 不支持 options`;
+    if (field.optionsFrom !== undefined) {
+      if (typeof field.optionsFrom !== 'string' || !/^[a-zA-Z0-9_.:/-]{1,120}$/.test(field.optionsFrom)) return `configSchema.${key}.optionsFrom 不合法`;
+      if (field.options !== undefined) return `configSchema.${key}.options 与 optionsFrom 不能同时设置`;
+    }
+    if ((field.type === 'boolean' || field.type === 'secret' || field.type === 'json' || field.type === 'array') && field.options !== undefined) return `configSchema.${key} 不支持 options`;
+    if (field.type === 'array' && field.items !== undefined && !['string', 'number', 'integer', 'boolean'].includes(field.items)) return `configSchema.${key}.items 必须是 string/number/integer/boolean`;
+    if (field.type === 'json' && field.default !== undefined) return `configSchema.${key} json 字段不能设置默认值`;
+    if (field.rows !== undefined && (!Number.isInteger(field.rows) || field.rows < 1 || field.rows > 30)) return `configSchema.${key}.rows 必须是 1–30 的整数`;
+    if (field.type === 'textarea' && field.options !== undefined) return `configSchema.${key} 不支持 options`;
+    if (field.type === 'textarea' && field.default !== undefined && typeof field.default !== 'string') return `configSchema.${key}.default 必须是字符串`;
+    if (field.type === 'secret' && field.optionsFrom !== undefined) return `configSchema.${key} secret 字段不支持 optionsFrom`;
     if (field.type === 'secret' && field.default !== undefined) return `configSchema.${key} secret 字段不能设置默认值`;
     for (const bound of ['min', 'max']) if (field[bound] !== undefined && (typeof field[bound] !== 'number' || !Number.isFinite(field[bound]))) return `configSchema.${key}.${bound} 必须是有限数字`;
     if (field.type === 'string' || field.type === 'secret') {
@@ -34,6 +44,26 @@ function validateConfigSchema(schema) {
 
 function validateValue(key, value, field) {
   if (value === undefined || value === null) return field.required ? `${key} 为必填项` : null;
+  if (field.type === 'array') {
+    if (!Array.isArray(value)) return `${key} 类型必须是 array`;
+    if (value.length > 200) return `${key} 最多 200 项`;
+    const itemType = field.items || 'string';
+    for (const item of value) {
+      if (typeof item !== itemType || (itemType === 'integer' && !Number.isSafeInteger(item)) || (itemType === 'number' && !Number.isFinite(item))) return `${key} 的元素类型必须是 ${itemType}`;
+    }
+    return null;
+  }
+  if (field.type === 'json') {
+    if (typeof value !== 'object') return `${key} 类型必须是 object`;
+    try { if (JSON.stringify(value).length > 256 * 1024) return `${key} 过大（最多 256 KiB）`; } catch (_) { return `${key} 必须是可序列化 JSON`; }
+    return null;
+  }
+  if (field.type === 'textarea') {
+    if (typeof value !== 'string') return `${key} 类型必须是 string`;
+    if (field.min !== undefined && value.length < field.min) return `${key} 长度不能小于 ${field.min}`;
+    if (field.max !== undefined && value.length > field.max) return `${key} 长度不能大于 ${field.max}`;
+    return null;
+  }
   const expectedType = field.type === 'secret' ? 'string' : field.type;
   if (typeof value !== expectedType && !(field.type === 'integer' && Number.isInteger(value))) return `${key} 类型必须是 ${expectedType}`;
   if (field.type === 'number' && !Number.isFinite(value)) return `${key} 必须是有限数字`;

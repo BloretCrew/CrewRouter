@@ -1,6 +1,7 @@
 'use strict';
 
-// 插件注册的供应商扩展能力：上游格式、密钥获取方式、模型列表来源、价格目录解析、代理解析、凭据导入。
+// 插件注册的供应商扩展能力：上游格式、密钥获取方式、模型列表来源、价格目录解析、代理解析、凭据导入、
+// 健康检查、Key 校验、模型元数据归一化、错误分类、重试策略、价格覆盖、凭据导出。
 // 这些能力运行在宿主处理链路中，仅支持 trusted-in-process 插件；卸载插件时自动注销。
 
 const Logger = require('../logger');
@@ -42,7 +43,48 @@ const CATEGORIES = {
     field: 'parse',
     maps: new Map(),
   },
+  healthChecks: {
+    label: '供应商健康检查',
+    field: 'check',
+    maps: new Map(),
+  },
+  keyChecks: {
+    label: 'Key 校验方式',
+    field: 'check',
+    maps: new Map(),
+  },
+  modelNormalizers: {
+    label: '模型元数据归一化',
+    field: 'normalize',
+    maps: new Map(),
+  },
+  errorClassifiers: {
+    label: '上游错误分类',
+    field: 'classify',
+    maps: new Map(),
+  },
+  retryPolicies: {
+    label: '重试策略',
+    field: 'decide',
+    maps: new Map(),
+  },
+  priceOverrides: {
+    label: '价格覆盖规则',
+    field: 'apply',
+    maps: new Map(),
+  },
+  credentialExporters: {
+    label: '凭据导出方式',
+    field: 'export',
+    maps: new Map(),
+  },
 };
+
+// 仅 internal 使用的分类（不直接暴露在供应商编辑页字段中，但仍可列出与查询）
+const INTERNAL_CATEGORIES = new Set([
+  'healthChecks', 'keyChecks', 'modelNormalizers', 'errorClassifiers',
+  'retryPolicies', 'priceOverrides', 'credentialExporters',
+]);
 
 function normalizeName(value) {
   return String(value || '').trim().toLowerCase();
@@ -122,6 +164,47 @@ function registerModelSource(definition = {}) { return register('modelSources', 
 function registerBillingRateParser(definition = {}) { return register('billingRateParsers', definition); }
 function registerProxyResolver(definition = {}) { return register('proxyResolvers', definition); }
 function registerCredentialImporter(definition = {}) { return register('credentialImporters', definition); }
+function registerHealthCheck(definition = {}) { return register('healthChecks', definition); }
+function registerKeyCheck(definition = {}) { return register('keyChecks', definition); }
+function registerModelNormalizer(definition = {}) { return register('modelNormalizers', definition); }
+function registerErrorClassifier(definition = {}) { return register('errorClassifiers', definition); }
+function registerRetryPolicy(definition = {}) { return register('retryPolicies', definition); }
+function registerPriceOverride(definition = {}) { return register('priceOverrides', definition); }
+function registerCredentialExporter(definition = {}) { return register('credentialExporters', definition); }
+
+/**
+ * 按类型查找适用于当前 provider 的扩展条目（如 healthChecks / keyChecks / errorClassifiers 等）。
+ * 每个 provider 可通过 `provider.<field>` 指定具体名称；未指定时返回该分类全部条目（由宿主遍历）。
+ * 名称来自 provider 行数据的列：health_check / key_check / model_normalizer / error_classifier / retry_policy / price_override / credential_exporter
+ */
+const PROVIDER_COLUMN = {
+  healthChecks: 'health_check',
+  keyChecks: 'key_check',
+  modelNormalizers: 'model_normalizer',
+  errorClassifiers: 'error_classifier',
+  retryPolicies: 'retry_policy',
+  priceOverrides: 'price_override',
+  credentialExporters: 'credential_exporter',
+};
+
+function getForProvider(categoryName, provider) {
+  const column = PROVIDER_COLUMN[categoryName];
+  const name = column && provider ? normalizeName(provider[column]) : '';
+  if (name) return get(categoryName, name);
+  return null;
+}
+
+function listForProvider(categoryName, provider) {
+  const column = PROVIDER_COLUMN[categoryName];
+  const name = column && provider ? normalizeName(provider[column]) : '';
+  if (name) {
+    const entry = get(categoryName, name);
+    return entry ? [entry] : [];
+  }
+  const category = CATEGORIES[categoryName];
+  if (!category) return [];
+  return [...category.maps.values()];
+}
 
 function get(categoryName, name) {
   const category = CATEGORIES[categoryName];
@@ -163,12 +246,21 @@ module.exports = {
   NAME_PATTERN,
   MAX_PER_PLUGIN,
   BUILTIN_FORMATS,
+  CATEGORIES,
+  INTERNAL_CATEGORIES,
   registerFormat,
   registerKeyMode,
   registerModelSource,
   registerBillingRateParser,
   registerProxyResolver,
   registerCredentialImporter,
+  registerHealthCheck,
+  registerKeyCheck,
+  registerModelNormalizer,
+  registerErrorClassifier,
+  registerRetryPolicy,
+  registerPriceOverride,
+  registerCredentialExporter,
   getFormat: name => get('formats', name),
   listFormats: () => list('formats'),
   isRegisteredFormat: name => !!get('formats', name),
@@ -178,16 +270,39 @@ module.exports = {
   getBillingRateParser: name => get('billingRateParsers', name),
   getProxyResolver: name => get('proxyResolvers', name),
   getCredentialImporter: name => get('credentialImporters', name),
+  getHealthCheck: name => get('healthChecks', name),
+  getKeyCheck: name => get('keyChecks', name),
+  getModelNormalizer: name => get('modelNormalizers', name),
+  getErrorClassifier: name => get('errorClassifiers', name),
+  getRetryPolicy: name => get('retryPolicies', name),
+  getPriceOverride: name => get('priceOverrides', name),
+  getCredentialExporter: name => get('credentialExporters', name),
+  getForProvider,
+  listForProvider,
   listKeyModes: () => list('keyModes'),
   listModelSources: () => list('modelSources'),
   listBillingRateParsers: () => list('billingRateParsers'),
   listProxyResolvers: () => list('proxyResolvers'),
   listCredentialImporters: () => list('credentialImporters'),
+  listHealthChecks: () => list('healthChecks'),
+  listKeyChecks: () => list('keyChecks'),
+  listModelNormalizers: () => list('modelNormalizers'),
+  listErrorClassifiers: () => list('errorClassifiers'),
+  listRetryPolicies: () => list('retryPolicies'),
+  listPriceOverrides: () => list('priceOverrides'),
+  listCredentialExporters: () => list('credentialExporters'),
   isRegisteredKeyMode: name => !!get('keyModes', name),
   isRegisteredModelSource: name => !!get('modelSources', name),
   isRegisteredBillingRateParser: name => !!get('billingRateParsers', name),
   isRegisteredProxyResolver: name => !!get('proxyResolvers', name),
   isRegisteredCredentialImporter: name => !!get('credentialImporters', name),
+  isRegisteredHealthCheck: name => !!get('healthChecks', name),
+  isRegisteredKeyCheck: name => !!get('keyChecks', name),
+  isRegisteredModelNormalizer: name => !!get('modelNormalizers', name),
+  isRegisteredErrorClassifier: name => !!get('errorClassifiers', name),
+  isRegisteredRetryPolicy: name => !!get('retryPolicies', name),
+  isRegisteredPriceOverride: name => !!get('priceOverrides', name),
+  isRegisteredCredentialExporter: name => !!get('credentialExporters', name),
   unregisterPlugin,
   reset,
 };

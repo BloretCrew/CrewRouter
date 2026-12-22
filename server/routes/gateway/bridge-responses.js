@@ -522,12 +522,22 @@ async function proxyJsonForResponses({ provider, model, res, req, startTime, for
     return respondProxyError(res, response.status, errorBody, { suppressErrorResponse: !!options.suppressErrorResponse });
   }
 
-  const data = await response.json();
+  let data = await response.json();
+  if (pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+    const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+      provider: { id: provider.id, name: provider.name }, model, requestType
+    });
+    if (rewritten !== undefined && rewritten !== null) data = rewritten;
+  }
   if (currentProxyInfo?.proxyId) proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
   const normalized = normalizeUsageTokens(data.usage, format);
-  const result = convert(data, normalized);
+  let result = convert(data, normalized);
   if (req.apiUser?.injectPrompt) {
     scrubResponsesApiResult(result, req.apiUser.injectPrompt);
+  }
+  if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+    const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType }, result);
+    if (replaced && typeof replaced === 'object') result = replaced;
   }
   const recordedContent = result.output_text || '';
   if (!isAnthropic && data.service_tier) attempt.setServiceTier(data.service_tier);

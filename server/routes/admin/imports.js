@@ -196,6 +196,29 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
+// 插件凭据导出：按供应商配置的 credential_exporter 导出（不返回原始 Key 明文，由插件决定安全格式）
+router.post('/export-credentials', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const providerId = String(req.body?.providerId || '').trim();
+    if (!providerId) return res.status(400).json({ error: '缺少 providerId' });
+    const providerResult = await pool.query('SELECT * FROM providers WHERE id = $1', [providerId]);
+    if (!providerResult.rows.length) return res.status(404).json({ error: '供应商不存在' });
+    const provider = providerResult.rows[0];
+    const exporterName = String(provider.credential_exporter || req.body?.exporter || '').trim().toLowerCase();
+    if (!exporterName) return res.status(400).json({ error: '供应商未配置凭据导出方式' });
+    const ext = require('../../utils/provider-extension-registry');
+    const exporter = ext.getCredentialExporter(exporterName);
+    if (!exporter) return res.status(400).json({ error: '凭据导出方式未注册或对应插件未启用' });
+    const result = await exporter.export(provider, { includeSecrets: req.body?.includeSecrets === true });
+    if (!result || typeof result !== 'object') return res.status(502).json({ error: '凭据导出返回无效结果' });
+    const { getPrimaryApiKey } = require('../../utils/provider-keys');
+    res.json({ ok: true, providerId, exporter: exporter.name, ...result, api_key_present: !!getPrimaryApiKey(provider) });
+  } catch (error) {
+    Logger.error('[凭据导出] 错误:', error);
+    res.status(500).json({ error: error.message || '凭据导出失败' });
+  }
+});
+
 // 旧用户组 API 返回弃用状态，避免客户端继续写入分离的用户组数据。
 router.get('/user-groups', requireAuth, requireAdmin, async (req, res) => res.status(410).json({ error: '用户组已并入 Team，请使用 /api/admin/teams' }));
 

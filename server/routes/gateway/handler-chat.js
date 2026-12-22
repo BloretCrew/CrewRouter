@@ -61,7 +61,7 @@ const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require(
 const { proxyAnthropic } = require('./proxy-anthropic');
 const { proxyViaBridge } = require('./proxy-bridge');
 const { proxyChatToResponses, proxyOpenAI } = require('./proxy-openai');
-const { createModelRateLimitCheck } = require('./rate-limit');
+const { createModelRateLimitCheck, checkPluginRateLimit } = require('./rate-limit');
 const { buildUpstreamExceptionError, isProxyErrorResult } = require('./upstream');
 
 async function handleChatCompletion(req, res) {
@@ -255,6 +255,12 @@ async function handleChatCompletion(req, res) {
     if (rateLimitReason) {
       Logger.warn(`[Chat] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${rateLimitReason}, user=${req.apiUser.username}, model=${model}`);
       return res.status(429).json({ error: { message: rateLimitReason, type: 'rate_limit_error' } });
+    }
+    const pluginRateLimited = await checkPluginRateLimit(req, modelConfig, model);
+    if (pluginRateLimited) {
+      Logger.warn(`[Chat] 插件限流 attempt=${i + 1}/${modelQueue.length}: ${pluginRateLimited.reason}, user=${req.apiUser.username}, model=${model}`);
+      if (pluginRateLimited.retryAfter !== null) res.setHeader('Retry-After', String(pluginRateLimited.retryAfter));
+      return res.status(pluginRateLimited.status).json({ error: { message: pluginRateLimited.reason, type: 'rate_limit_error' } });
     }
 
     const provider = await getProviderForRequest(modelConfig.provider);

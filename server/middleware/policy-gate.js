@@ -7,6 +7,7 @@ const { evaluatePolicies } = require('../utils/policy/engine');
 const { executeDecision } = require('../utils/policy/actions');
 const { recordDecisionHits } = require('../utils/policy/hit-recorder');
 const { notifyPolicyHit } = require('../utils/policy/alerts');
+const { applyPolicyPreCheck, applyPolicyRuleProviders } = require('../utils/policy/plugin-policy');
 
 /**
  * 网关策略闸门：oauthBearer 之后、业务 handler 之前执行。
@@ -24,7 +25,31 @@ async function policyGate(req, res, next) {
   let decision;
   try {
     signals = buildPolicySignals(req);
-    decision = await evaluatePolicies(signals);
+    const precheck = await applyPolicyPreCheck(req, signals);
+    if (precheck) {
+      decision = {
+        outcome: 'deny',
+        blocked: true,
+        action: precheck.action,
+        originalAction: precheck.action,
+        severity: precheck.severity,
+        statusCode: precheck.statusCode,
+        code: precheck.code,
+        message: precheck.message,
+        policy: precheck.policy,
+        decisions: [precheck],
+        allowlistMisses: [],
+        exemptionsApplied: [],
+        settings: null,
+        trace: [{ reason: 'plugin_pre_check' }],
+        evalMs: 0,
+        modelQueueOverride: null,
+        effectiveRateLimits: null,
+      };
+    } else {
+      const pluginDecisions = await applyPolicyRuleProviders(req, signals);
+      decision = await evaluatePolicies(signals, pluginDecisions.length ? { pluginDecisions } : {});
+    }
   } catch (error) {
     Logger.error('[策略] 评估失败:', error);
     return next();

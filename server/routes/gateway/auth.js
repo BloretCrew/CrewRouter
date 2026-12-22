@@ -25,6 +25,41 @@ const { buildApiErrorBody, isAnthropicApiPath, isGeminiApiPath } = require('./er
 const { getCachedApiKey, setCachedApiKey } = require('./api-key-cache');
 const { ApiKeyLifecycleError, refreshApiUserModelAuthorization } = require('./model-queue');
 
+// 插件 apikey:authenticated 钩子：在查库/缓存校验并得到 apiUser 后执行。
+// 传入脱敏 key 前缀与用户/团队/模型元数据，可拒绝或附加只读属性到 apiUser.pluginAttributes。
+async function applyApiKeyAuthenticated(req, apiUser, rawKey) {
+  if (!pluginHooks.hasSubscribers('apikey:authenticated')) return { rejected: false };
+  const keyPrefix = String(rawKey || '').slice(0, 12);
+  const meta = {
+    keyId: apiUser.keyId ?? null,
+    keyPrefix,
+    userId: apiUser.userId ?? null,
+    teamId: apiUser.teamId ?? null,
+    username: apiUser.username || null,
+    isAdmin: apiUser.isAdmin === true,
+    model: req.body?.model || req._requestedModel || null,
+    requestType: isAnthropicApiPath(req) ? 'anthropic' : (req.path.includes('responses') ? 'responses' : (isGeminiApiPath(req) ? 'gemini' : 'openai')),
+    path: req.path,
+  };
+  try {
+    const out = await pluginHooks.apply('apikey:authenticated', { reject: false, reason: '', status: 403, attributes: {} }, meta);
+    if (out && out.reject === true) {
+      return { rejected: true, status: Number.isInteger(out.status) && out.status >= 400 && out.status <= 599 ? out.status : 403, reason: String(out.reason || 'request blocked by plugin').slice(0, 500) };
+    }
+    if (out && out.attributes && typeof out.attributes === 'object' && !Array.isArray(out.attributes)) {
+      const attrs = {};
+      for (const [key, value] of Object.entries(out.attributes)) {
+        if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(key)) continue;
+        if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) attrs[key] = typeof value === 'string' ? value.slice(0, 512) : value;
+      }
+      apiUser.pluginAttributes = attrs;
+    }
+  } catch (err) {
+    Logger.warn(`[API密钥验证] apikey:authenticated 钩子异常: ${err.message}`);
+  }
+  return { rejected: false };
+}
+
 // 验证API密钥中间件（带缓存优化；按路径返回 OpenAI/Anthropic 标准错误形）
 function rejectSuspendedApiUser(req, sendAuthError, apiUser, suspended) {
   const meta = clientMetaFromReq(req);
@@ -176,6 +211,10 @@ async function validateApiKey(req, res, next, boundKey = null) {
 
       apiUser.permissions = Array.isArray(apiUser.permissions) ? apiUser.permissions : [];
       apiUser.injectPrompt = injectPrompt;
+      const authenticated = await applyApiKeyAuthenticated(req, apiUser, apiKey);
+      if (authenticated.rejected) {
+        return sendAuthError(authenticated.status, 'permission_error', authenticated.reason, { code: 'plugin_blocked' });
+      }
       req.apiUser = apiUser;
       return next();
     }
@@ -272,6 +311,10 @@ async function validateApiKey(req, res, next, boundKey = null) {
       [keyData.id]
     ).catch(err => Logger.warn('[API密钥验证] 更新 last_used_at 失败:', err.message));
     apiUser.injectPrompt = injectPrompt;
+    const authenticated = await applyApiKeyAuthenticated(req, apiUser, apiKey);
+    if (authenticated.rejected) {
+      return sendAuthError(authenticated.status, 'permission_error', authenticated.reason, { code: 'plugin_blocked' });
+    }
     req.apiUser = apiUser;
     next();
   } catch (error) {
@@ -408,6 +451,7 @@ function buildUpstreamHeaders(provider, req, baseHeaders, targetProtocol = provi
 
 module.exports = {
   rejectSuspendedApiUser,
+  applyApiKeyAuthenticated,
   validateApiKey,
   validateOAuthGateway,
   isOpenCodeUpstream,

@@ -4,12 +4,38 @@ const { upstreamUrl, validateUrl } = require('./url-validator');
 const { normalizeUsageTokens } = require('./token-normalize');
 const MAX_BODY = 256 * 1024;
 
-function requestSpec(target, prompt, key) {
+function requestSpec(target, prompt, key, options = {}) {
   const format = target.protocol;
+  const provider = options.provider || null;
   const headers = { 'Content-Type': 'application/json' };
   let path;
   let body;
   let version;
+  if (!['openai', 'anthropic', 'responses', 'gemini'].includes(format)) {
+    let pluginFormat = null;
+    try { pluginFormat = require('./provider-extension-registry').getFormat(format); } catch (_) { pluginFormat = null; }
+    if (pluginFormat) {
+      const fakeProvider = { ...(provider || {}), base_url: provider?.base_url || target.base_url || '', api_key: key };
+      let builtUrl = '';
+      if (typeof pluginFormat.buildUrl === 'function') {
+        const built = pluginFormat.buildUrl(fakeProvider, target.upstream_model_id, { stream: false });
+        builtUrl = typeof built === 'string' ? built : (built?.url || '');
+      }
+      const base = String(fakeProvider.base_url || '').replace(/\/+$/, '');
+      if (builtUrl && base && builtUrl.startsWith(base)) path = builtUrl.slice(base.length) || '/';
+      else path = builtUrl || '/';
+      body = typeof pluginFormat.encodeRequest === 'function'
+        ? pluginFormat.encodeRequest({ model: target.upstream_model_id, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], maxTokens: target.max_output_tokens, stream: false }, { stream: false, provider: fakeProvider })
+        : body;
+      if (typeof pluginFormat.authHeaders === 'function') {
+        const auth = pluginFormat.authHeaders(fakeProvider);
+        if (auth && typeof auth === 'object' && !Array.isArray(auth)) Object.assign(headers, auth);
+      } else {
+        headers.Authorization = `Bearer ${key}`;
+      }
+      return { path, headers, body: body || {}, version: undefined };
+    }
+  }
   if (format === 'anthropic') {
     path = '/messages';
     headers['x-api-key'] = key;
@@ -42,7 +68,39 @@ function responseModel(value, secrets = []) {
   return name;
 }
 
+function pluginParseResponse(data, format, secrets = [], provider = null, target = null) {
+  let pluginFormat = null;
+  try { pluginFormat = require('./provider-extension-registry').getFormat(format); } catch (_) { pluginFormat = null; }
+  if (!pluginFormat || typeof pluginFormat.decodeResponse !== 'function') return null;
+  try {
+    const decoded = pluginFormat.decodeResponse(data, { provider });
+    const text = typeof decoded?.content === 'string' ? decoded.content
+      : (decoded?.choices?.[0]?.message?.content ?? '');
+    let usage = null;
+    if (decoded?.usage && typeof decoded.usage === 'object') {
+      const prompt = decoded.usage.prompt_tokens ?? decoded.usage.input_tokens;
+      const completion = decoded.usage.completion_tokens ?? decoded.usage.output_tokens;
+      if (Number.isSafeInteger(prompt) && prompt >= 0 && Number.isSafeInteger(completion) && completion >= 0) {
+        const normalized = normalizeUsageTokens(decoded.usage, 'openai');
+        if ([normalized.promptTokens, normalized.completionTokens, normalized.cachedTokens].every(v => Number.isSafeInteger(v) && v >= 0 && v <= 10000000)) usage = normalized;
+      }
+    }
+    return {
+      text: typeof text === 'string' ? text : '',
+      usage,
+      error: typeof decoded?.error === 'string' ? decoded.error : null,
+      response_model: responseModel(decoded?.model ?? data?.model, secrets),
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 function parseResponse(data, format, secrets = []) {
+  if (!['openai', 'anthropic', 'responses', 'gemini'].includes(format)) {
+    const pluginParsed = pluginParseResponse(data, format, secrets);
+    if (pluginParsed) return pluginParsed;
+  }
   const text = format === 'anthropic' ? (data.content || []).map(item => item.text || '').join('')
     : format === 'responses' ? (data.output_text || (data.output || []).flatMap(item => item.content || []).map(item => item.text || '').join(''))
       : format === 'gemini' ? (data.candidates?.[0]?.content?.parts || []).filter(part => !part.thought).map(part => part.text || '').join('')
@@ -99,10 +157,10 @@ function parseResponse(data, format, secrets = []) {
 
 async function transport({ target, model, key, prompt, signal, beforeSend }) {
   const proxyPool = require('../proxy-pool');
-  const spec = requestSpec(target, prompt, key);
+  const spec = requestSpec(target, prompt, key, { provider: model && typeof model === 'object' ? model : null });
   const userAgent = String(model.test_user_agent || '').replace(/[\r\n\0]/g, ' ').trim().slice(0, 500);
   if (userAgent) spec.headers['User-Agent'] = userAgent;
-  const url = upstreamUrl(model.base_url, spec.path, spec.version || '/v1');
+  const url = /^https?:\/\//i.test(spec.path) ? spec.path : upstreamUrl(model.base_url, spec.path, spec.version || '/v1');
   const checked = await validateUrl(url, { allowPrivate: false });
   if (!checked.ok) throw new Error('供应商 URL 未通过安全校验');
   const proxy = await proxyPool.getProxyAgent(model);

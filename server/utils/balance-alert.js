@@ -117,6 +117,11 @@ async function checkBalanceAlert(userId, currentBalance) {
     if (!emailResult?.success) return false;
     await recordAlert(userId, ALERT_TYPES.BALANCE_LOW, ALERT_MESSAGES[ALERT_TYPES.BALANCE_LOW].message, details);
     await notifyUser(userId, NOTIFICATION_TYPES.QUOTA_INSUFFICIENT, details, { alertType: ALERT_TYPES.BALANCE_LOW });
+    try {
+      require('../plugins/events').publish('balance.low.v1', {
+        userId, remaining: balance, threshold, observedAt: new Date().toISOString(),
+      });
+    } catch (_) { /* 事件不可用忽略 */ }
 
     return true;
   } catch (error) {

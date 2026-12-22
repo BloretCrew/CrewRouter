@@ -607,6 +607,7 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, attemp
 async function recordUsageAndDeduct({
   pool: dbPool = pool, usageQuery, usageValues, userId,
   weightedTokens = 0, equivalentRequests = 0, imageTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, quotaAttemptWeights, oauthActor,
+  eventMeta = null,
 }) {
   let client;
   let transactionOpen = false;
@@ -661,6 +662,31 @@ async function recordUsageAndDeduct({
     client?.release();
   }
   void linkCommittedUsage(billingResult, weightedTokens, quotaAttemptWeights);
+  // usage.recorded.v1 事件：只含聚合字段白名单（user_id 由字段白名单筛选，不强制暴露）
+  try {
+    const events = require('../plugins/events');
+    const meta = eventMeta && typeof eventMeta === 'object' ? eventMeta : {};
+    events.publish('usage.recorded.v1', {
+      recordId: billingResult.id,
+      userId,
+      model: meta.model || null,
+      providerId: meta.providerId || null,
+      requestType: meta.requestType || null,
+      tokensUsed: weightedTokens,
+      points: billingResult.pointsToDeduct,
+      observedAt: new Date().toISOString(),
+    });
+    if (meta.requestType) {
+      events.publish('gateway.request.completed.v1', {
+        model: meta.model || null,
+        providerId: meta.providerId || null,
+        requestType: meta.requestType,
+        statusCode: 200,
+        latencyMs: meta.latencyMs ?? null,
+        observedAt: new Date().toISOString(),
+      });
+    }
+  } catch (_) { /* 事件不可用或未订阅时忽略 */ }
   return billingResult;
 }
 

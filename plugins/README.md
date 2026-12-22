@@ -10,9 +10,9 @@
 | `network` | `ctx.fetch` | 受限网络（SSRF 校验 + 10s 超时） |
 | `gateway:modify` | `ctx.on` 网关钩子 | 改请求/改写响应 chunk/加响应头 |
 | `billing:modify` | `ctx.on` 计费钩子 | 改积分/加权 |
-| `apikey:*` | API Key 钩子 | 改 Key 校验/创建 |
-| `provider:register` | `ctx.registerProviderFormat/registerTransform/registerKeyMode/registerModelSource/registerBillingRateParser/registerProxyResolver/registerCredentialImporter` | 注册上游格式/协议转换、密钥获取方式、模型列表来源、价格目录解析、代理策略、凭据导入；运行于宿主链路，仅支持 `trusted-in-process` |
-| **`quota:register`** | `ctx.registerQuotaMode` | 注册供应商额度查询方式，在后台供应商编辑「额度查询方式」中可选；查询运行于宿主链路，仅支持 `trusted-in-process` |
+| `apikey:modify` | `ctx.on` API Key 钩子 | `apikey:validate`、`apikey:authenticated`、`apikey:created/updated/deleted/revoked/rotated` 生命周期钩子 |
+| `provider:register` | `ctx.registerProviderFormat/registerTransform/registerKeyMode/registerModelSource/registerBillingRateParser/registerProxyResolver/registerCredentialImporter/registerHealthCheck/registerKeyCheck/registerModelNormalizer/registerErrorClassifier/registerRetryPolicy/registerPriceOverride/registerCredentialExporter` | 注册上游格式/协议转换、密钥获取方式、模型列表来源、价格目录解析、代理策略、凭据导入、健康检查、Key 校验、模型元数据归一化、错误分类、重试策略、价格覆盖、凭据导出；运行于宿主链路，仅支持 `trusted-in-process` |
+| **`quota:register`** | `ctx.registerQuotaMode` | 注册供应商额度查询方式，支持 `configFields`（配置字段 schema，管理端自动渲染）、`normalize`（结果归一化）、`defaultThreshold`、`scheduleInterval`；在后台供应商编辑「额度查询方式」中可选；查询运行于宿主链路，仅支持 `trusted-in-process` |
 | `stats:record` | `ctx.on` 统计钩子 | 加 plugin_meta 维度 |
 | `pages:register` | manifest.pages | 前端页面 |
 | `slots:register` | manifest.slots | 前端插槽；`slots[].entry` 可指定插件目录内的前端脚本，渲染前自动加载 |
@@ -29,6 +29,13 @@
 | **`admin:view`** | `ctx.adminView` | 管理面板只读视图 |
 | **`tasks:register`** | `ctx.tasks` | 注册受限任务处理器；提交 JSON payload（≤64 KiB）、幂等键，查询/取消自己的任务；worker 用租约和指数退避重试。默认 trusted-in-process；`executionMode: isolated-task` 时仅允许运行 Linux/bwrap 纯计算 `task-entry.js`，不提供 storage/network/hooks/routes/cron 等 host API |
 | **`events:subscribe`** | `ctx.events.on` | 订阅版本化模型健康、配额阈值和插件生命周期事件；进程内异步 best-effort，不保证跨重启投递 |
+| **`policy:modify`** | `ctx.on` | `policy:preCheck`、`policy:ruleProvider`、`policy:action` 策略扩展 |
+| **`ratelimit:modify`** | `ctx.on` | `rateLimit:check` 自定义限流检查 |
+| **`masking:modify`** | `ctx.registerMaskingRule` / `ctx.on('masking:rules')` | 注册脱敏规则（只新增规则，不能接触原始 Key/凭证） |
+| **`notifications:send`** | `ctx.registerNotificationChannel` / `ctx.notify` | 注册通知渠道与发送通知 |
+| **`tools:register`** | `ctx.registerTool` | 注册 Agent/MCP 工具（按权限和用户上下文暴露） |
+| **`documents:register`** | `ctx.registerDocumentExtractor` / `ctx.registerInstructionParser` | 注册文档文本提取器与声明式指令解析器 |
+| **`commands:register`** | `ctx.registerCommand` | 注册 `/crewrouter` 扩展命令 |
 
 - `executionMode: "isolated-hooks"` 是独立运行模式而非权限；目前只允许运行 JSON-safe `billing:calculate`、`stats:record`、`gateway:finalResponse`、`models:list`、`provider:select`，宿主每次调用启动 bwrap worker；finalResponse 只可写 `X-Plugin-<pluginId>-*` header；models:list 只能过滤原列表；provider:select 只收到候选 ID/name，只能重排/过滤原候选，由宿主映射回含凭据对象。Secrets、请求正文、用户 ID 不会传给 handler；其它 hook 均在 trusted-in-process 中运行。
 - `executionMode: "isolated-routes"` 只支持精确静态路径及 `user/admin` 鉴权，handler 获取 ≤64 KiB JSON body/query 和 `authRole`，返回 JSON object；不传 Cookie、headers、session、user ID 或 Express 对象。
@@ -55,11 +62,72 @@ ctx.events.on('model.health.changed.v1', async event => {
 
 当前 schema：
 
+- `gateway.request.completed.v1`：`model`、`providerId`、`requestType`、`statusCode`、`latencyMs`、`observedAt`（不含正文/密钥）。
+- `gateway.request.failed.v1`：`model`、`providerId`、`requestType`、`statusCode`、`errorType`、`latencyMs`、`observedAt`。
+- `usage.recorded.v1`：`recordId`、`userId`、`model`、`providerId`、`requestType`、`tokensUsed`、`points`、`observedAt`。
+- `apikey.created.v1` / `apikey.updated.v1` / `apikey.revoked.v1` / `apikey.deleted.v1` / `apikey.rotated.v1`：`keyId`、`keyPrefix`、`userId`（`updated` 另含 `field`）、`observedAt`。
+- `provider.health.changed.v1`：`providerId`、`health`、`statusCode`、`observedAt`。
+- `quota.updated.v1`：`providerId`、`ok`、`source`、`observedAt`。
+- `policy.hit.v1`：`policyId`、`policyName`、`action`、`userId`、`username`、`observedAt`。
+- `balance.low.v1`：`userId`、`remaining`、`threshold`、`observedAt`。
+- `task.failed.v1`：`pluginId`、`taskId`、`taskName`、`attempts`、`observedAt`。
 - `model.health.changed.v1`：`modelId`、`health`、`statusCode`、`observedAt`。
 - `quota.threshold.v1`：`scope`、`remaining`、`threshold`、`observedAt`。OpenCode Go 已在用户显式开启 Key 额度预警且签名构建读取上游 quota 时发布该事件；只包含 `opencode_go:<window>` scope、remaining 与 10% threshold，不含用户、Key 或 provider 标识。Team 限额检查仍运行于计费热路径，不从该路径广播；事件阈值状态为内存 best-effort，服务重启后先重新建立 baseline。
-- `plugin.lifecycle.v1`：`pluginId`、`action`、`version`。
+- `plugin.lifecycle.v1`：`pluginId`、`action`（`loaded`/`unloaded`/`install`/`enable`/`disable`/`upgrade`/`uninstall`）、`version`。
 
 仅返回字段白名单；schema 版本变更用新的事件名，不静默扩展现有 payload。
+
+## 前端插槽、菜单与命令
+
+- 插槽 `slots[]`：`{ name, page, position, render, entry?, priority?, when? }`（`name` 为 `page:position` 的别名；新旧写法均兼容）。渲染函数收到 `(container, helpers)`，`helpers.context` 含 `pluginId/page/position/area/isAdmin`；`when` 支持 `area === 'admin'`、`isAdmin` 或对象字段匹配；`priority` 越小越靠前。
+- 声明的菜单 `menus[]`（`admin`/`console`/`both`）会自动注入侧边导航并创建页面容器；`commands[]` 会进入插件命令面板（`Ctrl/Cmd+Alt+K`）。
+- `window.CrewPluginRuntime` 提供 `toast/confirm/modal/api(pluginId, path)/registerCommand/registerI18n/permissionLabel/refreshSlots`；渲染函数内可用 `helpers.onCleanup(fn)` 注册卸载清理。
+- 已内置命名插槽：后台 `admin-stats:top`、`admin-stats:header`、`admin-models:top`、`admin-models:header`、`admin-providers:form`、`admin-providers:header`、`admin-providers:list-footer`、`admin-usage:top`、`admin-plugins:top`；控制台 `stats:top`、`stats:header`、`models:top`、`settings:top`。
+
+## 生命周期与诊断
+
+- `ctx.onLifecycle(action, handler)`：`install` / `enable` / `disable` / `upgrade` / `uninstall`（`trusted-in-process` 插件加载后由宿主触发；事件同步发布为 `plugin.lifecycle.v1`）。
+- 以上动作均会发布 `plugin.lifecycle.v1` 事件（插件仍需声明 `events:subscribe` 才能订阅）。
+- 管理端诊断：`GET /api/admin/plugins/:id/diagnostics` 返回已注册钩子与耗时统计、供应商扩展、任务队列、Webhook 投递状态。
+- 插件配置 `configSchema` 额外支持 `textarea`、`array`（`items`）、`json` 类型，以及 `optionsFrom` 动态选项声明。
+
+## 策略、限流、脱敏、通知、工具与解析器
+
+```js
+// 策略扩展（policy:modify）
+ctx.on('policy:preCheck', async (payload, meta) => ({ blocked: false }));
+ctx.on('policy:ruleProvider', async (payload, meta) => ({ rules: [] }));
+ctx.on('policy:action', async (action, meta) => ({ handled: false }));
+
+// 限流（ratelimit:modify）
+ctx.on('rateLimit:check', async (payload, meta) => ({ reason: '', status: 429, retryAfter: 30 }));
+
+// 脱敏（masking:modify）
+ctx.registerMaskingRule({ name: 'my-key', kind: 'custom_secret', prefix: 'SK-MY-' });
+
+// 通知渠道（notifications:send）
+ctx.registerNotificationChannel({ name: 'webhook', send: async ({ userId, type, body }) => {} });
+
+// Agent/MCP 工具（tools:register）
+ctx.registerTool({ name: 'my_tool', description: '...', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, handler: async args => ({ ok: true }) });
+
+// 文档提取器 / 指令解析器（documents:register）
+ctx.registerDocumentExtractor({ name: 'my-doc', extensions: ['txt'], extract: buf => buf.toString('utf8') });
+ctx.registerInstructionParser({ name: 'my-rules', patterns: ['^RULE:\\s*(.+)$'] });
+
+// 扩展命令（commands:register）
+ctx.registerCommand({ id: 'hello', aliases: ['hi'], description: '...', run: async () => 'hello' });
+```
+
+- 所有注册表遵循每插件上限、卸载自动注销、错误隔离；无订阅者时调用点零开销。
+- 供应商扩展新增分类通过 `ctx.registerHealthCheck / registerKeyCheck / registerModelNormalizer / registerErrorClassifier / registerRetryPolicy / registerPriceOverride / registerCredentialExporter` 注册，并在供应商编辑页对应字段选择。
+
+## 数据读取与导出（只读，字段白名单）
+
+- `ctx.usage.summary/models/providers/requestTypes/apiKeys(req, { days, groupBy, limit, offset })`：始终强制当前认证用户作用域；分组支持模型/供应商/请求类型/API Key。
+- `ctx.exportUsage.json/csv/ndjson(req, opts)`：导出当前认证用户聚合数据（不含正文与凭证）。
+- `ctx.preferences.get/granted/set(req, patch)`：仅在用户 opt-in 后可读写偏好。
+- `ctx.adminView.plugins/providers/pluginStats()`：管理端只读视图（无密钥、无正文）。
 
 ## Webhook（webhook:register）
 

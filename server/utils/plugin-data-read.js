@@ -31,11 +31,18 @@ async function usageSummary(opts = {}) {
   where.push(`created_at >= NOW() - ($${params.length}::int * INTERVAL '1 day')`);
   const whereSql = where.join(' AND ');
 
-  const groupBy = opts.groupBy === 'day'
-    ? `to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')`
-    : (opts.groupBy === 'model_id' ? 'model_id' : null);
-  const groupSql = groupBy ? `GROUP BY ${groupBy}` : '';
-  const sel = groupBy ? `${groupBy} AS group_key, ` : '';
+  const ALLOWED_GROUP = {
+    day: `to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')`,
+    model_id: 'model_id',
+    provider_id: 'provider_id',
+    request_type: 'request_type',
+    api_key_id: 'api_key_id',
+  };
+  const groupExpr = ALLOWED_GROUP[opts.groupBy] || null;
+  const groupSql = groupExpr ? `GROUP BY ${groupExpr}` : '';
+  const sel = groupExpr ? `${groupExpr} AS group_key, ` : '';
+  const limit = Math.min(Math.max(parseInt(opts.limit, 10) || 500, 1), 500);
+  const offset = Math.min(Math.max(parseInt(opts.offset, 10) || 0, 0), 100000);
 
   const r = await pool.query(
     `SELECT ${sel}
@@ -45,7 +52,7 @@ async function usageSummary(opts = {}) {
        COALESCE(SUM(weighted_tokens),0)::bigint AS weighted_tokens,
        COALESCE(SUM(cost),0)::numeric AS cost
      FROM usage_records WHERE ${whereSql} ${groupSql}
-     ORDER BY 1 DESC LIMIT 500`,
+     ORDER BY 1 DESC LIMIT ${limit} OFFSET ${offset}`,
     params
   );
 
@@ -153,6 +160,50 @@ async function getPreferences(req) {
   return { granted: true, preferences: s.rows[0]?.value || {} };
 }
 
+function usageCsv(rows) {
+  const cols = ['group_key', 'request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost'];
+  const esc = v => {
+    const t = v === null || v === undefined ? '' : String(v);
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  return [cols.join(','), ...rows.map(row => cols.map(c => esc(row[c])).join(','))].join('\n');
+}
+
+function usageNdjson(rows) {
+  return rows.map(row => JSON.stringify(row)).join('\n');
+}
+
+async function providerMetadata() {
+  const cols = await pool.query(
+    `SELECT column_name FROM information_schema.columns
+     WHERE table_name = 'providers' AND column_name IN ('id','name','base_url','format','enabled','health_check','key_check')`
+  );
+  const present = new Set(cols.rows.map(r => r.column_name));
+  const sel = ['id', present.has('name') ? 'name' : "'' AS name", present.has('base_url') ? 'base_url' : "'' AS base_url",
+    present.has('format') ? 'format' : "'openai' AS format", present.has('enabled') ? 'enabled' : 'true AS enabled'].join(', ');
+  const r = await pool.query(`SELECT ${sel} FROM providers ORDER BY id LIMIT 200`);
+  return r.rows;
+}
+
+async function savePreferences(req, patch) {
+  const authUserId = Number(req?.authUser?.id);
+  if (!Number.isSafeInteger(authUserId) || authUserId <= 0) return { granted: false, reason: 'no_verified_user' };
+  const current = await getPreferences(req);
+  if (!current.granted) return current;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('偏好更新必须是对象');
+  const next = { ...(current.preferences || {}), ...patch };
+  const col = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name='users' AND column_name='preferences'`);
+  if (col.rows.length) await pool.query('UPDATE users SET preferences = $2::jsonb WHERE id = $1', [authUserId, JSON.stringify(next)]);
+  else {
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('pref:user:' || $1, $2::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [String(authUserId), JSON.stringify(next)]
+    );
+  }
+  return { granted: true, preferences: next };
+}
+
 module.exports = {
   USAGE_AGG_KEYS,
   USAGE_GROUP_KEYS,
@@ -160,4 +211,8 @@ module.exports = {
   modelList,
   pluginMetaView,
   getPreferences,
+  savePreferences,
+  providerMetadata,
+  usageCsv,
+  usageNdjson,
 };

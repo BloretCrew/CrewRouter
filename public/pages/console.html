@@ -272,6 +272,7 @@
 
       <!-- 模型库页面 (CrewRouter) - 首页 -->
       <div id="modelLibraryPage" class="page lg-page">
+        <div data-cr-slot="models:top"></div>
         <!-- 后台任务通知条：会话总结等长任务的进行中提示 -->
         <div id="modelLibraryTaskBar" style="display:none;margin-bottom:12px;"><div id="sessionSummaryTaskBar"></div><div id="modelTestTaskBar" hidden></div><div id="modelTraceTaskBar" hidden></div></div>
 
@@ -478,6 +479,7 @@
 
       <!-- 统计信息页面 -->
       <div id="statsPage" class="page lg-page blora-stats-page">
+        <div data-cr-slot="stats:header"></div>
         <div class="content-section">
           <div class="section-header">
             <div>
@@ -1487,6 +1489,7 @@
 
       <!-- 用户设置页面 -->
       <div id="settingsPage" class="page lg-page blora-settings-page">
+        <div data-cr-slot="settings:top"></div>
         <div class="settings-shell" data-settings-app="user" data-settings-view="list">
           <nav class="settings-sidebar" aria-label="用户设置">
             <div class="settings-sidebar-heading"><span data-i18n="设置">设置</span></div>

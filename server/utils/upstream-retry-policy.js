@@ -11,8 +11,27 @@ function upstreamBudgetExhausted(context) {
   return (context?.upstreamAttempts || 0) >= MAX_UPSTREAM_ATTEMPTS;
 }
 
+function pluginRetryDecision(error, context) {
+  if (!error || !context?.provider) return null;
+  try {
+    const ext = require('./provider-extension-registry');
+    const selected = ext.getForProvider('retryPolicies', context.provider);
+    const policies = selected ? [selected] : ext.listForProvider('retryPolicies', context.provider);
+    for (const policy of policies) {
+      try {
+        const decision = policy.decide(error, { context, status: error.status, code: error.code });
+        if (decision === true || decision === false) return decision;
+        if (decision && typeof decision === 'object' && typeof decision.retry === 'boolean') return decision.retry;
+      } catch (_) { /* ignore */ }
+    }
+  } catch (_) { /* ignore */ }
+  return null;
+}
+
 function canRetryUpstreamError(error, context) {
   if (!error || context?.signal?.aborted || upstreamBudgetExhausted(context)) return false;
+  const pluginDecision = pluginRetryDecision(error, context);
+  if (pluginDecision !== null) return pluginDecision;
   if (TERMINAL_ERROR_CODES.has(error.code)
     || ['AbortError', 'CanceledError', 'TimeoutError'].includes(error.name)) return false;
   const attempt = error.upstreamAttempt || context?.lastAttempt;

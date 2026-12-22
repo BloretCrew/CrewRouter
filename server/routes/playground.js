@@ -23,6 +23,8 @@ const { notifyUser, NOTIFICATION_TYPES } = require('../utils/notifications');
 const { resolveModelConfig } = require('../utils/resolved-model-access');
 const { readProviderCandidates } = require('../utils/provider-candidates');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
+const pluginHooks = require('../plugins/hooks');
+const gatewayPluginPipeline = require('./gateway/plugin-pipeline');
 const { convertOpenAIContentToAnthropic } = require('./gateway/formats-messages');
 const { createPlaygroundSseReader, finalizePlaygroundStream, recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
 const {
@@ -62,7 +64,20 @@ async function getEffectiveApiKey(provider) {
 }
 
 /** 固定密钥多 Key 尝试序（Playground 简化：无脚本刷新） */
-function resolvePlaygroundKeyAttempts(provider) {
+async function resolvePlaygroundKeyAttempts(provider) {
+  const keyMode = String(provider?.key_mode || 'fixed').trim().toLowerCase();
+  if (keyMode !== 'fixed') {
+    let pluginKeyMode = null;
+    try { pluginKeyMode = require('../utils/provider-extension-registry').getKeyMode(keyMode); } catch (_) { pluginKeyMode = null; }
+    if (pluginKeyMode || keyMode === 'script') {
+      try {
+        const fresh = await require('../key-refresher').ensureFreshKey(provider);
+        if (fresh) return [fresh];
+      } catch (error) {
+        Logger.warn(`[Playground] 动态密钥获取失败，回退固定 Key: ${error.message}`);
+      }
+    }
+  }
   const order = buildKeyAttemptOrder(provider);
   if (order.length) return order;
   const k = getPrimaryApiKey(provider);
@@ -75,6 +90,14 @@ router.post('/chat', requireAuth, async (req, res) => {
 
   if (!model || !messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: '缺少必要参数' });
+  }
+  if (pluginHooks.hasSubscribers('gateway:requestReceived')) {
+    const received = await gatewayPluginPipeline.applyGatewayRequestReceived(req, { requestType: 'playground', model });
+    if (received.handled) return res.status(received.status || 200).json(received.body ?? {});
+    ({ model, messages, temperature, max_tokens, top_p, stream, thinking, thinking_budget, reasoning_effort } = req.body);
+    if (!model || !messages || !Array.isArray(messages)) {
+      return res.status(400).json({ error: '缺少必要参数' });
+    }
   }
 
   const requestedModel = model;
@@ -166,21 +189,33 @@ router.post('/chat', requireAuth, async (req, res) => {
       return res.status(500).json({ error: '供应商未配置' });
     }
     const { candidates, provider: configuredProvider } = snapshot;
-    const provider = candidates.length === 1
-      ? configuredProvider
-      : selectHealthyWeighted(candidates, `provider:${configuredProvider.grp}`);
+    let selectedCandidates = candidates;
+    if (pluginHooks.hasSubscribers('provider:select') && typeof pluginHooks.apply === 'function') {
+      try {
+        const out = await pluginHooks.apply('provider:select', { candidates: selectedCandidates.map(item => ({ ...item })) }, { providerId: configuredProvider.id, group: configuredProvider.grp || '' });
+        if (Array.isArray(out?.candidates) && out.candidates.length) selectedCandidates = out.candidates;
+      } catch (err) {
+        Logger.warn(`[Playground provider:select] 钩子异常: ${err.message}`);
+      }
+    }
+    const provider = selectedCandidates.length === 1
+      ? selectedCandidates[0]
+      : selectHealthyWeighted(selectedCandidates, `provider:${configuredProvider.grp}`);
     if (candidates.length > 1) {
       Logger.info(`[Playground] 供应商组 "${configuredProvider.grp}": 从 ${candidates.length} 个中选择 ${provider.id}`);
     }
 
-    if (['gemini', 'google'].includes(String(provider.format || '').toLowerCase())) {
+    const playgroundFormat = String(provider.format || 'openai').toLowerCase();
+    let playgroundPluginFormat = null;
+    try { playgroundPluginFormat = playgroundFormat === 'openai' || playgroundFormat === 'anthropic' ? null : require('../utils/provider-extension-registry').getFormat(playgroundFormat); } catch (_) { playgroundPluginFormat = null; }
+    if (!playgroundPluginFormat && ['gemini', 'google'].includes(playgroundFormat)) {
       return res.status(400).json({
         error: 'Playground 暂不支持 Gemini 供应商，请改用 OpenAI / Anthropic / Responses 供应商',
         code: 'unsupported_provider_format'
       });
     }
 
-    const keyAttempts = resolvePlaygroundKeyAttempts(provider);
+    const keyAttempts = await resolvePlaygroundKeyAttempts(provider);
     if (!keyAttempts.length) {
       return res.status(500).json({ error: '供应商 API Key 未配置' });
     }
@@ -218,7 +253,27 @@ router.post('/chat', requireAuth, async (req, res) => {
 
     const { upstreamUrl, validateUrl } = require('../utils/url-validator');
     let url;
-    if (provider.format === 'anthropic') {
+    if (playgroundPluginFormat) {
+      const built = typeof playgroundPluginFormat.buildUrl === 'function'
+        ? playgroundPluginFormat.buildUrl(provider, upstreamBody.model, { stream: isStream })
+        : '';
+      url = typeof built === 'string' ? built : (built?.url || '');
+      if (url && !/^https?:\/\//i.test(url)) url = upstreamUrl(provider.base_url, url.startsWith('/') ? url : '/' + url);
+      if (typeof playgroundPluginFormat.encodeRequest === 'function') {
+        const encoded = playgroundPluginFormat.encodeRequest({
+          model: upstreamBody.model,
+          messages,
+          maxTokens: max_tokens,
+          temperature,
+          topP: top_p,
+          stream: isStream,
+        }, { stream: isStream, provider });
+        if (encoded && typeof encoded === 'object') {
+          for (const key of Object.keys(upstreamBody)) delete upstreamBody[key];
+          Object.assign(upstreamBody, encoded);
+        }
+      }
+    } else if (provider.format === 'anthropic') {
       url = upstreamUrl(provider.base_url, '/messages');
       const systemMsg = messages.find(m => m.role === 'system');
       const nonSystem = messages.filter(m => m.role !== 'system').map(m => ({
@@ -259,7 +314,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         break;
       }
       const apiKey = keyAttempts[ki];
-      const headers = provider.format === 'anthropic'
+      let headers = provider.format === 'anthropic'
         ? {
             'Content-Type': 'application/json',
             'x-api-key': apiKey,
@@ -269,15 +324,47 @@ router.post('/chat', requireAuth, async (req, res) => {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${apiKey}`
           };
+      if (playgroundPluginFormat) {
+        headers = { 'Content-Type': 'application/json' };
+        if (typeof playgroundPluginFormat.authHeaders === 'function') {
+          const auth = playgroundPluginFormat.authHeaders({ ...provider, api_key: apiKey });
+          if (auth && typeof auth === 'object' && !Array.isArray(auth)) Object.assign(headers, auth);
+          else headers.Authorization = `Bearer ${apiKey}`;
+        } else {
+          headers.Authorization = `Bearer ${apiKey}`;
+        }
+      }
+      let requestUrl = urlCheck.url.toString();
+      let requestBodyText = JSON.stringify(upstreamBody);
+      if (pluginHooks.hasSubscribers('gateway:beforeUpstream')) {
+        const originalPayload = { url: requestUrl, headers: { ...headers }, bodyText: requestBodyText, model, provider: provider?.id || null, providerId: provider?.id || null };
+        try {
+          const out = await pluginHooks.applyBeforeUpstream(originalPayload, {
+            provider: { id: provider.id, name: provider.name, format: provider.format || 'openai' },
+            model, requestType: 'playground'
+          }, { authorizedModel: model, authorizedProviderId: provider?.id || null });
+          if (out?.changed && out.override) {
+            requestUrl = out.override.url || requestUrl;
+            headers = out.override.headers || headers;
+            requestBodyText = out.override.bodyText ?? requestBodyText;
+          }
+        } catch (hookErr) {
+          if (hookErr?.code && String(hookErr.code).startsWith('plugin_')) {
+            if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
+            return res.status(hookErr.status || 400).json({ error: hookErr.message, code: hookErr.code });
+          }
+          Logger.warn(`[Playground beforeUpstream] 钩子失败: ${hookErr.message}`);
+        }
+      }
       try {
-        response = await quotaFetch(urlCheck.url.toString(), {
+        response = await quotaFetch(requestUrl, {
           quotaProvider: { ...provider, api_key: apiKey },
           quotaKey: apiKey,
           quotaModel: modelConfig,
           quotaObserveParsedStream: isStream,
           method: 'POST',
           headers,
-          body: JSON.stringify(upstreamBody),
+          body: requestBodyText,
           signal: AbortSignal.any([lifecycle.signal, streamAbortController?.signal || AbortSignal.timeout(UPSTREAM_TIMEOUT)]),
           redirect: 'manual'
         });
@@ -322,13 +409,16 @@ router.post('/chat', requireAuth, async (req, res) => {
       res.setHeader('Cache-Control', 'no-cache, no-store');
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
+      if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+        await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'playground' });
+      }
       res.flushHeaders();
 
       Logger.stream(`[Playground] SSE 头已发送, 开始流式传输: provider=${provider.id}, model=${model}, url=${url}, format=${provider.format}`);
       const streamStartTime = Date.now();
 
       const reader = response.body.getReader();
-      const readSseChunk = createPlaygroundSseReader(provider.format, modelIdentity, response.observeQuotaFrame);
+      const readSseChunk = createPlaygroundSseReader(playgroundPluginFormat ? 'plugin' : provider.format, modelIdentity, response.observeQuotaFrame);
       const streamSignal = AbortSignal.any([lifecycle.signal, streamAbortController.signal]);
       let totalContent = '';
       let totalReasoning = '';
@@ -366,7 +456,24 @@ router.post('/chat', requireAuth, async (req, res) => {
             }
             const { parsed } = frame;
             let delta;
-            if (provider.format === 'anthropic') {
+            if (playgroundPluginFormat) {
+              let event = null;
+              if (typeof playgroundPluginFormat.decodeStreamEvent === 'function') {
+                event = playgroundPluginFormat.decodeStreamEvent(parsed, { mergeUsage: usage => usage });
+              }
+              if (event && typeof event === 'object') {
+                const content = typeof event.delta === 'string' ? event.delta : (typeof event.content === 'string' ? event.content : '');
+                const reasoning = typeof event.reasoning === 'string' ? event.reasoning : '';
+                if (content) { totalContent += content; delta = { ...(delta || {}), content }; }
+                if (reasoning) { totalReasoning += reasoning; delta = { ...(delta || {}), reasoning_content: reasoning }; }
+                if (event.usage && typeof event.usage === 'object') mergeOpenAIUsageSnapshot(lastUsage ||= {}, event.usage);
+                if (event.finishReason) finishReason = event.finishReason;
+                if (event.done === true && typeof playgroundPluginFormat.isTerminal === 'function' && playgroundPluginFormat.isTerminal(parsed)) streamCompleted = true;
+              } else if (parsed && typeof parsed === 'object') {
+                const content = parsed.choices?.[0]?.delta?.content || parsed.delta || '';
+                if (typeof content === 'string' && content) { totalContent += content; delta = { content }; }
+              }
+            } else if (provider.format === 'anthropic') {
               if (parsed.type === 'content_block_delta') {
                 if (parsed.delta?.type === 'thinking') {
                   const reasoning = parsed.delta.thinking || '';
@@ -398,6 +505,11 @@ router.post('/chat', requireAuth, async (req, res) => {
                 if (content) delta.content = content;
                 if (reasoning) delta.reasoning_content = reasoning;
               }
+            }
+            if (delta && typeof delta.content === 'string' && delta.content && pluginHooks.hasSubscribers('gateway:responseChunk') && typeof pluginHooks.maybeRewriteChunk === 'function') {
+              const rewritten = await pluginHooks.maybeRewriteChunk(delta.content, { model, requestType: 'playground' });
+              if (rewritten === null) delta = { ...delta, content: '' };
+              else if (typeof rewritten === 'string' && rewritten !== delta.content) delta = { ...delta, content: rewritten };
             }
             if (delta) await upstream.write(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }] })}\n\n`);
           }
@@ -467,7 +579,33 @@ router.post('/chat', requireAuth, async (req, res) => {
         completionTokens: normalized?.completionTokens
       });
     } else {
-      const data = await response.json();
+      let data = await response.json();
+      if (playgroundPluginFormat && data && typeof data === 'object' && typeof playgroundPluginFormat.decodeResponse === 'function') {
+        try {
+          const decoded = playgroundPluginFormat.decodeResponse(data, { provider });
+          if (decoded && typeof decoded === 'object') {
+            const content = typeof decoded.content === 'string' ? decoded.content
+              : (decoded.choices?.[0]?.message?.content ?? '');
+            const usage = decoded.usage && typeof decoded.usage === 'object' ? decoded.usage : null;
+            data = {
+              choices: [{ index: 0, message: { role: 'assistant', content: typeof content === 'string' ? content : '' }, finish_reason: decoded.finishReason || 'stop' }],
+              usage: usage ? {
+                prompt_tokens: usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokens ?? 0,
+                completion_tokens: usage.completion_tokens ?? usage.output_tokens ?? usage.completionTokens ?? 0,
+              } : undefined,
+              model: decoded.model || data?.model,
+            };
+          }
+        } catch (decodeError) {
+          Logger.warn(`[Playground] 插件格式响应解析失败: ${decodeError.message}`);
+        }
+      }
+      if (pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+        const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: data }, {
+          provider: { id: provider.id, name: provider.name }, model, requestType: 'playground'
+        });
+        if (rewritten !== undefined && rewritten !== null) data = rewritten;
+      }
       modelIdentity.observe(data);
       modelIdentity.finish();
 
@@ -485,6 +623,10 @@ router.post('/chat', requireAuth, async (req, res) => {
         };
       } else {
         normalized = normalizeUsageTokens(data.usage, 'openai');
+      }
+      if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+        const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model, requestType: 'playground' }, reply);
+        if (replaced && typeof replaced === 'object') reply = replaced;
       }
 
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);

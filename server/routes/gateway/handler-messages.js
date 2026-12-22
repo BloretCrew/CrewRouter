@@ -55,7 +55,7 @@ const { TEST_MODEL_TEXT, refreshApiUserForRequest, resolveModelQueueForRequest, 
 const { modelRouteParameters } = require('./route-parameters');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
-const { createModelRateLimitCheck } = require('./rate-limit');
+const { createModelRateLimitCheck, checkPluginRateLimit } = require('./rate-limit');
 const { buildUpstreamExceptionError, isProxyErrorResult } = require('./upstream');
 
 // Claude Code auto 模式服务端安全检查：请求携带 safeguards 字段与 dangerous-tool-use beta。
@@ -296,6 +296,12 @@ async function handleAnthropicMessage(req, res) {
     if (rateLimitReason) {
       Logger.warn(`[Anthropic] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${rateLimitReason}, model=${model}`);
       return res.status(429).json({ type: 'error', error: { type: 'rate_limit_error', message: rateLimitReason } });
+    }
+    const pluginRateLimited = await checkPluginRateLimit(req, modelConfig, model);
+    if (pluginRateLimited) {
+      Logger.warn(`[Anthropic] 插件限流 attempt=${i + 1}/${modelQueue.length}: ${pluginRateLimited.reason}, model=${model}`);
+      if (pluginRateLimited.retryAfter !== null) res.setHeader('Retry-After', String(pluginRateLimited.retryAfter));
+      return res.status(pluginRateLimited.status).json({ type: 'error', error: { type: 'rate_limit_error', message: pluginRateLimited.reason } });
     }
 
     const provider = await getProviderForRequest(modelConfig.provider);

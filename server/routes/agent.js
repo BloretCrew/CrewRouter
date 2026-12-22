@@ -8,6 +8,8 @@ const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { upstreamUrl, validateUrl } = require('../utils/url-validator');
 const { getPrimaryApiKey, buildKeyAttemptOrder } = require('../utils/provider-keys');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
+const pluginHooks = require('../plugins/hooks');
+const gatewayPluginPipeline = require('./gateway/plugin-pipeline');
 const { loadPersistedEdition } = require('../utils/instance-edition');
 const { logAction, ACTIONS } = require('../utils/audit-log');
 const { ensureAgentSchema } = require('../utils/agent-schema');
@@ -61,7 +63,20 @@ const router = express.Router();
 const { requestMiddleware: quotaRequestMiddleware, quotaFetch } = require('../utils/quota-request-context');
 router.use(quotaRequestMiddleware);
 
-function keyAttempts(provider) {
+async function keyAttempts(provider) {
+  const keyMode = String(provider?.key_mode || 'fixed').trim().toLowerCase();
+  if (keyMode !== 'fixed') {
+    let pluginKeyMode = null;
+    try { pluginKeyMode = require('../utils/provider-extension-registry').getKeyMode(keyMode); } catch (_) { pluginKeyMode = null; }
+    if (pluginKeyMode || keyMode === 'script') {
+      try {
+        const fresh = await require('../key-refresher').ensureFreshKey(provider);
+        if (fresh) return [fresh];
+      } catch (error) {
+        Logger.warn(`[Agent] 动态密钥获取失败，回退固定 Key: ${error.message}`);
+      }
+    }
+  }
   const order = buildKeyAttemptOrder(provider);
   if (order.length) return order;
   const key = getPrimaryApiKey(provider);
@@ -97,7 +112,16 @@ async function loadProvider(model) {
   if (provider.grp) {
     const group = await pool.query('SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE', [provider.grp]);
     if (group.rows.length > 1) {
-      provider = selectHealthyWeighted(group.rows, `provider:${provider.grp}`) || provider;
+      let candidates = group.rows;
+      if (pluginHooks.hasSubscribers('provider:select')) {
+        try {
+          const out = await pluginHooks.apply('provider:select', { candidates: candidates.map(item => ({ ...item })) }, { providerId: provider.id, group: provider.grp });
+          if (Array.isArray(out?.candidates) && out.candidates.length) candidates = out.candidates;
+        } catch (err) {
+          Logger.warn(`[Agent provider:select] 钩子异常: ${err.message}`);
+        }
+      }
+      provider = selectHealthyWeighted(candidates, `provider:${provider.grp}`) || provider;
     }
   }
   return provider;
@@ -190,52 +214,125 @@ async function callManageModel(model, messages) {
   }
   const provider = await loadProvider(model);
   if (!provider) throw new Error('供应商未配置');
-  const attempts = keyAttempts(provider);
+  const attempts = await keyAttempts(provider);
   if (!attempts.length) throw new Error('供应商 API Key 未配置');
-  if (['gemini', 'google'].includes(String(provider.format || '').toLowerCase())) {
+  const agentFormat = String(provider.format || 'openai').toLowerCase();
+  let agentPluginFormat = null;
+  try { agentPluginFormat = agentFormat === 'openai' || agentFormat === 'anthropic' ? null : require('../utils/provider-extension-registry').getFormat(agentFormat); } catch (_) { agentPluginFormat = null; }
+  if (!agentPluginFormat && ['gemini', 'google'].includes(agentFormat)) {
     const error = new Error('Agent 暂不支持 Gemini 供应商');
     error.code = 'unsupported_provider_format';
     throw error;
   }
   const format = provider.format === 'anthropic' ? 'anthropic' : 'openai';
-  const url = upstreamUrl(provider.base_url, format === 'anthropic' ? '/messages' : '/chat/completions');
+  const url = agentPluginFormat
+    ? (() => {
+        const built = typeof agentPluginFormat.buildUrl === 'function' ? agentPluginFormat.buildUrl(provider, model.upstream_model_id, { stream: false }) : '';
+        const raw = typeof built === 'string' ? built : (built?.url || '');
+        if (!raw) return '';
+        return /^https?:\/\//i.test(raw) ? raw : upstreamUrl(provider.base_url, raw.startsWith('/') ? raw : '/' + raw);
+      })()
+    : upstreamUrl(provider.base_url, format === 'anthropic' ? '/messages' : '/chat/completions');
   const urlCheck = await validateUrl(url, { allowPrivate: false });
   if (!urlCheck.ok) throw new Error(`供应商 URL 校验失败: ${urlCheck.error}`);
-  const body = format === 'anthropic'
-    ? {
-      model: model.upstream_model_id,
-      max_tokens: 8192,
-      system: systemPrompt(),
-      tools: anthropicTools(),
-      messages: toAnthropicMessages(messages)
-    }
-    : {
-      model: model.upstream_model_id,
-      temperature: 0.2,
-      messages: toOpenAiMessages(messages, systemPrompt()),
-      tools: openAiTools()
-    };
+  const body = agentPluginFormat
+    ? (typeof agentPluginFormat.encodeRequest === 'function'
+        ? agentPluginFormat.encodeRequest({
+            model: model.upstream_model_id,
+            messages: toOpenAiMessages(messages, systemPrompt()),
+            tools: openAiTools(),
+            maxTokens: 8192,
+            stream: false,
+          }, { stream: false, provider })
+        : { model: model.upstream_model_id, messages: toOpenAiMessages(messages, systemPrompt()) })
+    : (format === 'anthropic'
+      ? {
+        model: model.upstream_model_id,
+        max_tokens: 8192,
+        system: systemPrompt(),
+        tools: anthropicTools(),
+        messages: toAnthropicMessages(messages)
+      }
+      : {
+        model: model.upstream_model_id,
+        temperature: 0.2,
+        messages: toOpenAiMessages(messages, systemPrompt()),
+        tools: openAiTools()
+      });
   let lastStatus = 502;
   let lastText = '上游请求失败';
   for (let i = 0; i < attempts.length; i += 1) {
-    const headers = format === 'anthropic'
+    let headers = format === 'anthropic'
       ? { 'Content-Type': 'application/json', 'x-api-key': attempts[i], 'anthropic-version': '2023-06-01' }
       : { 'Content-Type': 'application/json', Authorization: `Bearer ${attempts[i]}` };
-    const response = await quotaFetch(urlCheck.url.toString(), {
+    if (agentPluginFormat) {
+      headers = { 'Content-Type': 'application/json' };
+      if (typeof agentPluginFormat.authHeaders === 'function') {
+        const auth = agentPluginFormat.authHeaders({ ...provider, api_key: attempts[i] });
+        if (auth && typeof auth === 'object' && !Array.isArray(auth)) Object.assign(headers, auth);
+        else headers.Authorization = `Bearer ${attempts[i]}`;
+      } else headers.Authorization = `Bearer ${attempts[i]}`;
+    }
+    let requestUrl = urlCheck.url.toString();
+    let requestBodyText = JSON.stringify(body);
+    if (typeof gatewayPluginPipeline !== 'undefined' && gatewayPluginPipeline && typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:beforeUpstream')) {
+      const originalPayload = { url: requestUrl, headers: { ...headers }, bodyText: requestBodyText, model: body.model, provider: provider?.id || null, providerId: provider?.id || null };
+      try {
+        const out = await pluginHooks.applyBeforeUpstream(originalPayload, {
+          provider: { id: provider.id, name: provider.name, format: provider.format || format },
+          model: body.model, requestType: 'agent'
+        }, { authorizedModel: body.model, authorizedProviderId: provider?.id || null });
+        if (out?.changed && out.override) {
+          requestUrl = out.override.url || requestUrl;
+          headers = out.override.headers || headers;
+          requestBodyText = out.override.bodyText ?? requestBodyText;
+        }
+      } catch (hookErr) {
+        if (hookErr?.code && String(hookErr.code).startsWith('plugin_')) throw hookErr;
+        Logger.warn(`[Agent beforeUpstream] 钩子失败: ${hookErr.message}`);
+      }
+    }
+    const response = await quotaFetch(requestUrl, {
       quotaProvider: provider,
       quotaKey: attempts[i],
       quotaModel: model,
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: requestBodyText,
       signal: AbortSignal.timeout(60000),
       redirect: 'manual'
     });
     if (response.ok) {
-      const json = await response.json();
+      let json = await response.json();
+      if (typeof gatewayPluginPipeline !== 'undefined' && gatewayPluginPipeline && typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:upstreamResponse') && typeof pluginHooks.applyUpstreamResponse === 'function') {
+        const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: json }, {
+          provider: { id: provider.id, name: provider.name }, model: body.model, requestType: 'agent'
+        });
+        if (rewritten !== undefined && rewritten !== null) json = rewritten;
+      }
       const identity = createModelIdentity(null, body.model);
       identity.observe(json);
       identity.finish();
+      if (agentPluginFormat && typeof agentPluginFormat.decodeResponse === 'function') {
+        try {
+          const decoded = agentPluginFormat.decodeResponse(json, { provider }) || {};
+          const content = typeof decoded.content === 'string' ? decoded.content
+            : (decoded.choices?.[0]?.message?.content ?? '');
+          const usage = decoded.usage && typeof decoded.usage === 'object' ? {
+            prompt_tokens: decoded.usage.prompt_tokens ?? decoded.usage.input_tokens ?? decoded.usage.promptTokens ?? 0,
+            completion_tokens: decoded.usage.completion_tokens ?? decoded.usage.output_tokens ?? decoded.usage.completionTokens ?? 0,
+          } : { prompt_tokens: 0, completion_tokens: 0 };
+          return {
+            content: typeof content === 'string' ? content : '',
+            tool_calls: Array.isArray(decoded.tool_calls) ? decoded.tool_calls : null,
+            usage,
+            quotaAttempt: response.quotaAttempt,
+            identity: identity.snapshot(),
+          };
+        } catch (decodeError) {
+          Logger.warn(`[Agent] 插件格式响应解析失败: ${decodeError.message}`);
+        }
+      }
       return { ...parseModelResponse(format, json), usage: extractUsage(json), quotaAttempt: response.quotaAttempt, identity: identity.snapshot() };
     }
     lastStatus = response.status;
@@ -247,6 +344,13 @@ async function callManageModel(model, messages) {
 }
 
 async function continueManage(req, res, { thread, messages, model, claim }) {
+  if (typeof gatewayPluginPipeline !== 'undefined' && gatewayPluginPipeline && typeof pluginHooks !== 'undefined' && pluginHooks && typeof pluginHooks.hasSubscribers === 'function' && pluginHooks.hasSubscribers('gateway:requestReceived')) {
+    const received = await gatewayPluginPipeline.applyGatewayRequestReceived(req, { requestType: 'agent', model: model?.id || null });
+    if (received.handled) {
+      if (!res.headersSent) return res.status(received.status || 200).json(received.body ?? {});
+      return;
+    }
+  }
   const send = beginSse(res);
   send({ type: 'run.started', payload: { thread_id: thread.id } });
   const usages = [];

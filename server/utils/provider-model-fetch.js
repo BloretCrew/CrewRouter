@@ -16,6 +16,30 @@ const providerExtensionRegistry = require('./provider-extension-registry');
  * @returns {Promise<{ ok: true, models: Array<{id,name}>, succeededUrl: string, attempts: any[] }
  *          | { ok: false, error: string, status?: number, attempts?: any[] }>}
  */
+async function applyModelNormalizers(provider, models) {
+  let normalizers = [];
+  try {
+    const ext = providerExtensionRegistry;
+    const selected = ext.getForProvider('modelNormalizers', provider);
+    normalizers = selected ? [selected] : ext.listForProvider('modelNormalizers', provider);
+  } catch (_) { return models; }
+  if (!normalizers.length) return models;
+  const out = [];
+  for (const model of models) {
+    let current = { ...model };
+    for (const normalizer of normalizers) {
+      try {
+        const next = await normalizer.normalize(current, { provider });
+        if (next && typeof next === 'object' && !Array.isArray(next)) current = { ...current, ...next };
+      } catch (error) {
+        Logger.warn(`[模型归一化] ${normalizer.name} 失败: ${error.message}`);
+      }
+    }
+    out.push(current);
+  }
+  return out;
+}
+
 function normalizePluginModelList(result) {
   const list = Array.isArray(result)
     ? result
@@ -52,7 +76,7 @@ async function fetchUpstreamModelsForProvider(provider) {
       if (!models) {
         return { ok: false, error: `插件模型列表来源 ${sourceName} 返回值无效`, status: 502, attempts: [] };
       }
-      return { ok: true, models, succeededUrl: `plugin:${sourceName}`, succeededUrls: [`plugin:${sourceName}`], attempts: [] };
+      return { ok: true, models: await applyModelNormalizers(provider, models), succeededUrl: `plugin:${sourceName}`, succeededUrls: [`plugin:${sourceName}`], attempts: [] };
     } catch (error) {
       Logger.error(`[获取供应商模型] 插件来源 ${sourceName} 失败: ${error.message}`);
       return { ok: false, error: `插件模型列表来源 ${sourceName} 失败: ${error.message}`, status: 502, attempts: [] };

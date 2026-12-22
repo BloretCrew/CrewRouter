@@ -196,7 +196,7 @@ async function testIndependentWrites() {
   assert.strictEqual(call.params[2], 12);
   const observeIndex = source.indexOf('modelIdentity.observe(data)');
   assert(observeIndex >= 0 && observeIndex < source.indexOf('let reply = data;'));
-  assert(source.includes('createPlaygroundSseReader(provider.format, modelIdentity,'));
+  assert(source.includes("createPlaygroundSseReader(playgroundPluginFormat ? 'plugin' : provider.format, modelIdentity,"));
   const agent = read('routes/agent.js');
   const mockAgentFetch = async () => ({ ok: true, json: async () => ({ model: 'original', usage: {} }) });
   const ctx = {
@@ -236,6 +236,7 @@ async function testIndependentWrites() {
     logAgentError(error) { throw error; },
     require: name => {
       if (name === './quota-request-context') return { linkUsage: async () => {} };
+      if (name === '../plugins/hooks') return { hasSubscribers: () => false, apply: async () => ({}), applyStatsRecord: async () => ({}) };
       if (name === './balance') return { deductPoints: async (_userId, _points, client) => {
         assert.strictEqual(client, billingClient);
         return { ok: true, pointsToDeduct: 0.125 };
@@ -244,6 +245,8 @@ async function testIndependentWrites() {
     }
   };
   vm.createContext(billingContext);
+  vm.runInContext(functionSource(billingSource, 'loadPluginHooks'), billingContext);
+  vm.runInContext(`async ${functionSource(billingSource, 'applyAgentBillingHooks')}`, billingContext);
   vm.runInContext(`async ${functionSource(billingSource, 'recordAgentUsage')}`, billingContext);
   await billingContext.recordAgentUsage({ userId: 41, modelConfig: { id: 'local' }, requestType: 'agent_manage', promptTokens: 8, completionTokens: 4, identity: identity.snapshot() });
   assert.strictEqual(billingWrites.length, 1);

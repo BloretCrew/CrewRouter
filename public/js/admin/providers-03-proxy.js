@@ -254,6 +254,11 @@
         else if (!this._isHttpUrl(url)) add('providerMagpieGatewayUrl', 2, t('Magpie 网关地址需以 http:// 或 https:// 开头'));
         if (!key && !this._hasMagpieGatewayKey) add('providerMagpieGatewayKey', 2, t('请填写 Magpie 网关 Key'));
       }
+      if (quotaEnabled && this._getPluginQuotaMode(quotaMode)) {
+        try { this._collectPluginQuotaConfigFields(quotaMode); } catch (error) {
+          add('providerPluginQuotaFields', 2, error.message);
+        }
+      }
       if (quotaEnabled && (quotaMode === 'ark_inference' || quotaMode === 'ark_afp')) {
         const accessKey = document.getElementById('providerArkAccessKey')?.value.trim() || '';
         const secretKey = document.getElementById('providerArkSecretKey')?.value.trim() || '';
@@ -297,6 +302,9 @@
       if (quotaModeEl) quotaModeEl.value = 'script';
       document.getElementById('providerMagpieGatewayUrl').value = '';
       document.getElementById('providerMagpieGatewayKey').value = '';
+      const pluginQuotaConfigEl = document.getElementById('providerPluginQuotaConfig');
+      if (pluginQuotaConfigEl) pluginQuotaConfigEl.value = '{}';
+      this.togglePluginQuotaFields?.();
       document.getElementById('providerMagpieKeyStatus').textContent = '';
       this._hasMagpieGatewayKey = false;
       document.getElementById('providerCpaManagementUrl').value = '';
@@ -438,6 +446,9 @@
       document.getElementById('providerCpaManagementKey').value = '';
       const magpieUrl = document.getElementById('providerMagpieGatewayUrl');
       const magpieKey = document.getElementById('providerMagpieGatewayKey');
+      const pluginQuotaMode = this._getPluginQuotaMode(provider.quota_mode || 'script');
+      const pluginQuotaConfigEl = document.getElementById('providerPluginQuotaConfig');
+      if (pluginQuotaConfigEl && pluginQuotaMode) pluginQuotaConfigEl.value = provider.quota_script || '{}';
       if (magpieUrl) magpieUrl.value = provider.magpie_gateway_url || '';
       if (magpieKey) magpieKey.value = '';
       this._hasMagpieGatewayKey = !!provider.has_magpie_gateway_key;
@@ -461,6 +472,7 @@
       if (modelSyncEl) modelSyncEl.value = (provider.model_sync_enabled || false).toString();
       const modelsDevIdEl = document.getElementById('providerModelsDevProviderId');
       if (modelsDevIdEl) modelsDevIdEl.value = provider.models_dev_provider_id || '';
+      this.togglePluginQuotaFields?.();
       this._setProviderModelSyncMeta(provider);
       this.toggleProviderModelSyncFields();
       const arkAccessEl = document.getElementById('providerArkAccessKey');
@@ -545,6 +557,13 @@
       const quota_schedule_interval = parseInt(document.getElementById('providerQuotaScheduleInterval')?.value, 10) || 3600;
       const model_sync_enabled = document.getElementById('providerModelSyncEnabled')?.value === 'true';
       const models_dev_provider_id = (document.getElementById('providerModelsDevProviderId')?.value || '').trim();
+      let pluginQuotaConfig;
+      if (quota_mode !== 'cpa' && this._getPluginQuotaMode(quota_mode)) {
+        try { pluginQuotaConfig = this._collectPluginQuotaConfigFields(quota_mode); } catch (error) {
+          this.showToast(error.message, 'error');
+          return;
+        }
+      }
       const notes = document.getElementById('providerNotes')?.value || '';
       const key_mode = document.getElementById('providerKeyMode')?.value || 'fixed';
       const key_script = document.getElementById('providerKeyScript')?.value || '';
@@ -596,6 +615,9 @@
         if (quota_mode === 'magpie') {
           if (magpieGatewayUrl) body.magpie_gateway_url = magpieGatewayUrl;
           if (magpieGatewayKey) body.magpie_gateway_key = magpieGatewayKey;
+        }
+        if (pluginQuotaConfig) {
+          body.quota_script = JSON.stringify(pluginQuotaConfig || {});
         }
         if (id) body.id = id;
         body.models_url = models_url || '';

@@ -14,6 +14,7 @@ const { createFusionClientStream } = require('./client-stream');
 const { billingModel, summarizeFusionUsage } = require('./billing');
 const { callBufferedModel } = require('./model-upstream');
 const Logger = require('../logger');
+const pluginHooks = require('../plugins/hooks');
 const { readProviderCandidates } = require('../utils/provider-candidates');
 const { pool } = require('../models/database');
 const { getFusionProviderFormat } = require('./upstream-transport');
@@ -78,8 +79,16 @@ async function getProviderForRequest(providerId, { selectGroup = true } = {}) {
   try {
     const snapshot = await readProviderCandidates(pool, providerId, { selectGroup });
     if (!snapshot) return null;
-    const { provider, candidates } = snapshot;
-    if (candidates.length === 1) return provider;
+    let { provider, candidates } = snapshot;
+    if (pluginHooks.hasSubscribers('provider:select') && typeof pluginHooks.apply === 'function') {
+      try {
+        const out = await pluginHooks.apply('provider:select', { candidates: candidates.map(item => ({ ...item })) }, { providerId: provider.id, group: provider.grp || '' });
+        if (Array.isArray(out?.candidates) && out.candidates.length > 0) candidates = out.candidates;
+      } catch (err) {
+        Logger.warn(`[Fusion provider:select] 钩子异常: ${err.message}`);
+      }
+    }
+    if (candidates.length === 1) return candidates[0];
     const group = provider.grp;
     const selected = selectHealthyWeighted(candidates, `provider:${group}`);
     Logger.info(`[Fusion] 负载均衡: 供应商组 "${group}" 从 ${candidates.length} 个中选择 ${selected.id}`);
@@ -275,6 +284,9 @@ async function runFusion(body, req, options, clientStream, signal) {
     res.setHeader('Cache-Control', 'no-cache, no-store');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no'); // 禁用 Nginx 缓冲
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      await pluginHooks.applyFinalResponseHeaders(res, { provider: null, model: 'fusion', requestType: 'fusion' });
+    }
     res.flushHeaders();
     Logger.info(`[Fusion] SSE 头已设置, headersSent=${res.headersSent}`);
 

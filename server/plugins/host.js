@@ -13,10 +13,17 @@
  *  - gateway:modify 允许注册网关钩子（beforeUpstream / upstreamResponse 等）
  *  - pages:register / slots:register 分别控制清单中声明的页面和插槽
  *  - routes:register 允许挂载自有 HTTP API
- *  - provider:register 允许注册新的上游格式/协议转换器（provider:registerFormats），以及密钥获取方式、模型列表来源、价格目录解析、代理解析、凭据导入等供应商编辑扩展
+ *  - provider:register 允许注册新的上游格式/协议转换器（provider:registerFormats），以及密钥获取方式、模型列表来源、价格目录解析、代理解析、凭据导入、健康检查、Key 校验、模型元数据归一化、错误分类、重试策略、价格覆盖、凭据导出等供应商扩展
  *  - quota:register   允许注册供应商额度查询方式（ctx.registerQuotaMode）
- *  - apikey:modify    允许注册 apikey:validate / apikey:created 钩子
+ *  - apikey:modify    允许注册 apikey:validate / apikey:created / apikey:authenticated 及 Key 生命周期钩子
  *  - billing:modify   允许注册 billing:calculate 钩子（调整计费/配额）
+ *  - policy:modify    允许注册 policy:preCheck / policy:ruleProvider / policy:action 策略钩子
+ *  - ratelimit:modify 允许注册 rateLimit:check 限流钩子
+ *  - masking:modify   允许注册 masking:rules 脱敏规则提供者
+ *  - notifications:send 允许注册插件通知渠道并发送通知
+ *  - tools:register   允许注册插件工具（Agent 与 MCP 共用工具注册表）
+ *  - documents:register 允许注册文档文本提取器与自定义提示词解析器
+ *  - commands:register 允许注册扩展命令
  *  - cron:register    允许在清单中声明 cron 定时任务（由 host 调度）
  */
 
@@ -44,9 +51,20 @@ const HOOK_PERMISSIONS = {
   ...Object.fromEntries([...GATEWAY_HOOKS].map(name => [name, 'gateway:modify'])),
   'apikey:validate': 'apikey:modify',
   'apikey:created': 'apikey:modify',
+  'apikey:authenticated': 'apikey:modify',
+  'apikey:updated': 'apikey:modify',
+  'apikey:deleted': 'apikey:modify',
+  'apikey:revoked': 'apikey:modify',
+  'apikey:rotated': 'apikey:modify',
   'billing:calculate': 'billing:modify',
   'provider:select': 'provider:register',
   'provider:registerFormats': 'provider:register',
+  'policy:preCheck': 'policy:modify',
+  'policy:ruleProvider': 'policy:modify',
+  'policy:action': 'policy:modify',
+  'rateLimit:check': 'ratelimit:modify',
+  'masking:rules': 'masking:modify',
+  'connector:synced': 'provider:register',
 };
 
 // 钩子执行超时（毫秒）
@@ -63,7 +81,45 @@ const KNOWN_PERMISSIONS = new Set([
   // 三期新增能力（数据只读/受控出口）
   'usage:read', 'models:read', 'preferences:read', 'audit:write',
   'export:usage', 'meta:read', 'webhook:register', 'admin:view', 'tasks:register', 'events:subscribe',
+  // 四期新增能力（策略/限流/脱敏/通知/工具/解析器/命令）
+  'policy:modify', 'ratelimit:modify', 'masking:modify', 'notifications:send',
+  'tools:register', 'documents:register', 'commands:register',
 ]);
+
+// 权限中文释义单一来源：前端运行时清单与安装确认页均复用，避免多处漂移
+const PERMISSION_LABELS = Object.freeze({
+  'storage': '读写插件私有存储',
+  'network': '访问外部网络',
+  'gateway:modify': '注册网关钩子（请求/响应/转发干预）',
+  'gateway:requestReceived': '注册网关钩子（请求/响应/转发干预）',
+  'provider:register': '注册供应商格式/密钥模式/模型来源/价格解析/代理策略/健康检查/错误分类/价格覆盖/凭据导出',
+  'quota:register': '注册供应商额度查询方式',
+  'apikey:modify': 'API Key 校验、创建与生命周期钩子',
+  'billing:modify': '调整计费/配额',
+  'cron:register': '声明定时任务',
+  'pages:register': '新增控制台页面/插槽',
+  'routes:register': '挂载自有 HTTP 接口',
+  'themes:register': '注册界面主题',
+  'stats:record': '统计维度扩展',
+  'models:list': '模型列表改写',
+  'usage:read': '读取当前用户用量聚合（字段白名单）',
+  'models:read': '读取模型目录与健康状态',
+  'preferences:read': '读取用户偏好（需用户授权）',
+  'audit:write': '写入插件审计日志',
+  'export:usage': '导出当前用户用量（JSON/CSV/NDJSON）',
+  'meta:read': '读取插件自身元数据',
+  'webhook:register': '注册出站 Webhook',
+  'admin:view': '读取管理端只读视图（无密钥/无正文）',
+  'tasks:register': '持久化后台任务',
+  'events:subscribe': '订阅插件事件',
+  'policy:modify': '注册策略预检/规则提供者/自定义动作',
+  'ratelimit:modify': '注册限流检查钩子',
+  'masking:modify': '注册脱敏规则提供者',
+  'notifications:send': '注册通知渠道与发送通知',
+  'tools:register': '注册 Agent/MCP 工具',
+  'documents:register': '注册文档提取器/指令解析器',
+  'commands:register': '注册 /crewrouter 扩展命令',
+});
 
 /**
  * 校验清单结构，返回错误信息或 null
@@ -109,12 +165,63 @@ function validateManifest(manifest) {
   if (manifest.slots && !Array.isArray(manifest.slots)) return 'slots 必须是数组';
   if (Array.isArray(manifest.slots)) {
     for (const slot of manifest.slots) {
-      if (slot && slot.entry !== undefined && (typeof slot.entry !== 'string' || slot.entry.includes('..') || slot.entry.startsWith('/'))) {
+      if (!slot || typeof slot !== 'object') return 'slots[] 必须是对象';
+      if (slot.name !== undefined && (typeof slot.name !== 'string' || !slot.name.trim() || slot.name.length > 100)) return 'slots[].name 不合法';
+      if (slot.name === undefined && (!slot.page || !slot.position || typeof slot.render !== 'string')) return 'slots[] 需要 name，或提供 page/position/render';
+      if (slot.name !== undefined && slot.page === undefined) {
+        const [page, position] = slot.name.split(':');
+        if (!page || !position) return 'slots[].name 必须是 page:position 形式';
+      }
+      if (slot.entry !== undefined && (typeof slot.entry !== 'string' || slot.entry.includes('..') || slot.entry.startsWith('/'))) {
         return 'slots[].entry 必须是插件目录内的相对路径';
       }
+      if (slot.priority !== undefined && (!Number.isFinite(Number(slot.priority)) || Math.abs(Number(slot.priority)) > 10000)) return 'slots[].priority 必须是数字';
+      if (slot.when !== undefined && (typeof slot.when !== 'string' || slot.when.length > 500)) return 'slots[].when 必须是不超过 500 字符的字符串';
     }
   }
   if (manifest.routes && !Array.isArray(manifest.routes)) return 'routes 必须是数组';
+  if (Array.isArray(manifest.routes)) {
+    for (const route of manifest.routes) {
+      if (!route || typeof route !== 'object') return 'routes[] 必须是对象';
+      if (route.method !== undefined && !['get', 'post', 'put', 'delete', 'patch'].includes(String(route.method).toLowerCase())) return 'routes[].method 不受支持';
+      if (route.path !== undefined && (typeof route.path !== 'string' || !route.path.startsWith('/') || route.path.length > 200)) return 'routes[].path 必须是以 / 开头的路径';
+      if (route.handler !== undefined && (typeof route.handler !== 'string' || route.handler.includes('..') || route.handler.startsWith('/'))) return 'routes[].handler 必须是相对路径';
+    }
+  }
+  if (manifest.hooks !== undefined) {
+    if (typeof manifest.hooks !== 'object' || manifest.hooks === null || Array.isArray(manifest.hooks)) return 'hooks 必须是对象（hook 名 → 处理器名）';
+    for (const [hookName, handlerName] of Object.entries(manifest.hooks)) {
+      if (typeof hookName !== 'string' || hookName.length > 100) return 'hooks 键不合法';
+      if (typeof handlerName !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(handlerName)) return `hooks.${hookName} 处理器名无效`;
+    }
+  }
+  if (manifest.menus !== undefined) {
+    if (!Array.isArray(manifest.menus)) return 'menus 必须是数组';
+    for (const menu of manifest.menus) {
+      if (!menu || typeof menu !== 'object') return 'menus[] 必须是对象';
+      if (typeof menu.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(menu.id)) return 'menus[].id 缺失或不合法';
+      if (!['admin', 'console', 'both'].includes(menu.surface || 'console')) return 'menus[].surface 必须是 admin/console/both';
+      if (typeof menu.label !== 'string' || !menu.label.trim() || menu.label.length > 100) return 'menus[].label 缺失或不合法';
+      if (menu.page !== undefined && (typeof menu.page !== 'string' || menu.page.includes('..') || menu.page.startsWith('/'))) return 'menus[].page 必须是插件内相对页面路径';
+      if (menu.permission !== undefined && (typeof menu.permission !== 'string' || menu.permission.length > 100)) return 'menus[].permission 不合法';
+    }
+  }
+  if (manifest.commands !== undefined) {
+    if (!Array.isArray(manifest.commands)) return 'commands 必须是数组';
+    for (const command of manifest.commands) {
+      if (!command || typeof command !== 'object') return 'commands[] 必须是对象';
+      if (typeof command.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(command.id)) return 'commands[].id 缺失或不合法';
+      if (typeof command.title !== 'string' || !command.title.trim() || command.title.length > 100) return 'commands[].title 缺失或不合法';
+      if (command.permission !== undefined && (typeof command.permission !== 'string' || command.permission.length > 100)) return 'commands[].permission 不合法';
+    }
+  }
+  if (manifest.dependsOn !== undefined) {
+    if (!Array.isArray(manifest.dependsOn)) return 'dependsOn 必须是数组';
+    for (const dep of manifest.dependsOn) {
+      if (!dep || typeof dep.id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(dep.id)) return 'dependsOn[].id 不合法';
+      if (dep.version !== undefined && (typeof dep.version !== 'string' || dep.version.length > 50)) return 'dependsOn[].version 不合法';
+    }
+  }
   if (manifest.cron !== undefined) {
     if (!Array.isArray(manifest.cron)) return 'cron 必须是数组';
     for (const c of manifest.cron) {
@@ -178,6 +285,7 @@ function buildFetch(pluginId) {
 function buildContext(plugin, hooksBus, logPrefix) {
   const { id, manifest, config } = plugin;
   const perms = new Set(manifest.permissions || []);
+  const LIFECYCLE_ACTIONS = ['install', 'enable', 'disable', 'upgrade', 'uninstall'];
   const isolatedTasks = manifest.executionMode === 'isolated-task';
   if (isolatedTasks) {
     return {
@@ -206,6 +314,12 @@ function buildContext(plugin, hooksBus, logPrefix) {
       info: (...a) => Logger.info(`[${logPrefix}]`, ...a),
       warn: (...a) => Logger.warn(`[${logPrefix}]`, ...a),
       error: (...a) => Logger.error(`[${logPrefix}]`, ...a),
+    },
+    onLifecycle(action, handler) {
+      if (!LIFECYCLE_ACTIONS.includes(action)) throw new Error(`[plugins:${id}] 未知生命周期动作: ${String(action)}`);
+      if (typeof handler !== 'function') throw new Error(`[plugins:${id}] 生命周期钩子处理器必须是函数`);
+      const registry = require('./registry');
+      if (typeof registry.registerLifecycleHandler === 'function') registry.registerLifecycleHandler(id, action, handler);
     },
     // 钩子注册：按权限收口
     on(hookName, handler, priority) {
@@ -252,6 +366,13 @@ function buildContext(plugin, hooksBus, logPrefix) {
     ctx.registerBillingRateParser = (definition = {}) => extensionRegistry.registerBillingRateParser({ pluginId: id, ...definition });
     ctx.registerProxyResolver = (definition = {}) => extensionRegistry.registerProxyResolver({ pluginId: id, ...definition });
     ctx.registerCredentialImporter = (definition = {}) => extensionRegistry.registerCredentialImporter({ pluginId: id, ...definition });
+    ctx.registerHealthCheck = (definition = {}) => extensionRegistry.registerHealthCheck({ pluginId: id, ...definition });
+    ctx.registerKeyCheck = (definition = {}) => extensionRegistry.registerKeyCheck({ pluginId: id, ...definition });
+    ctx.registerModelNormalizer = (definition = {}) => extensionRegistry.registerModelNormalizer({ pluginId: id, ...definition });
+    ctx.registerErrorClassifier = (definition = {}) => extensionRegistry.registerErrorClassifier({ pluginId: id, ...definition });
+    ctx.registerRetryPolicy = (definition = {}) => extensionRegistry.registerRetryPolicy({ pluginId: id, ...definition });
+    ctx.registerPriceOverride = (definition = {}) => extensionRegistry.registerPriceOverride({ pluginId: id, ...definition });
+    ctx.registerCredentialExporter = (definition = {}) => extensionRegistry.registerCredentialExporter({ pluginId: id, ...definition });
   }
 
   // 供应商额度查询方式注册：声明 quota:register 权限后可注册自定义额度查询方式。
@@ -272,6 +393,10 @@ function buildContext(plugin, hooksBus, logPrefix) {
         description: definition.description,
         perKey: definition.perKey,
         fetch: definition.fetch,
+        normalize: definition.normalize,
+        configFields: definition.configFields,
+        defaultThreshold: definition.defaultThreshold,
+        scheduleInterval: definition.scheduleInterval,
       });
       Logger.info(`[plugins] ${id} 注册了额度查询方式 ${registered.mode}`);
       return registered;
@@ -313,6 +438,9 @@ function buildContext(plugin, hooksBus, logPrefix) {
     ctx.usage = {
       summary: (req, opts = {}) => scopedUsage(req, opts),
       models: (req, opts = {}) => scopedUsage(req, opts, 'model_id'),
+      providers: (req, opts = {}) => scopedUsage(req, opts, 'provider_id'),
+      requestTypes: (req, opts = {}) => scopedUsage(req, opts, 'request_type'),
+      apiKeys: (req, opts = {}) => scopedUsage(req, opts, 'api_key_id'),
     };
   }
 
@@ -335,6 +463,7 @@ function buildContext(plugin, hooksBus, logPrefix) {
         const r = await dataRead.getPreferences(req);
         return r.granted;
       },
+      set: (req, patch) => dataRead.savePreferences(req, patch),
     };
   }
 
@@ -369,15 +498,20 @@ function buildContext(plugin, hooksBus, logPrefix) {
 
   // export:usage requires a verified request principal; plugin-supplied IDs never widen scope.
   if (perms.has('export:usage')) {
+    const scopedExport = async (req, opts) => {
+      const userId = Number(req?.authUser?.id);
+      if (!Number.isSafeInteger(userId) || userId <= 0) {
+        throw new Error(`[plugins:${id}] 用量导出需要已认证的用户请求上下文`);
+      }
+      return dataRead.usageSummary({ ...opts, userId, apiKeyId: null });
+    };
     ctx.exportUsage = {
       json: async (req, opts = {}) => {
-        const userId = Number(req?.authUser?.id);
-        if (!Number.isSafeInteger(userId) || userId <= 0) {
-          throw new Error(`[plugins:${id}] 用量导出需要已认证的用户请求上下文`);
-        }
-        const out = await dataRead.usageSummary({ ...opts, userId, apiKeyId: null });
+        const out = await scopedExport(req, opts);
         return { exportedAt: new Date().toISOString(), ...out };
       },
+      csv: async (req, opts = {}) => dataRead.usageCsv((await scopedExport(req, opts)).rows),
+      ndjson: async (req, opts = {}) => dataRead.usageNdjson((await scopedExport(req, opts)).rows),
     };
   }
 
@@ -395,6 +529,14 @@ function buildContext(plugin, hooksBus, logPrefix) {
           `SELECT id, name, version, enabled, error_count, last_error FROM plugins ORDER BY id`
         );
         return rows.rows.map(r => ({ ...r, configHidden: true }));
+      },
+      providers: () => dataRead.providerMetadata(),
+      pluginStats: async () => {
+        const registry = require('./registry');
+        const hooksBus = require('./hooks');
+        const loadedIds = registry.listLoadedIds ? registry.listLoadedIds() : [];
+        const hookUsage = typeof hooksBus.stats === 'function' ? hooksBus.stats() : {};
+        return { loaded: loadedIds.length, plugins: loadedIds.map(pluginId => ({ id: pluginId, hooks: hookUsage })).slice(0, 100) };
       },
     };
   }
@@ -452,6 +594,36 @@ function buildContext(plugin, hooksBus, logPrefix) {
     };
   }
 
+  if (perms.has('tools:register')) {
+    const toolRegistry = require('../utils/plugin-tool-registry');
+    ctx.registerTool = (definition = {}) => toolRegistry.register({ pluginId: id, ...definition });
+    ctx.tools = ctx.tools || {};
+    ctx.tools.list = () => toolRegistry.listPluginTools();
+  }
+
+  if (perms.has('documents:register')) {
+    const documentExtract = require('../utils/document-extract');
+    const instructions = require('../utils/custom-instructions-extractor');
+    ctx.registerDocumentExtractor = (definition = {}) => documentExtract.registerPluginExtractor({ pluginId: id, ...definition });
+    ctx.registerInstructionParser = (definition = {}) => instructions.registerPluginParser({ pluginId: id, ...definition });
+  }
+
+  if (perms.has('commands:register')) {
+    const commandModule = require('../utils/crewrouter-command');
+    ctx.registerCommand = (definition = {}) => commandModule.registerPluginCommand({ pluginId: id, ...definition });
+  }
+
+  if (perms.has('notifications:send')) {
+    const notifications = require('../utils/notifications');
+    ctx.registerNotificationChannel = (definition = {}) => notifications.registerPluginChannel({ pluginId: id, ...definition });
+    ctx.notify = (userId, type, body, metadata = {}) => notifications.notifyUser(userId, type, body, metadata);
+  }
+
+  if (perms.has('masking:modify')) {
+    const maskingRules = require('../utils/masking/rules');
+    ctx.registerMaskingRule = (definition = {}) => maskingRules.registerPluginRule({ pluginId: id, ...definition });
+  }
+
   return ctx;
 }
 
@@ -489,6 +661,8 @@ module.exports = {
   loadPluginMain,
   GATEWAY_HOOKS,
   HOOK_PERMISSIONS,
+  KNOWN_PERMISSIONS,
+  PERMISSION_LABELS,
   HOOK_TIMEOUT_MS,
   validateConfigSchema,
 };

@@ -212,6 +212,20 @@ function recordApiError(opts = {}) {
     Logger.warn(`[错误记录] 写入失败: ${err.message}`);
   });
 
+  if (isFinal) {
+    try {
+      const events = require('../plugins/events');
+      events.publish('gateway.request.failed.v1', {
+        model: modelId != null ? String(modelId) : null,
+        providerId: providerId != null ? String(providerId) : null,
+        requestType: requestType || null,
+        statusCode: statusCode != null ? parseInt(statusCode, 10) || null : null,
+        errorType: type != null ? String(type) : null,
+        latencyMs: latencyMs != null ? Math.max(0, Math.round(latencyMs)) : null,
+        observedAt: new Date().toISOString(),
+      });
+    } catch (_) { /* ignore */ }
+  }
   if (userId && isFinal) {
     notifyUser(userId, NOTIFICATION_TYPES.REQUEST_ERROR,
       `${requestType || 'API'} 请求异常${statusCode ? `（HTTP ${statusCode}）` : ''}：${truncate(message, 500)}`,

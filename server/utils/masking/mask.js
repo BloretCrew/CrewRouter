@@ -7,6 +7,7 @@
 const {
   builtinRules,
   compileCustomRules,
+  getPluginRules,
   PERSONAL_KINDS,
   PERSONAL_CATEGORIES,
 } = require('./rules');
@@ -54,6 +55,10 @@ function buildOptions(options = {}) {
   }
   const custom = compileCustomRules(options.rules);
   for (const rule of custom) rules.push(rule);
+  // 插件提供的脱敏规则：除非显式关闭 pluginRules，否则追加（order 靠后，不抢占内置规则）
+  if (options.pluginRules !== false) {
+    for (const rule of getPluginRules()) rules.push(rule);
+  }
   return {
     secrets,
     personal,

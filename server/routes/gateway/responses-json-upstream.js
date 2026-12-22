@@ -1,6 +1,7 @@
 'use strict';
 
 const Logger = require('../../logger');
+const pluginHooks = require('../../plugins/hooks');
 const { finalizeJsonSignature } = require('../../utils/api-signature');
 const { scrubResponsesApiResult } = require('../../utils/inject-prompt-scrub');
 const { recordLiveCallTest } = require('../../utils/model-test');
@@ -57,7 +58,13 @@ function createNativeResponsesJsonProxy({ req, res, body, routeParameters, model
       return res.status(status).json(responseData);
     }
 
-    const responseData = await response.json();
+    let responseData = await response.json();
+    if (pluginHooks.hasSubscribers('gateway:upstreamResponse')) {
+      const rewritten = await pluginHooks.applyUpstreamResponse({ status: response.status, body: responseData }, {
+        provider: { id: provider.id, name: provider.name }, model: upstreamModel, requestType: 'responses'
+      });
+      if (rewritten !== undefined && rewritten !== null) responseData = rewritten;
+    }
     if (req.apiUser?.injectPrompt) scrubResponsesApiResult(responseData, req.apiUser.injectPrompt);
     const usage = responseData.usage || {};
     const promptTokens = usage.input_tokens || 0;
@@ -74,6 +81,10 @@ function createNativeResponsesJsonProxy({ req, res, body, routeParameters, model
       });
     } catch (error) {
       Logger.warn(`[Responses/Passthru] 签名生成失败: ${error.message}`);
+    }
+    if (pluginHooks.hasSubscribers('gateway:finalResponse') && typeof pluginHooks.applyFinalResponseHeaders === 'function') {
+      const replaced = await pluginHooks.applyFinalResponseHeaders(res, { provider: { id: provider.id, name: provider.name }, model: upstreamModel, requestType: 'responses' }, responseData);
+      if (replaced && typeof replaced === 'object') responseData = replaced;
     }
     await beforeSuccess(provider, result);
     res.json(responseData);

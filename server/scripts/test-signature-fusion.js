@@ -21,6 +21,10 @@ function loadActual(file, mocks, globals = {}) {
   const context = {
     module: { exports: {} }, console, Buffer, TextDecoder, AbortController, AbortSignal, ...globals,
     require(name) {
+      if (Object.hasOwn(mocks, name)) return mocks[name];
+      if (name === '../plugins/hooks' || name === './plugins/hooks') {
+        return { hasSubscribers: () => false, apply: async (_n, payload) => payload, applyBeforeUpstream: async () => ({ changed: false }), maybeRewriteChunk: async t => t };
+      }
       assert(Object.hasOwn(mocks, name), `未预期依赖 ${name}`);
       return mocks[name];
     }
@@ -333,7 +337,9 @@ function fusionTransport(proxyPool) {
     '../utils/provider-keys': require('../utils/provider-keys'),
     '../utils/upstream-retry-policy': require('../utils/upstream-retry-policy'),
     '../utils/request-policy': require('../utils/request-policy'),
-    '../utils/url-validator': require('../utils/url-validator')
+    '../utils/url-validator': require('../utils/url-validator'),
+    '../plugins/hooks': { hasSubscribers: () => false, applyBeforeUpstream: async () => ({ changed: false }) },
+    '../utils/provider-extension-registry': { getFormat: () => null }
   });
 }
 
