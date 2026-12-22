@@ -306,7 +306,7 @@ async function loadRecentSpeeds(db, modelIds) {
          FROM usage_records
         WHERE model_id = ANY($1::text[])
           AND created_at > NOW() - INTERVAL '1 hour'
-          AND request_type = 'chat'
+          AND request_type IN ('chat', 'anthropic')
         GROUP BY model_id`,
       [modelIds]
     );

@@ -446,13 +446,13 @@ async function handleAnthropicMessage(req, res) {
           teamId: req.apiUser.teamId,
           model: modelConfig.id || queueModelId,
           provider: provider?.id || null,
-          requestType: 'chat',
+          requestType: 'anthropic',
         });
         const pluginMeta = await buildUsagePluginMeta({
           userId: req.apiUser.userId,
           model: modelConfig.id || queueModelId,
           provider: provider?.id || null,
-          requestType: 'chat',
+          requestType: 'anthropic',
           apiKeyId: req.apiUser.keyId,
         }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
 
@@ -463,7 +463,7 @@ async function handleAnthropicMessage(req, res) {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
            result.promptTokens || 0, result.completionTokens || 0,
            result.cachedTokens || 0, weightedTokens,
-           provider?.id || null, 'chat', JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
+           provider?.id || null, 'anthropic', JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
            pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');

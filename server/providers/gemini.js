@@ -1,6 +1,7 @@
 'use strict';
 
 const BaseProviderAdapter = require('./base');
+const { normalizeUsageTokens } = require('../utils/token-normalize');
 
 /** Google Gemini generateContent provider adapter. */
 class GeminiAdapter extends BaseProviderAdapter {
@@ -16,14 +17,13 @@ class GeminiAdapter extends BaseProviderAdapter {
 
   parseUsage(response) {
     const usage = response?.usageMetadata || {};
-    const candidates = Number(usage.candidatesTokenCount || 0);
-    const thoughts = Number(usage.thoughtsTokenCount || 0);
+    const normalized = normalizeUsageTokens(usage, 'gemini');
     return {
-      promptTokens: Number(usage.promptTokenCount || 0),
-      completionTokens: candidates + thoughts,
-      totalTokens: Number(usage.totalTokenCount || 0),
-      cachedTokens: Number(usage.cachedContentTokenCount || 0),
-      reasoningTokens: thoughts
+      promptTokens: normalized.promptTokens,
+      completionTokens: normalized.completionTokens,
+      totalTokens: usage.totalTokenCount != null ? Number(usage.totalTokenCount) : normalized.totalTokens,
+      cachedTokens: normalized.cachedTokens,
+      reasoningTokens: Number(usage.thoughtsTokenCount || 0)
     };
   }
 

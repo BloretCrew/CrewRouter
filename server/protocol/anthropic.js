@@ -185,7 +185,8 @@ function encodeUsage(usage) {
   if (!usage) return undefined;
   const cached = usage.cachedInputTokens || 0;
   const created = usage.cacheCreationInputTokens || 0;
-  return withPassthrough({ input_tokens: Math.max(0, (usage.inputTokens || 0) - cached - created), output_tokens: usage.outputTokens || 0, cache_read_input_tokens: cached, cache_creation_input_tokens: created }, usage.passthrough?.anthropic);
+  const input = (usage.inputTokens || 0) + (usage.toolUseInputTokens || 0);
+  return withPassthrough({ input_tokens: Math.max(0, input - cached - created), output_tokens: usage.outputTokens || 0, cache_read_input_tokens: cached, cache_creation_input_tokens: created }, usage.passthrough?.anthropic);
 }
 
 function decodeResponse(body) {

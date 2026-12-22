@@ -9,6 +9,8 @@ const billingAttemptWeights = Symbol('fusionBillingAttemptWeights');
 function summarizeFusionUsage(panelResults, judgeResult, finalResult) {
   let promptTokens = 0;
   let completionTokens = 0;
+  let cachedTokens = 0;
+  let cacheCreationTokens = 0;
   let weightedTokens = 0;
   let imageTokens = 0;
   let equivalentRequests = 0;
@@ -19,6 +21,8 @@ function summarizeFusionUsage(panelResults, judgeResult, finalResult) {
     if (!usage) continue;
     promptTokens += usage.promptTokens || 0;
     completionTokens += usage.completionTokens || 0;
+    cachedTokens += usage.cachedTokens || 0;
+    cacheCreationTokens += usage.cacheCreationTokens || 0;
     const calculated = stage[billingModel] ? calculateCost(stage[billingModel], usage) : null;
     const stageWeight = calculated?.weightedTokens || 0;
     imageTokens += calculated?.imageTokens ?? usage.imageTokens ?? 0;
@@ -29,7 +33,7 @@ function summarizeFusionUsage(panelResults, judgeResult, finalResult) {
       attemptWeights.set(attempt, (attemptWeights.get(attempt) ?? 0) + stageWeight);
     }
   }
-  return { promptTokens, completionTokens, weightedTokens, imageTokens, equivalentRequests,
+  return { promptTokens, completionTokens, cachedTokens, cacheCreationTokens, weightedTokens, imageTokens, equivalentRequests,
     totalTokens: promptTokens + completionTokens, [billingAttemptWeights]: attemptWeights };
 }
 

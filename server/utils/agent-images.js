@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizeUsageTokens } = require('./token-normalize');
+
 const IMAGE_SIZES = Object.freeze(['1024x1024', '1024x1792', '1792x1024']);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const TEST_IMAGE_PNG = Buffer.from(
@@ -37,12 +39,17 @@ function sniffMime(bytes) {
 }
 
 function imageUsageTokens(usage) {
-  const promptTokens = Number(usage?.prompt_tokens || usage?.input_tokens || 0);
-  const completionTokens = Number(usage?.completion_tokens || usage?.output_tokens || 0);
-  if (promptTokens + completionTokens > 0) {
-    return { promptTokens, completionTokens, imageTokens: usage?.image_tokens ?? usage?.imageTokens ?? null };
+  if (!usage) return { promptTokens: 0, completionTokens: 1000 };
+  const format = usage.cache_read_input_tokens != null || usage.cache_creation_input_tokens != null ? 'anthropic' : 'openai';
+  const normalized = normalizeUsageTokens(usage, format);
+  if (normalized.promptTokens + normalized.completionTokens > 0) {
+    return {
+      promptTokens: normalized.promptTokens,
+      completionTokens: normalized.completionTokens,
+      ...(normalized.imageTokens != null ? { imageTokens: normalized.imageTokens } : {})
+    };
   }
-  return { promptTokens: 0, completionTokens: 1000, imageTokens: null };
+  return { promptTokens: 0, completionTokens: 1000 };
 }
 
 function decodeImagePayload(payload) {

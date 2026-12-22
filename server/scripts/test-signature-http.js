@@ -67,7 +67,11 @@ mock('store/gemini-interactions.js', { RETENTION_DAYS: 55, newInteractionId: () 
 mock('utils/url-validator.js', { ...realUrlValidator, async validateUrl(input, options) {
   const url = new URL(input);
   assert.equal(url.origin, `http://127.0.0.1:${state.upstreamPort}`);
-  return realUrlValidator.validateUrl(input, { ...options, allowedPrivateOrigins: [url.origin] });
+  return realUrlValidator.validateUrl(input, { ...options, allowedPrivateOrigins: [url.origin], allowedPrivateOriginSet: new Set([url.origin]) });
+}, async validateProviderUrl(input) {
+  const url = new URL(input);
+  assert.equal(url.origin, `http://127.0.0.1:${state.upstreamPort}`);
+  return realUrlValidator.validateUrl(input, { allowPrivate: false, allowedPrivateOrigins: [url.origin], allowedPrivateOriginSet: new Set([url.origin]) });
 } });
 const originalLoad = Module._load;
 const originalInterval = global.setInterval;

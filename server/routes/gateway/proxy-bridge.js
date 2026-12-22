@@ -37,10 +37,10 @@ const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, re
 
 function bridgeTokenUsage(usage) {
   return {
-    promptTokens: usage?.inputTokens || 0,
-    completionTokens: usage?.outputTokens || 0,
-    cachedTokens: usage?.cachedInputTokens || 0,
-    cacheCreationTokens: usage?.cacheCreationInputTokens || 0,
+    promptTokens: Number(usage?.inputTokens || 0) + Number(usage?.toolUseInputTokens || 0),
+    completionTokens: Number(usage?.outputTokens || 0),
+    cachedTokens: Number(usage?.cachedInputTokens || 0),
+    cacheCreationTokens: Number(usage?.cacheCreationInputTokens || 0),
     imageTokens: usage?.imageTokens ?? null,
   };
 }

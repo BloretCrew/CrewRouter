@@ -71,6 +71,26 @@ test('Anthropic snapshots apply cumulative numeric strings without concatenation
   assert.equal(normalizeUsageTokens(usage, 'anthropic').totalTokens, 9);
 });
 
+test('OpenAI cache aliases and per-choice/timing usage snapshots are recognized', () => {
+  assert.equal(normalizeUsageTokens({ prompt_tokens: 10, completion_tokens: 1, prompt_cache_hit_tokens: 6 }).cachedTokens, 6);
+  assert.equal(normalizeUsageTokens({ prompt_tokens: 10, completion_tokens: 1, num_cached_tokens: 7 }).cachedTokens, 7);
+  assert.equal(normalizeUsageTokens({ prompt_tokens: 10, completion_tokens: 1, choices: [{ usage: { cached_tokens: 4 } }] }).cachedTokens, 4);
+  assert.equal(normalizeUsageTokens({ prompt_tokens: 10, completion_tokens: 1, timings: { cache_n: 5 } }).cachedTokens, 5);
+  const snapshot = {};
+  mergeOpenAIUsageSnapshot(snapshot, { prompt_tokens: 10, completion_tokens: 1, choices: [{ usage: { cached_tokens: 3 } }] });
+  mergeOpenAIUsageSnapshot(snapshot, { timings: { cached_tokens: 5 } });
+  assert.equal(normalizeUsageTokens(snapshot).cachedTokens, 5);
+  assert.equal(normalizeUsageTokens({ prompt_tokens: 10, completion_tokens: 1, input_tokens_details: { cache_creation_tokens: 2 } }).cacheCreationTokens, 2);
+});
+
+test('Gemini tool-use prompt tokens join canonical prompt and totals', () => {
+  assert.deepEqual(normalizeUsageTokens({
+    promptTokenCount: 8, toolUsePromptTokenCount: 2, candidatesTokenCount: 3, thoughtsTokenCount: 1,
+  }, 'gemini'), {
+    promptTokens: 10, completionTokens: 4, totalTokens: 14, cachedTokens: 0, cacheCreationTokens: 0, imageTokens: null,
+  });
+});
+
 test('normalization preserves valid zeroes and parses integer strings before arithmetic', () => {
   assert.deepEqual(normalizeUsageTokens({ prompt_tokens: '12', completion_tokens: '3', cached_tokens: '2' }), {
     promptTokens: 12, completionTokens: 3, totalTokens: 15, cachedTokens: 2, cacheCreationTokens: 0, imageTokens: null,

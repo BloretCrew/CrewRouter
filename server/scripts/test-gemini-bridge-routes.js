@@ -117,7 +117,12 @@ mock('utils/url-validator.js', {
   async validateUrl(input, options) {
     const target = new URL(input);
     assert.equal(target.origin, `http://127.0.0.1:${state.upstreamPort}`);
-    return realUrlValidator.validateUrl(input, { ...options, allowedPrivateOrigins: [target.origin] });
+    return realUrlValidator.validateUrl(input, { ...options, allowedPrivateOrigins: [target.origin], allowedPrivateOriginSet: new Set([target.origin]) });
+  },
+  async validateProviderUrl(input) {
+    const target = new URL(input);
+    assert.equal(target.origin, `http://127.0.0.1:${state.upstreamPort}`);
+    return realUrlValidator.validateUrl(input, { allowPrivate: false, allowedPrivateOrigins: [target.origin], allowedPrivateOriginSet: new Set([target.origin]) });
   }
 });
 

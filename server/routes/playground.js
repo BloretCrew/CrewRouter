@@ -9,7 +9,7 @@ const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
 const Logger = require('../logger');
 const config = require('../config-loader');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageFrame } = require('../utils/token-normalize');
 const { calculateCost } = require('../utils/billing');
 const { redactMediaForStorage } = require('../utils/media-redact');
 const { recordQuotaData } = require('../utils/quota-data');
@@ -466,7 +466,7 @@ router.post('/chat', requireAuth, async (req, res) => {
                 const reasoning = typeof event.reasoning === 'string' ? event.reasoning : '';
                 if (content) { totalContent += content; delta = { ...(delta || {}), content }; }
                 if (reasoning) { totalReasoning += reasoning; delta = { ...(delta || {}), reasoning_content: reasoning }; }
-                if (event.usage && typeof event.usage === 'object') mergeOpenAIUsageSnapshot(lastUsage ||= {}, event.usage);
+                if (event.usage && typeof event.usage === 'object') mergeOpenAIUsageFrame(lastUsage ||= {}, { usage: event.usage });
                 if (event.finishReason) finishReason = event.finishReason;
                 if (event.done === true && typeof playgroundPluginFormat.isTerminal === 'function' && playgroundPluginFormat.isTerminal(parsed)) streamCompleted = true;
               } else if (parsed && typeof parsed === 'object') {
@@ -498,7 +498,7 @@ router.post('/chat', requireAuth, async (req, res) => {
               const reasoning = choice?.delta?.reasoning_content || '';
               totalContent += content;
               totalReasoning += reasoning;
-              if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
+              if (parsed.usage || parsed.choices?.some(choice => choice?.usage) || parsed.timings) mergeOpenAIUsageFrame(lastUsage ||= {}, parsed);
               if (choice?.finish_reason) finishReason = choice.finish_reason;
               if (content || reasoning) {
                 delta = {};
@@ -590,6 +590,7 @@ router.post('/chat', requireAuth, async (req, res) => {
             data = {
               choices: [{ index: 0, message: { role: 'assistant', content: typeof content === 'string' ? content : '' }, finish_reason: decoded.finishReason || 'stop' }],
               usage: usage ? {
+                ...usage,
                 prompt_tokens: usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokens ?? 0,
                 completion_tokens: usage.completion_tokens ?? usage.output_tokens ?? usage.completionTokens ?? 0,
               } : undefined,
@@ -619,7 +620,17 @@ router.post('/chat', requireAuth, async (req, res) => {
             message: { role: 'assistant', content: data.content?.[0]?.text || '' },
             finish_reason: data.stop_reason === 'end_turn' ? 'stop' : data.stop_reason || 'stop'
           }],
-          usage: { prompt_tokens: normalized.promptTokens, completion_tokens: normalized.completionTokens, total_tokens: normalized.totalTokens }
+          usage: {
+            prompt_tokens: normalized.promptTokens,
+            completion_tokens: normalized.completionTokens,
+            total_tokens: normalized.totalTokens,
+            ...(normalized.cachedTokens || normalized.cacheCreationTokens ? {
+              prompt_tokens_details: {
+                ...(normalized.cachedTokens ? { cached_tokens: normalized.cachedTokens } : {}),
+                ...(normalized.cacheCreationTokens ? { cache_creation_tokens: normalized.cacheCreationTokens } : {})
+              }
+            } : {})
+          }
         };
       } else {
         normalized = normalizeUsageTokens(data.usage, 'openai');
@@ -701,14 +712,15 @@ async function recordUsage(userId, modelId, totalTokens, weightedTokens, equival
   const usageResult = await recordUsageAndDeduct({
     pool, userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost, signal,
     usageQuery: `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens,
-      provider_id, request_type, messages, response, cost, reasoning_content, request_params, finish_reason, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
+      provider_id, request_type, messages, response, cost, reasoning_content, request_params, finish_reason, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, cached_tokens, ${USAGE_METRIC_COLUMNS})
       VALUES ($1, $2::text, $3, $4, $5, $6, (SELECT provider FROM models WHERE id = $2::text), 'playground', $7, $8, 0,
-        $9, $10, $11, $12, $13, $14, $15, $16, $17, ${usageMetricPlaceholders(18)}) RETURNING id`,
+        $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, ${usageMetricPlaceholders(19)}) RETURNING id`,
     usageValues: [userId, modelId, totalTokens, weightedTokens, promptTokens, completionTokens,
       messages ? JSON.stringify(redactMediaForStorage(messages)) : null, response || null,
       reasoningContent || null, requestParams ? JSON.stringify(requestParams) : null, finishReason || null,
       clientMeta.requestSource, clientMeta.userAgent, pluginMeta,
       identity.requested_model ?? null, identity.resolved_model ?? null, identity.response_model ?? null,
+      Number(normalized?.cachedTokens || 0),
       ...usageMetricValues(metricsSnapshot)],
   });
   try {

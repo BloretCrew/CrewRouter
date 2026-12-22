@@ -318,10 +318,16 @@ async function callManageModel(model, messages) {
           const decoded = agentPluginFormat.decodeResponse(json, { provider }) || {};
           const content = typeof decoded.content === 'string' ? decoded.content
             : (decoded.choices?.[0]?.message?.content ?? '');
-          const usage = decoded.usage && typeof decoded.usage === 'object' ? {
-            prompt_tokens: decoded.usage.prompt_tokens ?? decoded.usage.input_tokens ?? decoded.usage.promptTokens ?? 0,
-            completion_tokens: decoded.usage.completion_tokens ?? decoded.usage.output_tokens ?? decoded.usage.completionTokens ?? 0,
-          } : { prompt_tokens: 0, completion_tokens: 0 };
+          const decodedUsage = decoded.usage && typeof decoded.usage === 'object' ? decoded.usage : {};
+          const usageFormat = decodedUsage.cache_read_input_tokens != null || decodedUsage.cache_creation_input_tokens != null
+            ? 'anthropic' : format;
+          const usage = extractUsage({ usage: {
+            ...decodedUsage,
+            ...(decodedUsage.prompt_tokens ?? decodedUsage.input_tokens ?? decodedUsage.promptTokens) != null
+              ? { prompt_tokens: decodedUsage.prompt_tokens ?? decodedUsage.input_tokens ?? decodedUsage.promptTokens } : {},
+            ...(decodedUsage.completion_tokens ?? decodedUsage.output_tokens ?? decodedUsage.completionTokens) != null
+              ? { completion_tokens: decodedUsage.completion_tokens ?? decodedUsage.output_tokens ?? decodedUsage.completionTokens } : {},
+          } }, usageFormat);
           return {
             content: typeof content === 'string' ? content : '',
             tool_calls: Array.isArray(decoded.tool_calls) ? decoded.tool_calls : null,
@@ -333,7 +339,7 @@ async function callManageModel(model, messages) {
           Logger.warn(`[Agent] 插件格式响应解析失败: ${decodeError.message}`);
         }
       }
-      return { ...parseModelResponse(format, json), usage: extractUsage(json), quotaAttempt: response.quotaAttempt, identity: identity.snapshot() };
+      return { ...parseModelResponse(format, json), usage: extractUsage(json, format), quotaAttempt: response.quotaAttempt, identity: identity.snapshot() };
     }
     lastStatus = response.status;
     lastText = await response.text().catch(() => '');
@@ -419,6 +425,7 @@ async function continueManage(req, res, { thread, messages, model, claim }) {
         attempts: usages.map(usage => usage.quotaAttempt).filter(Boolean),
         promptTokens: usages.reduce((sum, item) => sum + Number(item.prompt_tokens || 0), 0),
         completionTokens: usages.reduce((sum, item) => sum + Number(item.completion_tokens || 0), 0),
+        cachedTokens: usages.reduce((sum, item) => sum + Number(item.cached_tokens || item.cachedTokens || 0), 0),
         imageTokens: usages.reduce((sum, item) => sum + Number(item.image_tokens || 0), 0),
         requestBody,
         req, persist, transactionClient: claim?.client,
@@ -525,6 +532,7 @@ router.post('/images', requireAuth, async (req, res) => {
     await recordAgentUsage({
       userId: req.authUser.id, modelConfig: model, requestType: 'imagine',
       promptTokens: tokens.promptTokens, completionTokens: tokens.completionTokens,
+      cachedTokens: tokens.cachedTokens || 0,
       imageTokens: tokens.imageTokens,
       identity: identity.snapshot(), req,
       persist: async client => {

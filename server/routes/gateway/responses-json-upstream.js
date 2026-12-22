@@ -8,6 +8,7 @@ const { recordLiveCallTest } = require('../../utils/model-test');
 const { recordModelCall } = require('../../utils/model-uptime');
 const { forwardUpstreamHeaders, getRequestMetrics } = require('../../utils/request-metrics');
 const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
+const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 const { applyRouteParameters } = require('./route-parameters');
@@ -66,10 +67,8 @@ function createNativeResponsesJsonProxy({ req, res, body, routeParameters, model
       if (rewritten !== undefined && rewritten !== null) responseData = rewritten;
     }
     if (req.apiUser?.injectPrompt) scrubResponsesApiResult(responseData, req.apiUser.injectPrompt);
-    const usage = responseData.usage || {};
-    const promptTokens = usage.input_tokens || 0;
-    const completionTokens = usage.output_tokens || 0;
-    const cachedTokens = usage.cached_tokens || 0;
+    const normalized = normalizeUsageTokens(responseData.usage, 'openai');
+    const { promptTokens, completionTokens, cachedTokens } = normalized;
     if (responseData.service_tier) attempt.setServiceTier(responseData.service_tier);
     const metrics = attempt.finish({ promptTokens, completionTokens, completed: true });
     const result = { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics };

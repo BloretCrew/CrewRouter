@@ -1,3 +1,7 @@
+'use strict';
+
+const { normalizeUsageTokens } = require('../utils/token-normalize');
+
 /**
  * Anthropic Provider Adapter
  *
@@ -54,13 +58,13 @@ class AnthropicAdapter extends BaseProviderAdapter {
    * @returns {object} 标准化的 usage 信息
    */
   parseUsage(response) {
-    const usage = response.usage || {};
+    const normalized = normalizeUsageTokens(response?.usage, 'anthropic');
     return {
-      promptTokens: usage.input_tokens || 0,
-      completionTokens: usage.output_tokens || 0,
-      totalTokens: (usage.input_tokens || 0) + (usage.output_tokens || 0),
-      cachedTokens: usage.cache_read_input_tokens || 0,
-      cacheCreationTokens: usage.cache_creation_input_tokens || 0
+      promptTokens: normalized.promptTokens,
+      completionTokens: normalized.completionTokens,
+      totalTokens: normalized.totalTokens,
+      cachedTokens: normalized.cachedTokens,
+      cacheCreationTokens: normalized.cacheCreationTokens
     };
   }
 

@@ -31,12 +31,16 @@ function harness({ realIdentity = false } = {}) {
       if (name === './quota-response-usage') return require('../utils/quota-response-usage');
       if (name === './quota-usage-allocation') return require('../utils/quota-usage-allocation');
       if (name === './upstream-body-metadata') return require('../utils/upstream-body-metadata');
-      if (name === './url-validator') return { validateUrl: async value => {
-        try { return { ok: true, url: new URL(value), addresses: [] }; }
-        catch { return { ok: true, url: { toString: () => String(value) }, addresses: [] }; }
-      } };
+      if (name === './url-validator') {
+        const validate = async value => {
+          try { return { ok: true, url: new URL(value), addresses: [] }; }
+          catch { return { ok: true, url: { toString: () => String(value) }, addresses: [] }; }
+        };
+        return { validateUrl: validate, validateProviderUrl: validate };
+      }
       if (name === '../logger') return { info() {}, warn() {} };
       if (name === './request-source') return { clientMetaFromReq: () => ({ requestSource: 'test' }) };
+      if (name === './model-series') return require('../utils/model-series');
       if (name === './session-identity' && realIdentity) return require('../utils/session-identity');
       if (name === './session-identity') return { extractRequestIdentity: () => ({ project: 'project', sessionId: 'session' }) };
       return require(name);
@@ -286,7 +290,7 @@ test('all API transport calls explicitly bind the selected provider and key', ()
   assert.match(retry, /const fetchOpts = \{[^;]*quotaProvider: provider,\s*quotaKey: provider\.api_key,[^;]*\};/);
   assert.match(retry, /fetchWithModelIdentity\(url, fetchOpts, bodyMetadata\)/);
   const fusion = fs.readFileSync(require.resolve('../fusion/upstream-transport'), 'utf8');
-  const fusionOptions = fusion.match(/proxyPool\.proxyFetch\(url, \{([\s\S]*?)\n\s*\}\);/)?.[1];
+  const fusionOptions = fusion.match(/proxyPool\.proxyFetch\((?:url|requestUrl), \{([\s\S]*?)\n\s*\}\);/)?.[1];
   assert.ok(fusionOptions);
   assert.match(fusionOptions, /quotaProvider: selectedProvider,\s*quotaModel: selectedProvider\._quotaModel(?: \|\| requestContext\?\.quotaModel)?,\s*quotaKey: apiKey/);
   for (const file of ['../fusion/model-upstream', '../fusion/synthesis-upstream']) {
@@ -296,7 +300,7 @@ test('all API transport calls explicitly bind the selected provider and key', ()
   for (const file of ['../routes/agent', '../routes/playground']) {
     const code = fs.readFileSync(require.resolve(file), 'utf8');
     assert.equal(/await fetch\(url/.test(code), false);
-    assert.match(code, /quotaFetch\(url/);
+    assert.match(code, /quotaFetch\((?:url|requestUrl)/);
   }
 });
 
@@ -545,7 +549,7 @@ test('Gemini streamed usage preserves an explicit total across cache-only or unc
   for await (const chunk of response.body) assert.ok(chunk.length);
   const { usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens } = h.ends.at(-1);
   assert.deepEqual({ usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens }, {
-    usage_quality: 'actual', input_tokens: 8, output_tokens: 5, cache_read_tokens: 5, total_tokens: 18,
+    usage_quality: 'actual', input_tokens: 9, output_tokens: 5, cache_read_tokens: 5, total_tokens: 18,
   });
 });
 
@@ -1330,7 +1334,10 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
       if (name === './balance') return { recordUsageAndDeduct: bill };
       if (name === './quota-data') return { recordQuotaData: (...entry) => reporting.push(entry) };
       if (name === '../logger') return { info() {}, warn() {} };
-      if (name === './url-validator') return { ...require('../utils/url-validator'), validateUrl: async url => ({ ok: true, url: new URL(url) }) };
+      if (name === './url-validator') {
+        const validate = async url => ({ ok: true, url: new URL(url) });
+        return { ...require('../utils/url-validator'), validateUrl: validate, validateProviderUrl: validate };
+      }
       if (name === '../proxy-pool') return {
         getProxyAgent: async () => null,
         proxyFetch: async () => Response.json({ choices: [{ message: { content: 'test response' } }], usage: { prompt_tokens: 2, completion_tokens: 3, prompt_tokens_details: { image_tokens: 0 } } }),

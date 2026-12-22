@@ -63,10 +63,10 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
     );
     signal?.throwIfAborted();
     usageResult = await recordUsageAndDeduct({ pool, signal, writeUsageDetail, quotaAttemptWeights: result.billing[billingAttemptWeights] ?? new Map(),
-      usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens, image_tokens, equivalent_requests,
+      usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens, cached_tokens, image_tokens, equivalent_requests,
        weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
-       fusionPromptTokens, fusionCompletionTokens, result.billing.imageTokens || 0, result.billing.equivalentRequests || 0,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, ${usageMetricPlaceholders(23)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
+       fusionPromptTokens, fusionCompletionTokens, result.billing.cachedTokens || 0, result.billing.imageTokens || 0, result.billing.equivalentRequests || 0,
        totalWeightedTokens, null, 'fusion',
        JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
        Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
@@ -149,8 +149,11 @@ async function handleFusionRequest(req, res, format = 'openai') {
           stop_reason: 'end_turn',
           stop_sequence: null,
           usage: {
-            input_tokens: result.usage?.promptTokens || 0,
-            output_tokens: result.usage?.completionTokens || 0
+            input_tokens: Math.max(0, (result.usage?.promptTokens || 0)
+              - (result.usage?.cachedTokens || 0) - (result.usage?.cacheCreationTokens || 0)),
+            output_tokens: result.usage?.completionTokens || 0,
+            cache_read_input_tokens: result.usage?.cachedTokens || 0,
+            cache_creation_input_tokens: result.usage?.cacheCreationTokens || 0
           },
           fusion: result.fusion
         };
@@ -172,7 +175,11 @@ async function handleFusionRequest(req, res, format = 'openai') {
           usage: {
             prompt_tokens: result.usage?.promptTokens || 0,
             completion_tokens: result.usage?.completionTokens || 0,
-            total_tokens: (result.usage?.promptTokens || 0) + (result.usage?.completionTokens || 0)
+            total_tokens: (result.usage?.promptTokens || 0) + (result.usage?.completionTokens || 0),
+            prompt_tokens_details: {
+              cached_tokens: result.usage?.cachedTokens || 0,
+              ...(result.usage?.cacheCreationTokens ? { cache_creation_tokens: result.usage.cacheCreationTokens } : {})
+            }
           },
           fusion: result.fusion
         };

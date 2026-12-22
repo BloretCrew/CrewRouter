@@ -408,7 +408,7 @@ function encodeUsage(usage) {
     total_tool_use_tokens: Number(usage.toolUseInputTokens || 0),
     total_tokens: usage.totalTokens !== undefined
       ? Number(usage.totalTokens)
-      : Number(usage.inputTokens || 0) + output + Number(usage.reasoningTokens || 0)
+      : Number(usage.inputTokens || 0) + output + Number(usage.reasoningTokens || 0) + Number(usage.toolUseInputTokens || 0)
   };
   return withPassthrough(result, usage.passthrough?.interactions);
 }

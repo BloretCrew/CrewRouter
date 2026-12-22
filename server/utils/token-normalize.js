@@ -6,7 +6,7 @@ const { geminiOutputTokens } = require('../protocol/gemini-usage');
 
 const OPENAI_USAGE_DETAILS = ['prompt_tokens_details', 'completion_tokens_details', 'input_tokens_details', 'output_tokens_details'];
 const OPENAI_DETAIL_FIELDS = ['cached_tokens', 'cache_creation_tokens', 'cache_write_tokens', 'reasoning_tokens', 'image_tokens', 'audio_tokens', 'accepted_prediction_tokens', 'rejected_prediction_tokens'];
-const OPENAI_CACHE_DETAILS = [['prompt_tokens_details', 'cache_creation_tokens'], ['input_tokens_details', 'cache_write_tokens']];
+const OPENAI_CACHE_DETAILS = [['prompt_tokens_details', 'cache_creation_tokens'], ['input_tokens_details', 'cache_write_tokens'], ['input_tokens_details', 'cache_creation_tokens']];
 const OPENAI_REASONING_DETAILS = ['completion_tokens_details', 'output_tokens_details'];
 
 function updateUsageDetail(target, detail, field, count) {
@@ -51,6 +51,15 @@ function mergeAnthropicUsageSnapshot(target, update, { strict = true } = {}) {
   mergeAnthropicUsageCounts(target, update, strict ? normalizeTokenCount : undefined);
   const imageTokens = usageImageTokens(update, 'anthropic');
   if (imageTokens != null) target.image_tokens = imageTokens;
+}
+
+function mergeOpenAIUsageFrame(target, frame) {
+  if (!target || !frame || typeof frame !== 'object') return;
+  if (frame.usage && typeof frame.usage === 'object') mergeOpenAIUsageSnapshot(target, frame.usage);
+  for (const choice of Array.isArray(frame.choices) ? frame.choices : []) {
+    if (choice?.usage && typeof choice.usage === 'object') mergeOpenAIUsageSnapshot(target, choice.usage);
+  }
+  if (frame.timings && typeof frame.timings === 'object') mergeOpenAIUsageSnapshot(target, { timings: frame.timings });
 }
 
 function mergeResponsesUsageEvent(target, event) {
@@ -113,9 +122,15 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     cacheCreationTokens = counts.cache_creation_input_tokens ?? 0;
   } else if (providerFormat === 'gemini') {
     // Gemini: usageMetadata uses camelCase; some adapters expose snake_case.
-    promptTokens = normalizeTokenCount(
+    // Tool-use prompt tokens are separate in the wire shape but belong to the
+    // canonical prompt count, matching new-api and magpie billing.
+    const basePrompt = normalizeTokenCount(
       usage.promptTokenCount ?? usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens'
     );
+    const toolUsePrompt = normalizeTokenCount(
+      usage.toolUsePromptTokenCount ?? usage.tool_use_prompt_token_count ?? 0, 'toolUsePromptTokenCount'
+    );
+    promptTokens = normalizeTokenCount(basePrompt + toolUsePrompt, 'promptTokens');
     const candidates = usage.candidatesTokenCount ?? usage.completion_tokens;
     const thoughts = usage.thoughtsTokenCount;
     const output = candidates == null && usage.output_tokens != null
@@ -151,4 +166,4 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
   };
 }
 
-module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot, mergeResponsesUsageEvent };
+module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot, mergeOpenAIUsageFrame, mergeResponsesUsageEvent };

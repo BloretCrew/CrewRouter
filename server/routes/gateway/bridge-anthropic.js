@@ -4,7 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
-const { normalizeUsageTokens, mergeOpenAIUsageSnapshot } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeOpenAIUsageFrame } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
   scrubOpenAiChatCompletion,
@@ -362,7 +362,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
       failure.code = 'upstream_stream_error';
       throw failure;
     }
-    if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
+    if (parsed.usage || parsed.choices?.some(choice => choice?.usage) || parsed.timings) mergeOpenAIUsageFrame(lastUsage ||= {}, parsed);
     const choice = parsed.choices?.[0];
     if (choice?.finish_reason) rawFinish = choice.finish_reason;
     const delta = choice?.delta;
