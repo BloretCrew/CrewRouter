@@ -25,7 +25,7 @@ const { logRetention } = require('./retention-log');
 const { getRetentionConfig } = require('./retention-config');
 const { confirmRetentionHealth } = require('./retention-health');
 const { APP_TIMEZONE } = require('./timezone');
-const { ATTRIBUTION_SESSION_ID, SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
+const { SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 const { withTransaction } = require('./postgres-transaction');
 const { withReadSnapshot } = require('./postgres-read-snapshot');
@@ -91,7 +91,7 @@ async function loadSessionRecords(db, sessionId, lockRows, cutoff) {
     SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived, user_id, ${sessionKeySql()} AS session_key,
       created_at < $2::timestamp AS old_enough
     FROM usage_records
-    WHERE md5(${ATTRIBUTION_SESSION_ID}) = md5($1::text) AND ${ATTRIBUTION_SESSION_ID} = $1
+    WHERE md5(${SESSION_ID}) = md5($1::text) AND ${SESSION_ID} = $1
     ORDER BY created_at ASC, id ASC
     ${lockRows ? 'FOR UPDATE' : ''}
   `, [sessionId, cutoff]);
@@ -130,7 +130,7 @@ async function writeSessionMessages(client, encodedRows, compressedAt, sessionId
           '{attribution,archived}', 'true'::jsonb)
     FROM jsonb_to_recordset($1::jsonb) AS batch(id bigint, messages jsonb, storage_mode text,
       delta_seq integer, delta_base integer, orig_ctx_msgs integer, orig_ctx_bytes bigint)
-    WHERE usage.id = batch.id AND ${ATTRIBUTION_SESSION_ID} = $3
+    WHERE usage.id = batch.id AND ${SESSION_ID} = $3
   `, [`[${encodedRows.join(',')}]`, compressedAt, sessionId]);
   if (rowCount !== encodedRows.length) throw new Error('会话压缩写入数量不一致');
 }

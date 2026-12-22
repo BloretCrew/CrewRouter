@@ -425,4 +425,10 @@ assert.ok(admin.params.includes('codex'));
 const user = buildUserUsageLogsFilter(7, { request_source: 'opencode' });
 assert.ok(user.where.includes('u.request_source = $'));
 
+const { normalizeRequestSource } = require('../utils/request-source');
+assert.strictEqual(normalizeRequestSource('claude'), 'claude_code');
+assert.strictEqual(normalizeRequestSource('qwen'), 'qwen_code');
+assert.strictEqual(normalizeRequestSource('dsh'), 'deepseek_harness');
+assert.strictEqual(normalizeRequestSource('blora'), 'blora_agent');
+assert.strictEqual(normalizeRequestSource('unknown-client'), 'unknown');
 console.log('All request-source assertions passed (headers + prompt + structure).');

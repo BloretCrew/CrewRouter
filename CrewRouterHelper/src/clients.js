@@ -33,7 +33,7 @@ function inspect(name, options = {}) {
 function list(options = {}) { return Object.keys(CLIENTS).map((name) => inspect(name, options)); }
 function setup(name = 'grok', options = {}) {
   const info = inspect(name, options);
-  if (name !== 'grok') return { ...info, action: 'manual', confirmation_required: false, manual_steps: [`确认 ${info.config_path} 是否存在并阅读 ${name} 的 Hook 配置文档`, `将事件上报命令配置为 cr-report hook --harness ${name}`, '执行 cr-report test --harness ' + name + ' 验证；本工具不会自动修改该文件'] };
+  if (name !== 'grok') return { ...info, action: 'manual', confirmation_required: false, manual_steps: [`确认 ${info.config_path} 是否存在并阅读 ${name} 的 Hook 配置文档`, `将事件上报命令配置为 cr-report hook --harness ${({ claude: 'claude_code', qwen: 'qwen_code' }[name]) || name}`, `执行 cr-report test --harness ${({ claude: 'claude_code', qwen: 'qwen_code' }[name]) || name} 验证；本工具不会自动修改该文件`] };
   const plan = installPlan(options.command || process.argv[1]);
   if (!options.confirmed) return { ...info, action: 'plan', confirmation_required: true, install_plan: plan };
   if (plan.conflict) throw new Error('检测到现有 Hook 冲突，拒绝覆盖');

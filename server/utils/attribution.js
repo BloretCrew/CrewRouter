@@ -14,6 +14,21 @@ function parseJson(value) {
   }
 }
 
+function parseClaudeUserId(value) {
+  const parsed = parseJson(value);
+  if (parsed) return parsed;
+  const text = stringValue(value);
+  if (!text || !text.startsWith('user_')) return null;
+  const marker = text.lastIndexOf('_session_');
+  if (marker < 0) return null;
+  const sessionId = stringValue(text.slice(marker + '_session_'.length));
+  if (!sessionId) return null;
+  const accountPart = text.slice(0, marker);
+  const accountMarker = accountPart.indexOf('_account_');
+  const accountUuid = accountMarker >= 0 ? stringValue(accountPart.slice(accountMarker + '_account_'.length)) : null;
+  return accountUuid ? { session_id: sessionId, account_uuid: accountUuid } : { session_id: sessionId };
+}
+
 function headerValue(headers, name) {
   if (!headers || typeof headers !== 'object') return null;
   const wanted = name.toLowerCase();
@@ -71,7 +86,7 @@ function extractAttribution(req = {}) {
     ['body.threadId', body.threadId],
   ];
   const metadataUserId = body.metadata?.user_id;
-  const anthropicMeta = parseJson(metadataUserId);
+  const anthropicMeta = parseClaudeUserId(metadataUserId);
   if (anthropicMeta) {
     sessionId = addSignal(signals, 'anthropic.metadata.user_id.session_id', anthropicMeta.session_id);
     addSignal(signals, 'anthropic.metadata.user_id.account_uuid', anthropicMeta.account_uuid);
@@ -100,6 +115,21 @@ function extractAttribution(req = {}) {
   const headerSignals = [
     ['x-codex-parent-thread-id', 'header.x-codex-parent-thread-id', 'parent'],
     ['x-openai-subagent', 'header.x-openai-subagent', 'subagent'],
+    ['x-crewrouter-session-id', 'header.x-crewrouter-session-id', 'session'],
+    ['x-session-id', 'header.x-session-id', 'session'],
+    ['x-client-session-id', 'header.x-client-session-id', 'session'],
+    ['x-opencode-session', 'header.x-opencode-session', 'session'],
+    ['x-claude-code-session-id', 'header.x-claude-code-session-id', 'session'],
+    ['x-session-affinity', 'header.x-session-affinity', 'session'],
+    ['session_id', 'header.session_id', 'session'],
+    ['session-id', 'header.session-id', 'session'],
+    ['x-conversation-id', 'header.x-conversation-id', 'session'],
+    ['x-deepseek-harness-session-id', 'header.x-deepseek-harness-session-id', 'session'],
+    ['agent-session-id', 'header.agent-session-id', 'session'],
+    ['x-mavis-session-id', 'header.x-mavis-session-id', 'session'],
+    ['x-codex-session-id', 'header.x-codex-session-id', 'session'],
+    ['thread-id', 'header.thread-id', 'session'],
+    ['x-codex-thread-id', 'header.x-codex-thread-id', 'session'],
     ['x-grok-session-id', 'header.x-grok-session-id', 'session'],
     ['x-hermes-session-id', 'header.x-hermes-session-id', 'session'],
   ];
@@ -110,6 +140,11 @@ function extractAttribution(req = {}) {
     if (target === 'parent' && !parentThreadId) parentThreadId = selected;
     if (target === 'subagent' && !subagent) subagent = selected;
     if (target === 'session' && !sessionId) sessionId = selected;
+  }
+
+  if (!sessionId && clientMetadata) {
+    sessionId = addSignal(signals, 'openai.client_metadata.thread_id', clientMetadata.thread_id)
+      || addSignal(signals, 'openai.client_metadata.root_turn_id', clientMetadata.root_turn_id);
   }
 
   const promptId = body.prompt_id || body.promptId;

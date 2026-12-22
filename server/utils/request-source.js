@@ -738,11 +738,28 @@ function detectRequestSource(headers = {}, metadata = {}, body = null) {
   return REQUEST_SOURCES.UNKNOWN;
 }
 
+const SOURCE_ALIASES = Object.freeze({
+  claude: REQUEST_SOURCES.CLAUDE_CODE,
+  claudecode: REQUEST_SOURCES.CLAUDE_CODE,
+  'claude code': REQUEST_SOURCES.CLAUDE_CODE,
+  qwen: REQUEST_SOURCES.QWEN_CODE,
+  qwencode: REQUEST_SOURCES.QWEN_CODE,
+  'qwen code': REQUEST_SOURCES.QWEN_CODE,
+  dsh: REQUEST_SOURCES.DEEPSEEK,
+  deepseek: REQUEST_SOURCES.DEEPSEEK,
+  'deepseek harness': REQUEST_SOURCES.DEEPSEEK,
+  blora: REQUEST_SOURCES.BLORA,
+  'blora agent': REQUEST_SOURCES.BLORA,
+  grokbuild: REQUEST_SOURCES.GROK,
+  'grok build': REQUEST_SOURCES.GROK,
+});
+
 function normalizeRequestSource(value) {
   const source = String(value || '')
     .trim()
     .toLowerCase();
-  return Object.values(REQUEST_SOURCES).includes(source) ? source : REQUEST_SOURCES.UNKNOWN;
+  if (Object.values(REQUEST_SOURCES).includes(source)) return source;
+  return SOURCE_ALIASES[source] || REQUEST_SOURCES.UNKNOWN;
 }
 
 function sourceLabel(value) {
@@ -782,6 +799,7 @@ module.exports = {
   HARNESS_SOURCES,
   LABELS,
   BADGE_COLORS,
+  SOURCE_ALIASES,
   detectRequestSource,
   detectRequestSourceFromPrompt,
   extractPromptCorpus,

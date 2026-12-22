@@ -5,6 +5,8 @@ const { createSessionDecoder } = require('../../utils/usage-compress-codec');
 const { readSessionListing } = require('./listing-queries');
 const router = express.Router();
 const { pool, requireAuth, Logger, ensureClientEventsTable, daysParam, pageParams, truncStr, pressureLevel, cleanDisplayText, readMessagePreview, extractCwd, DEFAULT_PAGE_SIZE } = require('./shared');
+const { firstUserTitle } = require('../../utils/session-title');
+const { sessionTitleFromSummary } = require('../../utils/hook-notify-format');
 
 router.get('/sessions', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -22,6 +24,7 @@ router.get('/sessions', requireAuth, async (req, res) => {
       let toolCallCount = Number(row.tool_call_count || 0);
       let lastToolName = row.last_tool_name || null;
       let cwd = null;
+      let title = '';
       let lastMessagePreview = cleanDisplayText(row.response_preview || '');
       let rawMessages = row.raw_messages;
       if (row.compression_chain) {
@@ -37,8 +40,10 @@ router.get('/sessions', requireAuth, async (req, res) => {
         lastToolName ||= preview.lastToolName;
         cwd = extractCwd(rawMessages);
         lastMessagePreview = preview.lastText ?? lastMessagePreview;
+        title = firstUserTitle(rawMessages);
       }
-      details.set(row.id, { toolCallCount, lastToolName, cwd, lastMessagePreview: truncStr(lastMessagePreview, 500) });
+      title ||= sessionTitleFromSummary(row.summary || '');
+      details.set(row.id, { toolCallCount, lastToolName, cwd, title, lastMessagePreview: truncStr(lastMessagePreview, 500) });
     }
 
     const items = rows.map(row => {
@@ -56,9 +61,10 @@ router.get('/sessions', requireAuth, async (req, res) => {
         toolCallCount: Number(meta.toolCallCount || 0),
         lastToolName: meta.lastToolName || null,
         cwd: meta.cwd || null,
+        title: meta.title || null,
         summary: row.summary || null,
         lastMessagePreview: meta.lastMessagePreview || null,
-        pressureLevel: pressureLevel(Number(row.total_tokens || 0)),
+        pressureLevel: pressureLevel(Number(row.last_prompt_tokens || 0)),
         summaryCreatedAt: row.summary_created_at || null,
       };
     });

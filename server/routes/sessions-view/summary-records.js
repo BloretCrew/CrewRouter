@@ -1,7 +1,7 @@
 'use strict';
 
 const { isDeepStrictEqual } = require('node:util');
-const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
+const { sessionKeyFilter, sessionOrderColumns, sessionVisibleFilterSql } = require('../../utils/usage-session-sql');
 const { createSessionDecoder } = require('../../utils/usage-compress-codec');
 const { withReadSnapshot, readCursorBatches } = require('../../utils/postgres-read-snapshot');
 const { parseMessagesToEvents, createSessionDigest, LIMIT_TEXT } = require('../sessions-view-data');
@@ -27,6 +27,7 @@ async function readSummaryRecords(pool, userId, sessionKey) {
     const sql = `SELECT api_key_id, messages, storage_mode, delta_seq, delta_base,
              LEFT(BTRIM(response, E' \\t\\r\\n'), $3::int) AS response
       FROM usage_records u WHERE u.user_id = $1 AND ${sessionKeyFilter('u')}
+      AND ${sessionVisibleFilterSql('u')}
       ORDER BY ${sessionOrderColumns('u')} LIMIT 1000`;
     await readCursorBatches(client, sql, [userId, sessionKey, LIMIT_TEXT], BATCH_SIZE, rows => {
       recordCount += rows.length;

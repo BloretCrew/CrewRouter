@@ -1,17 +1,21 @@
 'use strict';
 
-const { sessionKeySql, sessionOrderColumns } = require('../../utils/usage-session-sql');
+const { sessionKeySql, sessionOrderColumns, sessionVisibleFilter } = require('../../utils/usage-session-sql');
 const { SEARCH_EXCERPT_RADIUS, SEARCH_INLINE_MESSAGE_BYTES } = require('./search-limits');
 const { escapeLike } = require('../sessions-view-data');
 
 const SESSION_KEY_SQL = sessionKeySql('u');
+const VISIBLE = `${sessionVisibleFilter('u')} AND ${SESSION_KEY_SQL} NOT LIKE 'unknown-v2:%'`;
 
-async function readSessionSearch(db, { userId, days, keyword }) {
+async function readSessionSearch(db, { userId, days, keyword, source }) {
   const maxSessions = 20;
   const maxPreviewCandidates = 12;
   const like = `%${escapeLike(keyword)}%`;
   // 响应命中后跳过消息 JSON 转文本，避免读取和展开可能很大的消息字段。
+  const params = [userId, days, like, maxSessions, maxPreviewCandidates, keyword, SEARCH_EXCERPT_RADIUS + 1, SEARCH_INLINE_MESSAGE_BYTES];
+  const sourceFilter = source ? `AND COALESCE(u.request_source, 'unknown') = $${params.push(source)}` : '';
   const matchFilter = `u.user_id = $1 AND u.created_at >= NOW() - ($2::int * INTERVAL '1 day')
+    AND (${VISIBLE}) ${sourceFilter}
     AND CASE WHEN u.response ILIKE $3 THEN true ELSE u.messages::text ILIKE $3 END`;
   const { rows } = await db.query(`
     WITH top_sessions AS MATERIALIZED (
@@ -50,7 +54,7 @@ async function readSessionSearch(db, { userId, days, keyword }) {
       SELECT strpos(lower(message_text.body), lower($6::text)) AS position OFFSET 0
     ) message_hit
     ORDER BY last_seen DESC, session_key, preview.created_at DESC, preview.id DESC
-  `, [userId, days, like, maxSessions, maxPreviewCandidates, keyword, SEARCH_EXCERPT_RADIUS + 1, SEARCH_INLINE_MESSAGE_BYTES]);
+  `, params);
   return rows;
 }
 

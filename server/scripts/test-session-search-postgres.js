@@ -34,7 +34,7 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   await cluster.assertIsolation(db);
   await db.query(`CREATE TABLE usage_records (
       id serial PRIMARY KEY, user_id int, created_at timestamp, plugin_meta jsonb,
-      messages jsonb, response text, request_source text
+      messages jsonb, response text, request_source text, request_type text, history_hidden boolean
     );
     INSERT INTO usage_records (user_id, created_at, plugin_meta, messages, response, request_source)
     SELECT 42, NOW() - make_interval(mins => session_no),

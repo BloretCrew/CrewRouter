@@ -86,7 +86,7 @@ async function buildUsagePluginMeta(ctxMeta, messages, system, req) {
   const requestSource = req ? clientMetaFromReq(req).requestSource : null;
   const identity = req ? extractRequestIdentity(req, { requestSource, attribution }) : null;
   const requestSemantics = req
-    ? classifyRequestSemantics({ body: req.body, headers: req.headers, requestSource, url: req.originalUrl || req.url })
+    ? classifyRequestSemantics({ body: req.body, headers: req.headers, requestSource, url: req.originalUrl || req.url, userId: ctxMeta?.userId ?? null })
     : null;
   const hasAttribution = !!(attribution && (attribution.parentThreadId || attribution.subagent || attribution.sessionId || attribution.source.length));
   const withAttribution = (hasAttribution || isCompaction)
@@ -98,10 +98,19 @@ async function buildUsagePluginMeta(ctxMeta, messages, system, req) {
   const withSemantics = requestSemantics
     ? { ...(withIdentity || {}), request_semantics: requestSemantics }
     : withIdentity;
+  const callPurpose = String(
+    req?._upstreamAttemptContext?.purpose
+    || req?._callPurpose
+    || req?.headers?.['x-crewrouter-call-purpose']
+    || ''
+  ).trim();
+  const withPurpose = callPurpose && callPurpose !== 'user_request'
+    ? { ...(withSemantics || {}), call_purpose: callPurpose }
+    : withSemantics;
   // 隐私脱敏摘要：只记录类型/首字符/长度/次数，绝不记录原值
   let maskMeta = null;
   try { maskMeta = require('../../utils/masking/request').maskingMeta(req); } catch { /* 可选 */ }
-  const withMasking = maskMeta ? { ...(withSemantics || {}), masking: maskMeta } : withSemantics;
+  const withMasking = maskMeta ? { ...(withPurpose || {}), masking: maskMeta } : withPurpose;
   if (messages == null) return withMasking;
   const res = extractCustomInstructions(messages, system, { requestSource });
   if (res.skipped === 'size') {

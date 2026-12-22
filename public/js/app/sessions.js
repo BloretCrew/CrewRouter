@@ -162,6 +162,8 @@
       const previewSource = item.summary || item.lastMessagePreview || '';
       const previewText = String(previewSource).split(/[。.!！？?\n]/)[0].slice(0, 60);
       const preview = previewText ? `<div class="session-card__preview" title="${escapeHtml(previewSource)}">${escapeHtml(previewText)}</div>` : '';
+      const heading = String(item.title || '').trim() || `${key.slice(0, 18)}…`;
+      const headingHtml = `<span class="session-card__key" title="${escapeHtml(key)}">${escapeHtml(heading)}</span>`;
       const pressureBadge = item.pressureLevel === 'critical'
         ? `<span class="blora-badge" data-variant="danger" title="${t('上下文压力')}">${t('高压')}</span>`
         : item.pressureLevel === 'warning'
@@ -176,7 +178,7 @@
             <div class="session-card__title">
               ${this._harnessIconHtml(item.harness, 16)}
               <span class="session-card__harness">${escapeHtml(harnessMeta.label)}</span>
-              <span class="session-card__key" title="${escapeHtml(key)}">${escapeHtml(key.slice(0, 18))}…</span>
+              ${headingHtml}
             </div>
             ${cwdText}
             ${preview}
@@ -246,6 +248,8 @@
       const key = String(item.sessionKey || '');
       const keyAttr = key.replace(/'/g, '\\&#39;');
       const harnessMeta = this._usageRequestSourceMeta(item.harness);
+      const heading = String(item.title || '').trim() || `${key.slice(0, 18)}…`;
+      const headingHtml = `<span class="session-card__key" title="${escapeHtml(key)}">${escapeHtml(heading)}</span>`;
       const range = `${escapeHtml(this.formatRelativeTime(item.firstSeen))} ${this._libIcon('arrow.right', 10)} ${escapeHtml(this.formatRelativeTime(item.lastSeen))}`;
       const previews = (Array.isArray(item.previews) ? item.previews : [])
         .map(p => `
@@ -258,7 +262,7 @@
             <div class="session-card__title">
               ${this._harnessIconHtml(item.harness, 16)}
               <span class="session-card__harness">${escapeHtml(harnessMeta.label)}</span>
-              <span class="session-card__key" title="${escapeHtml(key)}">${escapeHtml(key.slice(0, 18))}…</span>
+              ${headingHtml}
             </div>
             <div class="session-card-meta">
               <span class="session-card__range">${range}</span>

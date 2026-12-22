@@ -49,7 +49,7 @@ const client = {
       assert.equal(readOnly, false);
       const batch = JSON.parse(args[0]);
       assert.equal(args[2], 'session-1');
-      assert.match(sql, /sessionId'\) = \$3/);
+      assert.match(sql, /COALESCE\(NULLIF\(\(plugin_meta->'session_identity'->>'logicalSessionKey'\), ''\), NULLIF\(\(plugin_meta->'attribution'->>'sessionId'\), ''\)\) = \$3/);
       updates.push(batch);
       updateBytes.push(Buffer.byteLength(args[0]));
       return { rowCount: batch.length };
