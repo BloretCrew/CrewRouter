@@ -54,6 +54,7 @@ async function setupSchema(pool) {
     CREATE TABLE providers (
       id text PRIMARY KEY, name text, base_url text, models_url text, api_key text, api_keys jsonb,
       format text, enabled boolean, created_by int, endpoints jsonb DEFAULT '[]'::jsonb,
+      gateway_id text,
       model_sync_enabled boolean DEFAULT FALSE, models_dev_provider_id varchar(200) DEFAULT '',
       model_sync_last_checked_at timestamptz, model_sync_last_ok boolean,
       model_sync_last_result jsonb, model_sync_last_error text
@@ -227,11 +228,12 @@ test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回�
     // 调度到期筛选：全局开关、供应商开关、到期、个人供应商排除
     upstream = { ok: true, models: [{ id: 'other', name: 'Other' }, { id: 'claude-new', name: 'Claude New' }] };
     await pool.query(`INSERT INTO providers
-      (id, name, base_url, api_key, format, enabled, created_by, model_sync_enabled, model_sync_last_checked_at)
-      VALUES ('p-due','Due','https://due.test/v1','k','openai',TRUE,NULL,TRUE,NULL),
-             ('p-fresh','Fresh','https://fresh.test/v1','k','openai',TRUE,NULL,TRUE,NOW()),
-             ('p-off','Off','https://off.test/v1','k','openai',TRUE,NULL,FALSE,NULL),
-             ('p-user','User','https://user.test/v1','k','openai',TRUE,5,TRUE,NULL)`);
+      (id, name, base_url, api_key, format, enabled, created_by, model_sync_enabled, model_sync_last_checked_at, gateway_id)
+      VALUES ('p-due','Due','https://due.test/v1','k','openai',TRUE,NULL,TRUE,NULL,NULL),
+             ('p-fresh','Fresh','https://fresh.test/v1','k','openai',TRUE,NULL,TRUE,NOW(),NULL),
+             ('p-off','Off','https://off.test/v1','k','openai',TRUE,NULL,FALSE,NULL,NULL),
+             ('p-user','User','https://user.test/v1','k','openai',TRUE,5,TRUE,NULL,NULL),
+             ('p-gateway','Gateway child','https://gw.test/v1','k','openai',TRUE,NULL,TRUE,NULL,'gw-1')`);
     await pool.query(`INSERT INTO settings VALUES ('model_sync_enabled', 'true'::jsonb), ('model_sync_interval_sec', '3600'::jsonb)`);
 
     fetchCalls.length = 0;

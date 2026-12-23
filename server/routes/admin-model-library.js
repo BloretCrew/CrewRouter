@@ -29,7 +29,7 @@ function parseQuery(query) {
   };
   const options = {
     view: text('view', 'providers'), teamId: text('teamId'), q: text('q'),
-    provider: text('provider'), series: text('series'), tag: text('tag'),
+    provider: text('provider'), gateway: text('gateway'), series: text('series'), tag: text('tag'),
     format: text('format'), free: boolean('free'),
     test: text('test'), systemEnabled: boolean('systemEnabled'), teamEnabled: boolean('teamEnabled'),
     sort: text('sort', 'name'), page: integer('page', 1, 1000000), limit: integer('limit', 50, 200),
@@ -49,6 +49,7 @@ function buildLibraryQuery(options) {
   const team = bind(options.teamId || null);
   const providerWhere = options.teamId ? ['p.created_by IS NULL'] : [];
   if (options.provider) providerWhere.push(`p.id = ${bind(options.provider)}`);
+  if (options.gateway) providerWhere.push(`p.gateway_id = ${bind(options.gateway)}`);
   if (options.format) providerWhere.push(`LOWER(COALESCE(p.format, '')) = LOWER(${bind(options.format)})`);
   if (options.tag) providerWhere.push(`EXISTS (SELECT 1 FROM provider_tag_assignments pa WHERE pa.provider_id = p.id AND pa.tag_id = ${bind(options.tag)})`);
   const modelWhere = [];
@@ -64,13 +65,16 @@ function buildLibraryQuery(options) {
   if (options.teamEnabled !== null) modelWhere.push(`COALESCE(tm.enabled, FALSE) = ${bind(options.teamEnabled)}`);
   if (options.test) modelWhere.push(`mtr.ok IS ${options.test === 'pass' ? 'TRUE' : options.test === 'fail' ? 'FALSE' : 'NULL'}`);
   const cte = `WITH visible_providers AS (
-    SELECT p.id, p.name, p.format, p.enabled AS provider_enabled, p.created_at,
+    SELECT p.id, p.name, p.base_url, p.format, p.enabled AS provider_enabled, p.created_at,
+           p.gateway_id, p.gateway_provider_key, p.gateway_kind,
+           g.name AS gateway_name, g.type AS gateway_type,
            COALESCE((SELECT jsonb_agg(jsonb_build_object('id', pt.id, 'name', pt.name, 'color', pt.color) ORDER BY pt.sort_order, pt.id)
              FROM provider_tag_assignments pa JOIN provider_tags pt ON pt.id = pa.tag_id
              WHERE pa.provider_id = p.id), '[]'::jsonb) AS tags
-    FROM providers p ${providerWhere.length ? `WHERE ${providerWhere.join(' AND ')}` : ''}
+    FROM providers p LEFT JOIN gateways g ON g.id = p.gateway_id ${providerWhere.length ? `WHERE ${providerWhere.join(' AND ')}` : ''}
   ), filtered_models AS (
     SELECT m.id AS model_id, m.name, m.provider AS provider_id, p.name AS provider_name,
+           p.base_url AS provider_base_url,
            m.upstream_model_id, m.alias, COALESCE(s.name, TRIM(m.series)) AS series, m.description,
            m.icon_url, s.icon_url AS series_icon_url,
            m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.model_multiplier,
@@ -86,7 +90,8 @@ function buildLibraryQuery(options) {
     LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
     ${modelWhere.length ? `WHERE ${modelWhere.join(' AND ')}` : ''}
   ), provider_stats AS (
-    SELECT p.id, p.name, p.format, p.tags, p.provider_enabled, p.created_at,
+    SELECT p.id, p.name, p.base_url, p.format, p.tags, p.provider_enabled, p.created_at,
+           p.gateway_id, p.gateway_provider_key, p.gateway_kind, p.gateway_name, p.gateway_type,
            COUNT(m.model_id)::int AS model_count,
            COUNT(m.model_id) FILTER (WHERE m.system_enabled)::int AS system_enabled_count,
            CASE WHEN ${team}::int IS NULL THEN NULL ELSE COUNT(m.model_id) FILTER (WHERE m.team_enabled)::int END AS team_enabled_count,
@@ -95,7 +100,8 @@ function buildLibraryQuery(options) {
            COUNT(m.model_id) FILTER (WHERE m.test_ok IS FALSE)::int AS test_fail_count,
            COUNT(m.model_id) FILTER (WHERE m.test_ok IS NULL)::int AS test_untested_count
     FROM visible_providers p LEFT JOIN filtered_models m ON m.provider_id = p.id
-    GROUP BY p.id, p.name, p.format, p.tags, p.provider_enabled, p.created_at
+    GROUP BY p.id, p.name, p.base_url, p.format, p.tags, p.provider_enabled, p.created_at,
+             p.gateway_id, p.gateway_provider_key, p.gateway_kind, p.gateway_name, p.gateway_type
     ${modelWhere.length ? `HAVING COUNT(m.model_id) > 0${searchParam && !options.series && options.systemEnabled === null && options.teamEnabled === null && !options.test
       ? ` OR (p.name ILIKE ${searchParam} AND NOT EXISTS (SELECT 1 FROM models all_models WHERE all_models.provider = p.id))` : ''}` : ''}
   )`;
@@ -134,21 +140,40 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
       view: 'providers', teamId: options.teamId, q: '', provider: '', series: '', tag: '',
       format: '', free: null, test: '', systemEnabled: null, teamEnabled: null, sort: 'name', page: 1, limit: 50
     });
-    const providerOptions = await pool.query(`${optionsQuery.cte} SELECT id, name, format, tags, provider_enabled FROM visible_providers ORDER BY name, id`, optionsQuery.params);
+    const providerOptions = await pool.query(`${optionsQuery.cte} SELECT id, name, format, tags, provider_enabled, gateway_id, gateway_name, gateway_type, gateway_provider_key, gateway_kind FROM visible_providers ORDER BY name, id`, optionsQuery.params);
+    const seriesOptions = series.rows.map(row => ({
+      value: row.series,
+      label: row.series,
+      name: row.series,
+      series: row.series,
+      model_series: row.series,
+      series_icon_url: row.series_icon_url || '',
+      icon_url: row.series_icon_url || ''
+    }));
+    if (seriesOptions.length) await attachModelSeriesIcons(pool, seriesOptions);
     const stats = { ...counts.rows[0], provider_count: providers.rows.length };
+    let gateways = [];
+    try {
+      const gatewayRows = await pool.query(`
+        SELECT g.id, g.name, g.type, g.base_url, g.enabled, g.model_sync_enabled, g.model_sync_interval_sec,
+               g.last_sync_at, g.last_sync_ok, g.last_sync_error,
+               (SELECT COUNT(*)::int FROM providers p WHERE p.gateway_id = g.id) AS provider_count,
+               (SELECT COUNT(*)::int FROM providers p WHERE p.gateway_id = g.id AND p.enabled) AS enabled_provider_count,
+               (SELECT COUNT(*)::int FROM models m JOIN providers p ON p.id = m.provider WHERE p.gateway_id = g.id) AS model_count
+        FROM gateways g
+        ORDER BY g.name NULLS LAST, g.id
+      `);
+      gateways = gatewayRows.rows;
+    } catch (_) { /* 网关表可能尚未迁移 */ }
     res.json({ view: options.view, team_id: options.teamId ? Number(options.teamId) : null,
       items: options.view === 'models' ? items.rows.map(row => ({
         ...row,
         benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
       })) : items.rows, total: options.view === 'models' ? stats.model_count : stats.provider_count,
-      page: options.page, limit: options.limit, stats, providers: providers.rows,
+      page: options.page, limit: options.limit, stats, providers: providers.rows, gateways,
       provider_options: providerOptions.rows,
       series: series.rows.map(row => row.series),
-      series_options: series.rows.map(row => ({
-        value: row.series,
-        label: row.series,
-        series_icon_url: row.series_icon_url || ''
-      })) });
+      series_options: seriesOptions });
   } catch (error) {
     Logger.error('[管理模型库] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

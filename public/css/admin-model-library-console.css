@@ -987,3 +987,74 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   filter: brightness(0) invert(1);
   opacity: .92;
 }
+
+/* 网关系统分组：网关头 + 子供应商卡片 */
+.aml-gateway-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border, rgba(128,128,128,.22));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--muted, rgba(128,128,128,.1)) 35%, transparent);
+}
+.aml-gateway {
+  padding: 12px 14px;
+}
+.aml-gateway-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.aml-gateway-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.aml-gateway-title strong {
+  font-size: 15px;
+}
+.aml-gateway-title small {
+  color: var(--muted-foreground, #666);
+  font-size: 12px;
+  word-break: break-all;
+}
+.aml-gateway-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted-foreground, #666);
+}
+.aml-gateway-sync-state.is-error {
+  color: var(--destructive, #dc2626);
+}
+.aml-gateway-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aml-gateway-badge {
+  margin-left: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.aml-gateway-group .aml-provider {
+  margin: 0;
+}
+.gateway-editor label {
+  font-size: 13px;
+  font-weight: 500;
+  display: block;
+  margin-bottom: 6px;
+}
+.gateway-editor .form-group {
+  margin: 0;
+}
+.aml-header-gateway-wrap { display: inline-flex; }

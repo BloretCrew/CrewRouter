@@ -18,6 +18,7 @@ router.use(require('./admin/usage-logs'));
 router.use(require('./admin/providers'));
 router.use(require('./admin/provider-accounts'));
 router.use(require('./admin/provider-sync'));
+router.use(require('./admin/gateways'));
 router.use(require('./admin/provider-quota-script'));
 router.use(require('./admin/provider-proxy-pool'));
 router.use(require('./admin/settings'));

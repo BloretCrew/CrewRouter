@@ -251,12 +251,21 @@ router.get('/providers', requireAuth, requireProviderManager, async (req, res) =
       hasNotes = notesCol.rows.length > 0;
     } catch (_) { /* ignore */ }
 
+    let hasGateways = false;
+    try {
+      const gwCol = await pool.query(
+        "SELECT 1 FROM information_schema.tables WHERE table_name = 'gateways' LIMIT 1"
+      );
+      hasGateways = gwCol.rows.length > 0;
+    } catch (_) { /* 忽略 */ }
+    const gatewayJoin = hasGateways ? ' LEFT JOIN gateways g ON p.gateway_id = g.id' : '';
+    const gatewayCols = hasGateways ? ', g.name AS gateway_name' : '';
     const selectSql = hasCreatedBy
-      ? `SELECT p.*, u.username FROM providers p LEFT JOIN users u ON p.created_by = u.id`
-      : `SELECT p.* FROM providers p`;
+      ? `SELECT p.*, u.username${gatewayCols} FROM providers p LEFT JOIN users u ON p.created_by = u.id${gatewayJoin}`
+      : `SELECT p.*${gatewayCols} FROM providers p${gatewayJoin}`;
     const fromSql = hasCreatedBy
-      ? `FROM providers p LEFT JOIN users u ON p.created_by = u.id`
-      : `FROM providers p`;
+      ? `FROM providers p LEFT JOIN users u ON p.created_by = u.id${gatewayJoin}`
+      : `FROM providers p${gatewayJoin}`;
     const orderSql = hasCreatedBy
       ? 'ORDER BY p.created_by NULLS FIRST, p.name'
       : 'ORDER BY p.name';
@@ -334,6 +343,7 @@ router.get('/providers', requireAuth, requireProviderManager, async (req, res) =
         api_key_count: keyCount,
         has_ark_secret_key: !!ark_secret_key,
         has_cpa_management_key: !!cpa_management_key,
+        gateway_locked: !!r.gateway_id,
         api_key_select_mode: getApiKeySelectMode(r),
         endpoints: normalizeProviderEndpoints(r).filter(e => !e.primary).map(({ index, primary, ...entry }) => ({ url: entry.url, format: entry.format, enabled: entry.enabled, label: entry.label })),
         endpoint_count: countProviderEndpoints(r),

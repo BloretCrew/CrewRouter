@@ -137,6 +137,11 @@ async refreshProviderKey(providerId) {
     },
 
     async deleteProvider(id) {
+      const provider = (this.providersData || []).find(item => String(item.id) === String(id));
+      if (provider?.gateway_id) {
+        this.showToast(t('该供应商来自网关系统，请到网关中删除整个网关'), 'info');
+        return;
+      }
       const ok = await Dialog.confirm(
         t('删除供应商'),
          t('确定要删除此供应商吗？') + '<br><br><strong style="color:var(--destructive);">' + t('将同时删除该供应商下的全部模型') + '</strong>' + t('，并清理 Team 绑定、API Key 模型绑定等关联数据。此操作不可撤销。'),

@@ -110,6 +110,13 @@ async _runBatchSyncProviders(items, options = {}) {
       const modal = Dialog.showModal({
         title: t('添加供应商'),
         content: `
+          <div class="wizard-provider-item not-in-list" id="wizardGatewayEntry" style="margin-bottom:8px;">
+            <div class="wizard-provider-icon">⇄</div>
+            <div class="wizard-provider-info">
+              <div class="wizard-provider-name">${t('添加网关系统')}</div>
+              <div class="wizard-provider-id">${t('接入 Magpie 等网关，自动拆分其上游供应商与模型')}</div>
+            </div>
+          </div>
           <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 8px;">${t('从常用列表选择，或自定义添加。完成后可立即同步模型。')}</p>
           <input type="text" class="wizard-search" id="wizardSearch" placeholder="${t('搜索供应商名称或 Base URL...')}">
           <div class="wizard-provider-list" id="wizardProviderList">
@@ -121,6 +128,10 @@ async _runBatchSyncProviders(items, options = {}) {
 
       const searchInput = document.getElementById('wizardSearch');
       const listContainer = document.getElementById('wizardProviderList');
+      document.getElementById('wizardGatewayEntry')?.addEventListener('click', () => {
+        modal.close();
+        self.showAddGatewayWizard?.(source);
+      });
 
       let allProviders = [];
       let loadError = null;

@@ -98,12 +98,43 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
   resourceIdFrom: (req) => req.providerAuditId || req.body?.id || null,
   descriptionFrom: (req) => `${req.body?.id ? '更新' : '创建'}供应商「${req.body?.name || '-'}」`,
 }), async (req, res) => {
-  const { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, billing_rates_url, quota_enabled, quota_mode, notes,
+  let { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, billing_rates_url, quota_enabled, quota_mode, notes,
           key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
           content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
           model_sync_enabled, models_dev_provider_id, billing_kind,
           ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
           magpie_gateway_url, magpie_gateway_key } = req.body;
+  // 网关子供应商：连接与继承字段只读，仅允许改名称/启用/备注/计费方式等本地字段
+  let gatewayChild = null;
+  if (id) {
+    try {
+      const gwCheck = await pool.query('SELECT gateway_id FROM providers WHERE id = $1', [id]);
+      if (gwCheck.rows[0]?.gateway_id) {
+        const full = await pool.query('SELECT * FROM providers WHERE id = $1', [id]);
+        gatewayChild = full.rows[0] || null;
+      }
+    } catch (_) { /* 旧库无 gateway_id 列 */ }
+  }
+  if (gatewayChild) {
+    base_url = gatewayChild.base_url;
+    format = gatewayChild.format;
+    api_key = '';
+    api_keys = null;
+    models_url = gatewayChild.models_url || '';
+    key_mode = 'fixed';
+    key_script = '';
+    quota_enabled = false;
+    quota_mode = 'script';
+    billing_rates_url = '';
+    quota_schedule_enabled = false;
+    model_sync_enabled = false;
+    magpie_gateway_url = '';
+    magpie_gateway_key = '';
+    ark_access_key = '';
+    ark_secret_key = '';
+    ark_usage_action = 'GetInferenceUsage';
+    ark_usage_params = '{}';
+  }
   if (!name || !base_url) {
     return res.status(400).json({ error: '供应商名称和URL不能为空' });
   }
@@ -266,7 +297,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const finalBillingKind = ['plan', 'payg'].includes(rawBillingKind) ? rawBillingKind : '';
 
     // 多端点：仅在请求体显式包含 endpoints 时校验并写入，未触碰则保留原配置
-    const endpointsProvided = Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
+    const endpointsProvided = !gatewayChild && Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
     let finalEndpoints = null;
     if (endpointsProvided) {
       const normalized = normalizeEndpointsInput(req.body.endpoints, { baseUrl: base_url, format: normalizedFormat || 'openai' });
@@ -463,10 +494,19 @@ router.delete('/providers/:id', requireAuth, requireProviderManager, auditMiddle
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const exists = await client.query('SELECT id, name FROM providers WHERE id = $1 FOR UPDATE', [providerId]);
+    let exists;
+    try {
+      exists = await client.query('SELECT id, name, gateway_id FROM providers WHERE id = $1 FOR UPDATE', [providerId]);
+    } catch (_) {
+      exists = await client.query('SELECT id, name FROM providers WHERE id = $1 FOR UPDATE', [providerId]);
+    }
     if (exists.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: '供应商不存在' });
+    }
+    if (exists.rows[0].gateway_id) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: '该供应商由网关管理，请到网关中操作或删除整个网关' });
     }
 
     const modelsResult = await client.query(
@@ -587,9 +627,20 @@ router.get('/providers/:id', requireAuth, requireProviderManager, async (req, re
       tags = tr.rows;
     } catch (_) { /* 标签表可能未创建 */ }
 
+    let gatewayName = '';
+    let gatewayLocked = false;
+    if (p.gateway_id) {
+      gatewayLocked = true;
+      try {
+        const gw = await pool.query('SELECT name FROM gateways WHERE id = $1', [p.gateway_id]);
+        gatewayName = gw.rows[0]?.name || '';
+      } catch (_) { /* 网关表可能尚未创建 */ }
+    }
     const { cpa_management_key, magpie_gateway_key, ...publicProvider } = p;
     res.json({
       ...publicProvider,
+      gateway_locked: gatewayLocked,
+      gateway_name: gatewayName,
       endpoints: normalizeProviderEndpoints(p).filter(e => !e.primary).map(({ index, primary, ...entry }) => ({ url: entry.url, format: entry.format, enabled: entry.enabled, label: entry.label })),
       endpoint_count: countProviderEndpoints(p),
       has_cpa_management_key: !!cpa_management_key,
