@@ -14,7 +14,8 @@ router.get('/models/:id/uptime', requireAuth, requireProviderManager, async (req
   try {
     const { getModelUptimeDetail, DEFAULT_DAYS } = require('../../utils/model-uptime');
     const days = parseInt(req.query.days, 10) || DEFAULT_DAYS;
-    const data = await getModelUptimeDetail(req.params.id, days);
+    const providerId = typeof req.query.provider_id === 'string' ? req.query.provider_id : '';
+    const data = await getModelUptimeDetail(req.params.id, days, { providerId });
     res.json(data);
   } catch (error) {
     Logger.error('[管理员模型 uptime 详情] 错误:', error);

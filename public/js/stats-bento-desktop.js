@@ -568,7 +568,7 @@
           return `
             <div class="cr-health-dist-row ${r.onClick ? 'is-clickable' : ''}" style="--cr-i:${idx}" ${r.onClick ? `onclick="${r.onClick}"` : ''}>
               <div class="cr-health-dist-top">
-                <span class="cr-health-dist-name" title="${esc(r.name)}">${r.iconHtml || (r.iconUrl ? `<img class="model-inline-icon" src="${esc(r.iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()"><span>${esc(r.name)}</span>` : `<span>${esc(r.name)}</span>`)}</span>
+                <span class="cr-health-dist-name" title="${esc(r.name)}">${r.iconHtml || `<span>${esc(r.name)}</span>`}</span>
                 <span class="cr-health-dist-val">${esc(r.valText)}</span>
               </div>
               <div class="cr-health-dist-bar"><i style="${barStyle}"></i></div>
@@ -1248,7 +1248,10 @@
         const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
         return {
           name: m.model_name || tr('(已删除)'),
-          iconUrl: window.ModelIcon?.resolveModelIconUrl(m) || m.series_icon_url || m.icon_url || '',
+          iconHtml: window.ModelIcon?.modelDisplayHtml?.(m, m.model_name || tr('(已删除)'), {
+            className: 'model-inline-icon',
+            escape: esc
+          }) || '',
           requests: reqs,
           valText: `${reqs.toLocaleString()} (${pct}%) · ${fmtBig(toks)}`
         };
@@ -1474,7 +1477,10 @@
         const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
         return {
           name: m.model_name || m.name || tr('(已删除)'),
-          iconUrl: window.ModelIcon?.resolveModelIconUrl(m) || m.series_icon_url || m.icon_url || '',
+          iconHtml: window.ModelIcon?.modelDisplayHtml?.(m, m.model_name || m.name || tr('(已删除)'), {
+            className: 'model-inline-icon',
+            escape: esc
+          }) || '',
           requests: reqs,
           valText: `${reqs.toLocaleString()} (${pct}%) · ${fmtBig(toks)}`
         };

@@ -104,7 +104,7 @@
           const current = keyModelName(key);
           const unbound = !key.current_model_id && !key.current_model_name;
           const name = keyName(key);
-          const currentButtonIcon = unbound ? '' : window.ModelIcon?.modelIconHtml({
+          const currentModel = unbound ? null : {
             id: key.current_model_id || '',
             model_id: key.current_model_id || '',
             name: key.current_model_name || key.current_model_id || '',
@@ -115,9 +115,13 @@
             provider_base_url: key.current_model_provider_base_url || '',
             series_icon_url: key.current_model_series_icon_url || '',
             icon_url: key.current_model_icon_url || ''
-          }, { className: 'ml-binding-inline-icon', escape: escapeHtml }) || (safeHttpUrl(key.current_model_series_icon_url)
-            ? `<img class="ml-binding-inline-icon" src="${escapeHtml(safeHttpUrl(key.current_model_series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
-            : '');
+          };
+          const currentButtonIcon = currentModel
+            ? (window.ModelIcon?.modelIconHtml(currentModel, {
+                className: 'ml-binding-inline-icon',
+                escape: escapeHtml
+              }) || '')
+            : '';
           return `<label class="ml-batch-key-card${selected ? ' is-selected' : ''}" data-batch-key-id="${escapeHtml(id)}">
             <input type="checkbox" class="ml-batch-key-card__check" value="${escapeHtml(id)}" ${selected ? 'checked' : ''}>
             <span class="ml-batch-key-card__body">
@@ -160,9 +164,10 @@
           const selected = state.selectedModelId === id;
           const provider = providerName(model);
           const meta = [provider, model.series].filter(Boolean).join(' · ');
-          const iconUrl = window.ModelIcon?.resolveModelIconUrl(model) || safeHttpUrl(model.series_icon_url);
-          const iconHtml = window.ModelIcon?.modelIconHtml(model, { className: 'ml-model-series-icon', escape: escapeHtml })
-            || (iconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '') || '';
+          const iconHtml = window.ModelIcon?.modelIconHtml(model, {
+            className: 'ml-model-series-icon',
+            escape: escapeHtml
+          }) || '';
           return `<label class="ml-batch-model-row${selected ? ' is-selected' : ''}" data-batch-model-id="${escapeHtml(id)}">
             <input type="radio" name="mlBatchBindModel" value="${escapeHtml(id)}" ${selected ? 'checked' : ''}>
             <span class="ml-batch-model-row__body">

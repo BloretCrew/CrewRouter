@@ -376,22 +376,51 @@ copyFullKey(key, btnEl) {
 
     _rebuildKeyModelPickerSeriesFilter() {
       const ctx = this._keyModelPicker;
-      const series = new Set();
+      const series = new Map();
+      const addSeries = (item) => {
+        const value = typeof item === 'string'
+          ? String(item).trim()
+          : String(item?.value || item?.series || item?.model_series || item?.name || item?.label || '').trim();
+        if (!value) return;
+        const iconUrl = typeof item === 'object' && item
+          ? String(item.series_icon_url || item.icon_url || '').trim()
+          : '';
+        const option = typeof item === 'object' && item
+          ? {
+              ...item,
+              value,
+              label: String(item.label || item.name || value),
+              name: String(item.name || value),
+              series: String(item.series || item.model_series || value),
+              model_series: String(item.model_series || item.series || value),
+              series_icon_url: String(item.series_icon_url || iconUrl),
+              icon_url: String(item.icon_url || iconUrl)
+            }
+          : { value, label: value, name: value, series: value, model_series: value, series_icon_url: '', icon_url: '' };
+        const existing = series.get(value);
+        if (!existing || (!existing.series_icon_url && iconUrl)) series.set(value, option);
+      };
+      for (const option of ctx?.data?.available_series_options || []) addSeries(option);
       if (ctx?.data) {
         for (const team of ctx.data.teams || []) {
           for (const provider of team.providers || []) {
             if (!provider.models_loaded) continue;
             for (const model of provider.models || []) {
-              if (model.series) series.add(model.series);
+              if (model.series) addSeries(model);
             }
           }
         }
       }
+      for (const name of ctx?.data?.available_series || []) addSeries(name);
       const select = document.getElementById('keyModelPickerSeries');
       if (!select) return;
       const prev = ctx?.seriesFilter || 'all';
+      const options = [...series.values()].sort((a, b) => a.value.localeCompare(b.value, 'zh-CN'));
       setHTML(select, '<blora-option value="all">' + t('全部系列') + '</blora-option>' +
-        [...series].sort().map(s => `<blora-option value="${escapeHtml(s)}">${escapeHtml(s)}</blora-option>`).join(''));
+        options.map(item => {
+          const icon = window.ModelIcon?.modelIconOptionAttr?.(item, escapeHtml) || '';
+          return `<blora-option value="${escapeHtml(item.value)}"${icon}>${escapeHtml(item.label || item.value)}</blora-option>`;
+        }).join(''));
       select.value = prev === 'all' || series.has(prev) ? prev : 'all';
       if (ctx) ctx.seriesFilter = select.value;
     }

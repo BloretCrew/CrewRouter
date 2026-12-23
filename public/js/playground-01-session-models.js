@@ -45,16 +45,7 @@
           const providerLabel = this.escapeHtml(String(provider || t('其他')));
           const mult = window.ModelMultiplier.format(
             window.ModelMultiplier.expected(m.expected_multiplier, m.model_multiplier));
-          const iconAttr = window.ModelIcon?.modelIconOptionAttr(m, this.escapeHtml)
-            || (() => {
-              const rawIconUrl = String(m.series_icon_url || '').trim();
-              const iconUrl = /^(?:https?:\/\/[^\s]+|\/icons\/[a-z0-9_./-]+)$/i.test(rawIconUrl)
-                && !rawIconUrl.includes('\\')
-                && !/[?#]/.test(rawIconUrl)
-                && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')
-                ? rawIconUrl : '';
-              return iconUrl ? ` data-icon="${this.escapeHtml(iconUrl)}"` : '';
-            })();
+          const iconAttr = window.ModelIcon?.modelIconOptionAttr(m, this.escapeHtml) || '';
           html += `<blora-option value="${id}"${iconAttr}>${label} · ${providerLabel} (${mult})</blora-option>`;
         });
       }

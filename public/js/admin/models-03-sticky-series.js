@@ -27,10 +27,13 @@
       const listEl = document.getElementById('batchSetSeriesModelsList');
       const selectedModels = this.modelsData.filter(m => ids.includes(m.id));
       setHTML(listEl, selectedModels.map(m => {
-        const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(m) || safeSeriesIconUrl(m.series_icon_url);
+        const seriesIconHtml = window.ModelIcon?.modelIconHtml(m, {
+          className: 'ml-batch-series-icon',
+          escape: escapeHtml
+        }) || '';
         return `
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
-          <span class="ml-batch-model-name">${seriesIconUrl ? `<img class="ml-batch-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
+          <span class="ml-batch-model-name">${seriesIconHtml}<span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span></span>
           <span style="color:var(--muted-foreground);">${t('当前系列:')} ${escapeHtml(m.series || t('无'))}</span>
         </div>
       `;
@@ -94,12 +97,47 @@
       try {
         const select = document.getElementById('newSeriesName');
         setHTML(select, '<blora-option value="">' + t('选择系列...') + '</blora-option>');
-        const seriesSet = new Set();
+        const response = await fetch('/api/admin/series-icon-options');
+        const options = response.ok ? await response.json() : [];
+        const byName = new Map();
+        for (const option of Array.isArray(options) ? options : []) {
+          const name = typeof option === 'string'
+            ? option
+            : String(option?.name || option?.value || option?.series || option?.label || '').trim();
+          if (!name) continue;
+          const iconUrl = typeof option === 'object' && option
+            ? String(option.series_icon_url || option.icon_url || '').trim()
+            : '';
+          const normalized = typeof option === 'object' && option
+            ? {
+                ...option,
+                value: name,
+                label: String(option.label || option.name || name),
+                name,
+                series: String(option.series || option.model_series || name),
+                model_series: String(option.model_series || option.series || name),
+                series_icon_url: iconUrl,
+                icon_url: String(option.icon_url || iconUrl)
+              }
+            : { value: name, label: name, name, series: name, model_series: name, series_icon_url: '', icon_url: '' };
+          if (!byName.has(name) || (!byName.get(name).series_icon_url && iconUrl)) byName.set(name, normalized);
+        }
         this.modelsData.forEach(m => {
-          if (m.series) seriesSet.add(m.series);
+          const name = String(m?.series || '').trim();
+          if (!name || byName.has(name)) return;
+          byName.set(name, {
+            ...m,
+            value: name,
+            label: name,
+            name,
+            series: name,
+            model_series: name
+          });
         });
-        Array.from(seriesSet).sort().forEach(name => {
-          appendHTML(select, `<blora-option value="${escapeHtml(name)}">${escapeHtml(name)}</blora-option>`);
+        const series = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+        series.forEach(item => {
+          const icon = window.ModelIcon?.modelIconOptionAttr?.(item, escapeHtml) || '';
+          appendHTML(select, `<blora-option value="${escapeHtml(item.name)}"${icon}>${escapeHtml(item.label || item.name)}</blora-option>`);
         });
       } catch (error) {
         console.error(t('加载系列列表失败:'), error);
@@ -231,9 +269,12 @@
         if (response.ok) {
           const data = await response.json();
           const tbody = document.getElementById('batchAdjustByRefPreviewBody');
-          setHTML(tbody, data.preview.map(m => `
+          setHTML(tbody, data.preview.map(m => {
+            const modelLabel = m.name || m.upstream_model_id || m.id;
+            const modelHtml = window.ModelIcon?.modelDisplayHtml?.(m, modelLabel, { className: 'ml-batch-series-icon', escape: escapeHtml }) || escapeHtml(modelLabel);
+            return `
             <tr>
-              <td style="padding:6px 8px;border-bottom:1px solid var(--border);">${m.name || m.id}</td>
+              <td style="padding:6px 8px;border-bottom:1px solid var(--border);">${modelHtml}${m.upstream_model_id && m.upstream_model_id !== modelLabel ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;">${escapeHtml(m.upstream_model_id)}</div>` : ''}</td>
               <td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);">¥${m.current_input.toFixed(4)}</td>
               <td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);color:var(--muted-foreground);">${m.ref_input > 0 ? '¥' + m.ref_input.toFixed(4) : '-'}</td>
               <td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);font-weight:600;color:var(--brand-blue);">${m.new_input != null ? '¥' + m.new_input.toFixed(4) : '-'}</td>
@@ -241,7 +282,8 @@
               <td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);color:var(--muted-foreground);">${m.ref_output > 0 ? '¥' + m.ref_output.toFixed(4) : '-'}</td>
               <td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);font-weight:600;color:var(--brand-blue);">${m.new_output != null ? '¥' + m.new_output.toFixed(4) : '-'}</td>
             </tr>
-          `).join(''));
+          `;
+          }).join(''));
           document.getElementById('batchAdjustByRefPreview').style.display = 'block';
           document.getElementById('batchAdjustByRefConfirmBtn').style.display = 'inline-flex';
         } else {

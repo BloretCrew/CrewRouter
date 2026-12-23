@@ -205,7 +205,7 @@
                 <td><code>${escapeHtml(String(r.record_id))}</code></td>
                 <td>${escapeHtml(fmtTime(r.created_at))}</td>
                 <td>${escapeHtml(r.username || String(r.user_id ?? '-'))}</td>
-                <td>${escapeHtml(r.model_id || '-')}</td>
+                <td>${window.ModelIcon?.modelDisplayHtml?.(r, r.model_name || r.model_id || '-', { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(r.model_name || r.model_id || '-')}</td>
                 <td>${this._usageRequestSourceBadge(r.request_source)}</td>
               </tr>`).join('')}
             </tbody>

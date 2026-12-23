@@ -18,18 +18,10 @@
       return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
     } catch (_) { return ''; }
   };
-  const seriesIconHtml = (model, esc) => {
-    if (!model || typeof model !== 'object') return '';
-    if (window.ModelIcon?.modelIconHtml) {
-      return window.ModelIcon.modelIconHtml(model, { className: 'script-ai-model-series-icon', escape: esc });
-    }
-    const resolvedUrl = safeSeriesIconUrl(model.series_icon_url)
-      || safeSeriesIconUrl(model.icon_url)
-      || '/icons/series/generic-model.svg';
-    return resolvedUrl
-      ? `<img class="script-ai-model-series-icon" src="${esc(resolvedUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
-      : '';
-  };
+  const seriesIconHtml = (model, esc) => window.ModelIcon?.modelIconHtml(model, {
+    className: 'script-ai-model-series-icon',
+    escape: esc
+  }) || '';
   Object.assign(parts, {
     _getScriptAiModel() {
       try {
@@ -37,11 +29,14 @@
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (parsed && parsed.id) {
-          parsed.series_icon_url = safeSeriesIconUrl(parsed.series_icon_url);
-          parsed.icon_url = safeSeriesIconUrl(parsed.icon_url);
-          parsed.series_icon_url = window.ModelIcon?.resolveModelIconUrl(parsed)
-            || parsed.series_icon_url
+          parsed.series = parsed.series || '';
+          parsed.alias = parsed.alias || '';
+          parsed.upstream_model_id = parsed.upstream_model_id || '';
+          parsed.provider_name = parsed.provider_name || '';
+          parsed.provider_base_url = parsed.provider_base_url || '';
+          parsed.series_icon_url = safeSeriesIconUrl(window.ModelIcon?.resolveModelIconUrl(parsed, { fallback: true }))
             || '/icons/series/generic-model.svg';
+          parsed.icon_url = safeSeriesIconUrl(parsed.icon_url);
           return parsed;
         }
       } catch (e) { /* ignore */ }
@@ -64,7 +59,9 @@
         provider_name: model.provider_name || model.provider || '',
         provider_base_url: model.provider_base_url || model.base_url || '',
         icon_url: safeSeriesIconUrl(model.icon_url),
-        series_icon_url: safeSeriesIconUrl(model.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(model) || '/icons/series/generic-model.svg')
+        series_icon_url: safeSeriesIconUrl(window.ModelIcon?.resolveModelIconUrl(model, { fallback: true }))
+          || safeSeriesIconUrl(model.series_icon_url)
+          || '/icons/series/generic-model.svg'
       };
       localStorage.setItem(this._SCRIPT_AI_MODEL_STORAGE_KEY, JSON.stringify(value));
       this._scriptAiModel = value;
@@ -172,7 +169,9 @@
               provider_name: m.provider_name || '',
               provider_base_url: m.provider_base_url || '',
               icon_url: safeSeriesIconUrl(m.icon_url),
-              series_icon_url: safeSeriesIconUrl(m.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(m) || '/icons/series/generic-model.svg')
+              series_icon_url: safeSeriesIconUrl(window.ModelIcon?.resolveModelIconUrl(m, { fallback: true }))
+                || safeSeriesIconUrl(m.series_icon_url)
+                || '/icons/series/generic-model.svg'
             };
             this._setScriptAiModel(value);
             onSelect?.(value);
@@ -190,18 +189,6 @@
         // 仅展示已启用模型；供应商 Key 是否可用由后端 tryAiRequest 再校验
         models = (Array.isArray(all) ? all : [])
           .filter(m => m && m.enabled !== false)
-          .map(m => ({
-            id: m.id,
-            model_id: m.model_id || m.id,
-            name: m.name || m.alias || m.id,
-            series: m.series || '',
-            alias: m.alias || '',
-            upstream_model_id: m.upstream_model_id || '',
-            provider_name: m.provider_name || m.provider || '',
-            provider_base_url: m.provider_base_url || m.base_url || '',
-            icon_url: safeSeriesIconUrl(m.icon_url),
-            series_icon_url: safeSeriesIconUrl(m.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(m) || '/icons/series/generic-model.svg')
-          }))
           .sort((a, b) => {
             const pa = (a.provider_name || '').localeCompare(b.provider_name || '', 'zh');
             if (pa !== 0) return pa;
@@ -210,18 +197,7 @@
         if (selected?.id) {
           const latest = models.find(m => String(m.id) === String(selected.id));
           if (latest) {
-            const refreshed = {
-              id: latest.id,
-              model_id: latest.model_id || latest.id,
-              name: latest.name || latest.id,
-              series: latest.series || '',
-              alias: latest.alias || '',
-              upstream_model_id: latest.upstream_model_id || '',
-              provider_name: latest.provider_name || '',
-              provider_base_url: latest.provider_base_url || '',
-              icon_url: safeSeriesIconUrl(latest.icon_url),
-              series_icon_url: safeSeriesIconUrl(latest.series_icon_url) || (window.ModelIcon?.resolveModelIconUrl(latest) || '/icons/series/generic-model.svg')
-            };
+            const refreshed = latest;
             this._setScriptAiModel(refreshed);
             const currentEl = document.querySelector('.script-ai-model-picker-current');
             if (currentEl) setHTML(currentEl, `${t('当前：')}${this._formatScriptAiModelLabel(refreshed)}`);

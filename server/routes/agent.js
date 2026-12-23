@@ -43,6 +43,9 @@ const {
   toAnthropicMessages
 } = require('../utils/agent-loop');
 const { createModelIdentity, normalizeModel } = require('../utils/model-identity');
+const { attachModelSeriesIcons } = require('../utils/model-series');
+const { hub } = require('../utils/agent-connector-hub');
+const { consumeRateLimit } = require('../utils/agent-connector-security');
 const { recordAgentUsage, assertHasBalance, logAgentError } = require('../utils/agent-billing');
 const {
   readAgentUploads,
@@ -91,6 +94,7 @@ async function loadUsableModel(userId, modelId) {
   const result = await pool.query(
     `SELECT m.id, m.name, m.provider, m.enabled, m.series, m.alias,
             m.icon_url,
+            p.name AS provider_name, p.base_url AS provider_base_url,
             COALESCE(m.output_kind, 'chat') AS output_kind,
             COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
             m.model_multiplier
@@ -102,6 +106,7 @@ async function loadUsableModel(userId, modelId) {
      LIMIT 1`,
     [userId, modelId]
   );
+  await attachModelSeriesIcons(pool, result.rows);
   return result.rows[0] || null;
 }
 

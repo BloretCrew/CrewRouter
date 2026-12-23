@@ -257,8 +257,9 @@
         const bar = this._ensureStatsFilterBar();
         if (bar) {
           if (data.models) bar.setOptions('model_id', data.models.map(m => ({
-            value: m.model_id, label: m.name,
-            series_icon_url: m.series_icon_url || '', icon_url: m.icon_url || '', series: m.series || ''
+            ...m,
+            value: m.model_id,
+            label: m.name
           })));
           if (data.providers) bar.setOptions('provider_id', data.providers.map(p => ({ value: p.provider_id, label: p.name })));
           if (data.teams) bar.setOptions('team_id', data.teams.map(tm => ({ value: String(tm.id), label: tm.name })));

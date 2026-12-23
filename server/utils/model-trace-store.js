@@ -25,6 +25,14 @@ function configurationHash(model) {
   delete copy.api_keys;
   delete copy.series_icon_url;
   delete copy.icon_url;
+  delete copy.series;
+  delete copy.model_series;
+  delete copy.alias;
+  delete copy.model_icon_url;
+  delete copy.current_model_icon_url;
+  delete copy.provider_base_url;
+  delete copy.base_url;
+  delete copy.provider_name;
   return createHash('sha256').update(JSON.stringify(copy)).digest('hex');
 }
 
@@ -43,7 +51,8 @@ function createStore({ pool, getKeys }) {
   }
 
   async function targets(userId, db = pool, modelId = null) {
-    const result = await db.query(`SELECT m.id, m.name, m.upstream_model_id, m.model_multiplier, m.cache_multiplier,
+    const result = await db.query(`SELECT m.id, m.name, m.upstream_model_id, m.alias, m.series, m.icon_url,
+      m.model_multiplier, m.cache_multiplier,
       p.id AS provider_id, p.name AS provider_name, p.base_url, p.format,
       p.api_key, p.api_keys, p.key_mode, p.proxy_pool, p.proxy_subscription_url,
       p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system,
@@ -58,6 +67,10 @@ function createStore({ pool, getKeys }) {
         AND ($2::text IS NULL OR m.id = $2)
       ORDER BY m.name`, [userId, modelId]);
     const rows = result.rows.filter(row => ['openai', 'anthropic', 'responses', 'gemini'].includes(row.format || 'openai'));
+    for (const row of rows) {
+      row.provider_base_url = row.provider_base_url || row.base_url || '';
+      row.model_series = row.model_series || row.series || '';
+    }
     await attachModelSeriesIcons(db, rows);
     return rows;
   }
@@ -115,8 +128,11 @@ function createStore({ pool, getKeys }) {
         FROM model_trace_jobs`, [userId, model.provider_id])).rows[0];
       if (Number(counts.active) >= 1 || Number(counts.supplier) >= 2 || Number(counts.daily) >= 20 || Number(counts.recent) >= 2) fail('检测任务已达到并发或频率限制', 429);
       await checkFunds(db, user, model, model.team_id);
-      const target = { model_id: model.id, model_name: model.name, upstream_model_id: model.upstream_model_id || model.name || model.id,
-        series_icon_url: model.series_icon_url || '',
+      const target = { model_id: model.id, model_name: model.name,
+        upstream_model_id: model.upstream_model_id || model.name || model.id,
+        alias: model.alias || '', series: model.series || '', model_series: model.model_series || model.series || '',
+        icon_url: model.icon_url || '', series_icon_url: model.series_icon_url || '',
+        provider_base_url: model.provider_base_url || model.base_url || '',
         provider_id: model.provider_id, provider_name: model.provider_name, key_id,
         key_label: entry.label || `Key ${getKeys(model).findIndex(item => keyId(item.key) === key_id) + 1}`,
         protocol: model.format || 'openai', model_multiplier: normalizeModelMultiplier(model.model_multiplier),
@@ -233,17 +249,32 @@ function createStore({ pool, getKeys }) {
         let modelRow = null;
         if (modelId) {
           try {
-            modelRow = (await pool.query('SELECT id, name, upstream_model_id, series FROM models WHERE id=$1', [modelId])).rows[0] || null;
-          } catch (_) { modelRow = null; }
+            modelRow = (await pool.query(`SELECT m.id, m.name, m.upstream_model_id, m.alias, m.series, m.icon_url,
+              p.name AS provider_name, p.base_url AS provider_base_url
+              FROM models m LEFT JOIN providers p ON p.id = m.provider WHERE m.id=$1`, [modelId])).rows[0] || null;
+          } catch (_) {
+            try {
+              modelRow = (await pool.query('SELECT id, name, upstream_model_id, series FROM models WHERE id=$1', [modelId])).rows[0] || null;
+            } catch (_) { modelRow = null; }
+          }
         }
         const iconTarget = {
           ...targetSnapshot,
           series: modelRow?.series ?? targetSnapshot.series ?? '',
           upstream_model_id: targetSnapshot.upstream_model_id || modelRow?.upstream_model_id || '',
-          name: targetSnapshot.model_name || modelRow?.name || ''
+          name: targetSnapshot.model_name || modelRow?.name || '',
+          alias: targetSnapshot.alias || modelRow?.alias || '',
+          icon_url: targetSnapshot.icon_url || modelRow?.icon_url || '',
+          provider_name: targetSnapshot.provider_name || modelRow?.provider_name || '',
+          provider_base_url: targetSnapshot.provider_base_url || modelRow?.provider_base_url || ''
         };
         await attachModelSeriesIcons(pool, [iconTarget]);
         targetSnapshot.series_icon_url = iconTarget.series_icon_url || '';
+        targetSnapshot.series = iconTarget.series || targetSnapshot.series || '';
+        targetSnapshot.model_series = targetSnapshot.model_series || targetSnapshot.series;
+        targetSnapshot.upstream_model_id = iconTarget.upstream_model_id || targetSnapshot.upstream_model_id || '';
+        targetSnapshot.alias = iconTarget.alias || targetSnapshot.alias || '';
+        targetSnapshot.provider_base_url = iconTarget.provider_base_url || targetSnapshot.provider_base_url || '';
       }
       job.target = targetSnapshot;
     }

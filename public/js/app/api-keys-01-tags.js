@@ -174,8 +174,10 @@
         icon_url: key.current_model_icon_url || ''
       } : null;
       const iconHtml = hasModel
-        ? (window.ModelIcon?.modelIconHtml(routePillModel, { className: 'api-key-route-pill-icon', escape: escapeHtml })
-          || (safeHttpUrl(key.current_model_series_icon_url) ? `<img class="api-key-route-pill-icon" src="${escapeHtml(safeHttpUrl(key.current_model_series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''))
+        ? (window.ModelIcon?.modelIconHtml(routePillModel, {
+            className: 'api-key-route-pill-icon',
+            escape: escapeHtml
+          }) || '')
         : '';
       return `
         <div class="api-key-route-pill-wrap">
@@ -217,8 +219,10 @@
           ${queue.map((item, i) => {
             const name = item.name || item.model_id || item.id || t('未知模型');
             const isPrimary = i === 0;
-            const iconHtml = window.ModelIcon?.modelIconHtml(item, { className: 'api-key-route-queue-icon', escape: escapeHtml })
-              || (safeHttpUrl(item.series_icon_url) ? `<img class="api-key-route-queue-icon" src="${escapeHtml(safeHttpUrl(item.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '');
+            const iconHtml = window.ModelIcon?.modelIconHtml(item, {
+              className: 'api-key-route-queue-icon',
+              escape: escapeHtml
+            }) || '';
             return `<li class="api-key-route-queue-tip-item${isPrimary ? ' is-primary' : ''}">
               <span class="api-key-route-queue-tip-order">${i + 1}</span>
               ${iconHtml}

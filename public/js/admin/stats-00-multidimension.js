@@ -135,14 +135,28 @@
         const rightLabel = escapeHtml(item.right || t('未知'));
         const leftModel = leftIsModel ? {
           id: item.leftId || '',
+          model_id: item.leftId || '',
           name: item.left || '',
           series: item.leftSeries || item.series || '',
+          model_series: item.leftSeries || item.series || '',
+          upstream_model_id: item.leftUpstreamModelId || '',
+          alias: item.leftAlias || '',
+          provider_name: item.leftProviderName || '',
+          provider_base_url: item.leftProviderBaseUrl || '',
+          icon_url: item.leftModelIconUrl || '',
           series_icon_url: item.leftSeriesIconUrl || item.leftIconUrl || item.series_icon_url || ''
         } : null;
         const rightModel = rightIsModel ? {
           id: item.rightId || '',
+          model_id: item.rightId || '',
           name: item.right || '',
           series: item.rightSeries || item.series || '',
+          model_series: item.rightSeries || item.series || '',
+          upstream_model_id: item.rightUpstreamModelId || '',
+          alias: item.rightAlias || '',
+          provider_name: item.rightProviderName || '',
+          provider_base_url: item.rightProviderBaseUrl || '',
+          icon_url: item.rightModelIconUrl || '',
           series_icon_url: item.rightSeriesIconUrl || item.rightIconUrl || item.series_icon_url || ''
         } : null;
         const left = leftModel && window.ModelIcon?.modelDisplayHtml?.(leftModel, item.left || t('未知'), { className: 'model-inline-icon', escape: escapeHtml }) || leftLabel;

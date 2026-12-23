@@ -33,10 +33,14 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
     const { bank, metadata } = await loadBank();
     const candidates = bank.models.map(model => ({
       id: model.id,
+      model_id: model.id,
       name: model.display_name,
+      display_name: model.display_name,
+      model_name: model.display_name,
       family: model.family,
       series: model.family || model.series || '',
-      upstream_model_id: model.upstream_model_id || model.id || ''
+      upstream_model_id: model.upstream_model_id || model.id || '',
+      alias: model.alias || ''
     }));
     await attachModelSeriesIcons(pool, candidates).catch(() => candidates);
     res.json({ ...metadata, version: metadata.algorithm_version, bank_version: metadata.bank_hash,
@@ -46,9 +50,12 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
 
   router.get('/targets', action(async (req, res) => {
     const models = await store.targets(req.session.user.id);
-    res.json({ targets: models.map(model => ({ model_id: model.id, model_name: model.name,
-      provider_id: model.provider_id, provider_name: model.provider_name, protocol: model.format || 'openai',
+    res.json({ targets: models.map(model => ({ model_id: model.id, model_name: model.name, name: model.name,
+      alias: model.alias || '', series: model.series || '', model_series: model.model_series || model.series || '',
+      upstream_model_id: model.upstream_model_id || '', icon_url: model.icon_url || '',
       series_icon_url: model.series_icon_url || '',
+      provider_id: model.provider_id, provider_name: model.provider_name,
+      provider_base_url: model.provider_base_url || model.base_url || '', protocol: model.format || 'openai',
       keys: getKeys(model).map((entry, index) => ({ id: keyId(entry.key), key_id: keyId(entry.key), label: entry.label || `Key ${index + 1}`, enabled: entry.enabled !== false })).filter(entry => entry.enabled),
       budget: 3, max_output_tokens: MAX_OUTPUT_TOKENS, max_input_tokens: MAX_INPUT_TOKENS, timeout_ms: 60000,
       estimated_max_points_per_probe: Math.ceil((MAX_INPUT_TOKENS + MAX_OUTPUT_TOKENS) * normalizeModelMultiplier(model.model_multiplier) / 100) / 10000 })) });

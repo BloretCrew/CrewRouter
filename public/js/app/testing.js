@@ -551,6 +551,15 @@
           || this._getLibraryModelTestLookup?.()?.get(modelIdentity)?.[0]?.model
           || null) : null;
         const iconModel = lookupModel || {
+          id: modelIdentity,
+          model_id: modelIdentity,
+          name: r.model || modelIdentity,
+          series: r.series || '',
+          model_series: r.series || '',
+          alias: r.alias || '',
+          upstream_model_id: r.upstream_model_id || '',
+          provider_name: r.provider_name || r.provider || '',
+          provider_base_url: r.provider_base_url || r.provider_url || '',
           series_icon_url: r.series_icon_url || '',
           icon_url: r.icon_url || ''
         };

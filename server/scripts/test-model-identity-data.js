@@ -23,6 +23,12 @@ const read = file => (file === 'routes/user.js' || file === 'routes/admin.js' ||
   : fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const row = { id: 7, user_id: 41, requested_model: '=client', resolved_model: 'route', response_model: 'upstream', tokens_used: 12, prompt_tokens: 8, completion_tokens: 4, cost: '0.125', created_at: new Date('2026-01-01T00:00:00Z') };
+const TRACE_EVENT_SELECT = (() => {
+  const traceSource = fs.readFileSync(path.join(__dirname, '../routes/user/trace-sessions.js'), 'utf8');
+  const match = /const TRACE_EVENT_SELECT = `([\s\S]*?)`;/.exec(traceSource);
+  if (!match) throw new Error('node:test fixture missing TRACE_EVENT_SELECT');
+  return match[1];
+})();
 
 function functionSource(source, name) {
   const start = source.indexOf(`function ${name}(`);
@@ -43,6 +49,24 @@ function loadHandler(file, route, pool, dependencies = {}) {
     ...filters,
     ...require('../utils/usage-request-source-sql'),
     csvEscape, sendUsageLogsExport,
+    attachModelSeriesIconsInMemory: require('../utils/model-series').attachModelSeriesIconsInMemory,
+    TRACE_EVENT_SELECT,
+    attachTraceEventModels: (rows) => (rows || []).map(row => ({
+      ...row,
+      model: {
+        id: row.resolved_model_id || row.model_id || '',
+        model_id: row.resolved_model_id || row.model_id || '',
+        name: row.model_name || row.model_id || '',
+        alias: row.model_alias || '',
+        upstream_model_id: row.model_upstream_id || row.model_id || '',
+        series: row.model_series || '',
+        model_series: row.model_series || '',
+        icon_url: row.model_icon_url || '',
+        series_icon_url: row.model_series_icon_url || '',
+        provider_name: row.provider_name || '',
+        provider_base_url: row.provider_base_url || ''
+      }
+    })),
     analyzeMessages: () => ({}),
     ...dependencies
   };

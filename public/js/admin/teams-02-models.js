@@ -42,7 +42,10 @@
       const modelMult = window.ModelMultiplier.format(m.model_multiplier);
       const isDisabled = !m.enabled;
       const isProviderDisabled = m.provider_enabled === false;
-      const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(m) || safeHttpUrl(m.series_icon_url);
+      const seriesIconHtml = window.ModelIcon?.modelIconHtml(m, {
+        className: 'ml-model-series-icon',
+        escape: escapeHtml
+      }) || '';
       const benchmarkRankings = window.BenchmarkRankings?.render
         ? window.BenchmarkRankings.render(m, { t, locale: document.documentElement.lang || undefined })
         : '';
@@ -54,7 +57,7 @@
         <div class="model-library-item admin-team-model-item ${isDisabled ? 'is-disabled' : ''}" data-model-id="${escapeHtml(modelId)}" style="cursor:default;${isDisabled ? 'opacity:0.72;' : ''}">
           <div class="model-library-item-info">
             <div class="model-library-item-name">
-              ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}
+              ${seriesIconHtml}
               <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
                           <div class="model-item-badges">
                 ${renderProviderNameTag(m.provider_name || m.provider)}

@@ -40,7 +40,7 @@ function adminUsageOverviewSql(groupedSql) {
     FROM top_teams
     UNION ALL
     SELECT dimensions, NULL, request_source, requests, tokens, NULL, NULL, cached_tokens, cost,
-      NULL, NULL, name, model_id, model_series, model_icon_url, model_alias,
+      NULL, NULL, member_name, model_id, model_series, model_icon_url, model_alias,
       model_upstream_model_id, model_provider_name, model_provider_base_url
     FROM (${usageCatalogRankingsSql()}) catalog
     )

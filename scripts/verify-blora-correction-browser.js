@@ -90,7 +90,7 @@ function installFixtures() {
   const originalInit = express.application.init;
   express.application.init = function () {
     originalInit.call(this);
-    this.use((req, res, next) => {
+    this.use(async (req, res, next) => {
       const url = new URL(req.url, base);
       if (url.pathname === '/__blora-test/tokens.css') return res.type('css').send(fs.readFileSync(path.join(path.dirname(require.resolve('@bloret-crew/blora-design/package.json')), 'dist/tokens.css')));
       if (url.pathname === '/__blora-test/palettes.css') return res.type('css').send(fs.readFileSync(path.join(path.dirname(require.resolve('@bloret-crew/blora-design/package.json')), 'dist/tokens.themes.css')));
@@ -101,6 +101,8 @@ function installFixtures() {
         return res.type('css').sendFile(path.join(root,skin.file));
       }
       const data = require('../server/demo/data');
+      if (url.pathname === '/__blora-test/set-real-icon-models' && req.method === 'POST') { let raw = ''; req.setEncoding('utf8'); for await (const chunk of req) raw += chunk; global.__realIconModels = JSON.parse(raw).models || []; console.log(`[icon-fixture] stored ${global.__realIconModels.length}`); return res.json({ ok: true, count: global.__realIconModels.length }); }
+      if (req.method === 'GET' && url.pathname === '/api/user/model-library') { console.log(`[icon-fixture] serve ${global.__realIconModels?.length || 0}`); if (global.__realIconModels) return res.json({ teams: [{ team_id: 'real-icon-fixture', team_name: 'Icon verification models', is_personal: true, is_default: true, providers: [{ provider_id: 'real-icon-fixture-provider', provider_name: 'Icon verification provider', provider_enabled: true, model_count: global.__realIconModels.length, visible_model_count: global.__realIconModels.length, hidden_model_count: 0, models_loaded: true, models: global.__realIconModels }] }], starred_models: [], available_series: [], available_series_options: [], total_models: global.__realIconModels.length }); }
       if (/^\/api\/user\/providers\/quota(?:\/refresh)?$/.test(url.pathname)) return res.json(quotaFixture());
       if (req.method === 'GET' && /^\/api\/(?:user|admin)\/stats\/provider-quota$/.test(url.pathname)) return res.json({ summary: { success: 3, total: 3 }, accounts: [
         { provider_id: 'openai', provider_name: 'OpenAI', account_id: 'oa1', label: 'Key 1', kind: 'window', unit: 'percent', window_key: 'monthly', used_percent: 42, status: 'success', observed_at: new Date().toISOString() },

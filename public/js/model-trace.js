@@ -63,6 +63,61 @@ function ranking(result) {
   const values = result.results || result.model_ranking || result.models || result.ranking || result.candidates || result.model_probabilities || [];
   return Array.isArray(values) ? values : Object.entries(values).map(([name, probability]) => ({ name, probability }));
 }
+function traceNormalizeIdentity(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
+function traceCandidateMatches(entry, candidate) {
+  const identities = [entry?.model, entry?.model_id, entry?.id, entry?.display_name, entry?.model_name, entry?.name, entry?.label, entry?.family]
+    .map(traceNormalizeIdentity)
+    .filter(Boolean);
+  const candidateIds = [candidate?.id, candidate?.model_id, candidate?.name, candidate?.display_name, candidate?.model_name, candidate?.family, candidate?.label]
+    .map(traceNormalizeIdentity)
+    .filter(Boolean);
+  return identities.length > 0 && candidateIds.some(id => identities.includes(id));
+}
+function traceModelForIcon(entry) {
+  const candidates = Array.isArray(bankSummary?.candidates) ? bankSummary.candidates : [];
+  const matched = candidates.find(candidate => traceCandidateMatches(entry, candidate)) || null;
+  const model = { ...(matched || {}), ...(entry || {}) };
+  if (!model.series && model.model_series) model.series = model.model_series;
+  if (!model.series && matched?.series) model.series = matched.series;
+  if (!model.upstream_model_id && matched?.upstream_model_id) model.upstream_model_id = matched.upstream_model_id;
+  if (!model.model_series && model.series) model.model_series = model.series;
+  if (!model.model_id && (model.id || model.model)) model.model_id = model.id || model.model;
+  if (!model.alias && matched?.alias) model.alias = matched.alias;
+  if (!model.series_icon_url && matched?.series_icon_url) model.series_icon_url = matched.series_icon_url;
+  if (!model.icon_url && matched?.icon_url) model.icon_url = matched.icon_url;
+  if (!model.provider_name && matched?.provider_name) model.provider_name = matched.provider_name;
+  if (!model.provider_base_url && matched?.provider_base_url) model.provider_base_url = matched.provider_base_url;
+  return model;
+}
+function traceModelIconUrl(entry) {
+  const model = traceModelForIcon(entry);
+  const fallback = globalThis.ModelIcon?.GENERIC_MODEL_ICON || '/icons/series/generic-model.svg';
+  return globalThis.ModelIcon?.resolveModelIconUrl?.(model, { fallback: false })
+    || globalThis.ModelIcon?.safeIconUrl?.(model.series_icon_url)
+    || globalThis.ModelIcon?.safeIconUrl?.(model.icon_url)
+    || globalThis.ModelIcon?.resolveModelIconUrl?.(model, { fallback: true })
+    || fallback;
+}
+function traceModelIconHtml(entry, options = {}) {
+  const model = traceModelForIcon(entry);
+  const className = options.className || 'trace-model-icon';
+  const rendered = globalThis.ModelIcon?.modelIconHtml?.(model, {
+    className,
+    escape: esc,
+    lazy: options.lazy !== false
+  });
+  if (rendered) return rendered;
+  const loading = options.lazy === false ? '' : ' loading="lazy"';
+  return `<img class="${esc(className)}" src="${esc(traceModelIconUrl(model))}" alt=""${loading} onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
+}
+function traceModelIconOptionAttr(target) {
+  const model = traceModelForIcon(target);
+  const rendered = globalThis.ModelIcon?.modelIconOptionAttr?.(model, esc);
+  if (rendered) return rendered;
+  return ` data-icon="${esc(traceModelIconUrl(model))}"`;
+}
 function best(job) {
   const first = ranking(job.result)[0];
   return first ? (first.display_name || first.model || first.model_name || first.name || first.label || '') : '';
@@ -72,44 +127,7 @@ function usage(job) {
 }
 function resultHTML(result, valid) {
   if (!result) return `<p>${esc(tr('暂无归因结果'))}</p>`;
-  const genericIcon = '/icons/series/generic-model.svg';
-  const safeIcon = (value) => {
-    const shared = globalThis.ModelIcon?.safeIconUrl?.(value);
-    if (shared) return shared;
-    const raw = String(value ?? '').trim();
-    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
-    if (raw.startsWith('/')) {
-      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
-      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
-      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
-    }
-    if (!/^https?:\/\//i.test(raw)) return '';
-    try {
-      const url = new URL(raw);
-      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
-    } catch (_) {
-      return '';
-    }
-  };
-  const normalizeIdentity = (value) => String(value ?? '').trim().toLowerCase();
-  const candidates = Array.isArray(bankSummary?.candidates) ? bankSummary.candidates : [];
-  const iconUrlFor = (entry) => {
-    const explicit = safeIcon(entry?.series_icon_url)
-      || safeIcon(entry?.icon_url)
-      || safeIcon(entry?.model_icon_url);
-    if (explicit) return explicit;
-    const identities = [entry?.model, entry?.model_id, entry?.id, entry?.display_name, entry?.model_name, entry?.name, entry?.family]
-      .map(normalizeIdentity)
-      .filter(Boolean);
-    const matched = candidates.find(candidate => {
-      const candidateIds = [candidate?.id, candidate?.name, candidate?.family]
-        .map(normalizeIdentity)
-        .filter(Boolean);
-      return candidateIds.some(id => identities.includes(id));
-    });
-    return safeIcon(matched?.series_icon_url) || safeIcon(matched?.icon_url) || genericIcon;
-  };
-  const iconHTML = (entry) => `<img class="trace-model-icon" src="${esc(iconUrlFor(entry))}" alt="" loading="lazy" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
+  const iconHTML = (entry) => traceModelIconHtml(entry);
   const versionOf = (value) => typeof value === 'string' ? value : value?.bank_hash || value?.algorithm_version || value?.source_commit;
   const version = versionOf(result.bank_version) || versionOf(result.version) || versionOf(result.metadata) || versionOf(bankSummary?.bank_version) || versionOf(bankSummary?.version) || versionOf(bankSummary);
   const models = ranking(result);
@@ -125,27 +143,7 @@ function resultHTML(result, valid) {
 }
 function taskHTML(job) {
   const target = jobTarget(job);
-  const genericIcon = '/icons/series/generic-model.svg';
-  const safeIcon = (value) => {
-    const shared = globalThis.ModelIcon?.safeIconUrl?.(value);
-    if (shared) return shared;
-    const raw = String(value ?? '').trim();
-    if (!raw || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '';
-    if (raw.startsWith('/')) {
-      if (raw.startsWith('//') || /[?#]/.test(raw)) return '';
-      if (!/^\/icons\/[a-z0-9_./-]+$/i.test(raw)) return '';
-      return raw.split('/').some(segment => segment === '.' || segment === '..') ? '' : raw;
-    }
-    if (!/^https?:\/\//i.test(raw)) return '';
-    try {
-      const url = new URL(raw);
-      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? url.href : '';
-    } catch (_) {
-      return '';
-    }
-  };
-  const taskIconUrl = safeIcon(target.series_icon_url) || safeIcon(target.icon_url) || genericIcon;
-  const taskIcon = `<img class="trace-model-icon" src="${esc(taskIconUrl)}" alt="" loading="lazy" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
+  const taskIcon = traceModelIconHtml(target);
   const result = job.result;
   const first = ranking(result)[0];
   const values = result?.family_probabilities || result?.family_ranking || result?.families || [];
@@ -246,8 +244,7 @@ function renderSelection(state, modelId, providerId, parentJobId) {
   state.parentJobId = parentJobId;
   state.choices = choices;
   const modelOptions = choices.map(target => {
-    const iconAttr = globalThis.ModelIcon?.modelIconOptionAttr?.(target, esc)
-      || ` data-icon="${esc(target.series_icon_url || target.icon_url || globalThis.ModelIcon?.GENERIC_MODEL_ICON || '/icons/series/generic-model.svg')}"`;
+    const iconAttr = traceModelIconOptionAttr(target);
     return `<blora-option value="${esc(targetId(target))}"${iconAttr}>${esc(target.model_name || target.name)} · ${esc(target.provider_name)}</blora-option>`;
   }).join('');
   put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p>${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><label>${esc(tr('目标模型'))}<blora-select class="trace-select" data-trace-model aria-label="${esc(tr('目标模型'))}" value="${esc(selected ? targetId(selected) : '')}">${modelOptions}</blora-select></label><label>${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；无自动重试。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p>${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'))}${button('close', t('关闭'))}</div>`);
@@ -311,9 +308,7 @@ function renderJob(job) {
   const state = dialogState;
   if (!state || state.jobId !== String(job.id)) return;
   const target = jobTarget(job);
-  const iconUrl = globalThis.ModelIcon?.resolveModelIconUrl?.(target)
-    || (globalThis.ModelIcon?.safeIconUrl?.(target.series_icon_url) || globalThis.ModelIcon?.safeIconUrl?.(target.icon_url) || '/icons/series/generic-model.svg');
-  const jobIcon = `<img class="trace-model-icon" src="${esc(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
+  const jobIcon = traceModelIconHtml(target, { lazy: false });
   put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><h3 class="trace-task-model">${jobIcon}<span>${esc(label(job))}</span></h3><p><strong>${esc(tr(states[job.status] || job.status))}</strong> · ${esc(job.created_at)}</p><p>${esc(usage(job))}</p>${active(job) ? `<progress max="3" value="${Math.min(3, Number(job.attempted) || 0)}"></progress><p>${esc(tr('关闭只隐藏对话框，后台继续执行。取消可停止后续挑战，但远端是否停止推理由上游决定。'))}</p>` : resultHTML(job.result ? { ...job.result, bank_version: job.version || job.result.bank_version } : null, job.valid_outputs)}<ul class="trace-probes">${(job.probes || []).map((probe, index) => `<li>${index + 1}. ${esc(probe.status || '')} · ${esc(tr('有效数字'))} ${esc(probe.valid_numbers ?? probe.number_count ?? probe.numbers_count ?? '—')}${probe.error ? ` · ${esc(typeof probe.error === 'object' ? probe.error.message : probe.error)}` : ''}</li>`).join('')}</ul>${job.error ? `<p class="trace-error">${esc(typeof job.error === 'object' ? job.error.message : job.error)}</p>` : ''}<div class="trace-actions">${button('refresh-job', t('刷新状态'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('retest', t('补测（新任务）'), `data-job-id="${esc(job.id)}"`)}${button('close', t('关闭'))}</div><div data-trace-error role="alert"></div>`);
 }
 async function view(id) {

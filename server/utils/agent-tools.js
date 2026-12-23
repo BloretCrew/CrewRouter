@@ -7,6 +7,7 @@ const {
   applyMultiplierBatch,
   toApprovalPreview
 } = require('./agent-multiplier');
+const { attachModelSeriesIconsInMemory } = require('./model-series');
 const pluginToolRegistry = require('./plugin-tool-registry');
 
 const TOOL_SPECS = Object.freeze([
@@ -380,12 +381,12 @@ async function listModelPrices(db, args) {
   const includeDisabled = args.include_disabled === true;
   const limit = Math.min(Math.max(Number(args.limit) || 200, 1), 300);
   const result = await db.query(
-    `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.provider, m.enabled,
+    `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.series, m.icon_url, m.provider, m.enabled,
             COALESCE(m.output_kind, 'chat') AS output_kind,
             m.model_multiplier, m.completion_multiplier, m.billing_mode,
             m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.cached_output_price_per_1k_tokens,
             m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
-            p.name AS provider_name, p.enabled AS provider_enabled
+            p.name AS provider_name, p.base_url AS provider_base_url, p.enabled AS provider_enabled
      FROM models m
      LEFT JOIN providers p ON p.id = m.provider
      WHERE ($1::text IS NULL OR m.provider = $1)
@@ -398,26 +399,31 @@ async function listModelPrices(db, args) {
     [provider, idFilter, query, includeDisabled, limit + 1]
   );
   const truncated = result.rows.length > limit;
+  const models = result.rows.slice(0, limit).map(row => ({
+    id: row.id,
+    name: row.name,
+    alias: row.alias || '',
+    upstream_model_id: row.upstream_model_id || '',
+    series: row.series || '',
+    icon_url: row.icon_url || '',
+    provider: row.provider,
+    provider_name: row.provider_name || row.provider,
+    provider_base_url: row.provider_base_url || '',
+    provider_enabled: row.provider_enabled !== false,
+    enabled: row.enabled === true,
+    output_kind: row.output_kind || 'chat',
+    model_multiplier: numberOrNull(row.model_multiplier),
+    completion_multiplier: numberOrNull(row.completion_multiplier),
+    billing_mode: row.billing_mode || '',
+    input_per_1k: numberOrNull(row.input_price_per_1k_tokens),
+    output_per_1k: numberOrNull(row.output_price_per_1k_tokens),
+    cached_output_per_1k: numberOrNull(row.cached_output_price_per_1k_tokens),
+    reference_input_per_1k: numberOrNull(row.reference_input_price_per_1k_tokens),
+    reference_output_per_1k: numberOrNull(row.reference_output_price_per_1k_tokens)
+  }));
+  attachModelSeriesIconsInMemory(models);
   return {
-    models: result.rows.slice(0, limit).map(row => ({
-      id: row.id,
-      name: row.name,
-      alias: row.alias || '',
-      upstream_model_id: row.upstream_model_id || '',
-      provider: row.provider,
-      provider_name: row.provider_name || row.provider,
-      provider_enabled: row.provider_enabled !== false,
-      enabled: row.enabled === true,
-      output_kind: row.output_kind || 'chat',
-      model_multiplier: numberOrNull(row.model_multiplier),
-      completion_multiplier: numberOrNull(row.completion_multiplier),
-      billing_mode: row.billing_mode || '',
-      input_per_1k: numberOrNull(row.input_price_per_1k_tokens),
-      output_per_1k: numberOrNull(row.output_price_per_1k_tokens),
-      cached_output_per_1k: numberOrNull(row.cached_output_price_per_1k_tokens),
-      reference_input_per_1k: numberOrNull(row.reference_input_price_per_1k_tokens),
-      reference_output_per_1k: numberOrNull(row.reference_output_price_per_1k_tokens)
-    })),
+    models,
     limit,
     truncated
   };

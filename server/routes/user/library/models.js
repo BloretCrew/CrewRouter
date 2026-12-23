@@ -266,12 +266,24 @@ router.get('/model-library', requireAuth, async (req, res) => {
         availableSeriesOptions = [...availableSeries].map(name => ({
           value: name,
           label: name,
+          name,
+          series: name,
+          model_series: name,
           series_icon_url: byName.get(name) || '',
           icon_url: byName.get(name) || ''
         }));
       } else {
-        availableSeriesOptions = availableSeries.map(name => ({ value: name, label: name, series_icon_url: '', icon_url: '' }));
+        availableSeriesOptions = availableSeries.map(name => ({
+          value: name,
+          label: name,
+          name,
+          series: name,
+          model_series: name,
+          series_icon_url: '',
+          icon_url: ''
+        }));
       }
+      if (availableSeriesOptions.length) await attachModelSeriesIcons(pool, availableSeriesOptions);
     } catch (_) { /* 聚合失败不影响主体 */ }
 
     let starredModels = [];

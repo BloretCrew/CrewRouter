@@ -189,15 +189,11 @@ router.post('/chat', requireAuth, async (req, res) => {
       return res.status(500).json({ error: '供应商未配置' });
     }
     const { candidates, provider: configuredProvider } = snapshot;
-    let selectedCandidates = candidates;
-    if (pluginHooks.hasSubscribers('provider:select') && typeof pluginHooks.apply === 'function') {
-      try {
-        const out = await pluginHooks.apply('provider:select', { candidates: selectedCandidates.map(item => ({ ...item })) }, { providerId: configuredProvider.id, group: configuredProvider.grp || '' });
-        if (Array.isArray(out?.candidates) && out.candidates.length) selectedCandidates = out.candidates;
-      } catch (err) {
-        Logger.warn(`[Playground provider:select] 钩子异常: ${err.message}`);
-      }
-    }
+    let selectedCandidates = await require('../utils/provider-routing').applyProviderSelect({
+      candidates,
+      providerId: configuredProvider.id,
+      group: configuredProvider.grp || '',
+    });
     const provider = selectedCandidates.length === 1
       ? selectedCandidates[0]
       : selectHealthyWeighted(selectedCandidates, `provider:${configuredProvider.grp}`);

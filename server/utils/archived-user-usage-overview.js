@@ -48,9 +48,16 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
       FROM archive
       ${groupBy}
     )
-    SELECT grouped.*, COALESCE(models.name, api_keys.name) AS name, api_keys.key_prefix
+    SELECT grouped.*, COALESCE(models.name, api_keys.name) AS name, api_keys.key_prefix,
+      COALESCE(models.series, '') AS model_series,
+      COALESCE(models.icon_url, '') AS model_icon_url,
+      COALESCE(models.alias, '') AS model_alias,
+      COALESCE(models.upstream_model_id, '') AS model_upstream_model_id,
+      COALESCE(model_providers.name, '') AS model_provider_name,
+      COALESCE(model_providers.base_url, '') AS model_provider_base_url
     FROM grouped
     LEFT JOIN models ON grouped.dimensions IN ('source_model', 'model') AND models.id = grouped.model_id
+    LEFT JOIN providers model_providers ON model_providers.id = models.provider
     LEFT JOIN api_keys ON grouped.dimensions = 'api_key' AND api_keys.id = grouped.api_key_id AND api_keys.user_id = $3
     WHERE grouped.dimensions <> 'api_key' OR api_keys.id IS NOT NULL
     ORDER BY date, requests DESC, request_source, model_id, api_key_id`, params);

@@ -287,7 +287,10 @@
         }
 
         this.updateProviderFilter(this._adminProvidersShell);
-        this.updateSeriesFilter(Array.isArray(raw.series) ? raw.series : series, []);
+        this.updateSeriesFilter(
+          Array.isArray(raw.series_options) ? raw.series_options : (Array.isArray(raw.series) ? raw.series : series),
+          []
+        );
         this.renderModels();
 
         // 有筛选时自动展开并加载匹配供应商
@@ -367,20 +370,40 @@
       ].filter(Boolean);
       if (!selects.length) return;
       const current = selects[0].value;
-      let series = Array.isArray(seriesList) ? seriesList.filter(Boolean) : [];
-      if (!series.length) {
-        const set = new Set();
-        (models || []).forEach(m => { if (m.series) set.add(m.series); });
-        series = [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'));
-      } else {
-        series = [...series].sort((a, b) => String(a).localeCompare(String(b), 'zh-CN'));
-      }
-      const optionsHtml = '<blora-option value="">' + t('全部系列') + '</blora-option>' + series.map(s =>
-        `<blora-option value="${escapeHtml(s)}">${escapeHtml(s)}</blora-option>`
-      ).join('');
+      const byName = new Map();
+      const addSeries = (item) => {
+        const value = typeof item === 'string'
+          ? String(item).trim()
+          : String(item?.value || item?.series || item?.model_series || item?.name || item?.label || '').trim();
+        if (!value) return;
+        const iconUrl = typeof item === 'object' && item
+          ? String(item.series_icon_url || item.icon_url || '').trim()
+          : '';
+        const option = typeof item === 'object' && item
+          ? {
+              ...item,
+              value,
+              label: String(item.label || item.name || value),
+              name: String(item.name || value),
+              series: String(item.series || item.model_series || value),
+              model_series: String(item.model_series || item.series || value),
+              series_icon_url: String(item.series_icon_url || item.icon_url || ''),
+              icon_url: String(item.icon_url || item.series_icon_url || '')
+            }
+          : { value, label: value, name: value, series: value, model_series: value, series_icon_url: '', icon_url: '' };
+        const existing = byName.get(value);
+        if (!existing || (!existing.series_icon_url && iconUrl)) byName.set(value, option);
+      };
+      (Array.isArray(seriesList) ? seriesList : []).forEach(addSeries);
+      (models || []).forEach(model => addSeries(model));
+      const series = [...byName.values()].sort((a, b) => a.value.localeCompare(b.value, 'zh-CN'));
+      const optionsHtml = '<blora-option value="">' + t('全部系列') + '</blora-option>' + series.map(item => {
+        const icon = window.ModelIcon?.modelIconOptionAttr(item, escapeHtml) || '';
+        return `<blora-option value="${escapeHtml(item.value)}"${icon}>${escapeHtml(item.label || item.value)}</blora-option>`;
+      }).join('');
       selects.forEach(select => {
         setHTML(select, optionsHtml);
-        if (current && series.includes(current)) select.value = current;
+        if (current && series.some(item => item.value === current)) select.value = current;
       });
     },
 
@@ -528,7 +551,10 @@
       const rpm = parseInt(model.rate_limit_rpm) || 0;
       const tpm = parseInt(model.rate_limit_tpm) || 0;
       const idAttr = escapeHtml(modelId);
-      const seriesIconUrl = window.ModelIcon?.resolveModelIconUrl(model) || safeHttpUrl(model.series_icon_url);
+      const seriesIconHtml = window.ModelIcon?.modelIconHtml(model, {
+        className: 'ml-model-series-icon',
+        escape: escapeHtml
+      }) || '';
 
       let testBadgeHtml = '';
       if (model.test_ok === true) {
@@ -549,7 +575,7 @@
                   ? '<span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span>'
                   : ''}
               </span>
-              ${seriesIconUrl ? `<img class="ml-model-series-icon" src="${escapeHtml(seriesIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}
+              ${seriesIconHtml}
               <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
               <div class="model-item-badges">
                 ${testBadgeHtml}

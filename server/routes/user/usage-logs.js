@@ -44,8 +44,8 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         m.icon_url,
         s.icon_url AS series_icon_url,
         m.alias,
-        m.provider AS provider_id,
-        p.base_url AS provider_base_url,
+        m.provider_id AS model_provider_id,
+        COALESCE(m.provider_base_url, p.base_url) AS provider_base_url,
         COALESCE(
           m.name,
           CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
@@ -125,8 +125,8 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
         m.icon_url,
         s.icon_url AS series_icon_url,
         m.alias,
-        m.provider AS provider_id,
-        p.base_url AS provider_base_url,
+        m.provider_id AS model_provider_id,
+        COALESCE(m.provider_base_url, p.base_url) AS provider_base_url,
         COALESCE(
           m.name,
           CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,

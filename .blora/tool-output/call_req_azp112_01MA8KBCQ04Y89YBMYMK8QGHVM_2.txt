@@ -1,0 +1,554 @@
+  5350	          const owned = !!activeRequestId && activeRequestId === this.crRunRequestId;
+  5350	          const owned = !!activeRequestId && activeRequestId === this.crRunRequestId;
+  5351	          if (owned) {
+  5352	            this.localInterrupted = activeRequestId;
+  5353	            this.localReviewReady = false;
+  5354	          } else {
+  5355	            this.localInterrupted = null;
+  5356	            this.localReviewReady = false;
+  5357	            this.messages.push({ role: 'system', content: t('本机运行已中断') });
+  5358	          }
+  5359	          this.localStopped = false;
+  5360	          this.setStreaming(false);
+  5361	          this.localApprovals = [];
+  5362	          this.localInputs = [];
+  5363	          this.localRecap = null;
+  5364	          this.renderConnectorStatus();
+  5365	          this.renderThread();
+  5366	        }
+  5367	        return;
+  5368	      }
+  5369	      const activeRequestId = this.currentRequestId || requestId;
+  5370	      const sameRun = !!event.runId && !!this.currentRunId && event.runId === this.currentRunId;
+  5371	      const runMismatch = !!event.runId && !!this.currentRunId && !sameRun;
+  5372	      const requestMismatch = !!event.requestId && !!activeRequestId
+  5373	        && event.requestId !== activeRequestId && !sameRun;
+  5374	      if (runMismatch || requestMismatch) {
+  5375	        // A run started from the local TUI may appear while CR is idle. Adopt
+  5376	        // it instead of dropping every event for a different run id.
+  5377	        if (this.streaming) return;
+  5378	        this.currentRequestId = event.requestId || null;
+  5379	        this.currentRunId = event.runId || null;
+  5380	        this.crRunRequestId = null;
+  5381	        this.localAssistant = '';
+  5382	        this.localReasoning = '';
+  5383	      }
+  5384	      // Approval events carry the run id but not the request id; fill it in
+  5385	      // when the same run's stream starts.
+  5386	      if (event.requestId && (!this.currentRequestId || sameRun)) this.currentRequestId = event.requestId;
+  5387	      if (event.runId) this.currentRunId = event.runId;
+  5388	      if (kind === 'permission.changed') {
+  5389	        const select = document.getElementById('baPermission');
+  5390	        if (select && event.permissionMode) {
+  5391	          select.value = event.permissionMode;
+  5392	          try { localStorage.setItem('baPermission', event.permissionMode); } catch (_) {}
+  5393	        }
+  5394	        return;
+  5395	      }
+  5396	      if (kind === 'approval.resolved') {
+  5397	        const card = typeof CSS !== 'undefined'
+  5398	          ? document.querySelector(`[data-approval-card="${CSS.escape(event.approvalId)}"]`)
+  5399	          : null;
+  5400	        this.localApprovals = this.localApprovals.filter(item => item.approvalId !== event.approvalId);
+  5401	        if (card && card.classList) {
+  5402	          card.classList.add('cr-fade-out');
+  5403	          setTimeout(() => { card.remove(); this.renderThread(); }, 120);
+  5404	        } else {
+  5405	          this.renderThread();
+  5406	        }
+  5407	        return;
+  5408	      }
+  5409	      if (kind === 'input.resolved') {
+  5410	        const card = typeof CSS !== 'undefined'
+  5411	          ? document.querySelector(`[data-input-card="${CSS.escape(event.inputRequestId)}"]`)
+  5412	          : null;
+  5413	        this.localInputs = this.localInputs.filter(item => item.inputRequestId !== event.inputRequestId);
+  5414	        if (card && card.classList) {
+  5415	          card.classList.add('cr-fade-out');
+  5416	          setTimeout(() => { card.remove(); this.renderThread(); }, 120);
+  5417	        } else {
+  5418	          this.renderThread();
+  5419	        }
+  5420	        return;
+  5421	      }
+  5422	      if (kind === 'approval.requested') {
+  5423	          // Pending events can arrive before the first run.status frame (or for
+  5424	          // a TUI-origin run with no CR ledger row). Only reject an event when
+  5425	          // we already know a different run is active.
+  5426	          if (this.currentRunId && event.runId && event.runId !== this.currentRunId) return;
+  5427	          if (!this.currentRunId && event.runId) this.currentRunId = event.runId;
+  5428	        if (!this.localApprovals.some(item => item.approvalId === event.approvalId)) {
+  5429	          this.localApprovals.push(event);
+  5430	          this._newApprovals.add(event.approvalId);
+  5431	        }
+  5432	        if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
+  5433	        this.renderThread();
+  5434	        return;
+  5435	      }
+  5436	      if (kind === 'input.requested') {
+  5437	          // See approval.requested above: accept pending questions when the
+  5438	          // active run id is not known yet.
+  5439	          if (this.currentRunId && event.runId && event.runId !== this.currentRunId) return;
+  5440	          if (!this.currentRunId && event.runId) this.currentRunId = event.runId;
+  5441	        if (!this.localInputs.some(item => item.inputRequestId === event.inputRequestId)) {
+  5442	          this.localInputs.push(event);
+  5443	          this._newInputs.add(event.inputRequestId);
+  5444	        }
+  5445	        if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
+  5446	        this.renderThread();
+  5447	        return;
+  5448	      }
+  5449	      // Canonical events have a sequence and replay on reconnect; the hub also sends
+  5450	      // unsequenced control copies for older clients. Only consume the former.
+  5451	      if (kind === 'run.event' && event.event?.type?.startsWith('recap.')) {
+  5452	        const { type, payload = {} } = event.event;
+  5453	        if (type === 'recap.started') {
+  5454	          this.localRecap = { status: 'reviewing', cycle: payload.cycle, runId: event.runId };
+  5455	          if (!this.streaming) this.setStreaming(true);
+  5456	        } else if (['recap.feedback', 'recap.failed', 'recap.completed'].includes(type)) {
+  5457	          if (this.messages.some(m => m.role === 'recap' && Number(m.connector_sequence) === sequence)) return;
+  5458	          const status = type === 'recap.feedback' ? 'incomplete' : type === 'recap.failed' ? 'failed' : payload.status;
+  5459	          const meta = { ...payload, status, runId: event.runId, neededFromUser: payload.needed_from_user };
+  5460	          this.messages.push({ role: 'recap', content: payload.summary || '', tool_calls: meta, connector_sequence: sequence, _new: true });
+  5461	          this.localRecap = status === 'paused' ? meta : null;
+  5462	          this.localAssistant = '';
+  5463	          this.localReasoning = '';
+  5464	        }
+  5465	        this.renderThread();
+  5466	        return;
+  5467	      }
+  5468	      if (kind === 'run.status') {
+  5469	        if (event.status === 'running') {
+  5470	          this.localRecap = null;
+  5471	          this.currentRunId = event.runId || this.currentRunId;
+  5472	          this.localStopped = true;
+  5473	          this.setStreaming(true);
+  5474	          if (this.localInterrupted && (!event.requestId || event.requestId === this.localInterrupted)) {
+  5475	            this.localInterrupted = null;
+  5476	            this.localReviewReady = false;
+  5477	          }
+  5478	          // Reconciliation after a reconnect restored a run and backfilled
+  5479	          // missed events; reload instead of leaving the stale transcript.
+  5480	          if (event.recovered && this.localThreadId) {
+  5481	            this.loadLocalThread(this.localThreadId).catch(() => {});
+  5482	          } else {
+  5483	            this.renderConnectorStatus();
+  5484	            this.renderThread();
+  5485	          }
+  5486	          return;
+  5487	        }
+  5488	        if (['succeeded', 'failed', 'cancelled'].includes(event.status)) {
+  5489	          const owned = !!event.requestId && event.requestId === this.crRunRequestId;
+  5490	          this.localStopped = false;
+  5491	          this.setStreaming(false);
+  5492	          // TUI-origin runs share the session-level SSE stream; never close it
+  5493	          // on their terminal status or later runs would stop appearing.
+  5494	          if (owned) this.stopLocalEvents();
+  5495	          else this.crRunRequestId = null;
+  5496	          this.localApprovals = [];
+  5497	          this.localInputs = [];
+  5498	          this.finishRecap();
+  5499	          this.localAssistant = '';
+  5500	          this.localReasoning = '';
+  5501	          if (event.recovered && this.localThreadId) {
+  5502	            this.loadLocalThread(this.localThreadId).catch(() => {});
+  5503	            return;
+  5504	          }
+  5505	          this.renderThread();
+  5506	        }
+  5507	        return;
+  5508	      }
+  5509	      if (kind === 'run.event') {
+  5510	        if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
+  5511	        const canonical = event.event || {};
+  5512	        if (canonical.type === 'user.input' && typeof canonical.payload?.text === 'string') {
+  5513	          const text = canonical.payload.text;
+  5514	          const reqId = event.requestId || activeRequestId;
+  5515	          // CR 已经乐观地把这条提示推给用户了；daemon 回显时不要再插一条，
+  5516	          // 否则同一条消息会在会话里出现两次。
+  5517	          const echoIndex = this.pendingUserEchoes.indexOf(text);
+  5518	          if (echoIndex >= 0) {
+  5519	            this.pendingUserEchoes.splice(echoIndex, 1);
+  5520	            if (reqId) {
+  5521	              if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
+  5522	              this._seenUserRequestIds.add(reqId);
+  5523	            }
+  5524	            // 排队消息投递成功：去掉乐观气泡上的「已排队」标记。
+  5525	            const queued = [...this.messages].reverse().find(item => item._queued && item.content === text);
+  5526	            if (queued) { queued._queued = false; this.renderThread(); }
+  5527	            return;
+  5528	          }
+  5529	          if (reqId) {
+  5530	            if (!this._seenUserRequestIds) this._seenUserRequestIds = new Set();
+  5531	            if (this._seenUserRequestIds.has(reqId)) return;
+  5532	            this._seenUserRequestIds.add(reqId);
+  5533	          }
+  5534	          const last = this.messages[this.messages.length - 1];
+  5535	          if (!(last?.role === 'user' && last.content === text)) this.messages.push({ role: 'user', content: text, _new: true });
+  5536	          this.renderThread();
+  5537	        } else if (canonical.type === 'assistant.delta' && typeof canonical.payload?.text === 'string') {
+  5538	          if (this.localDeltaSuppressed) return;
+  5539	          // A new answer segment starts a new thinking segment; never carry the
+  5540	          // previous reasoning text into the next one.
+  5541	          this.localReasoning = '';
+  5542	          this.localAssistant += canonical.payload.text;
+  5543	          const last = this.messages[this.messages.length - 1];
+  5544	          if (last?.role === 'assistant' && !last.tool_calls) last.content = this.localAssistant;
+  5545	          else this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
+  5546	          this.renderThread();
+  5547	        } else if (canonical.type === 'assistant.message.completed' && typeof canonical.payload?.text === 'string') {
+  5548	          this.localDeltaSuppressed = false;
+  5549	          this.localReasoning = '';
+  5550	          this.localAssistant = canonical.payload.text;
+  5551	          const last = this.messages[this.messages.length - 1];
+  5552	          if (last?.role === 'assistant') last.content = this.localAssistant;
+  5553	          else if (!this.hasDuplicateRecentAssistant(this.localAssistant)) {
+  5554	            this.messages.push({ role: 'assistant', content: this.localAssistant, _new: true });
+  5555	          }
+  5556	          this.renderThread();
+  5557	        } else if (canonical.type === 'assistant.reasoning' && typeof canonical.payload?.text === 'string') {
+  5558	          const text = canonical.payload.text;
+  5559	          this.localAssistant = '';
+  5560	          const last = this.messages[this.messages.length - 1];
+  5561	          if (last?.role === 'reasoning') {
+  5562	            this.localReasoning += text;
+  5563	            last.content = this.localReasoning;
+  5564	          } else {
+  5565	            this.localReasoning = text;
+  5566	            const reasoning = { role: 'reasoning', content: this.localReasoning, _new: true };
+  5567	            // The composer creates an empty assistant bubble before events
+  5568	            // arrive; thinking belongs before that bubble, not after it.
+  5569	            if (last?.role === 'assistant' && !last.content && !last.tool_calls) {
+  5570	              this.messages.splice(this.messages.length - 1, 0, reasoning);
+  5571	            } else {
+  5572	              this.messages.push(reasoning);
+  5573	            }
+  5574	          }
+  5575	          this.renderThread();
+  5576	        } else if (canonical.type === 'plan.updated') {
+  5577	          const payload = canonical.payload || {};
+  5578	          this.localPlan = {
+  5579	            steps: Array.isArray(payload.steps) ? payload.steps : [],
+  5580	            note: typeof payload.note === 'string' ? payload.note : null,
+  5581	          };
+  5582	          this.renderLocalPlan();
+  5583	        } else if (canonical.type === 'tool.requested') {
+  5584	          const payload = canonical.payload || {};
+  5585	          this.localAssistant = '';
+  5586	          this.localReasoning = '';
+  5587	          const callId = payload.call_id || null;
+  5588	          const existing = callId
+  5589	            ? this.messages.find(message => message.role === 'tool'
+  5590	              && message.tool_call_id === callId && message.tool_calls?.status === 'running')
+  5591	            : null;
+  5592	          if (existing) {
+  5593	            // Retried model turns can repeat the request for the same call.
+  5594	            existing.tool_name = payload.tool || existing.tool_name;
+  5595	            existing.tool_calls = { arguments: payload.arguments ?? null, status: 'running' };
+  5596	            existing.content = '';
+  5597	          } else {
+  5598	            const toolMessage = {
+  5599	              role: 'tool',
+  5600	              tool_name: payload.tool || 'tool',
+  5601	              tool_call_id: callId,
+  5602	              tool_calls: { arguments: payload.arguments ?? null, status: 'running' },
+  5603	              content: '',
+  5604	              _new: true,
+  5605	            };
+  5606	            // Same as reasoning: keep the empty assistant placeholder after
+  5607	            // the activity row instead of above it.
+  5608	            const last = this.messages[this.messages.length - 1];
+  5609	            if (last?.role === 'assistant' && !last.content && !last.tool_calls) {
+  5610	              this.messages.splice(this.messages.length - 1, 0, toolMessage);
+  5611	            } else {
+  5612	              this.messages.push(toolMessage);
+  5613	            }
+  5614	          }
+  5615	          this.renderThread();
+  5616	        } else if (canonical.type === 'tool.output' && typeof canonical.payload?.text === 'string') {
+  5617	          const message = this.findLocalTool(canonical.payload);
+  5618	          if (message) {
+  5619	            message.content = (message.content || '') + canonical.payload.text;
+  5620	            this.renderThread();
+  5621	          }
+  5622	        } else if (canonical.type === 'tool.completed' || canonical.type === 'tool.failed') {
+  5623	          const payload = canonical.payload || {};
+  5624	          const message = this.findLocalTool(payload);
+  5625	          if (message) {
+  5626	            const meta = message.tool_calls && typeof message.tool_calls === 'object'
+  5627	              ? message.tool_calls
+  5628	              : {};
+  5629	            meta.status = canonical.type === 'tool.completed'
+  5630	              ? (payload.ok === false ? 'failed' : 'succeeded')
+  5631	              : 'failed';
+  5632	            if (canonical.type === 'tool.failed' && typeof payload.error === 'string') {
+  5633	              meta.error = payload.error;
+  5634	            }
+  5635	            message.tool_calls = meta;
+  5636	            if (meta.status === 'failed') this.offerErrorShare(message);
+  5637	            else this.renderThread();
+  5638	          }
+  5639	        }
+  5640	      }
+  5641	    },
+  5642	
+  5643	    updateStreamingBubble(row, message, live) {
+  5644	      const body = row.querySelector('.ba-markdown');
+  5645	      const thought = row.querySelector('.ba-thinking-detail pre');
+  5646	      if (!body) return false;
+  5647	      const content = String(message.content || '');
+  5648	      const reasoning = message.reasoning ? String(message.reasoning) : '';
+  5649	      if (reasoning && !thought) return false;
+  5650	      if (thought) thought.textContent = reasoning;
+  5651	      if (watchLayout && page.streaming && !watchMarkdownNeedsPreview(content)) {
+  5652	        body.classList.add('ba-markdown--streaming');
+  5653	        const previous = body.textContent;
+  5654	        if (previous !== content) {
+  5655	          body.textContent = content;
+  5656	          body._renderedHtml = content;
+  5657	        }
+  5658	        return true;
+  5659	      }
+  5660	      if (this.streaming && live) {
+  5661	        body.classList.add('ba-markdown--streaming');
+  5662	        const previous = body.textContent;
+  5663	        if (previous !== content) {
+  5664	          body.textContent = content;
+  5665	          if (motion() && content.length <= 1800) revealText(body, { textContent: previous, _fadeTimes: body._fadeTimes });
+  5666	        }
+  5667	        return true;
+  5668	      }
+  5669	      body.classList.remove('ba-markdown--streaming');
+  5670	      const rendered = this.renderRich(content);
+  5671	      if (body._renderedHtml !== rendered) {
+  5672	        const previous = { textContent: body.textContent, _fadeTimes: body._fadeTimes };
+  5673	        body._renderedHtml = rendered;
+  5674	        body.innerHTML = rendered;
+  5675	        if (live && motion()) revealText(body, previous);
+  5676	      }
+  5677	      return true;
+  5678	    },
+  5679	
+  5680	    latestRecapRow() {
+  5681	      for (let index = this.messages.length - 1; index >= 0; index -= 1) {
+  5682	        const message = this.messages[index];
+  5683	        if (message.role === 'recap') return message;
+  5684	      }
+  5685	      return null;
+  5686	    },
+  5687	
+  5688	    finishRecap() {
+  5689	      const row = this.latestRecapRow();
+  5690	      this.localRecap = row?.tool_calls?.status === 'paused'
+  5691	        ? { ...row.tool_calls, summary: row.content } : null;
+  5692	    },
+  5693	
+  5694	    async refreshLocalPending() {
+  5695	      if (!this.localThreadId) return;
+  5696	      if (this._pendingRefresh) return this._pendingRefresh;
+  5697	      const connector = this.connectorById(this.connectorId);
+  5698	      if (!connector?.online) return;
+  5699	      this._pendingRefresh = (async () => {
+  5700	        const threadId = this.localThreadId;
+  5701	        try {
+  5702	        // The connector returns the session's authoritative pending set. Do not
+  5703	        // filter by the last known run id: a TUI-origin run has no CR ledger
+  5704	        // row, and the previous run may already be terminal.
+  5705	        const response = await fetch(`/api/connectors/threads/${threadId}/pending`, { credentials: 'same-origin' });
+  5706	        if (!response.ok) return;
+  5707	        const data = await response.json();
+  5708	        if (this.localThreadId !== threadId) return;
+  5709	        const previousApprovals = new Set(this.localApprovals.map(item => item.approvalId));
+  5710	        const previousInputs = new Set(this.localInputs.map(item => item.inputRequestId));
+  5711	        this.localApprovals = Array.isArray(data.approvals) ? data.approvals : [];
+  5712	        this.localInputs = Array.isArray(data.inputs) ? data.inputs : [];
+  5713	        if (this.localRecap?.status !== 'reviewing') this.localRecap = data.recap?.status === 'paused' ? data.recap : null;
+  5714	        const pendingRunId = this.localRecap?.runId || this.localInputs[0]?.runId || this.localApprovals[0]?.runId;
+  5715	        if (pendingRunId) this.currentRunId = pendingRunId;
+  5716	        if (this.localApprovals.length || this.localInputs.length) {
+  5717	          if (!this.streaming) { this.localStopped = true; this.setStreaming(true); }
+  5718	        }
+  5719	        for (const item of this.localApprovals) if (!previousApprovals.has(item.approvalId)) this._newApprovals.add(item.approvalId);
+  5720	        for (const item of this.localInputs) if (!previousInputs.has(item.inputRequestId)) this._newInputs.add(item.inputRequestId);
+  5721	        this.renderThread();
+  5722	        } catch (_) {}
+  5723	      })().finally(() => { this._pendingRefresh = null; });
+  5724	      return this._pendingRefresh;
+  5725	    },
+  5726	
+  5727	    async decideLocalApproval(approvalId, runId, allow) {
+  5728	      if (!this.localThreadId) return;
+  5729	      try {
+  5730	        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/pending/${encodeURIComponent(approvalId)}/approval`, {
+  5731	          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ allow, runId }),
+  5732	        });
+  5733	        const data = await response.json().catch(() => ({}));
+  5734	        if (!response.ok) throw new Error(data.error || t('审批提交失败'));
+  5735	        const card = document.querySelector(`[data-approval-card="${CSS.escape(approvalId)}"]`);
+  5736	        await this.fadeRemove(card);
+  5737	        this.localApprovals = this.localApprovals.filter(item => item.approvalId !== approvalId);
+  5738	        this.renderThread();
+  5739	      } catch (error) { this.appendError(error.message); }
+  5740	    },
+  5741	
+  5742	    async answerLocalInput(inputRequestId, runId) {
+  5743	      if (!this.localThreadId) return;
+  5744	      const item = this.localInputs.find(entry => entry.inputRequestId === inputRequestId);
+  5745	      if (!item) return;
+  5746	      const composed = this.composeLocalInputAnswer(item);
+  5747	      if (composed.error) {
+  5748	        if (typeof composed.index === 'number') this.setQuestionPage(inputRequestId, composed.index, true);
+  5749	        this.appendError(composed.error);
+  5750	        return;
+  5751	      }
+  5752	      const effectiveRunId = runId || item.runId;
+  5753	      try {
+  5754	        const response = await fetch(`/api/connectors/threads/${this.localThreadId}/pending/${encodeURIComponent(inputRequestId)}/input`, {
+  5755	          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+  5756	          body: JSON.stringify({ answer: composed.answer, ...(effectiveRunId ? { runId: effectiveRunId } : {}) }),
+  5757	        });
+  5758	        const data = await response.json().catch(() => ({}));
+  5759	        if (!response.ok) throw new Error(data.error || t('回答提交失败'));
+  5760	        const card = document.querySelector(`[data-input-card="${CSS.escape(inputRequestId)}"]`);
+  5761	        await this.fadeRemove(card);
+  5762	        delete this.questionPages[inputRequestId];
+  5763	        this.localInputs = this.localInputs.filter(item => item.inputRequestId !== inputRequestId);
+  5764	        this.renderThread();
+  5765	      } catch (error) { this.appendError(error.message); }
+  5766	    },
+  5767	
+  5768	    async reviewLocalRun(requestId) {
+  5769	      if (!this.localThreadId) return;
+  5770	      try {
+  5771	        if (!this.localReviewReady) {
+  5772	          const response = await fetch(`/api/connectors/threads/${this.localThreadId}/runs/${encodeURIComponent(requestId)}/review`, {
+  5773	            method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reviewed: true }),
+  5774	          });
+  5775	          const data = await response.json().catch(() => ({}));
+  5776	          if (!response.ok) throw new Error(data.error || t('核查确认失败'));
+  5777	          this.localReviewReady = true;
+  5778	          this.renderConnectorStatus();
+  5779	          this.renderThread();
+  5780	          return;
+  5781	        }
+  5782	        const retry = await fetch(`/api/connectors/threads/${this.localThreadId}/runs/${encodeURIComponent(requestId)}/retry`, {
+  5783	          method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reviewed: true }),
+  5784	        });
+  5785	        const resumed = await retry.json().catch(() => ({}));
+  5786	        if (!retry.ok) throw new Error(resumed.error || t('连接器未恢复运行'));
+  5787	        this.localInterrupted = null;
+  5788	        this.localReviewReady = false;
+  5789	        this.localStopped = resumed.status === 'running';
+  5790	        this.setStreaming(resumed.status === 'running');
+  5791	        this.currentRequestId = resumed.requestId;
+  5792	        this.currentRunId = resumed.runId || null;
+  5793	        this.renderConnectorStatus();
+  5794	        this.renderThread();
+  5795	        if (resumed.status === 'running') await this.connectLocalEvents(this.localThreadId, resumed.requestId);
+  5796	      } catch (error) { this.appendError(error.message); }
+  5797	    },
+  5798	
+  5799	    computeWorkStatusText() {
+  5800	      if (this.localRecap?.status === 'reviewing') return t('正在复核结果...');
+  5801	      const runningTool = [...this.messages].reverse().find(m => m.role === 'tool' && m.tool_calls?.status === 'running');
+  5802	      if (runningTool) {
+  5803	        const args = runningTool.tool_calls?.arguments || {};
+  5804	        const cmd = args.command || args.cmd || args.CommandLine || args.script;
+  5805	        if (typeof cmd === 'string' && cmd.trim()) {
+  5806	          const singleLine = cmd.trim().replace(/\s+/g, ' ');
+  5807	          return `${t('正在执行命令')}：${singleLine}`;
+  5808	        }
+  5809	        const name = runningTool.tool_name || 'tool';
+  5810	        return `${t('正在执行')}：${name}`;
+  5811	      }
+  5812	      if (this.localAssistant) return t('正在回复...');
+  5813	      if (this.localReasoning) return t('正在思考...');
+  5814	      for (let i = this.messages.length - 1; i >= 0; i -= 1) {
+  5815	        const m = this.messages[i];
+  5816	        if (m.role === 'user') break;
+  5817	        if (m.role === 'assistant' && m.content) return t('正在回复...');
+  5818	        if (m.role === 'reasoning' || (m.role === 'assistant' && m.reasoning)) return t('正在思考...');
+  5819	      }
+  5820	      return t('正在思考...');
+  5821	    },
+  5822	
+  5823	    updateWorkStatus() {
+  5824	      const host = document.getElementById('baWorkStatus');
+  5825	      const textEl = document.getElementById('baWorkStatusText');
+  5826	      if (!host) return;
+  5827	      const active = Boolean(this.streaming);
+  5828	      const hidden = String(!active);
+  5829	      if (host.dataset.baHidden !== hidden) {
+  5830	        host.dataset.baHidden = hidden;
+  5831	        host.hidden = !active;
+  5832	      }
+  5833	      if (!active || !textEl) return;
+  5834	      const text = this.computeWorkStatusText();
+  5835	      if (textEl.textContent !== text) textEl.textContent = text;
+  5836	    },
+  5837	
+  5838	    setStreaming(active) {
+  5839	      this.streaming = active;
+  5840	      const send = document.getElementById('baSend');
+  5841	      const stop = document.getElementById('baStop');
+  5842	      if (send) send.hidden = active;
+  5843	      if (stop) stop.hidden = !active;
+  5844	      const star = document.getElementById('baStar');
+  5845	      if (star) star.hidden = !active;
+  5846	      this.syncComposerState();
+  5847	      this.updateWorkStatus();
+  5848	      if (this.activeId) {
+  5849	        const row = document.querySelector(`#baHistoryList .chat-row[data-id="${Number(this.activeId)}"]`);
+  5850	        if (row) {
+  5851	          if (active) row.setAttribute('data-status', 'running');
+  5852	          else row.removeAttribute('data-status');
+  5853	        }
+  5854	        const item = this._lastHistoryArgs?.items?.find(it => !it.unbound && Number(it.id) === Number(this.activeId));
+  5855	        if (item) item.running = Boolean(active);
+  5856	      }
+  5857	      this.mountBloraLoader(star, active);
+  5858	    },
+  5859	
+  5860	    appendError(message) {
+  5861	      const thread = document.getElementById('baThread');
+  5862	      const empty = thread?.querySelector('blora-empty');
+  5863	      if (empty) empty.remove();
+  5864	      const node = document.createElement('div');
+  5865	      node.className = 'ba-bubble ba-bubble--assistant cr-fade-in';
+  5866	      node.textContent = message;
+  5867	      thread?.appendChild(node);
+  5868	    },
+  5869	
+  5870	    async sendChat(text, model, attachments = []) {
+  5871	      const system = document.getElementById('baSystem')?.value || '';
+  5872	      const temperature = Number(document.getElementById('baTemperature')?.value || 1);
+  5873	      const maxTokens = Number(document.getElementById('baMaxTokens')?.value || 4096);
+  5874	      const thinking = document.getElementById('baThinking')?.checked !== false;
+  5875	      const reasoningEffort = document.getElementById('baReasoning')?.value || 'medium';
+  5876	      const { combinedText, imageUrls } = this.buildChatPromptAndImages(text, attachments);
+  5877	      const displayAttachments = (attachments || []).map(item => ({
+  5878	        id: item.id,
+  5879	        kind: item.kind,
+  5880	        filename: item.filename,
+  5881	        mime: item.mime,
+  5882	        byte_size: item.bytes
+  5883	      }));
+  5884	      this.messages.push({
+  5885	        role: 'user',
+  5886	        content: text || t('（已附加资料）'),
+  5887	        ...(displayAttachments.length ? { attachments: displayAttachments } : {}),
+  5888	        _new: true
+  5889	      });
+  5890	      this.messages.push({ role: 'assistant', content: '', reasoning: '' });
+  5891	      this.renderThread();
+  5892	      this.setStreaming(true);
+  5893	      this.abort = new AbortController();
+  5894	      let full = '';
+  5895	      let reasoning = '';
+  5896	      let streamError = null;
+  5897	      try {
+  5898	        const apiMessages = [];
+  5899	        if (system) apiMessages.push({ role: 'system', content: system });
+  5900	        const history = this.messages.slice(0, -1);
+
+[cwd .]

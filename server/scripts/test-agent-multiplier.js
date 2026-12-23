@@ -23,10 +23,12 @@ async function fixture(cluster) {
   await pool.query(`
     CREATE TABLE users(id INTEGER PRIMARY KEY, is_admin BOOLEAN);
     INSERT INTO users VALUES (1, TRUE);
-    CREATE TABLE providers(id TEXT PRIMARY KEY, name TEXT, enabled BOOLEAN);
-    INSERT INTO providers VALUES ('p1','Provider One',TRUE),('p2','Provider Two',FALSE);
+    CREATE TABLE providers(id TEXT PRIMARY KEY, name TEXT, base_url TEXT, enabled BOOLEAN);
+    INSERT INTO providers VALUES
+      ('p1','Provider One','https://provider-one.invalid',TRUE),
+      ('p2','Provider Two','https://provider-two.invalid',FALSE);
     CREATE TABLE models(
-      id TEXT PRIMARY KEY, name TEXT, alias TEXT, upstream_model_id TEXT, provider TEXT,
+      id TEXT PRIMARY KEY, name TEXT, alias TEXT, upstream_model_id TEXT, series TEXT, icon_url TEXT, provider TEXT,
       enabled BOOLEAN, output_kind TEXT, model_multiplier NUMERIC,
       automatic_billing_rates_enabled BOOLEAN NOT NULL DEFAULT FALSE,
       completion_multiplier NUMERIC, cache_multiplier NUMERIC,
@@ -34,10 +36,10 @@ async function fixture(cluster) {
       output_price_per_1k_tokens NUMERIC, cached_output_price_per_1k_tokens NUMERIC
     );
     INSERT INTO models VALUES
-      ('m1','Model One','','up-1','p1',TRUE,'chat',1.0,FALSE,1.0,1.0,0.002,0.008,0.0002),
-      ('m2','Model Two','alias-two','up-2','p1',TRUE,'chat',2.0,FALSE,2.0,0.25,0.002,0.008,0.0002),
-      ('m3','Model Three','','up-3','p2',FALSE,'chat',0.5,FALSE,0.5,0.1,0.01,0.02,0.001),
-      ('m4','Model Four','','up-4','p1',TRUE,'chat',1.0,FALSE,1.0,1.0,0.002,0.008,0.0002);
+      ('m1','Claude Sonnet','','claude-sonnet-4','Claude','','p1',TRUE,'chat',1.0,FALSE,1.0,1.0,0.002,0.008,0.0002),
+      ('m2','Model Two','alias-two','up-2','','','p1',TRUE,'chat',2.0,FALSE,2.0,0.25,0.002,0.008,0.0002),
+      ('m3','Model Three','','up-3','','','p2',FALSE,'chat',0.5,FALSE,0.5,0.1,0.01,0.02,0.001),
+      ('m4','Model Four','','up-4','','','p1',TRUE,'chat',1.0,FALSE,1.0,1.0,0.002,0.008,0.0002);
     CREATE TABLE settings(key TEXT PRIMARY KEY, value JSONB);
     INSERT INTO settings VALUES ('billing_points_currency','"CNY"');
     CREATE TABLE agent_threads(id INTEGER PRIMARY KEY, user_id INTEGER, mode TEXT);
@@ -98,6 +100,10 @@ async function main() {
     const shaped = toApprovalPreview(preview);
     assert.equal(shaped.rows[0].current_multiplier, 1);
     assert.equal(shaped.rows[0].proposed_multiplier, 2.4);
+    assert.equal(shaped.rows[0].series, 'Claude');
+    assert.equal(shaped.rows[0].series_icon_url, '/icons/series/claude.svg');
+    assert.equal(shaped.rows[0].provider_base_url, 'https://provider-one.invalid');
+    assert.equal(shaped.rows[0].upstream_model_id, 'claude-sonnet-4');
     ok('CNY per-1m and per-1k prices both compute correctly');
 
     const cacheDerived = await normalizeMultiplierBatch(pool, {

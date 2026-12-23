@@ -344,18 +344,6 @@
           className: 'pg-msg-avatar-icon',
           escape: this.escapeHtml
         }) || '';
-        if (!modelIconHtml) {
-          const rawIconUrl = String(modelInfo?.seriesIconUrl || modelInfo?.series_icon_url || modelInfo?.icon_url || '').trim();
-          let iconUrl = '';
-          if (/^https?:\/\//i.test(rawIconUrl)) {
-            try { iconUrl = new URL(rawIconUrl).href; } catch (_) {}
-          } else if (/^\/icons\/[a-z0-9_./-]+$/i.test(rawIconUrl)
-            && !/[?#]/.test(rawIconUrl)
-            && !rawIconUrl.split('/').some(segment => segment === '.' || segment === '..')) {
-            iconUrl = rawIconUrl;
-          }
-          if (iconUrl) modelIconHtml = `<img src="${this.escapeHtml(iconUrl)}" alt="" class="pg-msg-avatar-icon" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`;
-        }
       }
     }
 

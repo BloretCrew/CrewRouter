@@ -16,7 +16,7 @@ const { normalizeTestUserAgent } = require('../../utils/model-test');
 const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('../../utils/billing');
 const { normalizeExternalRankings } = require('../../utils/benchmark-rankings');
 const { syncExternalBenchmarks, importExternalBenchmarks } = require('../../utils/benchmark-ranking-sync');
-const { fillMissingModelSeries, isSupportedSeriesIconUrl } = require('../../utils/model-series');
+const { fillMissingModelSeries, isSupportedSeriesIconUrl, attachModelSeriesIcons } = require('../../utils/model-series');
 
 const { addModelsToFrontierTeams, purgeModelsCompletely } = require('./shared');
 
@@ -504,6 +504,49 @@ router.get('/series-icons', requireAuth, requireProviderManager, async (req, res
   }
 });
 
+// 系列下拉所需的最小模型身份：让系列选项也能走统一的图标回退规则
+router.get('/series-icon-options', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT COALESCE(s.name, TRIM(m.series)) AS series,
+              COALESCE(s.icon_url, '') AS icon_url,
+              m.upstream_model_id, m.alias, m.name,
+              p.name AS provider_name, p.base_url AS provider_base_url
+       FROM models m
+       LEFT JOIN providers p ON p.id = m.provider
+       LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
+       WHERE COALESCE(TRIM(m.series), '') <> ''
+       ORDER BY series, m.name`
+    );
+    const byName = new Map();
+    for (const row of result.rows) {
+      const name = String(row?.series ?? '').trim();
+      if (!name || byName.has(name)) continue;
+      const iconUrl = String(row?.icon_url ?? '').trim();
+      byName.set(name, {
+        value: name,
+        label: name,
+        name,
+        series: name,
+        model_series: name,
+        series_icon_url: iconUrl,
+        icon_url: iconUrl,
+        upstream_model_id: row.upstream_model_id || '',
+        alias: row.alias || '',
+        model_name: row.name || '',
+        provider_name: row.provider_name || '',
+        provider_base_url: row.provider_base_url || ''
+      });
+    }
+    const options = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    if (options.length) await attachModelSeriesIcons(pool, options);
+    res.json(options);
+  } catch (error) {
+    Logger.error('[获取系列图标选项] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
 // 设置系列图标
 router.post('/series-icons', requireAuth, requireProviderManager, async (req, res) => {
   const { name, icon_url } = req.body;
@@ -600,15 +643,30 @@ router.post('/models/batch-adjust-by-reference-preview', requireAuth, requirePro
   }
   try {
     const result = await pool.query(
-      `SELECT id, name,
+      `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.series, m.icon_url,
+        COALESCE(s.name, TRIM(m.series), '') AS model_series,
+        COALESCE(s.icon_url, '') AS series_icon_url,
+        p.name AS provider_name, p.base_url AS provider_base_url,
         input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens,
         reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens
-       FROM models WHERE id = ANY($1)`,
+       FROM models m
+       LEFT JOIN providers p ON p.id = m.provider
+       LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
+       WHERE m.id = ANY($1)`,
       [ids]
     );
+    await attachModelSeriesIcons(pool, result.rows);
     const preview = result.rows.map(m => ({
       id: m.id,
       name: m.name,
+      alias: m.alias || '',
+      upstream_model_id: m.upstream_model_id || '',
+      series: m.model_series || m.series || '',
+      model_series: m.model_series || m.series || '',
+      icon_url: m.icon_url || '',
+      series_icon_url: m.series_icon_url || '',
+      provider_name: m.provider_name || '',
+      provider_base_url: m.provider_base_url || '',
       current_input: parseFloat(m.input_price_per_1k_tokens || 0),
       current_output: parseFloat(m.output_price_per_1k_tokens || 0),
       current_cached_output: parseFloat(m.cached_output_price_per_1k_tokens || 0),

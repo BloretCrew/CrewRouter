@@ -280,11 +280,15 @@
         : (key.current_model_name
           || (currentModel ? currentModel.name : '')
           || '');
-      const modelIconUrl = bindTarget !== 'default'
-        ? (harnessBinding
-          ? window.ModelIcon?.resolveModelIconUrl(harnessBinding) || safeHttpUrl(harnessBinding?.series_icon_url) || window.ModelIcon?.GENERIC_MODEL_ICON || '/icons/series/generic-model.svg'
-          : this._getLibraryModelIconUrl(key, key.current_model_id))
-        : this._getLibraryModelIconUrl(key, key.current_model_id);
+      const stickyModel = bindTarget !== 'default' && harnessBinding
+        ? harnessBinding
+        : this._getLibraryModelIconModel(key, key.current_model_id);
+      const modelIconHtml = stickyModel
+        ? (window.ModelIcon?.modelIconHtml(stickyModel, {
+            className: 'ml-binding-inline-icon',
+            escape: escapeHtml
+          }) || '')
+        : '';
       // 始终可点：打开 Key 工具气泡（含切换/定位/harness）
       const tip = bindTarget !== 'default'
         ? `${key.name || 'API Key'} · ${this._harnessLabel(bindTarget)}${modelName ? ' → ' + modelName : ''}${t('（点击打开菜单）')}`
@@ -296,7 +300,7 @@
           ? `<span class="blora-tag" data-variant="info">${this._harnessIconHtml(bindTarget, 12)} ${escapeHtml(this._harnessLabel(bindTarget))}</span>`
           : ''}
         ${modelName
-          ? `<span class="blora-tag ml-sticky-model-tag" data-variant="neutral">${modelIconUrl ? `<img class="ml-binding-inline-icon" src="${escapeHtml(modelIconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : ''}${escapeHtml(modelName)}</span>`
+          ? `<span class="blora-tag ml-sticky-model-tag" data-variant="neutral">${modelIconHtml}${escapeHtml(modelName)}</span>`
           : `<span class="blora-tag" data-variant="danger">${t('未绑定')}</span>`}
         <span class="ml-sticky-key-chevron" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
       `;
@@ -606,16 +610,19 @@
             const model = findModel(modelId);
             const indexedModel = findIndexedModel(modelId);
             return {
+              ...(indexedModel || {}),
+              ...(model || {}),
+              ...item,
               request_model_name: String(item.request_model_name || ''),
               harness: item.harness || null,
               id: modelId,
               model_id: modelId,
-              name: item.name || model?.name || modelId,
+              name: item.name || model?.name || indexedModel?.name || modelId,
               series: item.series || model?.series || indexedModel?.series || '',
               alias: item.alias || model?.alias || indexedModel?.alias || '',
               upstream_model_id: item.upstream_model_id || model?.upstream_model_id || indexedModel?.upstream_model_id || '',
-              provider_name: item.provider_name || model?.provider_name || '',
-              provider_base_url: item.provider_base_url || model?.provider_base_url || '',
+              provider_name: item.provider_name || model?.provider_name || indexedModel?.provider_name || '',
+              provider_base_url: item.provider_base_url || model?.provider_base_url || indexedModel?.provider_base_url || '',
               icon_url: item.icon_url || model?.icon_url || indexedModel?.icon_url || '',
               series_icon_url: item.series_icon_url || model?.series_icon_url || indexedModel?.series_icon_url || '',
               created_at: item.created_at || null,
@@ -632,8 +639,7 @@
           const display = (item.is_virtual_model || item.is_routing_group)
             ? `${t('虚拟模型')} · ${item.name || item.id} · ${item.id}`
             : (item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id);
-          const iconAttr = window.ModelIcon?.modelIconOptionAttr(item, escapeHtml)
-            || (safeHttpUrl(item.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(item.series_icon_url))}"` : '');
+          const iconAttr = window.ModelIcon?.modelIconOptionAttr(item, escapeHtml) || '';
           return `<blora-option value="${escapeHtml(item.id)}"${iconAttr}>${escapeHtml(display)}</blora-option>`;
         }).join('');
 
@@ -704,6 +710,9 @@
             const index = draft.indexOf(item);
             const model = findModel(item.model_id);
             const targetModel = {
+              ...(findIndexedModel(item.model_id) || {}),
+              ...(model || {}),
+              ...item,
               id: item.model_id,
               model_id: item.model_id,
               name: item.name || model?.name || item.model_id,
@@ -771,6 +780,9 @@
           const selectedIndexedModel = this._getLibraryModelInfoLookup?.()?.get(String(modelId || ''))?.model;
           const iconModel = selectedModel || selectedIndexedModel;
           const modelMeta = {
+            ...(selectedIndexedModel || {}),
+            ...(selectedModel || {}),
+            ...(iconModel || {}),
             id: modelId,
             model_id: modelId,
             name: selectedModel?.name || iconModel?.name || modelId,
@@ -779,8 +791,8 @@
             upstream_model_id: selectedModel?.upstream_model_id || iconModel?.upstream_model_id || '',
             provider_name: selectedModel?.provider_name || iconModel?.provider_name || '',
             provider_base_url: selectedModel?.provider_base_url || iconModel?.provider_base_url || '',
-            icon_url: iconModel?.icon_url || '',
-            series_icon_url: iconModel?.series_icon_url || '',
+            icon_url: selectedModel?.icon_url || iconModel?.icon_url || '',
+            series_icon_url: selectedModel?.series_icon_url || iconModel?.series_icon_url || '',
           };
           const next = previous
             ? { ...previous, request_model_name: name, harness, model_id: modelId, ...modelMeta }
@@ -815,6 +827,9 @@
                 const model = findModel(modelId);
                 const indexedModel = findIndexedModel(modelId);
                 return {
+                  ...(indexedModel || {}),
+                  ...(model || {}),
+                  ...item,
                   request_model_name: item.requestModelName,
                   harness: item.harness || null,
                   id: modelId,
@@ -823,8 +838,8 @@
                   series: item.series || model?.series || indexedModel?.series || '',
                   alias: item.alias || model?.alias || indexedModel?.alias || '',
                   upstream_model_id: item.upstream_model_id || model?.upstream_model_id || indexedModel?.upstream_model_id || '',
-                  provider_name: item.provider_name || item.providerName || model?.provider_name || '',
-                  provider_base_url: item.provider_base_url || model?.provider_base_url || '',
+                  provider_name: item.provider_name || item.providerName || model?.provider_name || indexedModel?.provider_name || '',
+                  provider_base_url: item.provider_base_url || model?.provider_base_url || indexedModel?.provider_base_url || '',
                   icon_url: item.icon_url || model?.icon_url || indexedModel?.icon_url || '',
                   series_icon_url: item.series_icon_url || model?.series_icon_url || indexedModel?.series_icon_url || '',
                   created_at: item.createdAt || item.created_at || null,
@@ -868,6 +883,8 @@
         if (keyObj) {
           if (!Array.isArray(keyObj.harness_models)) keyObj.harness_models = [];
           const entry = {
+            ...(modelInfo || {}),
+            ...data,
             harness: harnessId,
             id: modelId,
             model_id: modelId,

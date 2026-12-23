@@ -65,19 +65,11 @@ function relation(rows, leftField, rightField) {
         ...(leftField === 'model_id' && row.series_icon_url ? { leftIconUrl: row.series_icon_url } : {}),
         ...(rightField === 'model_id' && row.series_icon_url ? { rightIconUrl: row.series_icon_url } : {})
       };
-      if (leftField === 'model_id' && hasRelationModelMeta(row)) {
-        if (row.model_id != null) group.leftId = row.model_id;
-        if (row.model_series) group.leftSeries = row.model_series;
-        if (row.series_icon_url || row.model_icon_url) group.leftSeriesIconUrl = row.series_icon_url || row.model_icon_url;
-      }
-      if (rightField === 'model_id' && hasRelationModelMeta(row)) {
-        if (row.model_id != null) group.rightId = row.model_id;
-        if (row.model_series) group.rightSeries = row.model_series;
-        if (row.series_icon_url || row.model_icon_url) group.rightSeriesIconUrl = row.series_icon_url || row.model_icon_url;
-      }
       groups.set(key, group);
     }
     const group = groups.get(key);
+    if (leftField === 'model_id') fillRelationModelMeta(group, row, 'left', row.model_id == null ? null : row.model_id);
+    if (rightField === 'model_id') fillRelationModelMeta(group, row, 'right', row.model_id == null ? null : row.model_id);
     if ((leftField === 'model_id' || rightField === 'model_id') && row.series_icon_url && !group.series_icon_url) {
       group.series_icon_url = row.series_icon_url;
     }
@@ -91,6 +83,33 @@ function relation(rows, leftField, rightField) {
 function hasRelationModelMeta(row) {
   return Boolean(row.model_series || row.model_icon_url || row.series_icon_url || row.model_alias
     || row.model_upstream_model_id || row.model_provider_name || row.model_provider_base_url);
+}
+
+function relationModelMeta(row) {
+  return {
+    series: row.model_series || '',
+    upstream_model_id: row.model_upstream_model_id || '',
+    alias: row.model_alias || '',
+    provider_name: row.model_provider_name || '',
+    provider_base_url: row.model_provider_base_url || '',
+    icon_url: row.model_icon_url || '',
+    series_icon_url: row.series_icon_url || '',
+    legacyIconUrl: row.series_icon_url || row.model_icon_url || ''
+  };
+}
+
+function fillRelationModelMeta(group, row, side, modelId) {
+  if (!hasRelationModelMeta(row)) return;
+  const meta = relationModelMeta(row);
+  if (modelId != null && group[`${side}Id`] == null) group[`${side}Id`] = modelId;
+  if (meta.series && !group[`${side}Series`]) group[`${side}Series`] = meta.series;
+  if (meta.upstream_model_id && !group[`${side}UpstreamModelId`]) group[`${side}UpstreamModelId`] = meta.upstream_model_id;
+  if (meta.alias && !group[`${side}Alias`]) group[`${side}Alias`] = meta.alias;
+  if (meta.provider_name && !group[`${side}ProviderName`]) group[`${side}ProviderName`] = meta.provider_name;
+  if (meta.provider_base_url && !group[`${side}ProviderBaseUrl`]) group[`${side}ProviderBaseUrl`] = meta.provider_base_url;
+  if (meta.icon_url && !group[`${side}ModelIconUrl`]) group[`${side}ModelIconUrl`] = meta.icon_url;
+  if (meta.series_icon_url && !group[`${side}SeriesIconUrl`]) group[`${side}SeriesIconUrl`] = meta.series_icon_url;
+  if (meta.legacyIconUrl && !group[`${side}IconUrl`]) group[`${side}IconUrl`] = meta.legacyIconUrl;
 }
 
 function attachQuotaAccounts(rows, accounts) {

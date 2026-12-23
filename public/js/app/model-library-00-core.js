@@ -113,7 +113,25 @@
         const title = reasonCodes.length ? ` title="${escapeHtml(reasonCodes.join(', '))}"` : '';
         return `<span class="badge"${title} style="color:${meta.color};border:1px solid ${meta.color};">${escapeHtml(meta.label)}</span>`;
       };
-      const rows = events.map(e => `<tr><td>${escapeHtml(CRTime.formatTime(e.created_at))}</td><td>${escapeHtml(e.request_type || '-')}</td><td>${renderSemantics(e.semantics)}</td><td>${escapeHtml(e.model_id || '-')}</td><td>${e.ok ? t('成功') : t('失败')}</td><td title="${Number(e.tokens_used || 0).toLocaleString()}">${this._formatBigNumber(Number(e.tokens_used || 0))}</td><td>${e.latency_ms == null ? '-' : `${e.latency_ms} ms`}</td></tr>`).join('');
+      const rows = events.map(e => {
+        const eventModel = e.model && typeof e.model === 'object'
+          ? e.model
+          : {
+              id: e.model_id || '',
+              model_id: e.model_id || '',
+              name: e.model_name || e.model_id || '',
+              alias: e.model_alias || '',
+              upstream_model_id: e.model_upstream_id || e.model_id || '',
+              series: e.model_series || '',
+              icon_url: e.model_icon_url || '',
+              series_icon_url: e.model_series_icon_url || '',
+              provider_name: e.provider_name || '',
+              provider_base_url: e.provider_base_url || ''
+            };
+        const modelLabel = eventModel.name || eventModel.upstream_model_id || eventModel.id || e.model_id || '-';
+        const modelHtml = window.ModelIcon?.modelDisplayHtml?.(eventModel, modelLabel, { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(modelLabel);
+        return `<tr><td>${escapeHtml(CRTime.formatTime(e.created_at))}</td><td>${escapeHtml(e.request_type || '-')}</td><td>${renderSemantics(e.semantics)}</td><td>${modelHtml}</td><td>${e.ok ? t('成功') : t('失败')}</td><td title="${Number(e.tokens_used || 0).toLocaleString()}">${this._formatBigNumber(Number(e.tokens_used || 0))}</td><td>${e.latency_ms == null ? '-' : `${e.latency_ms} ms`}</td></tr>`;
+      }).join('');
       const detail = document.createElement('div');
       detail.className = 'trace-report-modal lg-scope';
       detail.innerHTML = `${'<div class="trace-report-dialog"><div class="trace-report-dialog-head"><h3>' + t('跟踪报告')}${escapeHtml(session.public_id)}${'</h3><button class="blora-button" onclick="this.closest(\'.trace-report-modal\').remove()" data-variant="secondary" data-size="sm">' + t('关闭')}</button></div><p>${t('请求')}${Number(session.summary?.requests || events.length)}${t('项 · 成功')}${Number(session.summary?.succeeded || 0)}${t('· 失败')}${Number(session.summary?.failed || 0)} · ${this._formatBigNumber(Number(session.summary?.tokens || 0))} tokens</p><div class="trace-report-actions"><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=json">${t('下载 JSON')}</a><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=csv">${t('下载 CSV')}</a></div><div class="trace-report-table-wrap"><table><thead><tr><th>${t('时间')}</th><th>${t('类型')}</th><th>${t('语义')}</th><th>${t('模型')}</th><th>${t('状态')}</th><th>Tokens</th><th>${t('延迟')}</th></tr></thead><tbody>${rows || `<tr><td colspan="7">${t('暂无事件')}</td></tr>`}</tbody></table></div></div>`;
@@ -135,7 +153,15 @@
         series.set(value, {
           value,
           label: typeof option === 'string' ? option : String(option.label || option.name || value),
-          series_icon_url: typeof option === 'object' ? (option.series_icon_url || option.icon_url || '') : ''
+          name: typeof option === 'object' ? (option.name || value) : value,
+          series: typeof option === 'object' ? (option.series || option.model_series || value) : value,
+          model_series: typeof option === 'object' ? (option.model_series || option.series || value) : value,
+          model_id: typeof option === 'object' ? (option.model_id || '') : '',
+          upstream_model_id: typeof option === 'object' ? (option.upstream_model_id || '') : '',
+          provider_name: typeof option === 'object' ? (option.provider_name || '') : '',
+          provider_base_url: typeof option === 'object' ? (option.provider_base_url || '') : '',
+          series_icon_url: typeof option === 'object' ? (option.series_icon_url || option.icon_url || '') : '',
+          icon_url: typeof option === 'object' ? (option.icon_url || '') : ''
         });
       }
       for (const name of libraryData.available_series || []) {
@@ -154,7 +180,15 @@
               series.set(m.series, {
                 value: m.series,
                 label: m.series,
-                series_icon_url: m.series_icon_url || m.icon_url || ''
+                  name: m.name || m.series,
+                  series: m.series,
+                  model_series: m.series,
+                  model_id: m.model_id || m.id || '',
+                  upstream_model_id: m.upstream_model_id || '',
+                  provider_name: m.provider_name || '',
+                  provider_base_url: m.provider_base_url || '',
+                  series_icon_url: m.series_icon_url || '',
+                  icon_url: m.icon_url || ''
               });
             }
           });

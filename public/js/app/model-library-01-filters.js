@@ -132,7 +132,15 @@
         series.set(value, {
           value,
           label: typeof option === 'string' ? option : String(option.label || option.name || value),
-          series_icon_url: typeof option === 'object' ? (option.series_icon_url || option.icon_url || '') : ''
+          name: typeof option === 'object' ? (option.name || value) : value,
+          series: typeof option === 'object' ? (option.series || option.model_series || value) : value,
+          model_series: typeof option === 'object' ? (option.model_series || option.series || value) : value,
+          model_id: typeof option === 'object' ? (option.model_id || '') : '',
+          upstream_model_id: typeof option === 'object' ? (option.upstream_model_id || '') : '',
+          provider_name: typeof option === 'object' ? (option.provider_name || '') : '',
+          provider_base_url: typeof option === 'object' ? (option.provider_base_url || '') : '',
+          series_icon_url: typeof option === 'object' ? (option.series_icon_url || option.icon_url || '') : '',
+          icon_url: typeof option === 'object' ? (option.icon_url || '') : ''
         });
       }
       for (const name of this._libraryData?.available_series || []) {
@@ -149,9 +157,18 @@
               for (const m of p.models || []) {
                 if (m.series && !series.has(m.series)) {
                   series.set(m.series, {
+                    ...m,
                     value: m.series,
                     label: m.series,
-                    series_icon_url: m.series_icon_url || m.icon_url || ''
+                    name: m.name || m.series,
+                    series: m.series,
+                    model_series: m.series,
+                    model_id: m.model_id || m.id || '',
+                    upstream_model_id: m.upstream_model_id || '',
+                    provider_name: m.provider_name || '',
+                    provider_base_url: m.provider_base_url || '',
+                    series_icon_url: m.series_icon_url || '',
+                    icon_url: m.icon_url || ''
                   });
                 }
               }
@@ -430,8 +447,7 @@
         for (const p of team.providers || []) {
           if (p.provider_name === providerName && (!p.models_loaded || p.models_query_key !== this._getProviderModelsQueryKey(team, p))) {
             const providerEl = document.querySelector(`.model-library-provider[data-team-id="${CSS.escape(String(team.team_id))}"][data-provider-id="${CSS.escape(String(p.provider_id))}"]`);
-            if (providerEl) {
-              providerEl.classList.remove('collapsed');
+            if (providerEl && !providerEl.classList.contains('collapsed')) {
               this._loadProviderModels(team, p, providerEl, { page: 1, force: true });
             }
           }

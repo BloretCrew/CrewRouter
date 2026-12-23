@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const { pool } = require('../models/database');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const Logger = require('../logger');
+const { attachModelSeriesIcons } = require('../utils/model-series');
 
 const router = express.Router();
 
@@ -229,7 +230,7 @@ router.get('/custom-instructions/:fingerprint', requireAuth, requireAdmin, async
     const refsResult = await pool.query(
       `
       WITH matched AS (
-        SELECT id, created_at, user_id, model_id, request_source
+        SELECT id, created_at, user_id, model_id, provider_id, request_source
         FROM usage_records
         WHERE created_at >= NOW() - make_interval(days => $1::int)
           AND plugin_meta IS NOT NULL
@@ -250,13 +251,52 @@ router.get('/custom-instructions/:fingerprint', requireAuth, requireAdmin, async
              m.user_id,
              u.username,
              m.model_id,
-             COALESCE(m.request_source, 'unknown') AS request_source
+             COALESCE(m.request_source, 'unknown') AS request_source,
+             COALESCE(model_row.id, fallback_model.id, m.model_id) AS resolved_model_id,
+             COALESCE(model_row.name, fallback_model.name, model_row.upstream_model_id, fallback_model.upstream_model_id, m.model_id) AS model_name,
+             COALESCE(model_row.alias, fallback_model.alias, '') AS alias,
+             COALESCE(NULLIF(model_row.upstream_model_id, ''), NULLIF(fallback_model.upstream_model_id, ''), m.model_id, '') AS upstream_model_id,
+             COALESCE(model_row.series, fallback_model.series, '') AS series,
+             COALESCE(model_row.icon_url, fallback_model.icon_url, '') AS icon_url,
+             COALESCE(p.name, '') AS provider_name,
+             COALESCE(p.base_url, '') AS provider_base_url,
+             COALESCE(s.icon_url, '') AS series_icon_url
       FROM matched m
       LEFT JOIN users u ON u.id = m.user_id
+      LEFT JOIN models model_row
+        ON model_row.id = m.model_id
+       AND (m.provider_id IS NULL OR model_row.provider = m.provider_id)
+      LEFT JOIN models fallback_model
+        ON fallback_model.provider = m.provider_id
+       AND fallback_model.upstream_model_id = m.model_id
+       AND model_row.id IS NULL
+      LEFT JOIN providers p ON p.id = COALESCE(model_row.provider, fallback_model.provider)
+      LEFT JOIN series s ON LOWER(TRIM(COALESCE(model_row.series, fallback_model.series)))
+                         = LOWER(TRIM(s.name))
       ORDER BY m.created_at DESC
       `,
       [days, group.file || '', group.source, group.content, refsLimit]
     );
+
+    const recentRefs = refsResult.rows.map((r) => ({
+      record_id: r.record_id,
+      created_at: r.created_at,
+      user_id: r.user_id,
+      username: r.username || null,
+      model_id: r.resolved_model_id || r.model_id,
+      model_name: r.model_name || r.model_id,
+      name: r.model_name || r.model_id,
+      alias: r.alias || '',
+      upstream_model_id: r.upstream_model_id || r.model_id || '',
+      series: r.series || '',
+      model_series: r.series || '',
+      icon_url: r.icon_url || '',
+      series_icon_url: r.series_icon_url || '',
+      provider_name: r.provider_name || '',
+      provider_base_url: r.provider_base_url || '',
+      request_source: r.request_source,
+    }));
+    await attachModelSeriesIcons(pool, recentRefs);
 
     res.json({
       fingerprint,
@@ -271,14 +311,7 @@ router.get('/custom-instructions/:fingerprint', requireAuth, requireAdmin, async
       first_seen: group.first_seen,
       last_seen: group.last_seen,
       sample_record_id: group.sample_record_id,
-      recent_refs: refsResult.rows.map((r) => ({
-        record_id: r.record_id,
-        created_at: r.created_at,
-        user_id: r.user_id,
-        username: r.username || null,
-        model_id: r.model_id,
-        request_source: r.request_source,
-      })),
+      recent_refs: recentRefs,
     });
   } catch (error) {
     Logger.error('[自定义提示词] 详情查询错误:', error);

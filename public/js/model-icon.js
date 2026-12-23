@@ -23,6 +23,13 @@
 
   function resolveModelIconUrl(model, options = {}) {
     if (!model || typeof model !== 'object') return '';
+    const rules = global.ModelSeriesRules;
+    if (rules && typeof rules.resolveModelSeriesIcon === 'function') {
+      const resolved = rules.resolveModelSeriesIcon(model, options);
+      const safeResolved = safeIconUrl(resolved);
+      if (safeResolved && safeResolved !== GENERIC_MODEL_ICON) return safeResolved;
+      return options.fallback === false ? '' : (safeResolved || GENERIC_MODEL_ICON);
+    }
     const candidates = [
       model.series_icon_url,
       model.model_series_icon_url,

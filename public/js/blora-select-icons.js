@@ -64,11 +64,12 @@
   function optionIconFromData(option) {
     if (window.ModelIcon?.resolveModelIconUrl && option && typeof option === 'object') {
       const resolved = window.ModelIcon.resolveModelIconUrl(option, { fallback: false });
-      if (resolved) return resolved;
+      const safeResolved = sanitizeIconUrl(resolved);
+      return safeResolved && safeResolved !== GENERIC_MODEL_ICON ? safeResolved : '';
     }
     for (const key of ICON_KEYS) {
       const icon = sanitizeIconUrl(option?.[key]);
-      if (icon) return icon;
+      if (icon && icon !== GENERIC_MODEL_ICON) return icon;
     }
     return '';
   }
@@ -79,16 +80,84 @@
   }
 
   function explicitOptionIcon(option) {
-    const icon = optionIconFromData(option);
-    if (icon) return icon;
-    const resolved = window.ModelIcon?.resolveModelIconUrl?.(option, { fallback: false });
-    return sanitizeIconUrl(resolved);
+    return optionIconFromData(option);
   }
 
   function cacheOptionIcons(host, records) {
     if (!host || !(host._crOptionIcons instanceof Map)) return;
     for (const record of records) {
-      if (record.iconUrl) host._crOptionIcons.set(record.value, record.iconUrl);
+      if (!record.iconUrl) continue;
+      const existing = host._crOptionIcons.get(record.value) || '';
+      if (record.iconUrl === GENERIC_MODEL_ICON && existing && existing !== GENERIC_MODEL_ICON) continue;
+      if (record.iconUrl !== existing) host._crOptionIcons.set(record.value, record.iconUrl);
+    }
+  }
+
+  function sameOptionValue(option, key) {
+    return String(option?.value ?? '') === String(key ?? '');
+  }
+
+  function findHostOption(host, key, index) {
+    if (!Array.isArray(host?._options)) return null;
+    if (index != null && host._options[index] && sameOptionValue(host._options[index], key)) {
+      return host._options[index];
+    }
+    return host._options.find(option => sameOptionValue(option, key)) || null;
+  }
+
+  function findOptionRecord(records, key, index) {
+    if (index != null && records[index]?.value === String(key)) return records[index];
+    return records.find(record => record.value === String(key)) || null;
+  }
+
+  function currentSpecificIcon(host, key, index) {
+    const option = findHostOption(host, key, index);
+    const cached = host?._crOptionIcons?.get?.(String(key)) || '';
+    const domOption = optionNodes(host).find(optionEl => optionValue(optionEl) === String(key));
+    const domIcon = sanitizeIconUrl(domOption?.getAttribute?.('data-icon'));
+    return explicitOptionIcon(option)
+      || (cached && cached !== GENERIC_MODEL_ICON ? cached : '')
+      || (domIcon && domIcon !== GENERIC_MODEL_ICON ? domIcon : '');
+  }
+
+  function setDomIcon(target, icon) {
+    if (!target || typeof target.getAttribute !== 'function') return;
+    if (icon) {
+      if (target.getAttribute('data-icon') !== icon) target.setAttribute('data-icon', icon);
+    } else if (target.hasAttribute?.('data-icon')) {
+      target.removeAttribute('data-icon');
+    }
+  }
+
+  function syncOptionTarget(host, key, icon) {
+    const normalizedKey = String(key ?? '');
+    const option = findHostOption(host, normalizedKey);
+    if (option && icon) option.icon = icon;
+    for (const target of optionNodes(host).filter(item => optionValue(item) === String(normalizedKey))) {
+      setDomIcon(target, icon);
+    }
+  }
+
+  function writeOptionIcon(host, key, icon, options = {}) {
+    const normalizedKey = String(key ?? '');
+    const cached = host._crOptionIcons.get(normalizedKey) || '';
+    const existingSpecific = currentSpecificIcon(host, normalizedKey);
+    const sanitized = sanitizeIconUrl(icon);
+    const allowGeneric = options.fallback !== false;
+    if (sanitized && sanitized !== GENERIC_MODEL_ICON) {
+      host._crOptionIcons.set(normalizedKey, sanitized);
+      syncOptionTarget(host, normalizedKey, sanitized);
+      return;
+    }
+    if (existingSpecific) {
+      host._crOptionIcons.set(normalizedKey, existingSpecific);
+      syncOptionTarget(host, normalizedKey, existingSpecific);
+      return;
+    }
+    if (cached && cached !== GENERIC_MODEL_ICON) return;
+    if (allowGeneric) {
+      host._crOptionIcons.set(normalizedKey, sanitized || GENERIC_MODEL_ICON);
+      syncOptionTarget(host, normalizedKey, sanitized || GENERIC_MODEL_ICON);
     }
   }
 
@@ -106,30 +175,37 @@
       const fallback = optionHasModelIdentity(option)
         ? sanitizeIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON)
         : '';
-      const next = existing || domIcon || cached || fallback;
+      const next = existing
+        || (cached && cached !== GENERIC_MODEL_ICON ? cached : '')
+        || (domIcon && domIcon !== GENERIC_MODEL_ICON ? domIcon : '')
+        || fallback
+        || cached
+        || domIcon;
       if (next) host._crOptionIcons.set(key, next);
-      if (next && !existing) option.icon = next;
+      if (next && option.icon !== next) option.icon = next;
+      if (next) {
+        const record = domRecord || records.find(item => item.value === key);
+        const target = record?.option || null;
+        setDomIcon(target, next);
+      }
     });
     return records;
   }
 
   function optionIconForValue(host, records, value, index) {
     const key = String(value ?? '');
-    const domIcon = records[index]?.value === key
-      ? records[index].iconUrl
-      : findOptionIcon(records, key, index);
-    if (domIcon) {
-      host._crOptionIcons?.set?.(key, domIcon);
-      return domIcon;
-    }
-    const option = Array.isArray(host._options)
-      ? host._options.find(item => String(item.value ?? '') === key)
-      : null;
-    const optionIcon = explicitOptionIcon(option) || sanitizeIconUrl(option?.icon);
-    if (optionIcon) {
+    const option = findHostOption(host, key, index);
+    const domRecord = findOptionRecord(records, key, index);
+    const domIcon = domRecord?.iconUrl || '';
+    const cached = host._crOptionIcons?.get?.(key) || '';
+    const optionIcon = explicitOptionIcon(option);
+    const specific = optionIcon
+      || (cached && cached !== GENERIC_MODEL_ICON ? cached : '')
+      || (domIcon && domIcon !== GENERIC_MODEL_ICON ? domIcon : '');
+    if (specific) {
       if (!host._crOptionIcons) host._crOptionIcons = new Map();
-      host._crOptionIcons.set(key, optionIcon);
-      return optionIcon;
+      host._crOptionIcons.set(key, specific);
+      return specific;
     }
     if (optionHasModelIdentity(option)) {
       const generic = window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON;
@@ -137,8 +213,8 @@
       host._crOptionIcons.set(key, generic);
       return generic;
     }
-    const cached = host._crOptionIcons?.get?.(key) || '';
     if (cached) return cached;
+    if (domIcon) return domIcon;
     return '';
   }
 
@@ -414,28 +490,46 @@
     setOptionIcon(host, value, iconUrl, options = {}) {
       if (!host) return;
       if (!(host._crOptionIcons instanceof Map)) host._crOptionIcons = new Map();
-      const key = String(value ?? '');
-      const icon = sanitizeIconUrl(iconUrl) || (options.fallback === false ? '' : GENERIC_MODEL_ICON);
-      host._crOptionIcons.set(key, icon);
-      if (Array.isArray(host._options)) {
-        const option = host._options.find(item => String(item.value ?? '') === key);
-        if (option) option.icon = icon;
-      }
+      writeOptionIcon(host, value, iconUrl, options);
     },
     setOptions(host, items = []) {
       if (!host) return;
       if (!(host._crOptionIcons instanceof Map)) host._crOptionIcons = new Map();
+      const valueMap = new Map();
       for (const item of items) {
         const value = typeof item === 'string' ? item : item?.value;
         if (value == null) continue;
         const key = String(value);
-        const icon = explicitOptionIcon(item) || sanitizeIconUrl(item?.icon);
-        if (optionHasModelIdentity(item)) {
-          host._crOptionIcons.set(key, icon || window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON);
+        const model = item && typeof item === 'object' ? item : null;
+        valueMap.set(key, model);
+        const specific = explicitOptionIcon(model);
+        if (specific) {
+          writeOptionIcon(host, key, specific);
           continue;
         }
-        if (icon) host._crOptionIcons.set(key, icon);
+        if (host._crOptionIcons.get(key) && host._crOptionIcons.get(key) !== GENERIC_MODEL_ICON) {
+          syncOptionTarget(host, key, host._crOptionIcons.get(key));
+          continue;
+        }
+        if (optionHasModelIdentity(model)) {
+          const generic = window.ModelIcon?.GENERIC_MODEL_ICON || GENERIC_MODEL_ICON;
+          writeOptionIcon(host, key, generic, { fallback: true });
+        }
       }
+      if (Array.isArray(host._options)) {
+        host._options.forEach(option => {
+          const key = String(option?.value ?? '');
+          if (!valueMap.has(key)) return;
+          const model = valueMap.get(key);
+          if (!model) return;
+          for (const field of MODEL_ICON_KEYS) {
+            if (model[field] != null && option[field] == null) option[field] = model[field];
+          }
+          const icon = host._crOptionIcons.get(key) || '';
+          if (icon) option.icon = icon;
+        });
+      }
+      if (host.isConnected && host.shadowRoot) enhanceSelect(host);
     }
   };
   if (typeof customElements !== 'undefined' && typeof customElements.whenDefined === 'function') {

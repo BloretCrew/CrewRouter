@@ -108,23 +108,10 @@
     },
 
     _renderLibrarySeriesIcon(model, className = 'ml-binding-model-icon') {
-      const hasModelIdentity = !!(model && typeof model === 'object' && (
-        model.id || model.model_id || model.name || model.current_model_id || model.current_model_name
-        || model.upstream_model_id || model.series || model.provider_name
-        || model.series_icon_url || model.icon_url
-      ));
-      const rendered = window.ModelIcon?.modelIconHtml(model, {
+      return window.ModelIcon?.modelIconHtml(model, {
         className,
-        fallback: hasModelIdentity,
         escape: escapeHtml
-      });
-      if (rendered) return rendered;
-      if (window.ModelIcon) return '';
-      const modelIconUrl = model?.series_icon_url ? safeHttpUrl(model.series_icon_url) : '';
-      const iconUrl = modelIconUrl || safeHttpUrl(model?.icon_url);
-      return iconUrl
-        ? `<img class="${className}" src="${escapeHtml(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
-        : '';
+      }) || '';
     },
 
     _getLibraryModelIconUrl(key, modelId = '') {
@@ -164,21 +151,11 @@
 
     _renderLibraryRequestModelIcon(model) {
       const iconModel = model && typeof model === 'object' ? model : {};
-      const hasModelIdentity = !!(iconModel.id || iconModel.model_id || iconModel.name
-        || iconModel.current_model_id || iconModel.current_model_name
-        || iconModel.upstream_model_id || iconModel.series || iconModel.provider_name
-        || iconModel.series_icon_url || iconModel.icon_url);
-      if (!window.ModelIcon) {
-        const iconUrl = safeHttpUrl(iconModel.series_icon_url) || safeHttpUrl(iconModel.icon_url);
-        return iconUrl
-          ? `<img class="ml-request-model-icon" src="${escapeHtml(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
-          : '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
-      }
-      if (!hasModelIdentity) return '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
-      return window.ModelIcon.modelIconHtml(model, {
+      const rendered = window.ModelIcon?.modelIconHtml(iconModel, {
         className: 'ml-request-model-icon',
         escape: escapeHtml
       }) || '';
+      return rendered || '<span data-fluent-icon="box-20-regular" data-fluent-size="14" aria-hidden="true"></span>';
     },
 
     _getLibraryKeyServerSyncSignature(key) {
@@ -191,7 +168,11 @@
         key_group: key.key_group || '',
         current_model_id: key.current_model_id || null,
         current_model_name: key.current_model_name || null,
+        current_model_series: key.current_model_series || null,
+        current_model_alias: key.current_model_alias || null,
+        current_model_upstream_model_id: key.current_model_upstream_model_id || null,
         current_model_provider_name: key.current_model_provider_name || null,
+        current_model_provider_base_url: key.current_model_provider_base_url || null,
         current_model_icon_url: key.current_model_icon_url || null,
         current_model_series_icon_url: key.current_model_series_icon_url || null,
         current_model_test_ok: key.current_model_test_ok ?? null,
@@ -769,8 +750,7 @@
               : value === 'medium' ? t('中')
                 : value === 'high' ? t('高') : t(value);
         const modelOptions = models.map(model => {
-          const icon = window.ModelIcon?.modelIconOptionAttr(model, escapeHtml)
-            || (safeHttpUrl(model.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(model.series_icon_url))}"` : '');
+          const icon = window.ModelIcon?.modelIconOptionAttr(model, escapeHtml) || '';
           const label = model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id;
           return `<blora-option value="${escapeHtml(String(model.id))}"${icon}>${escapeHtml(label)}</blora-option>`;
         }).join('');

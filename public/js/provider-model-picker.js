@@ -16,8 +16,7 @@ const ProviderModelPicker = (() => {
     } catch (_) { return ''; }
   };
   const seriesIconHtml = (row, className = 'provider-model-series-icon') => {
-    const url = window.ModelIcon?.resolveModelIconUrl(row) || safeIconUrl(row?.series_icon_url) || safeIconUrl(row?.icon_url);
-    return url ? `<img class="${className}" src="${escape(url)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '';
+    return window.ModelIcon?.modelIconHtml?.(row, { className, escape }) || '';
   };
   let active = null;
 

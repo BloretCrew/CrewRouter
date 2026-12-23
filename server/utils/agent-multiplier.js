@@ -16,6 +16,7 @@
  */
 
 const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('./billing');
+const { attachModelSeriesIconsInMemory } = require('./model-series');
 
 const MAX_BATCH = 100;
 const MIN_MULTIPLIER = 0.0001;
@@ -78,6 +79,10 @@ function normalizeModel(row) {
     upstreamModelId: row.upstream_model_id || '',
     provider: row.provider || '',
     providerName: row.provider_name || row.provider || '',
+    providerBaseUrl: row.provider_base_url || '',
+    series: row.series || '',
+    iconUrl: row.icon_url || '',
+    seriesIconUrl: row.series_icon_url || '',
     providerEnabled: row.provider_enabled !== false,
     enabled: row.enabled === true,
     automaticBillingRatesEnabled: row.automatic_billing_rates_enabled === true,
@@ -104,14 +109,30 @@ async function loadPointsCurrency(db) {
 
 async function loadModelsForDraft(db) {
   const result = await db.query(
-    `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.provider, m.enabled,
+    `SELECT m.id, m.name, m.alias, m.upstream_model_id, m.series, m.icon_url, m.provider, m.enabled,
             m.model_multiplier, m.cache_multiplier, m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
             m.cached_output_price_per_1k_tokens, m.automatic_billing_rates_enabled,
-            p.name AS provider_name, p.enabled AS provider_enabled
+            p.name AS provider_name, p.base_url AS provider_base_url, p.enabled AS provider_enabled
      FROM models m
      LEFT JOIN providers p ON p.id = m.provider`
   );
-  return result.rows.map(normalizeModel);
+  const models = result.rows.map(normalizeModel);
+  const iconTargets = models.map(model => ({
+    id: model.id,
+    name: model.name,
+    alias: model.alias,
+    upstream_model_id: model.upstreamModelId,
+    series: model.series,
+    icon_url: model.iconUrl,
+    provider: model.provider,
+    provider_name: model.providerName,
+    provider_base_url: model.providerBaseUrl
+  }));
+  attachModelSeriesIconsInMemory(iconTargets);
+  iconTargets.forEach((target, index) => {
+    models[index].seriesIconUrl = target.series_icon_url || '';
+  });
+  return models;
 }
 
 function resolveModel(models, item) {
@@ -150,7 +171,8 @@ function candidateList(models) {
     name: model.name,
     upstream_model_id: model.upstreamModelId,
     provider: model.provider,
-    provider_name: model.providerName
+    provider_name: model.providerName,
+    provider_base_url: model.providerBaseUrl
   }));
 }
 
@@ -392,6 +414,11 @@ async function normalizeMultiplierBatch(db, args = {}, options = {}) {
       upstream_model_id: model.upstreamModelId,
       provider: model.provider,
       provider_name: model.providerName,
+      provider_base_url: model.providerBaseUrl,
+      series: model.series,
+      alias: model.alias,
+      icon_url: model.iconUrl,
+      series_icon_url: model.seriesIconUrl,
       enabled: model.enabled,
       provider_enabled: model.providerEnabled,
       basis: itemBasis,
@@ -573,6 +600,11 @@ function toApprovalPreview(normalized) {
       upstream_model_id: item.upstream_model_id,
       provider: item.provider,
       provider_name: item.provider_name,
+      provider_base_url: item.provider_base_url,
+      series: item.series,
+      alias: item.alias,
+      icon_url: item.icon_url,
+      series_icon_url: item.series_icon_url,
       current_multiplier: item.current_multiplier,
       proposed_multiplier: item.new_multiplier,
       delta_pct: item.delta_pct,

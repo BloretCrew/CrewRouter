@@ -99,10 +99,11 @@ async function readAdminMultiStats(db, query, { start, end }) {
         CASE WHEN exact.id IS NOT NULL THEN exact.series ELSE upstream.series END AS model_series,
         CASE WHEN exact.id IS NOT NULL THEN exact.icon_url ELSE upstream.icon_url END AS model_icon_url,
         COALESCE(exact.upstream_model_id, upstream.upstream_model_id) AS model_upstream_model_id,
-        COALESCE(exact_provider.name, upstream.provider_name, NULLIF(p.name, '')) AS model_provider_name,
-        COALESCE(exact_provider.base_url, upstream.provider_base_url, p.base_url) AS model_provider_base_url
+        COALESCE(exact_provider.name, upstream.provider_name, NULLIF(logged_provider.name, ''), NULLIF(logged.provider_name, '')) AS model_provider_name,
+        COALESCE(exact_provider.base_url, upstream.provider_base_url, logged_provider.base_url) AS model_provider_base_url
       FROM top_combinations logged
       ${modelJoin}
+      LEFT JOIN providers logged_provider ON logged_provider.id = logged.provider_id
     ), active_models AS (
       SELECT COUNT(DISTINCT COALESCE(exact.id, upstream.id, logged.model_id))::int AS total
       FROM (SELECT DISTINCT model_id, provider_id FROM grouped WHERE model_id IS NOT NULL) logged
@@ -119,13 +120,13 @@ async function readAdminMultiStats(db, query, { start, end }) {
     )
     SELECT to_jsonb(summary) AS summary,
       combinations.*,
-      CASE WHEN exact.id IS NOT NULL THEN exact.name ELSE upstream.name END AS selected_model_name,
-      CASE WHEN exact.id IS NOT NULL THEN exact.alias ELSE upstream.alias END AS selected_model_alias,
-      CASE WHEN exact.id IS NOT NULL THEN exact.series ELSE upstream.series END AS selected_model_series,
-      CASE WHEN exact.id IS NOT NULL THEN exact.icon_url ELSE upstream.icon_url END AS selected_model_icon_url,
-      COALESCE(exact.upstream_model_id, upstream.upstream_model_id) AS selected_model_upstream_model_id,
-      COALESCE(exact_provider.name, upstream.provider_name, NULLIF(p.name, '')) AS selected_model_provider_name,
-      COALESCE(exact_provider.base_url, upstream.provider_base_url, p.base_url) AS selected_model_provider_base_url,
+      combinations.model_name AS selected_model_name,
+      combinations.model_alias AS selected_model_alias,
+      combinations.model_series AS selected_model_series,
+      combinations.model_icon_url AS selected_model_icon_url,
+      combinations.model_upstream_model_id AS selected_model_upstream_model_id,
+      combinations.model_provider_name AS selected_model_provider_name,
+      combinations.model_provider_base_url AS selected_model_provider_base_url,
       combination_series.icon_url AS selected_model_series_icon_url,
       combinations.requests IS NOT NULL AS has_combination
     FROM summary LEFT JOIN combinations ON TRUE

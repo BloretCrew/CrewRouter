@@ -43,8 +43,10 @@
     item.series, item.model_series, item.provider_name, item.provider_base_url
   ].some(Boolean);
   const optionIconAttr = (item, options = {}) => {
-    const icon = optionIcon(item)
-      || (options.fallback && hasModelIdentity(item)
+    const model = item && typeof item === 'object' ? item : {};
+    const hasIdentity = hasModelIdentity(model);
+    const icon = optionIcon(model)
+      || (options.fallback && hasIdentity
         ? safeIcon(global.ModelIcon?.GENERIC_MODEL_ICON) || '/icons/series/generic-model.svg'
         : '');
     return icon ? ` data-icon="${esc(icon)}"` : '';

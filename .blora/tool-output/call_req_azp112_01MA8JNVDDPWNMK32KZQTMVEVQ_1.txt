@@ -1,0 +1,521 @@
+   60	
+   61	const router = express.Router();
+   62	const { requestMiddleware: quotaRequestMiddleware, quotaFetch } = require('../utils/quota-request-context');
+   63	router.use(quotaRequestMiddleware);
+   64	
+   65	function keyAttempts(provider) {
+   66	  const order = buildKeyAttemptOrder(provider);
+   67	  if (order.length) return order;
+   68	  const key = getPrimaryApiKey(provider);
+   69	  return key ? [key] : [];
+   70	}
+   71	
+   72	function redactError(text) {
+   73	  return String(text || '').replace(/\b(?:sk|key|tok)-[A-Za-z0-9_\-]{8,}\b/g, '[redacted]').slice(0, 500);
+   74	}
+   75	
+   76	async function loadUsableModel(userId, modelId) {
+   77	  const result = await pool.query(
+   78	    `SELECT m.id, m.name, m.provider, m.enabled, m.series, m.alias,
+   79	            m.icon_url,
+   80	            p.name AS provider_name, p.base_url AS provider_base_url,
+   81	            COALESCE(m.output_kind, 'chat') AS output_kind,
+   82	            COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
+   83	            m.model_multiplier
+   84	     FROM models m
+   85	     JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
+   86	     JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
+   87	     JOIN user_teams ut ON ut.team_id = tm.team_id AND ut.user_id = $1
+   88	     WHERE m.id = $2 AND m.enabled = TRUE
+   89	     LIMIT 1`,
+   90	    [userId, modelId]
+   91	  );
+   92	  await attachModelSeriesIcons(pool, result.rows);
+   93	  return result.rows[0] || null;
+   94	}
+   95	
+   96	async function loadProvider(model) {
+   97	  const result = await pool.query('SELECT * FROM providers WHERE id = $1 AND enabled = TRUE', [model.provider]);
+   98	  let provider = result.rows[0];
+   99	  if (!provider) return null;
+  100	  if (provider.grp) {
+  101	    const group = await pool.query('SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE', [provider.grp]);
+  102	    if (group.rows.length > 1) {
+  103	      provider = selectHealthyWeighted(group.rows, `provider:${provider.grp}`) || provider;
+  104	    }
+  105	  }
+  106	  return provider;
+  107	}
+  108	
+  109	function beginSse(res) {
+  110	  res.setHeader('Content-Type', 'text/event-stream');
+  111	  res.setHeader('Cache-Control', 'no-cache, no-store');
+  112	  res.setHeader('Connection', 'keep-alive');
+  113	  res.setHeader('X-Accel-Buffering', 'no');
+  114	  res.flushHeaders();
+  115	  return (event) => {
+  116	    res.write(`data: ${JSON.stringify(event)}\n\n`);
+  117	  };
+  118	}
+  119	
+  120	function normalizeMessage(row) {
+  121	  let toolCalls = row.tool_calls;
+  122	  if (typeof toolCalls === 'string') {
+  123	    try { toolCalls = JSON.parse(toolCalls); } catch (_) { toolCalls = null; }
+  124	  }
+  125	  let attachments = row.attachments;
+  126	  if (typeof attachments === 'string') {
+  127	    try { attachments = JSON.parse(attachments); } catch (_) { attachments = null; }
+  128	  }
+  129	  return {
+  130	    role: row.role,
+  131	    content: row.content || '',
+  132	    tool_calls: Array.isArray(toolCalls) ? toolCalls : null,
+  133	    tool_call_id: row.tool_call_id || null,
+  134	    tool_name: row.tool_name || null,
+  135	    attachments: Array.isArray(attachments) ? attachments : null
+  136	  };
+  137	}
+  138	
+  139	function parseAttachmentIds(value) {
+  140	  if (!Array.isArray(value)) return [];
+  141	  return [...new Set(value.map(Number).filter(Number.isInteger))].slice(0, 10);
+  142	}
+  143	
+  144	async function attachImagesToLatestUser(messages, db, { userId, threadId }) {
+  145	  let target = null;
+  146	  for (let index = messages.length - 1; index >= 0; index -= 1) {
+  147	    if (messages[index].role === 'user') { target = messages[index]; break; }
+  148	  }
+  149	  if (!target || !Array.isArray(target.attachments) || !target.attachments.length) return;
+  150	  const imageIds = target.attachments
+  151	    .filter(item => item.kind === 'image' && Number.isInteger(Number(item.id)))
+  152	    .map(item => Number(item.id));
+  153	  if (!imageIds.length) return;
+  154	  const images = await loadVisionImages(db, { userId, threadId, ids: imageIds });
+  155	  if (images.length) target.images = images;
+  156	}
+  157	
+  158	async function saveThreadMessages(threadId, messages, transaction) {
+  159	  const client = transaction || await pool.connect();
+  160	  try {
+  161	    if (!transaction) await client.query('BEGIN');
+  162	    await client.query('SELECT id FROM agent_threads WHERE id=$1 FOR UPDATE', [threadId]);
+  163	    await client.query('DELETE FROM agent_messages WHERE thread_id = $1', [threadId]);
+  164	    for (const message of messages) {
+  165	      await client.query(
+  166	        `INSERT INTO agent_messages (thread_id, role, content, tool_calls, tool_call_id, tool_name, attachments)
+  167	         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb)`,
+  168	        [
+  169	          threadId,
+  170	          message.role,
+  171	          message.content || '',
+  172	          message.tool_calls ? JSON.stringify(message.tool_calls) : null,
+  173	          message.tool_call_id || null,
+  174	          message.tool_name || null,
+  175	          Array.isArray(message.attachments) && message.attachments.length
+  176	            ? JSON.stringify(message.attachments) : null
+  177	        ]
+  178	      );
+  179	    }
+  180	    await client.query('UPDATE agent_threads SET updated_at = CURRENT_TIMESTAMP WHERE id = $1', [threadId]);
+  181	    if (!transaction) await client.query('COMMIT');
+  182	  } catch (err) {
+  183	    if (!transaction) await client.query('ROLLBACK').catch(() => {});
+  184	    throw err;
+  185	  } finally {
+  186	    if (!transaction) client.release();
+  187	  }
+  188	}
+  189	
+  190	async function callManageModel(model, messages) {
+  191	  if (model.id === 'test-model' || model.upstream_model_id === 'test-model') {
+  192	    return { ...replyAsTestModel(messages), usage: { prompt_tokens: 0, completion_tokens: 0 } };
+  193	  }
+  194	  const provider = await loadProvider(model);
+  195	  if (!provider) throw new Error('供应商未配置');
+  196	  const attempts = keyAttempts(provider);
+  197	  if (!attempts.length) throw new Error('供应商 API Key 未配置');
+  198	  if (['gemini', 'google'].includes(String(provider.format || '').toLowerCase())) {
+  199	    const error = new Error('Agent 暂不支持 Gemini 供应商');
+  200	    error.code = 'unsupported_provider_format';
+  201	    throw error;
+  202	  }
+  203	  const format = provider.format === 'anthropic' ? 'anthropic' : 'openai';
+  204	  const url = upstreamUrl(provider.base_url, format === 'anthropic' ? '/messages' : '/chat/completions');
+  205	  const urlCheck = await validateUrl(url, { allowPrivate: false });
+  206	  if (!urlCheck.ok) throw new Error(`供应商 URL 校验失败: ${urlCheck.error}`);
+  207	  const body = format === 'anthropic'
+  208	    ? {
+  209	      model: model.upstream_model_id,
+  210	      max_tokens: 8192,
+  211	      system: systemPrompt(),
+  212	      tools: anthropicTools(),
+  213	      messages: toAnthropicMessages(messages)
+  214	    }
+  215	    : {
+  216	      model: model.upstream_model_id,
+  217	      temperature: 0.2,
+  218	      messages: toOpenAiMessages(messages, systemPrompt()),
+  219	      tools: openAiTools()
+  220	    };
+  221	  let lastStatus = 502;
+  222	  let lastText = '上游请求失败';
+  223	  for (let i = 0; i < attempts.length; i += 1) {
+  224	    const headers = format === 'anthropic'
+  225	      ? { 'Content-Type': 'application/json', 'x-api-key': attempts[i], 'anthropic-version': '2023-06-01' }
+  226	      : { 'Content-Type': 'application/json', Authorization: `Bearer ${attempts[i]}` };
+  227	    const response = await quotaFetch(urlCheck.url.toString(), {
+  228	      quotaProvider: provider,
+  229	      quotaKey: attempts[i],
+  230	      quotaModel: model,
+  231	      method: 'POST',
+  232	      headers,
+  233	      body: JSON.stringify(body),
+  234	      signal: AbortSignal.timeout(60000),
+  235	      redirect: 'manual'
+  236	    });
+  237	    if (response.ok) {
+  238	      const json = await response.json();
+  239	      const identity = createModelIdentity(null, body.model);
+  240	      identity.observe(json);
+  241	      identity.finish();
+  242	      return { ...parseModelResponse(format, json), usage: extractUsage(json), quotaAttempt: response.quotaAttempt, identity: identity.snapshot() };
+  243	    }
+  244	    lastStatus = response.status;
+  245	    lastText = await response.text().catch(() => '');
+  246	    if (i < attempts.length - 1 && (lastStatus === 429 || lastStatus >= 500 || lastStatus === 401 || lastStatus === 403)) continue;
+  247	    break;
+  248	  }
+  249	  throw new Error(redactError(lastText) || `上游返回 ${lastStatus}`);
+  250	}
+  251	
+  252	async function continueManage(req, res, { thread, messages, model, claim }) {
+  253	  const send = beginSse(res);
+  254	  send({ type: 'run.started', payload: { thread_id: thread.id } });
+  255	  const usages = [];
+  256	  const identities = [];
+  257	  try {
+  258	    const edition = await loadPersistedEdition(pool);
+  259	    const toolContext = {
+  260	      edition: edition || 'personal',
+  261	      userId: req.authUser.id,
+  262	      threadId: thread.id
+  263	    };
+  264	    await attachImagesToLatestUser(messages, pool, toolContext);
+  265	    const imageBlocks = messages.flatMap(message => (message.images || []).map(image => ({
+  266	      type: 'image_url',
+  267	      image_url: { url: `data:${image.mime};base64,` }
+  268	    })));
+  269	    const requestBody = imageBlocks.length ? { messages: [{ role: 'user', content: imageBlocks }] } : null;
+  270	    const result = await runManageLoop({
+  271	      messages,
+  272	      modelCaller: async (current) => {
+  273	        const reply = await callManageModel(model, current);
+  274	        usages.push({ ...(reply.usage || {}), quotaAttempt: reply.quotaAttempt });
+  275	        identities.push(reply.identity || null);
+  276	        return reply;
+  277	      },
+  278	      onEvent: async (event) => { send(event); },
+  279	      validateWrite: (name, args) => validateToolCall(pool, { name, arguments: args }, toolContext),
+  280	      executeRead: (name, args, extra) => executeTool(pool, { name, arguments: args }, { ...toolContext, round: extra?.round })
+  281	    });
+  282	    if (result.status === 'waiting_approval') {
+  283	      try {
+  284	        result.approval.preview = await buildApprovalPreview(pool, {
+  285	          toolName: result.approval.tool_name,
+  286	          args: result.approval.arguments,
+  287	          userId: req.authUser.id,
+  288	          threadId: thread.id
+  289	        });
+  290	      } catch (previewError) {
+  291	        logAgentError('approval preview', previewError);
+  292	        result.approval.preview = null;
+  293	      }
+  294	    }
+  295	    let approvalId;
+  296	    const persist = async client => {
+  297	      await saveThreadMessages(thread.id, result.messages, client);
+  298	      if (result.status === 'waiting_approval') {
+  299	        const approval = result.approval;
+  300	        const saved = await client.query(
+  301	          `INSERT INTO agent_approvals (thread_id, user_id, tool_call_id, tool_name, arguments, status, preview)
+  302	           VALUES ($1, $2, $3, $4, $5::jsonb, 'pending', $6::jsonb) RETURNING id`,
+  303	          [
+  304	            thread.id,
+  305	            req.authUser.id,
+  306	            approval.tool_call_id,
+  307	            approval.tool_name,
+  308	            JSON.stringify(approval.arguments || {}),
+  309	            approval.preview ? JSON.stringify(approval.preview) : null
+  310	          ]
+  311	        );
+  312	        approvalId = saved.rows[0].id;
+  313	      }
+  314	    };
+  315	    if (usages.length) {
+  316	      await recordAgentUsage({
+  317	        userId: req.authUser.id, modelConfig: model, requestType: 'agent_manage',
+  318	        attempts: usages.map(usage => usage.quotaAttempt).filter(Boolean),
+  319	        promptTokens: usages.reduce((sum, item) => sum + Number(item.prompt_tokens || 0), 0),
+  320	        completionTokens: usages.reduce((sum, item) => sum + Number(item.completion_tokens || 0), 0),
+  321	        imageTokens: usages.reduce((sum, item) => sum + Number(item.image_tokens || 0), 0),
+  322	        requestBody,
+  323	        req, persist, transactionClient: claim?.client,
+  324	        identity: {
+  325	          requested_model: normalizeModel(req.body?.model),
+  326	          resolved_model: identities.every(item => item?.resolved_model === identities[0]?.resolved_model) ? identities[0]?.resolved_model : null,
+  327	          response_model: identities.every(item => item?.response_model && item.response_model === identities[0]?.response_model) ? identities[0]?.response_model : null
+  328	        }
+  329	      });
+  330	    } else {
+  331	      const client = claim?.client || await pool.connect();
+  332	      try {
+  333	        await client.query('BEGIN');
+  334	        await persist(client);
+  335	        await client.query('COMMIT');
+  336	      } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+  337	      finally { if (!claim?.client) client.release(); }
+  338	    }
+  339	    // Completion and approval events follow the atomic history/billing commit.
+  340	    if (result.status === 'waiting_approval') {
+  341	      send({ type: 'approval.required', payload: {
+  342	        id: result.approval.tool_call_id,
+  343	        name: result.approval.tool_name,
+  344	        arguments: result.approval.arguments,
+  345	        approval_id: approvalId,
+  346	        preview: result.approval.preview || null
+  347	      } });
+  348	    } else if (result.status === 'failed') {
+  349	      send({ type: 'run.failed', payload: { error: result.error || '管理对话失败' } });
+  350	    } else {
+  351	      send({ type: 'run.completed', payload: { content: result.content || '' } });
+  352	    }
+  353	  } catch (err) {
+  354	    logAgentError('manage', err);
+  355	    if (!res.writableEnded) send({ type: 'run.failed', payload: { error: redactError(err.message) } });
+  356	  } finally {
+  357	    if (!res.writableEnded) res.end();
+  358	  }
+  359	}
+  360	
+  361	router.post('/images', requireAuth, async (req, res) => {
+  362	  try {
+  363	    const prompt = String(req.body?.prompt || '').trim();
+  364	    if (!prompt || prompt.length > 4000) return res.status(400).json({ error: '请填写 4000 字以内的提示词' });
+  365	    const sizeCheck = assertImageSize(req.body?.size);
+  366	    if (!sizeCheck.ok) return res.status(sizeCheck.status).json({ error: sizeCheck.error });
+  367	    const balance = await assertHasBalance(req.authUser.id);
+  368	    if (!balance.ok) return res.status(balance.status).json({ error: balance.error });
+  369	    const model = await loadUsableModel(req.authUser.id, req.body?.model);
+  370	    const modelCheck = assertImageModel(model);
+  371	    if (!modelCheck.ok) return res.status(modelCheck.status).json({ error: modelCheck.error });
+  372	
+  373	    let bytes = TEST_IMAGE_PNG;
+  374	    let mime = 'image/png';
+  375	    let usage = null;
+  376	    const identity = createModelIdentity(req.body?.model, isTestImageModel(model) ? null : model.upstream_model_id);
+  377	    if (!isTestImageModel(model)) {
+  378	      const provider = await loadProvider(model);
+  379	      if (!provider) return res.status(500).json({ error: '供应商未配置' });
+  380	      const attempts = keyAttempts(provider);
+  381	      if (!attempts.length) return res.status(500).json({ error: '供应商 API Key 未配置' });
+  382	      const url = upstreamUrl(provider.base_url, '/images/generations');
+  383	      const urlCheck = await validateUrl(url, { allowPrivate: false });
+  384	      if (!urlCheck.ok) return res.status(400).json({ error: `供应商 URL 校验失败: ${urlCheck.error}` });
+  385	      let lastStatus = 502;
+  386	      let lastText = '上游请求失败';
+  387	      let payload = null;
+  388	      for (let i = 0; i < attempts.length; i += 1) {
+  389	        const response = await quotaFetch(urlCheck.url.toString(), {
+  390	          quotaProvider: provider,
+  391	          quotaKey: attempts[i],
+  392	          quotaModel: model,
+  393	          method: 'POST',
+  394	          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attempts[i]}` },
+  395	          body: JSON.stringify({
+  396	            model: model.upstream_model_id,
+  397	            prompt,
+  398	            size: sizeCheck.size,
+  399	            n: 1,
+  400	            response_format: 'b64_json'
+  401	          }),
+  402	          signal: AbortSignal.timeout(60000),
+  403	          redirect: 'manual'
+  404	        });
+  405	        if (response.ok) {
+  406	          payload = await response.json();
+  407	          identity.observe(payload);
+  408	          identity.finish();
+  409	          break;
+  410	        }
+  411	        lastStatus = response.status;
+  412	        lastText = await response.text().catch(() => '');
+  413	        if (i < attempts.length - 1 && (lastStatus === 429 || lastStatus >= 500 || lastStatus === 401 || lastStatus === 403)) continue;
+  414	        return res.status(lastStatus).json({ error: redactError(lastText) || `上游返回 ${lastStatus}` });
+  415	      }
+  416	      const decoded = decodeImagePayload(payload);
+  417	      if (!decoded.ok) return res.status(decoded.status).json({ error: decoded.error });
+  418	      bytes = decoded.bytes;
+  419	      mime = decoded.mime || sniffMime(bytes);
+  420	      usage = payload?.usage || null;
+  421	    }
+  422	    let saved;
+  423	    const tokens = imageUsageTokens(usage);
+  424	    await recordAgentUsage({
+  425	      userId: req.authUser.id, modelConfig: model, requestType: 'imagine',
+  426	      promptTokens: tokens.promptTokens, completionTokens: tokens.completionTokens,
+  427	      imageTokens: tokens.imageTokens,
+  428	      identity: identity.snapshot(), req,
+  429	      persist: async client => {
+  430	        saved = await insertImage(client, { userId: req.authUser.id, modelId: model.id,
+  431	          prompt, size: sizeCheck.size, mime, bytes });
+  432	        if (!saved.ok) throw new Error(saved.error);
+  433	      }
+  434	    });
+  435	    res.json({
+  436	      id: saved.id,
+  437	      model_id: model.id,
+  438	      prompt,
+  439	      size: sizeCheck.size,
+  440	      mime,
+  441	      created_at: saved.created_at,
+  442	      url: `/api/agent/images/${saved.id}/content`
+  443	    });
+  444	  } catch (err) {
+  445	    logAgentError('images', err);
+  446	    if (err.billingFailure) return res.status(err.status || 500).json({ error: err.message });
+  447	    res.status(500).json({ error: '生成图片失败' });
+  448	  }
+  449	});
+  450	
+  451	router.get('/images', requireAuth, async (req, res) => {
+  452	  try {
+  453	    const result = await pool.query(
+  454	      `SELECT id, model_id, prompt, size, mime, created_at
+  455	       FROM agent_images WHERE user_id = $1
+  456	       ORDER BY created_at DESC LIMIT 50`,
+  457	      [req.authUser.id]
+  458	    );
+  459	    res.json(result.rows.map(row => ({ ...row, url: `/api/agent/images/${row.id}/content` })));
+  460	  } catch (err) {
+  461	    logAgentError('images.list', err);
+  462	    res.status(500).json({ error: '读取图片历史失败' });
+  463	  }
+  464	});
+  465	
+  466	router.get('/images/:id/content', requireAuth, async (req, res) => {
+  467	  try {
+  468	    const row = await getImageContent(pool, req.params.id, req.authUser.id);
+  469	    if (!row) return res.status(404).json({ error: '图片不存在' });
+  470	    res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+  471	    res.setHeader('X-Content-Type-Options', 'nosniff');
+  472	    res.setHeader('Cache-Control', 'private, max-age=3600');
+  473	    res.send(row.bytes);
+  474	  } catch (err) {
+  475	    logAgentError('images.content', err);
+  476	    res.status(500).json({ error: '读取图片失败' });
+  477	  }
+  478	});
+  479	
+  480	router.post('/manage/attachments', requireAuth, requireAdmin, async (req, res) => {
+  481	  try {
+  482	    const upload = await readAgentUploads(req);
+  483	    let threadId = null;
+  484	    if (upload.threadId !== undefined && upload.threadId !== null && String(upload.threadId).trim() !== '') {
+  485	      threadId = Number(upload.threadId);
+  486	      if (!Number.isInteger(threadId) || threadId <= 0) {
+  487	        return res.status(400).json({ error: '无效的 thread_id', code: 'invalid_thread_id' });
+  488	      }
+  489	      const thread = await pool.query(
+  490	        "SELECT id FROM agent_threads WHERE id = $1 AND user_id = $2 AND mode = 'manage'",
+  491	        [threadId, req.authUser.id]
+  492	      );
+  493	      if (!thread.rows[0]) return res.status(404).json({ error: '对话不存在', code: 'thread_not_found' });
+  494	    }
+  495	    const result = await processUploads(pool, {
+  496	      files: upload.files,
+  497	      userId: req.authUser.id,
+  498	      threadId
+  499	    });
+  500	    res.json(result);
+  501	  } catch (err) {
+  502	    logAgentError('attachments.upload', err);
+  503	    res.status(err.status || 500).json({ error: err.message || '上传附件失败', code: err.code || undefined });
+  504	  }
+  505	});
+  506	
+  507	router.post('/manage/attachments/url', requireAuth, requireAdmin, async (req, res) => {
+  508	  try {
+  509	    const url = String(req.body?.url || '').trim();
+  510	    if (!url) return res.status(400).json({ error: '请输入链接', code: 'url_required' });
+  511	    let threadId = null;
+  512	    if (req.body?.thread_id !== undefined && req.body?.thread_id !== null && String(req.body.thread_id).trim() !== '') {
+  513	      threadId = Number(req.body.thread_id);
+  514	      if (!Number.isInteger(threadId) || threadId <= 0) {
+  515	        return res.status(400).json({ error: '无效的 thread_id', code: 'invalid_thread_id' });
+  516	      }
+  517	      const thread = await pool.query(
+  518	        "SELECT id FROM agent_threads WHERE id = $1 AND user_id = $2 AND mode = 'manage'",
+  519	        [threadId, req.authUser.id]
+  520	      );
+  521	      if (!thread.rows[0]) return res.status(404).json({ error: '对话不存在', code: 'thread_not_found' });
+  522	    }
+  523	    const fetched = await fetchUrlAsAttachment(pool, {
+  524	      url,
+  525	      userId: req.authUser.id,
+  526	      threadId,
+  527	      maxChars: 6000
+  528	    });
+  529	    const row = await pool.query(
+  530	      'SELECT * FROM agent_attachments WHERE id = $1 AND user_id = $2',
+  531	      [fetched.attachment_id, req.authUser.id]
+  532	    );
+  533	    res.json({ attachment: row.rows[0] ? mapAttachment(row.rows[0]) : null, preview: fetched });
+  534	  } catch (err) {
+  535	    logAgentError('attachments.url', err);
+  536	    res.status(err.status || 500).json({ error: err.message || '抓取链接失败', code: err.code || undefined });
+  537	  }
+  538	});
+  539	
+  540	router.delete('/manage/attachments/:id', requireAuth, requireAdmin, async (req, res) => {
+  541	  try {
+  542	    const threadId = Number(req.query?.thread_id) || null;
+  543	    const deleted = await deleteAttachment(pool, {
+  544	      id: Number(req.params.id),
+  545	      userId: req.authUser.id,
+  546	      threadId
+  547	    });
+  548	    if (!deleted) return res.status(404).json({ error: '附件不存在或已绑定其他对话', code: 'attachment_not_found' });
+  549	    res.json({ success: true });
+  550	  } catch (err) {
+  551	    logAgentError('attachments.delete', err);
+  552	    res.status(500).json({ error: '删除附件失败' });
+  553	  }
+  554	});
+  555	
+  556	router.get('/manage/attachments/:id', requireAuth, requireAdmin, async (req, res) => {
+  557	  try {
+  558	    const id = Number(req.params.id);
+  559	    const result = await pool.query(
+  560	      'SELECT * FROM agent_attachments WHERE id = $1 AND user_id = $2',
+  561	      [id, req.authUser.id]
+  562	    );
+  563	    if (!result.rows[0]) return res.status(404).json({ error: '附件不存在', code: 'attachment_not_found' });
+  564	    res.json(mapAttachment(result.rows[0]));
+  565	  } catch (err) {
+  566	    logAgentError('attachments.get', err);
+  567	    res.status(500).json({ error: '读取附件失败' });
+  568	  }
+  569	});
+  570	
+  571	router.get('/manage/attachments/:id/content', requireAuth, requireAdmin, async (req, res) => {
+  572	  try {
+  573	    const row = await getAttachmentContent(pool, {
+  574	      id: Number(req.params.id),
+  575	      userId: req.authUser.id
+  576	    });
+  577	    if (!row) return res.status(404).json({ error: '附件不存在', code: 'attachment_not_found' });
+  578	    res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+  579	    res.setHeader('X-Content-Type-Options', 'nosniff');
+… (282 more lines)

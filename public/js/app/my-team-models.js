@@ -57,7 +57,7 @@
               <tr data-model-id="${escapeHtml(m.id)}">
                 <td class="blora-table-select-col"><label class="blora-table-check"><input type="checkbox" class="my-team-model-checkbox" value="${escapeHtml(m.id)}" aria-label="${escapeHtml(m.alias || m.name || m.id)}" onchange="app.updateMyModelsBatchButtons()"></label></td>
                 <td>
-                  <div class="up-cell-title">${window.ModelIcon?.modelIconHtml(m, { className: 'up-model-series-icon', escape: escapeHtml }) || (safeHttpUrl(m.series_icon_url) ? `<img class="up-model-series-icon" src="${escapeHtml(safeHttpUrl(m.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '')}<span>${escapeHtml(m.alias || m.name || m.id)}</span></div>
+                  <div class="up-cell-title">${window.ModelIcon?.modelIconHtml(m, { className: 'up-model-series-icon', escape: escapeHtml }) || ''}<span>${escapeHtml(m.alias || m.name || m.id)}</span></div>
                   ${m.description ? `<div class="up-cell-sub up-cell-desc" title="${escapeHtml(m.description)}">${escapeHtml(m.description)}</div>` : ''}
                 </td>
                 <td><div class="up-cell-id up-mono" title="${escapeHtml(m.upstream_model_id || m.name || m.id)}">${escapeHtml(m.upstream_model_id || m.name || m.id)}</div></td>
@@ -143,9 +143,11 @@
         if (m.provider_name || m.provider) providers.add(m.provider_name || m.provider);
         if (m.series && !series.has(m.series)) {
           series.set(m.series, {
+            ...m,
             value: m.series,
             label: m.series,
             series: m.series,
+            model_series: m.series,
             series_icon_url: m.series_icon_url || m.icon_url || ''
           });
         }
@@ -413,8 +415,7 @@
         const options = models.map(m => {
           const label = m.alias || m.name || m.upstream_model_id || m.id;
           const extra = m.alias && m.alias !== m.upstream_model_id ? ` (${m.upstream_model_id})` : '';
-          const icon = window.ModelIcon?.modelIconOptionAttr(m, escapeHtml)
-            || (safeHttpUrl(m.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(m.series_icon_url))}"` : '');
+          const icon = window.ModelIcon?.modelIconOptionAttr(m, escapeHtml) || '';
           return `<blora-option value="${escapeHtml(m.id)}"${icon}>${escapeHtml(label)}${escapeHtml(extra)}</blora-option>`;
         }).join('');
         setHTML(document.getElementById('modelFormThinkingModel'), '<blora-option value="">' + t('不设置（使用自身）') + '</blora-option>' + options);

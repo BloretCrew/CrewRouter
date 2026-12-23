@@ -97,6 +97,8 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
     }
 
     const [row] = await attachExpectedMultiplier(pool, [result.rows[0]]);
+    row.series = row.series || '';
+    row.model_series = row.series;
     await attachBenchmarkRankings(pool, [row]);
     await attachModelSeriesIcons(pool, [row]);
     res.json({

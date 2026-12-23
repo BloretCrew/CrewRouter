@@ -258,8 +258,10 @@
       }
       setHTML(listEl, queue.map((item, index) => {
         const displayName = item.name || item.id;
-        const icon = window.ModelIcon?.modelIconHtml(item, { className: 'kp-queue-icon', escape: escapeHtml })
-          || (safeHttpUrl(item.series_icon_url) ? `<img class="kp-queue-icon" src="${escapeHtml(safeHttpUrl(item.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '');
+        const icon = window.ModelIcon?.modelIconHtml(item, {
+          className: 'kp-queue-icon',
+          escape: escapeHtml
+        }) || '';
         return `<span class="blora-tag blora-tag--removable kp-queue__tag" draggable="true" data-model-id="${escapeHtml(item.id)}"${index === 0 ? ' data-variant="primary"' : ''} title="${escapeHtml(displayName)}">${index + 1}.${icon}${escapeHtml(displayName)}${index === 0 ? ' · ' + t('首选') : ''}<button type="button" class="blora-tag__close" aria-label="${escapeHtml(t('移除') + ' ' + displayName)}" onclick="event.stopPropagation();app.removeKeyModelFromQueue('${this._jsString(item.id)}')"></button></span>`;
       }).join(''));
     },
@@ -555,8 +557,10 @@
                   ${pModels.map(m => {
                     const label = m.name || m.upstream_model_id || m.id;
                     const checked = selectedPanels.has(m.id) ? 'checked' : '';
-                    const icon = window.ModelIcon?.modelIconHtml(m, { className: 'kp-fusion-model-icon', escape: escapeHtml })
-                      || (safeHttpUrl(m.series_icon_url) ? `<img class="kp-fusion-model-icon" src="${escapeHtml(safeHttpUrl(m.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '');
+                    const icon = window.ModelIcon?.modelIconHtml(m, {
+                      className: 'kp-fusion-model-icon',
+                      escape: escapeHtml
+                    }) || '';
                     return `
                       <label class="blora-card fusion-panel-item" data-search="${escapeHtml((label + ' ' + m.id).toLowerCase())}" style="display:flex;align-items:center;gap:6px;padding:4px 6px;cursor:pointer;border-radius:4px;font-size:13px;">
                         <input type="checkbox" class="blora-input fusion-panel-cb" value="${escapeHtml(String(m.id))}" ${checked}>
@@ -575,8 +579,7 @@
               <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:6px;">${t('Judge 模型')}</div>
               <blora-select id="fusionJudgeSelect" name="judge_model_id" class="blora-select select" style="font-size:13px;">
                 ${models.map(m => {
-                  const icon = window.ModelIcon?.modelIconOptionAttr(m, escapeHtml)
-                    || (safeHttpUrl(m.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(m.series_icon_url))}"` : '');
+                  const icon = window.ModelIcon?.modelIconOptionAttr(m, escapeHtml) || '';
                   return `<blora-option value="${escapeHtml(String(m.id))}"${icon}>${escapeHtml(m.name || m.id)}</blora-option>`;
                 }).join('')}
               </blora-select>
@@ -585,8 +588,7 @@
               <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:6px;">${t('合成模型')}</div>
               <blora-select id="fusionOuterSelect" name="outer_model_id" class="blora-select select" style="font-size:13px;">
                 ${models.map(m => {
-                  const icon = window.ModelIcon?.modelIconOptionAttr(m, escapeHtml)
-                    || (safeHttpUrl(m.series_icon_url) ? ` data-icon="${escapeHtml(safeHttpUrl(m.series_icon_url))}"` : '');
+                  const icon = window.ModelIcon?.modelIconOptionAttr(m, escapeHtml) || '';
                   return `<blora-option value="${escapeHtml(String(m.id))}"${icon}>${escapeHtml(m.name || m.id)}</blora-option>`;
                 }).join('')}
               </blora-select>

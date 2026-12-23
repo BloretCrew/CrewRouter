@@ -1,0 +1,453 @@
+  2600	        if (revoke && !await Dialog.confirm(t('移除设备'), `${escape(connector.name)}：${t('连接将断开，再次使用需要重新配对。')}`, { danger: true, confirmText: t('移除') })) return;
+  2601	        if (closed || !(await ensureSudo())) return;
+  2602	        try {
+  2603	          if (revoke) {
+  2604	            await postWithSudo(`/api/connectors/${encodeURIComponent(id)}/revoke`, {});
+  2605	            await this.loadConnectors();
+  2606	            if (this.runLocation === 'local' && this.connectorId === id) {
+  2607	              await this.selectRunLocation('cloud');
+  2608	            }
+  2609	            render();
+  2610	            return;
+  2611	          }
+  2612	          const data = await postWithSudo(`/api/connectors/${encodeURIComponent(id)}/rotate`, { name: connector?.name });
+  2613	          if (!data) return;
+  2614	          await this.loadConnectors();
+  2615	          render();
+  2616	          showPairing(data, data.name || connector?.name || defaultName);
+  2617	        } catch (error) { feedback.textContent = error.message; }
+  2618	      });
+  2619	      await Promise.all([reload(), refreshSudo()]);
+  2620	      if (!closed && add.getAttribute('aria-expanded') === 'false' && !this.connectors.some(c => c.status === 'active')) showForm(true);
+  2621	    },
+  2622	
+  2623	    async loadHistory() {
+  2624	      const list = document.getElementById('baHistoryList');
+  2625	      if (!list) return;
+  2626	      if (!list.querySelector('.chat-row')) {
+  2627	        setHTML(list, Array.from({ length: 4 }, () => `<div class="ba-history__skeleton" aria-hidden="true"><blora-skeleton class="ba-history__skeleton-avatar" shape="circle"></blora-skeleton><blora-skeleton style="height:14px;width:68%"></blora-skeleton><blora-skeleton style="height:12px;width:90%"></blora-skeleton></div>`).join(''));
+  2628	      }
+  2629	      try {
+  2630	        if (this.mode === 'chat' && this.runLocation === 'cloud') {
+  2631	          const response = await fetch('/api/conversations', { credentials: 'same-origin' });
+  2632	          const data = response.ok ? await response.json() : [];
+  2633	          this.conversations = Array.isArray(data) ? data : [];
+  2634	          this.renderHistory(this.conversations, item => item.title || t('新对话'), item => item.preview || item.model || '');
+  2635	        } else if (this.mode === 'chat' && this.runLocation === 'local') {
+  2636	          // Show every session on the local daemon, not only threads created
+  2637	          // through CR. Unbound daemon sessions are bound on first click.
+  2638	          const [threadsResponse, sessionsResponse] = await Promise.all([
+  2639	            fetch('/api/connectors/threads', { credentials: 'same-origin' }),
+  2640	            this.connectorId
+  2641	              ? fetch(`/api/connectors/${encodeURIComponent(this.connectorId)}/sessions`, { credentials: 'same-origin' }).catch(() => null)
+  2642	              : Promise.resolve(null),
+  2643	          ]);
+  2644	          const threadData = threadsResponse.ok ? await threadsResponse.json() : [];
+  2645	          const allThreads = Array.isArray(threadData) ? threadData : [];
+  2646	          const bound = allThreads.filter(thread => thread.connectorId === this.connectorId);
+  2647	          const boundSessions = new Set(bound.map(thread => thread.daemonSessionId));
+  2648	          let unbound = [];
+  2649	          if (sessionsResponse?.ok) {
+  2650	            const data = await sessionsResponse.json().catch(() => ({}));
+  2651	            unbound = (Array.isArray(data.sessions) ? data.sessions : [])
+  2652	              .filter(session => session?.sessionId && !boundSessions.has(session.sessionId))
+  2653	              // 旧版 daemon 仍会把 [recap] 复核子会话列进来，这里按标题前缀兜底隐藏。
+  2654	              .filter(session => !/^\[recap/.test(String(session.title || '')))
+  2655	              .slice(0, 100)
+  2656	              .map(session => ({ ...session, unbound: true }));
+  2657	          }
+  2658	          this.threads = [...bound, ...unbound];
+  2659	          this.renderHistory(
+  2660	            this.threads,
+  2661	            item => item.title || t('本机会话'),
+  2662	            item => (item.unbound ? t('未绑定 · 本机') : (this.connectorById(item.connectorId)?.name || t('本机')))
+  2663	          );
+  2664	        } else if (this.mode === 'imagine') {
+  2665	          const response = await fetch('/api/agent/images', { credentials: 'same-origin' });
+  2666	          if (response.status === 404) return this.showUnavailable();
+  2667	          const imageData = response.ok ? await response.json() : [];
+  2668	          this.images = Array.isArray(imageData) ? imageData : [];
+  2669	          this.renderHistory(this.images, item => (item.prompt || t('图片')).slice(0, 42), item => item.model_id || '');
+  2670	        } else {
+  2671	          const response = await fetch('/api/agent/manage/threads', { credentials: 'same-origin' });
+  2672	          if (response.status === 403) return this.showUnavailable();
+  2673	          if (response.status === 404) return this.showUnavailable();
+  2674	          const threadData = response.ok ? await response.json() : [];
+  2675	          this.threads = Array.isArray(threadData) ? threadData : [];
+  2676	          this.renderHistory(this.threads, item => item.title || t('新对话'), item => item.model_id || '');
+  2677	        }
+  2678	      } catch (_) {
+  2679	        setHTML(list, `<blora-empty title="${t('历史加载失败')}" description="${t('请稍后重试。')}"></blora-empty>`);
+  2680	      }
+  2681	    },
+  2682	
+  2683	    renderHistory(items, titleOf, metaOf) {
+  2684	      const historyItems = Array.isArray(items) ? items : [];
+  2685	      this._disconnectHistoryLoadMore();
+  2686	      this._lastHistoryArgs = { items: historyItems, titleOf, metaOf };
+  2687	      const active = historyItems.find(item => !item.unbound && Number(item.id) === Number(this.activeId));
+  2688	      document.getElementById('baChatName').textContent = active ? titleOf(active) : this.mode === 'chat' ? 'Blora Agent' : this.mode;
+  2689	      const now = new Date();
+  2690	      const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  2691	      const timeFormat = this._historyTimeFormat ||= new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  2692	      const dateFormat = this._historyDateFormat ||= new Intl.DateTimeFormat([], { month: 'numeric', day: 'numeric' });
+  2693	      const timeCache = this._historyTimeCache ||= new Map();
+  2694	      const timeOf = item => {
+  2695	        const raw = item.updated_at || item.updatedAt || item.created_at || '';
+  2696	        const cacheKey = `${todayKey}|${raw}`;
+  2697	        const cached = timeCache.get(cacheKey);
+  2698	        if (cached !== undefined) return cached;
+  2699	        const date = new Date(raw);
+  2700	        if (!Number.isFinite(date.getTime())) return '';
+  2701	        const sameDay = date.getFullYear() === now.getFullYear()
+  2702	          && date.getMonth() === now.getMonth()
+  2703	          && date.getDate() === now.getDate();
+  2704	        const text = sameDay ? timeFormat.format(date) : dateFormat.format(date);
+  2705	        if (timeCache.size >= 256) timeCache.delete(timeCache.keys().next().value);
+  2706	        timeCache.set(cacheKey, text);
+  2707	        return text;
+  2708	      };
+  2709	      const searchEl = document.getElementById('baHistorySearch');
+  2710	      if (searchEl && !searchEl.dataset.baBound) {
+  2711	        searchEl.dataset.baBound = '1';
+  2712	        const refilter = () => {
+  2713	          if (this._lastHistoryArgs) {
+  2714	            const a = this._lastHistoryArgs;
+  2715	            this.renderHistory(a.items, a.titleOf, a.metaOf);
+  2716	          }
+  2717	        };
+  2718	        searchEl.addEventListener('input', refilter);
+  2719	        searchEl.addEventListener('change', refilter);
+  2720	        searchEl.addEventListener('click', (e) => {
+  2721	          if (e.target.closest('.blora-search__clear')) setTimeout(refilter, 0);
+  2722	        });
+  2723	      }
+  2724	      const kw = (searchEl?.value || '').trim().toLowerCase();
+  2725	      const filtered = kw
+  2726	        ? historyItems.filter(item => `${titleOf(item)} ${metaOf(item)}`.toLowerCase().includes(kw))
+  2727	        : historyItems;
+  2728	
+  2729	      const list = document.getElementById('baHistoryList');
+  2730	      if (!filtered.length) {
+  2731	        const description = kw
+  2732	          ? t('没有匹配的对话记录。')
+  2733	          : (this.mode === 'imagine'
+  2734	            ? t('管理员可以在 Manage 里把模型标成图像。')
+  2735	            : t('发送后会保存在这里。'));
+  2736	        setHTML(list, `<blora-empty title="${Dom.escapeHtml(kw ? t('无匹配结果') : (this.mode === 'imagine' ? t('还没有图片') : t('还没有对话')))}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
+  2737	        return;
+  2738	      }
+  2739	      const itemHtml = item => {
+  2740	        const isRunning = Boolean(item.running || item.status === 'running' || (this.streaming && !item.unbound && Number(item.id) === Number(this.activeId)));
+  2741	        return `
+  2742	        <button type="button" data-initial="${Dom.escapeHtml(Array.from(titleOf(item).trim())[0] || 'B')}" class="chat-row ba-history__item${!item.unbound && Number(item.id) === Number(this.activeId) ? ' is-active' : ''}"${isRunning ? ' data-status="running"' : ''} data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
+  2743	          <strong>${Dom.escapeHtml(titleOf(item))}</strong><time>${Dom.escapeHtml(timeOf(item))}</time>
+  2744	          <small>${Dom.escapeHtml(item.preview || metaOf(item))}</small>
+  2745	        </button>
+  2746	      `;
+  2747	      };
+  2748	      const chunkSize = watchLayout ? WATCH_LIST_PAGE_SIZE : 120;
+  2749	      const initial = filtered.slice(0, chunkSize);
+  2750	      setHTML(list, initial.map(itemHtml).join(''));
+  2751	      if (filtered.length > initial.length) {
+  2752	        this._mountHistoryLoadMore(list, filtered, initial.length, chunkSize, itemHtml);
+  2753	      }
+  2754	      if (!list._baHistoryClickBound) {
+  2755	        list._baHistoryClickBound = true;
+  2756	        list.addEventListener('click', (event) => {
+  2757	          const button = event.target.closest('button[data-id]');
+  2758	          if (!button) return;
+  2759	          this.toggleHistory(false);
+  2760	          const sessionId = button.dataset.session;
+  2761	          if (sessionId) { this.bindLocalSession(sessionId); return; }
+  2762	          const id = Number(button.dataset.id);
+  2763	          if (this.mode === 'chat' && this.runLocation === 'cloud') this.loadConversation(id);
+  2764	          else if (this.mode === 'chat' && this.runLocation === 'local') this.loadLocalThread(id);
+  2765	          else if (this.mode === 'imagine') this.showImage(id);
+  2766	          else this.loadThread(id);
+  2767	        });
+  2768	      }
+  2769	    },
+  2770	
+  2771	    _disconnectHistoryLoadMore() {
+  2772	      this._historyLoadMoreObserver?.disconnect?.();
+  2773	      this._historyLoadMoreObserver = null;
+  2774	      if (this._historyLoadMoreScroll) {
+  2775	        this._historyLoadMoreRoot?.removeEventListener('scroll', this._historyLoadMoreScroll);
+  2776	        this._historyLoadMoreScroll = null;
+  2777	      }
+  2778	      this._historyLoadMoreRoot = null;
+  2779	      this._historyLoadMoreEl?.remove?.();
+  2780	      this._historyLoadMoreEl = null;
+  2781	    },
+  2782	
+  2783	    _mountHistoryLoadMore(list, items, start, chunkSize, itemHtml) {
+  2784	      const root = list;
+  2785	      if (!root) return;
+  2786	      this._historyLoadMoreRoot = root;
+  2787	      const marker = document.createElement('div');
+  2788	      marker.className = 'ba-history__load-more';
+  2789	      marker.setAttribute('aria-hidden', 'true');
+  2790	      list.appendChild(marker);
+  2791	      this._historyLoadMoreEl = marker;
+  2792	      let index = start;
+  2793	      let loading = false;
+  2794	      const appendNext = () => {
+  2795	        if (loading || marker !== this._historyLoadMoreEl || !marker.isConnected) return;
+  2796	        loading = true;
+  2797	        const next = items.slice(index, index + chunkSize);
+  2798	        index += next.length;
+  2799	        marker.remove();
+  2800	        if (next.length) {
+  2801	          if (watchLayout) {
+  2802	            setHTML(list, next.map(itemHtml).join(''));
+  2803	            list.scrollTop = 0;
+  2804	          } else {
+  2805	            list.insertAdjacentHTML('beforeend', next.map(itemHtml).join(''));
+  2806	          }
+  2807	        }
+  2808	        if (index < items.length) {
+  2809	          list.appendChild(marker);
+  2810	          if (this._historyLoadMoreObserver) {
+  2811	            this._historyLoadMoreObserver.unobserve(marker);
+  2812	            this._historyLoadMoreObserver.observe(marker);
+  2813	          }
+  2814	        } else {
+  2815	          this._disconnectHistoryLoadMore();
+  2816	        }
+  2817	        loading = false;
+  2818	      };
+  2819	      if (typeof IntersectionObserver === 'function') {
+  2820	        this._historyLoadMoreObserver = new IntersectionObserver(entries => {
+  2821	          if (entries.some(entry => entry.isIntersecting && entry.target === marker)) appendNext();
+  2822	        }, { root, rootMargin: '240px 0px' });
+  2823	        this._historyLoadMoreObserver.observe(marker);
+  2824	      } else {
+  2825	        const onScroll = () => {
+  2826	          if (root.scrollTop + root.clientHeight >= root.scrollHeight - 240) appendNext();
+  2827	        };
+  2828	        this._historyLoadMoreScroll = onScroll;
+  2829	        root.addEventListener('scroll', onScroll, { passive: true });
+  2830	      }
+  2831	    },
+  2832	
+  2833	    async bindLocalSession(sessionId) {
+  2834	      const connector = this.connectorById(this.connectorId);
+  2835	      if (!connector) return;
+  2836	      this.setLoading(true, t('正在连接会话…'));
+  2837	      try {
+  2838	        const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions/bind`, {
+  2839	          method: 'POST', credentials: 'same-origin',
+  2840	          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+  2841	          body: JSON.stringify({ sessionId }),
+  2842	        });
+  2843	        const data = await response.json().catch(() => ({}));
+  2844	        if (!response.ok || !data.id) throw new Error(data.error || t('绑定本机会话失败'));
+  2845	        await this.loadLocalThread(data.id);
+  2846	      } catch (error) {
+  2847	        this.appendError(error.message || t('绑定本机会话失败'));
+  2848	      } finally {
+  2849	        this.setLoading(false);
+  2850	      }
+  2851	    },
+  2852	
+  2853	    async loadConversation(id) {
+  2854	      this.setLoading(true, t('正在加载对话…'));
+  2855	      try {
+  2856	        const response = await fetch(`/api/conversations/${id}`, { credentials: 'same-origin' });
+  2857	        if (!response.ok) return;
+  2858	        const data = await response.json();
+  2859	        await this.fadeThreadOut();
+  2860	        this.activeId = data.id;
+  2861	        this.messages = Array.isArray(data.messages) ? data.messages : [];
+  2862	        this._resetThreadWindow();
+  2863	        if (data.model) {
+  2864	          this.setModel(data.model);
+  2865	        }
+  2866	        const system = document.getElementById('baSystem');
+  2867	        if (system && data.system_prompt) system.value = data.system_prompt;
+  2868	        this.renderThread();
+  2869	        this.fadeThreadIn();
+  2870	        this.loadHistory();
+  2871	      } finally {
+  2872	        this.setLoading(false);
+  2873	      }
+  2874	    },
+  2875	
+  2876	    showImage(id) {
+  2877	      const image = this.images.find(item => Number(item.id) === Number(id));
+  2878	      if (!image) return;
+  2879	      this.activeId = image.id;
+  2880	      this._resetThreadWindow();
+  2881	      const thread = document.getElementById('baThread');
+  2882	      thread?.classList.toggle('ba-thread--watch', watchLayout);
+  2883	      const imagePrompt = watchLayout && watchMarkdownNeedsPreview(image.prompt || '')
+  2884	        ? `<div class="ba-watch-text">${Dom.escapeHtml(watchTextPreview(image.prompt || '').preview)}</div>`
+  2885	        : this.renderRich(image.prompt || '');
+  2886	      setHTML(thread, `
+  2887	        <img class="ba-image" alt="" src="${Dom.escapeHtml(image.url)}">
+  2888	        <div class="ba-bubble ba-bubble--user">${imagePrompt}</div>
+  2889	      `);
+  2890	      this.fadeThreadIn();
+  2891	      this.loadHistory();
+  2892	    },
+  2893	
+  2894	    async loadThread(id) {
+  2895	      this.setLoading(true, t('正在加载对话…'));
+  2896	      try {
+  2897	        const response = await fetch(`/api/agent/manage/threads/${id}`, { credentials: 'same-origin' });
+  2898	        if (response.status === 404) return this.showUnavailable();
+  2899	        if (!response.ok) return;
+  2900	        const data = await response.json();
+  2901	        await this.fadeThreadOut();
+  2902	        this.activeId = data.id;
+  2903	        this.messages = Array.isArray(data.messages) ? data.messages : [];
+  2904	        this._resetThreadWindow();
+  2905	        this.pendingApproval = data.approval && data.approval.status === 'pending' ? {
+  2906	          approval_id: data.approval.id,
+  2907	          id: data.approval.tool_call_id,
+  2908	          name: data.approval.tool_name,
+  2909	          arguments: data.approval.arguments || {},
+  2910	          preview: data.approval.preview || null
+  2911	        } : null;
+  2912	        this.threadAttachments = Array.isArray(data.attachments) ? data.attachments : [];
+  2913	        this.draftAttachments = [];
+  2914	        this.renderAttachments();
+  2915	        if (data.model_id) {
+  2916	          this.setModel(data.model_id);
+  2917	        }
+  2918	        this.renderThread();
+  2919	        this.fadeThreadIn();
+  2920	        this.loadHistory();
+  2921	      } finally {
+  2922	        this.setLoading(false);
+  2923	      }
+  2924	    },
+  2925	
+  2926	    async loadLocalThread(id) {
+  2927	      const version = ++this.localContextVersion;
+  2928	      this.stopLocalEvents();
+  2929	      this.localSession = null;
+  2930	      this.syncRightPanel();
+  2931	      this.setLoading(true, t('正在加载会话…'));
+  2932	      try {
+  2933	        const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
+  2934	        if (version !== this.localContextVersion) return;
+  2935	        if (!response.ok) return this.appendError(t('本机会话加载失败'));
+  2936	        const data = await response.json();
+  2937	        if (version !== this.localContextVersion) return;
+  2938	        if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
+  2939	        await this.fadeThreadOut();
+  2940	        if (version !== this.localContextVersion) return;
+  2941	      this.activeId = data.id;
+  2942	      this.localThreadId = data.id;
+  2943	      this.localSession = { threadId: data.id, daemonSessionId: data.daemonSessionId, workspaceId: data.workspaceId };
+  2944	      this._pendingRefresh = null;
+  2945	      this.messages = Array.isArray(data.messages) ? data.messages : [];
+  2946	      this._resetThreadWindow();
+  2947	      if (data.modelId) this.setModel(data.modelId);
+  2948	      if (data.permissionMode) {
+  2949	        const permission = document.getElementById('baPermission');
+  2950	        if (permission) permission.value = data.permissionMode;
+  2951	      }
+  2952	      this.localAssistant = '';
+  2953	      this.localReasoning = '';
+  2954	      this.localApprovals = [];
+  2955	      this.localInputs = [];
+  2956	      this.localRecap = null;
+  2957	      this.localPlan = data.plan || null;
+  2958	      this.recapOverride = null;
+  2959	      try {
+  2960	        const saved = localStorage.getItem(`baRecap:${this.connectorId}:${this.localThreadId}`);
+  2961	        if (saved !== null) this.recapOverride = saved === 'true';
+  2962	      } catch (_) {}
+  2963	      this.pendingUserEchoes = [];
+  2964	      const latestRun = data.latestRun;
+  2965	      this.currentRequestId = latestRun?.request_id || null;
+  2966	      this.currentRunId = latestRun?.run_id || null;
+  2967	      this.crRunRequestId = latestRun?.status === 'running' ? (latestRun.request_id || null) : null;
+  2968	      this.localSequence = Number(data.connectorSequence || 0);
+  2969	      this.localInterrupted = latestRun?.status === 'interrupted' ? latestRun.request_id : null;
+  2970	      this.localReviewReady = latestRun?.status === 'interrupted' && !!latestRun.reviewed_at;
+  2971	      this.localStopped = latestRun?.status === 'running';
+  2972	      if (data.agentMode) this.agentMode = data.agentMode;
+  2973	      if (data.workspaceId) this.selectedWorkspaceId = data.workspaceId;
+  2974	      this.renderAgentMode();
+  2975	      this.renderWorkspaceSelection();
+  2976	      this.renderThread();
+  2977	      this.fadeThreadIn();
+  2978	      this.renderConnectorStatus();
+  2979	      this.localSequence = Number(data.connectorSequence || 0);
+  2980	      const connector = this.connectorById(this.connectorId);
+  2981	      if (connector?.online) {
+  2982	        // Keep a session-level stream open even without a CR-owned run so a
+  2983	        // TUI run on the same session appears here in real time.
+  2984	        const runningRequestId = latestRun?.status === 'running' ? latestRun.request_id : null;
+  2985	        if (runningRequestId) this.setStreaming(true);
+  2986	        this.connectLocalEvents(this.localThreadId, runningRequestId || null).catch(() => {});
+  2987	        // Pending questions/approvals also exist for TUI-origin runs, which
+  2988	        // have no CR ledger row. Always reconcile from the connector instead
+  2989	        // of only when `latestRun` is a running CR request.
+  2990	        await this.refreshLocalPending();
+  2991	      }
+  2992	      this.loadHistory();
+  2993	      } finally {
+  2994	        if (version === this.localContextVersion) this.setLoading(false);
+  2995	      }
+  2996	    },
+  2997	
+  2998	    async startNew() {
+  2999	      await this.fadeThreadOut();
+  3000	      this.stopLocalEvents();
+  3001	      this.activeId = null;
+  3002	      this.messages = [];
+  3003	      this.pendingApproval = null;
+  3004	      this.draftAttachments = [];
+  3005	      this.threadAttachments = [];
+  3006	      this.localContextVersion++;
+  3007	      this.localThreadId = null;
+  3008	      this.localSession = null;
+  3009	      this._pendingRefresh = null;
+  3010	      this.localRequestId = null;
+  3011	      this.localAssistant = '';
+  3012	      this.localReasoning = '';
+  3013	      this.localApprovals = [];
+  3014	      this.localInputs = [];
+  3015	      this.localRecap = null;
+  3016	      this.localPlan = null;
+  3017	      this.recapOverride = null;
+  3018	      this.pendingUserEchoes = [];
+  3019	      this.localInterrupted = null;
+  3020	      this.localReviewReady = false;
+  3021	      this.localStopped = false;
+  3022	      this.localSequence = 0;
+  3023	      this.renderConnectorStatus();
+  3024	      this.renderAttachments();
+  3025	      this.setStreaming(false);
+  3026	      this.syncComposerState();
+  3027	      this._resetThreadWindow();
+  3028	      this.renderThread();
+  3029	      this.loadHistory();
+  3030	    },
+  3031	
+  3032	    _resetThreadWindow() {
+  3033	      const thread = document.getElementById('baThread');
+  3034	      if (thread) thread._baThreadWindow = null;
+  3035	      this._invalidateMessageRenderCache();
+  3036	      this._watchExpandedRows?.clear?.();
+  3037	      this._watchTailAnchor = null;
+  3038	    },
+  3039	
+  3040	    _rowsForThreadWindow(thread, blocks) {
+  3041	      const state = thread?._baThreadWindow;
+  3042	      if (!state || state.blocks !== blocks || !state.cache) return null;
+  3043	      state.limitRows = watchLayout ? 24 : 80;
+  3044	      state.limitNodes = watchLayout ? WATCH_THREAD_DOM_BUDGET : 1800;
+  3045	      const cache = state.cache;
+  3046	      const rowBudget = Math.max(24, Number(state.limitRows) || 24);
+  3047	      const nodeBudget = Math.max(40, (Number(state.limitNodes) || WATCH_THREAD_DOM_BUDGET) - 2);
+  3048	      const rowAt = (index) => {
+  3049	        const block = blocks[index];
+  3050	        const version = Number(block?._version) || 0;
+
+[cwd .]

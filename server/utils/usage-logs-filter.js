@@ -30,7 +30,7 @@ function normalizeRequestSource(raw) {
 const MODELS_LATERAL_JOIN = `
       LEFT JOIN LATERAL (
         SELECT chosen.id, chosen.name, chosen.upstream_model_id, chosen.alias, chosen.series, chosen.icon_url,
-               chosen.provider AS provider_id, chosen_provider.name AS provider_name,
+               chosen.provider, chosen.provider AS provider_id, chosen_provider.name AS provider_name,
                chosen_provider.base_url AS provider_base_url
         FROM (VALUES (u.model_id, u.provider_id)) AS logged(model_id, provider_id)
         LEFT JOIN models exact ON exact.id = logged.model_id

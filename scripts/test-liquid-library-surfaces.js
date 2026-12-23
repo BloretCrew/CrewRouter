@@ -155,7 +155,7 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     await page.evaluate(() => {
       const select = document.createElement('select');
       select.id = 'fixture-native-select'; select.name = 'model'; select.setAttribute('aria-label', 'Model');
-      select.style.cssText = 'position:fixed;top:30px;right:20px;z-index:999;width:180px';
+      select.style.cssText = 'position:fixed;top:30px;right:20px;z-index:999999;width:180px';
       select.innerHTML = '<option value="a">Model A</option><optgroup label="Provider"><option value="b" disabled>Model B</option><option value="c">Model C</option></optgroup>';
       select.addEventListener('change', () => { select.dataset.changed = String(Number(select.dataset.changed || 0) + 1); });
       document.body.append(select);

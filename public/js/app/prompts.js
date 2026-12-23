@@ -141,7 +141,7 @@
                     <tr>
                       <td><code style="font-size:12px;">${escapeHtml(String(r.record_id))}</code></td>
                       <td style="white-space:nowrap;font-size:12px;">${escapeHtml(fmtTime(r.created_at))}</td>
-                      <td class="cell-clip" style="max-width:220px;">${escapeHtml(r.model_id || '-')}</td>
+                      <td class="cell-clip" style="max-width:220px;">${window.ModelIcon?.modelDisplayHtml?.(r, r.model_name || r.model_id || '-', { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(r.model_name || r.model_id || '-')}</td>
                       <td>${this._usageRequestSourceBadge(r.request_source)}</td>
                     </tr>
                   `).join('')}

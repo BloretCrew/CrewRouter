@@ -80,14 +80,11 @@ async function getProviderForRequest(providerId, { selectGroup = true } = {}) {
     const snapshot = await readProviderCandidates(pool, providerId, { selectGroup });
     if (!snapshot) return null;
     let { provider, candidates } = snapshot;
-    if (pluginHooks.hasSubscribers('provider:select') && typeof pluginHooks.apply === 'function') {
-      try {
-        const out = await pluginHooks.apply('provider:select', { candidates: candidates.map(item => ({ ...item })) }, { providerId: provider.id, group: provider.grp || '' });
-        if (Array.isArray(out?.candidates) && out.candidates.length > 0) candidates = out.candidates;
-      } catch (err) {
-        Logger.warn(`[Fusion provider:select] 钩子异常: ${err.message}`);
-      }
-    }
+    candidates = await require('../utils/provider-routing').applyProviderSelect({
+      candidates,
+      providerId: provider.id,
+      group: provider.grp || '',
+    });
     if (candidates.length === 1) return candidates[0];
     const group = provider.grp;
     const selected = selectHealthyWeighted(candidates, `provider:${group}`);

@@ -35,17 +35,10 @@
   }
 
   function modelSeriesIconHtml(model, escape) {
-    const rendered = window.ModelIcon?.modelIconHtml?.(model, {
+    return window.ModelIcon?.modelIconHtml?.(model, {
       className: 'ba-model-series-icon',
       escape
-    });
-    if (rendered) return rendered;
-    const iconUrl = safeSeriesIconUrl(model?.series_icon_url)
-      || safeSeriesIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON)
-      || '/icons/series/generic-model.svg';
-    return iconUrl
-      ? `<img class="ba-model-series-icon" src="${escape(iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">`
-      : '';
+    }) || '';
   }
 
   const BA_LOADER_SHAPES = (() => {
@@ -1826,10 +1819,11 @@
           labelEl = button.querySelector('.ba-model-picker-label');
         }
         if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
-        const iconUrl = safeSeriesIconUrl(window.ModelIcon?.resolveModelIconUrl(model))
-          || safeSeriesIconUrl(model?.series_icon_url)
-          || safeSeriesIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON)
-          || '/icons/series/generic-model.svg';
+        const iconUrl = model
+          ? safeSeriesIconUrl(window.ModelIcon?.resolveModelIconUrl(model, { fallback: true }))
+            || safeSeriesIconUrl(window.ModelIcon?.GENERIC_MODEL_ICON)
+            || '/icons/series/generic-model.svg'
+          : '';
         if (button._crModelIconUrl !== iconUrl) {
           if (!iconUrl) {
             iconEl?.remove();
@@ -4764,8 +4758,10 @@
         const cacheText = row.proposed_cache_multiplier == null ? cacheOld : `${cacheOld} → ${cacheNew}`;
         const cachedSource = row.cached_source_price == null ? ''
           : `<br><small>${Dom.escapeHtml(t('缓存'))} ${Dom.escapeHtml(String(row.cached_source_price))}</small>`;
+        const modelLabel = row.name || row.upstream_model_id || row.model_id;
+        const modelHtml = window.ModelIcon?.modelDisplayHtml?.(row, modelLabel, { className: 'ba-model-series-icon', escape: Dom.escapeHtml }) || Dom.escapeHtml(modelLabel);
         return `<tr>`
-          + `<td><strong>${Dom.escapeHtml(row.name || row.upstream_model_id || row.model_id)}</strong><br><small>${Dom.escapeHtml(row.upstream_model_id || '')}</small></td>`
+          + `<td><strong>${modelHtml}</strong><br><small>${Dom.escapeHtml(row.upstream_model_id || '')}</small></td>`
           + `<td>${Dom.escapeHtml(row.provider_name || row.provider || '')}</td>`
           + `<td>${Number(row.current_multiplier).toFixed(4)}</td>`
           + `<td><strong>${Number(row.proposed_multiplier).toFixed(4)}</strong></td>`

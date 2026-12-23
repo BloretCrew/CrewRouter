@@ -73,7 +73,7 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
   try {
     await cluster.assertIsolation(pool);
     await pool.query(`CREATE TABLE providers(id text PRIMARY KEY,name text,base_url text,models_url text,api_key text,api_keys jsonb,format text,enabled boolean,created_by int,endpoints jsonb);
-      CREATE TABLE models(id text PRIMARY KEY,name text,provider text REFERENCES providers(id),upstream_model_id text,enabled boolean,series text DEFAULT '');
+      CREATE TABLE models(id text PRIMARY KEY,name text,provider text REFERENCES providers(id),upstream_model_id text,alias text DEFAULT '',enabled boolean,series text DEFAULT '',icon_url text DEFAULT '');
       CREATE TABLE series(name text PRIMARY KEY,icon_url text DEFAULT '');
       CREATE TABLE teams(id int PRIMARY KEY,is_frontier boolean);
       CREATE TABLE team_models(team_id int REFERENCES teams(id),model_id text REFERENCES models(id),enabled boolean,UNIQUE(team_id,model_id));
@@ -86,7 +86,7 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
     const reset = async () => {
       await pool.query(`DELETE FROM team_models; DELETE FROM api_key_harness_models; DELETE FROM api_key_models; DELETE FROM api_keys; DELETE FROM models;
         UPDATE providers SET base_url='https://example.test';
-        INSERT INTO models VALUES('m1','old','p','old',true),('m2','other','p','other',true);
+        INSERT INTO models(id,name,provider,upstream_model_id,enabled) VALUES('m1','old','p','old',true),('m2','other','p','other',true);
         INSERT INTO team_models VALUES(1,'m1',true),(1,'m2',true);
         INSERT INTO api_keys VALUES(1,'m1','m1','m1','["m1","m2"]');
         INSERT INTO api_key_models VALUES(1,1,'m1',0),(2,1,'m2',1);
@@ -161,7 +161,7 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
     await t.test('两次同步真实等待供应商锁且同一上游只创建一次', async () => {
       await reset(); const barrier = gate(); let paused = false;
       const a = fixture(pool, { before: async sql => {
-        if (!paused && sql.includes('SELECT id, name, upstream_model_id, enabled, series FROM models WHERE provider = $1 ORDER BY id FOR UPDATE')) { paused = true; await barrier.pause(); }
+        if (!paused && sql.includes('SELECT id, name, upstream_model_id, alias, enabled, series, icon_url FROM models WHERE provider = $1 ORDER BY id FOR UPDATE')) { paused = true; await barrier.pause(); }
       } });
       const first = a.request(['claude-new']);
       await barrier.reached;
@@ -177,7 +177,7 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
       assert.equal((await fixture(pool).request(['claude-new'], { addOnly: true })).statusCode, 200);
       assert.equal((await pool.query("SELECT enabled FROM models WHERE id='m1'")).rows[0].enabled, true);
       assert.equal((await pool.query('SELECT current_model_id FROM api_keys')).rows[0].current_model_id, 'm1');
-      await pool.query("INSERT INTO models VALUES('duplicate','old duplicate','p','old',true)");
+      await pool.query("INSERT INTO models(id,name,provider,upstream_model_id,enabled) VALUES('duplicate','old duplicate','p','old',true)");
       const previous = await snapshot();
       assert.equal((await fixture(pool).request(['other'])).statusCode, 409);
       assert.deepEqual(await snapshot(), previous);

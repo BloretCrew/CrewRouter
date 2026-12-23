@@ -7,6 +7,7 @@
  */
 const { pool } = require('../models/database');
 const Logger = require('../logger');
+const { attachModelSeriesIcons } = require('./model-series');
 
 const DEFAULT_DAYS = 1;
 const HOURS_WINDOW = 24;
@@ -376,15 +377,69 @@ async function getModelUptime(modelIds, days = DEFAULT_DAYS) {
 }
 
 /**
+ * 读取可用率详情对应的模型身份。模型记录被改名或只保留上游 ID 时，
+ * 仍尽量通过 provider_id + upstream_model_id 找回本地模型。
+ */
+async function resolveUptimeModelIdentity(modelId, providerId = '') {
+  if (!modelId) return null;
+  const selectSql = `
+    SELECT m.id, m.name, m.alias, m.upstream_model_id,
+           COALESCE(s.name, TRIM(m.series), '') AS series,
+           m.icon_url, COALESCE(s.icon_url, '') AS series_icon_url,
+           COALESCE(p.name, '') AS provider_name,
+           COALESCE(p.base_url, '') AS provider_base_url
+    FROM models m
+    LEFT JOIN providers p ON p.id = m.provider
+    LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))`;
+  try {
+    let result = await pool.query(`${selectSql} WHERE m.id = $1 LIMIT 1`, [modelId]);
+    if (!result.rows[0] && providerId) {
+      result = await pool.query(
+        `${selectSql} WHERE m.provider = $2 AND m.upstream_model_id = $1
+         ORDER BY m.enabled DESC, m.id ASC LIMIT 1`,
+        [modelId, providerId]
+      );
+    }
+    const row = result.rows[0];
+    if (!row) return null;
+    const model = {
+      id: row.id,
+      model_id: row.id,
+      name: row.name || row.upstream_model_id || row.id,
+      alias: row.alias || '',
+      upstream_model_id: row.upstream_model_id || row.id,
+      series: row.series || '',
+      model_series: row.series || '',
+      icon_url: row.icon_url || '',
+      series_icon_url: row.series_icon_url || '',
+      provider_name: row.provider_name || '',
+      provider_base_url: row.provider_base_url || ''
+    };
+    await attachModelSeriesIcons(pool, [model]);
+    return model;
+  } catch (err) {
+    Logger.warn(`[ModelUptime] 模型身份查询失败 model=${modelId}: ${err.message}`);
+    return null;
+  }
+}
+
+async function withUptimeModelIdentity(detail, modelId, providerId) {
+  const model = await resolveUptimeModelIdentity(modelId, providerId);
+  return { ...detail, model };
+}
+
+/**
  * 单模型详情
  * @param {string} modelId
  * @param {number} [days=1]
+ * @param {{ providerId?: string }} [options]
  */
-async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
+async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS, options = {}) {
+  const providerId = String(options.providerId || options.provider_id || '').trim();
   if (useSlotGranularity(days)) {
     const slotList = eachSlotRange(SLOT_COUNT);
     if (!modelId) {
-      return {
+      return withUptimeModelIdentity({
         model_id: modelId,
         uptime_pct: null,
         label: 'No data',
@@ -394,7 +449,7 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
         hours: HOURS_WINDOW,
         slots: SLOT_COUNT,
         days: slotList.map(date => ({ date, status: 'none', success: 0, fail: 0 }))
-      };
+      }, modelId, providerId);
     }
 
     const bulk = await getModelUptimeSlots([modelId], SLOT_COUNT);
@@ -434,7 +489,7 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
       };
     });
 
-    return {
+    return withUptimeModelIdentity({
       model_id: modelId,
       uptime_pct: summary.uptime_pct,
       label: summary.label,
@@ -444,12 +499,12 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
       hours: HOURS_WINDOW,
       slots: SLOT_COUNT,
       days: daysOut
-    };
+    }, modelId, providerId);
   }
 
   const dayCount = Math.min(Math.max(parseInt(days, 10) || DEFAULT_DAYS, 1), 365);
   if (!modelId) {
-    return {
+    return withUptimeModelIdentity({
       model_id: modelId,
       uptime_pct: null,
       label: 'No data',
@@ -459,7 +514,7 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
       days: eachDayRange(dayCount).map(date => ({
         date, status: 'none', success: 0, fail: 0
       }))
-    };
+    }, modelId, providerId);
   }
 
   const bulk = await getModelUptime([modelId], dayCount);
@@ -501,7 +556,7 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
     };
   });
 
-  return {
+  return withUptimeModelIdentity({
     model_id: modelId,
     uptime_pct: summary.uptime_pct,
     label: summary.label,
@@ -509,7 +564,7 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS) {
     total_fail: summary.total_fail,
     granularity: 'day',
     days: daysOut
-  };
+  }, modelId, providerId);
 }
 
 module.exports = {
