@@ -98,31 +98,33 @@
     },
 
     async loadMaskingStatus() {
-      if (this._maskingGlobalEnabled !== undefined) return this._maskingGlobalEnabled;
+      if (this._maskingStatus !== undefined) return this._maskingStatus;
       try {
         const res = await fetch('/api/user/masking-status', { credentials: 'same-origin' });
         const data = await res.json().catch(() => ({}));
-        this._maskingGlobalEnabled = res.ok && data.enabled === true;
+        this._maskingStatus = {
+          enabled: res.ok && data.enabled === true,
+          personalized: res.ok && data.personalized === true
+        };
       } catch (_) {
-        this._maskingGlobalEnabled = false;
+        this._maskingStatus = { enabled: false, personalized: false };
       }
-      return this._maskingGlobalEnabled;
+      return this._maskingStatus;
     },
 
     async _updateKeyMaskModeNote() {
       const note = document.getElementById('keyOptionMaskModeNote');
       if (!note) return;
       const mode = document.getElementById('keyOptionMaskMode')?.value || 'inherit';
-      const globalOn = await this.loadMaskingStatus();
+      const status = await this.loadMaskingStatus();
       let text;
       if (mode === 'on') {
-        text = t('强制启用：即使全局关闭，此 Key 的请求也必须脱敏');
+        text = t('强制启用：即使默认设置关闭，此 Key 的请求也会脱敏');
       } else if (mode === 'off') {
-        text = t('强制关闭：即使全局开启，此 Key 的请求也按原文发送');
+        text = t('强制关闭：即使默认设置开启，此 Key 的请求也按原文发送');
       } else {
-        text = globalOn
-          ? t('全局已开启，此 Key 生效：开启')
-          : t('全局已关闭，此 Key 生效：关闭');
+        const source = status.personalized ? t('按我的个人设置') : t('按系统默认设置');
+        text = `${t('当前默认设置')}（${source}）：${status.enabled ? t('开启') : t('关闭')}`;
       }
       note.textContent = text;
     },

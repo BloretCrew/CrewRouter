@@ -10,7 +10,7 @@
 // - 开启但执行失败：fail-closed，返回 503，请求绝不按原文发出。
 
 const Logger = require('../../logger');
-const { getMaskingConfig } = require('./config');
+const { getMaskingConfig, parseUserConfig } = require('./config');
 const { buildOptions, maskJsonValue, resolveEffective } = require('./mask');
 const { installResponseRestore } = require('./stream');
 
@@ -33,16 +33,18 @@ function formatFailureMessage() {
   return 'Privacy masking is enabled but could not process this request, so nothing was sent upstream. Check the masking settings and try again.';
 }
 
-// loadEffectiveMasking 按 apiUser.maskMode 套用单 Key 覆盖。
-// 返回 { enabled, config }；读取配置失败且启用状态无法确认时抛出 MaskingFailure。
-async function loadEffectiveMasking(apiUser) {
+// loadEffectiveMasking 组合「用户个人设置 / 管理员全局设置」与单 Key 覆盖（mask_mode）。
+// 用户保存过个人设置（apiUser.userMaskingConfig 非空）时以个人设置为准，否则跟随全局设置；
+// 单 Key 的 on/off 优先级最高。返回 { enabled, config }；读取配置失败且启用状态无法确认时抛出 MaskingFailure。
+async function loadEffectiveMasking(apiUser, { getConfig = getMaskingConfig } = {}) {
   const mode = apiUser?.maskMode || 'inherit';
-  if (mode === 'inherit') {
-    const { config } = await getMaskingConfig();
-    return resolveEffective(config, 'inherit');
+  const { config: globalConfig } = await getConfig();
+  let baseConfig = globalConfig;
+  const rawUserConfig = apiUser?.userMaskingConfig ?? apiUser?.maskingConfig;
+  if (rawUserConfig != null && rawUserConfig !== '') {
+    baseConfig = parseUserConfig(rawUserConfig);
   }
-  const { config } = await getMaskingConfig();
-  return resolveEffective(config, mode);
+  return resolveEffective(baseConfig, mode);
 }
 
 // applyRequestMasking(req, res) 返回 { applied: boolean }。

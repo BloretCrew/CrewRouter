@@ -8,7 +8,8 @@ const path = require('node:path');
 
 const placeholders = require('../utils/masking/placeholders');
 const { buildOptions, maskText, maskJsonValue, previewText, resolveEffective } = require('../utils/masking/mask');
-const { validateConfig, normalizeConfig, DEFAULT_CONFIG } = require('../utils/masking/config');
+const { validateConfig, normalizeConfig, parseUserConfig, DEFAULT_CONFIG } = require('../utils/masking/config');
+const { loadEffectiveMasking } = require('../utils/masking/request');
 const { installResponseRestore } = require('../utils/masking/stream');
 const { checks } = require('../utils/masking/rules');
 
@@ -261,6 +262,41 @@ test('per-key mask mode overrides global config', () => {
   assert.equal(on.enabled, true);
   assert.equal(on.config.secrets, true);
   assert.equal(resolveEffective({ ...DEFAULT_CONFIG, enabled: true }, 'off').enabled, false);
+});
+
+test('user personal config overrides global defaults unless key forces on/off', async () => {
+  const globalOff = { ...DEFAULT_CONFIG, enabled: false };
+  const globalOn = { ...DEFAULT_CONFIG, enabled: true, personal: true };
+  const getOff = async () => ({ config: globalOff });
+  const getOn = async () => ({ config: globalOn });
+  const personal = { ...DEFAULT_CONFIG, enabled: true, secrets: true, words: ['nightjar'] };
+
+  // 全局关闭，用户保存的个人设置开启 → 按个人设置脱敏
+  let eff = await loadEffectiveMasking({ userMaskingConfig: personal }, { getConfig: getOff });
+  assert.equal(eff.enabled, true);
+  assert.deepEqual(eff.config.words, ['nightjar']);
+
+  // 全局开启，用户个人设置关闭 → 跟随个人设置
+  eff = await loadEffectiveMasking({ userMaskingConfig: { ...DEFAULT_CONFIG, enabled: false } }, { getConfig: getOn });
+  assert.equal(eff.enabled, false);
+
+  // 未保存个人设置 → 跟随管理员全局设置
+  eff = await loadEffectiveMasking({}, { getConfig: getOn });
+  assert.equal(eff.enabled, true);
+  assert.equal(eff.config.personal, true);
+
+  // 单 Key 强制开关优先级最高
+  eff = await loadEffectiveMasking({ maskMode: 'on', userMaskingConfig: { ...DEFAULT_CONFIG, enabled: false } }, { getConfig: getOff });
+  assert.equal(eff.enabled, true);
+  eff = await loadEffectiveMasking({ maskMode: 'off', userMaskingConfig: personal }, { getConfig: getOn });
+  assert.equal(eff.enabled, false);
+
+  // JSONB 字符串形式（旧数据）可解析；null 表示未设置；损坏配置抛错由网关 fail-closed 为 503
+  assert.equal(parseUserConfig(JSON.stringify({ enabled: true, secrets: true })).enabled, true);
+  assert.equal(parseUserConfig(null), null);
+  assert.throws(() => parseUserConfig('{bad json'));
+  assert.throws(() => parseUserConfig('[]'));
+  await assert.rejects(() => loadEffectiveMasking({ userMaskingConfig: '{bad json' }, { getConfig: getOff }));
 });
 
 test('checks validate ids and cards', () => {

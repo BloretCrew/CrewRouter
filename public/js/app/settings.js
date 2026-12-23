@@ -191,6 +191,11 @@
         this.loadSignatureSettings();
         return;
       }
+      if (category === 'masking') {
+        this._settingsCategoryLoaded[category] = true;
+        window.CrewRouterMaskingConfig?.load?.();
+        return;
+      }
       if (category === 'plugins') {
         this._settingsCategoryLoaded[category] = true;
         this.loadPluginPrefOptin();

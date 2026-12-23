@@ -91,6 +91,8 @@ async function validateOAuthGateway(req, res, next, { row, user }, required) {
     userRateLimitRpm: user.rate_limit_rpm || 0, userRateLimitTpm: user.rate_limit_tpm || 0,
     oauthAuthorizationId: row.authorization_id, oauthClientId: row.client_id,
     fusionEnabled: false, swallowImages: false, crewrouterCommands: false,
+    maskMode: 'inherit',
+    userMaskingConfig: user.masking_config ?? null,
     signature: require('../../utils/api-signature').resolveSignatureConfig({ user }),
   };
   const suspended = suspensionState(user);
@@ -176,6 +178,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
       const membership = await pool.query(
         `SELECT u.team_id, u.balance, u.is_admin, u.tags, u.timezone, u.policy_bypass, u.policy_bypass_until,
                 u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope,
+                u.masking_config AS user_masking_config,
                 ut.role AS team_role
            FROM users u
            LEFT JOIN user_teams ut ON ut.user_id = u.id AND ut.team_id = u.team_id
@@ -194,6 +197,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
       apiUser.timezone = member.timezone || null;
       apiUser.policyBypass = member.policy_bypass === true;
       apiUser.policyBypassUntil = member.policy_bypass_until || null;
+      apiUser.userMaskingConfig = member.user_masking_config ?? null;
       const suspended = suspensionState(member);
       if (suspended.suspended) {
         return rejectSuspendedApiUser(req, sendAuthError, apiUser, suspended);
@@ -227,6 +231,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
               u.rate_limit_rpm as user_rate_limit_rpm, u.rate_limit_tpm as user_rate_limit_tpm,
               u.is_admin, u.tags, u.timezone, u.policy_bypass, u.policy_bypass_until,
               u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope,
+              u.masking_config AS user_masking_config,
               ut.role AS team_role
        FROM api_keys ak
        JOIN users u ON ak.user_id = u.id
@@ -292,6 +297,8 @@ async function validateApiKey(req, res, next, boundKey = null) {
       swallowImages: keyData.swallow_images === true,
       // 隐私脱敏单 Key 覆盖：inherit（默认）/ on / off
       maskMode: keyData.mask_mode === 'on' || keyData.mask_mode === 'off' ? keyData.mask_mode : 'inherit',
+      // 用户个人隐私脱敏设置（null = 跟随管理员全局设置）
+      userMaskingConfig: keyData.user_masking_config ?? null,
       crewrouterCommands: keyData.crewrouter_commands === true
     };
 
