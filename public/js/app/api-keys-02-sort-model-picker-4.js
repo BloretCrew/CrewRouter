@@ -91,7 +91,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
         params.set('limit', '40');
         const q = (ctx.search || '').trim();
         if (q) params.set('q', q);
-        if (ctx.providerFilter && ctx.providerFilter !== 'all') params.set('provider', ctx.providerFilter);
+        if (ctx.providerFilter && ctx.providerFilter !== 'all' && ctx.providerFilter !== '路由组' && ctx.providerFilter !== t('路由组')) params.set('provider', ctx.providerFilter);
         if (ctx.seriesFilter && ctx.seriesFilter !== 'all') params.set('series', ctx.seriesFilter);
         if (ctx.testFilter && ctx.testFilter !== 'all') params.set('test', ctx.testFilter);
         if (ctx.providerTagFilter && ctx.providerTagFilter !== 'all') params.set('tag', ctx.providerTagFilter);

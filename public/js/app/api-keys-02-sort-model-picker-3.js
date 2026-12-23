@@ -348,9 +348,15 @@ copyFullKey(key, btnEl) {
       }
       const providerSelect = document.getElementById('keyModelPickerProvider');
       if (providerSelect) {
+        const groupLabel = t('路由组');
+        const hasGroups = Array.isArray(ctx.routingGroups) && ctx.routingGroups.length > 0;
         setHTML(providerSelect, '<blora-option value="all">' + t('全部供应商') + '</blora-option>' +
+          (hasGroups ? `<blora-option value="${escapeHtml(groupLabel)}">${escapeHtml(groupLabel)}</blora-option>` : '') +
           [...providers].sort().map(p => `<blora-option value="${escapeHtml(p)}">${escapeHtml(p)}</blora-option>`).join(''));
-        providerSelect.value = providers.has(ctx.providerFilter) ? ctx.providerFilter : 'all';
+        const valid = ctx.providerFilter === groupLabel && hasGroups
+          ? groupLabel
+          : (providers.has(ctx.providerFilter) ? ctx.providerFilter : 'all');
+        providerSelect.value = valid;
         ctx.providerFilter = providerSelect.value;
       }
 

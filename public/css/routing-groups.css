@@ -225,9 +225,36 @@
 }
 
 .lg-page.blora-routing-groups-page .rg-group-card__ref {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--lg-fg-secondary);
   font-family: var(--lg-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
+}
+
+.lg-page.blora-routing-groups-page .rg-group-card__ref-code {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.lg-page.blora-routing-groups-page .rg-group-card__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lg-fg-secondary);
+  cursor: pointer;
+}
+
+.lg-page.blora-routing-groups-page .rg-group-card__copy:hover {
+  background: var(--lg-surface, rgba(127, 127, 127, 0.12));
+  color: var(--lg-fg);
 }
 
 .lg-page.blora-routing-groups-page .rg-group-card__note {
@@ -304,6 +331,44 @@
   font-size: 12.5px;
 }
 
+.lg-page.blora-routing-groups-page .rg-guide {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lg-page.blora-routing-groups-page .rg-guide li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-pill, 999px);
+  background: var(--lg-surface, rgba(127, 127, 127, 0.1));
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.lg-page.blora-routing-groups-page .rg-guide__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--lg-accent, var(--primary, #3b82f6));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
 .lg-page.blora-routing-groups-page .rg-error {
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--destructive, #dc2626) 45%, transparent);
@@ -332,6 +397,49 @@
   background: color-mix(in srgb, var(--destructive, #dc2626) 8%, transparent);
   color: var(--destructive, #dc2626);
   font-size: 13px;
+}
+
+.rg-editor .rg-editor__ref-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--lg-divider);
+  border-radius: 10px;
+  background: var(--lg-surface, rgba(127, 127, 127, 0.1));
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+}
+
+.rg-editor .rg-editor__ref-label {
+  color: var(--lg-fg-secondary);
+  font-weight: 600;
+}
+
+.rg-editor .rg-editor__ref-code {
+  color: var(--lg-fg);
+  font-family: var(--lg-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  overflow-wrap: anywhere;
+}
+
+.rg-editor .rg-editor__ref-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lg-fg-secondary);
+  cursor: pointer;
+}
+
+.rg-editor .rg-editor__ref-copy:hover {
+  background: var(--lg-surface, rgba(127, 127, 127, 0.12));
+  color: var(--lg-fg);
 }
 
 .rg-editor .rg-editor__section {

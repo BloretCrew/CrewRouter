@@ -6137,5 +6137,16 @@
   "未发现需要脱敏的内容": "No content needs masking.",
   "命中该类型后的处理方式": "Action when this type matches",
   "密钥/密码赋值": "Key / password assignment",
-  "值前缀（3–64 个字符）": "Value prefix (3–64 characters)"
+  "值前缀（3–64 个字符）": "Value prefix (3–64 characters)",
+  "在 API Key 队列、请求名映射或直接调用时使用此请求名": "Use this request name in API Key queues, request name mappings, or direct calls",
+  "复制请求名": "Copy request name",
+  "已复制请求名": "Request name copied",
+  "随当前模型目录自动更新成员": "Members update automatically with the current model catalog",
+  "从模板新建分组，或手动添加成员模型": "Create a group from a template, or add member models manually",
+  "在 API Key 的模型队列或请求名映射中选择该分组": "Select the group in an API Key model queue or request name mapping",
+  "也可以直接以 group/<id> 作为请求 model 调用": "Or call the API with group/<id> as the request model",
+  "请求名": "Request name",
+  "当前模板": "Current template",
+  "路由组已停用": "Routing group is disabled",
+  "没有可用成员": "No available members"
 }

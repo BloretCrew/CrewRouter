@@ -17,6 +17,33 @@ router.get('/current-model', requireAuth, async (req, res) => {
       return res.json({ currentModel: null });
     }
 
+    const { groupIdFromRef } = require('../../../utils/routing-groups');
+    const groupId = groupIdFromRef(currentModelId);
+    if (groupId) {
+      const groupResult = await pool.query(
+        `SELECT id, name FROM routing_groups
+          WHERE id = $1 AND enabled = TRUE AND (user_id IS NULL OR user_id = $2)`,
+        [groupId, req.authUser.id]
+      );
+      const row = groupResult.rows[0];
+      return res.json({
+        currentModel: row ? {
+          id: currentModelId,
+          model_id: currentModelId,
+          name: row.name || row.id,
+          provider: 'routing_group',
+          provider_name: '路由组',
+          series: 'routing-group',
+          description: '',
+          alias: '',
+          upstream_model_id: row.id,
+          icon_url: '',
+          series_icon_url: '',
+          benchmark_rankings: []
+        } : null
+      });
+    }
+
     // 获取模型详情
     const modelResult = await pool.query(
       `SELECT m.id, m.name, m.provider, m.series, m.description, m.alias, m.upstream_model_id, m.icon_url,

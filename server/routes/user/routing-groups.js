@@ -322,7 +322,7 @@ router.delete('/routing-groups/:id', requireAuth, auditMiddleware(ACTIONS.ROUTIN
 router.post('/routing-groups/preview', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
-    const { catalog } = await loadUserCatalog(pool, userId);
+    const { catalog, models } = await loadUserCatalog(pool, userId);
     const body = req.body || {};
     const validated = validateGroupInput(body.group || {}, { catalog });
     if (validated.error) return res.status(400).json({ error: validated.error });
@@ -343,11 +343,18 @@ router.post('/routing-groups/preview', requireAuth, async (req, res) => {
       speeds: new Map(),
     });
     const modelById = new Map(catalog.map(m => [m.id, m]));
+    const modelRowById = new Map(models.map(m => [m.id, m]));
     res.json({
       success: true,
       members: expanded.members.map(model_id => {
         const m = modelById.get(model_id);
-        return { model_id, name: m?.model || model_id, provider_name: m?.providerName || '' };
+        const row = modelRowById.get(model_id) || {};
+        return {
+          model_id,
+          name: row.name || m?.model || model_id,
+          provider_name: m?.providerName || '',
+          series: row.series || '',
+        };
       }),
       meta: expanded.meta,
     });

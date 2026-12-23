@@ -434,15 +434,49 @@
       this._rgSchedulePreview();
     },
 
+    _rgIntentLabel(intent) {
+      const hit = (this._rgState().data?.intents || []).find(x => x.value === intent);
+      if (hit) return t(hit.label);
+      if (/^a hard task/i.test(String(intent || ''))) return t('难题');
+      if (/^an easy task/i.test(String(intent || ''))) return t('简单');
+      return String(intent || '');
+    },
+
+    _rgAgentLabel(id) {
+      const hit = (this._rgState().data?.agents || []).find(a => a.id === id);
+      return hit ? t(hit.label || hit.id) : String(id || '');
+    },
+
+    _rgIssueLabel(issue) {
+      if (issue === 'missing') return t('路由组不存在');
+      if (issue === 'disabled') return t('路由组已停用');
+      if (issue === 'no_members') return t('没有可用成员');
+      return String(issue || '');
+    },
+
+    _rgPreviewNoteHtml(meta) {
+      if (!meta) return '';
+      let ruleText = t('未命中条件规则（按策略顺序）');
+      if (meta.rule) {
+        const rule = this._rgEditorState()?.draft?.rules?.[meta.rule - 1];
+        const summary = rule ? this._rgRuleSummary(rule) : '';
+        ruleText = `${t('命中规则')} #${meta.rule}${summary ? `（${esc(summary)}）` : ''}`;
+      }
+      const parts = [ruleText];
+      if (meta.intent) parts.push(`${t('意图')}：${esc(this._rgIntentLabel(meta.intent))}`);
+      if (meta.issue) parts.push(`${t('组不可用')}：${esc(this._rgIssueLabel(meta.issue))}`);
+      return parts.join(' · ');
+    },
+
     _rgRuleSummary(rule) {
       const conds = [];
       if (rule.compact) conds.push(t('压缩请求'));
       if (rule.images) conds.push(t('带图片'));
       if (rule.effort) conds.push(`${t('推理强度')} ≥ ${rule.effort}`);
       if (rule.tokens) conds.push(`${t('Token')} ≥ ${rule.tokens}`);
-      if (Array.isArray(rule.agents) && rule.agents.length) conds.push(`${t('来源')}: ${rule.agents.join('/')}`);
+      if (Array.isArray(rule.agents) && rule.agents.length) conds.push(`${t('来源')}: ${rule.agents.map(id => this._rgAgentLabel(id)).join('/')}`);
       if (rule.time) conds.push(`${t('时间')} ${rule.time.from}-${rule.time.to}`);
-      if (rule.intent) conds.push(`${t('意图')}: ${rule.intent === 'a hard task: designing, debugging, a change across several files, or planning' ? t('难题') : (rule.intent === 'an easy task: a quick question, a small edit, a lookup, or running a command' ? t('简单') : rule.intent)}`);
+      if (rule.intent) conds.push(`${t('意图')}: ${this._rgIntentLabel(rule.intent)}`);
       return conds.join(' + ') || t('未设置条件');
     },
 
@@ -566,13 +600,10 @@
       const classifierOptions = this._rgState().data?.classifier_options || [];
       const hasIntentRule = (draft.rules || []).some(r => r.intent);
       const classifierSelect = `<option value="">${esc(t('自动（不指定）'))}</option>` + classifierOptions.map(m => `<option value="${esc(m.id)}"${String(draft.classifier) === String(m.id) ? ' selected' : ''}>${esc(m.name)}${m.provider_name ? ` · ${esc(m.provider_name)}` : ''}</option>`).join('');
+      const templateInfo = draft.template ? (this._rgState().data?.templates || []).find(x => x.kind === draft.template) : null;
       const previewHtml = editor.preview
         ? `<div class="rg-preview__list">${this._rgChainHtml(editor.preview.members || [])}</div>
-           <div class="rg-preview__note">
-             ${editor.preview.meta?.rule ? `${t('命中规则')} #${editor.preview.meta.rule}` : t('未命中条件规则（按策略顺序）')}
-             ${editor.preview.meta?.intent ? ` · ${t('意图')}：${esc(editor.preview.meta.intent.slice(0, 60))}` : ''}
-             ${editor.preview.meta?.issue ? ` · ${t('组不可用')}：${esc(editor.preview.meta.issue)}` : ''}
-           </div>`
+           <div class="rg-preview__note">${this._rgPreviewNoteHtml(editor.preview.meta)}</div>`
         : editor.previewError
           ? `<div class="rg-preview__note" style="color:var(--destructive,#dc2626);">${esc(editor.previewError)}</div>`
           : `<div class="rg-preview__note">${t('正在计算顺序...')}</div>`;
@@ -580,14 +611,21 @@
       setHTML(host, `
         <div class="rg-editor">
           ${editor.error ? `<div class="rg-editor__error" role="alert">${esc(editor.error)}</div>` : ''}
-          ${draft.template ? `<div class="rg-editor__section-hint">${t('该分组跟随模板生成；修改成员、规则或路由策略后，将转为手动分组。')}</div>` : ''}
+          ${editor.id ? `<div class="rg-editor__ref-row">
+            <span class="rg-editor__ref-label">${t('请求名')}</span>
+            <code class="rg-editor__ref-code">group/${esc(editor.id)}</code>
+            <button type="button" class="rg-editor__ref-copy" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app.copyRoutingGroupRef('${esc(editor.id)}')">
+              <span data-fluent-icon="copy-16-regular" data-fluent-size="14" aria-hidden="true"></span>
+            </button>
+          </div>` : ''}
+          ${draft.template ? `<div class="rg-editor__section-hint">${t('该分组跟随模板生成；修改成员、规则或路由策略后，将转为手动分组。')}${templateInfo?.name ? ` · ${t('当前模板')}：${esc(t(templateInfo.name))}` : ''}</div>` : ''}
           <label class="rg-editor__field">
             <span class="rg-editor__label">${t('分组名称')}</span>
             <input id="rgEditorName" class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" placeholder="${esc(t('例如：日常编码'))}" onchange="app._rgSetField('name', this.value)">
           </label>
           <label class="rg-editor__field">
             <span class="rg-editor__label">${t('备注（可选）')}</span>
-            <input class="rg-editor__input" type="text" maxlength="2000" value="${esc(draft.note || '')}" placeholder="${esc(t('这个分组用来做什么'))}" onchange="app._rgSetField('note', this.value)">
+            <input id="rgEditorNote" class="rg-editor__input" type="text" maxlength="2000" value="${esc(draft.note || '')}" placeholder="${esc(t('这个分组用来做什么'))}" onchange="app._rgSetField('note', this.value)">
           </label>
 
           <div class="rg-editor__section">
@@ -662,11 +700,7 @@
       if (!editor || !box) return;
       if (editor.preview) {
         setHTML(box, `<div class="rg-preview__list">${this._rgChainHtml(editor.preview.members || [])}</div>
-          <div class="rg-preview__note">
-            ${editor.preview.meta?.rule ? `${t('命中规则')} #${editor.preview.meta.rule}` : t('未命中条件规则（按策略顺序）')}
-            ${editor.preview.meta?.intent ? ` · ${t('意图')}：${esc(editor.preview.meta.intent.slice(0, 60))}` : ''}
-            ${editor.preview.meta?.issue ? ` · ${t('组不可用')}：${esc(editor.preview.meta.issue)}` : ''}
-          </div>`);
+          <div class="rg-preview__note">${this._rgPreviewNoteHtml(editor.preview.meta)}</div>`);
       } else if (editor.previewError) {
         setHTML(box, `<div class="rg-preview__note" style="color:var(--destructive,#dc2626);">${esc(editor.previewError)}</div>`);
       }
@@ -758,6 +792,8 @@
       const draft = this._rgDraftForSave();
       const nameInput = document.getElementById('rgEditorName');
       if (nameInput) draft.name = nameInput.value;
+      const noteInput = document.getElementById('rgEditorNote');
+      if (noteInput) draft.note = noteInput.value;
       if (!String(draft.name || '').trim()) {
         editor.error = t('分组名称不能为空');
         this._renderRgEditor();

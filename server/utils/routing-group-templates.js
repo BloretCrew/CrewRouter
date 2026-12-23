@@ -148,7 +148,7 @@ function isCheapCandidate(m, strong) {
 }
 
 function compareCheap(a, b) {
-  // 已知厂商优先 → 非 tiny 优先 → 发布更新优先 → 价格更贵优先（便宜里最能打的）
+  // 已知厂商优先 → 非 tiny 优先 → 发布更新优先 → 价格更贵优先。
   if (a.maker !== b.maker) return a.maker ? -1 : 1;
   if (a.tiny !== b.tiny) return a.tiny ? 1 : -1;
   if (a.released !== b.released) return b.released - a.released;
@@ -275,6 +275,14 @@ function templateOf(kind, ms) {
         if (bareModel(m.model) !== target || seen.has(m.providerId)) continue;
         seen.add(m.providerId);
         picked.push(m);
+      }
+      if (picked.length < 2) {
+        return templateMissing(
+          kind,
+          `it needs the same model on two providers: ${best.providerName} is the only one`,
+          'providers',
+          best.providerName
+        );
       }
       return templateReady(kind, { members: picked.map(m => m.id), routing: 'rotate' });
     }

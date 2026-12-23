@@ -116,6 +116,7 @@ async function main() {
     assert.equal(r.body.templates.length, 6);
     assert.ok(r.body.templates.find(x => x.kind === 'smart' && x.group));
     assert.ok(r.body.templates.find(x => x.kind === 'plan' && x.group));
+    assert.ok(r.body.templates.find(x => x.kind === 'even' && x.need === 'providers' && !x.group));
     assert.equal(r.body.catalog.length, 2);
     assert.ok(r.body.template_needs.providers.includes('{name}'));
     assert.ok(Array.isArray(r.body.agents));
@@ -189,6 +190,8 @@ async function main() {
     });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(r.body.members.map(m => m.model_id), ['m-strong', 'm-flash']);
+    assert.equal(r.body.members[0].name, 'Kimi K3.1 Pro');
+    assert.equal(r.body.members[0].series, 'kimi');
     assert.equal(r.body.meta.rule, 0);
 
     // 无权访问其他用户的组

@@ -512,7 +512,7 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     }
     res.json({
       bindings,
-      models: models.concat(bindingGroupOptions),
+      models: bindingGroupOptions.concat(models),
       routing_group_targets: bindingGroupOptions.map(g => ({ id: g.id, name: g.name, routing: g.routing_group?.routing || 'order', member_count: g.routing_group?.member_count || 0 })),
       available_harnesses: HARNESS_SOURCES.map(harness => ({ id: harness, label: sourceLabel(harness) })),
     });

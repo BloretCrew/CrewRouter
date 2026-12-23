@@ -71,6 +71,26 @@
       return t(String(text).replace('{name}', template.of || ''));
     },
 
+    async copyRoutingGroupRef(id) {
+      const text = `group/${id}`;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        this.showToast(t('已复制请求名'), 'success');
+      } catch (_) {
+        this.showToast(t('复制失败，请手动复制'), 'error');
+      }
+    },
+
     _rgChainHtml(members, options = {}) {
       const list = Array.isArray(members) ? members : [];
       if (!list.length) return '';
@@ -78,7 +98,8 @@
         const item = typeof member === 'string' ? { model_id: member, name: member } : member;
         const label = item.name || item.model_id || '';
         const disabled = item.enabled === false || item.available === false;
-        const title = [label, item.provider_name, disabled ? t('已停用') : ''].filter(Boolean).join(' · ');
+        const status = item.available === false ? t('不可用') : (item.enabled === false ? t('已停用') : '');
+        const title = [label, item.provider_name, status].filter(Boolean).join(' · ');
         const arrow = index > 0 ? `<span class="rg-chain__arrow" aria-hidden="true">→</span>` : '';
         const badge = options.weights && item.weight > 1 ? ` ×${item.weight}` : '';
         return `${arrow}<span class="rg-chain__item${disabled ? ' is-disabled' : ''}" title="${esc(title)}">${rgIconHtml(item)}<span>${esc(label)}${badge}</span></span>`;
@@ -118,7 +139,7 @@
       const routingLabel = group.routing_label || group.routing || '';
       const enabled = group.enabled !== false;
       const flags = [];
-      if (group.template) flags.push(`<span class="rg-badge rg-badge--template">${t('模板跟随')}</span>`);
+      if (group.template) flags.push(`<span class="rg-badge rg-badge--template" title="${esc(t('随当前模型目录自动更新成员'))}">${t('模板跟随')}</span>`);
       if (Array.isArray(group.rules) && group.rules.length) {
         flags.push(`<span class="rg-badge rg-badge--rule">${t('规则')} ${group.rules.length}</span>`);
       }
@@ -132,7 +153,12 @@
                 <span class="rg-badge">${esc(t(routingLabel))}</span>
                 ${enabled ? '' : `<span class="rg-badge">${t('已停用')}</span>`}
               </div>
-              <div class="rg-group-card__ref">${esc(group.ref || ('group/' + group.id))}</div>
+              <div class="rg-group-card__ref">
+                <code class="rg-group-card__ref-code" title="${esc(t('在 API Key 队列、请求名映射或直接调用时使用此请求名'))}">${esc(group.ref || ('group/' + group.id))}</code>
+                <button type="button" class="rg-group-card__copy" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app.copyRoutingGroupRef('${id}')">
+                  <span data-fluent-icon="copy-16-regular" data-fluent-size="14" aria-hidden="true"></span>
+                </button>
+              </div>
               ${group.note ? `<p class="rg-group-card__note">${esc(group.note)}</p>` : ''}
             </div>
           </div>
@@ -222,6 +248,11 @@
         : `<div class="rg-empty">
              <p class="rg-empty__title">${t('还没有路由组')}</p>
              <p class="rg-empty__desc">${t('模板会根据当前可用模型生成成员；创建后可在 API Key 队列或请求名映射中选择该分组。')}</p>
+             <ol class="rg-guide">
+               <li><span class="rg-guide__num">1</span><span>${t('从模板新建分组，或手动添加成员模型')}</span></li>
+               <li><span class="rg-guide__num">2</span><span>${t('在 API Key 的模型队列或请求名映射中选择该分组')}</span></li>
+               <li><span class="rg-guide__num">3</span><span>${esc(t('也可以直接以 group/<id> 作为请求 model 调用'))}</span></li>
+             </ol>
            </div>`;
 
       const errorBlock = state.error ? `<div class="rg-error">${esc(state.error)}</div>` : '';
@@ -229,7 +260,7 @@
       setHTML(root, `
         <div class="rg-hero">
           <h2 class="rg-title">${t('路由组')}</h2>
-          <p class="rg-subtitle">${t('将多个模型组合为一个路由组，在 API Key 队列或请求名映射中作为单个模型使用，请求名为 group/<id>。')}</p>
+          <p class="rg-subtitle">${esc(t('将多个模型组合为一个路由组，在 API Key 队列或请求名映射中作为单个模型使用，请求名为 group/<id>。'))}</p>
           ${templatesBlock}
           ${toolbar}
           ${errorBlock}
@@ -268,7 +299,7 @@
         const result = await this._rgApi('/api/user/routing-groups', { method: 'POST', body: { fromTemplate: kind } });
         this._rgTemplateDialog?.close?.();
         this._rgTemplateDialog = null;
-        this.showToast(`${t('已添加路由组')}：${result.group?.name || ''}`, 'success');
+        this.showToast(`${t('已添加路由组')}：${result.group?.name || ''}${result.group?.ref ? `（${result.group.ref}）` : ''}`, 'success');
         await this.loadRoutingGroups();
       } catch (error) {
         this.showToast(error.message || t('添加失败'), 'error');

@@ -137,6 +137,7 @@ test('缺项原因：单供应商提示 providers；无便宜模型提示 cheap�
   const single = buildCatalog([model('solo', { provider: 'p1', out: 10 })], [provider('p1')]);
   assert.equal(makeTemplate('steady', single).need, 'providers');
   assert.equal(makeTemplate('plan', single).need, 'plan');
+  assert.equal(makeTemplate('even', single).need, 'providers');
   const onlyStrong = buildCatalog([model('strong-a', { provider: 'p1', out: 10 }), model('strong-b', { provider: 'p2', out: 12 })], PROVIDERS);
   assert.equal(makeTemplate('smart', onlyStrong).need, 'cheap');
 });

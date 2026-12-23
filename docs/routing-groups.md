@@ -39,7 +39,7 @@
 | `steady` | 多供应商备用 | 每供应商最强，最多 3 家，order |
 | `plan` | 套餐供应商优先 | 同 steady，`billing_kind='plan'` 的供应商排前，order |
 | `fast` | 响应速度排序 | 同 steady 成员，routing=fastest |
-| `even` | 同模型轮询 | 最强模型（按 `upstream_model_id`/规范化名相同）在各供应商/账号间各取一份最多 4 个，routing=rotate |
+| `even` | 同模型轮询 | 同一最强模型在至少两家供应商/账号间各取一份（最多 4 个），routing=rotate；不足两家供应商时提示 `providers` |
 
 判定口径：
 - 非聊天模型正则剔除（embed / rerank / image / tts / whisper / audio / ocr 等）。
@@ -82,16 +82,16 @@
 - `POST /api/user/routing-groups`：`{fromTemplate: kind}` 从模板创建（自动生成唯一 id/名称）；或 `{group: {...}}` 直接保存。若带 `template` 但 picks 与模板推导不一致则按手动组保存。
 - `PUT /api/user/routing-groups/:id`：保存（`followsAfter` 判定模板跟随/脱离；全局组不可改）。
 - `DELETE /api/user/routing-groups/:id`。
-- `POST /api/user/routing-groups/preview`：对草稿 dry-run（不移动游标、不写锁定、不调分类器），返回成员顺序与命中规则。
+- `POST /api/user/routing-groups/preview`：对草稿 dry-run（不移动游标、不写锁定、不调分类器），返回成员顺序、展示名/系列与命中规则。
 
 ## Console 界面
 
 - 侧边导航“路由组”（`#routingGroups`）：`public/pages/console.html` + `public/js/app/core.js`。
-- `public/js/app/routing-groups-00-core.js`：加载、模板卡片（含缺项提示与成员链）、组列表、搜索、启用/停用、删除、模板新建对话框。
-- `public/js/app/routing-groups-01-editor.js`：组编辑器（名称/备注、成员增删排序启停权重、路由策略、条件规则、分类器、顺序预览与样例请求）、成员选择对话框。
+- `public/js/app/routing-groups-00-core.js`：加载、模板卡片（含缺项提示与成员链）、组列表、搜索、启用/停用、删除、模板新建对话框、请求名复制、空态使用步骤。
+- `public/js/app/routing-groups-01-editor.js`：组编辑器（名称/备注、成员增删排序启停权重、路由策略、条件规则、分类器、成员展示名与规则摘要的顺序预览）、成员选择对话框。
 - 样式 `public/css/routing-groups.css`；文案在 `lang/zh.json` 与 `lang/en.json`。
 - 构建登记：`deploy/build/build-frontend.js`（`CONSOLE_ROUTES.routingGroups`、`CONSOLE_LAZY_GROUP` `console-routing-groups`、`CONSOLE_LAZY_URLS`、`CONSOLE_LAZY_CSS`）与 `server/frontend-loader.js` 的 `routeNeedsGroups`。
-- API Key 模型选择器与请求名映射选择器显示带“路由组”徽标的组选项。
+- API Key 模型选择器与请求名映射选择器显示带“路由组”徽标的组选项；模型选择器供应商筛选提供“路由组”项；API Key 列表与当前模型接口能解析路由组名称与系列。
 - 供应商表单（管理端与用户端）新增“计费方式”（自动 / 订阅或 Token 套餐 / 按量付费），保存到 `providers.billing_kind`。
 
 ## 测试

@@ -119,13 +119,13 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         ak.schedule_off_time,
         ak.schedule_days,
         ak.schedule_timezone,
-        m.name AS current_model_name,
-        m.series AS current_model_series,
-        m.upstream_model_id AS current_model_upstream_model_id,
+        COALESCE(m.name, rg_current.name) AS current_model_name,
+        COALESCE(m.series, CASE WHEN rg_current.id IS NOT NULL THEN 'routing-group' END) AS current_model_series,
+        COALESCE(m.upstream_model_id, rg_current.id) AS current_model_upstream_model_id,
         m.alias AS current_model_alias,
         m.icon_url AS current_model_icon_url,
         m.benchmark_rankings AS current_model_benchmark_rankings,
-        p.name AS current_model_provider_name,
+        COALESCE(p.name, CASE WHEN rg_current.id IS NOT NULL THEN '路由组' END) AS current_model_provider_name,
         p.base_url AS current_model_provider_base_url,
         mtr.ok AS current_model_test_ok,
         mtr.latency_ms AS current_model_test_latency_ms,
@@ -157,6 +157,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
       JOIN users owner ON owner.id = ak.user_id
       LEFT JOIN api_key_user_orders uko ON uko.api_key_id = ak.id AND uko.user_id = $1
       LEFT JOIN models m ON ak.current_model_id = m.id
+      LEFT JOIN routing_groups rg_current ON ak.current_model_id = ('group/' || rg_current.id)
       LEFT JOIN providers p ON m.provider = p.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       LEFT JOIN (
@@ -173,19 +174,20 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                jsonb_agg(
                  jsonb_build_object(
                    'model_id', akm.model_id,
-                   'name', qm.name,
-                   'series', qm.series,
+                   'name', COALESCE(qm.name, qrg.name),
+                   'series', COALESCE(qm.series, CASE WHEN qrg.id IS NOT NULL THEN 'routing-group' END),
                    'icon_url', qm.icon_url,
-                   'upstream_model_id', qm.upstream_model_id,
+                   'upstream_model_id', COALESCE(qm.upstream_model_id, qrg.id),
                    'alias', qm.alias,
                    'benchmark_rankings', qm.benchmark_rankings,
-                   'provider_name', qp.name,
+                   'provider_name', COALESCE(qp.name, CASE WHEN qrg.id IS NOT NULL THEN '路由组' END),
                    'provider_base_url', qp.base_url,
                    'sort_order', akm.sort_order
                  ) ORDER BY akm.sort_order ASC, akm.id ASC
                ) AS model_queue
         FROM api_key_models akm
         LEFT JOIN models qm ON qm.id = akm.model_id
+        LEFT JOIN routing_groups qrg ON akm.model_id = ('group/' || qrg.id)
         LEFT JOIN providers qp ON qp.id = qm.provider
         WHERE akm.enabled IS DISTINCT FROM FALSE
         GROUP BY akm.api_key_id
@@ -196,18 +198,19 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  jsonb_build_object(
                    'harness', akhm.harness,
                    'model_id', akhm.model_id,
-                   'name', hm.name,
-                   'series', hm.series,
+                   'name', COALESCE(hm.name, hrg.name),
+                   'series', COALESCE(hm.series, CASE WHEN hrg.id IS NOT NULL THEN 'routing-group' END),
                    'icon_url', hm.icon_url,
-                   'upstream_model_id', hm.upstream_model_id,
+                   'upstream_model_id', COALESCE(hm.upstream_model_id, hrg.id),
                    'alias', hm.alias,
                    'benchmark_rankings', hm.benchmark_rankings,
-                   'provider_name', hp.name,
+                   'provider_name', COALESCE(hp.name, CASE WHEN hrg.id IS NOT NULL THEN '路由组' END),
                    'provider_base_url', hp.base_url
                  ) ORDER BY akhm.harness ASC
                ) AS harness_models
         FROM api_key_harness_models akhm
         LEFT JOIN models hm ON hm.id = akhm.model_id
+        LEFT JOIN routing_groups hrg ON akhm.model_id = ('group/' || hrg.id)
         LEFT JOIN providers hp ON hm.provider = hp.id
         GROUP BY akhm.api_key_id
       ) harness_agg ON harness_agg.api_key_id = ak.id
@@ -217,19 +220,20 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                  'request_model_name', b.request_model_name,
                  'harness', b.harness,
                  'model_id', b.model_id,
-                 'name', bm.name,
-                 'series', bm.series,
+                 'name', COALESCE(bm.name, brg.name),
+                 'series', COALESCE(bm.series, CASE WHEN brg.id IS NOT NULL THEN 'routing-group' END),
                  'icon_url', bm.icon_url,
-                 'upstream_model_id', bm.upstream_model_id,
+                 'upstream_model_id', COALESCE(bm.upstream_model_id, brg.id),
                  'alias', bm.alias,
                  'benchmark_rankings', bm.benchmark_rankings,
-                 'provider_name', bp.name,
+                 'provider_name', COALESCE(bp.name, CASE WHEN brg.id IS NOT NULL THEN '路由组' END),
                  'provider_base_url', bp.base_url,
                  'created_at', b.created_at,
                  'last_used_at', b.last_used_at
                ) ORDER BY b.request_model_name, b.harness NULLS FIRST) AS request_model_bindings
         FROM api_key_request_model_bindings b
         LEFT JOIN models bm ON bm.id = b.model_id
+        LEFT JOIN routing_groups brg ON b.model_id = ('group/' || brg.id)
         LEFT JOIN providers bp ON bp.id = bm.provider
         GROUP BY b.api_key_id
       ) request_model_agg ON request_model_agg.api_key_id = ak.id
