@@ -457,7 +457,6 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 #modelLibraryPage .model-library-provider-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 #modelLibraryPage .model-library-provider-title { color: var(--lg-fg); font-size: 15px; font-weight: 600; }
 #modelLibraryPage .model-library-provider-actions { flex: none; gap: 6px; }
-#modelLibraryPage .ml-provider-fail-text { color: var(--lg-red-ink); font-size: 12.5px; font-weight: 500; }
 #modelLibraryPage .ml-provider-model-count { color: var(--lg-fg-secondary); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #modelLibraryPage .lib-ping:not(:empty) { color: var(--lg-fg-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 #modelLibraryPage .model-library-provider .model-action-icon { --blora-button-height: 30px; inline-size: 30px; padding: 0; }

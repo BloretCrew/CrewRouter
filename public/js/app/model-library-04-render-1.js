@@ -340,7 +340,6 @@
                     ${isProviderHidden ? '<span class="blora-tag" data-variant="neutral">' + t('已隐藏') + '</span>' : ''}
                   </div>
                   <div class="model-library-provider-actions">
-                    ${this._providerHasFailures(provider) ? `<span class="ml-provider-fail-text">${t('失败')}</span>` : ''}
                     <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
                     <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
                     ${this._renderLibraryMoreMenu(providerMoreItems)}

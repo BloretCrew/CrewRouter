@@ -206,11 +206,6 @@
       return { pass: 'success', fail: 'warning', mixed: 'warning' }[className] || 'neutral';
     },
 
-    _providerHasFailures(provider) {
-      const summary = this._computeProviderTestSummary(provider);
-      return Number(summary?.failed) > 0;
-    },
-
     _renderLibraryTestSummaryTag(provider) {
       const formatted = this._formatProviderTestSummary(this._computeProviderTestSummary(provider));
       return `<span class="blora-tag ml-provider-test-summary" data-variant="${this._libraryTestSummaryVariant(formatted.className)}" title="${escapeHtml(formatted.title)}">${escapeHtml(formatted.text)}</span>`;
@@ -253,20 +248,6 @@
           summaryEl.dataset.variant = this._libraryTestSummaryVariant(formatted.className);
           summaryEl.title = formatted.title;
           summaryEl.textContent = formatted.text;
-        }
-
-        const actionsEl = providerEl.querySelector('.model-library-provider-actions');
-        if (!actionsEl) continue;
-        let failTextEl = actionsEl.querySelector('.ml-provider-fail-text');
-        if (summary.failed > 0) {
-          if (!failTextEl) {
-            failTextEl = document.createElement('span');
-            failTextEl.className = 'ml-provider-fail-text';
-            actionsEl.prepend(failTextEl);
-          }
-          failTextEl.textContent = t('失败');
-        } else if (failTextEl) {
-          failTextEl.remove();
         }
       }
     },
