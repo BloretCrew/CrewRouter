@@ -6106,5 +6106,19 @@
   "继承自网关": "Inherited from gateway",
   "来自网关：{name} · 连接与密钥配置由网关统一管理，此处仅可修改本地名称、启用状态与备注": "From gateway: {name} · Connection and key settings are managed by the gateway; only local name, enabled state, and notes can be changed here",
   "连接与密钥配置由网关统一管理，此处仅可修改本地名称、启用状态与备注": "Connection and key settings are managed by the gateway; only local name, enabled state, and notes can be changed here",
-  "网关配置": "Gateway settings"
+  "网关配置": "Gateway settings",
+  "开始回顾": "Start recap",
+  "轻触「下一页」或按 → 键，一页页回看你的 {year}。": "Tap Next or press → to page through your {year}.",
+  "这一年，你发出了 {requests} 次请求": "This year you made {requests} requests",
+  "平均每个活跃日 {count} 次请求": "About {count} requests per active day",
+  "{weekday} · {count} 次请求": "{weekday} · {count} requests",
+  "你活跃了 {days} 天": "You were active on {days} days",
+  "星期请求分布": "Requests by weekday",
+  "占全年请求的 {percent}%": "{percent}% of the year's requests",
+  "{hour} 点 · {count} 次请求": "{hour}:00 · {count} requests",
+  "此时段共 {count} 次请求": "{count} requests in this hour",
+  "后会有期，明年见": "Until we meet again next year",
+  "这是你的 {year} 年度回顾：{persona}。感谢一路同行。": "This is your {year} year in review: {persona}. Thanks for the journey.",
+  "第 {index} 页": "Slide {index}",
+  "回顾页码": "Recap pages"
 }
