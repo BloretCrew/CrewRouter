@@ -965,6 +965,59 @@
     global.requestAnimationFrame ? global.requestAnimationFrame(tick) : global.setTimeout(() => tick(performance.now()), 16);
   }
 
+  function applyTopDownReveal(root, selector, options = {}) {
+    if (!root) return;
+    const nodes = Array.from(root.querySelectorAll(selector));
+    if (!nodes.length) return;
+    const step = options.step == null ? 65 : options.step;
+    const initial = options.initial == null ? 0 : options.initial;
+    const max = options.max == null ? 1000 : options.max;
+    const prop = options.prop || '--cr-delay';
+    const metrics = nodes.map((el, index) => {
+      const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { top: 0, left: 0 };
+      return { el, index, top: rect.top, left: rect.left };
+    });
+    metrics.sort((a, b) => {
+      if (Math.abs(a.top - b.top) > 2) return a.top - b.top;
+      if (Math.abs(a.left - b.left) > 2) return a.left - b.left;
+      return a.index - b.index;
+    });
+    metrics.forEach((item, order) => {
+      item.el.style.setProperty(prop, `${Math.min(max, initial + order * step)}ms`);
+    });
+  }
+
+  function animateSkeletonRoot(root) {
+    if (!root) return;
+    const rect = typeof root.getBoundingClientRect === 'function' ? root.getBoundingClientRect() : { width: 0, height: 0 };
+    if (!(rect.width > 0 && rect.height > 0)) {
+      if (root._crSkeletonObserver || typeof MutationObserver === 'undefined') return;
+      const page = root.closest('.page');
+      if (!page) return;
+      const observer = new MutationObserver(() => {
+        if (!root.isConnected) { observer.disconnect(); root._crSkeletonObserver = null; return; }
+        const visible = typeof root.getBoundingClientRect === 'function' ? root.getBoundingClientRect() : { width: 0, height: 0 };
+        if (!(visible.width > 0 && visible.height > 0)) return;
+        observer.disconnect();
+        root._crSkeletonObserver = null;
+        animateSkeletonRoot(root);
+      });
+      observer.observe(page, { attributes: true, attributeFilter: ['class', 'style'] });
+      root._crSkeletonObserver = observer;
+      return;
+    }
+    const wasReady = root.classList.contains('cr-skeleton-ready');
+    if (wasReady) root.classList.remove('cr-skeleton-ready');
+    applyTopDownReveal(root, '.cr-bento-skeleton-pill, .cr-bento-skeleton-card', { step: 58, max: 640 });
+    if (wasReady) void root.offsetWidth;
+    root.classList.add('cr-skeleton-ready');
+  }
+
+  function setupSkeletonReveal() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.cr-bento-skeleton').forEach(animateSkeletonRoot);
+  }
+
   function animateBentoNumbers(root) {
     if (!root || prefersReducedMotion()) return;
     const selectors = [
@@ -998,6 +1051,11 @@
     el.classList.remove('cr-bento-skeleton-host');
     const animate = options.animate !== false && !prefersReducedMotion();
     if (animate) {
+      applyTopDownReveal(
+        el,
+        '.cr-health-pill, .cr-health-section-head, .cr-health-side-head, .cr-health-glow-stack > .cr-health-card, .cr-health-secondary > *',
+        { step: 68, max: 920 }
+      );
       el.classList.remove('cr-bento-enter');
       // force reflow so staggered entrance animations replay on every fresh render
       void el.offsetWidth;
@@ -1021,6 +1079,9 @@
     el.setAttribute('aria-busy', 'true');
     if (typeof global.setHTML === 'function') global.setHTML(el, SKELETON_HTML);
     else el.innerHTML = SKELETON_HTML;
+    const schedule = () => setupSkeletonReveal();
+    if (global.requestAnimationFrame) global.requestAnimationFrame(schedule);
+    else global.setTimeout(schedule, 0);
   }
 
   function renderError(kind, message) {
@@ -1768,4 +1829,17 @@
     showLoading,
     renderError
   };
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        if (global.requestAnimationFrame) global.requestAnimationFrame(setupSkeletonReveal);
+        else global.setTimeout(setupSkeletonReveal, 0);
+      }, { once: true });
+    } else if (global.requestAnimationFrame) {
+      global.requestAnimationFrame(setupSkeletonReveal);
+    } else {
+      global.setTimeout(setupSkeletonReveal, 0);
+    }
+  }
 })(window);

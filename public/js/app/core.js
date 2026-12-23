@@ -455,11 +455,6 @@
         clearInterval(this._statsRefreshTimer);
         this._statsRefreshTimer = null;
       }
-      if (this._liveActivityTimer) {
-        clearInterval(this._liveActivityTimer);
-        this._liveActivityTimer = null;
-      }
-      this._liveActivityLoadSeq = (this._liveActivityLoadSeq || 0) + 1;
       this._statsLoadSeq = (this._statsLoadSeq || 0) + 1;
       if (page !== 'stats') {
         this._setStatsLoadingState?.(false);
@@ -542,17 +537,9 @@
           });
           break;
         case 'stats':
-          await runWithLocalCache('stats', async () => {
-            await this.loadStats();
-            await this.loadLiveActivity();
-          });
+          await runWithLocalCache('stats', () => this.loadStats());
           this.loadYearRecapCard?.().catch(() => {});
           this._syncStatsViewport?.();
-          if (this._liveActivityTimer) clearInterval(this._liveActivityTimer);
-          this._liveActivityTimer = setInterval(() => {
-            if (this.currentPage !== 'stats' || document.hidden) return;
-            this.loadLiveActivity();
-          }, 30000);
           break;
         case 'projectWork':
           await runWithLocalCache('projectWork', () => this.loadProjectWorkStats());

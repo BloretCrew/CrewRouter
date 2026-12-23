@@ -1587,3 +1587,68 @@
     animation: none !important;
   }
 }
+
+/* =========================================================================
+   Top-to-bottom sequential loading (skeleton + content)
+   ========================================================================= */
+@keyframes cr-skeleton-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.cr-bento-skeleton.cr-skeleton-ready .cr-bento-skeleton-pill,
+.cr-bento-skeleton.cr-skeleton-ready .cr-bento-skeleton-card {
+  animation: cr-skeleton-in 0.46s cubic-bezier(0.22, 1, 0.36, 1) backwards, cr-skeleton-sweep 1.35s ease-in-out infinite;
+  animation-delay: var(--cr-delay, 0ms), calc(var(--cr-delay, 0ms) + 140ms);
+}
+
+@media (min-width: 641px) {
+  .cr-bento-enter :is(.cr-health-pill, .cr-health-section-head, .cr-health-side-head, .cr-health-glow-stack > .cr-health-card, .cr-health-secondary > *) {
+    animation-delay: var(--cr-delay, 0ms) !important;
+  }
+
+  .cr-bento-enter .cr-ring-arc,
+  .cr-bento-enter .cr-health-pill .cr-ring-arc {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.16s) !important;
+  }
+
+  .cr-bento-enter .cr-health-stack-seg {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.24s + var(--cr-i, 0) * 70ms) !important;
+  }
+
+  .cr-bento-enter .cr-health-daily-row {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.18s + var(--cr-i, 0) * 42ms) !important;
+  }
+
+  .cr-bento-enter .cr-health-daily-fill {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.25s + var(--cr-i, 0) * 42ms) !important;
+  }
+
+  .cr-bento-enter .cr-health-dist-row {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.22s + var(--cr-i, 0) * 45ms) !important;
+  }
+
+  .cr-bento-enter .cr-health-dist-bar > i {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.26s) !important;
+  }
+
+  .cr-bento-enter .cr-health-mini-bar {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.16s + var(--cr-i, 0) * 32ms) !important;
+  }
+
+  .cr-bento-enter .cr-spark-line {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.2s) !important;
+  }
+
+  .cr-bento-enter .cr-spark-area,
+  .cr-bento-enter .cr-spark-dot {
+    animation-delay: calc(var(--cr-delay, 0ms) + 0.24s) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-bento-skeleton.cr-skeleton-ready .cr-bento-skeleton-pill,
+  .cr-bento-skeleton.cr-skeleton-ready .cr-bento-skeleton-card {
+    animation: none !important;
+  }
+}

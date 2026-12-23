@@ -1181,6 +1181,27 @@
     ].join(',')).forEach(animateNumberText);
   }
 
+  function applyTopDownReveal(root, selector, options = {}) {
+    if (!root) return;
+    const nodes = Array.from(root.querySelectorAll(selector));
+    if (!nodes.length) return;
+    const step = options.step == null ? 45 : options.step;
+    const max = options.max == null ? 800 : options.max;
+    const prop = options.prop || '--m-delay';
+    const metrics = nodes.map((el, index) => {
+      const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { top: 0, left: 0 };
+      return { el, index, top: rect.top, left: rect.left };
+    });
+    metrics.sort((a, b) => {
+      if (Math.abs(a.top - b.top) > 2) return a.top - b.top;
+      if (Math.abs(a.left - b.left) > 2) return a.left - b.left;
+      return a.index - b.index;
+    });
+    metrics.forEach((item, order) => {
+      item.el.style.setProperty(prop, `${Math.min(max, order * step)}ms`);
+    });
+  }
+
   function render(ns, host, rawMetrics, ctx) {
     if (!host || !rawMetrics) return;
     if (ctx) ctx._lastMobileStatsInput = rawMetrics;
@@ -1225,6 +1246,14 @@
         ${renderFooterActions(mode)}
       </div>
     `);
+
+    if (!prefersReducedMotion()) {
+      applyTopDownReveal(
+        host,
+        '.m-ios27-shell > *, .m-ios27-pill, .m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row',
+        { step: 48, max: 820 }
+      );
+    }
 
     if (shouldAnimate) {
       host.classList.remove('m-ios27-animate');

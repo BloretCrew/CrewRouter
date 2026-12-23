@@ -54,26 +54,14 @@
 }
 #statsPage .stats-overview-sub { margin-block-start: 4px; color: var(--lg-fg-tertiary); font-size: 12px; opacity: 1; }
 
-/* ---------- 实时活动、缓存命中、今日 / 昨日：同一级玻璃卡 ---------- */
-#statsPage :is(.live-activity-section, .cache-hit-section, .today-yesterday-card, .stats-insight-card, .chart-card) {
+/* ---------- 缓存命中、今日 / 昨日：同一级玻璃卡 ---------- */
+#statsPage :is(.cache-hit-section, .today-yesterday-card, .stats-insight-card, .chart-card) {
   border: 1px solid var(--lg-glass-border);
   border-radius: 20px;
   background-color: var(--lg-card-bg);
   background-image: var(--lg-sheen);
   box-shadow: var(--lg-rim), var(--lg-shadow-card);
 }
-#statsPage .live-activity-section { margin-block: 0 20px; padding: 14px 18px 10px; }
-#statsPage .live-activity-header { display: flex; align-items: center; gap: 8px; margin-block-end: 6px; color: var(--lg-fg); font-size: 15px; font-weight: 600; }
-#statsPage .live-activity-dot { background: var(--lg-green); }
-#statsPage .live-activity-sub { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 400; }
-#statsPage :is(.live-activity-row, .live-activity-sess) { gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--lg-divider); color: var(--lg-fg); font-size: 13px; }
-#statsPage .live-activity-sessions > .live-activity-sess:last-child { border-bottom: 0; }
-#statsPage .live-activity-harness { font-weight: 500; }
-#statsPage .live-activity-num { color: var(--lg-fg-secondary); }
-#statsPage .live-activity-last { color: var(--lg-fg-tertiary); font-variant-numeric: tabular-nums; }
-#statsPage .live-activity-tool { padding: 1px 8px; border-radius: var(--lg-radius-pill); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-size: 11px; font-weight: 500; }
-#statsPage .live-activity-empty { color: var(--lg-fg-secondary); }
-
 #statsPage .cache-hit-section { margin-block-end: 20px; padding: 16px 18px; }
 #statsPage .cache-hit-header { align-items: center; margin-block-end: 12px; }
 #statsPage .cache-hit-title { gap: 8px; color: var(--lg-fg); font-size: 15px; font-weight: 600; }
