@@ -81,7 +81,7 @@
   <script src="/js/liquid-glass.js?v=cr-liquid-52" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=model-card-click-20261222c">
-  <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-3">
+  <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-4">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/masking-panel.css?v=masking-20261223">
@@ -284,9 +284,6 @@
 
         <div id="traceReportsBanner" class="ml-trace-reports-banner" style="display:none;"></div>
 
-        <!-- 年度回顾卡（模型库顶部；由 year-recap.js 按年度用量渲染） -->
-        <section id="yearRecapCard" class="yr-card" data-liquid-surface="panel" aria-labelledby="yearRecapTitle" hidden></section>
-
         <!-- 顶部速览胶囊栏（桌面端） -->
         <div id="userModelLibraryPills" class="cr-library-pills-host"></div>
 
@@ -486,6 +483,8 @@
       <!-- 统计信息页面 -->
       <div id="statsPage" class="page lg-page blora-stats-page">
         <div data-cr-slot="stats:header"></div>
+        <!-- 年度回顾卡（统计信息页顶部；由 year-recap.js 按年度用量渲染） -->
+        <section id="yearRecapCard" class="yr-card" data-liquid-surface="panel" aria-labelledby="yearRecapTitle" hidden></section>
         <div class="content-section">
           <div class="section-header">
             <div>
@@ -2906,7 +2905,7 @@
   <script src="/js/app/model-library-06-key-binding.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/model-library-07-sticky-selection.js?v=model-card-click-20261222d" defer></script>
   <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/app/year-recap.js?v=year-recap-3" defer></script>
+  <script src="/js/app/year-recap.js?v=year-recap-4" defer></script>
   <script src="/js/app/routing-groups-00-core.js?v=routing-groups-20261222a" defer></script>
   <script src="/js/app/routing-groups-01-editor.js?v=routing-groups-20261222a" defer></script>
   <script src="/js/app.js?v=refactor-20261129" defer></script>
