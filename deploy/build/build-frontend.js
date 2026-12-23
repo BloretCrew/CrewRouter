@@ -217,6 +217,7 @@ function buildDefinitions(publicDir) {
       '/js/app/model-library-06-key-binding.js',
       '/js/app/model-library-07-sticky-selection.js',
       '/js/app/model-library-08-batch-bind.js',
+      '/js/app/year-recap.js',
       '/js/shared/model-library-filter-bar.js',
       '/js/shared/benchmark-rankings.js',
       '/js/shared/harness-icons.js',
@@ -240,6 +241,7 @@ function buildDefinitions(publicDir) {
     makeGroup('console-model-css', 'css', [
       '/css/my-upstream.css',
       '/css/model-library-console.css',
+      '/css/year-recap-card.css',
       '/css/model-library-filter.css',
       '/css/config-dialog-blora.css',
       '/css/provider-quota-stats.css',
