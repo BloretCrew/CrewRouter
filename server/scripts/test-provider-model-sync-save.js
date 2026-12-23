@@ -65,7 +65,7 @@ test('供应商保存按显式传入覆盖模型同步字段，列表查询返�
       },
       ensureKeyModeColumn: async () => {},
       keyRefresher: { registerProvider() {} },
-      URL, validateUrl: async () => ({ ok: true }),
+      URL, validateUrl: async () => ({ ok: true }), validateProviderUrl: async () => ({ ok: true }),
     });
     const call = body => new Promise((resolve, reject) => {
       const res = {

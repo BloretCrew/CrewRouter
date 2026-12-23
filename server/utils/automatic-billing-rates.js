@@ -4,7 +4,7 @@ const Logger = require('../logger');
 const proxyPool = require('../proxy-pool');
 const { pool } = require('../models/database');
 const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-lookup');
-const { validateUrl } = require('./url-validator');
+const { validateUrl, providerPrivateOrigins } = require('./url-validator');
 const { normalizeProviderKeyEntries } = require('./provider-keys');
 const { normalizeCacheMultiplier } = require('./billing');
 const { ensureBillingRatesSchema } = require('../db/migrations/billing-rates');
@@ -200,20 +200,47 @@ function normalizePerMillion(value, unit) {
   return null;
 }
 
+const UNIT_ALIASES = new Map([
+  ['per_1m_tokens', 'per_million_tokens'],
+  ['per_million', 'per_million_tokens'],
+  ['per_million_tokens', 'per_million_tokens'],
+  ['per_1k', 'per_1k_tokens'],
+  ['per_1k_tokens', 'per_1k_tokens'],
+  ['per_token', 'per_token'],
+  ['per_tokens', 'per_token'],
+]);
+
+function normalizeUnit(value) {
+  if (value == null || value === '') return 'per_million_tokens';
+  const key = String(value).trim().toLowerCase();
+  return UNIT_ALIASES.get(key) || key;
+}
+
 function normalizeQuote(source, item) {
   if (!item || typeof item !== 'object') return null;
   const modelId = String(item.model_id || item.id || item.model || '').trim();
-  const unit = String(item.unit || item.price_unit || 'per_million_tokens').toLowerCase();
-  const currency = String(item.currency || (source === 'openrouter' ? 'USD' : '')).toUpperCase();
   const raw = item.prices || item.pricing || item;
-  const inputRaw = source === 'openrouter' ? raw.prompt : raw.input ?? raw.input_price;
-  const outputRaw = source === 'openrouter' ? raw.completion : raw.output ?? raw.output_price;
-  const cachedRaw = source === 'openrouter' ? raw.input_cache_read : raw.cache_read ?? raw.cached_input ?? raw.cached_input_price;
+  const pricingShape = raw !== item && (raw.prompt != null || raw.completion != null)
+    && raw.input == null && raw.input_price == null && raw.output == null && raw.output_price == null;
+  const declaredUnit = item.unit ?? item.price_unit ?? raw.unit;
+  const declaredCurrency = item.currency ?? raw.currency;
+  // prompt/completion 字段是 OpenAI 兼容价格目录的常见写法：OpenRouter 与
+  // Magpie 等网关按美元/Token 计价；价格对象自带 currency/unit 时以声明为准。
+  const promptPriced = source === 'openrouter'
+    || (pricingShape && declaredUnit == null && declaredCurrency == null);
+  const unit = promptPriced ? 'per_million_tokens' : normalizeUnit(declaredUnit);
+  const priceUnit = promptPriced ? 'per_token' : unit;
+  const currency = String(declaredCurrency || (promptPriced ? 'USD' : '')).toUpperCase();
+  const inputRaw = promptPriced ? raw.prompt : raw.input ?? raw.input_price ?? raw.prompt;
+  const outputRaw = promptPriced ? raw.completion : raw.output ?? raw.output_price ?? raw.completion;
+  const cachedRaw = promptPriced
+    ? raw.input_cache_read ?? raw.cache_read ?? raw.cached_input ?? raw.cached_input_price
+    : raw.cache_read ?? raw.cached_input ?? raw.cached_input_price ?? raw.input_cache_read;
   const imageRaw = raw.image_input ?? raw.image ?? raw.image_input_price;
-  const input = source === 'openrouter' ? normalizePerMillion(inputRaw, 'per_token') : normalizePerMillion(inputRaw, unit);
-  const output = source === 'openrouter' ? normalizePerMillion(outputRaw, 'per_token') : normalizePerMillion(outputRaw, unit);
-  const cachedInput = cachedRaw == null ? null : (source === 'openrouter' ? normalizePerMillion(cachedRaw, 'per_token') : normalizePerMillion(cachedRaw, unit));
-  const imageInput = imageRaw == null ? null : normalizePerMillion(imageRaw, unit);
+  const input = normalizePerMillion(inputRaw, priceUnit);
+  const output = normalizePerMillion(outputRaw, priceUnit);
+  const cachedInput = cachedRaw == null ? null : normalizePerMillion(cachedRaw, priceUnit);
+  const imageInput = imageRaw == null ? null : normalizePerMillion(imageRaw, priceUnit);
   if ((cachedRaw != null && cachedInput == null) || (imageRaw != null && imageInput == null)) return null;
   if (!modelId || input == null || output == null || !CURRENCY_CODES.has(currency)) return null;
   return { source, model_id: modelId, upstream_model_id: String(item.model_id || item.id || item.model || '').trim(), currency, unit, input, output, cached_input: cachedInput, image_input: imageInput };
@@ -278,8 +305,14 @@ function shouldRetryPriceSource(status, lastCheckedAt, now = Date.now()) {
   return true;
 }
 
-async function fetchJson(url, { headers = {} } = {}) {
-  const checked = await validateUrl(url, { allowPrivate: false, resolveDNS: true });
+async function fetchJson(url, { headers = {}, allowProviderPrivateOrigins = false } = {}) {
+  const options = { allowPrivate: false, resolveDNS: true };
+  if (allowProviderPrivateOrigins && typeof require === 'function' && typeof providerPrivateOrigins === 'function') {
+    try { await require('./provider-private-origins-store').getProviderPrivateOrigins(); } catch (_) {}
+    const origins = providerPrivateOrigins();
+    if (origins.length) options.allowedPrivateOrigins = origins;
+  }
+  const checked = await validateUrl(url, options);
   if (!checked.ok) throw new Error(checked.error || '价格源 URL 无效');
   const response = await proxyPool.pinnedFetchValidated(checked, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { Accept: 'application/json', ...headers } });
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -388,7 +421,7 @@ async function fetchSourceQuotes(source, settings, models) {
       const apiKey = normalizeProviderKeyEntries(source.provider).find(entry => entry.enabled !== false)?.key || '';
       const headers = apiKey ? { Authorization: 'Bearer ' + apiKey, 'X-API-Key': apiKey } : {};
       try {
-        entries = parseJsonPayload(await fetchJson(parsed.toString(), { headers }));
+        entries = parseJsonPayload(await fetchJson(parsed.toString(), { headers, allowProviderPrivateOrigins: true }));
       } finally {
         for (const name of Object.keys(headers)) headers[name] = '';
       }

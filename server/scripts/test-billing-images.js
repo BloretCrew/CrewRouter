@@ -182,7 +182,7 @@ test('price source status stores the six-hour quote refresh schedule and short e
 test('price source HTTP fetches pin validated public DNS addresses', async () => {
   const source = fs.readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
   const start = source.indexOf('async function fetchJson(');
-  const end = source.indexOf('\nasync function fetchSourceQuotes(', start);
+  const end = source.indexOf('\nfunction normalizePluginQuotes(', start);
   assert.ok(start >= 0 && end > start, 'fetchJson must remain discoverable');
   const calls = [];
   const fetchJson = vm.runInNewContext(`(${source.slice(start, end)})`, {

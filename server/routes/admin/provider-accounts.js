@@ -152,7 +152,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       let parsed;
       try { parsed = new URL(billing_rates_url.trim()); } catch { return res.status(400).json({ error: '价格目录 URL 格式无效' }); }
       if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search) return res.status(400).json({ error: '价格目录 URL 必须使用公共 HTTP(S) 地址，且不能包含用户信息或查询参数' });
-      const checked = await validateUrl(parsed.toString(), { allowPrivate: false });
+      // 供应商价格目录与供应商上游同源，沿用同一私有上游白名单（如 Tailscale 内的 Magpie）。
+      const checked = await validateProviderUrl(parsed.toString());
       if (!checked.ok) return res.status(400).json({ error: '价格目录 URL 无效: ' + checked.error });
     }
   }
