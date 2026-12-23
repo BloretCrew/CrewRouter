@@ -24,13 +24,13 @@ class MaskingFailure extends Error {
 }
 
 function formatBlockedMessage(blocked) {
-  const one = blocked.len === 1 ? '1 character' : `${blocked.len} characters`;
-  const hint = blocked.head ? `${blocked.head}..., ${one}` : one;
-  return `Privacy masking held this request back: its rules block the ${blocked.kind} type, and the request contains one (${hint}). Nothing was sent upstream.`;
+  const size = blocked.len === 1 ? '1 character' : `${blocked.len} characters`;
+  const detail = blocked.head ? `${blocked.kind}, starts with "${blocked.head}", ${size}` : `${blocked.kind}, ${size}`;
+  return `Request blocked by privacy masking: detected ${detail}.`;
 }
 
 function formatFailureMessage() {
-  return 'Privacy masking is enabled but could not process this request, so nothing was sent upstream. Check the masking settings and try again.';
+  return 'Privacy masking could not process this request. Check the masking configuration or try again later.';
 }
 
 // loadEffectiveMasking 组合「用户个人设置 / 管理员全局设置」与单 Key 覆盖（mask_mode）。

@@ -1,7 +1,7 @@
 'use strict';
 
 // 隐私脱敏配置：读写 settings 表 key = masking_config，带 30s TTL 缓存。
-// 配置只保存规则、开关、自定义词、Never-mask 与动作；真实密钥值永远不会进这里。
+// 配置只保存规则、开关、自定义词、不脱敏白名单与动作；真实密钥值永远不会进这里。
 
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');

@@ -21,7 +21,7 @@
     API_KEY: 'API Key',
     PRIVATE_KEY: '私钥',
     TOKEN: 'Token / JWT',
-    SECRET: '密钥 / 口令赋值',
+    SECRET: '密钥/密码赋值',
     PASSWORD: '密码',
     EMAIL: '邮箱',
     PHONE: '手机号',
@@ -167,13 +167,13 @@
       const valueInput = document.createElement('input');
       valueInput.type = 'text';
       valueInput.className = 'input masking-rule-value';
-      valueInput.placeholder = rule.regex ? tr('正则表达式') : tr('值前缀（至少 3 个字符）');
+      valueInput.placeholder = rule.regex ? tr('正则表达式') : tr('值前缀（3–64 个字符）');
       valueInput.value = rule.regex || rule.prefix || '';
       valueInput.maxLength = rule.regex ? 300 : 64;
 
       const syncMode = () => {
         const regex = modeSelect.value === 'regex';
-        valueInput.placeholder = regex ? tr('正则表达式') : tr('值前缀（至少 3 个字符）');
+        valueInput.placeholder = regex ? tr('正则表达式') : tr('值前缀（3–64 个字符）');
         valueInput.maxLength = regex ? 300 : 64;
       };
       modeSelect.addEventListener('change', () => {
@@ -235,7 +235,7 @@
 
       const select = document.createElement('select');
       select.className = 'input masking-action-select';
-      select.setAttribute('aria-label', tr('找到该类型后的处理方式'));
+      select.setAttribute('aria-label', tr('命中该类型后的处理方式'));
       for (const action of ['mask', 'warn', 'block']) {
         const option = document.createElement('option');
         option.value = action;
@@ -280,11 +280,11 @@
     const note = el('maskingEnabledNote');
     if (note) {
       if (enabled) {
-        note.textContent = tr('开启后，提示词里的密钥、密码、邮箱等会在发往上游前替换为占位符，回复中自动还原。真实值只保存在内存中，不会写入数据库或日志。');
+        note.textContent = tr('开启后，网关会在请求发往上游前把 API Key、密码、邮箱等敏感内容替换为占位符，并在返回给客户端前还原。真实值只保存在内存中，不写入数据库或日志。');
       } else {
         note.textContent = scope() === 'user'
-          ? tr('当前你的请求按原文发送给上游供应商。')
-          : tr('当前所有请求按原文发送给上游供应商。');
+          ? tr('当前你的请求会原样发送给上游供应商，不做脱敏。')
+          : tr('当前所有请求都会原样发送给上游供应商，不做脱敏。');
       }
     }
     renderUserSource();
@@ -484,7 +484,7 @@
         if (!previewHits.length) {
           const p = document.createElement('p');
           p.className = 'masking-empty';
-          p.textContent = tr('没有发现需要脱敏的内容');
+          p.textContent = tr('未发现需要脱敏的内容');
           hitList.appendChild(p);
         } else {
           for (const hit of previewHits) {

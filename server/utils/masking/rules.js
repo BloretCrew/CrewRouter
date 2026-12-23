@@ -327,7 +327,7 @@ const SECRET_KINDS = [
   { kind: 'API_KEY', label: 'API Key' },
   { kind: 'PRIVATE_KEY', label: '私钥' },
   { kind: 'TOKEN', label: 'Token / JWT' },
-  { kind: 'SECRET', label: '密钥 / 口令赋值' },
+  { kind: 'SECRET', label: '密钥/密码赋值' },
   { kind: 'PASSWORD', label: '密码' },
 ];
 
