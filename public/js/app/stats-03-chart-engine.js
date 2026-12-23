@@ -17,6 +17,9 @@
     _setStatsLoadingState(loading, options = {}) {
       const page = document.getElementById('statsPage');
       if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
+      if (loading && !options.preserveContent && !this._isMobileStatsViewport?.()) {
+        window.CrewRouterStatsBento?.showLoading?.('user');
+      }
       if (!loading || options.preserveContent) return;
       const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const mHost = document.getElementById('mStatsHealth');
@@ -107,6 +110,9 @@
           if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
           const mHost = document.getElementById('mStatsHealth');
           if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
+          if (!this._isMobileStatsViewport?.()) {
+            window.CrewRouterStatsBento?.renderError?.('user', error.message || t('加载统计数据失败'));
+          }
         }
       } finally {
         if (seq === this._statsLoadSeq) {
@@ -198,7 +204,7 @@
       if (this._isMobileStatsViewport()) {
         this._renderMobileHealthStats(this._mHealthData);
       } else {
-        window.CrewRouterStatsBento?.renderUser(d, this);
+        window.CrewRouterStatsBento?.renderUser(d, this, { animate: true });
       }
     },
 

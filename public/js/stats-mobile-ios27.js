@@ -125,8 +125,8 @@
       const dash = (clamp(pct, 0.06, 1) * c).toFixed(2);
       return `
         <circle cx="14" cy="14" r="${r}" fill="none" stroke="${color}" stroke-opacity="0.22" stroke-width="2.6"/>
-        <circle cx="14" cy="14" r="${r}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round"
-          stroke-dasharray="${dash} ${c.toFixed(2)}" transform="rotate(-90 14 14)"/>`;
+        <circle class="m-ios27-ring-arc" cx="14" cy="14" r="${r}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round"
+          stroke-dasharray="${dash} ${c.toFixed(2)}" style="--m-ring-dash:${dash};--m-ring-circ:${c.toFixed(2)}" transform="rotate(-90 14 14)"/>`;
     };
     return `<svg viewBox="0 0 28 28" class="m-ios27-pill__svg" aria-hidden="true">
       ${ring(11.2, p1, '#ff2d55')}
@@ -162,8 +162,8 @@
     const dash = (clamp(pct, 0.12, 1) * c).toFixed(2);
     return `<svg viewBox="0 0 28 28" class="m-ios27-pill__svg" aria-hidden="true">
       <circle cx="14" cy="14" r="10" fill="none" stroke="currentColor" stroke-opacity="0.15" stroke-width="3"/>
-      <circle cx="14" cy="14" r="10" fill="none" stroke="#5ac8fa" stroke-width="3" stroke-linecap="round"
-        stroke-dasharray="${dash} ${c.toFixed(2)}" transform="rotate(-90 14 14)"/>
+      <circle class="m-ios27-ring-arc" cx="14" cy="14" r="10" fill="none" stroke="#5ac8fa" stroke-width="3" stroke-linecap="round"
+        stroke-dasharray="${dash} ${c.toFixed(2)}" style="--m-ring-dash:${dash};--m-ring-circ:${c.toFixed(2)}" transform="rotate(-90 14 14)"/>
       <circle cx="14" cy="4" r="1.8" fill="#0a84ff"/>
     </svg>`;
   }
@@ -347,8 +347,8 @@
           const dash = (s.pct * c).toFixed(2);
           return `
             <circle cx="110" cy="110" r="${s.r}" fill="none" stroke="${s.track}" stroke-width="18"/>
-            <circle cx="110" cy="110" r="${s.r}" fill="none" stroke="${s.color}" stroke-width="18" stroke-linecap="round"
-              stroke-dasharray="${dash} ${c.toFixed(2)}" transform="rotate(-90 110 110)"/>
+            <circle class="m-ios27-ring-arc" cx="110" cy="110" r="${s.r}" fill="none" stroke="${s.color}" stroke-width="18" stroke-linecap="round"
+              stroke-dasharray="${dash} ${c.toFixed(2)}" style="--m-ring-dash:${dash};--m-ring-circ:${c.toFixed(2)}" transform="rotate(-90 110 110)"/>
             <text x="110" y="${110 - s.r + 4.5}" text-anchor="middle" class="m-ios27-ring-arrow">${s.marker}</text>
           `;
         }).join('')}
@@ -1108,6 +1108,79 @@
     });
   }
 
+  function prefersReducedMotion() {
+    return typeof global.matchMedia === 'function' && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function animateNumberText(el) {
+    if (!el || el.dataset.crCounting === '1') return;
+    const finalText = el.textContent || '';
+    const pattern = /-?\d[\d,]*(?:\.\d+)?/g;
+    const tokens = [];
+    let match;
+    while ((match = pattern.exec(finalText))) {
+      const raw = match[0];
+      const target = parseFloat(raw.replace(/,/g, ''));
+      if (!Number.isFinite(target) || target === 0) continue;
+      tokens.push({
+        start: match.index,
+        end: match.index + raw.length,
+        target,
+        decimals: raw.includes('.') ? raw.split('.')[1].length : 0,
+        grouped: raw.includes(',')
+      });
+    }
+    if (!tokens.length) return;
+    el.dataset.crCounting = '1';
+    const duration = 680;
+    const startAt = performance.now();
+    const ease = (t) => 1 - Math.pow(1 - t, 3);
+    const format = (value, token) => {
+      const fixed = value.toFixed(token.decimals);
+      if (!token.grouped) return fixed;
+      return Number(fixed).toLocaleString('en-US', {
+        minimumFractionDigits: token.decimals,
+        maximumFractionDigits: token.decimals
+      });
+    };
+    const tick = (now) => {
+      if (!el.isConnected) return;
+      const progress = Math.min(1, (now - startAt) / duration);
+      if (progress >= 1) {
+        el.textContent = finalText;
+        el.dataset.crCounting = '';
+        return;
+      }
+      const eased = ease(progress);
+      let cursor = 0;
+      let nextText = '';
+      tokens.forEach((token) => {
+        nextText += finalText.slice(cursor, token.start);
+        nextText += format(token.target * eased, token);
+        cursor = token.end;
+      });
+      nextText += finalText.slice(cursor);
+      el.textContent = nextText;
+      global.requestAnimationFrame ? global.requestAnimationFrame(tick) : global.setTimeout(() => tick(performance.now()), 16);
+    };
+    global.requestAnimationFrame ? global.requestAnimationFrame(tick) : global.setTimeout(() => tick(performance.now()), 16);
+  }
+
+  function animateMobileNumbers(host) {
+    if (!host || prefersReducedMotion()) return;
+    host.querySelectorAll([
+      '.m-ios27-pill__val',
+      '.m-ios27-pill__svg-num',
+      '.m-ios27-stat-link__val',
+      '.m-ios27-card__status',
+      '.m-ios27-longevity-num',
+      '.m-ios27-arc-hero__num',
+      '.m-ios27-color-stat strong',
+      '.m-ios27-compare-mini__grid strong',
+      '.m-ios27-donut__val'
+    ].join(',')).forEach(animateNumberText);
+  }
+
   function render(ns, host, rawMetrics, ctx) {
     if (!host || !rawMetrics) return;
     if (ctx) ctx._lastMobileStatsInput = rawMetrics;
@@ -1140,6 +1213,11 @@
       bodyHtml = renderCompareView(mode, d, ctx, ns);
     }
 
+    const viewKey = `${mode}:${activeView}`;
+    const shouldAnimate = host.dataset.crStatsView !== viewKey || host.dataset.crStatsRendered !== '1';
+    host.dataset.crStatsView = viewKey;
+    host.dataset.crStatsRendered = '1';
+
     setSafeHtml(host, `
       <div class="m-ios27-shell">
         ${renderTopPills(mode, d, ctx, prefs, activeView)}
@@ -1147,6 +1225,18 @@
         ${renderFooterActions(mode)}
       </div>
     `);
+
+    if (shouldAnimate) {
+      host.classList.remove('m-ios27-animate');
+      if (!prefersReducedMotion()) {
+        void host.offsetWidth;
+        host.classList.add('m-ios27-animate');
+        if (host._crMobileAnimTimer) global.clearTimeout(host._crMobileAnimTimer);
+        host._crMobileAnimTimer = global.setTimeout(() => host.classList.remove('m-ios27-animate'), 1600);
+        if (global.requestAnimationFrame) global.requestAnimationFrame(() => animateMobileNumbers(host));
+        else global.setTimeout(() => animateMobileNumbers(host), 16);
+      }
+    }
 
     if (typeof global.hydrateFluentIcons === 'function') {
       global.hydrateFluentIcons(host);

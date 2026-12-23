@@ -1295,3 +1295,295 @@
   font-size: 13.5px;
   font-weight: 600;
 }
+
+/* =========================================================================
+   Stats page loading skeleton, error state & rich motion (desktop)
+   ========================================================================= */
+.cr-bento-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cr-bento-skeleton-pills {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.cr-bento-skeleton-pill {
+  width: 132px;
+  height: 42px;
+  border-radius: 999px;
+}
+
+.cr-bento-skeleton-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(320px, 0.96fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.cr-bento-skeleton-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cr-bento-skeleton-card {
+  border-radius: 22px;
+}
+
+.cr-bento-skeleton-card--hero { height: 232px; }
+.cr-bento-skeleton-card--tall { height: 168px; }
+.cr-bento-skeleton-card--short { height: 118px; }
+
+.cr-bento-skeleton-pill,
+.cr-bento-skeleton-card {
+  background: linear-gradient(100deg, rgba(127, 127, 127, 0.08) 15%, rgba(127, 127, 127, 0.18) 38%, rgba(127, 127, 127, 0.08) 62%);
+  background-size: 260% 100%;
+  animation: cr-skeleton-sweep 1.35s ease-in-out infinite;
+}
+
+@keyframes cr-skeleton-sweep {
+  0% { background-position: 130% 0; }
+  100% { background-position: -130% 0; }
+}
+
+.cr-bento-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+  border-radius: 22px;
+  border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+  background: var(--lg-card-bg, rgba(255, 255, 255, 0.86));
+  box-shadow: var(--lg-rim, none), 0 4px 20px rgba(15, 23, 42, 0.045);
+  color: var(--lg-fg, var(--foreground));
+}
+
+.cr-bento-error-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--destructive, #ef4444);
+  background: color-mix(in srgb, var(--destructive, #ef4444) 12%, transparent);
+}
+
+.cr-bento-error-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cr-bento-error-desc {
+  max-width: 420px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--lg-fg-secondary, var(--muted-foreground));
+}
+
+.cr-bento-error-retry {
+  margin-top: 8px;
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.18));
+  background: var(--lg-selection-bg, rgba(59, 130, 246, 0.12));
+  color: var(--lg-accent, #3b82f6);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cr-bento-error-retry:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.18);
+}
+
+@keyframes cr-stats-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.986); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes cr-stats-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes cr-stats-bar-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes cr-stats-bar-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes cr-stats-ring-draw {
+  from { stroke-dasharray: 0 var(--cr-ring-circ, 420); }
+  to { stroke-dasharray: var(--cr-ring-dash, 0) var(--cr-ring-circ, 420); }
+}
+
+@keyframes cr-stats-spark-draw {
+  from { stroke-dasharray: 180; stroke-dashoffset: 180; opacity: 0.35; }
+  to { stroke-dasharray: 180; stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes cr-stats-spark-pulse {
+  0%, 100% { opacity: 0.18; transform: scale(0.86); }
+  50% { opacity: 0.5; transform: scale(1.22); }
+}
+
+@keyframes cr-stats-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+@keyframes cr-stats-tab-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.996); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (min-width: 641px) {
+  :is(#statsPage, #adminStatsPage).cr-bento-enabled .stats-tab-content {
+    animation: cr-stats-tab-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  :is(#statsPage, #adminStatsPage).cr-bento-enabled .stats-tab-bar button {
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.14s ease;
+  }
+
+  :is(#statsPage, #adminStatsPage).cr-bento-enabled .stats-tab-bar button:active {
+    transform: scale(0.96);
+  }
+
+  .cr-bento-enter .cr-health-section-head,
+  .cr-bento-enter .cr-health-side-head {
+    animation: cr-stats-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .cr-bento-enter .cr-health-pills .cr-health-pill {
+    animation: cr-stats-pop 0.46s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+    animation-delay: calc(var(--cr-i, 0) * 42ms);
+  }
+
+  .cr-bento-enter .cr-health-glow-stack > .cr-health-card {
+    animation: cr-stats-rise 0.58s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .cr-bento-enter .cr-health-glow-stack > .cr-health-card:nth-child(1) { animation-delay: 0.06s; }
+  .cr-bento-enter .cr-health-glow-stack > .cr-health-card:nth-child(2) { animation-delay: 0.14s; }
+  .cr-bento-enter .cr-health-glow-stack > .cr-health-card:nth-child(3) { animation-delay: 0.22s; }
+  .cr-bento-enter .cr-health-glow-stack > .cr-health-card:nth-child(4) { animation-delay: 0.3s; }
+
+  .cr-bento-enter .cr-health-secondary > * {
+    animation: cr-stats-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .cr-bento-enter .cr-health-secondary > *:nth-child(1) { animation-delay: 0.1s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(2) { animation-delay: 0.17s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(3) { animation-delay: 0.24s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(4) { animation-delay: 0.31s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(5) { animation-delay: 0.38s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(6) { animation-delay: 0.45s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(7) { animation-delay: 0.52s; }
+  .cr-bento-enter .cr-health-secondary > *:nth-child(8) { animation-delay: 0.59s; }
+
+  .cr-bento-enter .cr-ring-arc {
+    animation: cr-stats-ring-draw 1s cubic-bezier(0.22, 1, 0.36, 1) 0.16s backwards;
+  }
+
+  .cr-bento-enter .cr-health-pill .cr-ring-arc {
+    animation-delay: calc(0.16s + var(--cr-i, 0) * 42ms);
+  }
+
+  .cr-bento-enter .cr-health-stack-seg {
+    transform-origin: left center;
+    animation: cr-stats-bar-x 0.72s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(0.24s + var(--cr-i, 0) * 70ms);
+  }
+
+  .cr-bento-enter .cr-health-daily-row {
+    animation: cr-stats-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(0.18s + var(--cr-i, 0) * 42ms);
+  }
+
+  .cr-bento-enter .cr-health-daily-fill {
+    transform-origin: left center;
+    animation: cr-stats-bar-x 0.76s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(0.25s + var(--cr-i, 0) * 42ms);
+  }
+
+  .cr-bento-enter .cr-health-dist-row {
+    animation: cr-stats-rise 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(0.22s + var(--cr-i, 0) * 45ms);
+  }
+
+  .cr-bento-enter .cr-health-dist-bar > i {
+    transform-origin: left center;
+    animation: cr-stats-bar-x 0.76s cubic-bezier(0.22, 1, 0.36, 1) 0.26s backwards;
+  }
+
+  .cr-bento-enter .cr-health-mini-bar {
+    transform-origin: bottom center;
+    animation: cr-stats-bar-y 0.66s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(0.16s + var(--cr-i, 0) * 32ms);
+  }
+
+  .cr-bento-enter .cr-spark-line {
+    animation: cr-stats-spark-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  }
+
+  .cr-bento-enter .cr-spark-area,
+  .cr-bento-enter .cr-spark-dot {
+    animation: cr-stats-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.24s backwards;
+  }
+
+  .cr-bento-enter .cr-spark-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: cr-stats-spark-pulse 2.6s ease-in-out 0.4s infinite;
+  }
+
+  .cr-health-status-tag::before {
+    animation: cr-stats-dot-pulse 2.4s ease-in-out infinite;
+  }
+
+  .cr-health-card,
+  .cr-health-insight-card,
+  .cr-health-mini-box,
+  .cr-health-feature-card,
+  .cr-health-dist-card {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+
+  .cr-health-card:hover,
+  .cr-health-feature-card:hover,
+  .cr-health-dist-card:hover,
+  .cr-health-mini-box:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--lg-rim, none), 0 10px 30px rgba(15, 23, 42, 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-bento-skeleton-pill,
+  .cr-bento-skeleton-card {
+    animation: none !important;
+  }
+
+  .cr-bento-enter *,
+  .cr-bento-enter *::before,
+  .cr-bento-enter *::after {
+    animation: none !important;
+  }
+}

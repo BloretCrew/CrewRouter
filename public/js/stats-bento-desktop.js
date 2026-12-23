@@ -453,11 +453,12 @@
     ];
     const arcs = rings.map((ring) => {
       const c = 2 * Math.PI * ring.r;
-      const offset = c * (1 - ring.pct / 100);
+      const arcLen = c * (ring.pct / 100);
       return `
         <circle cx="${cx}" cy="${cy}" r="${ring.r.toFixed(2)}" fill="none" stroke="${ring.color}" stroke-opacity="0.16" stroke-width="${ring.w.toFixed(2)}"/>
-        <circle cx="${cx}" cy="${cy}" r="${ring.r.toFixed(2)}" fill="none" stroke="${ring.color}" stroke-width="${ring.w.toFixed(2)}"
-          stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+        <circle class="cr-ring-arc" cx="${cx}" cy="${cy}" r="${ring.r.toFixed(2)}" fill="none" stroke="${ring.color}" stroke-width="${ring.w.toFixed(2)}"
+          stroke-linecap="round" stroke-dasharray="${arcLen.toFixed(2)} ${c.toFixed(2)}"
+          style="--cr-ring-dash:${arcLen.toFixed(2)};--cr-ring-circ:${c.toFixed(2)}"
           transform="rotate(-90 ${cx} ${cy})"/>`;
     }).join('');
     return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${arcs}</svg>`;
@@ -468,13 +469,14 @@
     const s = 26;
     const r = 9.5;
     const c = 2 * Math.PI * r;
-    const offset = c * (1 - clampPct(pct, pct > 0) / 100);
+    const arcLen = c * (clampPct(pct, pct > 0) / 100);
     const label = centerText != null ? String(centerText) : String(Math.round(pct));
     return `
       <svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
         <circle cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-opacity="0.2" stroke-width="3"/>
-        <circle cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"
-          stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 13 13)"/>
+        <circle class="cr-ring-arc" cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"
+          stroke-dasharray="${arcLen.toFixed(2)} ${c.toFixed(2)}"
+          style="--cr-ring-dash:${arcLen.toFixed(2)};--cr-ring-circ:${c.toFixed(2)}" transform="rotate(-90 13 13)"/>
         <text x="13" y="16" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">${esc(label)}</text>
       </svg>`;
   }
@@ -492,8 +494,9 @@
     return `
       <svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
         <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(127,127,127,0.16)" stroke-width="7.5" stroke-dasharray="15 5"/>
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${segColor}" stroke-width="7.5" stroke-linecap="round"
-          stroke-dasharray="${activeLen.toFixed(2)} ${(c - activeLen).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>
+        <circle class="cr-ring-arc" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${segColor}" stroke-width="7.5" stroke-linecap="round"
+          stroke-dasharray="${activeLen.toFixed(2)} ${(c - activeLen).toFixed(2)}"
+          style="--cr-ring-dash:${activeLen.toFixed(2)};--cr-ring-circ:${c.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>
         <text x="${cx}" y="${cy + 7}" text-anchor="middle" font-size="21" font-weight="700" fill="currentColor" style="font-variant-numeric:tabular-nums;">${Math.round(scorePct)}</text>
       </svg>`;
   }
@@ -521,10 +524,10 @@
             <stop offset="100%" stop-color="#fb3b6a" stop-opacity="0.02"/>
           </linearGradient>
         </defs>
-        <polygon points="${area}" fill="url(#crPulseFill)"/>
-        <polyline points="${poly}" fill="none" stroke="#fb3b6a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="#fb3b6a"/>
-        <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="7.5" fill="#fb3b6a" fill-opacity="0.2"/>
+        <polygon class="cr-spark-area" points="${area}" fill="url(#crPulseFill)"/>
+        <polyline class="cr-spark-line" points="${poly}" fill="none" stroke="#fb3b6a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle class="cr-spark-dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="#fb3b6a"/>
+        <circle class="cr-spark-pulse" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="7.5" fill="#fb3b6a" fill-opacity="0.2"/>
       </svg>`;
   }
 
@@ -559,11 +562,11 @@
     return `
       <div class="cr-health-dist-group">
         <div class="cr-health-dist-head"><span>${esc(title)}</span>${moreBtn}</div>
-        ${rows.map((r) => {
+        ${rows.map((r, idx) => {
           const w = Math.max(4, Math.round((r.requests / maxReqs) * 100));
           const barStyle = r.color ? `width:${w}%;background:${esc(r.color)}` : `width:${w}%`;
           return `
-            <div class="cr-health-dist-row ${r.onClick ? 'is-clickable' : ''}" ${r.onClick ? `onclick="${r.onClick}"` : ''}>
+            <div class="cr-health-dist-row ${r.onClick ? 'is-clickable' : ''}" style="--cr-i:${idx}" ${r.onClick ? `onclick="${r.onClick}"` : ''}>
               <div class="cr-health-dist-top">
                 <span class="cr-health-dist-name" title="${esc(r.name)}">${r.iconHtml || (r.iconUrl ? `<img class="model-inline-icon" src="${esc(r.iconUrl)}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()"><span>${esc(r.name)}</span>` : `<span>${esc(r.name)}</span>`)}</span>
                 <span class="cr-health-dist-val">${esc(r.valText)}</span>
@@ -576,8 +579,8 @@
 
   function renderEditorialHtml(vm) {
     const miniBarsHtml = vm.miniBars.length
-      ? vm.miniBars.map((b) => `
-          <div class="cr-health-mini-bar ${b.isPeak ? 'is-peak' : ''}" style="height:${b.reqs > 0 ? Math.max(12, Math.round(b.pct)) : 8}%" title="${esc(b.title)}"></div>`).join('')
+      ? vm.miniBars.map((b, idx) => `
+          <div class="cr-health-mini-bar ${b.isPeak ? 'is-peak' : ''}" style="height:${b.reqs > 0 ? Math.max(12, Math.round(b.pct)) : 8}%;--cr-i:${idx}" title="${esc(b.title)}"></div>`).join('')
       : '<div class="cr-health-mini-bar" style="height:18%"></div><div class="cr-health-mini-bar" style="height:26%"></div><div class="cr-health-mini-bar" style="height:14%"></div>';
 
     const dailyHtml = vm.dailyRows.length
@@ -589,12 +592,12 @@
           <span>Token</span>
           <span>${esc(tr('积分'))}</span>
         </div>
-        ${vm.dailyRows.map((row) => `
-          <div class="cr-health-daily-row ${row.isToday ? 'is-today' : ''}" title="${esc(row.date)}">
+        ${vm.dailyRows.map((row, idx) => `
+          <div class="cr-health-daily-row ${row.isToday ? 'is-today' : ''}" style="--cr-i:${idx}" title="${esc(row.date)}">
             <span class="cr-health-daily-day">${esc(row.dayLabel)}</span>
             <span class="cr-health-daily-reqs">${esc(fmtBig(row.requests))}${esc(tr('次'))}</span>
             <div class="cr-health-daily-track">
-              <div class="cr-health-daily-fill" style="width:${row.requests > 0 ? Math.max(5, Math.round(row.pct)) : 0}%"></div>
+              <div class="cr-health-daily-fill" style="width:${row.requests > 0 ? Math.max(5, Math.round(row.pct)) : 0}%;--cr-i:${idx}"></div>
             </div>
             <span class="cr-health-daily-tok">${esc(row.rightText)}</span>
             <span class="cr-health-daily-cost">${esc(row.costText)}</span>
@@ -608,7 +611,7 @@
     const stackBarHtml = vm.stackSegments && vm.stackSegments.length
       ? `
         <div class="cr-health-stack-bar">
-          ${vm.stackSegments.map((seg) => `<div class="cr-health-stack-seg" style="width:${seg.pct.toFixed(1)}%;background:${seg.color}"></div>`).join('')}
+          ${vm.stackSegments.map((seg, idx) => `<div class="cr-health-stack-seg" style="width:${seg.pct.toFixed(1)}%;background:${seg.color};--cr-i:${idx}"></div>`).join('')}
         </div>
         <div class="cr-health-stack-legend">
           ${vm.stackSegments.map((seg) => `<span><i style="background:${seg.color}"></i>${esc(seg.label)} ${seg.pct.toFixed(0)}%</span>`).join('')}
@@ -871,7 +874,119 @@
       </div>`;
   }
 
-  function setContainerHtml(id, html) {
+  const SKELETON_HTML = `
+    <div class="cr-bento-skeleton" aria-hidden="true">
+      <div class="cr-bento-skeleton-pills">
+        <span class="cr-bento-skeleton-pill"></span>
+        <span class="cr-bento-skeleton-pill"></span>
+        <span class="cr-bento-skeleton-pill"></span>
+        <span class="cr-bento-skeleton-pill"></span>
+      </div>
+      <div class="cr-bento-skeleton-grid">
+        <div class="cr-bento-skeleton-col">
+          <div class="cr-bento-skeleton-card cr-bento-skeleton-card--hero"></div>
+          <div class="cr-bento-skeleton-card cr-bento-skeleton-card--tall"></div>
+          <div class="cr-bento-skeleton-card cr-bento-skeleton-card--short"></div>
+        </div>
+        <div class="cr-bento-skeleton-col">
+          <div class="cr-bento-skeleton-card cr-bento-skeleton-card--short"></div>
+          <div class="cr-bento-skeleton-card cr-bento-skeleton-card--tall"></div>
+          <div class="cr-bento-skeleton-card cr-bento-skeleton-card--hero"></div>
+        </div>
+      </div>
+    </div>`;
+
+  function hostIdFor(kind) {
+    return kind === 'admin' ? 'adminStatsBentoDesktop' : 'statsBentoDesktop';
+  }
+
+  function prefersReducedMotion() {
+    return typeof global.matchMedia === 'function' && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function animateNumberText(el) {
+    if (!el || el.dataset.crCounting === '1') return;
+    const finalText = el.textContent || '';
+    const tokens = [];
+    const pattern = /-?\d[\d,]*(?:\.\d+)?/g;
+    let match;
+    while ((match = pattern.exec(finalText))) {
+      const raw = match[0];
+      const target = parseFloat(raw.replace(/,/g, ''));
+      if (!Number.isFinite(target) || target === 0) continue;
+      const decimals = raw.includes('.') ? raw.split('.')[1].length : 0;
+      tokens.push({
+        start: match.index,
+        end: match.index + raw.length,
+        raw,
+        target,
+        decimals,
+        grouped: raw.includes(',')
+      });
+    }
+    if (!tokens.length) return;
+    el.dataset.crCounting = '1';
+    const duration = 760;
+    const startAt = performance.now();
+    const ease = (t) => 1 - Math.pow(1 - t, 3);
+    const format = (value, token) => {
+      const fixed = value.toFixed(token.decimals);
+      let out = fixed;
+      if (token.grouped) out = Number(fixed).toLocaleString('en-US', {
+        minimumFractionDigits: token.decimals,
+        maximumFractionDigits: token.decimals
+      });
+      return out;
+    };
+    let lastText = finalText;
+    const tick = (now) => {
+      if (!el.isConnected) return;
+      const progress = Math.min(1, (now - startAt) / duration);
+      const eased = ease(progress);
+      if (progress >= 1) {
+        el.textContent = finalText;
+        el.dataset.crCounting = '';
+        return;
+      }
+      let cursor = 0;
+      let nextText = '';
+      tokens.forEach((token) => {
+        nextText += finalText.slice(cursor, token.start);
+        nextText += format(token.target * eased, token);
+        cursor = token.end;
+      });
+      nextText += finalText.slice(cursor);
+      if (nextText !== lastText) {
+        el.textContent = nextText;
+        lastText = nextText;
+      }
+      global.requestAnimationFrame ? global.requestAnimationFrame(tick) : global.setTimeout(() => tick(performance.now()), 16);
+    };
+    global.requestAnimationFrame ? global.requestAnimationFrame(tick) : global.setTimeout(() => tick(performance.now()), 16);
+  }
+
+  function animateBentoNumbers(root) {
+    if (!root || prefersReducedMotion()) return;
+    const selectors = [
+      '.cr-health-pill-val',
+      '.cr-health-ring-val',
+      '.cr-health-hero-val',
+      '.cr-health-stat-v',
+      '.cr-health-sub-val',
+      '.cr-health-daily-reqs',
+      '.cr-health-daily-tok',
+      '.cr-health-daily-cost',
+      '.cr-health-dist-val',
+      '.cr-health-delta-badge',
+      '.cr-health-stat-avg'
+    ].join(',');
+    root.querySelectorAll(selectors).forEach((el) => {
+      if (el.closest('.cr-bento-skeleton')) return;
+      animateNumberText(el);
+    });
+  }
+
+  function setContainerHtml(id, html, options = {}) {
     const el = document.getElementById(id);
     if (!el) return;
     if (typeof global.setHTML === 'function') {
@@ -879,7 +994,54 @@
     } else {
       el.innerHTML = html;
     }
+    el.removeAttribute('aria-busy');
+    el.classList.remove('cr-bento-skeleton-host');
+    const animate = options.animate !== false && !prefersReducedMotion();
+    if (animate) {
+      el.classList.remove('cr-bento-enter');
+      // force reflow so staggered entrance animations replay on every fresh render
+      void el.offsetWidth;
+      el.classList.add('cr-bento-enter');
+      if (el._crEnterTimer) global.clearTimeout(el._crEnterTimer);
+      el._crEnterTimer = global.setTimeout(() => el.classList.remove('cr-bento-enter'), 1600);
+      if (global.requestAnimationFrame) global.requestAnimationFrame(() => animateBentoNumbers(el));
+      else global.setTimeout(() => animateBentoNumbers(el), 16);
+    } else if (options.animate === false) {
+      el.classList.remove('cr-bento-enter');
+    }
     if (el.querySelector('.cr-health-pills')) document.dispatchEvent(new Event('crewrouter:glass-content'));
+  }
+
+  function showLoading(kind) {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById(hostIdFor(kind));
+    if (!el) return;
+    el.classList.remove('cr-bento-enter');
+    el.classList.add('cr-bento-skeleton-host');
+    el.setAttribute('aria-busy', 'true');
+    if (typeof global.setHTML === 'function') global.setHTML(el, SKELETON_HTML);
+    else el.innerHTML = SKELETON_HTML;
+  }
+
+  function renderError(kind, message) {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById(hostIdFor(kind));
+    if (!el) return;
+    el.classList.remove('cr-bento-enter');
+    el.removeAttribute('aria-busy');
+    const retry = kind === 'admin' ? 'adminApp.loadStats()' : 'app.loadStats()';
+    const text = message || tr('加载统计数据失败');
+    const html = `
+      <div class="cr-bento-error" role="alert">
+        <div class="cr-bento-error-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5v5.2M12 16.2v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="cr-bento-error-title">${esc(tr('统计信息暂时不可用'))}</div>
+        <div class="cr-bento-error-desc">${esc(text)}</div>
+        <button type="button" class="cr-bento-error-retry" onclick="${retry}">${esc(tr('重新加载'))}</button>
+      </div>`;
+    if (typeof global.setHTML === 'function') global.setHTML(el, html);
+    else el.innerHTML = html;
   }
 
   function computeDeltaSummary(todayReqs, yesterdayReqs, totalReqs, avgDailyReqs, scoreLabel, scoreValue) {
@@ -918,7 +1080,7 @@
     ];
   }
 
-  function renderUser(data, appCtx) {
+  function renderUser(data, appCtx, options = {}) {
     const page = document.getElementById('statsPage');
     const host = document.getElementById('statsBentoDesktop');
     if (!page || !host || !data) return;
@@ -1142,10 +1304,10 @@
       extraDistTitle: tr('常用 API Key Top 3'),
       extraDistGroup: apiKeyRows.length ? apiKeyRows : null,
       extraDistEmpty: tr('暂无密钥数据')
-    }));
+    }), { animate: options.animate !== false });
   }
 
-  function renderAdmin(statsData, ctx) {
+  function renderAdmin(statsData, ctx, options = {}) {
     const page = document.getElementById('adminStatsPage');
     const host = document.getElementById('adminStatsBentoDesktop');
     if (!page || !host || !statsData) return;
@@ -1351,7 +1513,7 @@
       extraDistTitle: tr('活跃供应商 Top 4'),
       extraDistGroup: providerRows.length ? providerRows : null,
       extraDistEmpty: tr('暂无供应商数据')
-    }));
+    }), { animate: options.animate !== false });
   }
 
   function renderPillsHtml(ariaLabel, items, customizeKey) {
@@ -1379,15 +1541,15 @@
       </button>` : '';
     return `
       <nav class="cr-health-pills" aria-label="${esc(ariaLabel)}">
-        ${list.map((it) => {
+        ${list.map((it, idx) => {
           if (it.iconOnly) {
             return `
-              <button type="button" class="cr-health-pill is-icon-only" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+              <button type="button" class="cr-health-pill is-icon-only" style="--cr-i:${idx}" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
                 <span class="cr-health-pill-icon">${it.icon}</span>
               </button>`;
           }
           return `
-            <button type="button" class="cr-health-pill" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+            <button type="button" class="cr-health-pill" style="--cr-i:${idx}" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
               <span class="cr-health-pill-icon">${it.icon}</span>
               <span class="cr-health-pill-meta">
                 <span class="cr-health-pill-label">${esc(it.label)}</span>
@@ -1602,6 +1764,8 @@
     renderAdmin,
     renderUserModelLibraryPills,
     renderAdminModelLibraryPills,
-    openCustomize
+    openCustomize,
+    showLoading,
+    renderError
   };
 })(window);

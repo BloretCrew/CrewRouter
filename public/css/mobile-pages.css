@@ -5448,3 +5448,112 @@
     display: none !important;
   }
 }
+
+/* =========================================================================
+   Stats mobile (<= 640px) — rich entrance, ring/bar motion & interactive polish
+   ========================================================================= */
+@media (max-width: 640px) {
+  @keyframes m-stats-rise {
+    from { opacity: 0; transform: translateY(14px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes m-stats-pop {
+    from { opacity: 0; transform: translateY(8px) scale(0.92); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes m-stats-soft-in {
+    from { opacity: 0; transform: scale(0.94); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes m-stats-ring-draw {
+    from { stroke-dasharray: 0 var(--m-ring-circ, 300); }
+    to { stroke-dasharray: var(--m-ring-dash, 0) var(--m-ring-circ, 300); }
+  }
+
+  @keyframes m-stats-bar-y {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+
+  @keyframes m-stats-breath {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.06); opacity: 0.86; }
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > * {
+    animation: m-stats-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > *:nth-child(1) { animation-delay: 0.02s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > *:nth-child(2) { animation-delay: 0.08s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > *:nth-child(3) { animation-delay: 0.14s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > *:nth-child(4) { animation-delay: 0.2s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > *:nth-child(5) { animation-delay: 0.26s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-shell > *:nth-child(6) { animation-delay: 0.32s; }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill {
+    animation: m-stats-pop 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(1) { animation-delay: 0.02s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(2) { animation-delay: 0.06s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(3) { animation-delay: 0.1s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(4) { animation-delay: 0.14s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(5) { animation-delay: 0.18s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(6) { animation-delay: 0.22s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(7) { animation-delay: 0.26s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-pill:nth-child(8) { animation-delay: 0.3s; }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row, .m-ios27-color-stat, .m-ios27-check-item) {
+    animation: m-stats-rise 0.48s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row):nth-child(2) { animation-delay: 0.06s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row):nth-child(3) { animation-delay: 0.12s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row):nth-child(4) { animation-delay: 0.18s; }
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row):nth-child(5) { animation-delay: 0.24s; }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate .m-ios27-ring-arc {
+    animation: m-stats-ring-draw 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.12s backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-hero-rings, .m-ios27-donut, .m-ios27-longevity-svg, .m-ios27-orb-svg, .m-ios27-arc-hero) {
+    animation: m-stats-soft-in 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.06s backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-stage-svg, .m-ios27-mini-bars) rect {
+    transform-box: fill-box;
+    transform-origin: bottom center;
+    animation: m-stats-bar-y 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.14s backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate :is(.m-ios27-range-svg, .m-ios27-stage-row, .m-ios27-split-metrics, .m-ios27-two-col) {
+    animation: m-stats-rise 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.12s backwards;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill.is-active .m-ios27-pill__svg,
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill.is-active .m-ios27-pill__sparkle,
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill.is-active .m-ios27-pill__heart {
+    animation: m-stats-breath 2.8s ease-in-out infinite;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card,
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card {
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) :is(.m-ios27-card, .m-health-card):active {
+    transform: scale(0.985);
+  }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate *,
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate *::before,
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-animate *::after {
+    animation: none !important;
+  }
+}

@@ -292,7 +292,7 @@
         this._statsDataSignature = signature;
         this.stats = data;
 
-        this.renderStatsOverview();
+        this.renderStatsOverview({ animate: !hasExistingData });
         this.renderCharts();
         this.renderDailyBarCharts();
         this.renderModelCharts();
@@ -380,6 +380,9 @@
           if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)}</p>`);
           const healthHost = document.getElementById('mAdminStatsHealth');
           if (healthHost) setHTML(healthHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(msg)}</span></div>`);
+          if (!(this._isMobileStatsViewport?.() ?? window.innerWidth <= 640)) {
+            window.CrewRouterStatsBento?.renderError?.('admin', msg);
+          }
         }
       } finally {
         if (seq === this._statsLoadSeq) {

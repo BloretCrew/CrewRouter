@@ -2,7 +2,7 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
-    renderStatsOverview() {
+    renderStatsOverview(options = {}) {
       if (!this.stats) return;
 
       const daily = Array.isArray(this.stats.daily) ? [...this.stats.daily].reverse() : [];
@@ -106,7 +106,7 @@
       if (this._isMobileStatsViewport?.() ?? window.innerWidth <= 640) {
         this._renderMobileHealthStats(this._mHealthData);
       } else {
-        window.CrewRouterStatsBento?.renderAdmin(this.stats, this);
+        window.CrewRouterStatsBento?.renderAdmin(this.stats, this, { animate: options.animate !== false });
       }
       if (this._mHealthMetric && this._mHealthMetric !== 'all') {
         this._renderMobileHealthDetail(this._mHealthMetric);
@@ -273,6 +273,9 @@
       if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
       const overviewCards = document.querySelectorAll('#adminStatsPage #statsTabOverview .stats-overview-card');
       overviewCards.forEach(c => c.classList.toggle('is-stats-loading', Boolean(loading)));
+      if (loading && !options.preserveContent && !(this._isMobileStatsViewport?.() ?? window.innerWidth <= 640)) {
+        window.CrewRouterStatsBento?.showLoading?.('admin');
+      }
       if (!loading || options.preserveContent) return;
       const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const healthHost = document.getElementById('mAdminStatsHealth');

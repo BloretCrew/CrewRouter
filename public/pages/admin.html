@@ -68,7 +68,7 @@
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-31">
   <link rel="stylesheet" href="/css/admin-stats-blora.css?v=model-series-icons-20261219d">
-  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=model-series-icons-20261219d">
+  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223a">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
   <link rel="stylesheet" href="/css/badges-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/progress-blora.css?v=restore-0930-20261003">
@@ -112,7 +112,7 @@
   <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=library-quota-20261220b">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223a">
   <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=library-quota-20261220a">
 
@@ -717,7 +717,7 @@
           <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
         </div>
       </div>
-      <div id="adminStatsPage" class="page active lg-page blora-admin-stats-page">
+      <div id="adminStatsPage" class="page active lg-page blora-admin-stats-page cr-bento-enabled">
         <div data-cr-slot="admin-stats:header"></div>
         <div class="content-section">
           <div class="section-header">
@@ -810,7 +810,28 @@
 
           <!-- Tab 1: 总览 -->
           <div id="statsTabOverview" class="stats-tab-content">
-            <div id="adminStatsBentoDesktop" class="cr-bento-root"></div>
+            <div id="adminStatsBentoDesktop" class="cr-bento-root" aria-busy="true">
+              <div class="cr-bento-skeleton" aria-hidden="true">
+                <div class="cr-bento-skeleton-pills">
+                  <span class="cr-bento-skeleton-pill"></span>
+                  <span class="cr-bento-skeleton-pill"></span>
+                  <span class="cr-bento-skeleton-pill"></span>
+                  <span class="cr-bento-skeleton-pill"></span>
+                </div>
+                <div class="cr-bento-skeleton-grid">
+                  <div class="cr-bento-skeleton-col">
+                    <div class="cr-bento-skeleton-card cr-bento-skeleton-card--hero"></div>
+                    <div class="cr-bento-skeleton-card cr-bento-skeleton-card--tall"></div>
+                    <div class="cr-bento-skeleton-card cr-bento-skeleton-card--short"></div>
+                  </div>
+                  <div class="cr-bento-skeleton-col">
+                    <div class="cr-bento-skeleton-card cr-bento-skeleton-card--short"></div>
+                    <div class="cr-bento-skeleton-card cr-bento-skeleton-card--tall"></div>
+                    <div class="cr-bento-skeleton-card cr-bento-skeleton-card--hero"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
             <!-- 统计概要卡片 -->
             <div class="stats-overview-grid" style="margin-bottom:24px;">
               <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--info),#2563eb);">
@@ -3611,10 +3632,10 @@
   <script src="/js/admin/teams-01-members.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/admin/testing.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/admin/stats-00-multidimension.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/stats-bento-desktop.js?v=library-quota-20261220a" defer></script>
-  <script src="/js/stats-mobile-ios27.js?v=settings-sidebar-20261217" defer></script>
-  <script src="/js/admin/stats-01-overview.js?v=settings-sidebar-20261217" defer></script>
+  <script src="/js/admin/stats-00-multidimension.js?v=stats-motion-20261223a" defer></script>
+  <script src="/js/stats-bento-desktop.js?v=stats-motion-20261223a" defer></script>
+  <script src="/js/stats-mobile-ios27.js?v=stats-motion-20261223a" defer></script>
+  <script src="/js/admin/stats-01-overview.js?v=stats-motion-20261223a" defer></script>
   <script src="/js/admin/stats-02-message-latency.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-04-chart-tables.js?v=refactor-20261129" defer></script>
