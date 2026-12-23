@@ -116,6 +116,7 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
         u.ip_address,
         u.messages,
         u.response,
+        u.plugin_meta,
         u.cost,
         u.created_at,
         ak.key_prefix,

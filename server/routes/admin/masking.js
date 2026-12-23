@@ -16,22 +16,10 @@ const {
   validateConfig,
   saveMaskingConfig,
   invalidateMaskingConfigCache,
-  DEFAULT_CONFIG,
+  MASKING_META,
 } = require('../../utils/masking/config');
 const { previewText, resolveEffective } = require('../../utils/masking/mask');
-const { SECRET_KINDS, PERSONAL_CATEGORIES } = require('../../utils/masking/rules');
 const { hint } = require('../../utils/masking/placeholders');
-
-// 配置元数据供前端渲染（类型、分类、上限）
-const MASKING_META = {
-  maxRules: 32,
-  maxRulePrefix: 64,
-  minRulePrefix: 3,
-  maxRuleRegex: 300,
-  secretKinds: SECRET_KINDS,
-  personalCategories: PERSONAL_CATEGORIES,
-  defaults: DEFAULT_CONFIG,
-};
 
 router.get('/masking', requireAuth, requireAdmin, async (req, res) => {
   try {

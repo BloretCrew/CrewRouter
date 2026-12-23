@@ -35,6 +35,17 @@
   let meta = null;
   let state = null;
   let previewHits = [];
+  let personalized = false;
+  let globalEnabled = false;
+
+  // 同一份脚本同时服务管理后台（全局设置）与用户控制台（个人设置）
+  function scope() {
+    return el('maskingConfigForm')?.dataset?.maskingScope === 'user' ? 'user' : 'admin';
+  }
+
+  function apiBase() {
+    return scope() === 'user' ? '/api/user/masking' : '/api/admin/masking';
+  }
 
   function chip(text, cls) {
     const span = document.createElement('span');
@@ -242,6 +253,23 @@
     }
   }
 
+  function renderUserSource() {
+    if (scope() !== 'user') return;
+    const pill = el('maskingUserSourcePill');
+    if (pill) {
+      pill.textContent = personalized ? tr('使用我的个人设置') : tr('跟随管理员设置');
+      pill.className = 'status-pill ' + (personalized ? 'status-pill-on' : 'status-pill-off');
+    }
+    const note = el('maskingUserGlobalNote');
+    if (note) {
+      const base = `${tr('管理员默认设置')}：${globalEnabled ? tr('已开启') : tr('已关闭')}`;
+      const suffix = personalized ? tr('当前使用你的个人设置') : tr('当前跟随全局设置');
+      note.textContent = `${base} · ${suffix}`;
+    }
+    const reset = el('maskingResetBtn');
+    if (reset) reset.hidden = !personalized;
+  }
+
   function renderStatus() {
     const enabled = el('maskingEnabled')?.checked === true;
     const pill = el('maskingStatusPill');
@@ -251,10 +279,15 @@
     }
     const note = el('maskingEnabledNote');
     if (note) {
-      note.textContent = enabled
-        ? tr('开启后，提示词里的密钥、密码、邮箱等会在发往上游前替换为占位符，回复中自动还原。真实值只保存在内存中，不会写入数据库或日志。')
-        : tr('当前所有请求按原文发送给上游供应商。');
+      if (enabled) {
+        note.textContent = tr('开启后，提示词里的密钥、密码、邮箱等会在发往上游前替换为占位符，回复中自动还原。真实值只保存在内存中，不会写入数据库或日志。');
+      } else {
+        note.textContent = scope() === 'user'
+          ? tr('当前你的请求按原文发送给上游供应商。')
+          : tr('当前所有请求按原文发送给上游供应商。');
+      }
     }
+    renderUserSource();
     const personalGroup = el('maskingPersonalKinds');
     if (personalGroup) personalGroup.hidden = el('maskingPersonal')?.checked !== true;
     const actionsDetails = el('maskingActionsDetails');
@@ -263,7 +296,13 @@
     if (previewSection) previewSection.hidden = !enabled;
   }
 
-  function applyConfig(config) {
+  function applyConfig(config, payload) {
+    if (scope() === 'user') {
+      if (payload) {
+        personalized = payload.personalized === true;
+        globalEnabled = payload.global?.enabled === true;
+      }
+    }
     state = {
       enabled: config?.enabled === true,
       secrets: config?.secrets !== false,
@@ -316,13 +355,18 @@
     if (!el('maskingConfigForm')) return;
     showLoadError('');
     try {
-      const response = await fetch('/api/admin/masking', { credentials: 'same-origin', cache: 'no-store' });
+      const response = await fetch(apiBase(), { credentials: 'same-origin', cache: 'no-store' });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || tr('隐私脱敏配置加载失败'));
       meta = data.meta || null;
-      applyConfig(data.config || {});
+      if (scope() === 'user' && !data.personalized) {
+        // 未保存个人设置时，编辑起点是管理员全局设置
+        setStatus(tr('当前跟随管理员全局设置，保存后将使用你的个人设置'));
+      } else {
+        setStatus('');
+      }
+      applyConfig(data.config || {}, data);
       if (data.error) showLoadError(data.error);
-      setStatus('');
     } catch (error) {
       showLoadError(error.message || tr('隐私脱敏配置加载失败'));
     }
@@ -349,7 +393,7 @@
     if (button) button.disabled = true;
     setStatus(tr('正在保存…'));
     try {
-      const response = await fetch('/api/admin/masking', {
+      const response = await fetch(apiBase(), {
         method: 'PUT',
         credentials: 'same-origin',
         headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
@@ -362,8 +406,9 @@
           : '';
         throw new Error(details || data.error || tr('隐私脱敏配置保存失败'));
       }
-      applyConfig(data.config || collectConfig());
+      applyConfig(data.config || collectConfig(), data);
       setStatus(tr('设置已保存，已立即生效'));
+      if (scope() === 'user' && window.app) window.app._maskingStatus = undefined;
     } catch (error) {
       setStatus(error.message || tr('隐私脱敏配置保存失败'), true);
     } finally {
@@ -424,7 +469,7 @@
     }
     if (button) button.disabled = true;
     try {
-      const response = await fetch('/api/admin/masking/preview', {
+      const response = await fetch(`${apiBase()}/preview`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
@@ -460,6 +505,28 @@
     }
   }
 
+  async function resetUserConfig() {
+    if (scope() !== 'user') return;
+    const button = el('maskingResetBtn');
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(apiBase(), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: await csrfHeaders(),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || tr('重置隐私脱敏设置失败'));
+      applyConfig(data.config || {}, data);
+      setStatus(tr('已恢复跟随管理员全局设置'));
+      if (window.app) window.app._maskingStatus = undefined;
+    } catch (error) {
+      setStatus(error.message || tr('重置隐私脱敏设置失败'), true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   function clearPreview() {
     const input = el('maskingPreviewText');
     const out = el('maskingPreviewOutput');
@@ -486,6 +553,7 @@
     el('maskingAddRuleBtn')?.addEventListener('click', addRule);
     el('maskingPreviewBtn')?.addEventListener('click', runPreview);
     el('maskingPreviewClearBtn')?.addEventListener('click', clearPreview);
+    el('maskingResetBtn')?.addEventListener('click', resetUserConfig);
     const kindInput = el('maskingWordInput');
     if (kindInput) kindInput.addEventListener('change', renderStatus);
   }
@@ -496,5 +564,5 @@
     bind();
   }
 
-  window.CrewRouterMaskingConfig = { load, save, runPreview, clearPreview, applyConfig, renderStatus };
+  window.CrewRouterMaskingConfig = { load, save, runPreview, clearPreview, applyConfig, renderStatus, resetUserConfig };
 })();

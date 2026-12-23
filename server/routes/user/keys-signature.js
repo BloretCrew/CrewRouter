@@ -161,18 +161,30 @@ router.put('/api-keys/:id/swallow-images', requireAuth, auditMiddleware(ACTIONS.
   }
 });
 
-// 全局隐私脱敏状态（供用户端说明单 Key 覆盖模式的生效结果）
+// 当前用户默认的隐私脱敏状态（个人设置优先，否则管理员全局设置），供用户端说明单 Key 覆盖模式的生效结果
 router.get('/masking-status', requireAuth, async (req, res) => {
   try {
-    const { config } = await require('../../utils/masking/config').getMaskingConfig();
-    res.json({ enabled: config.enabled === true });
+    const { getMaskingConfig, parseUserConfig } = require('../../utils/masking/config');
+    const [{ config: globalConfig }, result] = await Promise.all([
+      getMaskingConfig(),
+      pool.query('SELECT masking_config FROM users WHERE id = $1', [req.authUser.id]),
+    ]);
+    let userConfig = null;
+    try { userConfig = parseUserConfig(result.rows[0]?.masking_config); } catch { userConfig = null; }
+    const enabled = userConfig ? userConfig.enabled === true : globalConfig.enabled === true;
+    res.json({
+      enabled,
+      global_enabled: globalConfig.enabled === true,
+      personalized: userConfig != null,
+      user_enabled: userConfig ? userConfig.enabled === true : null,
+    });
   } catch (error) {
-    Logger.warn('[隐私脱敏] 读取全局状态失败:', error.message);
-    res.json({ enabled: false });
+    Logger.warn('[隐私脱敏] 读取用户默认状态失败:', error.message);
+    res.json({ enabled: false, global_enabled: false, personalized: false, user_enabled: null });
   }
 });
 
-// 切换 API Key 隐私脱敏模式：inherit（继承全局）/ on（强制启用）/ off（强制关闭）
+// 切换 API Key 隐私脱敏模式：inherit（继承用户/全局设置）/ on（强制启用）/ off（强制关闭）
 router.put('/api-keys/:id/mask-mode', requireAuth, auditMiddleware(ACTIONS.API_KEY_MASK_MODE, {
   resourceType: 'api_key',
   resourceIdFrom: (req) => req.params.id,

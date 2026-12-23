@@ -77,6 +77,7 @@ const ACTIONS = {
 
   // 用户自身
   USER_SETTINGS: 'user.settings',
+  USER_MASKING: 'user.masking',
   USER_AVATAR: 'user.avatar',
   USER_REDEEM: 'user.redeem',
   USER_PROVIDER_CREATE: 'user.provider_create',

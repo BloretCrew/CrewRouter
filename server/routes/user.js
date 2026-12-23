@@ -15,6 +15,7 @@ router.use(require('./user/connectors'));
 router.use(require('./user/keys-core'));
 router.use(require('./user/keys-models'));
 router.use(require('./user/keys-signature'));
+router.use(require('./user/masking'));
 router.use(require('./user/usage'));
 router.use(require('./user/balance'));
 router.use(require('./user/library'));

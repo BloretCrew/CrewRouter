@@ -5,7 +5,7 @@
 
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
-const { normalizeKind } = require('./rules');
+const { normalizeKind, SECRET_KINDS, PERSONAL_CATEGORIES } = require('./rules');
 
 const SETTING_KEY = 'masking_config';
 const CONFIG_TTL_MS = 30000;
@@ -28,6 +28,17 @@ const DEFAULT_CONFIG = Object.freeze({
   rules: [],
   actions: {},
   allow: [],
+});
+
+// 供管理端与用户端设置界面渲染类型、分类与上限提示
+const MASKING_META = Object.freeze({
+  maxRules: MAX_RULES,
+  maxRulePrefix: MAX_RULE_PREFIX,
+  minRulePrefix: MIN_RULE_PREFIX,
+  maxRuleRegex: MAX_RULE_REGEX,
+  secretKinds: SECRET_KINDS,
+  personalCategories: PERSONAL_CATEGORIES,
+  defaults: DEFAULT_CONFIG,
 });
 
 let cache = {};
@@ -162,12 +173,26 @@ async function saveMaskingConfig(raw) {
   return { ok: true, config };
 }
 
+// parseUserConfig 解析 users.masking_config（JSONB 或字符串）。
+// 返回 null 表示用户未保存个人设置（跟随管理员全局设置）；格式异常时抛错，由网关按 fail-closed 处理。
+function parseUserConfig(raw) {
+  if (raw == null || raw === '') return null;
+  let value = raw;
+  if (typeof value === 'string') value = JSON.parse(value);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('用户隐私脱敏配置格式无效');
+  }
+  return normalizeConfig(value);
+}
+
 module.exports = {
   SETTING_KEY,
   DEFAULT_CONFIG,
+  MASKING_META,
   normalizeConfig,
   validateConfig,
   getMaskingConfig,
   invalidateMaskingConfigCache,
   saveMaskingConfig,
+  parseUserConfig,
 };

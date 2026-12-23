@@ -361,6 +361,17 @@ async function ensureApiKeyMaskMode() {
   }
 }
 
+// ========== 自动迁移：为 users 添加个人隐私脱敏配置 ==========
+async function ensureUserMaskingConfig() {
+  try {
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS masking_config JSONB DEFAULT NULL`);
+    Logger.info('[迁移] users 表 masking_config 字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] users masking_config 字段迁移跳过: ${err.message}`);
+    throw err;
+  }
+}
+
 async function ensureApiKeyCrewRouterCommands() {
   try {
     await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS crewrouter_commands BOOLEAN DEFAULT FALSE`);
@@ -572,4 +583,4 @@ async function tableExists(name) {
   return result.rows.length > 0;
 }
 
-module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyMaskMode, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
+module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyMaskMode, ensureUserMaskingConfig, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
