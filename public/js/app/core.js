@@ -526,7 +526,6 @@
             this._initLibraryStickyBar?.();
             if (!document.hidden) this.refreshLibraryRequestModelState?.().catch(() => {});
           }
-          if (page === 'modelLibrary') this.loadYearRecapCard?.().catch(() => {});
           break;
         case 'myUpstream':
         case 'myProviders':
@@ -547,6 +546,7 @@
             await this.loadStats();
             await this.loadLiveActivity();
           });
+          this.loadYearRecapCard?.().catch(() => {});
           this._syncStatsViewport?.();
           if (this._liveActivityTimer) clearInterval(this._liveActivityTimer);
           this._liveActivityTimer = setInterval(() => {
