@@ -139,9 +139,10 @@ async function loadOne(id, manifest, rowConfig) {
   const isolatedTasks = manifest.executionMode === 'isolated-task';
   const isolatedHooks = manifest.executionMode === 'isolated-hooks';
   const isolatedRoutes = manifest.executionMode === 'isolated-routes';
+  const hostProcess = manifest.executionMode === 'host-process';
   const schemaTools = require('./config-schema');
   const config = schemaTools.applyDefaults(rowConfig || {}, manifest.configSchema);
-  const plugin = { id, dir, manifest, config, taskHandlers: new Map(), cronHandlers: Object.create(null), isolatedTasks, isolatedHooks, isolatedRoutes };
+  const plugin = { id, dir, manifest, config, taskHandlers: new Map(), cronHandlers: Object.create(null), isolatedTasks, isolatedHooks, isolatedRoutes, hostProcess };
   loaded.set(id, plugin);
   taskHandlers.set(id, plugin.taskHandlers);
 
@@ -152,6 +153,10 @@ async function loadOne(id, manifest, rowConfig) {
       const entry = plugin.isolatedTasks ? 'task-entry.js' : (plugin.isolatedHooks ? 'hook-entry.js' : 'route-entry.js');
       const entryPath = path.join(dir, entry);
       if (!fs.existsSync(entryPath) || !fs.lstatSync(entryPath).isFile() || fs.lstatSync(entryPath).isSymbolicLink()) throw new Error(`隔离插件必须提供普通文件 ${entry}`);
+    }
+    if (plugin.hostProcess) {
+      const entryPath = path.join(dir, 'hook-entry.js');
+      if (!fs.existsSync(entryPath) || !fs.lstatSync(entryPath).isFile() || fs.lstatSync(entryPath).isSymbolicLink()) throw new Error('host-process 插件必须提供普通文件 hook-entry.js');
     }
     if (plugin.isolatedTasks) {
       for (const name of manifest.taskHandlers || []) {
@@ -181,14 +186,21 @@ async function loadOne(id, manifest, rowConfig) {
         };
         hooksBus.subscribe(id, hookName, handler);
       }
+    } else if (plugin.hostProcess) {
+      require('./host-process').createHostProcessPlugin(plugin);
+      Logger.info(`[plugins] 已加载独立宿主进程插件 ${id}`);
     } else {
       const entryPath = path.join(dir, 'main.js');
       if (fs.existsSync(entryPath)) {
-        const factory = await host.loadPluginMain(plugin);
         const perms = new Set(manifest.permissions || []);
         const logPrefix = `plugin:${id}`;
         const ctx = host.buildContext(plugin, hooksBus, logPrefix);
-        await factory(ctx);
+        if (manifest.compatibility === 'opencode' || manifest.compatibility === 'pi') {
+          await require('../utils/plugin-compat').initializeCompatPlugin(plugin, ctx);
+        } else {
+          const factory = await host.loadPluginMain(plugin);
+          await factory(ctx);
+        }
         if (!loaded.has(id) || loaded.get(id) !== plugin) throw new Error('插件在初始化过程中被停用或重载');
         if (hooksBus.hasSubscribers('provider:registerFormats')) {
           await hooksBus.apply('provider:registerFormats', { pluginId: id }, { pluginId: id }).catch(err =>
@@ -241,6 +253,7 @@ async function dispatchLifecycle(id, action, meta = {}) {
 
 function unloadOne(id) {
   const previous = loaded.get(id);
+  try { previous?.hostProcessRunner?.dispose?.(); } catch (_) { /* 进程已退出 */ }
   const cancellation = taskQueue.cancelPlugin(id).catch(err => Logger.warn(`[plugins] 取消 ${id} 任务失败: ${err.message}`));
   try {
     require('./events').publish('plugin.lifecycle.v1', { pluginId: id, action: 'unloaded', version: previous?.manifest?.version || '' });
@@ -258,6 +271,7 @@ function unloadOne(id) {
   try { require('../utils/custom-instructions-extractor').unregisterPluginParsers(id); } catch (_) { /* 注册表未加载时忽略 */ }
   try { require('../utils/plugin-prompt-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
   try { require('../mcp/plugin-mcp-providers').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/plugin-auth').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
   clearPluginCron(id);
   taskHandlers.delete(id);
   for (const key of exposedHandlers.keys()) {

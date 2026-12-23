@@ -97,7 +97,11 @@ async function handleAnthropicMessage(req, res) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
-  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'anthropic' });
+  const requestExtensions = await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'anthropic' });
+  if (requestExtensions?.blocked) {
+    for (const [header, value] of Object.entries(requestExtensions.headers || {})) { try { res.setHeader(header, value); } catch {} }
+    return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
+  }
   const safeguardsRequested = safeguardsAtEntry || autoModeSafeguardsRequested(req);
 
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）

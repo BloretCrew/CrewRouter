@@ -51,7 +51,7 @@ const { applySwallowImagesIfEnabled } = swallowImages;
 const { redactMediaForStorage } = require('../../utils/media-redact');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
-const { adjustBillingCost } = require('./billing-hook');
+const { adjustBillingCost, settleBillingBudget } = require('./billing-hook');
 const { handleFusionRequest } = require('./handler-fusion');
 const { bridgeRequest, captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
@@ -78,7 +78,11 @@ async function handleChatCompletion(req, res) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
-  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'openai' });
+  const requestExtensions = await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'openai' });
+  if (requestExtensions?.blocked) {
+    for (const [header, value] of Object.entries(requestExtensions.headers || {})) { try { res.setHeader(header, value); } catch {} }
+    return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
+  }
   if (!Object.prototype.hasOwnProperty.call(req, '_requestedModel')) req._requestedModel = req.body?.model;
 
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）
@@ -437,6 +441,13 @@ async function handleChatCompletion(req, res) {
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
            pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
+        await settleBillingBudget(req._billingReservation, {
+          userId: req.apiUser.userId,
+          teamId: req.apiUser.teamId,
+          model: modelConfig.id || userRequestedModel,
+          provider: provider?.id || null,
+          requestType: 'chat',
+        }, adjustedPointsCost);
         req._usageRecordId = usageResult.id || null;
         recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
       } catch (err) {

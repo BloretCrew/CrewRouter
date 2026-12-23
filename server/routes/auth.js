@@ -164,6 +164,7 @@ router.get('/status', async (req, res) => {
       auth: { ...instance.auth, methods: methods.length ? methods : instance.auth.methods },
       authMode: mode,
       providers,
+      pluginProviders: require('../utils/plugin-auth').listProviders(),
       passkey,
       ...localPassport,
       passportConfigured: configuredPassport,
@@ -317,6 +318,7 @@ router.post('/login', async (req, res) => {
       reply(200, req.session.user);
     });
   } catch (error) {
+    if (error?.pluginAuth) return reply(error.status || 403, { error: error.message, type: 'permission_error', code: error.code || 'plugin_auth_blocked' });
     Logger.error('[登录] 错误:', error);
     if (loginSessionCreated) return discardFailedLoginSession(req, () => reply(500, { error: '登录失败，请稍后重试' }));
     reply(500, { error: '登录失败，请稍后重试' });
@@ -420,6 +422,7 @@ router.post('/login/2fa', async (req, res) => {
       res.json(req.session.user);
     });
   } catch (error) {
+    if (error?.pluginAuth) return res.status(error.status || 403).json({ error: error.message, type: 'permission_error', code: error.code || 'plugin_auth_blocked' });
     Logger.error('[登录 2FA] 错误:', error);
     if (loginSessionCreated) return discardFailedLoginSession(req, () => res.status(500).json({ error: '验证失败，请稍后重试' }));
     res.status(500).json({ error: '验证失败，请稍后重试' });

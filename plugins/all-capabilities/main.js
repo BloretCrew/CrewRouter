@@ -461,5 +461,28 @@ async (ctx) => {
     }
   }
 
+
+  // ---- 登录/SSO 扩展、内容审核、预算预占 ----
+  if (ctx.registerAuthProvider) {
+    try {
+      ctx.registerAuthProvider({ name: 'allcap_sso', label: '全能力示例 SSO', type: 'sso', description: '仅声明元数据，无真实 SSO 跳转' });
+      log.info('[auth:modify] 可用（已注册登录方式元数据 allcap_sso）');
+    } catch (e) {
+      log.warn('[auth:modify] 注册失败:', e.message);
+    }
+  }
+  if (ctx.on) {
+    try {
+      ctx.on('auth:login', async payload => payload);
+      ctx.on('auth:session', async payload => payload);
+      ctx.on('policy:contentCheck', async payload => ({ ...payload, blocked: false }));
+      ctx.on('billing:reserve', async payload => ({ ...payload, allowed: true }));
+      ctx.on('billing:settle', async payload => payload);
+      log.info('[auth/content/budget] 可用（已注册登录、内容审核与预算钩子）');
+    } catch (e) {
+      log.warn('[auth/content/budget] 注册失败:', e.message);
+    }
+  }
+
   log.info('全能力示例插件能力验证完毕');
 }

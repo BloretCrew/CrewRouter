@@ -35,7 +35,8 @@
         "trusted-in-process",
         "isolated-task",
         "isolated-hooks",
-        "isolated-routes"
+        "isolated-routes",
+        "host-process"
       ]
     },
     "taskHandlers": {
@@ -47,7 +48,7 @@
       }
     },
     "permissions": {
-      "description": "插件权限声明。常用权限：storage/network/gateway:modify/provider:register/quota:register/apikey:modify/billing:modify/policy:modify/ratelimit:modify/masking:modify/notifications:send/tools:register/mcp:register/prompts:modify/observer:register/documents:register/commands:register/events:subscribe/tasks:register/usage:read/models:read/preferences:read/export:usage/meta:read/webhook:register/admin:view/audit:write/pages:register/slots:register/routes:register/cron:register/themes:register。未知权限仅告警不阻断。",
+      "description": "插件权限声明。常用权限：storage/network/gateway:modify/provider:register/quota:register/apikey:modify/billing:modify/policy:modify/ratelimit:modify/masking:modify/notifications:send/tools:register/mcp:register/prompts:modify/observer:register/documents:register/commands:register/events:subscribe/tasks:register/usage:read/models:read/preferences:read/export:usage/meta:read/webhook:register/admin:view/audit:write/pages:register/slots:register/routes:register/cron:register/themes:register。未知权限仅告警不阻断。 新增：auth:modify。",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -249,6 +250,10 @@
           },
           "area": {
             "type": "string"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "在现代页面中以 sandbox iframe 挂载页面（allow-scripts，无 same-origin），通过 postMessage 调用自身插件 API"
           }
         }
       }
@@ -459,6 +464,13 @@
           }
         }
       }
+    },
+    "compatibility": {
+      "enum": [
+        "opencode",
+        "pi"
+      ],
+      "description": "外部插件兼容类型（opencode/pi）：入口使用对应适配层而非 (ctx)=> 约定，必须显式声明来源/版本并保持 trusted-in-process。"
     }
   }
 }

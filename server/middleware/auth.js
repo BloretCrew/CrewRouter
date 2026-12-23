@@ -1,6 +1,7 @@
 const { pool } = require('../models/database');
 const config = require('../config-loader');
 const { loadPersistedEdition, normalizeRuntime, normalizeEdition } = require('../utils/instance-edition');
+const pluginAuth = require('../utils/plugin-auth');
 
 function requestActor(req) {
   if (req.authActor) return req.authActor;
@@ -12,6 +13,21 @@ function sessionUserId(req) {
   const value = req.authActor?.user?.id ?? req.session?.user?.id;
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null;
   return Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
+}
+
+async function applyPluginAuthSession(req, res, user) {
+  if (req._pluginAuthSessionChecked) return true;
+  req._pluginAuthSessionChecked = true;
+  const decision = await pluginAuth.applyAuthSession(req, user);
+  if (decision.rejected) {
+    res.status(decision.status || 403).json({ error: decision.reason, code: decision.code || 'plugin_session_blocked' });
+    return false;
+  }
+  if (decision.attributes) {
+    const target = req.authUser || req.session?.user;
+    if (target) target.pluginAttributes = decision.attributes;
+  }
+  return true;
 }
 
 // 检查用户是否已登录。Session 分支刷新管理员状态；API Key 分支使用请求期已加载的身份。
@@ -39,6 +55,7 @@ async function requireAuth(req, res, next) {
   } catch (err) {
     return res.status(503).json({ error: '权限暂不可用' });
   }
+  if (!await applyPluginAuthSession(req, res, req.authUser)) return;
   return next();
 }
 
@@ -75,6 +92,7 @@ async function requireAdmin(req, res, next) {
   } catch (err) {
     return res.status(503).json({ error: '权限暂不可用' });
   }
+  if (!await applyPluginAuthSession(req, res, req.authUser)) return;
   return next();
 }
 
@@ -106,6 +124,7 @@ async function requireProviderAccessContext(req, res, next) {
   } catch (err) {
     return res.status(503).json({ error: '权限暂不可用' });
   }
+  if (!await applyPluginAuthSession(req, res, req.authUser)) return;
   return next();
 }
 

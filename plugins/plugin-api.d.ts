@@ -150,7 +150,8 @@ export type PluginHookName =
   | 'models:list' | 'stats:record' | 'billing:calculate'
   | 'apikey:validate' | 'apikey:created' | 'apikey:authenticated' | 'apikey:updated'
   | 'apikey:deleted' | 'apikey:revoked' | 'apikey:rotated'
-  | 'policy:preCheck' | 'policy:ruleProvider' | 'policy:action'
+  | 'policy:preCheck' | 'policy:ruleProvider' | 'policy:action' | 'policy:contentCheck'
+  | 'billing:reserve' | 'billing:settle' | 'auth:login' | 'auth:session'
   | 'rateLimit:check' | 'masking:rules' | 'connector:synced';
 
 export interface PluginToolDefinition {
@@ -195,6 +196,14 @@ export interface PluginMcpResourceDefinition {
   mimeType?: string;
   uri?: string;
   read(context: { userId: number | null; isAdmin: boolean; authType: string | null }): unknown | Promise<unknown>;
+}
+
+export interface PluginAuthProviderDefinition {
+  name: string;
+  label?: string;
+  type?: 'oauth' | 'sso' | 'custom';
+  loginUrl?: string | null;
+  description?: string;
 }
 
 export interface PluginMcpPromptDefinition {
@@ -314,6 +323,7 @@ export interface PluginContext {
   };
   registerMcpResource?(definition: PluginMcpResourceDefinition): Record<string, any>;
   registerMcpPrompt?(definition: PluginMcpPromptDefinition): Record<string, any>;
+  registerAuthProvider?(definition: PluginAuthProviderDefinition): Record<string, any>;
 }
 
 export type PluginFactory = (ctx: PluginContext) => void | Promise<void>;

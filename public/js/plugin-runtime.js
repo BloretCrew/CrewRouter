@@ -280,11 +280,82 @@
     }
   }
 
+  function mountSandboxedPage(container, p, pageId) {
+    container.innerHTML = '';
+    const context = {
+      pluginId: p.pluginId,
+      pageId,
+      area: state.area,
+      isAdmin: state.isAdminUser === true,
+      theme: document.documentElement.dataset.theme || '',
+      locale: document.documentElement.lang || '',
+    };
+    const iframe = document.createElement('iframe');
+    iframe.className = 'cr-plugin-sandbox-frame';
+    iframe.setAttribute('sandbox', 'allow-scripts');
+    iframe.setAttribute('referrerpolicy', 'no-referrer');
+    iframe.setAttribute('title', p.title || p.pluginId);
+    iframe.style.cssText = 'width:100%;min-height:480px;border:0;display:block;background:transparent;';
+    const src = `${p.assetsBase || ''}/${String(p.entry || '').replace(/^\/+/, '')}?v=${encodeURIComponent(p.version || '')}`;
+    iframe.src = src;
+    const onMessage = async (event) => {
+      if (event.source !== iframe.contentWindow || !event.data || typeof event.data !== 'object') return;
+      const msg = event.data;
+      if (msg.type === 'crewrouter:ready') {
+        try { iframe.contentWindow.postMessage({ type: 'crewrouter:context', context }, '*'); } catch (_) {}
+        return;
+      }
+      if (msg.type === 'crewrouter:resize') {
+        const height = Math.max(120, Math.min(4000, Number(msg.height) || 0));
+        iframe.style.height = height + 'px';
+        return;
+      }
+      if (msg.type === 'crewrouter:toast') {
+        helpers.toast(msg.message, msg.type);
+        return;
+      }
+      if (msg.type === 'crewrouter:api') {
+        const id = msg.id;
+        const reply = (payload) => { try { iframe.contentWindow.postMessage({ type: 'crewrouter:api-result', id, ...payload }, '*'); } catch (_) {} };
+        try {
+          const cleanPath = String(msg.path || '').replace(/^\/+/, '');
+          const method = String(msg.options?.method || 'GET').toUpperCase();
+          if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || cleanPath.includes('..')) throw new Error('不支持的插件 API 请求');
+          const data = await helpers.api(p.pluginId, cleanPath, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            ...(msg.options?.body !== undefined ? { body: JSON.stringify(msg.options.body) } : {}),
+          });
+          reply({ ok: true, data });
+        } catch (error) {
+          reply({ ok: false, error: error.message || '请求失败' });
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    iframe.addEventListener('load', () => {
+      try { iframe.contentWindow.postMessage({ type: 'crewrouter:context', context }, '*'); } catch (_) {}
+    });
+    container.appendChild(iframe);
+    const list = state.pageCleanups.get(p.pluginId) || [];
+    list.push(() => { window.removeEventListener('message', onMessage); try { iframe.remove(); } catch (_) {} });
+    state.pageCleanups.set(p.pluginId, list);
+    return true;
+  }
+
   async function renderPluginPageIfAny(pageId) {
     const p = state.pages.find(x => x.pageId === pageId);
     if (!p) return false;
     const container = document.querySelector(`[data-plugin-page="${pageId}"]`);
     if (!container) return true;
+    runCleanups(state.pageCleanups, p.pluginId);
+    if (p.sandbox) {
+      try { return mountSandboxedPage(container, p, pageId); } catch (e) {
+        console.warn('[plugins] 沙箱页面挂载失败', pageId, e);
+        container.innerHTML = `<div class="page-loading-text">${esc(t('插件页面加载失败'))}: ${esc(e.message)}</div>`;
+        return true;
+      }
+    }
     const regFn = window.CrewPluginRegistry[p.pluginId]?.pages?.[p.render];
     container.innerHTML = '';
     if (typeof regFn === 'function') {
@@ -323,6 +394,7 @@
 
     const origNavigate = appObj.navigateTo.bind(appObj);
     appObj.navigateTo = async function (page, options) {
+      for (const pluginId of [...state.pageCleanups.keys()]) runCleanups(state.pageCleanups, pluginId);
       await origNavigate(page, options);
       try {
         const pluginPage = state.pages.find(x => x.pageId === page);
@@ -557,6 +629,10 @@
           pageId: sanitizePageId(`plugin_${p.id}_${pg.id || 'main'}`),
           title: pg.title || p.name,
           render: pg.render || 'renderPage',
+          sandbox: pg.sandbox === true,
+          entry: pg.entry || '',
+          assetsBase: p.assetsBase || '',
+          version: p.version || '',
         });
       }
       for (const sl of p.slots || []) {

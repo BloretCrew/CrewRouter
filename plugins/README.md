@@ -55,6 +55,7 @@
 | **`prompts:modify`** | `ctx.registerPromptTemplate` / `ctx.registerContextProvider` / `ctx.promptTemplates` | 注册自动匹配的提示词模板与请求上下文提供者（只追加 system/instructions 文本，fail-open） |
 | **`observer:register`** | `ctx.on('gateway:observe')` | 注册只读观察者，接收请求完成/钩子摘要白名单事件；不可修改请求、失败不影响主流程 |
 | **`mcp:register`** | `ctx.registerMcpResource` / `ctx.registerMcpPrompt` | 注册 MCP resources / prompts 提供者（固定插件命名空间） |
+| **`auth:modify`** | `ctx.on('auth:login'/'auth:session')` / `ctx.registerAuthProvider` | 登录/会话扩展：可拒绝/附加只读属性；注册登录方式元数据（/auth/status 展示） |
 
 - `executionMode: "isolated-hooks"` 是独立运行模式而非权限；目前只允许运行 JSON-safe `billing:calculate`、`stats:record`、`gateway:finalResponse`、`models:list`、`provider:select`，宿主每次调用启动 bwrap worker；finalResponse 只可写 `X-Plugin-<pluginId>-*` header；models:list 只能过滤原列表；provider:select 只收到候选 ID/name，只能重排/过滤原候选，由宿主映射回含凭据对象。Secrets、请求正文、用户 ID 不会传给 handler；其它 hook 均在 trusted-in-process 中运行。
 - `executionMode: "isolated-routes"` 只支持精确静态路径及 `user/admin` 鉴权，handler 获取 ≤64 KiB JSON body/query 和 `authRole`，返回 JSON object；不传 Cookie、headers、session、user ID 或 Express 对象。
@@ -109,6 +110,15 @@ ctx.events.on('model.health.changed.v1', async event => {
 - 以上动作均会发布 `plugin.lifecycle.v1` 事件（插件仍需声明 `events:subscribe` 才能订阅）。
 - 管理端诊断：`GET /api/admin/plugins/:id/diagnostics` 返回已注册钩子与耗时统计、供应商扩展、任务队列、Webhook 投递状态。
 - 插件配置 `configSchema` 额外支持 `textarea`、`array`（`items`）、`json` 类型，以及 `optionsFrom` 动态选项声明。
+
+## 登录/SSO、内容审核与预算预占
+
+- `auth:login`：会话签发前调用（所有 `issueSession` 登录路径），可返回 `{ reject, status, reason, code, attributes }`；`attributes` 经白名单过滤后写入会话 `pluginAttributes`。
+- `auth:session`：受保护会话请求鉴权后调用，可拒绝或附加属性；API Key 请求不走该钩子。
+- `ctx.registerAuthProvider({ name, label, type, loginUrl?, description? })`：声明登录方式元数据，`/api/auth/status` 的 `pluginProviders` 返回；实际登录流程可由插件路由 + `auth:login` 配合。
+- `policy:contentCheck`：在请求扩展阶段接收 `text`（从 messages/input/instructions/system 等提取，上限 50KB）与模型/用户/团队元数据，可返回 `{ blocked: true, status, reason, code }` 阻断请求。
+- `billing:reserve` / `billing:settle`：请求扩展阶段预占预算，可返回 `{ allowed: false, status, code, message, retryAfter }` 并以 `Retry-After` 头拒绝；聊天成功后以同一 `reservationId` 调用结算钩子。
+- `executionMode: "host-process"`：JSON-safe `hook-entry.js` 独立 Node 宿主进程（非 bwrap），提供调用超时、崩溃隔离、stderr 诊断、重启与卸载清理；开放钩子沿用 `isolated-hooks` 白名单。
 
 ## 路由策略与请求扩展
 

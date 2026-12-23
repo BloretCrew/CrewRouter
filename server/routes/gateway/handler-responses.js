@@ -62,7 +62,11 @@ async function handleResponses(req, res) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
-  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'responses' });
+  const requestExtensions = await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'responses' });
+  if (requestExtensions?.blocked) {
+    for (const [header, value] of Object.entries(requestExtensions.headers || {})) { try { res.setHeader(header, value); } catch {} }
+    return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
+  }
   if (!Object.prototype.hasOwnProperty.call(req, '_requestedModel')) req._requestedModel = req.body?.model;
 
   // 吞图：剥离 input 中的图片并注入提示（默认禁用）；须在转换/透传前执行

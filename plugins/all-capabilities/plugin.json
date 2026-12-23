@@ -37,7 +37,8 @@
     "tasks:register",
     "prompts:modify",
     "observer:register",
-    "mcp:register"
+    "mcp:register",
+    "auth:modify"
   ],
   "allowedHosts": [
     "webhook.bloret.net",

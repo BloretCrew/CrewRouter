@@ -65,6 +65,38 @@ ctx.on('apikey:authenticated', async (payload, meta) => {
 });
 ```
 
+## 内容审核（`policy:contentCheck`）
+
+```js
+ctx.on('policy:contentCheck', async ({ text }) => {
+  const verdict = await moderate(text);
+  return verdict.ok ? { blocked: false } : { blocked: true, status: 451, reason: '内容不合规', code: 'content_blocked' };
+});
+```
+
+宿主在请求扩展阶段从 messages/input/instructions/system 等字段提取文本（上限 50KB），连同模型、用户、团队元数据传给插件；返回 `blocked:true` 时请求以 `status` 和统一错误体返回。插件异常/超时 fail-open；因涉及用户正文，仅 `trusted-in-process` 且需 `policy:modify`。
+
+## 登录/SSO 扩展（`auth:modify`）
+
+```js
+ctx.on('auth:login', async (payload, meta) => {
+  if (!meta.method.includes('sso') && !allowedPasswordLogin) {
+    return { reject: true, status: 403, reason: '请使用企业 SSO 登录', code: 'sso_required' };
+  }
+  return { reject: false, attributes: { plan: 'enterprise' } };
+});
+ctx.on('auth:session', async (payload, meta) => {
+  if (blockedUser(payload.userId)) return { reject: true, status: 403, reason: '会话已失效' };
+  return { reject: false };
+});
+ctx.registerAuthProvider({ name: 'corp-sso', label: '企业 SSO', type: 'sso', loginUrl: '/api/plugins/my-sso/login' });
+```
+
+- `auth:login` 在 `issueSession` 内执行，覆盖密码/2FA/Passkey/OAuth 等人类登录路径；拒绝时抛出 `PluginAuthError`，密码/2FA 路由返回 403 JSON。
+- `auth:session` 在 `requireAuth`/`requireAdmin`/`requireProviderAccessContext` 通过数据库校验后执行；`attributes` 合并到 `req.authUser.pluginAttributes`。
+- `registerAuthProvider` 仅声明登录方式元数据，`/api/auth/status` 的 `pluginProviders` 会返回；实际 SSO 流程可由插件路由与 `auth:login` 配合实现。
+- 属性键名/值受白名单限制（键≤64 字符、字符串≤512 字符），不传原始密码/验证码。
+
 ## 通知渠道（`notifications:send`）
 
 ```js
@@ -79,6 +111,23 @@ await ctx.notify(userId, 'balance.low', '余额不足', { remaining: 5 });
 ```
 
 通知能力可接入策略命中、余额/额度预警、任务失败等事件；插件负责外部渠道失败隔离，宿主通知仍是 best-effort。
+
+## 预算预占与结算（`billing:modify`）
+
+```js
+ctx.on('billing:reserve', async (payload, meta) => {
+  // payload.allowed 默认 true；拒绝时返回 allowed:false
+  if (await overTeamBudget(meta.teamId)) {
+    return { allowed: false, status: 402, code: 'budget_exhausted', message: '团队预算不足', retryAfter: 60 };
+  }
+  return { allowed: true, reservationId: `team:${meta.teamId}:${Date.now()}` };
+});
+ctx.on('billing:settle', async ({ reservationId, cost }) => { await recordSettlement(reservationId, cost); });
+```
+
+- `billing:reserve` 在请求扩展阶段执行（无订阅者零开销），拒绝后响应带 `status` 与可选 `Retry-After`。
+- `billing:settle` 在聊天用量落库成功后以 `reservationId` 和实际 `cost` 调用，用于释放/核对预占；异常记录日志不影响已完成的响应。
+- 插件只做策略决策，不直接修改余额。
 
 ## 安全边界
 

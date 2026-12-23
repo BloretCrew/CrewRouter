@@ -8,6 +8,8 @@ const Logger = require('../../logger');
 const pluginHooks = require('../../plugins/hooks');
 const { validateBeforeUpstreamRewrite } = require('../../utils/before-upstream-policy');
 const promptRegistry = require('../../utils/plugin-prompt-registry');
+const pluginPolicy = require('../../utils/policy/plugin-policy');
+const billingHook = require('./billing-hook');
 
 function gatewayMeta(req, requestType, model, extra = {}) {
   return {
@@ -23,10 +25,42 @@ function gatewayMeta(req, requestType, model, extra = {}) {
  * @returns {Promise<{handled: boolean, status?: number, body?: any}>}
  */
 async function applyGatewayRequestExtensions(req, meta = {}) {
-  return promptRegistry.applyRequestExtensions(req, {
-    model: meta.model ?? req?.body?.model ?? req?._requestedModel ?? null,
-    requestType: meta.requestType || 'gateway',
+  if (req && req.__gatewayRequestExtensionsDone) return req.__gatewayRequestExtensionsResult || {};
+  if (req) req.__gatewayRequestExtensionsDone = true;
+  const model = meta.model ?? req?.body?.model ?? req?._requestedModel ?? null;
+  const requestType = meta.requestType || 'gateway';
+  const result = await promptRegistry.applyRequestExtensions(req, { model, requestType });
+  const content = await pluginPolicy.applyPolicyContentCheck(req, { model, requestType });
+  if (content?.blocked) {
+    const blocked = {
+      blocked: true,
+      status: content.status,
+      body: { error: { message: content.message, type: 'invalid_request_error', code: content.code } },
+    };
+    if (req) req.__gatewayRequestExtensionsResult = blocked;
+    return blocked;
+  }
+  const budget = await billingHook.reserveBillingBudget({
+    userId: req?.apiUser?.userId ?? null,
+    teamId: req?.apiUser?.teamId ?? null,
+    keyId: req?.apiUser?.keyId ?? null,
+    model,
+    provider: meta.provider || null,
+    requestType,
   });
+  if (budget.allowed === false) {
+    const blocked = {
+      blocked: true,
+      status: budget.status,
+      headers: budget.retryAfter != null ? { 'Retry-After': String(budget.retryAfter) } : {},
+      body: { error: { message: budget.message, type: 'insufficient_quota', code: budget.code } },
+    };
+    if (req) req.__gatewayRequestExtensionsResult = blocked;
+    return blocked;
+  }
+  if (req && budget.reservationId) req._billingReservation = budget.reservationId;
+  if (req) req.__gatewayRequestExtensionsResult = result;
+  return result;
 }
 
 async function applyGatewayRequestReceived(req, meta = {}) {
@@ -43,7 +77,8 @@ async function applyGatewayRequestReceived(req, meta = {}) {
       Logger.warn(`[plugins] gateway:requestReceived 钩子异常: ${error.message}`);
     }
   }
-  await applyGatewayRequestExtensions(req, meta);
+  const extensions = await applyGatewayRequestExtensions(req, meta);
+  if (extensions?.blocked) return { handled: true, status: extensions.status, body: extensions.body, headers: extensions.headers || {} };
   return { handled: false };
 }
 

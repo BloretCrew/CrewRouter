@@ -32,8 +32,17 @@ function regenerateSession(req) {
 }
 
 async function issueSession(req, user, options = {}) {
+  const pluginAuth = require('../../utils/plugin-auth');
+  const decision = await pluginAuth.applyAuthLogin(req, user, {
+    method: options.method || options.extras?.method || 'password',
+  });
+  if (decision.rejected) {
+    throw new pluginAuth.PluginAuthError(decision.status || 403, decision.reason || '登录被插件拒绝', decision.code);
+  }
   await regenerateSession(req);
-  req.session.user = buildSessionUser(user, options.extras);
+  const sessionUser = buildSessionUser(user, options.extras);
+  if (decision.attributes) sessionUser.pluginAttributes = decision.attributes;
+  req.session.user = sessionUser;
   req.session.publicDevice = options.publicDevice === true;
   if (options.sessionData && typeof options.sessionData === 'object') {
     Object.assign(req.session, options.sessionData);

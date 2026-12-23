@@ -30,6 +30,7 @@ plugins/
   - `node server/scripts/test-plugin-full-line.js`
   - `node server/scripts/test-plugin-provider-extensions.js`
   - `node server/scripts/test-plugin-capability-v2.js`
+  - `node server/scripts/test-plugin-auth-compat.js`
   - `node server/scripts/test-plugin-manifest-schema.js`
   - `node server/scripts/test-plugin-trust-boundary.js`
 - 网关/路由回归：
@@ -66,6 +67,13 @@ plugins/
 - [ ] 工具遵守参数校验、超时/取消、Agent 可见性、写操作审批。
 - [ ] MCP 资源/Prompt 位于插件命名空间，不能覆盖内置项。
 - [ ] 卸载插件后钩子、注册表、前端资源全部清理。
+
+## 外部兼容与隔离模式
+
+- `manifest.compatibility: 'opencode'`：`main.js` 导出 OpenCode 风格 `(input, options) => hooks`，适配层映射 `tool`（命名空间 `<plugin>_<tool>`）、`auth`（登录方式元数据）、`event`（CrewRouter 事件订阅）到宿主能力。
+- `manifest.compatibility: 'pi'`：`main.js` 导出 Pi 扩展 `(pi) => {}`，`pi.registerProvider(id, config)` 映射为 `pi_<id>` 上游格式与模型来源，`pi.registerTool` 映射为插件工具。
+- 兼容模式仍要求插件声明 `trusted-in-process` 与所需权限；外部插件需自行声明来源/版本，不覆盖用户已有扩展文件。
+- `executionMode: 'host-process'` 需要 `hook-entry.js` 工厂返回处理器映射，并在 `hooks` 中声明 hook -> handler；处理器结果为 JSON 对象（≤64KB），调用超时/子进程崩溃会被隔离并自动重启。
 
 ## 提交与文档要求
 

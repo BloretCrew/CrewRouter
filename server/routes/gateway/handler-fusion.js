@@ -92,7 +92,11 @@ async function handleFusionRequest(req, res, format = 'openai') {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
-  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || 'fusion', requestType: 'fusion' });
+  const requestExtensions = await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || 'fusion', requestType: 'fusion' });
+  if (requestExtensions?.blocked) {
+    for (const [header, value] of Object.entries(requestExtensions.headers || {})) { try { res.setHeader(header, value); } catch {} }
+    return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
+  }
   const { messages, temperature, max_tokens, stream, fusion_preset, tools, tool_choice, response_format } = req.body;
 
   Logger.info(`[Fusion] 收到请求: stream=${!!stream}, messages=${messages?.length}, user=${req.apiUser.username}, format=${format}`);

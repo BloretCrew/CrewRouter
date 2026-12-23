@@ -134,4 +134,65 @@ async function applyPolicyRuleProviders(req, signals) {
   }
 }
 
-module.exports = { signalSummary, applyPolicyPreCheck, applyPolicyRuleProviders };
+function extractRequestText(body) {
+  const parts = [];
+  let total = 0;
+  const MAX = 50000;
+  const visit = (value, depth = 0) => {
+    if (total >= MAX || value === null || value === undefined) return;
+    if (typeof value === 'string') {
+      const remaining = MAX - total;
+      const piece = value.slice(0, remaining);
+      if (piece) { parts.push(piece); total += piece.length; }
+      return;
+    }
+    if (depth > 6) return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1);
+      return;
+    }
+    if (typeof value === 'object') {
+      for (const key of ['messages', 'input', 'contents', 'system', 'instructions', 'prompt', 'text', 'content', 'parts']) {
+        if (Object.prototype.hasOwnProperty.call(value, key)) visit(value[key], depth + 1);
+      }
+    }
+  };
+  visit(body);
+  return parts.join('\n');
+}
+
+async function applyPolicyContentCheck(req, meta = {}) {
+  let hooks;
+  try { hooks = require('../../plugins/hooks'); } catch (_) { return null; }
+  if (!hooks || typeof hooks.hasSubscribers !== 'function' || !hooks.hasSubscribers('policy:contentCheck')) return null;
+  const text = extractRequestText(req?.body);
+  if (!text) return null;
+  try {
+    const out = await hooks.apply('policy:contentCheck', {
+      blocked: false,
+      status: 400,
+      action: 'block',
+      code: 'policy_content_blocked',
+      reason: '',
+      text,
+    }, {
+      requestType: meta.requestType || 'gateway',
+      model: meta.model || req?.body?.model || null,
+      userId: req?.apiUser?.userId ?? null,
+      teamId: req?.apiUser?.teamId ?? null,
+    });
+    if (!out || typeof out !== 'object' || out.blocked !== true) return null;
+    const status = Number.isInteger(out.status) && out.status >= 400 && out.status <= 599 ? out.status : 400;
+    return {
+      blocked: true,
+      status,
+      message: String(out.reason || '请求内容被插件策略拦截').slice(0, 500),
+      code: String(out.code || 'policy_content_blocked').slice(0, 64),
+    };
+  } catch (error) {
+    Logger.warn(`[策略] policy:contentCheck 钩子异常: ${error.message}`);
+    return null;
+  }
+}
+
+module.exports = { signalSummary, applyPolicyPreCheck, applyPolicyRuleProviders, applyPolicyContentCheck, extractRequestText };

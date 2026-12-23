@@ -19,7 +19,7 @@ const pool = { async query(sql, args) {
   if (failure) throw new Error('isolated database failure');
   return { rows: deleted ? [] : [{ id: 7, is_admin: admin }] };
 } };
-const auth = load('middleware/auth.js', { '../models/database': { pool }, '../config-loader': {}, '../utils/instance-edition': {} });
+const auth = load('middleware/auth.js', { '../models/database': { pool }, '../config-loader': {}, '../utils/instance-edition': {}, '../utils/plugin-auth': { applyAuthSession: async () => ({ rejected: false, attributes: null }) } });
 const permissions = load('utils/api-key-permissions.js', { 'node:fs': fs, 'node:path': path });
 const { PUBLIC_PREFIXES } = load('constants/route-access.js', {});
 const { requireApiKeyPermission } = load('middleware/api-key-permissions.js', {

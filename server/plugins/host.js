@@ -27,6 +27,7 @@
  *  - prompts:modify   允许注册提示词模板与请求上下文提供者
  *  - mcp:register     允许注册 MCP resources / prompts 提供者
  *  - observer:register 允许注册只读网关观察者（gateway:observe，不可修改请求）
+ *  - auth:modify      允许注册 auth:login / auth:session 与自定义登录方式元数据
  *  - cron:register    允许在清单中声明 cron 定时任务（由 host 调度）
  */
 
@@ -60,15 +61,20 @@ const HOOK_PERMISSIONS = {
   'apikey:revoked': 'apikey:modify',
   'apikey:rotated': 'apikey:modify',
   'billing:calculate': 'billing:modify',
+  'billing:reserve': 'billing:modify',
+  'billing:settle': 'billing:modify',
   'provider:select': 'provider:register',
   'provider:registerFormats': 'provider:register',
   'proxy:select': 'provider:register',
   'model:queue': 'provider:register',
   'model:resolve': 'provider:register',
   'gateway:observe': 'observer:register',
+  'auth:login': 'auth:modify',
+  'auth:session': 'auth:modify',
   'policy:preCheck': 'policy:modify',
   'policy:ruleProvider': 'policy:modify',
   'policy:action': 'policy:modify',
+  'policy:contentCheck': 'policy:modify',
   'rateLimit:check': 'ratelimit:modify',
   'masking:rules': 'masking:modify',
   'connector:synced': 'provider:register',
@@ -93,6 +99,8 @@ const KNOWN_PERMISSIONS = new Set([
   'tools:register', 'documents:register', 'commands:register',
   // 五期新增能力（能力导向：请求扩展/只读观察/MCP 提供者）
   'prompts:modify', 'observer:register', 'mcp:register',
+  // 六期新增能力（登录/SSO 扩展）
+  'auth:modify',
 ]);
 
 // 权限中文释义单一来源：前端运行时清单与安装确认页均复用，避免多处漂移
@@ -131,6 +139,7 @@ const PERMISSION_LABELS = Object.freeze({
   'prompts:modify': '注册提示词模板与请求上下文提供者',
   'observer:register': '注册只读网关观察者（仅字段白名单摘要）',
   'mcp:register': '注册 MCP resources / prompts 提供者',
+  'auth:modify': '注册登录/会话钩子与登录方式元数据',
 });
 
 /**
@@ -165,7 +174,13 @@ function validateManifest(manifest) {
       if (typeof h !== 'string' || !/^[a-z0-9.-]+$/i.test(h)) return 'allowedHosts[] 必须是合法域名';
     }
   }
-  if (manifest.executionMode !== undefined && !['trusted-in-process', 'isolated-task', 'isolated-hooks', 'isolated-routes'].includes(manifest.executionMode)) return 'executionMode 无效';
+  if (manifest.executionMode !== undefined && !['trusted-in-process', 'isolated-task', 'isolated-hooks', 'isolated-routes', 'host-process'].includes(manifest.executionMode)) return 'executionMode 无效';
+  if (manifest.compatibility !== undefined && !['opencode', 'pi'].includes(manifest.compatibility)) return 'compatibility 仅支持 opencode 或 pi';
+  if (manifest.executionMode === 'host-process') {
+    if (!manifest.hooks || typeof manifest.hooks !== 'object' || Array.isArray(manifest.hooks) || !Object.keys(manifest.hooks).length) {
+      return 'host-process 需要非空 hooks 映射';
+    }
+  }
   if (manifest.executionMode === 'isolated-task') {
     const { assertModeSupported } = require('./task-sandbox');
     try { assertModeSupported(manifest); } catch (error) { return error.message; }
@@ -174,6 +189,12 @@ function validateManifest(manifest) {
     }
   }
   if (manifest.pages && !Array.isArray(manifest.pages)) return 'pages 必须是数组';
+  if (Array.isArray(manifest.pages)) {
+    for (const page of manifest.pages) {
+      if (!page || typeof page !== 'object') return 'pages[] 必须是对象';
+      if (page.sandbox !== undefined && typeof page.sandbox !== 'boolean') return 'pages[].sandbox 必须是布尔值';
+    }
+  }
   if (manifest.slots && !Array.isArray(manifest.slots)) return 'slots 必须是数组';
   if (Array.isArray(manifest.slots)) {
     for (const slot of manifest.slots) {
@@ -650,6 +671,11 @@ function buildContext(plugin, hooksBus, logPrefix) {
     const mcpProviders = require('../mcp/plugin-mcp-providers');
     ctx.registerMcpResource = (definition = {}) => mcpProviders.registerResource({ pluginId: id, ...definition });
     ctx.registerMcpPrompt = (definition = {}) => mcpProviders.registerPrompt({ pluginId: id, ...definition });
+  }
+
+  if (perms.has('auth:modify')) {
+    const pluginAuth = require('../utils/plugin-auth');
+    ctx.registerAuthProvider = (definition = {}) => pluginAuth.registerProvider({ pluginId: id, ...definition });
   }
 
   return ctx;
