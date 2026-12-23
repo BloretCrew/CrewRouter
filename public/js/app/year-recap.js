@@ -106,6 +106,7 @@
         .filter((row) => row && row.requests > 0)
         .sort((left, right) => right.requests - left.requests || left.hour - right.hour);
       const peakHour = hourly[0] || null;
+      const hourlyByHour = hourly.slice().sort((left, right) => left.hour - right.hour);
       const cacheRate = promptTokens > 0 ? cachedTokens / promptTokens * 100 : null;
 
       return {
@@ -123,8 +124,10 @@
         topModel,
         runnerUpModel,
         topModelName,
+        sources,
         topSource,
-        peakHour
+        peakHour,
+        hourlyByHour
       };
     },
 
@@ -190,6 +193,7 @@
         host.hidden = true;
         if (typeof setHTML === 'function') setHTML(host, '');
         else host.innerHTML = '';
+        this.closeYearRecapViewer?.();
         return;
       }
       const year = cache.year;
@@ -353,25 +357,494 @@
           </div>
           <div class="yr-foot">
             <span class="yr-foot-note">${esc(t('基于本实例 {year} 年的用量统计', { year }))}</span>
-            <button type="button" class="yr-link" onclick="app.navigateTo('stats')">
-              <span>${esc(t('查看完整统计'))}</span>
-              ${icon('arrow-right-16-regular', 16)}
-            </button>
+            <span class="yr-foot-actions">
+              <button type="button" class="yr-open" data-yr-open="1">
+                <span class="yr-open-icon" aria-hidden="true">${icon('sparkle-20-filled', 15)}</span>
+                <span>${esc(t('开始回顾'))}</span>
+                ${icon('arrow-right-16-regular', 16)}
+              </button>
+              <button type="button" class="yr-link" onclick="app.navigateTo('stats')">
+                <span>${esc(t('查看完整统计'))}</span>
+                ${icon('arrow-right-16-regular', 16)}
+              </button>
+            </span>
           </div>
         </div>`;
       if (typeof setHTML === 'function') setHTML(host, html);
       else host.innerHTML = html;
       host.hidden = false;
       host.dataset.year = String(year);
+      const openBtn = host.querySelector('.yr-open');
+      if (openBtn) openBtn.addEventListener('click', () => this.openYearRecapViewer(cache));
       window.CrewRouterLiquid?.requestScan?.(host);
-    }
+    },
+
+    _yearRecapBuildSlides(cache) {
+      const year = cache.year;
+      const s = cache?.recap?.summary || cache?.summary || {};
+      const fmtInt = (value) => Number(value || 0).toLocaleString();
+      const formatBig = (value) => (typeof this._formatBigNumber === 'function' ? this._formatBigNumber(value) : fmtInt(value));
+      const esc = (value) => escapeHtml(String(value ?? ''));
+      const icon = (name, size = 20) => `<span data-fluent-icon="${name}" data-fluent-size="${size}" aria-hidden="true"></span>`;
+      const persona = this._yearRecapPersona(s);
+      const topModelName = s.topModelName || t('未知模型');
+      const leadText = t('今年你发出了 {requests} 次请求，累计 {tokens} Token，最常使用 {model}。', {
+        requests: fmtInt(s.requests),
+        tokens: formatBig(s.tokens),
+        model: topModelName
+      });
+      const modelIconHtml = (row, className) => (window.ModelIcon?.modelIconHtml?.(row, { className, escape: escapeHtml }) || icon('sparkle-20-filled', 18));
+      const sourceMeta = (source) => (typeof this._usageRequestSourceMeta === 'function'
+        ? this._usageRequestSourceMeta(source)
+        : { label: source, color: 'var(--lg-accent)' });
+      const sourceIcon = (source, size) => (typeof this._harnessIconHtml === 'function'
+        ? this._harnessIconHtml(source, size)
+        : icon('desktop-20-regular', size));
+      const slides = [];
+
+      slides.push({
+        id: 'cover',
+        html: `
+          <span class="yr-slide-cover-mark" aria-hidden="true">${esc(year)}</span>
+          <p class="yr-slide-kicker"><span class="yr-slide-kicker-icon" aria-hidden="true">${icon('sparkle-20-filled', 14)}</span><span>${esc(t('年度回顾 · {year}', { year }))}</span></p>
+          <h2 class="yr-slide-title">${esc(t('你的 {year} 年度回顾', { year }))}</h2>
+          <p class="yr-slide-lead">${esc(leadText)}</p>
+          <div class="yr-slide-persona">
+            <span class="yr-slide-persona-icon" aria-hidden="true">${icon('trophy-20-regular', 20)}</span>
+            <span class="yr-slide-persona-body">
+              <span class="yr-slide-persona-label">${esc(t('年度称号'))}</span>
+              <strong>${esc(persona)}</strong>
+            </span>
+          </div>
+          <p class="yr-slide-hint">${esc(t('轻触「下一页」或按 → 键，一页页回看你的 {year}。', { year }))}</p>`
+      });
+
+      const avgPerDay = s.activeDays > 0 ? s.requests / s.activeDays : 0;
+      const avgLabel = avgPerDay >= 10 ? fmtInt(Math.round(avgPerDay)) : avgPerDay.toFixed(1);
+      const streakSub = s.streak > 1 ? t('最长连续 {days} 天', { days: fmtInt(s.streak) }) : '';
+      slides.push({
+        id: 'numbers',
+        html: `
+          <p class="yr-slide-kicker">${esc(t('年度回顾 · {year}', { year }))}</p>
+          <h2 class="yr-slide-title">${esc(t('这一年，你发出了 {requests} 次请求', { requests: fmtInt(s.requests) }))}</h2>
+          <div class="yr-slide-stats">
+            <div class="yr-slide-stat" data-tone="orange">
+              <span class="yr-slide-stat-icon" aria-hidden="true">${icon('flash-20-regular')}</span>
+              <span class="yr-slide-stat-label">${esc(t('请求总数'))}</span>
+              <strong class="yr-slide-stat-value">${esc(fmtInt(s.requests))}</strong>
+              <span class="yr-slide-stat-sub">${esc(t('平均每个活跃日 {count} 次请求', { count: avgLabel }))}</span>
+            </div>
+            <div class="yr-slide-stat" data-tone="teal">
+              <span class="yr-slide-stat-icon" aria-hidden="true">${icon('cube-20-regular')}</span>
+              <span class="yr-slide-stat-label">${esc(t('累计 Token'))}</span>
+              <strong class="yr-slide-stat-value" title="${esc(fmtInt(s.tokens))}">${esc(formatBig(s.tokens))}</strong>
+              ${s.cacheRate != null ? `<span class="yr-slide-stat-sub">${esc(t('缓存命中 {rate}%', { rate: s.cacheRate.toFixed(1) }))}</span>` : ''}
+            </div>
+            <div class="yr-slide-stat" data-tone="purple">
+              <span class="yr-slide-stat-icon" aria-hidden="true">${icon('pulse-20-regular')}</span>
+              <span class="yr-slide-stat-label">${esc(t('活跃节奏'))}</span>
+              <strong class="yr-slide-stat-value">${esc(t('{days} 天', { days: fmtInt(s.activeDays) }))}</strong>
+              ${streakSub ? `<span class="yr-slide-stat-sub">${esc(streakSub)}</span>` : ''}
+            </div>
+          </div>`
+      });
+
+      const weekdayLabels = [t('周一'), t('周二'), t('周三'), t('周四'), t('周五'), t('周六'), t('周日')];
+      const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+      const weekdayMax = Math.max(0, ...s.weekdayRequests);
+      const weekdayBars = weekdayOrder.map((weekday, index) => {
+        const count = s.weekdayRequests[weekday] || 0;
+        const percent = weekdayMax > 0 && count > 0 ? Math.max(6, Math.round(count / weekdayMax * 100)) : 0;
+        const label = weekdayLabels[index];
+        return `<span class="yr-slide-weekday" title="${esc(t('{weekday} · {count} 次请求', { weekday: label, count: fmtInt(count) }))}">
+          <span class="yr-slide-weekday-track"><span class="yr-slide-weekday-bar" style="--yr-slide-fill:${percent}%"></span></span>
+          <span class="yr-slide-weekday-label">${esc(label)}</span>
+        </span>`;
+      }).join('');
+      const rhythmFacts = [];
+      if (s.streak > 1) rhythmFacts.push(t('最长连续 {days} 天', { days: fmtInt(s.streak) }));
+      if (s.busiestWeekday != null) {
+        const busiestLabel = [t('周日'), t('周一'), t('周二'), t('周三'), t('周四'), t('周五'), t('周六')][s.busiestWeekday];
+        rhythmFacts.push(t('最常出现在{weekday}', { weekday: busiestLabel }));
+      }
+      slides.push({
+        id: 'rhythm',
+        html: `
+          <p class="yr-slide-kicker">${esc(t('活跃节奏'))}</p>
+          <h2 class="yr-slide-title">${esc(t('你活跃了 {days} 天', { days: fmtInt(s.activeDays) }))}</h2>
+          ${rhythmFacts.length ? `<p class="yr-slide-lead">${esc(rhythmFacts.join(' · '))}</p>` : ''}
+          <div class="yr-slide-weekdays" role="img" aria-label="${esc(t('星期请求分布'))}">${weekdayBars}</div>`
+      });
+
+      if (s.topModel) {
+        const top = s.topModel;
+        const share = s.requests > 0 ? Math.round(top.requests / s.requests * 100) : 0;
+        const modelRows = s.models.slice(0, 3).map((row, index) => {
+          const name = String(row.model_name || row.model_id || '').trim() || t('未知模型');
+          const percent = top.requests > 0 ? Math.max(8, Math.round(row.requests / top.requests * 100)) : 0;
+          return `<div class="yr-slide-bar-row" data-rank="${index + 1}">
+            <span class="yr-slide-bar-icon" aria-hidden="true">${modelIconHtml(row, 'yr-slide-model-icon')}</span>
+            <span class="yr-slide-bar-main">
+              <span class="yr-slide-bar-head">
+                <span class="yr-slide-bar-name" title="${esc(name)}">${esc(name)}</span>
+                <span class="yr-slide-bar-value">${esc(t('{count} 次请求', { count: fmtInt(row.requests) }))}</span>
+              </span>
+              <span class="yr-slide-bar-track"><span class="yr-slide-bar-fill" style="--yr-slide-fill:${percent}%"></span></span>
+            </span>
+          </div>`;
+        }).join('');
+        const runnerUp = s.runnerUpModel;
+        const runnerUpName = runnerUp ? (String(runnerUp.model_name || runnerUp.model_id || '').trim() || t('未知模型')) : '';
+        const modelLeadParts = [t('占全年请求的 {percent}%', { percent: share })];
+        if (runnerUpName) modelLeadParts.push(t('亚军 {model}', { model: runnerUpName }));
+        slides.push({
+          id: 'model',
+          html: `
+            <p class="yr-slide-kicker">${esc(t('最爱模型'))}</p>
+            <div class="yr-slide-model-hero">
+              <span class="yr-slide-model-avatar" aria-hidden="true">${modelIconHtml(top, 'yr-slide-model-hero-icon')}</span>
+              <div class="yr-slide-model-copy">
+                <h2 class="yr-slide-title">${esc(topModelName)}</h2>
+                <p class="yr-slide-lead">${esc(modelLeadParts.join(' · '))}</p>
+              </div>
+            </div>
+            <div class="yr-slide-bars">${modelRows}</div>`
+        });
+      }
+
+      if (s.topSource) {
+        const topSource = s.topSource;
+        const topMeta = sourceMeta(topSource.request_source);
+        const sourceRows = (s.sources || []).slice(0, 5).map((row) => {
+          const meta = sourceMeta(row.request_source);
+          const percent = topSource.requests > 0 ? Math.max(8, Math.round(row.requests / topSource.requests * 100)) : 0;
+          return `<div class="yr-slide-bar-row">
+            <span class="yr-slide-bar-icon" aria-hidden="true">${sourceIcon(row.request_source, 18)}</span>
+            <span class="yr-slide-bar-main">
+              <span class="yr-slide-bar-head">
+                <span class="yr-slide-bar-name" title="${esc(meta.label || row.request_source)}">${esc(meta.label || row.request_source)}</span>
+                <span class="yr-slide-bar-value">${esc(t('{count} 次请求', { count: fmtInt(row.requests) }))}</span>
+              </span>
+              <span class="yr-slide-bar-track"><span class="yr-slide-bar-fill" style="--yr-slide-fill:${percent}%"></span></span>
+            </span>
+          </div>`;
+        }).join('');
+        slides.push({
+          id: 'source',
+          html: `
+            <p class="yr-slide-kicker">${esc(t('常用客户端'))}</p>
+            <div class="yr-slide-model-hero">
+              <span class="yr-slide-model-avatar" aria-hidden="true">${sourceIcon(topSource.request_source, 32)}</span>
+              <div class="yr-slide-model-copy">
+                <h2 class="yr-slide-title">${esc(topMeta.label || topSource.request_source)}</h2>
+                <p class="yr-slide-lead">${esc(t('{count} 次请求', { count: fmtInt(topSource.requests) }))}</p>
+              </div>
+            </div>
+            <div class="yr-slide-bars">${sourceRows}</div>`
+        });
+      }
+
+      if (s.peakHour) {
+        const hourlyRows = Array.isArray(s.hourlyByHour) ? s.hourlyByHour : [];
+        const hourMax = Math.max(s.peakHour.requests, ...hourlyRows.map((row) => row.requests));
+        const hourBars = Array.from({ length: 24 }, (_, hour) => {
+          const row = hourlyRows.find((item) => item.hour === hour);
+          const count = row ? row.requests : 0;
+          const percent = hourMax > 0 && count > 0 ? Math.max(6, Math.round(count / hourMax * 100)) : 0;
+          const label = hour % 6 === 0 ? String(hour).padStart(2, '0') : '';
+          return `<span class="yr-slide-hour" title="${esc(t('{hour} 点 · {count} 次请求', { hour, count: fmtInt(count) }))}">
+            <span class="yr-slide-hour-track"><span class="yr-slide-hour-bar${hour === s.peakHour.hour ? ' is-peak' : ''}" style="--yr-slide-fill:${percent}%"></span></span>
+            <span class="yr-slide-hour-label" aria-hidden="true">${esc(label)}</span>
+          </span>`;
+        }).join('');
+        slides.push({
+          id: 'hour',
+          html: `
+            <p class="yr-slide-kicker">${esc(t('最活跃时段'))}</p>
+            <h2 class="yr-slide-title">${esc(`${String(s.peakHour.hour).padStart(2, '0')}:00`)}</h2>
+            <p class="yr-slide-lead">${esc(t('此时段共 {count} 次请求', { count: fmtInt(s.peakHour.requests) }))}</p>
+            <div class="yr-slide-hours" role="img" aria-label="${esc(t('最活跃时段'))}">${hourBars}</div>`
+        });
+      }
+
+      const monthMax = Math.max(0, ...s.monthRequests);
+      const peakMonthIndex = monthMax > 0 ? s.monthRequests.indexOf(monthMax) : -1;
+      const monthBars = s.monthRequests.map((count, index) => {
+        const month = index + 1;
+        const percent = monthMax > 0 && count > 0 ? Math.max(6, Math.round(count / monthMax * 100)) : 0;
+        return `<span class="yr-slide-month" title="${esc(t('{month} 月 · {count} 次请求', { month, count: fmtInt(count) }))}">
+          <span class="yr-slide-month-track"><span class="yr-slide-month-bar" style="--yr-slide-fill:${percent}%"></span></span>
+          <span class="yr-slide-month-label" aria-hidden="true">${month}</span>
+        </span>`;
+      }).join('');
+      const monthsMeta = peakMonthIndex >= 0
+        ? t('峰值 {month} 月 · {count} 次请求', { month: peakMonthIndex + 1, count: fmtInt(monthMax) })
+        : '';
+      slides.push({
+        id: 'months',
+        html: `
+          <p class="yr-slide-kicker">${esc(t('月度请求分布'))}</p>
+          ${monthsMeta ? `<p class="yr-slide-lead">${esc(monthsMeta)}</p>` : ''}
+          <div class="yr-slide-months" role="img" aria-label="${esc(t('{year} 年各月请求分布', { year }))}">${monthBars}</div>`
+      });
+
+      slides.push({
+        id: 'farewell',
+        html: `
+          <p class="yr-slide-kicker"><span class="yr-slide-kicker-icon" aria-hidden="true">${icon('sparkle-20-filled', 14)}</span><span>${esc(t('后会有期，明年见'))}</span></p>
+          <h2 class="yr-slide-title">${esc(t('你的 {year} 年度回顾', { year }))}</h2>
+          <p class="yr-slide-lead">${esc(t('这是你的 {year} 年度回顾：{persona}。感谢一路同行。', { year, persona }))}</p>
+          <p class="yr-slide-lead">${esc(leadText)}</p>
+          <div class="yr-slide-actions">
+            <button type="button" class="yr-viewer-cta" data-yr-action="stats"><span>${esc(t('查看完整统计'))}</span></button>
+            <button type="button" class="yr-viewer-cta yr-viewer-cta--primary" data-yr-action="close"><span>${esc(t('完成'))}</span></button>
+          </div>`
+      });
+
+      return slides;
+    },
+
+    _renderYearRecapViewer() {
+      const viewer = document.getElementById('yearRecapViewer');
+      const state = this._yearRecapViewer;
+      if (!viewer || !state) return;
+      const { cache, slides } = state;
+      const year = cache.year;
+      const total = slides.length;
+      if (!total) return;
+      const index = Math.max(0, Math.min(total - 1, Number.isFinite(state.index) ? state.index : 0));
+      state.index = index;
+      const esc = (value) => escapeHtml(String(value ?? ''));
+      const icon = (name, size = 20) => `<span data-fluent-icon="${name}" data-fluent-size="${size}" aria-hidden="true"></span>`;
+      const slidesHtml = slides.map((slide, slideIndex) => {
+        const active = slideIndex === index;
+        return `<section class="yr-slide yr-slide--${esc(slide.id)}${active ? ' is-active' : ''}" data-yr-slide="${esc(slide.id)}"${active ? '' : ' aria-hidden="true"'}>${slide.html}</section>`;
+      }).join('');
+      const dotsHtml = slides.map((slide, slideIndex) => {
+        const active = slideIndex === index;
+        return `<button type="button" class="yr-dot${active ? ' is-active' : ''}" data-yr-action="go" data-yr-index="${slideIndex}" aria-label="${esc(t('第 {index} 页', { index: slideIndex + 1 }))}"${active ? ' aria-current="step"' : ''}></button>`;
+      }).join('');
+      const last = index === total - 1;
+      const html = `
+        <div class="yr-viewer-scrim" aria-hidden="true"></div>
+        <div class="yr-viewer-panel" data-liquid-panel tabindex="-1">
+          <div class="yr-viewer-aurora" aria-hidden="true">
+            <span class="yr-viewer-orb yr-viewer-orb--a"></span>
+            <span class="yr-viewer-orb yr-viewer-orb--b"></span>
+            <span class="yr-viewer-orb yr-viewer-orb--c"></span>
+          </div>
+          <header class="yr-viewer-head">
+            <span class="yr-viewer-brand">
+              <span class="yr-viewer-brand-icon" aria-hidden="true">${icon('sparkle-20-filled', 14)}</span>
+              <span>${esc(t('年度回顾 · {year}', { year }))}</span>
+            </span>
+            <span class="yr-viewer-count" aria-live="polite">${index + 1} / ${total}</span>
+            <button type="button" class="yr-viewer-close" data-yr-action="close" aria-label="${esc(t('关闭'))}">${icon('dismiss-20-regular', 20)}</button>
+          </header>
+          <div class="yr-viewer-stage">${slidesHtml}</div>
+          <footer class="yr-viewer-foot">
+            <button type="button" class="yr-viewer-nav" data-yr-action="prev"${index === 0 ? ' disabled' : ''}>${icon('chevron-left-16-regular', 16)}<span>${esc(t('上一页'))}</span></button>
+            <div class="yr-viewer-dots" role="group" aria-label="${esc(t('回顾页码'))}">${dotsHtml}</div>
+            <button type="button" class="yr-viewer-nav yr-viewer-nav--next" data-yr-action="next">${last ? `<span>${esc(t('完成'))}</span>${icon('checkmark-16-regular', 16)}` : `<span>${esc(t('下一页'))}</span>${icon('chevron-right-16-regular', 16)}`}</button>
+          </footer>
+        </div>`;
+      if (typeof setHTML === 'function') setHTML(viewer, html);
+      else viewer.innerHTML = html;
+      viewer.setAttribute('aria-label', t('你的 {year} 年度回顾', { year }));
+      viewer.dataset.year = String(year);
+    },
+
+    _showYearRecapSlide(index) {
+      const viewer = document.getElementById('yearRecapViewer');
+      const state = this._yearRecapViewer;
+      if (!viewer || !state) return;
+      const total = state.slides.length;
+      if (!total) return;
+      const next = Math.max(0, Math.min(total - 1, Number.isFinite(index) ? index : 0));
+      state.index = next;
+      const slides = [...viewer.querySelectorAll('.yr-slide')];
+      slides.forEach((slide, slideIndex) => {
+        const active = slideIndex === next;
+        slide.classList.toggle('is-active', active);
+        if (active) slide.removeAttribute('aria-hidden');
+        else slide.setAttribute('aria-hidden', 'true');
+      });
+      const dots = [...viewer.querySelectorAll('.yr-dot')];
+      dots.forEach((dot, dotIndex) => {
+        const active = dotIndex === next;
+        dot.classList.toggle('is-active', active);
+        if (active) dot.setAttribute('aria-current', 'step');
+        else dot.removeAttribute('aria-current');
+      });
+      const count = viewer.querySelector('.yr-viewer-count');
+      if (count) count.textContent = `${next + 1} / ${total}`;
+      const prev = viewer.querySelector('[data-yr-action="prev"]');
+      if (prev) prev.disabled = next === 0;
+      const nextBtn = viewer.querySelector('[data-yr-action="next"]');
+      if (nextBtn) {
+        const last = next === total - 1;
+        const label = nextBtn.querySelector('span');
+        if (label) label.textContent = last ? t('完成') : t('下一页');
+        const iconHost = nextBtn.querySelector('[data-fluent-icon]');
+        if (iconHost) iconHost.setAttribute('data-fluent-icon', last ? 'checkmark-16-regular' : 'chevron-right-16-regular');
+      }
+    },
+
+    _yearRecapStep(delta) {
+      const state = this._yearRecapViewer;
+      if (!state) return;
+      const total = state.slides.length;
+      const next = state.index + delta;
+      if (next < 0 || next >= total) return;
+      this._showYearRecapSlide(next);
+    },
+
+    _handleYearRecapViewerKeydown(event) {
+      const state = this._yearRecapViewer;
+      const viewer = document.getElementById('yearRecapViewer');
+      if (!state || !viewer || viewer.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.closeYearRecapViewer();
+        return;
+      }
+      if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+        event.preventDefault();
+        this._yearRecapStep(1);
+        return;
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+        event.preventDefault();
+        this._yearRecapStep(-1);
+      }
+    },
+
+    _bindYearRecapViewer(viewer) {
+      viewer.onclick = (event) => {
+        const target = event.target;
+        if (target === viewer || target?.classList?.contains?.('yr-viewer-scrim')) {
+          this.closeYearRecapViewer();
+          return;
+        }
+        const actionEl = target?.closest?.('[data-yr-action]');
+        if (!actionEl || !viewer.contains(actionEl)) return;
+        const action = actionEl.dataset.yrAction;
+        if (action === 'close') {
+          this.closeYearRecapViewer();
+        } else if (action === 'stats') {
+          this.closeYearRecapViewer();
+          this.navigateTo?.('stats');
+        } else if (action === 'prev') {
+          this._yearRecapStep(-1);
+        } else if (action === 'next') {
+          const state = this._yearRecapViewer;
+          if (!state) return;
+          if (state.index >= state.slides.length - 1) this.closeYearRecapViewer();
+          else this._showYearRecapSlide(state.index + 1);
+        } else if (action === 'go') {
+          this._showYearRecapSlide(Number(actionEl.dataset.yrIndex));
+        }
+      };
+      viewer.ontouchstart = (event) => {
+        this._yearRecapTouchX = event.touches?.[0]?.clientX ?? null;
+      };
+      viewer.ontouchend = (event) => {
+        const startX = this._yearRecapTouchX;
+        this._yearRecapTouchX = null;
+        const endX = event.changedTouches?.[0]?.clientX;
+        if (startX == null || endX == null) return;
+        const delta = endX - startX;
+        if (Math.abs(delta) < 48) return;
+        this._yearRecapStep(delta < 0 ? 1 : -1);
+      };
+    },
+
+    _lockYearRecapScroll() {
+      if (this._yearRecapScrollLock) return;
+      const html = document.documentElement;
+      const body = document.body;
+      if (!html || !body) return;
+      this._yearRecapScrollLock = {
+        htmlOverflow: html.style.overflow,
+        bodyOverflow: body.style.overflow
+      };
+      html.style.overflow = 'hidden';
+      body.style.overflow = 'hidden';
+    },
+
+    _unlockYearRecapScroll() {
+      const lock = this._yearRecapScrollLock;
+      this._yearRecapScrollLock = null;
+      if (!lock) return;
+      const html = document.documentElement;
+      const body = document.body;
+      if (html) html.style.overflow = lock.htmlOverflow || '';
+      if (body) body.style.overflow = lock.bodyOverflow || '';
+    },
+
+    openYearRecapViewer(cache) {
+      const recap = cache?.recap;
+      if (!recap) return;
+      let viewer = document.getElementById('yearRecapViewer');
+      if (!viewer) {
+        viewer = document.createElement('div');
+        viewer.id = 'yearRecapViewer';
+        viewer.className = 'yr-viewer';
+        viewer.hidden = true;
+        viewer.setAttribute('role', 'dialog');
+        viewer.setAttribute('aria-modal', 'true');
+        document.body.appendChild(viewer);
+      }
+      const alreadyOpen = !!(this._yearRecapViewer && !viewer.hidden);
+      const previousFocus = alreadyOpen ? this._yearRecapViewer.previousFocus : document.activeElement;
+      const slides = this._yearRecapBuildSlides(cache);
+      if (!slides.length) return;
+      this._yearRecapViewer = { cache, slides, index: 0, previousFocus };
+      this._bindYearRecapViewer(viewer);
+      this._renderYearRecapViewer();
+      viewer.hidden = false;
+      viewer.classList.add('is-open');
+      if (!alreadyOpen) this._lockYearRecapScroll();
+      if (!this._yearRecapKeydownHandler) {
+        this._yearRecapKeydownHandler = (event) => this._handleYearRecapViewerKeydown(event);
+      }
+      document.addEventListener('keydown', this._yearRecapKeydownHandler, true);
+      window.CrewRouterLiquid?.requestScan?.(viewer);
+      const panel = viewer.querySelector('.yr-viewer-panel');
+      if (panel && typeof panel.focus === 'function') {
+        try { panel.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      }
+    },
+
+    closeYearRecapViewer() {
+      const viewer = document.getElementById('yearRecapViewer');
+      const state = this._yearRecapViewer;
+      if (!viewer || !state) return;
+      viewer.hidden = true;
+      viewer.classList.remove('is-open');
+      if (this._yearRecapKeydownHandler) {
+        document.removeEventListener('keydown', this._yearRecapKeydownHandler, true);
+      }
+      this._unlockYearRecapScroll();
+      this._yearRecapViewer = null;
+      const focusTarget = state.previousFocus;
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        try { focusTarget.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      }
+    },
   });
 
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('i18n:ready', () => {
       const app = window.app;
-      if (app && app._yearRecapCache && typeof app._renderYearRecapCard === 'function') {
-        app._renderYearRecapCard(app._yearRecapCache);
+      if (!app || !app._yearRecapCache) return;
+      if (typeof app._renderYearRecapCard === 'function') app._renderYearRecapCard(app._yearRecapCache);
+      const viewer = document.getElementById('yearRecapViewer');
+      if (app._yearRecapViewer && viewer && !viewer.hidden && typeof app._yearRecapBuildSlides === 'function') {
+        const previousIndex = app._yearRecapViewer.index;
+        app._yearRecapViewer.slides = app._yearRecapBuildSlides(app._yearRecapViewer.cache);
+        app._yearRecapViewer.index = Math.max(0, Math.min(previousIndex, app._yearRecapViewer.slides.length - 1));
+        if (typeof app._renderYearRecapViewer === 'function') app._renderYearRecapViewer();
       }
     });
   }

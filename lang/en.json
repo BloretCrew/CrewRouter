@@ -5865,5 +5865,19 @@
   "{count} 次请求": "{count} requests",
   "{days} 天": "{days} days",
   "{month} 月 · {count} 次请求": "Month {month} · {count} requests",
-  "{year} 年各月请求分布": "{year} monthly requests"
+  "{year} 年各月请求分布": "{year} monthly requests",
+  "开始回顾": "Start recap",
+  "轻触「下一页」或按 → 键，一页页回看你的 {year}。": "Tap Next or press → to page through your {year}.",
+  "这一年，你发出了 {requests} 次请求": "This year you made {requests} requests",
+  "平均每个活跃日 {count} 次请求": "About {count} requests per active day",
+  "{weekday} · {count} 次请求": "{weekday} · {count} requests",
+  "你活跃了 {days} 天": "You were active on {days} days",
+  "星期请求分布": "Requests by weekday",
+  "占全年请求的 {percent}%": "{percent}% of the year's requests",
+  "{hour} 点 · {count} 次请求": "{hour}:00 · {count} requests",
+  "此时段共 {count} 次请求": "{count} requests in this hour",
+  "后会有期，明年见": "Until we meet again next year",
+  "这是你的 {year} 年度回顾：{persona}。感谢一路同行。": "This is your {year} year in review: {persona}. Thanks for the journey.",
+  "第 {index} 页": "Slide {index}",
+  "回顾页码": "Recap pages"
 }

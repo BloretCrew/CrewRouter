@@ -25,8 +25,50 @@ const zh = JSON.parse(read('lang/zh.json'));
 const en = JSON.parse(read('lang/en.json'));
 
 function createApp(overrides = {}) {
-  const host = { hidden: true, innerHTML: '', dataset: {} };
+  const host = { hidden: true, innerHTML: '', dataset: {}, querySelector: () => null };
   const calls = [];
+  const listeners = new Map();
+  const created = Object.create(null);
+  const hostId = (id) => (id === 'yearRecapCard' ? host : (created[id] || null));
+  const document = {
+    activeElement: null,
+    documentElement: { style: {} },
+    body: {
+      style: {},
+      appendChild(el) {
+        if (el && el.id) created[el.id] = el;
+        return el;
+      }
+    },
+    createElement() {
+      return {
+        hidden: true,
+        innerHTML: '',
+        dataset: {},
+        id: '',
+        className: '',
+        classList: {
+          _set: new Set(),
+          add(name) { this._set.add(name); },
+          remove(name) { this._set.delete(name); },
+          contains(name) { return this._set.has(name); }
+        },
+        setAttribute() {},
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+    },
+    addEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      list.push(fn);
+      listeners.set(type, list);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      listeners.set(type, list.filter((entry) => entry !== fn));
+    },
+    getElementById: hostId
+  };
   const context = {
     console,
     Date,
@@ -52,10 +94,7 @@ function createApp(overrides = {}) {
       calls.push(String(url));
       return Promise.resolve({ ok: true, json: () => Promise.resolve(context.__stats) });
     },
-    document: {
-      addEventListener: () => {},
-      getElementById: (id) => (id === 'yearRecapCard' ? host : null)
-    }
+    document
   };
   context.window = context;
   context.__CR_CONSOLE_PARTS = {};
@@ -68,7 +107,7 @@ function createApp(overrides = {}) {
     _harnessIconHtml: () => '<img class="harness-tool-icon" alt="">',
     ...overrides
   });
-  return { app, host, calls, context };
+  return { app, host, calls, context, listeners, created };
 }
 
 const fullStats = {
@@ -184,8 +223,8 @@ test('加载：请求年度 /api/user/stats 并缓存；空年度隐藏卡片', 
 
 test('页面与目录契约：模型库顶部挂载晶液卡片且中英文齐全', () => {
   assert.match(html, /<section id="yearRecapCard" class="yr-card" data-liquid-surface="panel"/);
-  assert.match(html, /href="\/css\/year-recap-card\.css\?v=year-recap-1"/);
-  assert.match(html, /<script src="\/js\/app\/year-recap\.js\?v=year-recap-1" defer><\/script>/);
+  assert.match(html, /href="\/css\/year-recap-card\.css\?v=year-recap-2"/);
+  assert.match(html, /<script src="\/js\/app\/year-recap\.js\?v=year-recap-2" defer><\/script>/);
   const cardIndex = html.indexOf('id="yearRecapCard"');
   const libraryIndex = html.indexOf('id="modelLibraryPage"');
   const contentIndex = html.indexOf('id="modelLibraryContent"');
@@ -197,4 +236,66 @@ test('页面与目录契约：模型库顶部挂载晶液卡片且中英文齐�
     assert.ok(key in en, `缺英文目录：${key}`);
     assert.notEqual(en[key], key, `缺英文翻译：${key}`);
   }
+});
+
+test('全屏分页：生成一页页年度回顾幻灯片并随数据精简', () => {
+  const { app } = createApp();
+  const full = app._yearRecapBuild(2026, fullStats);
+  const slides = app._yearRecapBuildSlides({ year: 2026, summary: full.summary });
+  assert.deepEqual(Array.from(slides, (slide) => slide.id), ['cover', 'numbers', 'rhythm', 'model', 'source', 'hour', 'months', 'farewell']);
+  const byId = Object.fromEntries(slides.map((slide) => [slide.id, slide.html]));
+  assert.ok(byId.cover.includes('yr-slide-cover-mark'));
+  assert.ok(byId.cover.includes('2026 年度回顾'));
+  assert.ok(byId.numbers.includes('120'));
+  assert.ok(byId.model.includes('Model One'));
+  assert.ok(byId.model.includes('亚军 Model Two'));
+  assert.ok(byId.source.includes('Claude Code'));
+  assert.ok(byId.hour.includes('23:00'));
+  assert.match(byId.months, /yr-slide-month/);
+  assert.ok(byId.farewell.includes('data-yr-action="close"'));
+
+  const minimal = app._yearRecapBuild(2026, {
+    summary: { total_requests: 1, total_tokens: 10 },
+    daily: [{ date: '2026-03-03', requests: 1, tokens: 10 }]
+  });
+  const minimalSlides = app._yearRecapBuildSlides({ year: 2026, summary: minimal.summary });
+  assert.deepEqual(Array.from(minimalSlides, (slide) => slide.id), ['cover', 'numbers', 'rhythm', 'months', 'farewell']);
+});
+
+test('全屏查看器：打开加锁、方向键翻页、Esc 关闭并恢复', () => {
+  const { app, context, listeners, created } = createApp();
+  const built = app._yearRecapBuild(2026, fullStats);
+  const cache = { year: 2026, fetchedAt: Date.now(), recap: built };
+  app.openYearRecapViewer(cache);
+  const viewer = created.yearRecapViewer;
+  assert.ok(viewer);
+  assert.equal(viewer.hidden, false);
+  assert.ok(viewer.innerHTML.includes('yr-viewer-panel'));
+  assert.ok(viewer.innerHTML.includes('data-liquid-panel'));
+  assert.ok(viewer.innerHTML.includes('yr-viewer-dots'));
+  assert.equal(app._yearRecapViewer.slides.length, 8);
+  assert.equal(app._yearRecapViewer.index, 0);
+  assert.equal(context.document.documentElement.style.overflow, 'hidden');
+  assert.equal(context.document.body.style.overflow, 'hidden');
+  const keydowns = listeners.get('keydown') || [];
+  assert.equal(keydowns.length, 1);
+  const press = (key) => keydowns[0]({ key, preventDefault() {} });
+  press('ArrowRight');
+  assert.equal(app._yearRecapViewer.index, 1);
+  press('ArrowRight');
+  assert.equal(app._yearRecapViewer.index, 2);
+  press('ArrowLeft');
+  assert.equal(app._yearRecapViewer.index, 1);
+  press('Escape');
+  assert.equal(viewer.hidden, true);
+  assert.equal(app._yearRecapViewer, null);
+  assert.equal(context.document.documentElement.style.overflow, '');
+  assert.equal((listeners.get('keydown') || []).length, 0);
+});
+
+test('全屏查看器：无回顾数据时不打开', () => {
+  const { app, created } = createApp();
+  app.openYearRecapViewer({ year: 2026, fetchedAt: Date.now(), recap: null });
+  assert.equal(created.yearRecapViewer, undefined);
+  assert.equal(app._yearRecapViewer, undefined);
 });
