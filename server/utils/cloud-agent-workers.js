@@ -346,9 +346,24 @@ async function startWorkerContainer(host, root, name, userId) {
 
 // 重启后由 podman-restart.service 拉起带 restart 策略的容器；宿主机未启用时
 // 仅记录警告，不阻断当前 Worker 启动。
+// podman-restart.service 默认 OOMPolicy=stop：宿主内存紧张时内核 OOM 杀掉
+// 该单元进程后 systemd 会执行 ExecStop（podman stop --service --all），
+// 把所有 Worker 一并停掉且不再拉起。这里写入 OOMPolicy=continue 的 drop-in，
+// 让 OOM 只杀进程而不触发整单元停止。
 async function ensureWorkerAutostart(host) {
   const manager = rootlessHost() ? 'systemctl --user' : 'systemctl';
-  const result = await runSsh(host, `${manager} enable --now podman-restart.service`);
+  const dropInDir = rootlessHost()
+    ? '$HOME/.config/systemd/user/podman-restart.service.d'
+    : '/etc/systemd/system/podman-restart.service.d';
+  const dropInFile = `${dropInDir}/00-oom.conf`;
+  const command = [
+    `mkdir -p ${dropInDir}`,
+    `[ -f ${dropInFile} ] && grep -qx 'OOMPolicy=continue' ${dropInFile} || printf '[Service]\\nOOMPolicy=continue\\n' > ${dropInFile}`,
+    `${manager} daemon-reload`,
+    `${manager} reset-failed podman-restart.service >/dev/null 2>&1 || true`,
+    `${manager} enable --now podman-restart.service`,
+  ].join('\n');
+  const result = await runSsh(host, command);
   if (!result.ok) Logger.warn(`[云端 Worker] 启用开机自启失败: ${result.error}`);
   return result;
 }
@@ -557,6 +572,162 @@ async function cloudWorkerStatus(userId) {
   return row.rows[0] || null;
 }
 
+// 宿主内存紧张时内核 OOM 可能杀掉 Worker 容器进程：Podman 会留下
+// 「running 但进程已死」的僵尸状态，或者容器直接被停掉；podman-restart
+// 服务本身也可能被 OOM 杀掉而处于 failed。这里定时通过 SSH 巡检并自愈。
+const RECONCILE_TICK_MS = 60 * 1000;
+
+function validContainerName(name) {
+  return typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,118}$/.test(name);
+}
+
+function parseWorkerStates(stdout) {
+  const workers = new Map();
+  let restartService = '';
+  for (const raw of String(stdout || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const parts = line.split('|');
+    if (parts[0] === 'service') {
+      restartService = parts[2] || '';
+      continue;
+    }
+    if (parts[0] === 'worker') {
+      workers.set(parts[1], {
+        state: parts[2] || '',
+        pid: Number(parts[3]) || 0,
+        alive: parts[4] === '1',
+      });
+    }
+  }
+  return { workers, restartService };
+}
+
+async function inspectWorkerStates(host, names) {
+  const list = names.map(shellQuote).join(' ');
+  const manager = rootlessHost() ? 'systemctl --user' : 'systemctl';
+  const command = [
+    `for n in ${list}; do`,
+    '  info=$(podman ps -a --filter "name=^${n}$" --format "{{.Names}}|{{.State}}|{{.Pid}}" 2>/dev/null | head -n 1)',
+    '  if [ -z "$info" ]; then echo "worker|$n|missing|0|0"; continue; fi',
+    '  state=$(printf "%s" "$info" | cut -d"|" -f2)',
+    '  pid=$(printf "%s" "$info" | cut -d"|" -f3)',
+    '  alive=0',
+    '  if [ "$state" = "running" ] && [ -n "$pid" ] && [ -d "/proc/$pid" ]; then alive=1; fi',
+    '  echo "worker|$n|$state|${pid:-0}|$alive"',
+    'done',
+    `echo "service|podman-restart|$(${manager} is-active podman-restart.service 2>/dev/null || true)"`,
+  ].join('\n');
+  return runSsh(host, command);
+}
+
+async function recoverWorkersOnHost(host, zombies, stopped) {
+  const commands = [];
+  for (const name of zombies) {
+    // 僵尸容器的 conmon 已随进程被 OOM 杀掉，stop 可能报错但会把状态
+    // 收敛为 exited，随后 start 才能重新拉起。
+    commands.push(`podman stop -t 0 ${shellQuote(name)} >/dev/null 2>&1 || true`);
+  }
+  const toStart = [...zombies, ...stopped];
+  if (toStart.length) {
+    commands.push(`podman start ${toStart.map(shellQuote).join(' ')} >/dev/null 2>&1`);
+  }
+  if (!commands.length) return { ok: true };
+  return runSsh(host, commands.join('\n'));
+}
+
+async function ensureRestartServiceHealthy(host) {
+  const manager = rootlessHost() ? 'systemctl --user' : 'systemctl';
+  return runSsh(host, `${manager} reset-failed podman-restart.service >/dev/null 2>&1 || true; ${manager} start podman-restart.service >/dev/null 2>&1`);
+}
+
+let reconcileRunning = false;
+
+async function reconcileCloudWorkers({ db = pool } = {}) {
+  if (reconcileRunning) return { skipped: true, checked: 0, recovered: [] };
+  reconcileRunning = true;
+  try {
+    await loadCloudAgentHostConfig();
+    await ensureCloudAgentSchema(db);
+    const rows = await db.query(
+      `SELECT w.user_id, w.host, w.container_name
+         FROM agent_cloud_workers w
+         JOIN users u ON u.id = w.user_id
+        WHERE w.status = 'ready' AND u.cloud_agent_enabled = TRUE`
+    );
+    const byHost = new Map();
+    for (const row of rows.rows) {
+      const host = row.host || workerHost();
+      const name = row.container_name || containerName(row.user_id);
+      if (!host || !validContainerName(name)) continue;
+      if (!byHost.has(host)) byHost.set(host, []);
+      byHost.get(host).push({ userId: Number(row.user_id), name });
+    }
+    let checked = 0;
+    const recovered = [];
+    for (const [host, workers] of byHost) {
+      const inspected = await inspectWorkerStates(host, workers.map(w => w.name));
+      if (!inspected.ok) {
+        Logger.warn(`[云端 Worker] 巡检宿主失败 host=${host}: ${inspected.error}`);
+        continue;
+      }
+      const { workers: states, restartService } = parseWorkerStates(inspected.stdout);
+      const zombies = [];
+      const stopped = [];
+      for (const worker of workers) {
+        const state = states.get(worker.name);
+        if (!state || state.state === 'missing') continue;
+        checked += 1;
+        if (state.state === 'running' && !state.alive) zombies.push(worker);
+        else if (state.state !== 'running') stopped.push(worker);
+      }
+      const toRestart = [...zombies, ...stopped];
+      if (toRestart.length) {
+        const result = await recoverWorkersOnHost(host, zombies.map(w => w.name), stopped.map(w => w.name));
+        if (result.ok) {
+          for (const worker of toRestart) {
+            recovered.push({ userId: worker.userId, name: worker.name });
+          }
+          Logger.warn(`[云端 Worker] 已自动拉起 ${toRestart.map(w => w.name).join(', ')} host=${host}`);
+        } else {
+          Logger.warn(`[云端 Worker] 自动拉起失败 host=${host}: ${result.error}`);
+        }
+      }
+      if (restartService && restartService !== 'active') {
+        await ensureRestartServiceHealthy(host);
+        Logger.warn(`[云端 Worker] podman-restart.service 状态=${restartService}，已尝试恢复 host=${host}`);
+      }
+    }
+    return { checked, recovered };
+  } finally {
+    reconcileRunning = false;
+  }
+}
+
+let reconcileTimer = null;
+let reconcileKickoff = null;
+
+function startCloudWorkerReconciler({ intervalMs = RECONCILE_TICK_MS } = {}) {
+  if (reconcileTimer) return;
+  const tick = () => {
+    void reconcileCloudWorkers().catch(error => {
+      Logger.warn(`[云端 Worker] 巡检异常: ${error.message}`);
+    });
+  };
+  reconcileTimer = setInterval(tick, Math.max(10_000, Number(intervalMs) || RECONCILE_TICK_MS));
+  reconcileTimer.unref?.();
+  reconcileKickoff = setTimeout(tick, 15_000);
+  reconcileKickoff.unref?.();
+  Logger.info('[云端 Worker] 自动恢复巡检器已启动');
+}
+
+function stopCloudWorkerReconciler() {
+  if (reconcileTimer) clearInterval(reconcileTimer);
+  if (reconcileKickoff) clearTimeout(reconcileKickoff);
+  reconcileTimer = null;
+  reconcileKickoff = null;
+}
+
 module.exports = {
   WORKER_STATUS,
   LIGHT_DENY_TOOLS,
@@ -575,4 +746,8 @@ module.exports = {
   workerImage,
   workerRoot,
   containerName,
+  parseWorkerStates,
+  reconcileCloudWorkers,
+  startCloudWorkerReconciler,
+  stopCloudWorkerReconciler,
 };

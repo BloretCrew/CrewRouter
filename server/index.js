@@ -921,6 +921,12 @@ async function startServer(options = {}) {
         Logger.warn(`[快捷指令] 调度器启动失败: ${err.message}`);
       }
       try {
+        const { startCloudWorkerReconciler } = require('./utils/cloud-agent-workers');
+        startCloudWorkerReconciler();
+      } catch (err) {
+        Logger.warn(`[云端 Worker] 自动恢复巡检器启动失败: ${err.message}`);
+      }
+      try {
         require('./utils/automatic-billing-rates').startAutomaticBillingRatesScheduler();
       } catch (err) {
         Logger.warn(`[自动倍率] 调度器启动失败: ${err.message}`);
@@ -1047,6 +1053,7 @@ function stopServer() {
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
     stopLoadedModule('./utils/hook-notify', 'stopHookNotifyDigestScheduler'),
     stopLoadedModule('./utils/shortcut-scheduler', 'stopShortcutScheduler'),
+    stopLoadedModule('./utils/cloud-agent-workers', 'stopCloudWorkerReconciler'),
     stopLoadedModule('./utils/retention-runner', 'waitForActiveTask'),
     stopLoadedModule('./utils/policy/scheduler', 'stopPolicyScheduler'),
   ]);

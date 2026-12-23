@@ -178,4 +178,29 @@ assert.match(rootlessCommand, /chmod 700 .* && podman run -d/, 'rootless worker 
 assert.match(read('server/utils/cloud-agent-host-config.js'), /CR_CLOUD_AGENT_ROOTLESS/, 'rootless host mode must be configurable');
 assert.match(workerSource, /currentCloudAgentHostConfig\(\)/, 'worker must resolve host config from settings with env fallback');
 
+// OOM 自愈：巡检器能识别僵尸/停止的容器并自动拉起，并修复被 OOM 杀掉的
+// podman-restart.service。
+assert.match(workerSource, /OOMPolicy=continue/, 'provisioning must keep podman-restart alive across OOM');
+assert.match(workerSource, /reset-failed podman-restart\.service/, 'provisioning must clear failed restart service state');
+assert.match(workerSource, /reconcileCloudWorkers/, 'worker state must be reconciled periodically');
+assert.match(workerSource, /startCloudWorkerReconciler/, 'service startup must launch the reconciler');
+const {
+  parseWorkerStates,
+  reconcileCloudWorkers,
+} = require('../utils/cloud-agent-workers');
+const parsedStates = parseWorkerStates([
+  'worker|cr-cloud-agent-u1|running|123|1',
+  'worker|cr-cloud-agent-u3|running|456|0',
+  'worker|cr-cloud-agent-u6|exited|0|0',
+  'worker|cr-cloud-agent-u8|missing|0|0',
+  'service|podman-restart|failed',
+].join('\n'));
+assert.equal(parsedStates.workers.get('cr-cloud-agent-u1').alive, true);
+assert.equal(parsedStates.workers.get('cr-cloud-agent-u3').alive, false);
+assert.equal(parsedStates.workers.get('cr-cloud-agent-u6').state, 'exited');
+assert.equal(parsedStates.restartService, 'failed');
+assert.equal(typeof reconcileCloudWorkers, 'function', 'reconciler must be exported');
+assert.match(read('server/index.js'), /startCloudWorkerReconciler/, 'server startup must start the reconciler');
+assert.match(read('server/index.js'), /stopCloudWorkerReconciler/, 'server shutdown must stop the reconciler');
+
 console.log('Cloud agent worker contract: isolation flags, pairing, scoped credentials and secret handling verified.');
