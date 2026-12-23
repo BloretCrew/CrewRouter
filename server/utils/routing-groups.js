@@ -24,7 +24,7 @@ const GROUP_PREFIX = 'group/';
 const ROUTINGS = Object.freeze(['order', 'fastest', 'rotate', 'weighted']);
 const ROUTING_LABELS = Object.freeze({
   order: '顺序',
-  fastest: '最快优先',
+  fastest: '速度优先',
   rotate: '轮流使用',
   weighted: '按权重',
 });

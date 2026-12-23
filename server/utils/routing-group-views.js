@@ -5,10 +5,10 @@
 const { templatesOf } = require('./routing-group-templates');
 
 const NEED_TEXT = Object.freeze({
-  provider: '先接入一个供应商',
-  providers: '需要两个供应商的模型：{name} 是唯一一个',
-  cheap: '需要一个比 {name} 便宜的模型',
-  plan: '需要订阅或 Token 套餐',
+  provider: '请先接入至少一个供应商',
+  providers: '需要至少两家供应商的模型：目前只有 {name} 提供',
+  cheap: '需要一个价格低于 {name} 的模型',
+  plan: '需要至少一个订阅或 Token 套餐供应商',
 });
 
 function templateNeeds() {

@@ -1,13 +1,13 @@
 # 路由组（Routing Groups）
 
 路由组把一个或多个模型组合成一个**可被 API Key 当作单一模型请求**的虚拟模型，对外请求名为 `group/<id>`。
-组内带成员顺序、路由策略（顺序 / 最快优先 / 轮流 / 权重）、条件规则（压缩、图片、推理强度、token、来源客户端、时间窗口、意图）与六个模板（按模型目录自动挑选成员、随目录变化自动跟随）。
+组内带成员顺序、路由策略（顺序 / 速度优先 / 轮流 / 权重）、条件规则（压缩、图片、推理强度、token、来源客户端、时间窗口、意图）与六个模板（按模型目录生成成员、随目录变化自动跟随）。
 
 ## 为什么
 
-- **一个请求名背后多模型回退**：把 `group/smart-split` 放进 API Key 的模型队列或请求名映射，即可获得组内的有序失败回退，不需要客户端感知。
+- **一个请求名背后多模型回退**：把 `group/task-split` 放进 API Key 的模型队列或请求名映射，即可获得组内的有序失败回退，不需要客户端感知。
 - **按请求特征分流**：压缩请求走便宜模型、带图片或高推理强度走强模型、按时间段或来源客户端切换模型。
-- **按目录自动挑选**：模板从用户可用的模型目录（价格、发布日期、命名特征）现场推导“强模型 / 便宜模型”，模型上新或下架后组会跟着变。
+- **按目录生成**：模板从用户可用的模型目录（价格、发布日期、命名特征）推导“强模型 / 便宜模型”，模型上新或下架后组会跟着变化。
 
 ## 数据模型
 
@@ -34,21 +34,21 @@
 
 | kind | 卡片文案 | 成员与策略 |
 | --- | --- | --- |
-| `smart` | 难题给强模型，简单的给便宜模型 | `[强, 便宜]`，order；规则：compact→便宜、强支持图片而便宜不支持时 images→强、意图 hard→强 / easy→便宜；带分类器 |
-| `thrifty` | 便宜优先 | `[便宜1, 另一供应商的便宜2(可选), 强]`，order；规则：effort=high→强，按需 images→强 |
-| `steady` | 永不卡住 | 每供应商最强，最多 3 家，order |
-| `plan` | 计划优先 | 同 steady，`billing_kind='plan'` 的供应商排前，order |
-| `fast` | 最快优先 | 同 steady 成员，routing=fastest |
-| `even` | 均匀分担 | 最强模型（按 `upstream_model_id`/规范化名相同）在各供应商/账号间各取一份最多 4 个，routing=rotate |
+| `smart` | 任务难度分流 | `[强, 便宜]`，order；规则：compact→便宜、强支持图片而便宜不支持时 images→强、意图 hard→强 / easy→便宜；带分类器 |
+| `thrifty` | 低成本优先 | `[便宜1, 另一供应商的便宜2(可选), 强]`，order；规则：effort=high→强，按需 images→强 |
+| `steady` | 多供应商备用 | 每供应商最强，最多 3 家，order |
+| `plan` | 套餐供应商优先 | 同 steady，`billing_kind='plan'` 的供应商排前，order |
+| `fast` | 响应速度排序 | 同 steady 成员，routing=fastest |
+| `even` | 同模型轮询 | 最强模型（按 `upstream_model_id`/规范化名相同）在各供应商/账号间各取一份最多 4 个，routing=rotate |
 
 判定口径：
 - 非聊天模型正则剔除（embed / rerank / image / tts / whisper / audio / ocr 等）。
 - 输出价按 `output_price_per_1k_tokens × 1000` 换算每百万 token，实际价缺失时用参考价；`frontierOut = 10`，`tooDear = 100`（超过剔除）。
 - 小/极小模型词（mini / nano / flash / haiku / lite / small / air / turbo / fast / instant / tiny / highspeed）与参数量（如 `8b` ≤72 小模型，≤15b 极小）。
 - 强模型排序：已知厂商优先 → 旗舰价（≥10）优先 → 非小模型优先 → 发布更新优先 → 价格更高优先。
-- 便宜候选：排除强模型；双方有价时 `≤ strong/4`，或更便宜且便宜是小而强不是；双方无价时看 small 词。排序：已知厂商优先 → 非 tiny 优先 → 发布更新 → 价格更高（“便宜里最能打的”）。
+- 便宜候选：排除强模型；双方有价时 `≤ strong/4`，或更便宜且便宜是小而强不是；双方无价时看 small 词。排序：已知厂商优先 → 非 tiny 优先 → 发布更新 → 价格更高。
 - 分类器：优先非推理、非 tiny、有价格的最便宜模型；否则用模板的便宜模型。
-- 缺项 `need`：`provider`（先接入供应商）/ `providers`（需要两个供应商，含 `{name}`）/ `cheap`（需要更便宜的模型，含 `{name}`）/ `plan`（需要订阅或 Token 套餐）。前端按 `template_needs` 翻译。
+- 缺项 `need`：`provider`（先接入供应商）/ `providers`（需要至少两家供应商，含 `{name}`）/ `cheap`（需要价格更低的模型，含 `{name}`）/ `plan`（需要订阅或 Token 套餐供应商）。前端按 `template_needs` 翻译。
 
 模板跟随：读组时按当前目录重算有效视图（无法生成时保留原挑选）；保存时用 `picksOf` 比对提交的 members/routing/rules/classifier/weights/启用状态，一致则保持跟随，改动任一 pick 即脱离为手动组；只改 name/note 不脱离。
 

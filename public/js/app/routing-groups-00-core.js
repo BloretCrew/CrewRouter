@@ -5,8 +5,8 @@
 
   const RG_STRATEGY_HINTS = {
     order: '按成员列表顺序依次尝试，失败自动回退',
-    fastest: '优先选择最近响应最快的成员',
-    rotate: '每次请求轮换首位成员，均匀分担负载',
+    fastest: '根据最近响应速度排序，优先使用较快的成员',
+    rotate: '每次请求轮换首位成员，均衡分配请求',
     weighted: '按成员权重随机选择首位'
   };
 
@@ -107,7 +107,7 @@
               <span>${t('添加')}</span>
             </button>
             <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.openRoutingGroupEditorFromTemplate('${kind}')">
-              <span>${t('先编辑')}</span>
+              <span>${t('编辑后添加')}</span>
             </button>
           </div>
         </div>`;
@@ -118,7 +118,7 @@
       const routingLabel = group.routing_label || group.routing || '';
       const enabled = group.enabled !== false;
       const flags = [];
-      if (group.template) flags.push(`<span class="rg-badge rg-badge--template">${t('按当前模型自动挑选')}</span>`);
+      if (group.template) flags.push(`<span class="rg-badge rg-badge--template">${t('模板跟随')}</span>`);
       if (Array.isArray(group.rules) && group.rules.length) {
         flags.push(`<span class="rg-badge rg-badge--rule">${t('规则')} ${group.rules.length}</span>`);
       }
@@ -129,7 +129,7 @@
             <div class="rg-group-card__title-wrap">
               <div class="rg-group-card__name">
                 <span>${esc(group.name)}</span>
-                <span class="rg-badge">${esc(routingLabel)}</span>
+                <span class="rg-badge">${esc(t(routingLabel))}</span>
                 ${enabled ? '' : `<span class="rg-badge">${t('已停用')}</span>`}
               </div>
               <div class="rg-group-card__ref">${esc(group.ref || ('group/' + group.id))}</div>
@@ -188,7 +188,7 @@
       const templatesBlock = groups.length
         ? ''
         : `<div class="rg-templates-head">
-             <h3 class="rg-templates-title">${t('从模板开始：用你自己的模型组成，一键添加')}</h3>
+             <h3 class="rg-templates-title">${t('从模板新建分组')}</h3>
            </div>
            ${this._rgTemplatesGridHtml()}`;
 
@@ -221,7 +221,7 @@
           : `<div class="rg-empty"><p class="rg-empty__title">${t('没有匹配的分组')}</p><p class="rg-empty__desc">${t('试试其他关键词，或清除搜索')}</p></div>`)
         : `<div class="rg-empty">
              <p class="rg-empty__title">${t('还没有路由组')}</p>
-             <p class="rg-empty__desc">${t('上面的模板会按你的模型目录自动挑选成员，添加后就能在 API Key 里选择它。')}</p>
+             <p class="rg-empty__desc">${t('模板会根据当前可用模型生成成员；创建后可在 API Key 队列或请求名映射中选择该分组。')}</p>
            </div>`;
 
       const errorBlock = state.error ? `<div class="rg-error">${esc(state.error)}</div>` : '';
@@ -229,7 +229,7 @@
       setHTML(root, `
         <div class="rg-hero">
           <h2 class="rg-title">${t('路由组')}</h2>
-          <p class="rg-subtitle">${t('把多个模型组成一个路由组，在 API Key 队列或请求名映射里当作一个模型使用（请求名 group/<id>）。')}</p>
+          <p class="rg-subtitle">${t('将多个模型组合为一个路由组，在 API Key 队列或请求名映射中作为单个模型使用，请求名为 group/<id>。')}</p>
           ${templatesBlock}
           ${toolbar}
           ${errorBlock}

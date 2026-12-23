@@ -2,7 +2,7 @@
 
 // 路由组条件规则：在请求里可观察到的特征（压缩请求、带图片、推理强度、来源客户端、
 // 时间窗口、token 长度、意图）决定首选成员。规则按顺序取第一条完整匹配。
-// 与 magpie 的 Rule 对应最小子集，不含 pause/where/folders。
+// 规则条件采用最小子集，不含 pause/where/folders。
 
 const EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 const WEEKDAYS = Object.freeze(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']);

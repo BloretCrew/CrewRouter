@@ -1,36 +1,36 @@
 'use strict';
 
 // 路由组模板引擎：从用户可用的模型目录（价格、发布日期、命名特征）现场推导
-// 六个模板（对应 magpie 的 Routing recipes）：smart / thrifty / steady / plan / fast / even。
+// 六个模板：smart / thrifty / steady / plan / fast / even。
 // 不写死模型名单：哪个是强模型、哪个是便宜模型完全由目录数据算出，随目录变化跟随。
 
 const TEMPLATE_KINDS = Object.freeze(['smart', 'thrifty', 'steady', 'plan', 'fast', 'even']);
 
 const TEMPLATE_NAMES = Object.freeze({
-  smart: '难题给强模型，简单的给便宜模型',
-  thrifty: '便宜优先',
-  steady: '永不卡住',
-  plan: '计划优先',
-  fast: '最快优先',
-  even: '均匀分担',
+  smart: '任务难度分流',
+  thrifty: '低成本优先',
+  steady: '多供应商备用',
+  plan: '套餐供应商优先',
+  fast: '响应速度排序',
+  even: '同模型轮询',
 });
 
 const TEMPLATE_DESCS = Object.freeze({
-  smart: '难的任务交给最强的模型，简单的任务和压缩交给便宜模型',
-  thrifty: '先用便宜模型；需要高推理或便宜模型都失败时，交给最强的模型',
-  steady: '每家供应商最强的模型依次互为后备：一家挂了，智能体照样能用',
-  plan: '订阅和 Token 套餐优先，按量付费的密钥排在后面',
-  fast: '最近响应最快的供应商排在最前',
-  even: '最强模型，在所有提供它的供应商和账号间轮流使用',
+  smart: '按任务难度选择模型：复杂请求使用较强的模型，普通请求和压缩请求使用较便宜的模型。',
+  thrifty: '默认使用较便宜的模型；高推理强度请求或便宜模型不可用时使用较强的模型。',
+  steady: '每个供应商选取一个较强模型并按顺序互为备用，当前成员失败时自动切换到下一个。',
+  plan: '优先使用计费方式为订阅或 Token 套餐的供应商，按量付费供应商排在后面。',
+  fast: '根据最近的响应速度排列成员，优先尝试速度较快的供应商。',
+  even: '同一模型在提供它的所有供应商之间轮流使用，分散请求。',
 });
 
 const TEMPLATE_IDS = Object.freeze({
-  smart: 'smart-split',
-  thrifty: 'cheap-first',
-  steady: 'never-stuck',
-  plan: 'plan-first',
-  fast: 'fastest-first',
-  even: 'spread-evenly',
+  smart: 'task-split',
+  thrifty: 'low-cost',
+  steady: 'provider-fallback',
+  plan: 'plan-preferred',
+  fast: 'speed-sorted',
+  even: 'same-model-rotate',
 });
 
 // 意图规则文案（smart 模板的分类器在两者之间选择）

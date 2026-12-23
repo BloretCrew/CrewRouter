@@ -467,7 +467,7 @@
       if (!editor || !host) return;
       const draft = editor.draft;
       const strategies = this._rgState().data?.strategies || [
-        { value: 'order', label: '顺序' }, { value: 'fastest', label: '最快优先' },
+        { value: 'order', label: '顺序' }, { value: 'fastest', label: '速度优先' },
         { value: 'rotate', label: '轮流使用' }, { value: 'weighted', label: '按权重' }
       ];
       const memberOptions = this._rgMemberSelectOptions();
@@ -580,7 +580,7 @@
       setHTML(host, `
         <div class="rg-editor">
           ${editor.error ? `<div class="rg-editor__error" role="alert">${esc(editor.error)}</div>` : ''}
-          ${draft.template ? `<div class="rg-editor__section-hint">${t('该分组按当前模型目录自动挑选成员；修改成员、规则或路由方式后，它会变成你的手动分组。')}</div>` : ''}
+          ${draft.template ? `<div class="rg-editor__section-hint">${t('该分组跟随模板生成；修改成员、规则或路由策略后，将转为手动分组。')}</div>` : ''}
           <label class="rg-editor__field">
             <span class="rg-editor__label">${t('分组名称')}</span>
             <input id="rgEditorName" class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" placeholder="${esc(t('例如：日常编码'))}" onchange="app._rgSetField('name', this.value)">
@@ -608,7 +608,7 @@
             </div>
             <label class="rg-editor__field">
               <select class="rg-editor__select" onchange="app._rgSetField('routing', this.value)">
-                ${strategies.map(s => `<option value="${esc(s.value)}"${draft.routing === s.value ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
+                ${strategies.map(s => `<option value="${esc(s.value)}"${draft.routing === s.value ? ' selected' : ''}>${esc(t(s.label))}</option>`).join('')}
               </select>
               <span class="rg-editor__section-hint">${esc(this._rgStrategyHint(draft.routing))}</span>
             </label>
