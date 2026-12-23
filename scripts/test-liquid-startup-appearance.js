@@ -49,7 +49,6 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
           const loader = document.querySelector('.cr-console-loading');
           const box = loader?.getBoundingClientRect();
           const active = document.querySelector('.main-content > .page.active');
-          const skeleton = document.querySelector('.cr-boot-skeleton');
           const retry = document.querySelector('.cr-console-loading__retry');
           return {
             state: document.documentElement.dataset.consoleBoot,
@@ -57,7 +56,7 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
             covered: !!box && box.width >= innerWidth && box.height >= innerHeight,
             slim: !!box && box.width >= innerWidth && box.height <= 6,
             retry: retry ? getComputedStyle(retry).display : 'none',
-            skeleton: skeleton ? getComputedStyle(skeleton).display : 'none',
+            bootSkeleton: !!document.querySelector('.cr-boot-skeleton, .cr-boot-nav-skeleton'),
             activePage: active?.id || null,
           };
         });
@@ -66,7 +65,7 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
         assert.equal(before.covered, false);
         assert.equal(before.slim, true);
         assert.equal(before.retry, 'none');
-        assert.equal(before.skeleton, 'none');
+        assert.equal(before.bootSkeleton, false);
         assert.ok(before.activePage, 'active page should render before the auth request settles');
         release();
         await page.waitForFunction(() => document.documentElement.dataset.consoleBoot === 'ready' && window.CrewRouterThemes?.active === 'liquid');

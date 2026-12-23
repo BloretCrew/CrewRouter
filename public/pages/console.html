@@ -27,7 +27,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
     <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
-<link rel="stylesheet" href="/css/console-startup.css?v=5">
+<link rel="stylesheet" href="/css/console-startup.css?v=6">
   <style id="cr-critical-boot">
     /* Critical first paint: styles resolve first, then the interface reveals top-to-bottom. */
     html[data-console-boot="loading"] body { background-color: #dfe7ec; }
@@ -51,32 +51,9 @@
     @keyframes cr-boot-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
     .cr-console-loading__retry { display: none; }
     html[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
-    .cr-boot-skeleton { display: none; }
-    html[data-console-boot="loading"]:not(.cr-boot-shell) .main-content > .page.active { display: none !important; }
-    html[data-console-boot="loading"]:not(.cr-boot-shell) .main-content > .cr-boot-skeleton { display: grid; gap: 16px; }
-    .cr-boot-skeleton__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .cr-boot-skeleton__block {
-      min-block-size: 112px; border-radius: 20px;
-      background: linear-gradient(100deg, rgba(120, 130, 145, 0.12) 20%, rgba(120, 130, 145, 0.2) 45%, rgba(120, 130, 145, 0.12) 70%);
-      background-size: 220% 100%;
-      animation: cr-boot-sheen 1.6s linear infinite, cr-skeleton-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-      animation-delay: 0s, calc(var(--i, 0) * 70ms);
-    }
-    .cr-boot-skeleton__block--hero { min-block-size: 148px; }
-    .cr-boot-skeleton__block--wide { min-block-size: 64px; }
-    .cr-boot-skeleton__grid .cr-boot-skeleton__block { min-block-size: 132px; }
-    @keyframes cr-skeleton-rise {
-      from { opacity: 0; translate: 0 15px; scale: 0.992; }
-      to { opacity: 1; translate: 0 0; scale: 1; }
-    }
-    html[data-theme="dark"] .cr-boot-skeleton__block,
-    html[data-blora-color-scheme="dark"] .cr-boot-skeleton__block {
-      background: linear-gradient(100deg, rgba(255, 255, 255, 0.07) 20%, rgba(255, 255, 255, 0.14) 45%, rgba(255, 255, 255, 0.07) 70%);
-      background-size: 220% 100%;
-    }
-    @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after, .cr-boot-skeleton__block { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after { animation: none; } }
   </style>
-  <script src="/js/console-startup.js?v=4"></script>
+  <script src="/js/console-startup.js?v=5"></script>
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
@@ -194,11 +171,7 @@
         </div>
       </div>
 
-      <div class="cr-boot-nav-skeleton" aria-hidden="true">
-        <span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span><span style="--i:5"></span><span style="--i:6"></span>
-      </div>
-
-      <nav class="sidebar-nav" hidden>
+      <nav class="sidebar-nav">
         <div class="nav-section">
           <div class="nav-item" data-page="modelLibrary">
             <span data-fluent-icon="library-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -302,16 +275,6 @@
             <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
           </button>
         </div>
-      </div>
-
-      <div class="cr-boot-skeleton" aria-hidden="true">
-        <div class="cr-boot-skeleton__block cr-boot-skeleton__block--hero" style="--i:0"></div>
-        <div class="cr-boot-skeleton__grid">
-          <div class="cr-boot-skeleton__block" style="--i:1"></div>
-          <div class="cr-boot-skeleton__block" style="--i:2"></div>
-          <div class="cr-boot-skeleton__block" style="--i:3"></div>
-        </div>
-        <div class="cr-boot-skeleton__block cr-boot-skeleton__block--wide" style="--i:4"></div>
       </div>
 
       <!-- 模型库页面 (CrewRouter) - 首页 -->
@@ -2076,6 +2039,34 @@
         </div>
         <div id="mobileBrowseGroups" class="mobile-browse-groups"></div>
       </div>
+    <script>
+      // Activate the restored page before first paint so its sections can cascade in with CSS.
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var raw = String(location.hash || '').replace(/^#/, '').split('/')[0];
+        var aliases = { dashboard: 'modelLibrary', home: 'modelLibrary', myProviders: 'myUpstream', myTeamModels: 'myUpstream', adminDashboard: 'adminStats', adminUserGroups: 'adminTeams' };
+        var isAdmin = document.body.classList.contains('blora-admin-page');
+        var page = params.has('adminSettings') ? 'adminSettings' : (params.has('settings') ? 'settings' : (aliases[raw] || raw || (isAdmin ? 'adminStats' : 'modelLibrary')));
+        var target = document.getElementById(page + 'Page');
+        if (!target || !target.classList.contains('page')) {
+          page = isAdmin ? 'adminStats' : 'modelLibrary';
+          target = document.getElementById(page + 'Page');
+        }
+        if (!target || target.classList.contains('active')) return;
+        document.querySelectorAll('.main-content > .page.active').forEach(function (el) { el.classList.remove('active'); });
+        target.classList.add('active');
+        document.querySelectorAll('.nav-item.active').forEach(function (el) { el.classList.remove('active'); });
+        var nav = document.querySelector('.nav-item[data-page="' + page.replace(/["\\]/g, '\\$&') + '"]');
+        if (nav) nav.classList.add('active');
+        var label = nav && (nav.querySelector('[data-i18n]') || nav).textContent.trim();
+        if (label) {
+          var title = document.getElementById('pageTitle');
+          if (title) title.textContent = label;
+          var mobileTitle = document.getElementById('mobilePageTitle');
+          if (mobileTitle) mobileTitle.textContent = label;
+        }
+      }());
+    </script>
     </main>
 
     <!-- 移动端底部悬浮 Tab 栏 -->
