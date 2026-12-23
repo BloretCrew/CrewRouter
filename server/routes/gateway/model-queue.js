@@ -41,6 +41,14 @@ async function getAuthorizedModelIds(userId, modelIds) {
 
 async function refreshApiUserModelAuthorization(apiUser) {
   if (apiUser.oauthAuthorizationId != null) return;
+  const virtualModelIdFromRef = (ref) => {
+    const value = String(ref || '').trim();
+    const lower = value.toLowerCase();
+    if (lower.startsWith('virtual/')) return value.slice(8).trim();
+    if (lower.startsWith('group/')) return value.slice(6).trim();
+    return '';
+  };
+  const virtualModelRef = (id) => `virtual/${id}`;
   const readSnapshot = includeRequestBindings => pool.query(
     `SELECT ak.current_model_id, ak.fusion_panel_models, ak.fusion_judge_model_id, ak.fusion_outer_model_id,
             ak.enabled, ak.expires_at, ak.signature_enabled, ak.signature_template,
@@ -92,24 +100,30 @@ async function refreshApiUserModelAuthorization(apiUser) {
   const authorized = await require('../../utils/resolved-model-access').getAuthorizedModelMatches(
     pool, apiUser.userId, [...allConfiguredIds, ...mappingIds], { allowUpstream: true }
   );
-  // 路由组引用（group/<id>）不是 models 表中的行：按 routing_groups 归属与启停判定可用性。
-  const groupRefIds = [...new Set([...allConfiguredIds, ...mappingIds].map(id => require('../../utils/routing-groups').groupIdFromRef(id)).filter(Boolean))];
-  const allowedGroupIds = new Set();
-  if (groupRefIds.length > 0) {
+  // 虚拟模型引用（virtual/<id>，兼容旧 group/<id>）不是 models 表中的行：
+  // 仅当对应快捷指令归属当前用户且快捷指令与 virtual_model 触发器均启用时可用。
+  const virtualRefIds = [...new Set([...allConfiguredIds, ...mappingIds].map(id => virtualModelIdFromRef(id)).filter(Boolean))];
+  const allowedVirtualRefs = new Set();
+  if (virtualRefIds.length > 0) {
     try {
-      const groupRows = await pool.query(
-        `SELECT id FROM routing_groups
-          WHERE id = ANY($1::text[]) AND enabled = TRUE
-            AND (user_id IS NULL OR user_id = $2)`,
-        [groupRefIds, apiUser.userId]
+      const virtualRows = await pool.query(
+        `SELECT s.id FROM shortcuts s
+           JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model'
+          WHERE s.id = ANY($1::text[]) AND s.enabled = TRUE AND t.enabled = TRUE
+            AND s.user_id = $2`,
+        [virtualRefIds, apiUser.userId]
       );
-      for (const row of groupRows.rows) allowedGroupIds.add(require('../../utils/routing-groups').groupRefName(row.id));
+      for (const row of virtualRows.rows) allowedVirtualRefs.add(virtualModelRef(row.id));
     } catch (_) { /* 表尚未建立时按未授权处理 */ }
   }
-  const isAuthorizedId = id => authorized.has(String(id).trim()) || allowedGroupIds.has(String(id).trim());
+  const isAuthorizedVirtualRef = id => {
+    const idStr = String(id).trim();
+    const vid = virtualModelIdFromRef(idStr);
+    return vid ? allowedVirtualRefs.has(virtualModelRef(vid)) : false;
+  };
+  const isAuthorizedId = id => authorized.has(String(id).trim()) || isAuthorizedVirtualRef(id);
   const allowedMappingIds = new Set(mappingIds.filter(id => {
-    const gid = require('../../utils/routing-groups').groupIdFromRef(id);
-    if (gid) return allowedGroupIds.has(String(id).trim());
+    if (virtualModelIdFromRef(id)) return isAuthorizedVirtualRef(id);
     return authorized.get(id)?.upstreamOnly === false;
   }));
   apiUser.modelAuthorization = {
@@ -158,6 +172,9 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   const meta = clientMetaFromReq(req, metadata);
   const requestSource = normalizeRequestSource(meta.requestSource);
   const requestedModel = String((typeof req?._requestedModel === 'string' ? req._requestedModel : '') || (typeof req?.body?.model === 'string' ? req.body.model : '') || (typeof metadata?.model === 'string' ? metadata.model : '')).trim();
+  if (apiUser?.internalModelOverride === true) {
+    return { queue: requestedModel ? [requestedModel] : resolveModelQueue(apiUser), requestSource, harnessOverride: false };
+  }
   if (req?.policyDecision?.modelQueueOverride?.length) {
     return { queue: req.policyDecision.modelQueueOverride, requestSource, harnessOverride: false, policyOverride: true, requestedModelName: requestedModel };
   }

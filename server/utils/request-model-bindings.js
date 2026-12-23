@@ -26,8 +26,8 @@ function normalizeRequestModelName(rawName) {
   if (RESERVED_FUSION_NAME.test(requestModelName)) {
     return { error: `请求名为 ${requestModelName}，与保留的 Fusion 路由名称冲突` };
   }
-  if (/^group\//i.test(requestModelName)) {
-    return { error: '请求名不能以 group/ 开头，这是路由组保留前缀' };
+  if (/^(?:virtual|group)\//i.test(requestModelName)) {
+    return { error: '请求名不能以 virtual/ 或 group/ 开头，这是虚拟模型保留前缀' };
   }
   return { requestModelName: requestModelName.toLowerCase() };
 }

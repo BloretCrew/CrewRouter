@@ -25,7 +25,7 @@ const LOADER_FILE = path.join(ROOT, 'server', 'frontend-loader.js');
 // on idle once the core is ready).
 const CONSOLE_ROUTES = Object.freeze({
   modelLibrary: ['console-stats-bento'],
-  routingGroups: ['console-routing-groups'],
+  shortcuts: ['console-shortcuts'],
   myUpstream: [],
   apiKeys: [],
   stats: ['console-stats-ui'],
@@ -101,8 +101,10 @@ const CONSOLE_LAZY_URLS = new Set([
   '/js/blora-agent.js',
   '/js/blora-agent-watch.js',
   '/js/model-trace.js',
-  '/js/app/routing-groups-00-core.js',
-  '/js/app/routing-groups-01-editor.js'
+  '/js/app/shortcuts-00-core.js',
+  '/js/app/shortcuts-01-editor.js',
+  '/js/app/shortcuts-02-route-action.js',
+  '/js/app/shortcuts-03-runs.js'
 ]);
 
 const ADMIN_LAZY_URLS = new Set([
@@ -138,7 +140,7 @@ const CONSOLE_LAZY_CSS = new Set([
   '/css/leaderboard-blora.css',
   '/css/balance-blora.css',
   '/css/suites-blora.css',
-  '/css/routing-groups.css',
+  '/css/shortcuts.css',
   '/css/audit-logs-blora.css',
   '/css/settings.css',
   '/css/settings-blora.css',
@@ -182,7 +184,7 @@ const CONSOLE_LAZY_GROUPS = Object.freeze([
   { name: 'console-stats-ui', kind: 'js', urls: ['/js/stats-mobile-ios27.js', '/js/multi-dimension-chart.js', '/js/provider-quota-overview.js', '/js/provider-quota-stats.js', '/js/quota-cycle-report.js'], deps: ['console-core', 'console-stats-bento'] },
   { name: 'console-sessions', kind: 'js', urls: ['/js/vendor/marked.min.js'], deps: ['console-core'] },
   { name: 'console-agent', kind: 'js', urls: ['/js/blora-step-up.js', '/js/ba-pty.js', '/js/ba-right-panel.js', '/js/blora-agent.js', '/js/blora-agent-watch.js'], deps: ['console-core'] },
-  { name: 'console-routing-groups', kind: 'js', urls: ['/js/app/routing-groups-00-core.js', '/js/app/routing-groups-01-editor.js'], deps: ['console-core'] },
+  { name: 'console-shortcuts', kind: 'js', urls: ['/js/app/shortcuts-00-core.js', '/js/app/shortcuts-01-editor.js', '/js/app/shortcuts-02-route-action.js', '/js/app/shortcuts-03-runs.js'], deps: ['console-core'] },
   { name: 'console-model-trace', kind: 'js', urls: ['/js/model-trace.js'], deps: ['console-core'], module: true }
 ]);
 

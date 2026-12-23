@@ -65,7 +65,7 @@ const BUILTIN_CLIENTS = Object.freeze([
     type: 'public',
     first_party: true,
     enabled: true,
-    scopes: Object.freeze(['gateway:invoke', 'console:read', 'keys:manage', 'connector:manage']),
+    scopes: Object.freeze(['gateway:invoke', 'console:read', 'keys:manage', 'connector:manage', 'shortcuts:manage']),
     redirect_uris: Object.freeze([]),
     allow_loopback_any_path: false,
     description: 'Blora Agent 设备码登录、模型调用、本人模型路由与本机远程连接',
@@ -88,6 +88,7 @@ const SCOPE_DEFINITIONS = Object.freeze({
   'admin:manage': Object.freeze({ description: '执行账户角色允许的管理员操作', assignable: false }),
   'console:read': Object.freeze({ description: '读取控制台数据', assignable: true }),
   'connector:manage': Object.freeze({ description: '允许本机 Blora 连接器接入并接受远程运行与审批', assignable: true }),
+  'shortcuts:manage': Object.freeze({ description: '创建、修改和运行快捷指令与虚拟模型', assignable: true }),
 });
 
 const ASSIGNABLE_SCOPES = Object.freeze(

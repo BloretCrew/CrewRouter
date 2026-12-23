@@ -37,13 +37,14 @@ test('blora-agent is a builtin first-party public client with connector scope', 
   assert.equal(client.first_party, true);
   assert.equal(client.builtin, true);
   assert.equal(client.enabled, true);
-  assert.deepEqual([...client.scopes], ['gateway:invoke', 'console:read', 'keys:manage', 'connector:manage']);
+  assert.deepEqual([...client.scopes], ['gateway:invoke', 'console:read', 'keys:manage', 'connector:manage', 'shortcuts:manage']);
   assert.equal(
-    clients.normalizeScopeRequest('gateway:invoke console:read keys:manage connector:manage', client),
-    'gateway:invoke console:read keys:manage connector:manage'
+    clients.normalizeScopeRequest('gateway:invoke console:read keys:manage connector:manage shortcuts:manage', client),
+    'gateway:invoke console:read keys:manage connector:manage shortcuts:manage'
   );
   assert.equal(clients.normalizeScopeRequest('events:report', client), null);
   assert.equal(clients.SCOPE_DEFINITIONS['connector:manage'].assignable, true);
+  assert.equal(clients.SCOPE_DEFINITIONS['shortcuts:manage'].assignable, true);
 });
 
 test('enrollment switch removes connector:manage from blora-agent only', async () => {

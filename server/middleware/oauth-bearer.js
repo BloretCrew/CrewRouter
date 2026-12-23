@@ -121,7 +121,7 @@ async function authenticateOAuthAccessToken(req, res, next) {
       return await require('../routes/gateway/auth').validateOAuthGateway(req, res, proceed, auth, required);
     }
     const { validateBoundApiKey } = require('../routes/api');
-    return await validateBoundApiKey(req, res, proceed, { keyId: row.api_key_id, userId: row.user_id });
+    return await validateBoundApiKey(req, res, proceed, { keyId: row.api_key_id, userId: row.user_id, clientId: row.client_id });
   } catch (err) {
     Logger.error('[OAuth鉴权] 错误:', err.message);
     return deny(503, 'auth_unavailable');

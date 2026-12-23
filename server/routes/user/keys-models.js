@@ -24,68 +24,37 @@ const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
 
 const MAX_MODEL_QUEUE_SIZE = 10;
 
-/** API Key 模型库可选项中的路由组：user 拥有/可见的启用组，带成员摘要。 */
-async function listUserRoutingGroupsForKey(db, ownerUserId, apiKeyId) {
-  try {
-    const r = await db.query(
-      'SELECT id, name, enabled, routing, members, template FROM routing_groups WHERE (user_id IS NULL OR user_id = $1) AND enabled = TRUE ORDER BY name',
-      [ownerUserId]
-    );
-    return r.rows.map(row => {
-      const members = Array.isArray(row.members) ? row.members : [];
-      return {
-        id: require('../../utils/routing-groups').groupRefName(row.id),
-        model_id: require('../../utils/routing-groups').groupRefName(row.id),
-        name: row.name || row.id,
-        provider: 'routing_group',
-        provider_name: '路由组',
-        series: 'routing-group',
-        icon_url: '',
-        upstream_model_id: row.id,
-        description: `路由组 · ${members.length} 个成员`,
-        is_routing_group: true,
-        routing_group: { id: row.id, routing: row.routing, member_count: members.length, template: row.template || '' },
-        assigned: false,
-        sort_order: null,
-      };
-    });
-  } catch (_) {
-    return [];
-  }
+const { listVirtualModels, findVirtualModel, virtualModelIdFromRef } = require('../../utils/virtual-models');
+
+/** API Key 模型库可选项中的虚拟模型：用户本人启用的虚拟模型。 */
+async function listVirtualModelsForKey(db, ownerUserId, apiKeyId) {
+  const models = await listVirtualModels(db, ownerUserId);
+  return models.map(vm => ({
+    ...vm,
+    assigned: false,
+    sort_order: null,
+  }));
 }
 
-/** 路由组引用 group/<id> 是否可被发起者使用；是则返回组行。 */
-async function findUserGroupId(groupRef, ownerUserId, db = pool) {
-  const gid = require('../../utils/routing-groups').groupIdFromRef(groupRef);
-  if (!gid) return null;
-  try {
-    const r = await db.query(
-      'SELECT id, name, enabled, user_id, members FROM routing_groups WHERE id = $1',
-      [gid]
-    );
-    const row = r.rows[0];
-    if (!row) return null;
-    if (row.user_id != null && Number(row.user_id) !== Number(ownerUserId)) return null;
-    return row;
-  } catch (_) {
-    return null;
-  }
+/** 虚拟模型引用是否可被发起者使用；是则返回模型条目。 */
+async function findUserVirtualModel(modelRef, ownerUserId, db = pool) {
+  if (!virtualModelIdFromRef(modelRef)) return null;
+  const found = await findVirtualModel(db, ownerUserId, modelRef);
+  return found?.model || null;
 }
 
-/** 校验模型（或路由组引用）是否可被 Key 发起者使用（与默认模型队列一致） */
+/** 校验模型（或虚拟模型引用）是否可被 Key 发起者使用（与默认模型队列一致） */
 async function assertOwnerCanUseModel(modelId, ownerUserId, db = pool) {
-  const groupRef = require('../../utils/routing-groups').groupIdFromRef(modelId);
-  if (groupRef) {
-    const group = await findUserGroupId(modelId, ownerUserId, db);
-    if (!group) return { error: `路由组不存在: ${modelId}`, status: 404 };
-    if (group.enabled === false) return { error: `路由组已停用: ${modelId}`, status: 400 };
+  if (virtualModelIdFromRef(modelId)) {
+    const vm = await findUserVirtualModel(modelId, ownerUserId, db);
+    if (!vm) return { error: `虚拟模型不存在: ${modelId}`, status: 404 };
+    if (vm.enabled === false) return { error: `虚拟模型已停用: ${modelId}`, status: 400 };
     return {
       row: {
-        id: modelId,
-        name: group.name || groupRef,
-        provider_name: '路由组',
-        upstream_model_id: modelId,
-        is_routing_group: true,
+        ...vm,
+        provider_name: vm.provider_name || '虚拟模型',
+        upstream_model_id: vm.virtual_model?.id || modelId,
+        is_virtual_model: true,
       },
     };
   }
@@ -134,26 +103,20 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
        ORDER BY akm.sort_order ASC, akm.id ASC`,
       [apiKeyId]
     );
-    const queueGroupRows = await listUserRoutingGroupsForKey(pool, keyAccess.owner_user_id, apiKeyId);
-    const queueGroupById = new Map(queueGroupRows.map(g => [String(g.id), g]));
+    const queueVirtualRows = await listVirtualModelsForKey(pool, keyAccess.owner_user_id, apiKeyId);
+    const queueVirtualById = new Map(queueVirtualRows.map(vm => [String(vm.virtual_model?.id || ''), vm]));
     const queue = queueResult.rows.map((row, idx) => {
-      const groupOption = queueGroupById.get(String(row.model_id));
-      if (groupOption) {
+      const vmId = virtualModelIdFromRef(row.model_id);
+      const vmOption = vmId ? queueVirtualById.get(String(vmId)) : null;
+      if (vmOption) {
         return {
+          ...vmOption,
           model_id: row.model_id,
           id: row.model_id,
-          name: groupOption.name,
-          provider: 'routing_group',
-          provider_name: '路由组',
+          provider: 'virtual-model',
+          provider_name: '虚拟模型',
           provider_base_url: '',
-          series: 'routing-group',
-          icon_url: '',
-          upstream_model_id: groupOption.routing_group?.id || row.model_id,
-          alias: '',
-          benchmark_rankings: null,
-          is_routing_group: true,
-          routing_group: groupOption.routing_group,
-          sort_order: row.sort_order != null ? row.sort_order : idx
+          sort_order: row.sort_order != null ? row.sort_order : idx,
         };
       }
       return {
@@ -204,12 +167,12 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
 
     await attachBenchmarkRankings(pool, result.rows);
     await attachModelSeriesIcons(pool, result.rows);
-    const groupRows = await listUserRoutingGroupsForKey(pool, keyAccess.owner_user_id, apiKeyId);
+    const virtualRows = await listVirtualModelsForKey(pool, keyAccess.owner_user_id, apiKeyId);
     res.json({
       models: result.rows.map(row => ({
         ...row,
         benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
-      })).concat(groupRows),
+      })).concat(virtualRows),
       queue
     });
   } catch (error) {
@@ -252,11 +215,10 @@ router.put('/api-keys/:id/models', requireAuth, auditMiddleware(ACTIONS.API_KEY_
 
       // 校验每个模型存在、供应商启用，且属于发起者可用的 Team。
       for (const mid of orderedIds) {
-        const groupRefId = require('../../utils/routing-groups').groupIdFromRef(mid);
-        if (groupRefId) {
-          const group = await findUserGroupId(mid, keyAccess.owner_user_id, db);
-          if (!group) return res.status(404).json({ error: `路由组不存在: ${mid}` });
-          if (group.enabled === false) return res.status(400).json({ error: `路由组已停用: ${mid}` });
+        if (virtualModelIdFromRef(mid)) {
+          const vm = await findUserVirtualModel(mid, keyAccess.owner_user_id, db);
+          if (!vm) return res.status(404).json({ error: `虚拟模型不存在: ${mid}` });
+          if (vm.enabled === false) return res.status(400).json({ error: `虚拟模型已停用: ${mid}` });
           continue;
         }
         const modelCheck = await db.query(
@@ -454,28 +416,29 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
         ORDER BY m.name`, [access.owner_user_id]),
     ]);
     const models = modelRows.rows;
-    const bindingGroupOptions = await listUserRoutingGroupsForKey(pool, access.owner_user_id, req.params.id);
-    const bindingGroupById = new Map(bindingGroupOptions.map(g => [String(g.id), g]));
+    const virtualOptions = await listVirtualModelsForKey(pool, access.owner_user_id, req.params.id);
+    const virtualOptionById = new Map(virtualOptions.map(vm => [String(vm.virtual_model?.id || ''), vm]));
     const bindings = bindingRows.rows.map(row => {
-      const groupOption = bindingGroupById.get(String(row.model_id));
-      if (groupOption) {
+      const vmId = virtualModelIdFromRef(row.model_id);
+      const vmOption = vmId ? virtualOptionById.get(String(vmId)) : null;
+      if (vmOption) {
         return {
           request_model_name: row.request_model_name,
           requestModelName: row.request_model_name,
           harness: row.harness,
           model_id: row.model_id,
           modelId: row.model_id,
-          name: groupOption.name,
-          series: 'routing-group',
+          name: vmOption.name,
+          series: 'virtual-model',
           icon_url: '',
-          upstream_model_id: groupOption.routing_group?.id || row.model_id,
-          alias: '',
+          upstream_model_id: vmOption.virtual_model?.id || row.model_id,
+          alias: vmOption.alias || vmOption.name,
           benchmark_rankings: null,
-          provider_name: '路由组',
+          provider_name: '虚拟模型',
           provider_base_url: '',
-          providerName: '路由组',
-          is_routing_group: true,
-          routing_group: groupOption.routing_group,
+          providerName: '虚拟模型',
+          is_virtual_model: true,
+          virtual_model: vmOption.virtual_model,
           created_at: row.created_at,
           createdAt: row.created_at,
           last_used_at: row.last_used_at,
@@ -512,8 +475,8 @@ router.get('/api-keys/:id/request-model-bindings', requireAuth, async (req, res)
     }
     res.json({
       bindings,
-      models: bindingGroupOptions.concat(models),
-      routing_group_targets: bindingGroupOptions.map(g => ({ id: g.id, name: g.name, routing: g.routing_group?.routing || 'order', member_count: g.routing_group?.member_count || 0 })),
+      models: virtualOptions.concat(models),
+      virtual_model_targets: virtualOptions.map(vm => ({ id: vm.id, name: vm.name, routing: vm.virtual_model?.routing || '', member_count: vm.virtual_model?.member_count || 0 })),
       available_harnesses: HARNESS_SOURCES.map(harness => ({ id: harness, label: sourceLabel(harness) })),
     });
   } catch (error) {

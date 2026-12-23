@@ -5,6 +5,76 @@ const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, valida
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 const { normalizeExternalRankings, attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
 const { attachModelSeriesIcons } = require('../../../utils/model-series');
+const { listVirtualModels, virtualModelIdFromRef, findVirtualModel, VIRTUAL_PROVIDER_ID, VIRTUAL_PROVIDER_NAME, VIRTUAL_SERIES } = require('../../../utils/virtual-models');
+
+function virtualModelToLibraryModel(vm, team) {
+  return {
+    model_id: vm.id,
+    id: vm.id,
+    name: vm.name,
+    alias: vm.alias || vm.name,
+    provider: 'virtual-model',
+    provider_id: VIRTUAL_PROVIDER_ID,
+    provider_name: VIRTUAL_PROVIDER_NAME,
+    provider_base_url: '',
+    provider_format: '',
+    provider_notes: '',
+    provider_enabled: true,
+    series: VIRTUAL_SERIES,
+    series_name: VIRTUAL_PROVIDER_NAME,
+    description: vm.description || '',
+    icon_url: '',
+    series_icon_url: '',
+    input_price_per_1k_tokens: null,
+    output_price_per_1k_tokens: null,
+    cached_output_price_per_1k_tokens: null,
+    reference_input_price_per_1k_tokens: null,
+    reference_output_price_per_1k_tokens: null,
+    reference_cached_output_price_per_1k_tokens: null,
+    upstream_model_id: vm.virtual_model?.id || vm.id,
+    enabled: true,
+    created_by: null,
+    billing_mode: null,
+    model_multiplier: 1,
+    completion_multiplier: 1,
+    cache_multiplier: 1,
+    image_ratio: 1,
+    rate_limit_rpm: null,
+    rate_limit_tpm: null,
+    thinking_model_id: null,
+    non_thinking_model_id: null,
+    custom_order: false,
+    is_hidden: false,
+    is_starred: false,
+    is_virtual_model: true,
+    virtual_model: vm.virtual_model,
+    team_id: team?.id ?? null,
+    team_name: team?.name || '',
+    is_personal: team ? !!team.is_personal : true,
+    is_default: team ? !!team.is_default : false,
+    test_ok: null,
+    test_latency_ms: null,
+    test_tokens_per_second: null,
+    test_total_tokens: null,
+    test_error: null,
+    test_tested_at: null,
+    benchmark_rankings: [],
+  };
+}
+
+function matchesVirtualFilters(vm, { search, series, provider, providerId, teamId, starredOnly, freeOnly, testFilter, tagFilter } = {}) {
+  if (starredOnly || testFilter !== 'all' || (tagFilter && tagFilter !== 'all')) return false;
+  if (providerId && providerId !== 'all' && providerId !== VIRTUAL_PROVIDER_ID) return false;
+  if (provider && provider !== 'all' && provider !== VIRTUAL_PROVIDER_NAME && provider !== 'virtual-model') return false;
+  if (teamId && teamId !== 'all' && !/^\d+$/.test(String(teamId))) return false;
+  if (series && series !== 'all' && String(series).toLowerCase() !== VIRTUAL_SERIES) return false;
+  if (search) {
+    const q = String(search).toLowerCase();
+    const hay = `${vm.name} ${vm.id} ${vm.description || ''} ${VIRTUAL_PROVIDER_NAME}`.toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
 
 router.get('/model-library', requireAuth, async (req, res) => {
   try {
@@ -61,14 +131,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
         ORDER BY (upo.sort_order IS NULL) ASC, upo.sort_order ASC, p.name ASC
       `, [team.id, userId]);
 
-      teamsWithModels.push({
-        team_id: team.id,
-        team_name: team.name,
-        team_description: team.description,
-        is_personal: team.is_personal || false,
-        is_default: team.is_default || false,
-        custom_order: team.custom_sort_order != null,
-        providers: providersResult.rows.map(row => {
+      const teamProviders = providersResult.rows.map(row => {
           const total = parseInt(row.model_count, 10) || 0;
           const visibleTotal = parseInt(row.visible_model_count, 10) || 0;
           const hiddenTotal = parseInt(row.hidden_model_count, 10) || 0;
@@ -99,7 +162,36 @@ router.get('/model-library', requireAuth, async (req, res) => {
             models: [],
             models_loaded: false
           };
-        })
+        });
+      if (team.is_personal) {
+        const virtualModels = await listVirtualModels(pool, userId);
+        if (virtualModels.length > 0) {
+          teamProviders.push({
+            provider_id: VIRTUAL_PROVIDER_ID,
+            provider_name: VIRTUAL_PROVIDER_NAME,
+            provider_notes: '由你的快捷指令发布的虚拟模型，仅你本人可见',
+            provider_enabled: true,
+            is_hidden: false,
+            is_virtual_provider: true,
+            model_count: virtualModels.length,
+            visible_model_count: virtualModels.length,
+            hidden_model_count: 0,
+            series_count: 1,
+            custom_order: false,
+            test_summary: { total: virtualModels.length, tested: 0, success: 0, failed: 0, untested: virtualModels.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
+            models: virtualModels.map(vm => virtualModelToLibraryModel(vm, team)),
+            models_loaded: true
+          });
+        }
+      }
+      teamsWithModels.push({
+        team_id: team.id,
+        team_name: team.name,
+        team_description: team.description,
+        is_personal: team.is_personal || false,
+        is_default: team.is_default || false,
+        custom_order: team.custom_sort_order != null,
+        providers: teamProviders
       });
     }
 
@@ -154,6 +246,9 @@ router.get('/model-library', requireAuth, async (req, res) => {
         WHERE ut.user_id = $1 AND tm.enabled = TRUE AND m.enabled = TRUE
       `, [userId]);
       totalModels = countOnly.rows[0]?.total_models || 0;
+      const personalTeam = teams.find(team => team.is_personal);
+      const personalVirtual = personalTeam ? await listVirtualModels(pool, userId) : [];
+      totalModels += personalVirtual.length;
       const seriesRaw = metaResult.rows[0]?.series_list || [];
       availableSeries = (Array.isArray(seriesRaw) ? seriesRaw : [])
         .filter(s => s && String(s).trim())
@@ -529,15 +624,36 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     await attachBenchmarkRankings(pool, models);
     await attachModelSeriesIcons(pool, models);
 
+    let mergedTotal = total;
+    const personalTeam = await pool.query(
+      'SELECT t.id, t.name, t.is_personal, t.is_default FROM teams t JOIN user_teams ut ON ut.team_id = t.id WHERE ut.user_id = $1 AND t.is_personal = TRUE LIMIT 1',
+      [userId]
+    ).then(r => r.rows[0]).catch(() => null);
+    if (personalTeam && (!teamId || teamId === 'all' || String(personalTeam.id) === String(teamId))) {
+      const virtualModels = (await listVirtualModels(pool, userId))
+        .filter(vm => matchesVirtualFilters(vm, { search, series, provider, providerId, teamId, starredOnly, freeOnly, testFilter, tagFilter }));
+      if (virtualModels.length) {
+        mergedTotal += virtualModels.length;
+        if (page === 1) {
+          models.unshift(...virtualModels.map(vm => ({
+            ...virtualModelToLibraryModel(vm, personalTeam),
+            provider_format: '',
+            provider_notes: '',
+            provider_icon_url: '',
+          })));
+        }
+      }
+    }
+
     res.json({
       models,
       pagination: {
         page,
         limit,
-        total,
-        total_pages: Math.ceil(total / limit) || 1,
+        total: mergedTotal,
+        total_pages: Math.ceil(mergedTotal / limit) || 1,
         has_prev: page > 1,
-        has_next: offset + models.length < total
+        has_next: offset + models.length < mergedTotal
       }
     });
   } catch (error) {
@@ -568,6 +684,31 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
     );
     if (membership.rows.length === 0) {
       return res.status(403).json({ error: '无权访问该 Team' });
+    }
+
+    if (providerId === VIRTUAL_PROVIDER_ID) {
+      const teamInfo = await pool.query('SELECT id, name, is_personal, is_default FROM teams WHERE id = $1', [teamId]);
+      const team = teamInfo.rows[0];
+      if (!team?.is_personal) return res.status(403).json({ error: '虚拟模型仅在个人 Team 可见' });
+      let virtualModels = await listVirtualModels(pool, userId);
+      virtualModels = virtualModels.filter(vm => matchesVirtualFilters(vm, { search, series }));
+      const totalVirtual = virtualModels.length;
+      const paged = virtualModels.slice(offset, offset + limit).map(vm => virtualModelToLibraryModel(vm, team));
+      if (sort === 'name_desc') paged.reverse();
+      return res.json({
+        team_id: teamId,
+        provider_id: VIRTUAL_PROVIDER_ID,
+        provider_name: VIRTUAL_PROVIDER_NAME,
+        models: paged,
+        pagination: {
+          page,
+          limit,
+          total: totalVirtual,
+          total_pages: Math.ceil(totalVirtual / limit) || 1,
+          has_prev: page > 1,
+          has_next: offset + paged.length < totalVirtual
+        }
+      });
     }
 
     const queryParams = [teamId, providerId, userId];

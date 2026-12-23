@@ -2,7 +2,7 @@
 
 // 路由组响应视图辅助：模板结果与缺项文案码。
 
-const { templatesOf } = require('./routing-group-templates');
+const { templatesOf } = require('./shortcut-route-templates');
 
 const NEED_TEXT = Object.freeze({
   provider: '请先接入至少一个供应商',

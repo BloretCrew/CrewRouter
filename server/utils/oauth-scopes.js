@@ -1,12 +1,12 @@
 'use strict';
 
 const CLI_SCOPES = Object.freeze(['gateway:invoke', 'events:report', 'console:read', 'console:write', 'keys:manage',
-  'providers:manage', 'authorizations:manage', 'admin:manage', 'connector:manage']);
+  'providers:manage', 'authorizations:manage', 'admin:manage', 'connector:manage', 'shortcuts:manage']);
 // Reporting usage events is deliberately not high risk; the console/admin scopes are.
 // connector:manage lets a client enroll this machine as a remotely driven
 // connector, so it requires the same step-up as console scopes.
 const HIGH_RISK_SCOPES = new Set(['console:read', 'console:write', 'keys:manage',
-  'providers:manage', 'authorizations:manage', 'admin:manage', 'connector:manage']);
+  'providers:manage', 'authorizations:manage', 'admin:manage', 'connector:manage', 'shortcuts:manage']);
 
 function accountScopes(scope, user) {
   return String(scope || '').split(/\s+/).filter(s => s && (s !== 'admin:manage' || user.is_admin === true));
@@ -30,6 +30,7 @@ function consoleScope(method, pathname) {
   if (permission.group === 'keys' && id !== 'keys.read') return 'keys:manage';
   // Provider responses may contain upstream credentials, including on GET.
   if (id.startsWith('providers.') || id === 'models.write') return 'providers:manage';
+  if (id.startsWith('shortcuts.')) return method === 'GET' || method === 'HEAD' ? 'console:read' : 'shortcuts:manage';
   if (permission.group === 'gateway' || id === 'events.report') return null;
   return method === 'GET' || method === 'HEAD' ? 'console:read' : 'console:write';
 }

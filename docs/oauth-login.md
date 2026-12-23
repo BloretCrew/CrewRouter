@@ -293,7 +293,7 @@
 | `crewrouter-desktop` | CrewRouter Desktop | 公共 | `events:report` | 任意 loopback 路径 |
 | `crewrouter-helper` | CrewRouter Helper | 公共 | `events:report` | 任意 loopback 路径 |
 | `crewrouter-cli` | CrewRouter CLI | 公共 | 网关、控制台及角色可委托的管理权限 | 任意 loopback 路径 |
-| `blora-agent` | Blora Agent | 公共 | `gateway:invoke console:read keys:manage connector:manage` | 无回调（仅设备码） |
+| `blora-agent` | Blora Agent | 公共 | `gateway:invoke console:read keys:manage connector:manage shortcuts:manage` | 无回调（仅设备码） |
 
 第三方客户端分两类：
 
@@ -316,6 +316,7 @@ scope：
 | `gateway:invoke` | 通过网关调用模型 | `/v1/*` 网关端点 | 是 |
 | `console:read` | 读取控制台基础数据 | 已开放的只读控制台接口 | 是 |
 | `connector:manage` | 自助注册并管理本机连接器 | `/api/user/connectors/*` | 是 |
+| `shortcuts:manage` | 创建、修改和运行快捷指令与虚拟模型 | `/api/user/shortcuts*`（非 GET） | 是 |
 | `console:write` | 修改控制台业务设置 | 已开放的写入接口 | 否 |
 | `keys:manage` | 管理 API Key 和密钥 | Key 管理接口 | 否 |
 | `providers:manage` | 管理供应商和模型，读取供应商凭据 | 供应商和模型管理接口 | 否 |
@@ -433,7 +434,7 @@ scope：
 
 `blora-agent` 内置客户端通过一次设备授权同时获得模型网关与远程连接能力：
 
-1. 设备码申请 scope 为 `gateway:invoke console:read keys:manage connector:manage`；
+1. 设备码申请 scope 为 `gateway:invoke console:read keys:manage connector:manage shortcuts:manage`；
 2. 用户在设备授权页选择绑定 Key，并在同一页面完成一次 Passkey/TOTP step-up（`connector:manage`、`keys:manage` 均属高风险 scope）；
 3. 设备用 access token 调用 `POST /api/user/connectors/enroll`，body `{ name, platform, version, previousConnectorId? }`；端点只接受 `req.authActor.type === 'oauth_app'` 且 scope 含 `connector:manage`；
 4. 响应 `{ connectorId, token, wsUrl, replacedConnectorId }`，`token` 原文只出现一次；随后用该 `crc_` 令牌连接 `wsUrl`；

@@ -102,6 +102,8 @@ async function handleAnthropicMessage(req, res) {
     for (const [header, value] of Object.entries(requestExtensions.headers || {})) { try { res.setHeader(header, value); } catch {} }
     return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
   }
+  const shortcutEntry = await require('./shortcut-entry').applyShortcutEntry(req, res, { protocol: 'anthropic', requestType: 'anthropic' });
+  if (shortcutEntry.handled) return;
   const safeguardsRequested = safeguardsAtEntry || autoModeSafeguardsRequested(req);
 
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）

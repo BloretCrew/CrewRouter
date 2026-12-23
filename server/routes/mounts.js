@@ -59,6 +59,7 @@ const REAL_MOUNTS = [
   { id: 'sessions-view', mount: '/api/user', module: './sessions-view', feature: 'management', runtime: 'index' },
   { id: 'inject-prompts', mount: '/api/user', module: './inject-prompts', feature: 'management', runtime: 'index' },
   { id: 'client-events', mount: '/api/client-events', module: './client-events', feature: 'events', runtime: 'index' },
+  { id: 'shortcut-webhooks', mount: '/api/shortcuts', module: './shortcut-webhooks', feature: 'public', runtime: 'index' },
   { id: 'playground', mount: '/api/playground', module: './playground', feature: 'tools', runtime: 'index' },
   { id: 'conversations', mount: '/api/conversations', module: './conversations', feature: 'tools', runtime: 'index' },
   { id: 'agent', mount: '/api/agent', module: './agent', feature: 'tools', runtime: 'index' },

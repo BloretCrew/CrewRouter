@@ -2,7 +2,7 @@
 
 // 路由组的意图分类器：用一个很短的请求让所选分类器模型判断用户本轮消息属于哪个意图。
 // 失败放行（fail-open）：任何异常/超时都返回空意图，由调用方按默认顺序路由。
-// 需要与网关内其他内部调用一样记录（request_type = 'routing_group_classifier'）。
+// 需要与网关内其他内部调用一样记录（request_type = 'shortcut_classifier'）。
 
 const crypto = require('crypto');
 const { pool } = require('../models/database');
@@ -197,15 +197,15 @@ async function classifyIntent(group, intents, userText, opts = {}) {
       body: bodyText,
       agent: proxyInfo?.agent,
       signal: AbortSignal.timeout(CLASSIFY_TIMEOUT_MS),
-      requestContext: { upstreamAttempts: 0, requestId: crypto.randomUUID(), purpose: 'routing_group_classifier' },
+      requestContext: { upstreamAttempts: 0, requestId: crypto.randomUUID(), purpose: 'shortcut_classifier' },
     });
     if (response.ok) {
       data = await response.json();
     } else {
-      Logger.warn(`[RoutingGroup] 分类器返回 ${response.status}: ${model.provider_name}(${model.provider_id})`);
+      Logger.warn(`[Shortcut] 分类器返回 ${response.status}: ${model.provider_name}(${model.provider_id})`);
     }
   } catch (error) {
-    Logger.warn(`[RoutingGroup] 分类器调用失败: ${error.message}`);
+    Logger.warn(`[Shortcut] 分类器调用失败: ${error.message}`);
   }
   const latency = Date.now() - start;
   const content = data ? spec.parse(data) : '';
@@ -214,7 +214,7 @@ async function classifyIntent(group, intents, userText, opts = {}) {
   try {
     await recordClassifierUsage({ db, model, format, data, content, latency, opts });
   } catch (error) {
-    Logger.warn(`[路由组分类器] 记录用量失败: ${error.message}`);
+    Logger.warn(`[快捷指令分类器] 记录用量失败: ${error.message}`);
   }
   return { intent, classifier: classifierId, userText };
 }
@@ -229,7 +229,7 @@ async function recordClassifierUsage({ db, model, format, data, content, latency
   await db.query(
     `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
        cached_tokens, provider_id, request_type, latency_ms, request_source, response, plugin_meta)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'routing_group_classifier', $9, 'internal', $10, $11::jsonb)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'shortcut_classifier', $9, 'internal', $10, $11::jsonb)`,
     [
       opts.userId,
       model.id,
@@ -241,7 +241,7 @@ async function recordClassifierUsage({ db, model, format, data, content, latency
       model.provider_id,
       latency,
       String(content || '').slice(0, 500),
-      JSON.stringify({ routing_group: { group_id: opts.groupMeta?.groupId || '', classifier: model.id, kind: 'classifier' } }),
+      JSON.stringify({ shortcut: { shortcut_id: opts.groupMeta?.groupId || '', action_id: opts.groupMeta?.actionId || '', classifier: model.id, kind: 'classifier' } }),
     ]
   ).catch(() => {});
 }

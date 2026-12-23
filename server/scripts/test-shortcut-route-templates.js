@@ -13,7 +13,7 @@ const {
   templatesOf,
   makeTemplate,
   bareModel,
-} = require('../utils/routing-group-templates');
+} = require('../utils/shortcut-route-templates');
 
 function model(id, opts = {}) {
   return {

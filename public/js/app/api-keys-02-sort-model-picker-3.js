@@ -70,11 +70,12 @@ copyFullKey(key, btnEl) {
         const selectedModel = queue[0] || assignedModels.find(m => m.assigned);
         const tags = tagsRes && tagsRes.ok ? await tagsRes.json().catch(() => []) : [];
 
-        const routingGroupModels = assignedModels.filter(m => m && m.is_routing_group);
+        const virtualModels = assignedModels.filter(m => m && (m.is_virtual_model || m.is_routing_group));
         this._keyModelPicker = {
           keyId,
           data: libraryData,
-          routingGroups: routingGroupModels,
+          routingGroups: virtualModels,
+          virtualModels,
           queue: queue.map(m => ({
             ...m,
             id: String(m.model_id || m.id),
@@ -348,7 +349,7 @@ copyFullKey(key, btnEl) {
       }
       const providerSelect = document.getElementById('keyModelPickerProvider');
       if (providerSelect) {
-        const groupLabel = t('路由组');
+        const groupLabel = t('虚拟模型');
         const hasGroups = Array.isArray(ctx.routingGroups) && ctx.routingGroups.length > 0;
         setHTML(providerSelect, '<blora-option value="all">' + t('全部供应商') + '</blora-option>' +
           (hasGroups ? `<blora-option value="${escapeHtml(groupLabel)}">${escapeHtml(groupLabel)}</blora-option>` : '') +

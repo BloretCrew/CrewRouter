@@ -16,11 +16,13 @@ const {
   makeTemplate,
   buildCatalog,
   bareModel,
-} = require('./routing-group-templates');
-const { matchRule, intentsOf, normalizeRule } = require('./routing-group-rules');
+} = require('./shortcut-route-templates');
+const { matchRule, intentsOf, normalizeRule } = require('./shortcut-route-rules');
 const Logger = require('../logger');
 
-const GROUP_PREFIX = 'group/';
+const VIRTUAL_PREFIX = 'virtual/';
+const LEGACY_GROUP_PREFIX = 'group/';
+const GROUP_PREFIX = VIRTUAL_PREFIX;
 const ROUTINGS = Object.freeze(['order', 'fastest', 'rotate', 'weighted']);
 const ROUTING_LABELS = Object.freeze({
   order: '顺序',
@@ -29,15 +31,20 @@ const ROUTING_LABELS = Object.freeze({
   weighted: '按权重',
 });
 
+function virtualModelRefName(id) {
+  return `${VIRTUAL_PREFIX}${id}`;
+}
 function groupRefName(id) {
-  return `${GROUP_PREFIX}${id}`;
+  return virtualModelRefName(id);
 }
 
 /** 从对外请求名解析组 id：'group/<id>' → '<id>'；不是组返回 ''。 */
 function groupIdFromRef(ref) {
   const s = String(ref || '').trim();
-  if (!s.toLowerCase().startsWith(GROUP_PREFIX)) return '';
-  return s.slice(GROUP_PREFIX.length).trim();
+  const low = s.toLowerCase();
+  if (low.startsWith(VIRTUAL_PREFIX)) return s.slice(VIRTUAL_PREFIX.length).trim();
+  if (low.startsWith(LEGACY_GROUP_PREFIX)) return s.slice(LEGACY_GROUP_PREFIX.length).trim();
+  return '';
 }
 
 function slugify(name) {
@@ -274,23 +281,42 @@ function resetStrategyState() {
   probeState.clear();
 }
 
-async function nextRotateCursor(db, groupId, size) {
+function parseStateKey(stateKey) {
+  const raw = String(stateKey || '');
+  const i = raw.indexOf(':');
+  return i > 0 ? { shortcutId: raw.slice(0, i), actionId: raw.slice(i + 1) || 'route' } : { shortcutId: raw, actionId: 'route' };
+}
+
+async function nextRotateCursor(db, stateKey, size) {
   if (size <= 0) return 0;
-  let cur = rotateState.get(groupId);
+  const { shortcutId, actionId } = parseStateKey(stateKey);
+  let cur = rotateState.get(stateKey);
   if (cur === undefined) {
     try {
-      const r = await db.query('UPDATE routing_groups SET rotate_cursor = rotate_cursor + 1 WHERE id = $1 RETURNING rotate_cursor', [groupId]);
-      cur = Number(r.rows[0]?.rotate_cursor) || 0;
+      const r = await db.query(
+        `SELECT (value #>> '{}')::int AS cursor FROM shortcut_runtime_state
+          WHERE shortcut_id = $1 AND action_id = $2 AND key = 'rotate_cursor'`,
+        [shortcutId, actionId]
+      );
+      cur = Number(r.rows[0]?.cursor) || 0;
+      if (r.rows[0]) cur += 1;
     } catch (_) {
       cur = 0;
     }
   } else {
     cur = cur + 1;
-    if (cur % 100 === 0) {
-      try { db.query('UPDATE routing_groups SET rotate_cursor = $2 WHERE id = $1', [groupId, cur]).catch(() => {}); } catch (_) {}
-    }
   }
-  rotateState.set(groupId, cur);
+  if (cur % 100 === 0) {
+    try {
+      db.query(
+        `INSERT INTO shortcut_runtime_state (shortcut_id, action_id, key, value, updated_at)
+         VALUES ($1, $2, 'rotate_cursor', $3::jsonb, NOW())
+         ON CONFLICT (shortcut_id, action_id, key) DO UPDATE SET value = $3::jsonb, updated_at = NOW()`,
+        [shortcutId, actionId, JSON.stringify(cur)]
+      ).catch(() => {});
+    } catch (_) {}
+  }
+  rotateState.set(stateKey, cur);
   return cur % size;
 }
 
@@ -316,7 +342,7 @@ async function loadRecentSpeeds(db, modelIds) {
       if (ttft > 0 || tps > 0) map.set(r.model_id, { ttft, tps });
     }
   } catch (error) {
-    Logger.warn(`[RoutingGroup] 读取近期速度失败: ${error.message}`);
+    Logger.warn(`[Shortcut] 读取近期速度失败: ${error.message}`);
   }
   return map;
 }
@@ -333,13 +359,15 @@ function estimateSpeedMs(speed) {
  * 按策略排列可用成员（成员已过滤为启用且可用的 model id 列表）。
  * @returns {Promise<string[]>}
  */
-async function orderMembers(group, modelIds, { db = pool, speeds } = {}) {
+async function orderMembers(group, modelIds, { db = pool, speeds, dryRun = false } = {}) {
   const routing = group.routing || 'order';
   const ids = modelIds.slice();
   if (ids.length <= 1) return ids;
+  const stateKey = group.stateKey || String(group.id || 'route');
 
   if (routing === 'rotate') {
-    const cursor = await nextRotateCursor(db, group.id, ids.length);
+    if (dryRun) return ids;
+    const cursor = await nextRotateCursor(db, stateKey, ids.length);
     if (cursor === 0) return ids;
     return [...ids.slice(cursor), ...ids.slice(0, cursor)];
   }
@@ -387,15 +415,15 @@ async function orderMembers(group, modelIds, { db = pool, speeds } = {}) {
     }
     let ordered = grouped.concat(unmeasured.map(x => x.id));
     // 探针：每 5 次请求让一个未测速成员排第一（避免未被测到的永远排在后面）
-    if (unmeasured.length > 0) {
-      const st = probeState.get(group.id) || { n: 0, turns: 0 };
+    if (unmeasured.length > 0 && !dryRun) {
+      const st = probeState.get(stateKey) || { n: 0, turns: 0 };
       st.n += 1;
       if (st.n % 5 === 0) {
         const probe = unmeasured[st.turns % unmeasured.length].id;
         st.turns += 1;
         ordered = [probe, ...ordered.filter(x => x !== probe)];
       }
-      probeState.set(group.id, st);
+      probeState.set(stateKey, st);
     }
     return ordered;
   }
@@ -582,8 +610,9 @@ function invalidateTurnLocksForGroup(groupId) {
 
 // ---------------- 展开 ----------------
 
-function loadGroupById(db, groupId) {
-  return db.query('SELECT * FROM routing_groups WHERE id = $1', [groupId]).then(r => groupFromRow(r.rows[0] || null));
+async function loadShortcutById(db, shortcutId) {
+  const r = await db.query('SELECT * FROM shortcuts WHERE id = $1', [shortcutId]);
+  return r.rows[0] || null;
 }
 
 /**
@@ -595,7 +624,7 @@ function loadGroupById(db, groupId) {
  * }
  * @returns {Promise<{members: string[], meta: {groupId, strategy, rule, useEffort, intent, classifierUsed}>}>}
  */
-async function expandGroup(params) {
+async function expandRoute(params) {
   const {
     db = pool, group, userId, requestBody, agent = '', apiKeyId = 0, sessionKey = '',
     classify = null, dryRun = false,
@@ -634,7 +663,7 @@ async function expandGroup(params) {
       const order = ids.slice();
       const picked = order.filter(id => lockEntry.picked.includes(id));
       const rest = order.filter(id => !lockEntry.picked.includes(id));
-      const ordered = await orderMembers(group, [...picked, ...rest], { db });
+      const ordered = await orderMembers(group, [...picked, ...rest], { db, dryRun });
       if (!dryRun) setTurnLock(apiKeyId, sessionKey, lockEntry);
       return {
         members: ordered,
@@ -658,7 +687,7 @@ async function expandGroup(params) {
           intent = res;
         }
       } catch (error) {
-        Logger.warn(`[RoutingGroup] 意图分类失败（按默认路由）: ${error.message}`);
+        Logger.warn(`[Shortcut] 意图分类失败（按默认路由）: ${error.message}`);
       }
     }
   }
@@ -666,7 +695,7 @@ async function expandGroup(params) {
   matched = matchRule(group.rules, ctxWithIntent);
 
   // 按策略排出基础顺序
-  const baseOrdered = await orderMembers(group, ids, { db });
+  const baseOrdered = await orderMembers(group, ids, { db, dryRun });
 
   let finalOrder = baseOrdered;
   if (matched && matched.uses && matched.uses.length > 0) {
@@ -699,7 +728,10 @@ async function expandGroup(params) {
 }
 
 module.exports = {
+  VIRTUAL_PREFIX,
+  LEGACY_GROUP_PREFIX,
   GROUP_PREFIX,
+  virtualModelRefName,
   ROUTINGS,
   ROUTING_LABELS,
   TEMPLATE_NAMES,
@@ -728,8 +760,9 @@ module.exports = {
   setTurnLock,
   clearTurnLocks,
   invalidateTurnLocksForGroup,
-  loadGroupById,
-  expandGroup,
+  loadShortcutById,
+  expandRoute,
+  expandGroup: expandRoute,
   resetStrategyState,
   sha1,
 };

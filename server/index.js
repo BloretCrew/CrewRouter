@@ -915,6 +915,12 @@ async function startServer(options = {}) {
         Logger.warn(`[网关同步] 调度器启动失败: ${err.message}`);
       }
       try {
+        const { startShortcutScheduler } = require('./utils/shortcut-scheduler');
+        startShortcutScheduler();
+      } catch (err) {
+        Logger.warn(`[快捷指令] 调度器启动失败: ${err.message}`);
+      }
+      try {
         require('./utils/automatic-billing-rates').startAutomaticBillingRatesScheduler();
       } catch (err) {
         Logger.warn(`[自动倍率] 调度器启动失败: ${err.message}`);
@@ -1040,6 +1046,7 @@ function stopServer() {
     stopLoadedModule('./utils/plugin-store-updater', 'stop'),
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
     stopLoadedModule('./utils/hook-notify', 'stopHookNotifyDigestScheduler'),
+    stopLoadedModule('./utils/shortcut-scheduler', 'stopShortcutScheduler'),
     stopLoadedModule('./utils/retention-runner', 'waitForActiveTask'),
     stopLoadedModule('./utils/policy/scheduler', 'stopPolicyScheduler'),
   ]);

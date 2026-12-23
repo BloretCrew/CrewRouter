@@ -2202,6 +2202,69 @@
           ]
         }
       ]
+    },
+    {
+      "id": "shortcuts",
+      "name": "快捷指令",
+      "description": "创建、运行快捷指令，管理触发器与虚拟模型。",
+      "permissions": [
+        {
+          "id": "shortcuts.read",
+          "name": "读取快捷指令",
+          "description": "查看快捷指令、模板、草稿预览与运行历史",
+          "routes": [
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/shortcuts"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/shortcuts/*"
+            },
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/user/shortcuts/preview"
+            }
+          ]
+        },
+        {
+          "id": "shortcuts.write",
+          "name": "管理快捷指令",
+          "description": "创建、修改、删除、运行快捷指令并轮换 Webhook 令牌",
+          "routes": [
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/user/shortcuts"
+            },
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/user/shortcuts/*"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/user/shortcuts/*"
+            },
+            {
+              "methods": [
+                "DELETE"
+              ],
+              "path": "/api/user/shortcuts/*"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -43,6 +43,7 @@ function csrfProtection(req, res, next) {
   // set by resolveRequestAuth only after the key passed lifecycle checks.
   if (['api_key', 'oauth_app'].includes(req.authActor?.type)) return next();
   const path = `${String(req.baseUrl || '').replace(/\/+$/, '')}${String(req.path || '').toLowerCase()}`.replace(/\/+$/, '');
+  if (req.method === 'POST' && /^\/api\/shortcuts\/hooks\/[^/]+\/[^/]+$/.test(path)) return next();
   if (req.method === 'POST' && TOKEN_ENDPOINTS.has(path)) return next();
   if (req.method === 'POST' && APPLE_FORM_POST_ENDPOINTS.has(path)) return next();
   if (req.method === 'POST' && SESSION_AUTH_ENDPOINTS.has(path) && req.session.user) {

@@ -68,6 +68,8 @@ async function handleResponses(req, res) {
     return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
   }
   if (!Object.prototype.hasOwnProperty.call(req, '_requestedModel')) req._requestedModel = req.body?.model;
+  const shortcutEntry = await require('./shortcut-entry').applyShortcutEntry(req, res, { protocol: 'responses', requestType: 'responses' });
+  if (shortcutEntry.handled) return;
 
   // 吞图：剥离 input 中的图片并注入提示（默认禁用）；须在转换/透传前执行
   applySwallowImagesIfEnabled(req);

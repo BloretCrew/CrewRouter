@@ -95,6 +95,10 @@ const ACTIONS = {
   ROUTING_GROUP_CREATE: 'routing_group.create',
   ROUTING_GROUP_UPDATE: 'routing_group.update',
   ROUTING_GROUP_DELETE: 'routing_group.delete',
+  SHORTCUT_CREATE: 'shortcut.create',
+  SHORTCUT_UPDATE: 'shortcut.update',
+  SHORTCUT_DELETE: 'shortcut.delete',
+  SHORTCUT_RUN: 'shortcut.run',
 
   // 会话级 sudo / 二次验证
   SECURITY_SUDO_GRANT: 'security.sudo_grant',

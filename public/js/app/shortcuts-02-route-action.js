@@ -1,4 +1,4 @@
-// public/js/app/routing-groups-01-editor.js — 路由组编辑器、成员选择与顺序预览。
+// public/js/app/shortcuts-02-route-action.js — 路由动作编辑器、成员选择与顺序预览。
 (function (parts) {
   'use strict';
 
@@ -71,6 +71,28 @@
       return this._rgEditor || null;
     },
 
+    openRouteActionEditor(action, onSave) {
+      const config = clone(action?.config || {});
+      const draft = {
+        id: action?.id || 'route',
+        name: '',
+        note: '',
+        enabled: true,
+        routing: config.routing || 'order',
+        members: (config.members || []).map(m => ({ model_id: m.model_id || m, enabled: m.enabled !== false, weight: m.weight || 1 })),
+        rules: clone(config.rules || []),
+        classifier: config.classifier || '',
+        template: config.template || ''
+      };
+      this._openRgEditorWithDraft(draft, true, { embedded: true, onSave: (routeConfig) => {
+        if (action) {
+          action.config = { ...routeConfig, id: undefined };
+          delete action.config.id;
+        }
+        if (typeof onSave === 'function') onSave(routeConfig);
+      } });
+    },
+
     _rgCatalogById() {
       const state = this._rgState();
       const map = new Map();
@@ -106,6 +128,10 @@
       };
       this._rgTemplateDialog?.close?.();
       this._rgTemplateDialog = null;
+      if (typeof this.openShortcutEditorFromTemplate === 'function') {
+        this.openShortcutEditorFromTemplate(kind);
+        return;
+      }
       this._openRgEditorWithDraft(draft, true);
     },
 
@@ -127,7 +153,7 @@
       }
       const group = (state.data?.groups || []).find(g => String(g.id) === String(id));
       if (!group) {
-        this.showToast(t('路由组不存在'), 'error');
+        this.showToast(t('快捷指令不存在'), 'error');
         return;
       }
       const draft = {
@@ -144,15 +170,17 @@
       this._openRgEditorWithDraft(draft, false);
     },
 
-    _openRgEditorWithDraft(draft, isNew) {
+    _openRgEditorWithDraft(draft, isNew, options = {}) {
       const dialog = Dialog.showModal({
-        title: `<span>${esc(isNew ? t('新建路由组') : t('编辑路由组'))}</span>`,
+        title: `<span>${esc(options.embedded ? t('编辑路由动作') : (isNew ? t('新建快捷指令') : t('编辑快捷指令')))}</span>`,
         width: 'min(760px, 96vw)',
         content: `<div id="rgEditorBody"></div>`
       });
       this._rgEditor = {
         id: isNew ? '' : draft.id,
         isNew: !!isNew,
+        embedded: !!options.embedded,
+        onSave: typeof options.onSave === 'function' ? options.onSave : null,
         draft,
         error: '',
         preview: null,
@@ -448,8 +476,8 @@
     },
 
     _rgIssueLabel(issue) {
-      if (issue === 'missing') return t('路由组不存在');
-      if (issue === 'disabled') return t('路由组已停用');
+      if (issue === 'missing') return t('快捷指令不存在');
+      if (issue === 'disabled') return t('快捷指令已停用');
       if (issue === 'no_members') return t('没有可用成员');
       return String(issue || '');
     },
@@ -611,22 +639,22 @@
       setHTML(host, `
         <div class="rg-editor">
           ${editor.error ? `<div class="rg-editor__error" role="alert">${esc(editor.error)}</div>` : ''}
-          ${editor.id ? `<div class="rg-editor__ref-row">
+          ${editor.id && !editor.embedded ? `<div class="rg-editor__ref-row">
             <span class="rg-editor__ref-label">${t('请求名')}</span>
-            <code class="rg-editor__ref-code">group/${esc(editor.id)}</code>
-            <button type="button" class="rg-editor__ref-copy" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app.copyRoutingGroupRef('${esc(editor.id)}')">
+            <code class="rg-editor__ref-code">virtual/${esc(editor.id)}</code>
+            <button type="button" class="rg-editor__ref-copy" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app.copyShortcutRef('${esc(editor.id)}')">
               <span data-fluent-icon="copy-16-regular" data-fluent-size="14" aria-hidden="true"></span>
             </button>
           </div>` : ''}
           ${draft.template ? `<div class="rg-editor__section-hint">${t('该分组跟随模板生成；修改成员、规则或路由策略后，将转为手动分组。')}${templateInfo?.name ? ` · ${t('当前模板')}：${esc(t(templateInfo.name))}` : ''}</div>` : ''}
-          <label class="rg-editor__field">
-            <span class="rg-editor__label">${t('分组名称')}</span>
+          ${editor.embedded ? '' : `<label class="rg-editor__field">
+            <span class="rg-editor__label">${t('快捷指令名称')}</span>
             <input id="rgEditorName" class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" placeholder="${esc(t('例如：日常编码'))}" onchange="app._rgSetField('name', this.value)">
           </label>
           <label class="rg-editor__field">
             <span class="rg-editor__label">${t('备注（可选）')}</span>
-            <input id="rgEditorNote" class="rg-editor__input" type="text" maxlength="2000" value="${esc(draft.note || '')}" placeholder="${esc(t('这个分组用来做什么'))}" onchange="app._rgSetField('note', this.value)">
-          </label>
+            <input id="rgEditorNote" class="rg-editor__input" type="text" maxlength="2000" value="${esc(draft.note || '')}" placeholder="${esc(t('这个快捷指令用来做什么'))}" onchange="app._rgSetField('note', this.value)">
+          </label>`}
 
           <div class="rg-editor__section">
             <div class="rg-editor__section-head">
@@ -687,7 +715,7 @@
           <div class="rg-editor__actions">
             <button type="button" class="blora-button" data-variant="secondary" onclick="app._rgCloseEditor()">${esc(t('取消'))}</button>
             <button type="button" class="blora-button" data-variant="primary" id="rgEditorSaveBtn" onclick="app._rgSaveEditor()" ${editor.saving ? 'disabled' : ''}>
-              ${editor.saving ? esc(t('保存中...')) : esc(t('保存'))}
+              ${editor.saving ? esc(t('保存中...')) : esc(editor.embedded ? t('应用') : t('保存'))}
             </button>
           </div>
         </div>`);
@@ -764,9 +792,17 @@
         return;
       }
       try {
-        const result = await this._rgApi('/api/user/routing-groups/preview', {
+        const sample = previewSampleBody(editor.previewSample);
+        const result = await this._rgApi('/api/user/shortcuts/preview', {
           method: 'POST',
-          body: { group: { ...draft, name: draft.name || 'preview' }, sample: previewSampleBody(editor.previewSample) }
+          body: {
+            shortcut: {
+              name: draft.name || 'preview',
+              config: { actions: [{ id: 'route', type: 'route', config: { routing: draft.routing, members: draft.members, rules: draft.rules, classifier: draft.classifier, template: draft.template } }] }
+            },
+            input: { text: (sample.messages || []).map(m => m.content).join('\n') },
+            sample
+          }
         });
         if (this._rgEditorState() !== editor) return;
         editor.preview = result;
@@ -800,29 +836,40 @@
         return;
       }
       if (!draft.members.length) {
-        editor.error = t('路由组至少需要 1 个成员');
+        editor.error = t('路由动作至少需要 1 个成员');
         this._renderRgEditor();
+        return;
+      }
+      if (editor.onSave) {
+        editor.onSave({
+          routing: draft.routing,
+          members: draft.members,
+          rules: draft.rules,
+          classifier: draft.classifier,
+          template: draft.template
+        });
+        this._rgCloseEditor();
         return;
       }
       editor.saving = true;
       editor.error = '';
       this._renderRgEditor();
       try {
-        let result;
+        const payload = {
+          name: draft.name,
+          description: draft.note || '',
+          enabled: true,
+          config: { actions: [{ id: 'route', type: 'route', config: { routing: draft.routing, members: draft.members, rules: draft.rules, classifier: draft.classifier, template: draft.template } }] },
+          triggers: [{ type: 'virtual_model', enabled: true, config: { name: draft.name } }]
+        };
         if (editor.id) {
-          result = await this._rgApi(`/api/user/routing-groups/${encodeURIComponent(editor.id)}`, {
-            method: 'PUT',
-            body: { group: draft }
-          });
+          await this._rgApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}`, { method: 'PUT', body: payload });
         } else {
-          result = await this._rgApi('/api/user/routing-groups', {
-            method: 'POST',
-            body: { group: draft }
-          });
+          await this._rgApi('/api/user/shortcuts', { method: 'POST', body: payload });
         }
         this._rgCloseEditor();
-        this.showToast(`${t('路由组已保存')}：${result.group?.name || draft.name}`, 'success');
-        await this.loadRoutingGroups();
+        this.showToast(`${t('快捷指令已保存')}：${draft.name}`, 'success');
+        await this.loadShortcuts();
       } catch (error) {
         const current = this._rgEditorState();
         if (current === editor) {

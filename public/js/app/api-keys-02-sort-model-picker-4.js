@@ -27,7 +27,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
       if (providerFilter !== 'all') this._ensureKeyPickerProviderModelsLoadedByName(providerFilter);
 
       const routingGroups = (ctx.routingGroups || []).filter(group => {
-        if (providerFilter !== 'all' && providerFilter !== '路由组' && providerFilter !== t('路由组')) return false;
+        if (providerFilter !== 'all' && providerFilter !== '虚拟模型' && providerFilter !== t('虚拟模型') && providerFilter !== 'virtual-model') return false;
         if (search && !`${group.name} ${group.id}`.toLowerCase().includes(search)) return false;
         return true;
       });
@@ -91,7 +91,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
         params.set('limit', '40');
         const q = (ctx.search || '').trim();
         if (q) params.set('q', q);
-        if (ctx.providerFilter && ctx.providerFilter !== 'all' && ctx.providerFilter !== '路由组' && ctx.providerFilter !== t('路由组')) params.set('provider', ctx.providerFilter);
+        if (ctx.providerFilter && ctx.providerFilter !== 'all' && ctx.providerFilter !== '虚拟模型' && ctx.providerFilter !== t('虚拟模型') && ctx.providerFilter !== 'virtual-model') params.set('provider', ctx.providerFilter);
         if (ctx.seriesFilter && ctx.seriesFilter !== 'all') params.set('series', ctx.seriesFilter);
         if (ctx.testFilter && ctx.testFilter !== 'all') params.set('test', ctx.testFilter);
         if (ctx.providerTagFilter && ctx.providerTagFilter !== 'all') params.set('tag', ctx.providerTagFilter);
@@ -109,7 +109,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
         ctx._globalSearchModels = models;
         const ql = (ctx.search || '').trim().toLowerCase();
         const matchedGroups = (ctx.routingGroups || []).filter(group => {
-          if (ctx.providerFilter && ctx.providerFilter !== 'all' && ctx.providerFilter !== '路由组' && ctx.providerFilter !== t('路由组')) return false;
+          if (ctx.providerFilter && ctx.providerFilter !== 'all' && ctx.providerFilter !== '虚拟模型' && ctx.providerFilter !== t('虚拟模型') && ctx.providerFilter !== 'virtual-model') return false;
           if (!ql) return true;
           return `${group.name} ${group.id}`.toLowerCase().includes(ql);
         });
@@ -125,14 +125,14 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
           return;
         }
         const matchedGroupTeam = matchedGroups.length ? [{
-          team_id: '__routing_groups__',
-          team_name: t('路由组'),
+          team_id: '__virtual_models__',
+          team_name: t('虚拟模型'),
           models: matchedGroups
         }] : [];
 
         // 扁平结果：按 team 分组后直接列模型（不走供应商展开）
         const teamMap = new Map();
-        if (matchedGroupTeam.length) teamMap.set('__routing_groups__', matchedGroupTeam[0]);
+        if (matchedGroupTeam.length) teamMap.set('__virtual_models__', matchedGroupTeam[0]);
         for (const model of models) {
           const tid = model.team_id;
           if (!teamMap.has(tid)) {
@@ -227,8 +227,8 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
         ? `<div class="model-library-team rg-key-picker-team">
             <div class="model-library-team-header" style="cursor:default;">
               <span class="collapse-icon" data-fluent-icon="navigation-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-              <h3>${t('路由组')}</h3>
-              <span class="blora-badge team-badge" data-variant="info">${escapeHtml(t('路由组'))}</span>
+              <h3>${t('虚拟模型')}</h3>
+              <span class="blora-badge team-badge" data-variant="info">${escapeHtml(t('虚拟模型'))}</span>
             </div>
             <div class="model-library-list">${routingGroups.map(group => {
               const queueIndex = (this._keyModelPicker?.queue || []).findIndex(m => String(m?.id) === String(group.id));
@@ -242,7 +242,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
                       <span class="rg-key-picker-badge" data-fluent-icon="navigation-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                       <span>${escapeHtml(group.name || group.id)}</span>
                       <div class="model-item-badges">
-                        <span class="blora-badge" data-variant="info">${escapeHtml(t('路由组'))}</span>
+                        <span class="blora-badge" data-variant="info">${escapeHtml(t('虚拟模型'))}</span>
                         <span class="blora-badge" data-variant="neutral">${escapeHtml(group.id)}</span>
                         <span class="blora-badge" data-variant="neutral">${escapeHtml(String(meta.member_count || 0))} ${escapeHtml(t('个成员'))}</span>
                       </div>

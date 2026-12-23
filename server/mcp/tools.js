@@ -578,6 +578,141 @@ const TOOL_DEFINITIONS = [
     },
   },
 
+  // 快捷指令与虚拟模型
+  {
+    name: 'cr_list_shortcuts',
+    description: '列出当前用户的快捷指令（含触发器、虚拟模型引用与最近运行摘要）。',
+    requiredScope: 'console:read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async handler(_args, { req }) {
+      return forwardApi({ req, method: 'GET', path: '/api/user/shortcuts' });
+    },
+  },
+  {
+    name: 'cr_get_shortcut',
+    description: '获取单个快捷指令的完整配置、触发器（含 Webhook URL）与虚拟模型引用。',
+    requiredScope: 'console:read',
+    inputSchema: {
+      type: 'object',
+      required: ['shortcutId'],
+      properties: { shortcutId: { type: 'string', description: '快捷指令 ID' } },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'GET', path: `/api/user/shortcuts/${encodeId(args.shortcutId)}` });
+    },
+  },
+  {
+    name: 'cr_preview_shortcut',
+    description: '干跑（dry-run）快捷指令：不写运行记录、不移动游标、不执行副作用，返回最终输出与步骤预览。',
+    requiredScope: 'console:read',
+    inputSchema: {
+      type: 'object',
+      required: ['draft'],
+      properties: {
+        draft: { type: 'object', description: '快捷指令草稿（与保存接口同结构）' },
+        input: { type: 'object', description: '运行输入，如 { text: "..." }' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: '/api/user/shortcuts/preview', body: { draft: args.draft, input: args.input || {} } });
+    },
+  },
+  {
+    name: 'cr_create_shortcut',
+    description: '创建快捷指令。可传完整 draft，或传 fromTemplate 使用内置模板创建。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        draft: { type: 'object', description: '快捷指令草稿' },
+        fromTemplate: { type: 'string', description: '内置模板标识（如 smart / fast / quality / vision / reasoning / coding）' },
+        name: { type: 'string', description: '从模板创建时的名称' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      const body = args.draft && typeof args.draft === 'object' ? { ...args.draft } : {};
+      if (args.fromTemplate) body.fromTemplate = args.fromTemplate;
+      if (args.name) body.name = args.name;
+      return forwardApi({ req, method: 'POST', path: '/api/user/shortcuts', body });
+    },
+  },
+  {
+    name: 'cr_update_shortcut',
+    description: '更新快捷指令的完整配置、触发器与输出设置。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      required: ['shortcutId', 'draft'],
+      properties: {
+        shortcutId: { type: 'string', description: '快捷指令 ID' },
+        draft: { type: 'object', description: '完整草稿（与保存接口同结构）' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'PUT', path: `/api/user/shortcuts/${encodeId(args.shortcutId)}`, body: args.draft });
+    },
+  },
+  {
+    name: 'cr_run_shortcut',
+    description: '手动运行快捷指令并返回 run_id、最终输出与步骤结果。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      required: ['shortcutId'],
+      properties: {
+        shortcutId: { type: 'string', description: '快捷指令 ID' },
+        input: { type: 'object', description: '运行输入，如 { text: "..." }' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: `/api/user/shortcuts/${encodeId(args.shortcutId)}/run`, body: { input: args.input || {} } });
+    },
+  },
+  {
+    name: 'cr_generate_shortcut',
+    description: '由 Blora Agent 根据自然语言需求生成快捷指令草稿（不自动保存），返回 draft 与 warnings。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      required: ['prompt'],
+      properties: {
+        prompt: { type: 'string', description: '用自然语言描述希望的自动化流程' },
+        modelId: { type: 'string', description: '可选：指定用于生成草稿的模型 ID' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: '/api/user/shortcuts/generate', body: { prompt: args.prompt, modelId: args.modelId || undefined }, timeoutMs: 120000 });
+    },
+  },
+  {
+    name: 'cr_list_virtual_models',
+    description: '列出当前用户已发布为虚拟模型的快捷指令（virtual/<id>，仅本人可见）。',
+    requiredScope: 'console:read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async handler(_args, { req }) {
+      const res = await callSelfHttp({ req, method: 'GET', targetPath: '/api/user/model-library' });
+      if (!res.ok) return textResult({ ok: false, status: res.status, error: sanitizePayload(res.data) }, true);
+      const teams = Array.isArray(res.data?.teams) ? res.data.teams : [];
+      const models = [];
+      for (const team of teams) {
+        if (!team?.is_personal) continue;
+        for (const provider of team.providers || []) {
+          if (!provider?.is_virtual_provider && provider?.provider_id !== '__virtual__') continue;
+          for (const m of provider.models || []) {
+            models.push({ id: m.model_id || m.id, name: m.name, description: m.description, virtual_model: m.virtual_model });
+          }
+        }
+      }
+      return textResult({ ok: true, data: { models } });
+    },
+  },
+
   // 8. 全量契约兜底引擎（覆盖 475+ CR 操作）
   {
     name: 'cr_list_operations',

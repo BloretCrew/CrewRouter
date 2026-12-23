@@ -258,6 +258,8 @@ async function handleGeminiGenerateContent(req, res, action) {
     for (const [header, value] of Object.entries(requestExtensions.headers || {})) { try { res.setHeader(header, value); } catch {} }
     return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
   }
+  const shortcutEntry = await require('./shortcut-entry').applyShortcutEntry(req, res, { protocol: 'gemini', requestType: 'gemini', requestedModel });
+  if (shortcutEntry.handled) return;
   if (req.apiUser?.swallowImages) {
     const stripped = swallowImages.applySwallowImagesToGeminiBody(req.body);
     if (stripped > 0) {

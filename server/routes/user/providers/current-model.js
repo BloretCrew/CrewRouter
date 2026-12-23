@@ -17,28 +17,17 @@ router.get('/current-model', requireAuth, async (req, res) => {
       return res.json({ currentModel: null });
     }
 
-    const { groupIdFromRef } = require('../../../utils/routing-groups');
-    const groupId = groupIdFromRef(currentModelId);
-    if (groupId) {
-      const groupResult = await pool.query(
-        `SELECT id, name FROM routing_groups
-          WHERE id = $1 AND enabled = TRUE AND (user_id IS NULL OR user_id = $2)`,
-        [groupId, req.authUser.id]
-      );
-      const row = groupResult.rows[0];
+    const { virtualModelIdFromRef, findVirtualModel, virtualModelRef } = require('../../../utils/virtual-models');
+    const virtualId = virtualModelIdFromRef(currentModelId);
+    if (virtualId) {
+      const found = await findVirtualModel(pool, req.authUser.id, currentModelId);
+      const vm = found?.model;
       return res.json({
-        currentModel: row ? {
+        currentModel: vm && vm.enabled ? {
+          ...vm,
           id: currentModelId,
           model_id: currentModelId,
-          name: row.name || row.id,
-          provider: 'routing_group',
-          provider_name: '路由组',
-          series: 'routing-group',
-          description: '',
-          alias: '',
-          upstream_model_id: row.id,
-          icon_url: '',
-          series_icon_url: '',
+          upstream_model_id: vm.virtual_model?.id || virtualId,
           benchmark_rankings: []
         } : null
       });

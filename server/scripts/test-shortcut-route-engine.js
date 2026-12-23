@@ -25,13 +25,13 @@ const {
   expandGroup,
   resetStrategyState,
   estimateSpeedMs,
-} = require('../utils/routing-groups');
+} = require('../utils/shortcut-route-engine');
 const {
   normalizeRule,
   matchRule,
   timeWindowHolds,
   intentsOf,
-} = require('../utils/routing-group-rules');
+} = require('../utils/shortcut-route-rules');
 
 function fakeDb({ rows = [], rotateStart = 0, speeds = {} } = {}) {
   let cursor = rotateStart;
@@ -85,7 +85,7 @@ test('group/<id> 请求名解析与生成', () => {
   assert.equal(groupIdFromRef('group/abc'), 'abc');
   assert.equal(groupIdFromRef('GROUP/abc'), 'abc');
   assert.equal(groupIdFromRef('model-x'), '');
-  assert.equal(groupRefName('abc'), 'group/abc');
+  assert.equal(groupRefName('abc'), 'virtual/abc');
   assert.equal(slugify('My Smart Group!'), 'my-smart-group');
   assert.equal(slugify('全部中文'), '');
 });
@@ -218,9 +218,9 @@ test('orderMembers：order 保持顺序，rotate 按游标轮转，fastest 按�
 
   const db = fakeDb({ rotateStart: 0 });
   const g = { id: 'g-rotate-test', routing: 'rotate' };
+  assert.deepEqual(await orderMembers(g, ids, { db }), ['a', 'b', 'c']);
   assert.deepEqual(await orderMembers(g, ids, { db }), ['b', 'c', 'a']);
   assert.deepEqual(await orderMembers(g, ids, { db }), ['c', 'a', 'b']);
-  assert.deepEqual(await orderMembers(g, ids, { db }), ['a', 'b', 'c']);
 
   const fastDb = fakeDb({ speeds: { b: { ttft: 100, tps: 100 }, c: { ttft: 900, tps: 20 } } });
   const fast = { id: 'g-fast-test', routing: 'fastest' };
@@ -331,7 +331,7 @@ test('expandGroup：规则置前、分类器、轮内锁定、dryRun 不写锁',
 
 test('模板跟随：followTemplate 重算，picksOf 一致才保持跟随', async () => {
   const db = fakeDb({ rows: CATALOG_ROWS });
-  const { catalog } = await require('../utils/routing-groups').loadUserCatalog(db, 1);
+  const { catalog } = await require('../utils/shortcut-route-engine').loadUserCatalog(db, 1);
   assert.ok(catalog.length >= 2);
   const stored = groupOf({ template: 'smart', members: [{ model_id: 'old', enabled: true, weight: 1 }] });
   const eff = followTemplate(stored, catalog);

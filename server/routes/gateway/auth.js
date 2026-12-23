@@ -314,6 +314,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
 
     const cacheEntry = boundKey ? null : { ...apiUser };
     await refreshApiUserModelAuthorization(apiUser);
+    if (boundKey?.clientId === 'crewrouter-internal') apiUser.internalModelOverride = true;
     // Do not repopulate the cache until the current lifecycle check succeeds.
     if (cacheEntry) setCachedApiKey(apiKey, cacheEntry);
     pool.query(

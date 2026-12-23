@@ -107,10 +107,10 @@ async function buildUsagePluginMeta(ctxMeta, messages, system, req) {
   let maskMeta = null;
   try { maskMeta = require('../../utils/masking/request').maskingMeta(req); } catch { /* 可选 */ }
   const withMasking = maskMeta ? { ...(withPurpose || {}), masking: maskMeta } : withPurpose;
-  const routingGroup = req?._routingGroupMeta
-    ? { routing_group: { ...req._routingGroupMeta, requestedMember: req._upstreamAttemptContext?.quotaModel?.id || null } }
+  const shortcutMeta = req?._shortcutMeta
+    ? { shortcut: { ...req._shortcutMeta, requestedMember: req._upstreamAttemptContext?.quotaModel?.id || null } }
     : null;
-  const withRoutingGroup = routingGroup ? { ...(withMasking || {}), ...routingGroup } : withMasking;
+  const withRoutingGroup = shortcutMeta ? { ...(withMasking || {}), ...shortcutMeta } : withMasking;
   if (messages == null) return withRoutingGroup;
   const res = extractCustomInstructions(messages, system, { requestSource });
   if (res.skipped === 'size') {

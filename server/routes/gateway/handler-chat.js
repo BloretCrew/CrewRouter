@@ -84,6 +84,8 @@ async function handleChatCompletion(req, res) {
     return res.status(requestExtensions.status || 400).json(requestExtensions.body ?? {});
   }
   if (!Object.prototype.hasOwnProperty.call(req, '_requestedModel')) req._requestedModel = req.body?.model;
+  const shortcutEntry = await require('./shortcut-entry').applyShortcutEntry(req, res, { protocol: 'openai', requestType: 'chat' });
+  if (shortcutEntry.handled) return;
 
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）
   applySwallowImagesIfEnabled(req);

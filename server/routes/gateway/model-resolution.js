@@ -6,7 +6,7 @@
 const Logger = require('../../logger');
 const pluginHooks = require('../../plugins/hooks');
 const { resolveModelQueueForRequest } = require('./model-queue');
-const { resolveRoutingGroupsForRequest } = require('./routing-group-queue');
+const { resolveShortcutQueueForRequest } = require('./shortcut-entry');
 
 function normalizeQueueResult(out, original) {
   let requested;
@@ -56,7 +56,7 @@ async function resolveRequestModelQueue(req, apiUser, metadata = {}) {
   const requestMeta = { requestType: metadata.requestType || 'gateway' };
   let resolved = resolveModelQueueForRequest(apiUser, req, metadata);
   resolved = await applyModelQueueHook('model:queue', resolved, req, requestMeta);
-  resolved = await resolveRoutingGroupsForRequest(req, resolved);
+  resolved = await resolveShortcutQueueForRequest(req, resolved);
   resolved = await applyModelQueueHook('model:resolve', resolved, req, requestMeta);
   return resolved;
 }

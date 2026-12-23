@@ -12,6 +12,46 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
     const modelId = req.params.id;
     const userId = req.authUser.id;
 
+    const { virtualModelIdFromRef, findVirtualModel } = require('../../../utils/virtual-models');
+    if (virtualModelIdFromRef(modelId)) {
+      const found = await findVirtualModel(pool, userId, modelId);
+      const vm = found?.model;
+      if (!vm) return res.status(404).json({ error: '虚拟模型不存在' });
+      if (vm.enabled === false) return res.status(403).json({ error: '虚拟模型已停用' });
+      return res.json({
+        model_id: modelId,
+        id: modelId,
+        name: vm.name,
+        alias: vm.alias || vm.name,
+        series: 'virtual-model',
+        description: vm.description || '',
+        input_price_per_1k_tokens: null,
+        output_price_per_1k_tokens: null,
+        cached_output_price_per_1k_tokens: null,
+        reference_input_price_per_1k_tokens: null,
+        reference_output_price_per_1k_tokens: null,
+        reference_cached_output_price_per_1k_tokens: null,
+        rate_limit_rpm: null,
+        rate_limit_tpm: null,
+        icon_url: '',
+        series_icon_url: '',
+        created_by: null,
+        enabled: true,
+        billing_mode: null,
+        model_multiplier: 1,
+        completion_multiplier: 1,
+        cache_multiplier: 1,
+        image_ratio: 1,
+        upstream_model_id: vm.virtual_model?.id || modelId,
+        provider_id: 'virtual-model',
+        provider_name: '虚拟模型',
+        provider_base_url: '',
+        is_virtual_model: true,
+        virtual_model: vm.virtual_model,
+        benchmark_rankings: []
+      });
+    }
+
     // 权限校验：该模型必须属于用户所在某个 Team 的供应商，且 team_models 关联启用
     const accessResult = await pool.query(`
       SELECT 1
