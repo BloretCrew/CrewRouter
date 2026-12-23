@@ -41,6 +41,7 @@ const routeModules = {
   './sessions-view': () => require('./sessions-view'),
   './inject-prompts': () => require('./inject-prompts'),
   './client-events': () => require('./client-events'),
+  './shortcut-webhooks': () => require('./shortcut-webhooks'),
   './playground': () => require('./playground'),
   './conversations': () => require('./conversations'),
   './agent': () => require('./agent'),
