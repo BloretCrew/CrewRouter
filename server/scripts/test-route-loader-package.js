@@ -109,6 +109,7 @@ test('esbuild includes all index routes and isolated non-demo bundle loads', asy
     await fs.writeFile(file, bundle);
     await fs.mkdir(path.join(temp, 'public/js'), { recursive: true });
     await fs.copyFile(path.join(root, 'public/js/api-key-permissions.json'), path.join(temp, 'public/js/api-key-permissions.json'));
+    await fs.copyFile(path.join(root, 'public/js/model-series-rules.js'), path.join(temp, 'public/js/model-series-rules.js'));
     const config = path.join(temp, 'config.json');
     await fs.writeFile(config, JSON.stringify({
       demo: false, runtime: 'server', edition: 'personal',

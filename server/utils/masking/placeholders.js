@@ -42,7 +42,7 @@ function resetForTest() {
   used.clear();
   clock = 0;
   knownByPrefix.clear();
-  knownAddOrder = [];
+  knownAddOrder.length = 0;
 }
 
 function loadKey() {
