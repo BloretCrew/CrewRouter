@@ -2,7 +2,7 @@
 
 // 脱敏规则：确定性规则（密钥、Token、私钥、密码、邮箱、证件号等）+ 用户自定义规则。
 // 每个规则对文本给出 [start, end) 命中区间，重叠时由 mask.js 统一按“起点优先、同起点更长优先、
-// 先规则后自定义后已知值”消解。规则的表结构与 magpie `internal/redact/redact.go` 的 rules 对应。
+// 先规则后自定义后已知值”消解。
 
 const tokenCh = 'A-Za-z0-9_-';
 const alnum = 'A-Za-z0-9';
