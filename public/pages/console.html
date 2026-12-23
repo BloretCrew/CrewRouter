@@ -27,33 +27,56 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
     <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
-<link rel="stylesheet" href="/css/console-startup.css?v=4">
+<link rel="stylesheet" href="/css/console-startup.css?v=5">
   <style id="cr-critical-boot">
-    /* Critical first paint: independent of every stylesheet request. */
-    .cr-console-loading { display: none; }
-    html[data-console-boot="loading"], html[data-console-boot="waiting"] { overflow: hidden; }
-    html[data-console-boot="loading"] body > :not(.cr-console-loading, script, style, link, noscript),
-    html[data-console-boot="waiting"] body > :not(.cr-console-loading, script, style, link, noscript) { visibility: hidden !important; pointer-events: none !important; }
-    html[data-console-boot="loading"] .cr-console-loading,
-    html[data-console-boot="waiting"] .cr-console-loading {
-      position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; margin: 0;
-      background: #dfe7ec;
+    /* Critical first paint: styles resolve first, then the interface reveals top-to-bottom. */
+    html[data-console-boot="loading"] body { background-color: #dfe7ec; }
+    html[data-theme="dark"][data-console-boot="loading"] body,
+    html[data-blora-color-scheme="dark"][data-console-boot="loading"] body { background-color: #13181d; }
+    .cr-console-loading {
+      position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 10000; display: block;
+      block-size: 3px; margin: 0; overflow: hidden; pointer-events: none; background: rgba(120, 130, 145, 0.18);
     }
-    html[data-theme="dark"][data-console-boot="loading"] .cr-console-loading,
-    html[data-theme="dark"][data-console-boot="waiting"] .cr-console-loading,
-    html[data-blora-color-scheme="dark"][data-console-boot="loading"] .cr-console-loading,
-    html[data-blora-color-scheme="dark"][data-console-boot="waiting"] .cr-console-loading { background: #13181d; }
-    .cr-console-loading__spinner {
-      display: block; box-sizing: border-box; inline-size: 26px; block-size: 26px;
-      border: 2.5px solid rgba(120, 130, 145, 0.25); border-top-color: rgba(90, 105, 125, 0.85);
-      border-radius: 50%; animation: cr-console-spin .8s linear infinite;
+    .cr-console-loading__bar {
+      position: absolute; inset: 0; display: block; transform-origin: 0 50%;
+      transform: scaleX(var(--cr-boot-progress, 0.12));
+      background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    html[data-blora-color-scheme="dark"] .cr-console-loading__spinner { border-color: rgba(255,255,255,.18); border-top-color: rgba(255,255,255,.7); }
-    @keyframes cr-console-spin { to { transform: rotate(360deg); } }
+    .cr-console-loading__bar::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.6) 50%, transparent 70%);
+      background-size: 200% 100%; animation: cr-boot-sheen 1.5s linear infinite;
+    }
+    @keyframes cr-boot-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
     .cr-console-loading__retry { display: none; }
-    html[data-console-boot="waiting"] .cr-console-loading__retry { display: block; margin-top: 18px; text-align: center; font: 13px/1.4 system-ui, sans-serif; color: inherit; }
+    html[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
+    .cr-boot-skeleton { display: none; }
+    html[data-console-boot="loading"]:not(.cr-boot-shell) .main-content > .page.active { display: none !important; }
+    html[data-console-boot="loading"]:not(.cr-boot-shell) .main-content > .cr-boot-skeleton { display: grid; gap: 16px; }
+    .cr-boot-skeleton__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .cr-boot-skeleton__block {
+      min-block-size: 112px; border-radius: 20px;
+      background: linear-gradient(100deg, rgba(120, 130, 145, 0.12) 20%, rgba(120, 130, 145, 0.2) 45%, rgba(120, 130, 145, 0.12) 70%);
+      background-size: 220% 100%;
+      animation: cr-boot-sheen 1.6s linear infinite, cr-skeleton-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      animation-delay: 0s, calc(var(--i, 0) * 70ms);
+    }
+    .cr-boot-skeleton__block--hero { min-block-size: 148px; }
+    .cr-boot-skeleton__block--wide { min-block-size: 64px; }
+    .cr-boot-skeleton__grid .cr-boot-skeleton__block { min-block-size: 132px; }
+    @keyframes cr-skeleton-rise {
+      from { opacity: 0; translate: 0 15px; scale: 0.992; }
+      to { opacity: 1; translate: 0 0; scale: 1; }
+    }
+    html[data-theme="dark"] .cr-boot-skeleton__block,
+    html[data-blora-color-scheme="dark"] .cr-boot-skeleton__block {
+      background: linear-gradient(100deg, rgba(255, 255, 255, 0.07) 20%, rgba(255, 255, 255, 0.14) 45%, rgba(255, 255, 255, 0.07) 70%);
+      background-size: 220% 100%;
+    }
+    @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after, .cr-boot-skeleton__block { animation: none; } }
   </style>
-  <script src="/js/console-startup.js?v=3"></script>
+  <script src="/js/console-startup.js?v=4"></script>
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
@@ -86,8 +109,8 @@
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/masking-panel.css?v=masking-20261223">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
-  <link rel="stylesheet" href="/css/stats-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223a">
+  <link rel="stylesheet" href="/css/stats-blora.css?v=stats-motion-20261223b">
+  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
   <link rel="stylesheet" href="/css/project-work.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/project-work-blora.css?v=lg-7">
@@ -121,14 +144,15 @@
   <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223a">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223b">
   <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=model-library-quota-20261221a">
 </head>
 <body class="blora-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载控制台…">
-    <div><span class="cr-console-loading__spinner" aria-hidden="true"></span><a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a></div>
+    <span class="cr-console-loading__bar" aria-hidden="true"></span>
   </div>
+  <a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a>
   <!-- 移动端顶部导航栏 -->
   <div class="mobile-topbar">
     <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单" data-i18n-aria-label="打开菜单">
@@ -168,6 +192,10 @@
           <img src="/icon-192.png" alt="Logo" style="width:28px;height:28px;border-radius:6px;">
           <h2>CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></h2>
         </div>
+      </div>
+
+      <div class="cr-boot-nav-skeleton" aria-hidden="true">
+        <span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span><span style="--i:5"></span><span style="--i:6"></span>
       </div>
 
       <nav class="sidebar-nav" hidden>
@@ -274,6 +302,16 @@
             <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
           </button>
         </div>
+      </div>
+
+      <div class="cr-boot-skeleton" aria-hidden="true">
+        <div class="cr-boot-skeleton__block cr-boot-skeleton__block--hero" style="--i:0"></div>
+        <div class="cr-boot-skeleton__grid">
+          <div class="cr-boot-skeleton__block" style="--i:1"></div>
+          <div class="cr-boot-skeleton__block" style="--i:2"></div>
+          <div class="cr-boot-skeleton__block" style="--i:3"></div>
+        </div>
+        <div class="cr-boot-skeleton__block cr-boot-skeleton__block--wide" style="--i:4"></div>
       </div>
 
       <!-- 模型库页面 (CrewRouter) - 首页 -->
@@ -567,17 +605,6 @@
             </div>
           </div>
 
-          <!-- 实时活动看板（客户端 hook 事件上报） -->
-          <div id="liveActivitySection" class="live-activity-section" style="display:none;">
-            <div class="live-activity-header">
-              <span class="live-activity-dot"></span>
-              <span data-i18n="实时活动">实时活动</span>
-              <span class="live-activity-sub" data-i18n="最近 5 分钟客户端 hook 上报">最近 5 分钟客户端 hook 上报</span>
-            </div>
-            <div id="liveActivityRows" class="live-activity-rows"></div>
-            <div id="liveActivityMachines" class="live-activity-sessions"></div>
-            <div id="liveActivitySessions" class="live-activity-sessions"></div>
-          </div>
 
           <!-- 缓存命中率进度条 -->
           <div id="cacheHitSection" class="cache-hit-section" style="display:none;">
@@ -2877,7 +2904,7 @@
   <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
-  <script src="/js/app/core.js?v=year-recap-20261223" defer></script>
+  <script src="/js/app/core.js?v=stats-motion-20261223b" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=oauth-devices-20261219" defer></script>
   <script src="/js/app/api-keys-01-tags.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129" defer></script>
@@ -2891,10 +2918,10 @@
   <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129" defer></script>
   <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210" defer></script>
-  <script src="/js/app/stats-01-overview.js?v=stats-quota-42" defer></script>
+  <script src="/js/app/stats-01-overview.js?v=stats-motion-20261223b" defer></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/stats-bento-desktop.js?v=stats-motion-20261223a" defer></script>
-  <script src="/js/stats-mobile-ios27.js?v=stats-motion-20261223a" defer></script>
+  <script src="/js/stats-bento-desktop.js?v=stats-motion-20261223b" defer></script>
+  <script src="/js/stats-mobile-ios27.js?v=stats-motion-20261223b" defer></script>
   <script src="/js/app/stats-03-chart-engine.js?v=stats-motion-20261223a" defer></script>
   <script src="/js/app/stats-04-charts-tables.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/testing.js?v=model-card-click-20261222d" defer></script>
@@ -3750,20 +3777,6 @@
     else initializeSidebarNavigation();
   </script>
   <style>
-    /* 实时活动看板 */
-    .live-activity-section { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card, rgba(255,255,255,.03)); }
-    .live-activity-header { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
-    .live-activity-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: liveActivityPulse 2s infinite; }
-    @keyframes liveActivityPulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.5); } 70% { box-shadow: 0 0 0 8px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
-    .live-activity-sub { font-weight: 400; font-size: 12px; color: var(--muted-foreground); }
-    .live-activity-row, .live-activity-sess { display: flex; align-items: center; gap: 12px; padding: 6px 0; font-size: 13px; border-bottom: 1px dashed var(--border); }
-    .live-activity-sess:last-child { border-bottom: none; }
-    .live-activity-harness { display: inline-flex; align-items: center; gap: 6px; min-width: 130px; }
-    .live-activity-num { color: var(--muted-foreground); }
-    .live-activity-last { margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
-    .live-activity-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-    .live-activity-tool { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: rgba(99,102,241,.15); color: #818cf8; }
-    .live-activity-empty { color: var(--muted-foreground); font-size: 13px; padding: 8px 0; }
     /* Harness Hook 上报 */
     .harness-hook-list { display: flex; flex-direction: column; }
     .harness-hook-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border); flex-wrap: wrap; }

@@ -20,33 +20,56 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
 <style>@layer legacy-reset, blora.tokens, blora.reset, blora.base, blora.components, blora.utilities;</style>
-  <link rel="stylesheet" href="/css/console-startup.css?v=4">
+  <link rel="stylesheet" href="/css/console-startup.css?v=5">
   <style id="cr-critical-boot">
-    /* Critical first paint: independent of every stylesheet request. */
-    .cr-console-loading { display: none; }
-    html[data-console-boot="loading"], html[data-console-boot="waiting"] { overflow: hidden; }
-    html[data-console-boot="loading"] body > :not(.cr-console-loading, script, style, link, noscript),
-    html[data-console-boot="waiting"] body > :not(.cr-console-loading, script, style, link, noscript) { visibility: hidden !important; pointer-events: none !important; }
-    html[data-console-boot="loading"] .cr-console-loading,
-    html[data-console-boot="waiting"] .cr-console-loading {
-      position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; margin: 0;
-      background: #dfe7ec;
+    /* Critical first paint: styles resolve first, then the interface reveals top-to-bottom. */
+    html[data-console-boot="loading"] body { background-color: #dfe7ec; }
+    html[data-theme="dark"][data-console-boot="loading"] body,
+    html[data-blora-color-scheme="dark"][data-console-boot="loading"] body { background-color: #13181d; }
+    .cr-console-loading {
+      position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 10000; display: block;
+      block-size: 3px; margin: 0; overflow: hidden; pointer-events: none; background: rgba(120, 130, 145, 0.18);
     }
-    html[data-theme="dark"][data-console-boot="loading"] .cr-console-loading,
-    html[data-theme="dark"][data-console-boot="waiting"] .cr-console-loading,
-    html[data-blora-color-scheme="dark"][data-console-boot="loading"] .cr-console-loading,
-    html[data-blora-color-scheme="dark"][data-console-boot="waiting"] .cr-console-loading { background: #13181d; }
-    .cr-console-loading__spinner {
-      display: block; box-sizing: border-box; inline-size: 26px; block-size: 26px;
-      border: 2.5px solid rgba(120, 130, 145, 0.25); border-top-color: rgba(90, 105, 125, 0.85);
-      border-radius: 50%; animation: cr-console-spin .8s linear infinite;
+    .cr-console-loading__bar {
+      position: absolute; inset: 0; display: block; transform-origin: 0 50%;
+      transform: scaleX(var(--cr-boot-progress, 0.12));
+      background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    html[data-blora-color-scheme="dark"] .cr-console-loading__spinner { border-color: rgba(255,255,255,.18); border-top-color: rgba(255,255,255,.7); }
-    @keyframes cr-console-spin { to { transform: rotate(360deg); } }
+    .cr-console-loading__bar::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.6) 50%, transparent 70%);
+      background-size: 200% 100%; animation: cr-boot-sheen 1.5s linear infinite;
+    }
+    @keyframes cr-boot-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
     .cr-console-loading__retry { display: none; }
-    html[data-console-boot="waiting"] .cr-console-loading__retry { display: block; margin-top: 18px; text-align: center; font: 13px/1.4 system-ui, sans-serif; color: inherit; }
+    html[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
+    .cr-boot-skeleton { display: none; }
+    html[data-console-boot="loading"]:not(.cr-boot-shell) .main-content > .page.active { display: none !important; }
+    html[data-console-boot="loading"]:not(.cr-boot-shell) .main-content > .cr-boot-skeleton { display: grid; gap: 16px; }
+    .cr-boot-skeleton__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .cr-boot-skeleton__block {
+      min-block-size: 112px; border-radius: 20px;
+      background: linear-gradient(100deg, rgba(120, 130, 145, 0.12) 20%, rgba(120, 130, 145, 0.2) 45%, rgba(120, 130, 145, 0.12) 70%);
+      background-size: 220% 100%;
+      animation: cr-boot-sheen 1.6s linear infinite, cr-skeleton-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      animation-delay: 0s, calc(var(--i, 0) * 70ms);
+    }
+    .cr-boot-skeleton__block--hero { min-block-size: 148px; }
+    .cr-boot-skeleton__block--wide { min-block-size: 64px; }
+    .cr-boot-skeleton__grid .cr-boot-skeleton__block { min-block-size: 132px; }
+    @keyframes cr-skeleton-rise {
+      from { opacity: 0; translate: 0 15px; scale: 0.992; }
+      to { opacity: 1; translate: 0 0; scale: 1; }
+    }
+    html[data-theme="dark"] .cr-boot-skeleton__block,
+    html[data-blora-color-scheme="dark"] .cr-boot-skeleton__block {
+      background: linear-gradient(100deg, rgba(255, 255, 255, 0.07) 20%, rgba(255, 255, 255, 0.14) 45%, rgba(255, 255, 255, 0.07) 70%);
+      background-size: 220% 100%;
+    }
+    @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after, .cr-boot-skeleton__block { animation: none; } }
   </style>
-  <script src="/js/console-startup.js?v=3"></script>
+  <script src="/js/console-startup.js?v=4"></script>
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
@@ -68,7 +91,7 @@
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-31">
   <link rel="stylesheet" href="/css/admin-stats-blora.css?v=model-series-icons-20261219d">
-  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223a">
+  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
   <link rel="stylesheet" href="/css/badges-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/progress-blora.css?v=restore-0930-20261003">
@@ -112,7 +135,7 @@
   <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/harness-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223a">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223b">
   <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=library-quota-20261220a">
 
@@ -120,8 +143,9 @@
 </head>
 <body class="blora-page blora-admin-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载管理后台…">
-    <div><span class="cr-console-loading__spinner" aria-hidden="true"></span><a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a></div>
+    <span class="cr-console-loading__bar" aria-hidden="true"></span>
   </div>
+  <a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a>
   <!-- 移动端顶部导航栏 -->
   <div class="mobile-topbar">
     <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单" data-i18n-aria-label="打开菜单">
@@ -159,6 +183,10 @@
           <h2>CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></h2>
         </div>
         <span class="blora-badge" data-variant="info"><span data-i18n="管理员">管理员</span></span>
+      </div>
+
+      <div class="cr-boot-nav-skeleton" aria-hidden="true">
+        <span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span><span style="--i:5"></span><span style="--i:6"></span>
       </div>
 
       <nav class="sidebar-nav" hidden>
@@ -248,6 +276,16 @@
         </div>
       </div>
       <div class="mobile-large-title" id="mobileLargeTitle" aria-hidden="true"></div>
+
+      <div class="cr-boot-skeleton" aria-hidden="true">
+        <div class="cr-boot-skeleton__block cr-boot-skeleton__block--hero" style="--i:0"></div>
+        <div class="cr-boot-skeleton__grid">
+          <div class="cr-boot-skeleton__block" style="--i:1"></div>
+          <div class="cr-boot-skeleton__block" style="--i:2"></div>
+          <div class="cr-boot-skeleton__block" style="--i:3"></div>
+        </div>
+        <div class="cr-boot-skeleton__block cr-boot-skeleton__block--wide" style="--i:4"></div>
+      </div>
 
       <div id="adminModelLibraryPage" class="page lg-page blora-model-library"></div>
 
@@ -3633,8 +3671,8 @@
   <script src="/js/admin/teams-02-models.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/admin/testing.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/admin/stats-00-multidimension.js?v=stats-motion-20261223a" defer></script>
-  <script src="/js/stats-bento-desktop.js?v=stats-motion-20261223a" defer></script>
-  <script src="/js/stats-mobile-ios27.js?v=stats-motion-20261223a" defer></script>
+  <script src="/js/stats-bento-desktop.js?v=stats-motion-20261223b" defer></script>
+  <script src="/js/stats-mobile-ios27.js?v=stats-motion-20261223b" defer></script>
   <script src="/js/admin/stats-01-overview.js?v=stats-motion-20261223a" defer></script>
   <script src="/js/admin/stats-02-message-latency.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129" defer></script>

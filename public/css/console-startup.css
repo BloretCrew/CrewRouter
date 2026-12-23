@@ -1,48 +1,223 @@
 /* Critical console shell. Kept outside the skin stylesheet so the first paint
- * never shows a half-built sidebar. Reserve layer order before vendor CSS. */
+ * never shows a half-built sidebar. Reserve layer order before vendor CSS.
+ *
+ * Boot is progressive: styles apply first, then the shell and the active page
+ * reveal from top to bottom in staggered sections. The only boot chrome is a
+ * slim top progress line; nothing ever covers the viewport. */
 @layer legacy-reset, legacy, blora;
-.cr-console-loading { display: none; }
-:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body { overflow: hidden; }
-:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body > :not(.cr-console-loading, script, style, link, noscript) {
-  visibility: hidden !important;
-  pointer-events: none !important;
+
+:root {
+  --cr-boot-progress: .12;
+  --cr-reveal-step: 46ms;
+  --cr-reveal-delay: 90ms;
+  --cr-nav-step: 22ms;
+  --cr-boot-ease: cubic-bezier(.22, 1, .36, 1);
+  --cr-skeleton-base: color-mix(in oklch, var(--foreground, #1b2435) 8%, transparent);
+  --cr-skeleton-highlight: color-mix(in oklch, var(--foreground, #1b2435) 15%, transparent);
 }
-:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) .cr-console-loading {
+:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) {
+  --cr-skeleton-base: color-mix(in oklch, #ffffff 7%, transparent);
+  --cr-skeleton-highlight: color-mix(in oklch, #ffffff 14%, transparent);
+}
+
+/* Themed backdrop is painted before any script or skin stylesheet resolves. */
+:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body {
+  background-color: #dfe7ec;
+}
+:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]):is([data-console-boot="loading"], [data-console-boot="waiting"]) body {
+  background-color: #13181d;
+}
+
+/* Non-blocking progress line pinned to the top edge. */
+.cr-console-loading {
   position: fixed;
-  inset: 0;
+  inset-block-start: 0;
+  inset-inline: 0;
   z-index: 10000;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  background: var(--wp-bg, #dfe7ec);
-  color: var(--text, #1b2435);
-}
-:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) .cr-console-loading {
-  background: var(--wp-bg, #13181d);
-  color: #eef2f5;
-}
-.cr-console-loading__spinner {
   display: block;
-  box-sizing: border-box;
-  flex: none;
-  inline-size: 26px !important;
-  block-size: 26px !important;
-  min-inline-size: 26px; min-block-size: 26px;
-  max-inline-size: 26px; max-block-size: 26px;
-  border-radius: 50%;
-  border: 2.5px solid color-mix(in oklch, currentColor 18%, transparent);
-  border-top-color: color-mix(in oklch, currentColor 72%, transparent);
-  animation: cr-console-spin .8s linear infinite;
+  block-size: 3px;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in oklch, var(--foreground, #1b2435) 9%, transparent);
 }
+.cr-console-loading__bar {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-origin: 0 50%;
+  transform: scaleX(var(--cr-boot-progress, .12));
+  background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
+  transition: transform .55s var(--cr-boot-ease);
+  box-shadow: 0 0 14px rgba(56, 189, 248, .55);
+}
+.cr-console-loading__bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .6) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: cr-boot-sheen 1.5s linear infinite;
+}
+@keyframes cr-boot-sheen {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+/* Retry stays reachable without a full-screen curtain. */
 .cr-console-loading__retry {
+  position: fixed;
+  inset-block-end: 24px;
+  inset-inline-start: 50%;
+  z-index: 10001;
   display: none;
-  margin: 18px 0 0;
-  color: inherit;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--card, #ffffff) 88%, transparent);
+  border: 1px solid color-mix(in oklch, var(--foreground, #1b2435) 14%, transparent);
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, .35);
+  color: var(--foreground, #1b2435);
   font: 13px/1.4 system-ui, sans-serif;
   text-decoration: underline;
+  translate: -50% 0;
 }
-:root[data-console-boot="waiting"] .cr-console-loading__retry { display: block; text-align: center; }
-@keyframes cr-console-spin { to { transform: rotate(360deg); } }
+:root[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
+
+/* ---------- Boot skeleton (visible until shell styles + scripts wire up) ---------- */
+.cr-boot-skeleton { display: none; }
+:root:is([data-console-boot="loading"], [data-console-boot="waiting"]):not(.cr-boot-shell) .main-content > .cr-boot-skeleton {
+  display: grid;
+  gap: 16px;
+}
+:root:is([data-console-boot="loading"], [data-console-boot="waiting"]):not(.cr-boot-shell) .main-content > .page.active {
+  display: none !important;
+}
+.cr-boot-skeleton__block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  min-block-size: 112px;
+  background: linear-gradient(100deg, var(--cr-skeleton-base) 20%, var(--cr-skeleton-highlight) 45%, var(--cr-skeleton-base) 70%);
+  background-size: 220% 100%;
+  animation: cr-boot-sheen 1.6s linear infinite, cr-skeleton-rise .55s var(--cr-boot-ease) backwards;
+  animation-delay: 0s, calc(var(--i, 0) * 70ms);
+}
+.cr-boot-skeleton__block--hero { min-block-size: 148px; }
+.cr-boot-skeleton__block--wide { min-block-size: 64px; }
+.cr-boot-skeleton__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.cr-boot-skeleton__grid .cr-boot-skeleton__block { min-block-size: 132px; }
+@keyframes cr-skeleton-rise {
+  from { opacity: 0; translate: 0 15px; scale: .992; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@media (max-width: 834px) {
+  .cr-boot-skeleton__grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .cr-boot-skeleton__grid { grid-template-columns: 1fr; }
+}
+
+/* Sidebar placeholder rows before the navigation component is built. */
+.cr-boot-nav-skeleton {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  min-block-size: 0;
+}
+.cr-boot-nav-skeleton span {
+  block-size: 34px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, var(--cr-skeleton-base) 20%, var(--cr-skeleton-highlight) 45%, var(--cr-skeleton-base) 70%);
+  background-size: 220% 100%;
+  animation: cr-boot-sheen 1.6s linear infinite, cr-skeleton-rise .5s var(--cr-boot-ease) backwards;
+  animation-delay: 0s, calc(var(--i, 0) * 55ms);
+}
+.blora-page .sidebar:has(.business-sidebar-navigation) .cr-boot-nav-skeleton,
+:root[data-console-boot="ready"] .cr-boot-nav-skeleton { display: none; }
+
+/* ---------- Shell entrance (plays immediately after styles resolve) ---------- */
+@keyframes cr-shell-sidebar-in {
+  from { opacity: 0; translate: -24px 0; scale: .986; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes cr-shell-topbar-in {
+  from { opacity: 0; translate: 0 -100%; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes cr-shell-header-in {
+  from { opacity: 0; translate: 0 -16px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes cr-nav-item-in {
+  from { opacity: 0; translate: -12px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes cr-section-reveal {
+  from { opacity: 0; translate: 0 22px; scale: .993; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+.blora-page .app-container > .sidebar {
+  animation: cr-shell-sidebar-in .62s var(--cr-boot-ease) 40ms backwards;
+}
+.blora-page .mobile-topbar {
+  animation: cr-shell-topbar-in .5s var(--cr-boot-ease) 20ms backwards;
+}
+.blora-page .content-header {
+  animation: cr-shell-header-in .55s var(--cr-boot-ease) 90ms backwards;
+}
+.business-sidebar-navigation .blora-sidebar-nav__link.cr-nav-reveal {
+  animation: cr-nav-item-in .42s var(--cr-boot-ease) backwards;
+  animation-delay: calc(var(--cr-nav-i, 0) * var(--cr-nav-step) + 150ms);
+}
+
+/* ---------- Section-by-section reveal of the active page ---------- */
+/* Extra specificity keeps this entrance above the liquid skin's per-panel
+ * `animation: none` reset while the class is present. */
+:root[data-console-boot] .main-content > .page.active > .cr-reveal-section {
+  animation: cr-section-reveal .52s var(--cr-boot-ease) backwards;
+  animation-delay: calc(var(--cr-reveal-delay) + var(--cr-reveal-index, 0) * var(--cr-reveal-step));
+}
+
+@keyframes cr-fade-only {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}
+
+/* Respect reduced motion and the in-app appearance preference. */
 @media (prefers-reduced-motion: reduce) {
-  .cr-console-loading__spinner { animation-duration: 2.4s; }
+  .cr-console-loading__bar::after,
+  .cr-boot-skeleton__block,
+  .cr-boot-nav-skeleton span { animation: none; }
+  .blora-page .app-container > .sidebar,
+  .blora-page .mobile-topbar,
+  .blora-page .content-header,
+  .business-sidebar-navigation .blora-sidebar-nav__link.cr-nav-reveal,
+  :root[data-console-boot] .main-content > .page.active > .cr-reveal-section {
+    animation-name: cr-fade-only;
+    animation-duration: 120ms;
+    animation-delay: 0ms;
+  }
 }
+:root[data-reduce-motion="true"] .cr-console-loading__bar::after,
+:root[data-reduce-motion="true"] .cr-boot-skeleton__block,
+:root[data-reduce-motion="true"] .cr-boot-nav-skeleton span { animation: none; }
+:root[data-reduce-motion="true"] .blora-page .app-container > .sidebar,
+:root[data-reduce-motion="true"] .blora-page .mobile-topbar,
+:root[data-reduce-motion="true"] .blora-page .content-header,
+:root[data-reduce-motion="true"] .business-sidebar-navigation .blora-sidebar-nav__link.cr-nav-reveal,
+:root[data-reduce-motion="true"][data-console-boot] .main-content > .page.active > .cr-reveal-section {
+  animation-name: cr-fade-only;
+  animation-duration: 140ms;
+  animation-delay: 0ms;
+}
+:root[data-liquid-performance="true"] .cr-console-loading__bar::after,
+:root[data-liquid-performance="true"] .cr-boot-skeleton__block,
+:root[data-liquid-performance="true"] .cr-boot-nav-skeleton span { animation: none; }

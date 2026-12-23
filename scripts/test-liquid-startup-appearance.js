@@ -33,17 +33,41 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
       try {
         await page.goto(base + route, { waitUntil: 'domcontentloaded' });
         await page.locator('.cr-console-loading').waitFor({ state: 'visible' });
+        await page.waitForFunction(() => {
+          if (document.documentElement.dataset.consoleBoot !== 'loading') return false;
+          if (!document.documentElement.classList.contains('cr-boot-shell')) return false;
+          const active = document.querySelector('.main-content > .page.active');
+          if (!active) return false;
+          const visible = el => !el || getComputedStyle(el).display === 'none' || parseFloat(getComputedStyle(el).opacity) > 0.95;
+          const sections = [...active.children].filter(el => getComputedStyle(el).display !== 'none');
+          return visible(document.querySelector('.app-container > .sidebar'))
+            && visible(document.querySelector('.content-header'))
+            && sections.length > 0
+            && sections.every(el => parseFloat(getComputedStyle(el).opacity) > 0.95);
+        });
         const before = await page.evaluate(() => {
           const loader = document.querySelector('.cr-console-loading');
-          const box = loader.getBoundingClientRect();
+          const box = loader?.getBoundingClientRect();
+          const active = document.querySelector('.main-content > .page.active');
+          const skeleton = document.querySelector('.cr-boot-skeleton');
+          const retry = document.querySelector('.cr-console-loading__retry');
           return {
             state: document.documentElement.dataset.consoleBoot,
-            covered: box.width >= innerWidth && box.height >= innerHeight,
-            sidebar: getComputedStyle(document.querySelector('.sidebar')).visibility,
-            title: getComputedStyle(document.querySelector('.content-header')).visibility,
+            shell: document.documentElement.classList.contains('cr-boot-shell'),
+            covered: !!box && box.width >= innerWidth && box.height >= innerHeight,
+            slim: !!box && box.width >= innerWidth && box.height <= 6,
+            retry: retry ? getComputedStyle(retry).display : 'none',
+            skeleton: skeleton ? getComputedStyle(skeleton).display : 'none',
+            activePage: active?.id || null,
           };
         });
-        assert.deepEqual(before, { state: 'loading', covered: true, sidebar: 'hidden', title: 'hidden' });
+        assert.equal(before.state, 'loading');
+        assert.equal(before.shell, true);
+        assert.equal(before.covered, false);
+        assert.equal(before.slim, true);
+        assert.equal(before.retry, 'none');
+        assert.equal(before.skeleton, 'none');
+        assert.ok(before.activePage, 'active page should render before the auth request settles');
         release();
         await page.waitForFunction(() => document.documentElement.dataset.consoleBoot === 'ready' && window.CrewRouterThemes?.active === 'liquid');
         assert.equal(await page.locator('.cr-console-loading').count(), 0);
