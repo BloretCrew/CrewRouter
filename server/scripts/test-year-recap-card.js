@@ -20,6 +20,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const source = read('public/js/app/year-recap.js');
+const cardCss = read('public/css/year-recap-card.css');
 const html = read('public/pages/console.html');
 const zh = JSON.parse(read('lang/zh.json'));
 const en = JSON.parse(read('lang/en.json'));
@@ -223,8 +224,8 @@ test('加载：请求年度 /api/user/stats 并缓存；空年度隐藏卡片', 
 
 test('页面与目录契约：模型库顶部挂载晶液卡片且中英文齐全', () => {
   assert.match(html, /<section id="yearRecapCard" class="yr-card" data-liquid-surface="panel"/);
-  assert.match(html, /href="\/css\/year-recap-card\.css\?v=year-recap-2"/);
-  assert.match(html, /<script src="\/js\/app\/year-recap\.js\?v=year-recap-2" defer><\/script>/);
+  assert.match(html, /href="\/css\/year-recap-card\.css\?v=year-recap-3"/);
+  assert.match(html, /<script src="\/js\/app\/year-recap\.js\?v=year-recap-3" defer><\/script>/);
   const cardIndex = html.indexOf('id="yearRecapCard"');
   const libraryIndex = html.indexOf('id="modelLibraryPage"');
   const contentIndex = html.indexOf('id="modelLibraryContent"');
@@ -273,6 +274,8 @@ test('全屏查看器：打开加锁、方向键翻页、Esc 关闭并恢复', (
   assert.ok(viewer.innerHTML.includes('yr-viewer-panel'));
   assert.ok(viewer.innerHTML.includes('data-liquid-panel'));
   assert.ok(viewer.innerHTML.includes('yr-viewer-dots'));
+  assert.ok(viewer.innerHTML.includes('yr-viewer-progress'));
+  assert.equal(viewer.dataset.dir, 'next');
   assert.equal(app._yearRecapViewer.slides.length, 8);
   assert.equal(app._yearRecapViewer.index, 0);
   assert.equal(context.document.documentElement.style.overflow, 'hidden');
@@ -282,10 +285,12 @@ test('全屏查看器：打开加锁、方向键翻页、Esc 关闭并恢复', (
   const press = (key) => keydowns[0]({ key, preventDefault() {} });
   press('ArrowRight');
   assert.equal(app._yearRecapViewer.index, 1);
+  assert.equal(viewer.dataset.dir, 'next');
   press('ArrowRight');
   assert.equal(app._yearRecapViewer.index, 2);
   press('ArrowLeft');
   assert.equal(app._yearRecapViewer.index, 1);
+  assert.equal(viewer.dataset.dir, 'prev');
   press('Escape');
   assert.equal(viewer.hidden, true);
   assert.equal(app._yearRecapViewer, null);
@@ -298,4 +303,23 @@ test('全屏查看器：无回顾数据时不打开', () => {
   app.openYearRecapViewer({ year: 2026, fetchedAt: Date.now(), recap: null });
   assert.equal(created.yearRecapViewer, undefined);
   assert.equal(app._yearRecapViewer, undefined);
+});
+
+test('全屏与动画契约：视口铺满、翻页与内容动效、构建分组包含回顾资源', () => {
+  assert.match(cardCss, /\.yr-viewer-panel\s*\{[^}]*inline-size:\s*100%;/s);
+  assert.match(cardCss, /\.yr-viewer-panel\s*\{[^}]*block-size:\s*100dvh;/s);
+  assert.match(cardCss, /\.yr-viewer-panel\s*\{[^}]*border-radius:\s*0;/s);
+  for (const marker of ['yr-viewer-panel-in', 'yr-slide-in-next', 'yr-slide-in-prev', 'yr-slide-rise', 'yr-bar-grow-y', 'yr-bar-grow-x', 'yr-viewer-progress', 'yr-viewer-orb-drift']) {
+    assert.ok(cardCss.includes(marker), `缺少动画/全屏样式：${marker}`);
+  }
+  assert.match(source, /--yr-progress/);
+  assert.match(source, /--yr-slide-i/);
+  assert.match(source, /viewer\.dataset\.dir/);
+
+  const { buildDefinitions } = require('../../deploy/build/build-frontend.js');
+  const defs = buildDefinitions(path.join(root, 'public'));
+  const modelJs = defs.console.groups.find((group) => group.name === 'console-model');
+  const modelCss = defs.console.groups.find((group) => group.name === 'console-model-css');
+  assert.ok(modelJs && modelJs.urls.includes('/js/app/year-recap.js'), 'console-model 应包含 year-recap.js');
+  assert.ok(modelCss && modelCss.urls.includes('/css/year-recap-card.css'), 'console-model-css 应包含 year-recap-card.css');
 });

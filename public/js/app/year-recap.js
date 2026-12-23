@@ -457,7 +457,7 @@
         const percent = weekdayMax > 0 && count > 0 ? Math.max(6, Math.round(count / weekdayMax * 100)) : 0;
         const label = weekdayLabels[index];
         return `<span class="yr-slide-weekday" title="${esc(t('{weekday} · {count} 次请求', { weekday: label, count: fmtInt(count) }))}">
-          <span class="yr-slide-weekday-track"><span class="yr-slide-weekday-bar" style="--yr-slide-fill:${percent}%"></span></span>
+          <span class="yr-slide-weekday-track"><span class="yr-slide-weekday-bar" style="--yr-slide-fill:${percent}%;--yr-slide-i:${index}"></span></span>
           <span class="yr-slide-weekday-label">${esc(label)}</span>
         </span>`;
       }).join('');
@@ -489,7 +489,7 @@
                 <span class="yr-slide-bar-name" title="${esc(name)}">${esc(name)}</span>
                 <span class="yr-slide-bar-value">${esc(t('{count} 次请求', { count: fmtInt(row.requests) }))}</span>
               </span>
-              <span class="yr-slide-bar-track"><span class="yr-slide-bar-fill" style="--yr-slide-fill:${percent}%"></span></span>
+              <span class="yr-slide-bar-track"><span class="yr-slide-bar-fill" style="--yr-slide-fill:${percent}%;--yr-slide-i:${index}"></span></span>
             </span>
           </div>`;
         }).join('');
@@ -515,7 +515,7 @@
       if (s.topSource) {
         const topSource = s.topSource;
         const topMeta = sourceMeta(topSource.request_source);
-        const sourceRows = (s.sources || []).slice(0, 5).map((row) => {
+        const sourceRows = (s.sources || []).slice(0, 5).map((row, index) => {
           const meta = sourceMeta(row.request_source);
           const percent = topSource.requests > 0 ? Math.max(8, Math.round(row.requests / topSource.requests * 100)) : 0;
           return `<div class="yr-slide-bar-row">
@@ -525,7 +525,7 @@
                 <span class="yr-slide-bar-name" title="${esc(meta.label || row.request_source)}">${esc(meta.label || row.request_source)}</span>
                 <span class="yr-slide-bar-value">${esc(t('{count} 次请求', { count: fmtInt(row.requests) }))}</span>
               </span>
-              <span class="yr-slide-bar-track"><span class="yr-slide-bar-fill" style="--yr-slide-fill:${percent}%"></span></span>
+              <span class="yr-slide-bar-track"><span class="yr-slide-bar-fill" style="--yr-slide-fill:${percent}%;--yr-slide-i:${index}"></span></span>
             </span>
           </div>`;
         }).join('');
@@ -553,7 +553,7 @@
           const percent = hourMax > 0 && count > 0 ? Math.max(6, Math.round(count / hourMax * 100)) : 0;
           const label = hour % 6 === 0 ? String(hour).padStart(2, '0') : '';
           return `<span class="yr-slide-hour" title="${esc(t('{hour} 点 · {count} 次请求', { hour, count: fmtInt(count) }))}">
-            <span class="yr-slide-hour-track"><span class="yr-slide-hour-bar${hour === s.peakHour.hour ? ' is-peak' : ''}" style="--yr-slide-fill:${percent}%"></span></span>
+            <span class="yr-slide-hour-track"><span class="yr-slide-hour-bar${hour === s.peakHour.hour ? ' is-peak' : ''}" style="--yr-slide-fill:${percent}%;--yr-slide-i:${hour}"></span></span>
             <span class="yr-slide-hour-label" aria-hidden="true">${esc(label)}</span>
           </span>`;
         }).join('');
@@ -573,7 +573,7 @@
         const month = index + 1;
         const percent = monthMax > 0 && count > 0 ? Math.max(6, Math.round(count / monthMax * 100)) : 0;
         return `<span class="yr-slide-month" title="${esc(t('{month} 月 · {count} 次请求', { month, count: fmtInt(count) }))}">
-          <span class="yr-slide-month-track"><span class="yr-slide-month-bar" style="--yr-slide-fill:${percent}%"></span></span>
+          <span class="yr-slide-month-track"><span class="yr-slide-month-bar" style="--yr-slide-fill:${percent}%;--yr-slide-i:${index}"></span></span>
           <span class="yr-slide-month-label" aria-hidden="true">${month}</span>
         </span>`;
       }).join('');
@@ -641,6 +641,7 @@
             <span class="yr-viewer-count" aria-live="polite">${index + 1} / ${total}</span>
             <button type="button" class="yr-viewer-close" data-yr-action="close" aria-label="${esc(t('关闭'))}">${icon('dismiss-20-regular', 20)}</button>
           </header>
+          <div class="yr-viewer-progress" aria-hidden="true"><span style="--yr-progress:${Math.round((index + 1) / total * 100)}%"></span></div>
           <div class="yr-viewer-stage">${slidesHtml}</div>
           <footer class="yr-viewer-foot">
             <button type="button" class="yr-viewer-nav" data-yr-action="prev"${index === 0 ? ' disabled' : ''}>${icon('chevron-left-16-regular', 16)}<span>${esc(t('上一页'))}</span></button>
@@ -652,6 +653,7 @@
       else viewer.innerHTML = html;
       viewer.setAttribute('aria-label', t('你的 {year} 年度回顾', { year }));
       viewer.dataset.year = String(year);
+      if (!viewer.dataset.dir) viewer.dataset.dir = 'next';
     },
 
     _showYearRecapSlide(index) {
@@ -660,7 +662,9 @@
       if (!viewer || !state) return;
       const total = state.slides.length;
       if (!total) return;
+      const previous = Number.isFinite(state.index) ? state.index : 0;
       const next = Math.max(0, Math.min(total - 1, Number.isFinite(index) ? index : 0));
+      viewer.dataset.dir = next < previous ? 'prev' : 'next';
       state.index = next;
       const slides = [...viewer.querySelectorAll('.yr-slide')];
       slides.forEach((slide, slideIndex) => {
@@ -678,6 +682,8 @@
       });
       const count = viewer.querySelector('.yr-viewer-count');
       if (count) count.textContent = `${next + 1} / ${total}`;
+      const progress = viewer.querySelector('.yr-viewer-progress > span');
+      if (progress) progress.style.setProperty('--yr-progress', `${Math.round((next + 1) / total * 100)}%`);
       const prev = viewer.querySelector('[data-yr-action="prev"]');
       if (prev) prev.disabled = next === 0;
       const nextBtn = viewer.querySelector('[data-yr-action="next"]');
@@ -800,6 +806,7 @@
       const slides = this._yearRecapBuildSlides(cache);
       if (!slides.length) return;
       this._yearRecapViewer = { cache, slides, index: 0, previousFocus };
+      viewer.dataset.dir = 'next';
       this._bindYearRecapViewer(viewer);
       this._renderYearRecapViewer();
       viewer.hidden = false;
