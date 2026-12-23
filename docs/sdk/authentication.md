@@ -4,8 +4,8 @@
 
 | Credential | Sent as | Works on |
 | --- | --- | --- |
-| API key `sk-...` | `Authorization: Bearer sk-...` or `x-api-key: sk-...` | Gateway, management API, client events |
-| OAuth access token `crh_...` | `Authorization: Bearer crh_...` | Gateway and client events only |
+| API key `sk-...` | `Authorization: Bearer sk-...` or `x-api-key: sk-...` | Gateway, management API, client events, MCP |
+| OAuth access token `crh_...` | `Authorization: Bearer crh_...` | Gateway, client events, MCP, and scope-mapped console/connector/shortcut routes (account-level tokens) |
 | Browser session cookie | `connect.sid` | Console and session-only routes |
 
 API keys take precedence over a session when both are present. An invalid API
@@ -14,8 +14,10 @@ key never falls back to the session.
 The SDK uses `apiKey` with `authStyle: "bearer"` by default. Set
 `authStyle: "x-api-key"` to send `x-api-key` instead.
 
-`oauthToken` is sent as a Bearer token. OAuth tokens cannot access console
-management endpoints; they return 401 `oauth_token_not_allowed`.
+`oauthToken` is sent as a Bearer token. Account-level OAuth tokens can access
+console/connector/shortcut endpoints whose `consoleScope` matches the granted
+scopes; session-only or unmapped endpoints return `403 session_required`, and
+missing scopes return `403 insufficient_scope`. See [oauth-login.md](../oauth-login.md).
 
 ## API key permissions
 

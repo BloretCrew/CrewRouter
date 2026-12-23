@@ -55,8 +55,10 @@ x-api-key: sk-...
 x-goog-api-key: sk-...
 ```
 
-OAuth access tokens (`crh_...`) are Bearer tokens accepted only on gateway and
-client-event endpoints. Browser sessions use the `connect.sid` cookie.
+OAuth access tokens (`crh_...`) are Bearer tokens accepted on gateway,
+client-event, MCP endpoints, and—for account-level authorizations—the
+console/connector/shortcut endpoints mapped in `server/utils/oauth-scopes.js`.
+Browser sessions use the `connect.sid` cookie. See [oauth-login.md](./oauth-login.md).
 
 See [docs/api-key-permissions.md](./api-key-permissions.md) and
 [docs/sdk/authentication.md](./sdk/authentication.md).

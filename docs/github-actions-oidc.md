@@ -25,7 +25,7 @@
 
 要求使用 HTTPS 公网 origin；运行时要求服务实例的 `app.publicOrigin` 已配置且此 audience 必须严格等于 `${app.publicOrigin}/oauth/github-actions`。拒绝 `*`、通配符和宽泛匹配。`eventName` 必须显式设为 `push`、`workflow_dispatch` 或 `schedule`，且运行时 claim 必须完全一致。`userId` 是 CrewRouter 中固定 API Key 所有者：该用户必须有一个启用、未过期且含 `gateway.chat` 权限的 API Key。token 使用该 Key 的既有模型访问、额度、速率限制和策略；该 Key 必须已允许 GitHub Job 请求的模型。
 
-可配置 `CR_GITHUB_ACTIONS_OIDC_ENABLED=true`、`CR_GITHUB_ACTIONS_OIDC_USER_ID=7`、`CR_GITHUB_ACTIONS_OIDC_EVENT_NAME=push`、`CR_GITHUB_ACTIONS_OIDC_AUDIENCE=...`；仓库/ref/workflow/subject 列表在 `config.json` 的对应数组中配置。若 OIDC 没有显式启用、缺 HTTPS public origin/audience 或任一信任列表（repository/ref/workflow/subject）为空，认证端点返回 404（关闭）。
+可配置 `CR_GITHUB_ACTIONS_OIDC_ENABLED=true`、`CR_GITHUB_ACTIONS_OIDC_USER_ID=7`、`CR_GITHUB_ACTIONS_OIDC_EVENT_NAME=push`、`CR_GITHUB_ACTIONS_OIDC_AUDIENCE=...`；仓库/ref/workflow/subject 列表可在 `config.json` 的对应数组中配置，也可通过 `CR_GITHUB_ACTIONS_OIDC_REPOSITORIES`、`CR_GITHUB_ACTIONS_OIDC_REFS`、`CR_GITHUB_ACTIONS_OIDC_WORKFLOWS`、`CR_GITHUB_ACTIONS_OIDC_SUBJECTS` 环境变量配置。若 OIDC 没有显式启用、缺 HTTPS public origin/audience 或任一信任列表（repository/ref/workflow/subject）为空，认证端点返回 404（关闭）。
 
 ## GitHub Actions workflow
 

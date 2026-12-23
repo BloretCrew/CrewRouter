@@ -51,7 +51,9 @@ CrewRouter/
 │   │   ├── playground.js       # Interactive chat playground
 │   │   ├── conversations.js    # Chat history CRUD
 │   │   ├── feishu.js           # Feishu/Lark OAuth
-│   │   ├── oauth.js            # GitHub OAuth
+│   │   ├── oauth.js            # Built-in OAuth 2.0 authorization server
+│   │   ├── oauth-github.js     # Legacy GitHub OAuth (disabled, 410)
+│   │   ├── github-auth.js      # Team federated OAuth/OIDC login (alongside claude/google/apple/x/openai/linuxdo/discord/microsoft-auth.js)
 │   │   ├── two-factor.js       # TOTP 2FA
 │   │   ├── passkey.js          # WebAuthn/FIDO2
 │   │   └── balance-alert.js    # Balance alert settings
@@ -251,13 +253,16 @@ Three authentication mechanisms:
 
    Query-parameter keys (`?api_key=`) are **not** supported.
 
-3. **OAuth access token** (`crh_...`): Validated by `server/middleware/oauth-bearer.js`.
-   It is accepted only on gateway and client-event endpoints, is bound to an API
-   key, and never falls back to a browser session.
+3. **OAuth access token** (`crh_...`): Validated by `server/middleware/oauth-bearer.js`
+   (gateway, client-events, MCP) and `server/middleware/request-auth.js` (account-scoped
+   console/connector/shortcut routes mapped by `server/utils/oauth-scopes.js`).
+   Never falls back to a browser session.
 
 4. **OAuth login providers**: Feishu/Lark (`server/routes/feishu.js`), PassPort
-   (`server/routes/passport-auth.js`) and the built-in OAuth 2.0 authorization
-   service (`server/routes/oauth.js`).
+   (`server/routes/passport-auth.js`), Team federated OAuth/OIDC providers
+   (`github`, `claude`, `google`, `apple`, `x`, `openai`, `linuxdo`, `discord`, `microsoft`),
+   and the built-in OAuth 2.0 authorization service (`server/routes/oauth.js`,
+   with GitHub Actions OIDC in `server/routes/github-actions-oidc.js`).
 
 Additional security: TOTP 2FA (`speakeasy`), WebAuthn/PassKeys (`@simplewebauthn/server`), bcrypt password hashing.
 
@@ -542,7 +547,7 @@ Pure vanilla HTML/CSS/JavaScript (no framework):
 | Service | Purpose |
 |---------|---------|
 | Feishu/Lark | OAuth login, enterprise tenant isolation |
-| GitHub | OAuth login, account binding |
+| Federated OAuth/OIDC | Team login & account binding (GitHub, Claude, Google, Apple, X, ChatGPT, LinuxDo, Discord, Microsoft) |
 | models.dev | Provider auto-discovery index |
 | img.bloret.net | Image hosting for avatars |
 | SMTP (Feishu) | Email notifications |
