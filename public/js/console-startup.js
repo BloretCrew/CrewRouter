@@ -1,4 +1,11 @@
-/* Critical bootstrap shared by /console and /admin. No vendor dependencies. */
+/* Critical bootstrap shared by /console and /admin. No vendor dependencies.
+ *
+ * Boot stages:
+ *   1. styles     - Resolve stylesheets first; keep shell hidden from FOUC.
+ *   2. shell      - Styles ready; reveal chrome and active page top-to-bottom.
+ *   3. completing - App & skin ready; play top-bar completion glow & collapse.
+ *   4. ready      - Remove loader chrome, settle surface, notify listeners.
+ */
 (() => {
   'use strict';
   const root = document.documentElement;
@@ -10,10 +17,12 @@
     root.style.setProperty('--cr-boot-progress', String(progress));
   };
   setProgress(0.12);
+
   // Respond to back/forward cache restores without showing a second skeleton.
   window.addEventListener('pageshow', event => {
     if (event.persisted && root.dataset.consoleBoot === 'ready') window.dispatchEvent(new Event('crewrouter:page'));
   });
+
   let signedIn;
   let chart;
   function user() {
@@ -25,6 +34,7 @@
     return signedIn.then(response => response.clone());
   }
   user().catch(() => {});
+
   function updateAvatar(userInfo) {
     const image = document.getElementById('userAvatar');
     const initial = document.getElementById('userAvatarInitial');
@@ -43,6 +53,7 @@
     if (source) image.src = source;
     else image.removeAttribute('src');
   }
+
   function loadChart() {
     if (window.Chart) return Promise.resolve(window.Chart);
     chart ||= new Promise(resolve => {
@@ -66,11 +77,13 @@
   };
   const reducedMotion = () => root.dataset.reduceMotion === 'true'
     || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
   function cssEscape(value) {
     return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
       ? CSS.escape(value)
       : String(value).replace(/["\\]/g, '\\$&');
   }
+
   function syncInitialTitle(page) {
     const navItem = document.querySelector(`.nav-item[data-page="${cssEscape(page)}"]`);
     const label = navItem?.querySelector('[data-i18n]')?.textContent?.trim() || navItem?.textContent?.trim();
@@ -80,6 +93,7 @@
     const mobileTitle = document.getElementById('mobilePageTitle');
     if (mobileTitle && mobileTitle.textContent.trim() !== label) mobileTitle.textContent = label;
   }
+
   function resolveInitialPage() {
     const isAdmin = document.body?.classList.contains('blora-admin-page');
     const params = new URLSearchParams(location.search);
@@ -88,6 +102,7 @@
     const raw = String(location.hash || '').replace(/^#/, '').split('/')[0];
     return PAGE_ALIASES[raw] || raw || (isAdmin ? 'adminStats' : 'modelLibrary');
   }
+
   function activateInitialPage() {
     const isAdmin = document.body?.classList.contains('blora-admin-page');
     const defaultPage = isAdmin ? 'adminStats' : 'modelLibrary';
@@ -110,55 +125,125 @@
     }
     return target;
   }
-  function onDomReady() {
-    if (root.classList.contains('cr-boot-shell')) return;
-    root.dataset.consoleStage = 'shell';
-    root.classList.add('cr-boot-shell');
-    setProgress(0.45);
-    activateInitialPage();
+
+  // Wait for active head stylesheets so the shell never animates before CSS resolves.
+  function waitForStyles() {
+    const links = Array.from(document.head.querySelectorAll('link[rel="stylesheet"]'))
+      .filter(link => link.media !== 'not all');
+    const pending = links.filter(link => {
+      try { return !link.sheet; } catch { return false; }
+    });
+    if (!pending.length) {
+      setProgress(0.42);
+      return Promise.resolve();
+    }
+    let settled = 0;
+    const total = pending.length;
+    return new Promise(resolve => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(guard);
+        setProgress(0.42);
+        resolve();
+      };
+      const tick = () => {
+        settled += 1;
+        setProgress(0.12 + 0.30 * (settled / total));
+        if (settled >= total) finish();
+      };
+      const guard = setTimeout(finish, 650);
+      for (const link of pending) {
+        link.addEventListener('load', tick, { once: true });
+        link.addEventListener('error', tick, { once: true });
+      }
+    });
   }
-  // Start as soon as the DOM is parsed, before deferred application scripts run,
-  // so styles resolve first and the real shell/pages can animate in top-to-bottom.
-  const scheduleDomReady = () => {
-    if (document.readyState !== 'loading') { onDomReady(); return; }
-    document.addEventListener('readystatechange', () => {
-      if (document.readyState !== 'loading') onDomReady();
-    }, { once: true });
-    document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
-  };
-  scheduleDomReady();
-  document.addEventListener('crewrouter:skin', () => setProgress(0.72));
+
+  let shellRevealed = false;
+  function enterShellStage() {
+    if (shellRevealed) return;
+    shellRevealed = true;
+    activateInitialPage();
+    if (root.dataset.consoleStage === 'styles') {
+      root.dataset.consoleStage = 'shell';
+    }
+    root.classList.add('cr-boot-shell');
+    setProgress(0.54);
+  }
+
+  function scheduleShellStage() {
+    const start = () => {
+      waitForStyles().then(() => {
+        requestAnimationFrame(enterShellStage);
+      });
+    };
+    if (document.readyState !== 'loading') {
+      start();
+      return;
+    }
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  }
+  scheduleShellStage();
+
+  document.addEventListener('crewrouter:skin', () => {
+    if (root.dataset.consoleBoot === 'loading') setProgress(0.78);
+  });
+
   let revealQueued = false;
   function ready() {
     if (root.dataset.consoleBoot === 'ready' || revealQueued) return;
     revealQueued = true;
-    // Inline navigation upgrades at DOMContentLoaded; the Liquid skin queues
-    // its initial activation from the same event. Do not reveal a partial shell.
-    const reveal = () => requestAnimationFrame(() => {
+
+    const finalize = () => {
       clearTimeout(fallback);
+      document.querySelector('.cr-console-loading')?.remove();
       root.dataset.consoleBoot = 'ready';
       root.dataset.consoleStage = 'ready';
       root.classList.add('cr-boot-ready');
-      setProgress(1);
-      document.querySelector('.cr-console-loading')?.remove();
       window.dispatchEvent(new Event('crewrouter:page'));
+    };
+
+    const playCompletion = () => requestAnimationFrame(() => {
+      if (!shellRevealed) enterShellStage();
+      root.dataset.consoleStage = 'completing';
+      setProgress(1);
+      const loader = document.querySelector('.cr-console-loading');
+      if (!loader) {
+        finalize();
+        return;
+      }
+      loader.classList.add('is-completing');
+      const delay = reducedMotion() ? 90 : 320;
+      setTimeout(finalize, delay);
     });
+
     const afterDom = () => {
       let timer;
       const finish = () => {
         clearTimeout(timer);
         document.removeEventListener('crewrouter:skin', finish);
-        reveal();
+        playCompletion();
       };
-      if (window.CrewRouterThemes?.active || !document.querySelector('link[data-crewrouter-skin]')) { reveal(); return; }
+      if (window.CrewRouterThemes?.active || !document.querySelector('link[data-crewrouter-skin]')) {
+        playCompletion();
+        return;
+      }
       document.addEventListener('crewrouter:skin', finish, { once: true });
       timer = setTimeout(finish, 400);
     };
+
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', afterDom, { once: true });
     else setTimeout(afterDom, 0);
   }
+
   const fallback = setTimeout(() => {
-    if (root.dataset.consoleBoot === 'loading') root.dataset.consoleBoot = 'waiting';
+    if (root.dataset.consoleBoot === 'loading') {
+      if (!shellRevealed) enterShellStage();
+      root.dataset.consoleBoot = 'waiting';
+    }
   }, 8000);
+
   window.CrewRouterConsoleBoot = Object.freeze({ user, updateAvatar, loadChart, ready });
 })();

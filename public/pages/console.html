@@ -26,22 +26,27 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-    <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
-<link rel="stylesheet" href="/css/console-startup.css?v=6">
+  <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
+  <link rel="stylesheet" href="/css/console-startup.css?v=7">
   <style id="cr-critical-boot">
     /* Critical first paint: styles resolve first, then the interface reveals top-to-bottom. */
     html[data-console-boot="loading"] body { background-color: #dfe7ec; }
     html[data-theme="dark"][data-console-boot="loading"] body,
     html[data-blora-color-scheme="dark"][data-console-boot="loading"] body { background-color: #13181d; }
+    html[data-console-stage="styles"] .app-container,
+    html[data-console-stage="styles"] .mobile-topbar,
+    html[data-console-stage="styles"] .mobile-bottom-tabbar { opacity: 0; }
     .cr-console-loading {
       position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 10000; display: block;
       block-size: 3px; margin: 0; overflow: hidden; pointer-events: none; background: rgba(120, 130, 145, 0.18);
+      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 50% 0;
     }
     .cr-console-loading__bar {
       position: absolute; inset: 0; display: block; transform-origin: 0 50%;
       transform: scaleX(var(--cr-boot-progress, 0.12));
       background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
-      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .cr-console-loading__bar::after {
       content: ""; position: absolute; inset: 0;
@@ -53,15 +58,10 @@
     html[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
     @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after { animation: none; } }
   </style>
-  <script src="/js/console-startup.js?v=5"></script>
+  <script src="/js/console-startup.js?v=6"></script>
+  <!-- 1. Stylesheets first: resolve all design tokens, layout and skin styles before scripts -->
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
-  <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
-  <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/model-icon.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/blora-select-icons.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/blora-foundation.js?v=cr-liquid-28" defer></script>
-  <script src="/js/blora-dialog.js?v=lg-6" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
   <link rel="stylesheet" href="/css/model-identity.css?v=1">
   <link rel="stylesheet" href="/css/model-trace.css?v=model-series-icons-20261219d">
@@ -75,10 +75,6 @@
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/my-upstream.css?v=model-series-icons-20261217">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
-  <script src="/js/theme-runtime.js?v=cr-liquid-52" defer></script>
-  <script src="/js/liquid-optics.js?v=cr-liquid-52" defer></script>
-  <script src="/js/liquid-switch.js?v=cr-liquid-52" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-52" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=model-card-click-20261222c">
   <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-4">
@@ -105,6 +101,26 @@
   <link rel="stylesheet" href="/css/blora-agent-watch.css?v=watch-perf-20261217">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
+  <link rel="stylesheet" href="/css/provider-quota-stats.css?v=library-quota-20261220b">
+  <link rel="stylesheet" href="/css/quota-cycle-report.css?v=cr-liquid-46">
+  <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
+  <link rel="stylesheet" href="/css/harness-icons.css">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223b">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=model-library-quota-20261221a">
+  <!-- 2. Deferred core & skin scripts -->
+  <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
+  <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/model-icon.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/blora-select-icons.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/blora-foundation.js?v=cr-liquid-28" defer></script>
+  <script src="/js/blora-dialog.js?v=lg-6" defer></script>
+  <script src="/js/theme-runtime.js?v=cr-liquid-52" defer></script>
+  <script src="/js/liquid-optics.js?v=cr-liquid-52" defer></script>
+  <script src="/js/liquid-switch.js?v=cr-liquid-52" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-52" defer></script>
+  <script src="/js/oauth-client-icon.js" defer></script>
+  <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
   <script>
     (function() {
       var theme = localStorage.getItem('theme') || 'system';
@@ -115,15 +131,6 @@
       document.documentElement.classList.add(resolved);
     })();
   </script>
-  <link rel="stylesheet" href="/css/provider-quota-stats.css?v=library-quota-20261220b">
-  <link rel="stylesheet" href="/css/quota-cycle-report.css?v=cr-liquid-46">
-  <script src="/js/oauth-client-icon.js" defer></script>
-  <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
-  <link rel="stylesheet" href="/css/harness-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-32">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=stats-motion-20261223b">
-  <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=model-library-quota-20261221a">
 </head>
 <body class="blora-page">
   <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载控制台…">

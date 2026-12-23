@@ -1,16 +1,19 @@
 /* Critical console shell. Kept outside the skin stylesheet so the first paint
  * never shows a half-built sidebar. Reserve layer order before vendor CSS.
  *
- * Boot is progressive: styles resolve first, then the real shell and the active
- * page reveal from top to bottom in staggered sections. The only boot chrome is
- * a slim top progress line; nothing ever covers the viewport. */
+ * Boot is progressive and strictly ordered:
+ *   1. Stylesheets resolve first while chrome stays hidden (stage="styles").
+ *   2. Shell & active page reveal top-to-bottom in staggered waves (stage="shell").
+ *   3. Top progress bar completes with a glow & collapse (stage="completing").
+ *   4. Surface settles into ready state and activates liquid optics (stage="ready").
+ */
 @layer legacy-reset, legacy, blora;
 
 :root {
   --cr-boot-progress: .12;
   --cr-reveal-step: 46ms;
-  --cr-reveal-delay: 90ms;
-  --cr-nav-step: 22ms;
+  --cr-reveal-delay: 120ms;
+  --cr-nav-step: 20ms;
   --cr-boot-ease: cubic-bezier(.22, 1, .36, 1);
 }
 :root:is([data-console-boot="loading"], [data-console-boot="waiting"]) body {
@@ -18,6 +21,14 @@
 }
 :root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]):is([data-console-boot="loading"], [data-console-boot="waiting"]) body {
   background-color: #13181d;
+}
+
+/* Keep shell hidden until head stylesheets have resolved so nothing flashes unstyled. */
+:root[data-console-stage="styles"] .app-container,
+:root[data-console-stage="styles"] .mobile-topbar,
+:root[data-console-stage="styles"] .mobile-bottom-tabbar {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Non-blocking progress line pinned to the top edge. */
@@ -31,7 +42,9 @@
   margin: 0;
   overflow: hidden;
   pointer-events: none;
+  transform-origin: 50% 0;
   background: color-mix(in oklch, var(--foreground, #1b2435) 9%, transparent);
+  transition: opacity .22s var(--cr-boot-ease) .1s, transform .22s var(--cr-boot-ease) .1s;
 }
 .cr-console-loading__bar {
   position: absolute;
@@ -40,20 +53,39 @@
   transform-origin: 0 50%;
   transform: scaleX(var(--cr-boot-progress, .12));
   background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
-  transition: transform .55s var(--cr-boot-ease);
+  transition: transform .48s var(--cr-boot-ease), filter .24s var(--cr-boot-ease);
   box-shadow: 0 0 14px rgba(56, 189, 248, .55);
 }
 .cr-console-loading__bar::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .6) 50%, transparent 70%);
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .62) 50%, transparent 70%);
   background-size: 200% 100%;
-  animation: cr-boot-sheen 1.5s linear infinite;
+  animation: cr-boot-sheen 1.45s linear infinite;
 }
 @keyframes cr-boot-sheen {
   from { background-position: 150% 0; }
   to { background-position: -50% 0; }
+}
+
+/* Completion animation: progress reaches 100%, pulses with highlight, then collapses upward. */
+@keyframes cr-boot-complete-glow {
+  0% { filter: brightness(1); box-shadow: 0 0 14px rgba(56, 189, 248, .55); }
+  45% { filter: brightness(1.35); box-shadow: 0 0 22px rgba(56, 189, 248, .9), 0 2px 12px rgba(139, 92, 246, .45); }
+  100% { filter: brightness(1.05); box-shadow: 0 0 8px rgba(56, 189, 248, .3); }
+}
+.cr-console-loading.is-completing {
+  opacity: 0;
+  transform: scaleY(0);
+}
+.cr-console-loading.is-completing .cr-console-loading__bar {
+  transition-duration: .22s;
+  animation: cr-boot-complete-glow .28s var(--cr-boot-ease) forwards;
+}
+.cr-console-loading.is-completing .cr-console-loading__bar::after {
+  animation: none;
+  opacity: 0;
 }
 
 /* Retry stays reachable without a full-screen curtain. */
@@ -77,130 +109,163 @@
 }
 :root[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
 
-/* ---------- Shell entrance (plays immediately after styles resolve) ---------- */
-@keyframes cr-shell-sidebar-in {
-  from { opacity: 0; translate: -24px 0; scale: .986; }
-  to { opacity: 1; translate: 0 0; scale: 1; }
-}
+/* ---------- Top-to-bottom shell entrance (plays only after styles resolve) ---------- */
 @keyframes cr-shell-topbar-in {
-  from { opacity: 0; translate: 0 -100%; }
+  from { opacity: 0; translate: 0 -14px; }
   to { opacity: 1; translate: 0 0; }
 }
+@keyframes cr-shell-sidebar-in {
+  from { opacity: 0; translate: -18px 0; scale: .99; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
 @keyframes cr-shell-header-in {
-  from { opacity: 0; translate: 0 -16px; }
+  from { opacity: 0; translate: 0 -14px; }
   to { opacity: 1; translate: 0 0; }
 }
 @keyframes cr-nav-item-in {
-  from { opacity: 0; translate: -12px 0; }
+  from { opacity: 0; translate: -10px -4px; }
   to { opacity: 1; translate: 0 0; }
 }
 @keyframes cr-nav-fade-in {
-  from { opacity: .72; translate: 0 4px; }
+  from { opacity: .76; translate: 0 4px; }
   to { opacity: 1; translate: 0 0; }
 }
 @keyframes cr-section-reveal {
-  from { opacity: 0; translate: 0 22px; scale: .993; }
+  from { opacity: 0; translate: 0 18px; scale: .994; }
   to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes cr-tabbar-in {
+  from { opacity: 0; translate: 0 16px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes cr-ready-settle {
+  0% { filter: brightness(1); }
+  45% { filter: brightness(1.045); }
+  100% { filter: brightness(1); }
 }
 @keyframes cr-fade-only {
   from { opacity: .55; }
   to { opacity: 1; }
 }
 
-.blora-page .app-container > .sidebar {
-  animation: cr-shell-sidebar-in .62s var(--cr-boot-ease) 40ms backwards;
+:root.cr-boot-shell .blora-page .mobile-topbar {
+  animation: cr-shell-topbar-in .44s var(--cr-boot-ease) 0ms backwards;
 }
-.blora-page .mobile-topbar {
-  animation: cr-shell-topbar-in .5s var(--cr-boot-ease) 20ms backwards;
+:root.cr-boot-shell .blora-page .app-container > .sidebar {
+  animation: cr-shell-sidebar-in .52s var(--cr-boot-ease) 10ms backwards;
 }
-.blora-page .content-header {
-  animation: cr-shell-header-in .55s var(--cr-boot-ease) 90ms backwards;
+:root.cr-boot-shell .blora-page .sidebar .sidebar-header {
+  animation: cr-shell-header-in .42s var(--cr-boot-ease) 35ms backwards;
 }
-
-/* Server-rendered navigation rows animate immediately; the upgraded Blora
- * navigation fades in over them after the inline bootstrap runs. */
-.blora-page .sidebar .sidebar-nav .nav-section-title,
-.blora-page .sidebar .sidebar-nav .nav-item {
-  animation: cr-nav-item-in .42s var(--cr-boot-ease) backwards;
-  animation-delay: calc(var(--cr-nav-i, 0) * var(--cr-nav-step) + 140ms);
-}
-.blora-page .sidebar .sidebar-nav .nav-section-title { --cr-nav-i: 0; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(1) { --cr-nav-i: 1; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(2) { --cr-nav-i: 2; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(3) { --cr-nav-i: 3; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(4) { --cr-nav-i: 4; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(5) { --cr-nav-i: 5; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(6) { --cr-nav-i: 6; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(7) { --cr-nav-i: 7; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(8) { --cr-nav-i: 8; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(9) { --cr-nav-i: 9; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(10) { --cr-nav-i: 10; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(11) { --cr-nav-i: 11; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(12) { --cr-nav-i: 12; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(13) { --cr-nav-i: 13; }
-.blora-page .sidebar .sidebar-nav .nav-item:nth-child(14) { --cr-nav-i: 14; }
-.blora-page .sidebar .business-sidebar-navigation {
-  animation: cr-nav-fade-in .3s var(--cr-boot-ease) backwards;
+:root.cr-boot-shell .blora-page .content-header {
+  animation: cr-shell-header-in .46s var(--cr-boot-ease) 55ms backwards;
 }
 
-/* ---------- Section-by-section reveal of the active page ---------- */
-/* Direct children animate purely from CSS when the page is first rendered or
- * becomes active, so the cascade never depends on script timing. Extra
- * specificity keeps this entrance above the liquid skin's per-panel reset. */
-:root[data-console-boot] body.blora-page .main-content > .page.active > * {
-  animation: cr-section-reveal .52s var(--cr-boot-ease) backwards;
+/* Navigation rows cascade top-to-bottom after sidebar header, ending with footer. */
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-section-title,
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item {
+  animation: cr-nav-item-in .38s var(--cr-boot-ease) backwards;
+  animation-delay: calc(var(--cr-nav-i, 0) * var(--cr-nav-step) + 80ms);
+}
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-section-title { --cr-nav-i: 0; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(1) { --cr-nav-i: 1; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(2) { --cr-nav-i: 2; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(3) { --cr-nav-i: 3; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(4) { --cr-nav-i: 4; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(5) { --cr-nav-i: 5; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(6) { --cr-nav-i: 6; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(7) { --cr-nav-i: 7; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(8) { --cr-nav-i: 8; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(9) { --cr-nav-i: 9; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(10) { --cr-nav-i: 10; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(11) { --cr-nav-i: 11; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(12) { --cr-nav-i: 12; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(13) { --cr-nav-i: 13; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item:nth-child(n+14) { --cr-nav-i: 14; }
+:root.cr-boot-shell .blora-page .sidebar .sidebar-footer {
+  animation: cr-section-reveal .42s var(--cr-boot-ease) 220ms backwards;
+}
+:root.cr-boot-shell .blora-page .sidebar .business-sidebar-navigation {
+  animation: cr-nav-fade-in .28s var(--cr-boot-ease) backwards;
+}
+:root.cr-boot-shell .blora-page .mobile-bottom-tabbar {
+  animation: cr-tabbar-in .44s var(--cr-boot-ease) 200ms backwards;
+}
+
+/* ---------- Section-by-section top-to-bottom reveal of the active page ---------- */
+:root.cr-boot-shell body.blora-page .main-content > .page.active > * {
+  animation: cr-section-reveal .48s var(--cr-boot-ease) backwards;
   animation-delay: calc(var(--cr-reveal-delay) + var(--cr-reveal-index, 0) * var(--cr-reveal-step));
 }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(1) { --cr-reveal-index: 0; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(2) { --cr-reveal-index: 1; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(3) { --cr-reveal-index: 2; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(4) { --cr-reveal-index: 3; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(5) { --cr-reveal-index: 4; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(6) { --cr-reveal-index: 5; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(7) { --cr-reveal-index: 6; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(8) { --cr-reveal-index: 7; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(9) { --cr-reveal-index: 8; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(10) { --cr-reveal-index: 9; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(11) { --cr-reveal-index: 10; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(12) { --cr-reveal-index: 11; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(13) { --cr-reveal-index: 12; }
-:root[data-console-boot] body.blora-page .main-content > .page.active > :nth-child(n+14) { --cr-reveal-index: 13; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(1) { --cr-reveal-index: 0; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(2) { --cr-reveal-index: 1; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(3) { --cr-reveal-index: 2; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(4) { --cr-reveal-index: 3; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(5) { --cr-reveal-index: 4; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(6) { --cr-reveal-index: 5; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(7) { --cr-reveal-index: 6; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(8) { --cr-reveal-index: 7; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(9) { --cr-reveal-index: 8; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(10) { --cr-reveal-index: 9; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(11) { --cr-reveal-index: 10; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(12) { --cr-reveal-index: 11; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(13) { --cr-reveal-index: 12; }
+:root.cr-boot-shell body.blora-page .main-content > .page.active > :nth-child(n+14) { --cr-reveal-index: 13; }
+
+/* ---------- Ready settlement highlight (no overflow clipping) ---------- */
+:root.cr-boot-ready .blora-page .content-header h1,
+:root.cr-boot-ready .blora-page .mobile-topbar-title {
+  animation: cr-ready-settle .55s var(--cr-boot-ease);
+}
 
 /* Respect reduced motion and the in-app appearance preference. */
 @media (prefers-reduced-motion: reduce) {
-  .cr-console-loading__bar::after { animation: none; }
-  .blora-page .app-container > .sidebar,
-  .blora-page .mobile-topbar,
-  .blora-page .content-header,
-  .blora-page .sidebar .sidebar-nav .nav-section-title,
-  .blora-page .sidebar .sidebar-nav .nav-item,
-  .blora-page .sidebar .business-sidebar-navigation,
-  :root[data-console-boot] body.blora-page .main-content > .page.active > * {
+  .cr-console-loading__bar::after,
+  :root.cr-boot-ready .blora-page .content-header h1,
+  :root.cr-boot-ready .blora-page .mobile-topbar-title { animation: none; }
+  :root.cr-boot-shell .blora-page .app-container > .sidebar,
+  :root.cr-boot-shell .blora-page .sidebar .sidebar-header,
+  :root.cr-boot-shell .blora-page .sidebar .sidebar-footer,
+  :root.cr-boot-shell .blora-page .mobile-topbar,
+  :root.cr-boot-shell .blora-page .mobile-bottom-tabbar,
+  :root.cr-boot-shell .blora-page .content-header,
+  :root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-section-title,
+  :root.cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item,
+  :root.cr-boot-shell .blora-page .sidebar .business-sidebar-navigation,
+  :root.cr-boot-shell body.blora-page .main-content > .page.active > * {
     animation-name: cr-fade-only;
     animation-duration: 120ms;
     animation-delay: 0ms;
   }
 }
-:root[data-reduce-motion="true"] .cr-console-loading__bar::after { animation: none; }
-:root[data-reduce-motion="true"] .blora-page .app-container > .sidebar,
-:root[data-reduce-motion="true"] .blora-page .mobile-topbar,
-:root[data-reduce-motion="true"] .blora-page .content-header,
-:root[data-reduce-motion="true"] .blora-page .sidebar .sidebar-nav .nav-section-title,
-:root[data-reduce-motion="true"] .blora-page .sidebar .sidebar-nav .nav-item,
-:root[data-reduce-motion="true"] .blora-page .sidebar .business-sidebar-navigation,
-:root[data-reduce-motion="true"][data-console-boot] body.blora-page .main-content > .page.active > * {
+:root[data-reduce-motion="true"] .cr-console-loading__bar::after,
+:root[data-reduce-motion="true"].cr-boot-ready .blora-page .content-header h1,
+:root[data-reduce-motion="true"].cr-boot-ready .blora-page .mobile-topbar-title { animation: none; }
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .app-container > .sidebar,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .sidebar .sidebar-header,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .sidebar .sidebar-footer,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .mobile-topbar,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .mobile-bottom-tabbar,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .content-header,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-section-title,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item,
+:root[data-reduce-motion="true"].cr-boot-shell .blora-page .sidebar .business-sidebar-navigation,
+:root[data-reduce-motion="true"].cr-boot-shell body.blora-page .main-content > .page.active > * {
   animation-name: cr-fade-only;
   animation-duration: 140ms;
   animation-delay: 0ms;
 }
 :root[data-liquid-performance="true"] .cr-console-loading__bar::after { animation: none; }
-:root[data-liquid-performance="true"] .blora-page .app-container > .sidebar,
-:root[data-liquid-performance="true"] .blora-page .mobile-topbar,
-:root[data-liquid-performance="true"] .blora-page .content-header,
-:root[data-liquid-performance="true"] .blora-page .sidebar .sidebar-nav .nav-section-title,
-:root[data-liquid-performance="true"] .blora-page .sidebar .sidebar-nav .nav-item,
-:root[data-liquid-performance="true"] .blora-page .sidebar .business-sidebar-navigation { animation-duration: .28s; }
-:root[data-liquid-performance="true"][data-console-boot] body.blora-page .main-content > .page.active > * {
-  animation-duration: .28s;
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .app-container > .sidebar,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .sidebar .sidebar-header,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .sidebar .sidebar-footer,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .mobile-topbar,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .mobile-bottom-tabbar,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .content-header,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-section-title,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .sidebar .sidebar-nav .nav-item,
+:root[data-liquid-performance="true"].cr-boot-shell .blora-page .sidebar .business-sidebar-navigation { animation-duration: .24s; }
+:root[data-liquid-performance="true"].cr-boot-shell body.blora-page .main-content > .page.active > * {
+  animation-duration: .26s;
   animation-delay: calc(var(--cr-reveal-delay) * .5 + var(--cr-reveal-index, 0) * 24ms);
 }
