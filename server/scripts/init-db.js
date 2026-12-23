@@ -939,6 +939,7 @@ async function initDatabase() {
     await require('../utils/purged-usage-history').ensurePurgedUsageHistory(client);
     await ensureModelTraceTables(client);
     await require('../utils/routing-group-schema').ensureRoutingGroupSchema(client);
+    await require('../db/migrations/gateways').ensureGatewaysSchema(client);
     await client.query('COMMIT');
     await ensureUsageLogIndexes(client);
     await ensureModelTraceUsageIndex(client);

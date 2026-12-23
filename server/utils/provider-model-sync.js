@@ -259,6 +259,7 @@ async function runDueModelSyncs() {
       FROM providers
       WHERE model_sync_enabled = TRUE
         AND created_by IS NULL
+        AND gateway_id IS NULL
         AND (
           model_sync_last_checked_at IS NULL
           OR model_sync_last_checked_at <= NOW() - ($1 * INTERVAL '1 second')

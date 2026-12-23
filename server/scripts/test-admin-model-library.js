@@ -22,7 +22,7 @@ function library({ personal = false, admin = true, edition = 'team', missingTeam
     if (sql.startsWith('SELECT id, name FROM teams')) return { rows: missingTeam ? [] : [{ id: 1, name: 'Team' }] };
     if (sql.includes('SELECT DISTINCT series')) return { rows: [{ series: 'Claude' }] };
     if (sql.includes('SELECT COUNT(*)::int AS model_count')) return { rows: [{ model_count: 2, system_enabled_count: 1, team_enabled_count: 1, available_count: 0 }] };
-    if (sql.includes('SELECT id, name, format, tags, provider_enabled FROM visible_providers')) return { rows: providerRows };
+    if (sql.includes('FROM visible_providers ORDER BY name, id')) return { rows: providerRows };
     if (sql.includes('SELECT * FROM provider_stats')) return { rows: sql.includes('LIMIT') ? providerRows.slice(0, 1) : providerRows };
     if (sql.includes('SELECT * FROM filtered_models')) return { rows: modelRows };
     throw new Error(sql);
@@ -151,7 +151,8 @@ test('默认供应商分页保留零模型供应商且不暴露密钥', async ()
   assert(!JSON.stringify(res.data).includes('api_key'));
   assert.match(fixture.calls[0].sql, /LEFT JOIN filtered_models/);
   assert(!fixture.calls[0].sql.includes('p.created_by IS NULL'));
-  assert(!/p\.\*|m\.\*|base_url|oauth|key_script|api_key/.test(fixture.calls[0].sql));
+  assert(!/p\.\*|m\.\*|oauth|key_script|api_key/.test(fixture.calls[0].sql));
+  assert.match(fixture.calls[0].sql, /p\.base_url AS provider_base_url/);
 });
 
 test('模型分页明确区分三层状态和数据库模型 ID', async () => {

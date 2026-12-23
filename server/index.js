@@ -909,6 +909,12 @@ async function startServer(options = {}) {
         Logger.warn(`[模型自动同步] 调度器启动失败: ${err.message}`);
       }
       try {
+        const { startGatewaySyncScheduler } = require('./utils/gateway-sync');
+        startGatewaySyncScheduler();
+      } catch (err) {
+        Logger.warn(`[网关同步] 调度器启动失败: ${err.message}`);
+      }
+      try {
         require('./utils/automatic-billing-rates').startAutomaticBillingRatesScheduler();
       } catch (err) {
         Logger.warn(`[自动倍率] 调度器启动失败: ${err.message}`);
@@ -1026,6 +1032,7 @@ function stopServer() {
     stopLoadedModule('./key-refresher', 'stopAll'),
     stopLoadedModule('./utils/provider-quota', 'stopQuotaScheduler'),
     stopLoadedModule('./utils/provider-model-sync', 'stopModelSyncScheduler'),
+    stopLoadedModule('./utils/gateway-sync', 'stopGatewaySyncScheduler'),
     stopLoadedModule('./utils/automatic-billing-rates', 'stopAutomaticBillingRatesScheduler'),
     stopLoadedModule('./utils/request-quota-capture', 'stopWorker'),
     stopLoadedModule('./utils/message-analysis-store', 'stopMessageAnalysisWorker'),

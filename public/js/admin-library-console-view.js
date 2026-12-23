@@ -34,7 +34,7 @@
     const root = template.content;
     const header = root.querySelector('.aml-header');
     if (header) {
-      header.innerHTML = `<div class="model-library-header-left"><h2 class="ml-visually-hidden">${html('模型库')}</h2><span class="model-library-header-hint">${html('浏览供应商模型，管理系统可用状态与 TEAM 授权。')}</span></div><div class="model-library-header-actions">${button('manage-providers', '供应商管理')}${button('add-provider', '添加供应商')}${menu([['add-model', '添加模型'], ['manage-models', '模型管理'], ...(library.canManageTeams() ? [['create-team', '创建 TEAM'], ['manage-teams', 'TEAM 管理']] : []), ['refresh', '刷新']], '更多')}</div>`;
+      header.innerHTML = `<div class="model-library-header-left"><h2 class="ml-visually-hidden">${html('模型库')}</h2><span class="model-library-header-hint">${html('浏览供应商模型，管理系统可用状态与 TEAM 授权。')}</span></div><div class="model-library-header-actions">${button('manage-providers', '供应商管理')}${button('add-provider', '添加供应商')}<span class="aml-header-gateway-wrap">${button('add-gateway', '添加网关系统')}</span>${menu([['add-model', '添加模型'], ['add-gateway', '添加网关系统'], ['manage-models', '模型管理'], ...(library.canManageTeams() ? [['create-team', '创建 TEAM'], ['manage-teams', 'TEAM 管理']] : []), ['refresh', '刷新']], '更多')}</div>`;
       const add = header.querySelector('[data-action="add-provider"]');
       const manage = header.querySelector('[data-action="manage-providers"]');
       if (add) add.dataset.variant = 'primary';
@@ -56,12 +56,18 @@
     const quota = item.quota_remaining ?? item.remaining_quota;
     const tags = Array.isArray(item.tags) ? item.tags : [];
     const locked = enabled === false;
-    return `<section class="blora-card model-library-provider aml-provider ${expanded ? '' : 'collapsed'} ${locked ? 'provider-disabled' : ''}" data-variant="hover" data-provider="${esc(id)}" data-provider-id="${esc(id)}">
+    const gatewayId = item.gateway_id ? String(item.gateway_id) : '';
+    const gatewayKey = item.gateway_provider_key ? String(item.gateway_provider_key) : '';
+    const gatewayName = item.gateway_name ? String(item.gateway_name) : '';
+    const syncAction = gatewayId ? 'sync-gateway' : 'sync-provider';
+    const syncId = gatewayId || id;
+    return `<section class="blora-card model-library-provider aml-provider ${expanded ? '' : 'collapsed'} ${locked ? 'provider-disabled' : ''}" data-variant="hover" data-provider="${esc(id)}" data-provider-id="${esc(id)}"${gatewayId ? ` data-gateway-id="${esc(gatewayId)}"` : ''}>
       ${locked ? '<div class="provider-disabled-overlay"></div>' : ''}
       <div class="model-library-provider-header aml-provider-header">
         <button type="button" class="model-library-provider-title aml-provider-toggle" data-action="expand" data-id="${esc(id)}" aria-expanded="${expanded}">
           ${icon}<span class="aml-provider-name"><strong>${esc(item.provider_name ?? item.name ?? item.provider ?? text('未命名供应商'))}</strong>${formatLabel(item.format ?? item.type) ? `<small>${esc(formatLabel(item.format ?? item.type))}</small>` : ''}</span>
         </button>
+        ${gatewayId ? `<span class="blora-tag aml-gateway-badge" data-variant="info" title="${esc(gatewayName ? text('来自网关 {name}', { name: gatewayName }) : text('来自网关'))}">${esc(text('来自网关'))}${gatewayKey ? ` · ${esc(gatewayKey === 'group' ? text('路由组') : gatewayKey)}` : ''}</span>` : ''}
         ${tags.length ? `<div class="aml-provider-tags">${tags.slice(0, 4).map(tag => `<span class="blora-tag" data-variant="info">${esc(tag.name)}</span>`).join('')}${tags.length > 4 ? `<span class="aml-provider-tag-more">+${tags.length - 4}</span>` : ''}</div>` : ''}
         ${locked ? `<span class="blora-tag" data-variant="danger">${html('供应商已关闭')}</span>` : ''}
         <div class="model-library-provider-actions">
@@ -69,13 +75,43 @@
           <span class="aml-provider-auth">${html('{count} {status}', { count: authorized ?? 0, status: text(library.teamId ? '已授权' : '系统启用') })}</span>
           ${quota != null ? `<span class="aml-provider-quota">${html('额度')} ${esc(quota)}</span>` : ''}
           <blora-switch role="switch" class="aml-provider-switch" aria-label="${html('供应商全局启用（影响所有 TEAM）')}" title="${html('供应商全局启用（影响所有 TEAM）')}" aria-checked="${enabled !== false}" ${enabled !== false ? 'checked' : ''} data-action="toggle-provider" data-id="${esc(id)}" data-enabled="${enabled === false}"></blora-switch>
-          ${menu([['edit-provider', '编辑', id], ['sync-provider', '同步模型', id], ['test-provider', '连通性', id], ['quota-provider', '额度 / 刷新', id], ['trace-provider', '模型归因', id], ...(library.teamId ? [['enable-provider', '全部授权', id], ['disable-provider', '全部取消授权', id]] : []), ['provider-manager', '完整管理', id]])}
+          ${menu([['edit-provider', '编辑', id], [syncAction, gatewayId ? '由网关同步' : '同步模型', syncId], ['test-provider', '连通性', id], ['quota-provider', '额度 / 刷新', id], ['trace-provider', '模型归因', id], ...(library.teamId ? [['enable-provider', '全部授权', id], ['disable-provider', '全部取消授权', id]] : []), ['provider-manager', '完整管理', id]])}
         </div>
       </div>
       <div class="ml-provider-quota-summary aml-provider-quota-summary" data-provider-quota-summary data-provider-id="${esc(id)}" hidden></div>
       <div class="aml-provider-content" ${expanded ? '' : 'hidden'}>
         <div class="model-library-list aml-model-grid"></div>
         <div class="aml-model-pages"></div>
+      </div>
+    </section>`;
+  }
+
+  function gateway(library, gw) {
+    if (!gw || !gw.id) return '';
+    const id = String(gw.id);
+    const enabled = gw.enabled !== false;
+    const locked = enabled === false;
+    const providerCount = gw.provider_count ?? '';
+    const modelCount = gw.model_count ?? '';
+    const typeLabel = gw.type === 'magpie' ? 'Magpie' : (gw.type || 'gateway');
+    const syncLabel = gw.last_sync_at ? text('上次同步：{time}', { time: String(gw.last_sync_at).slice(0, 16).replace('T', ' ') }) : text('尚未同步');
+    return `<section class="blora-card aml-gateway ${locked ? 'gateway-disabled' : ''}" data-variant="hover" data-gateway-id="${esc(id)}">
+      <div class="aml-gateway-header">
+        <div class="aml-gateway-title">
+          <span class="blora-badge aml-gateway-kind" data-variant="info">${esc(typeLabel)}</span>
+          <strong>${esc(gw.name || text('网关系统'))}</strong>
+          ${gw.base_url ? `<small title="${esc(gw.base_url)}">${esc(gw.base_url)}</small>` : ''}
+        </div>
+        <div class="aml-gateway-meta">
+          ${providerCount !== '' ? `<span>${html('{count} 个子供应商', { count: providerCount })}</span>` : ''}
+          ${modelCount !== '' ? `<span>${html('{count} 个模型', { count: modelCount })}</span>` : ''}
+          <span class="aml-gateway-sync-state ${gw.last_sync_ok === false ? 'is-error' : ''}" title="${esc(gw.last_sync_error || '')}">${esc(syncLabel)}</span>
+        </div>
+        <div class="model-library-provider-actions aml-gateway-actions">
+          <blora-switch role="switch" class="aml-provider-switch" aria-label="${html('网关全局启用（联动子供应商）')}" title="${html('网关全局启用（联动子供应商）')}" aria-checked="${enabled}" ${enabled ? 'checked' : ''} data-action="toggle-gateway" data-id="${esc(id)}" data-enabled="${!enabled}"></blora-switch>
+          ${button('sync-gateway', '立即同步', id)}
+          ${menu([['edit-gateway', '编辑网关', id], ['toggle-gateway', enabled ? '停用网关' : '启用网关', id], ['delete-gateway', '删除网关', id]])}
+        </div>
       </div>
     </section>`;
   }
@@ -134,5 +170,5 @@
     </article>`;
   }
 
-  window.AdminLibraryConsoleView = { provider, card, shell };
+  window.AdminLibraryConsoleView = { provider, gateway, card, shell };
 })();

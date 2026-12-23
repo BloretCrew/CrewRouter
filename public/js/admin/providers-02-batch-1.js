@@ -36,7 +36,7 @@ setProviderView(mode) {
               <div class="admin-card-header">
                 <div style="flex:1;min-width:0;">
                   <div class="admin-card-title-row">
-                    <div class="admin-card-title">${escapeHtml(provider.name)}</div>
+                    <div class="admin-card-title">${escapeHtml(provider.name)}${provider.gateway_id ? ` <span class="blora-badge" data-variant="info" title="${escapeHtml(provider.gateway_name || t('来自网关'))}">${t('来自网关')}</span>` : ''}</div>
                     <span class="blora-badge" data-variant="${provider.enabled ? 'success' : 'danger'}">${provider.enabled ? t('启用') : t('禁用')}</span>
                   </div>
                   <div class="admin-card-subtitle" title="${escapeHtml(provider.base_url || '')}">${escapeHtml(provider.base_url || '-')}</div>

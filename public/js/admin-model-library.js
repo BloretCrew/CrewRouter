@@ -15,6 +15,7 @@
       this.teamId = '';
       this.filters = { q: '', provider: '', series: '', tag: '', format: '', free: '', test: '', systemEnabled: '', teamEnabled: '', sort: 'name' };
       this.providers = [];
+      this.gateways = [];
       this.flatItems = [];
       this.teams = [];
       this.selected = new Set();
@@ -336,7 +337,7 @@
           this.container.querySelector('.aml-team-error').textContent = '';
         }
       } catch (error) {
-        if (error.name !== 'AbortError' && this.container) this.container.querySelector('.aml-team-error').innerHTML = `${html(t('TEAM 加载失败：{error}'), { error: error.message })} ${button('retry-teams', t('重试'))}`;
+        if (error.name !== 'AbortError' && this.container) this.container.querySelector('.aml-team-error').innerHTML = `${html(tr('TEAM 加载失败：{error}'), { error: error.message })} ${button('retry-teams', tr('重试'))}`;
       }
     }
 
@@ -436,6 +437,7 @@
         } else {
           this.providers = data.items || data.providers || [];
         }
+        this.gateways = Array.isArray(data.gateways) ? data.gateways : [];
         this.total = Number(data.total ?? (this.viewMode === 'models' ? this.flatItems.length : this.providers.length));
         this.page = Number(data.page || this.page);
         this.stats = data.stats || {};
@@ -527,7 +529,27 @@
         this.renderSelection();
         return;
       }
-      directory.innerHTML = this.providers.map(provider => window.AdminLibraryConsoleView.provider(this, provider)).join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`;
+      const gatewayById = new Map((this.gateways || []).map(gw => [String(gw.id), gw]));
+      const renderedGateways = new Set();
+      const chunks = [];
+      for (const provider of this.providers) {
+        const gatewayId = provider.gateway_id ? String(provider.gateway_id) : '';
+        if (gatewayId && !renderedGateways.has(gatewayId)) {
+          renderedGateways.add(gatewayId);
+          const gatewayMeta = gatewayById.get(gatewayId) || {
+            id: gatewayId,
+            name: provider.gateway_name || tr('网关系统'),
+            type: provider.gateway_type || '',
+            enabled: true,
+          };
+          const children = this.providers.filter(item => item.gateway_id && String(item.gateway_id) === gatewayId);
+          chunks.push(`<div class="aml-gateway-group" data-gateway-group="${esc(gatewayId)}">${window.AdminLibraryConsoleView.gateway ? window.AdminLibraryConsoleView.gateway(this, gatewayMeta) : ''}${children.map(child => window.AdminLibraryConsoleView.provider(this, child)).join('')}</div>`);
+          continue;
+        }
+        if (gatewayId) continue;
+        chunks.push(window.AdminLibraryConsoleView.provider(this, provider));
+      }
+      directory.innerHTML = `<div class="model-library-list">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
       window.FluentIcons?.mount(directory);
       window.CrewRouterQuotaStats?.syncSummaries?.('admin');
@@ -540,7 +562,7 @@
     pagination(page, limit, total, action, id = '') {
       const pages = Math.max(1, Math.ceil(total / limit));
       if (pages <= 1) return '';
-      return `<div class="aml-pagination">${button(action, t('上一页'), `data-page="${page - 1}" data-id="${esc(id)}" ${page <= 1 ? 'disabled' : ''}`)}<span>${html(t('第 {page} / {pages} 页，共 {total} 个'), { page, pages, total })}</span>${button(action, t('下一页'), `data-page="${page + 1}" data-id="${esc(id)}" ${page >= pages ? 'disabled' : ''}`)}</div>`;
+      return `<div class="aml-pagination">${button(action, tr('上一页'), `data-page="${page - 1}" data-id="${esc(id)}" ${page <= 1 ? 'disabled' : ''}`)}<span>${html(tr('第 {page} / {pages} 页，共 {total} 个'), { page, pages, total })}</span>${button(action, tr('下一页'), `data-page="${page + 1}" data-id="${esc(id)}" ${page >= pages ? 'disabled' : ''}`)}</div>`;
     }
 
     async loadProvider(id, page = 1) {
@@ -550,7 +572,7 @@
       this.groups.set(id, { ...previous, token, loading: true });
       const element = this.providerElement(id);
       if (!element) return;
-      element.querySelector('.aml-model-grid').innerHTML = `<div class="aml-skeleton-grid" role="status" aria-label="${html(t('正在加载模型…'))}">${'<div class="aml-skeleton"></div>'.repeat(3)}</div>`;
+      element.querySelector('.aml-model-grid').innerHTML = `<div class="aml-skeleton-grid" role="status" aria-label="${html(tr('正在加载模型…'))}">${'<div class="aml-skeleton"></div>'.repeat(3)}</div>`;
       element.querySelector('.aml-model-pages').innerHTML = '';
       try {
         const data = await this.request(this.query('models', { provider: id, page: String(page), limit: String(this.modelLimit) }));
@@ -561,7 +583,7 @@
         if (generation !== this.generation || this.groups.get(id)?.token !== token || error.name === 'AbortError') return;
         this.groups.set(id, { token, items: [], error: error.message });
         const current = this.providerElement(id);
-        if (current) current.querySelector('.aml-model-grid').innerHTML = `<div class="aml-empty"><p>${html(t('模型加载失败：{error}'), { error: error.message })}</p>${button('retry-provider', t('重试'), `data-id="${esc(id)}"`)}</div>`;
+        if (current) current.querySelector('.aml-model-grid').innerHTML = `<div class="aml-empty"><p>${html(tr('模型加载失败：{error}'), { error: error.message })}</p>${button('retry-provider', tr('重试'), `data-id="${esc(id)}"`)}</div>`;
       }
     }
 
@@ -569,7 +591,7 @@
       const group = this.groups.get(id);
       const element = this.providerElement(id);
       if (!group || !element) return;
-      element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html(t('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。'))}</div>`;
+      element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html(tr('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。'))}</div>`;
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
       window.FluentIcons?.mount(element);
       this.renderSelection();
@@ -778,6 +800,27 @@
           const teamMore = this.container.querySelector('.aml-team-more');
           if (teamMore && this.canManageTeams()) teamMore.open = true;
         } else if (action === 'add-provider') { await this.app.showAddProviderWizard('library'); }
+        else if (action === 'add-gateway') { await this.app.showAddGatewayWizard?.('library'); }
+        else if (action === 'edit-gateway') { await this.app.editGatewayById?.(id, 'library'); }
+        else if (action === 'sync-gateway') {
+          this.mutating = true;
+          try { await this.app.syncGateway?.(id); } finally { this.mutating = false; }
+          await this.load();
+        }
+        else if (action === 'toggle-gateway') {
+          if (this._toggleLock) return;
+          this._toggleLock = true;
+          try {
+            const enabled = control.dataset.enabled === 'true';
+            if (!enabled && !await window.confirm(tr('关闭此网关？将禁用其全部子供应商，影响所有 TEAM 的调用。'))) return;
+            await this.app.toggleGateway?.(id, enabled);
+            await this.load();
+          } finally { this._toggleLock = false; }
+        }
+        else if (action === 'delete-gateway') {
+          const deleted = await this.app.deleteGateway?.(id);
+          if (deleted) await this.load();
+        }
         else if (action === 'add-model') { this.app.showAddModelModal(); }
         else if (action === 'create-team') { if (!this.canManageTeams()) return; await this.openManager('teams'); this.app.showCreateTeamModal(); }
         else if (action === 'system-enable') { this.filters.q = id; this.filters.provider = ''; this.filters.series = ''; this.filters.tag = ''; this.filters.test = ''; this.filters.systemEnabled = ''; this.app._writeAdminHash?.('adminModelLibrary', { teamId: null }); await this.load({ teamId: null }); this.notice(tr('已切换全部模型，请启用系统模型后返回 TEAM 配置。')); }

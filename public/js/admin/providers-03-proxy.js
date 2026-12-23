@@ -283,10 +283,63 @@
       return errors.sort((a, b) => a.page - b.page);
     },
 
+    _applyProviderGatewayLock(provider) {
+      const locked = !!(provider && provider.gateway_id);
+      this._providerEditorGatewayLocked = locked;
+      const gatewayName = provider?.gateway_name || '';
+      const notice = document.getElementById('providerGatewayLockNotice');
+      if (notice) {
+        notice.hidden = !locked;
+        notice.textContent = locked
+          ? `${t('来自网关')}${gatewayName ? '：' + gatewayName : ''} · ${t('连接与密钥配置由网关统一管理，此处仅可修改本地名称、启用状态与备注')}`
+          : '';
+      }
+      const lockedIds = ['providerBaseUrl', 'providerFormat', 'providerModelsUrl', 'providerBillingRatesUrl', 'providerKeyMode', 'providerKeyScript', 'providerKeyRefreshInterval', 'providerMacro_placeholder'];
+      for (const id of lockedIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (locked) {
+          el.setAttribute('disabled', '');
+          if ('disabled' in el) el.disabled = true;
+        } else {
+          el.removeAttribute('disabled');
+          if ('disabled' in el) el.disabled = false;
+        }
+      }
+      const lookupBtn = document.getElementById('lookupProviderBtn');
+      if (lookupBtn) lookupBtn.hidden = locked;
+      const keysList = document.getElementById('providerApiKeysList');
+      if (keysList) {
+        keysList.querySelectorAll('input, button, blora-switch').forEach(el => {
+          if (locked) { el.setAttribute('disabled', ''); if ('disabled' in el) el.disabled = true; }
+          else { el.removeAttribute('disabled'); if ('disabled' in el) el.disabled = false; }
+        });
+      }
+      const addKeyBtn = document.getElementById('addProviderApiKeyBtn');
+      if (addKeyBtn) addKeyBtn.hidden = locked;
+      const addEndpointBtn = document.getElementById('addProviderEndpointBtn');
+      if (addEndpointBtn) addEndpointBtn.hidden = locked;
+      const endpointsList = document.getElementById('providerEndpointsList');
+      if (endpointsList) {
+        endpointsList.querySelectorAll('input, button, blora-switch').forEach(el => {
+          if (locked) { el.setAttribute('disabled', ''); if ('disabled' in el) el.disabled = true; }
+          else { el.removeAttribute('disabled'); if ('disabled' in el) el.disabled = false; }
+        });
+      }
+      // 启用状态与计费方式属于本地设置，始终允许修改
+      for (const id of ['providerEnabled', 'providerBillingKind']) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.removeAttribute('disabled');
+        if ('disabled' in el) el.disabled = false;
+      }
+    },
+
     showAddProviderModal(source = 'panel') {
       this._initProviderEditorSession(source);
       this._ensurePluginQuotaModes();
       this._ensurePluginProviderExtensions();
+      this._applyProviderGatewayLock(null);
       document.getElementById('providerModalTitle').textContent = t('添加供应商');
       document.getElementById('providerId').value = '';
       document.getElementById('providerName').value = '';
@@ -531,6 +584,7 @@
 
       this.renderProviderTagAssignment(provider.tags || []);
       this._setProviderFormSectionsOpen({});
+      this._applyProviderGatewayLock(provider);
 
       this.setProviderEditorPage(0);
       this.showModal('addProviderModal');
@@ -596,6 +650,7 @@
       }
 
       try {
+        const existingGatewayLocked = !!this._providerEditorGatewayLocked;
         const body = {
           name, base_url, format, enabled, quota_enabled, quota_mode, notes, key_mode, key_script,
           key_refresh_interval, content_type_mode, forward_headers, test_user_agent,
@@ -629,15 +684,16 @@
         body.billing_kind = document.getElementById('providerBillingKind')?.value || '';
 
         // 端点：只有实际改动过才提交，避免覆盖其他会话的并发修改；显式 [] 表示清空附加端点
-        const collectedEndpoints = this._collectProviderEndpointsFromForm();
-        const endpointsSignature = JSON.stringify(collectedEndpoints.map(this._endpointSignature));
-        if (this._providerEndpointsTouched || endpointsSignature !== this._providerEndpointsBaseline) {
-          body.endpoints = collectedEndpoints;
-        }
-
-        if (collectedKeys.length > 0) {
-          body.api_keys = collectedKeys;
-          body.api_key = collectedKeys[0].key;
+        if (!existingGatewayLocked) {
+          const collectedEndpoints = this._collectProviderEndpointsFromForm();
+          const endpointsSignature = JSON.stringify(collectedEndpoints.map(this._endpointSignature));
+          if (this._providerEndpointsTouched || endpointsSignature !== this._providerEndpointsBaseline) {
+            body.endpoints = collectedEndpoints;
+          }
+          if (collectedKeys.length > 0) {
+            body.api_keys = collectedKeys;
+            body.api_key = collectedKeys[0].key;
+          }
         }
         // 编辑时若全部 Key 留空：不传 api_keys，后端保留原密钥
 

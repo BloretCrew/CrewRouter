@@ -236,10 +236,14 @@
       const isScriptKey = (provider.key_mode || 'fixed') === 'script';
       const isDynamicKey = typeof this._isDynamicKeyMode === 'function' ? this._isDynamicKeyMode(provider.key_mode || 'fixed') : isScriptKey;
       const pingBtnId = isCard ? `ping-btn-card-${pid}` : `ping-btn-${pid}`;
+      const gatewayLocked = !!provider.gateway_id;
+      const syncAction = gatewayLocked
+        ? `adminApp.syncGateway('${String(provider.gateway_id).replace(/'/g, "\\'")}')`
+        : `adminApp.fetchProviderModels('${pid}')`;
       return `
         <div class="provider-row-actions">
           <blora-switch aria-label="${provider.enabled ? t('禁用供应商') : t('启用供应商')}" ${provider.enabled ? 'checked' : ''} onchange="adminApp.toggleProviderEnabled('${pid}', this.checked)"></blora-switch>
-          <button class="blora-button" title="${t('同步模型')}" onclick="adminApp.fetchProviderModels('${pid}')" data-variant="secondary" data-size="sm">${t('同步模型')}</button>
+          <button class="blora-button" title="${gatewayLocked ? t('由网关同步') : t('同步模型')}" onclick="${syncAction}" data-variant="secondary" data-size="sm">${gatewayLocked ? t('由网关同步') : t('同步模型')}</button>
           <button class="blora-button" title="${t('编辑')}" onclick="adminApp.editProviderById('${pid}')" data-variant="secondary" data-size="sm">${t('编辑')}</button>
           <div class="provider-row-more-wrap">
             <button type="button" class="blora-button" data-row-menu-btn="${pid}" title="${t('更多操作')}" onclick="adminApp.toggleProviderRowMenu('${pid}', event)" data-variant="secondary" data-size="sm">${t('更多')} <span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
@@ -252,7 +256,7 @@
                 <blora-switch aria-label="${t('额度查询')}" ${quotaEnabled ? 'checked' : ''} onclick="event.stopPropagation()" onchange="adminApp.toggleProviderQuota('${pid}', this.checked)"></blora-switch>
               </div>
               <button type="button" class="provider-more-item" id="quota-btn-${pid}" onclick="adminApp.checkProviderQuota('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" ${!quotaEnabled ? 'disabled style="opacity:0.45;"' : ''} role="menuitem">${t('查询额度')}</button>
-              <button type="button" class="provider-more-item provider-more-item-danger" onclick="adminApp.deleteProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">${t('删除')}</button>
+              <button type="button" class="provider-more-item provider-more-item-danger" ${gatewayLocked ? 'disabled title="' + t('由网关统一管理，请到网关中删除') + '"' : ''} onclick="${gatewayLocked ? 'adminApp.showToast(\'' + t('由网关统一管理，请到网关中删除') + '\', \'info\')' : `adminApp.deleteProvider('${pid}')`};adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">${t('删除')}</button>
             </div>
           </div>
         </div>`;
@@ -286,6 +290,7 @@
               const quotaEnabled = provider.quota_enabled;
               const isScriptKey = (provider.key_mode || 'fixed') === 'script';
               const isDynamicKey = typeof this._isDynamicKeyMode === 'function' ? this._isDynamicKeyMode(provider.key_mode || 'fixed') : isScriptKey;
+              const gatewayLocked = !!provider.gateway_id;
               const lastError = provider.key_last_error;
               const hasError = isDynamicKey && lastError && lastError.trim();
               const errorIcon = hasError
@@ -314,7 +319,7 @@
                     onchange="adminApp.toggleProviderSelection('${safePid}', this.checked)"></blora-checkbox>
                 </td>
                 <td>
-                  <div class="provider-row-name">${escapeHtml(provider.name)}</div>
+                  <div class="provider-row-name">${escapeHtml(provider.name)}${gatewayLocked ? ` <span class="blora-badge" data-variant="info" title="${escapeHtml(provider.gateway_name || t('来自网关'))}">${t('来自网关')}</span>` : ''}</div>
                   <div class="provider-row-url" title="${escapeHtml(provider.base_url || '')}">${escapeHtml(provider.base_url || '')}</div>
                 </td>
                 ${showOwner ? `<td style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(provider.username || t('未知'))}</td>` : ''}

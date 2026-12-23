@@ -3,6 +3,14 @@
   'use strict';
   Object.assign(parts, {
 async fetchProviderModels(providerId) {
+      const provider = (this.providersData || []).find(item => String(item.id) === String(providerId));
+      if (provider?.gateway_id) {
+        this.showToast(t('该供应商来自网关系统，正在同步整个网关'), 'info');
+        await this.syncGateway?.(provider.gateway_id);
+        this._notifyModelsCatalogChanged?.();
+        if (this.currentPage === 'adminProviders') await this.loadProviders({ resetPage: false });
+        return;
+      }
       this.currentFetchProviderId = providerId;
       return ProviderModelPicker.open({
         providerId,

@@ -110,6 +110,9 @@ router.get('/providers/:id/fetch-models', requireAuth, requireProviderManager, a
       return res.status(404).json({ error: '供应商不存在' });
     }
     const provider = providerResult.rows[0];
+    if (provider.gateway_id) {
+      return res.status(400).json({ error: '该供应商来自网关系统，模型目录由网关统一同步' });
+    }
     const fetchResult = await fetchUpstreamModelsForProvider(provider);
     if (!fetchResult.ok) {
       return res.status(fetchResult.status || 502).json({
@@ -160,6 +163,9 @@ router.post('/providers/:id/cleanup-stale-models', requireAuth, requireProviderM
       return res.status(404).json({ error: '供应商不存在' });
     }
     const provider = providerResult.rows[0];
+    if (provider.gateway_id) {
+      return res.status(400).json({ error: '该供应商来自网关系统，模型目录由网关统一同步' });
+    }
 
     // 可选：前端已识别的 systemId 列表；若提供则只删这些，且仍校验属于本供应商
     const requestedIds = Array.isArray(req.body?.modelIds)
@@ -229,6 +235,17 @@ router.post('/providers/cleanup-stale-models', requireAuth, requireProviderManag
     const details = [];
 
     for (const provider of providers) {
+      if (provider.gateway_id) {
+        skippedProviders++;
+        details.push({
+          provider_id: provider.id,
+          provider_name: provider.name,
+          ok: false,
+          error: '网关子供应商由网关统一同步',
+          deleted: 0
+        });
+        continue;
+      }
       const fetchResult = await fetchUpstreamModelsForProvider(provider);
       if (!fetchResult.ok) {
         skippedProviders++;
@@ -298,6 +315,9 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
     const initial = await pool.query('SELECT * FROM providers WHERE id = $1', [providerId]);
     if (!initial.rows.length) return res.status(404).json({ error: '供应商不存在' });
     const snapshot = initial.rows[0];
+    if (snapshot.gateway_id) {
+      return res.status(400).json({ error: '该供应商来自网关系统，模型目录由网关统一同步' });
+    }
     // Complete network work before checking out a transaction connection.
     const upstream = await fetchUpstreamModelsForProvider(snapshot);
     if (!upstream.ok) return res.status(upstream.status || 502).json({ error: '无法获取有效上游模型列表，未修改本地配置' });

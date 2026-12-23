@@ -1538,6 +1538,46 @@
           ]
         },
         {
+          "id": "admin.gateways.read",
+          "name": "读取网关系统",
+          "description": "查看网关系统与子供应商列表",
+          "adminOnly": true,
+          "routes": [
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/gateways*"
+            }
+          ]
+        },
+        {
+          "id": "admin.gateways.write",
+          "name": "管理网关系统",
+          "description": "创建、修改、同步、启停和删除网关系统",
+          "adminOnly": true,
+          "routes": [
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/admin/gateways*"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/gateways*"
+            },
+            {
+              "methods": [
+                "DELETE"
+              ],
+              "path": "/api/admin/gateways*"
+            }
+          ]
+        },
+        {
           "id": "admin.stats.read",
           "name": "读取全局统计",
           "description": "全站统计、消息统计和 Fusion 用量",
