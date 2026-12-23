@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 模型库顶部年度回顾卡契约测试。
+ * 统计信息页顶部年度回顾卡与全屏回顾契约测试。
  *
  * 覆盖：
  *  - 宽松激活：单日一次请求即可成卡；无请求时隐藏
@@ -138,12 +138,26 @@ const fullStats = {
   ]
 };
 
-test('年度选择：十二月看当年，其余月份看最近结束年度', () => {
+test('年度选择：十二月展示当年，次年一月十日前展示上一年，其余时间隐藏', () => {
   const { app } = createApp();
+  assert.equal(app._yearRecapReviewYear(new Date(2026, 11, 1)), 2026);
   assert.equal(app._yearRecapReviewYear(new Date(2026, 11, 20)), 2026);
-  assert.equal(app._yearRecapReviewYear(new Date(2027, 0, 5)), 2026);
-  assert.equal(app._yearRecapReviewYear(new Date(2027, 5, 1)), 2026);
+  assert.equal(app._yearRecapReviewYear(new Date(2027, 0, 1)), 2026);
+  assert.equal(app._yearRecapReviewYear(new Date(2027, 0, 10)), 2026);
+  assert.equal(app._yearRecapReviewYear(new Date(2027, 0, 11)), null);
+  assert.equal(app._yearRecapReviewYear(new Date(2027, 5, 1)), null);
   assert.equal(app._yearRecapReviewYear(new Date(2027, 11, 1)), 2027);
+});
+
+test('显示期：次年一月十日后隐藏卡片且不发起请求', async () => {
+  const { app, host, calls } = createApp();
+  app._yearRecapReviewYear = () => null;
+  app._yearRecapCache = { year: 2026, fetchedAt: Date.now(), recap: app._yearRecapBuild(2026, fullStats) };
+  await app.loadYearRecapCard();
+  assert.equal(host.hidden, true);
+  assert.equal(host.innerHTML, '');
+  assert.equal(calls.length, 0);
+  assert.equal(app._yearRecapCache, null);
 });
 
 test('年度统计聚合：活跃日、连续天数、最忙星期、模型、客户端、时段与缓存', () => {
@@ -222,14 +236,20 @@ test('加载：请求年度 /api/user/stats 并缓存；空年度隐藏卡片', 
   assert.equal(empty.host.innerHTML, '');
 });
 
-test('页面与目录契约：模型库顶部挂载晶液卡片且中英文齐全', () => {
+test('页面与目录契约：统计信息页顶部挂载晶液卡片且中英文齐全', () => {
   assert.match(html, /<section id="yearRecapCard" class="yr-card" data-liquid-surface="panel"/);
-  assert.match(html, /href="\/css\/year-recap-card\.css\?v=year-recap-3"/);
-  assert.match(html, /<script src="\/js\/app\/year-recap\.js\?v=year-recap-3" defer><\/script>/);
+  assert.match(html, /href="\/css\/year-recap-card\.css\?v=year-recap-4"/);
+  assert.match(html, /<script src="\/js\/app\/year-recap\.js\?v=year-recap-4" defer><\/script>/);
   const cardIndex = html.indexOf('id="yearRecapCard"');
-  const libraryIndex = html.indexOf('id="modelLibraryPage"');
-  const contentIndex = html.indexOf('id="modelLibraryContent"');
-  assert.ok(libraryIndex >= 0 && cardIndex > libraryIndex && cardIndex < contentIndex, '年度回顾卡位于模型库顶部');
+  const statsIndex = html.indexOf('id="statsPage"');
+  const statsContentIndex = html.indexOf('id="statsFilterHost"');
+  assert.ok(statsIndex >= 0 && cardIndex > statsIndex && cardIndex < statsContentIndex, '年度回顾卡位于统计信息页顶部');
+  const libraryStart = html.indexOf('id="modelLibraryPage"');
+  assert.ok(!html.slice(libraryStart, statsIndex).includes('id="yearRecapCard"'), '模型库不再放置年度回顾卡');
+  const coreSource = read('public/js/app/core.js');
+  const statsCase = coreSource.slice(coreSource.indexOf("case 'stats':"), coreSource.indexOf("case 'projectWork':"));
+  assert.ok(statsCase.includes('loadYearRecapCard'), '统计信息页加载时读取年度回顾');
+  assert.ok(!coreSource.includes("if (page === 'modelLibrary') this.loadYearRecapCard"), '模型库不再触发年度回顾');
   const keys = [...source.matchAll(/\bt\('([^']+)'/g)].map((match) => match[1]);
   assert.ok(keys.length > 20);
   for (const key of new Set(keys)) {
@@ -309,9 +329,10 @@ test('全屏与动画契约：视口铺满、翻页与内容动效、构建分�
   assert.match(cardCss, /\.yr-viewer-panel\s*\{[^}]*inline-size:\s*100%;/s);
   assert.match(cardCss, /\.yr-viewer-panel\s*\{[^}]*block-size:\s*100dvh;/s);
   assert.match(cardCss, /\.yr-viewer-panel\s*\{[^}]*border-radius:\s*0;/s);
-  for (const marker of ['yr-viewer-panel-in', 'yr-slide-in-next', 'yr-slide-in-prev', 'yr-slide-rise', 'yr-bar-grow-y', 'yr-bar-grow-x', 'yr-viewer-progress', 'yr-viewer-orb-drift']) {
+  for (const marker of ['yr-viewer-panel-in', 'yr-slide-in-next', 'yr-slide-in-prev', 'yr-slide-rise', 'yr-bar-grow-y', 'yr-bar-grow-x', 'yr-viewer-progress', 'yr-viewer-orb-drift', 'rotateY']) {
     assert.ok(cardCss.includes(marker), `缺少动画/全屏样式：${marker}`);
   }
+  assert.ok(!cardCss.includes('data-reduce-motion'), '性能模式不应关闭年度回顾翻页动画');
   assert.match(source, /--yr-progress/);
   assert.match(source, /--yr-slide-i/);
   assert.match(source, /viewer\.dataset\.dir/);

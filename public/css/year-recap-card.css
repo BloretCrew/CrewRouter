@@ -1,5 +1,5 @@
 /* =========================================================================
-   模型库顶部 · 年度回顾卡（晶液 Liquid Glass）
+   统计信息页顶部 · 年度回顾卡（晶液 Liquid Glass）
    外层面板沿用 liquid-material.css 的 [data-liquid-surface="panel"] 透镜；
    本文件负责本卡布局、数据纸面（--lg-inset-surface）与装饰光线。
    ========================================================================= */
@@ -749,6 +749,8 @@
   flex: 1 1 auto;
   min-block-size: 0;
   margin-block: clamp(10px, 2vh, 22px);
+  perspective: 1800px;
+  perspective-origin: 50% 50%;
 }
 
 .yr-slide {
@@ -774,7 +776,7 @@
   visibility: visible;
   transform: none;
   pointer-events: auto;
-  animation: yr-slide-in-next .62s var(--ease-out, cubic-bezier(.2, .8, .2, 1)) both;
+  animation: yr-slide-in-next .58s var(--ease-out, cubic-bezier(.2, .8, .2, 1)) both;
 }
 
 .yr-viewer[data-dir="prev"] .yr-slide.is-active {
@@ -782,13 +784,13 @@
 }
 
 @keyframes yr-slide-in-next {
-  from { opacity: 0; transform: translate3d(72px, 0, 0) scale(.985); filter: blur(8px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translate3d(108px, 0, 0) rotateY(-8deg) scale(.96); filter: blur(10px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotateY(0deg) scale(1); filter: none; }
 }
 
 @keyframes yr-slide-in-prev {
-  from { opacity: 0; transform: translate3d(-72px, 0, 0) scale(.985); filter: blur(8px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translate3d(-108px, 0, 0) rotateY(8deg) scale(.96); filter: blur(10px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotateY(0deg) scale(1); filter: none; }
 }
 
 .yr-slide > * { flex: none; }
@@ -1394,18 +1396,3 @@
   #yearRecapCard .yr-open { transition: none; }
 }
 
-:root[data-reduce-motion="true"] .yr-viewer-orb,
-:root[data-reduce-motion="true"] .yr-viewer-panel,
-:root[data-reduce-motion="true"] .yr-slide.is-active,
-:root[data-reduce-motion="true"] .yr-slide.is-active > *,
-:root[data-reduce-motion="true"] .yr-slide.is-active .yr-slide-cover-mark,
-:root[data-reduce-motion="true"] .yr-slide.is-active .yr-slide-weekday-bar,
-:root[data-reduce-motion="true"] .yr-slide.is-active .yr-slide-hour-bar,
-:root[data-reduce-motion="true"] .yr-slide.is-active .yr-slide-month-bar,
-:root[data-reduce-motion="true"] .yr-slide.is-active .yr-slide-bar-fill { animation: none !important; }
-:root[data-reduce-motion="true"] .yr-slide,
-:root[data-reduce-motion="true"] .yr-slide-weekday-bar,
-:root[data-reduce-motion="true"] .yr-slide-hour-bar,
-:root[data-reduce-motion="true"] .yr-slide-month-bar,
-:root[data-reduce-motion="true"] .yr-slide-bar-fill,
-:root[data-reduce-motion="true"] .yr-viewer-progress > span { transition: none; }

@@ -1,4 +1,4 @@
-// public/js/app/year-recap.js — 模型库顶部年度回顾卡（Liquid Glass / 晶液）
+// public/js/app/year-recap.js — 统计信息页顶部年度回顾卡（Liquid Glass / 晶液）
 // 学习 Codex 的年度回顾（Year Recap）：把一年里最值得回看的数字做成一张卡片。
 // 数据只取用户在本实例的 /api/user/stats 年度聚合，不设账号、季节或最低用量门槛；
 // 这一年只要有过请求就会显示。
@@ -7,8 +7,12 @@
   Object.assign(parts, {
     _yearRecapReviewYear(now = new Date()) {
       const year = now.getFullYear();
-      // 十二月展示当年（临近结束的年度）；其余月份展示最近一个已结束的年度。
-      return now.getMonth() === 11 ? year : year - 1;
+      const month = now.getMonth();
+      const day = now.getDate();
+      // 年度回顾在每年十二月开启，并于次年一月十日结束；其余时间隐藏。
+      if (month === 11) return year;
+      if (month === 0 && day <= 10) return year - 1;
+      return null;
     },
 
     _yearRecapStats(data) {
@@ -152,6 +156,14 @@
       const host = document.getElementById('yearRecapCard');
       if (!host) return;
       const year = this._yearRecapReviewYear();
+      if (!year) {
+        this._yearRecapCache = null;
+        host.hidden = true;
+        if (typeof setHTML === 'function') setHTML(host, '');
+        else host.innerHTML = '';
+        this.closeYearRecapViewer?.();
+        return;
+      }
       const cache = this._yearRecapCache;
       if (!options.force && cache && cache.year === year && Date.now() - cache.fetchedAt < 5 * 60 * 1000) {
         this._renderYearRecapCard(cache);
