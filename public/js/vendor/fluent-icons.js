@@ -124,7 +124,7 @@
           addRoot(record.addedNodes[j]);
         }
       }
-      if (batch.size) {
+      if (batch.size && !scheduled) {
         scheduled = true;
         if (global.requestAnimationFrame) global.requestAnimationFrame(flush);
         else setTimeout(flush, 0);
@@ -150,8 +150,29 @@
     keys: Object.keys(ICONS),
   };
 
+  function mountVisibleFirst() {
+    var doc = global.document;
+    if (!doc) return;
+    var shellRoots = doc.querySelectorAll('.mobile-topbar, .sidebar, .content-header, .main-content > .page.active, .mobile-bottom-tabbar');
+    if (!shellRoots.length) {
+      mount(doc);
+      return;
+    }
+    for (var i = 0; i < shellRoots.length; i++) mount(shellRoots[i]);
+    var flushRest = function () { mount(doc); };
+    if (typeof global.requestIdleCallback === 'function') {
+      global.requestIdleCallback(flushRest, { timeout: 600 });
+    } else {
+      setTimeout(flushRest, 120);
+    }
+    global.addEventListener && global.addEventListener('crewrouter:page', function () {
+      var active = doc.querySelector('.main-content > .page.active');
+      if (active) mount(active);
+    });
+  }
+
   if (global.document) {
-    var start = function () { mount(global.document); observe(global.document); };
+    var start = function () { mountVisibleFirst(); observe(global.document); };
     if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
   }

@@ -52,6 +52,7 @@
   display: block;
   transform-origin: 0 50%;
   transform: scaleX(var(--cr-boot-progress, .12));
+  will-change: transform;
   background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
   transition: transform .48s var(--cr-boot-ease), filter .24s var(--cr-boot-ease);
   box-shadow: 0 0 14px rgba(56, 189, 248, .55);
@@ -193,6 +194,9 @@
 }
 
 /* ---------- Section-by-section top-to-bottom reveal of the active page ---------- */
+:root.cr-boot-shell body.blora-page .main-content > .page.active {
+  contain: layout style;
+}
 :root.cr-boot-shell body.blora-page .main-content > .page.active > * {
   animation: cr-section-reveal .48s var(--cr-boot-ease) backwards;
   animation-delay: calc(var(--cr-reveal-delay) + var(--cr-reveal-index, 0) * var(--cr-reveal-step));

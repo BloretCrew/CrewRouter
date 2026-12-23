@@ -51,7 +51,13 @@
 
     async init() {
       const editionRequest = window.CrewRouterEditionBadge?.load?.();
-      await this.loadUserInfo();
+      const userRequest = this.loadUserInfo();
+      this._statsRefreshIntervalSec = 10;
+      this._prefetchStatsRefreshInterval().catch(() => {});
+      this.restoreSidebarCollapse();
+      this.bindEvents();
+      this._bindHashRouting();
+      await userRequest;
       if (!this.user) return;
       try {
         const instance = await editionRequest || null;
@@ -74,15 +80,9 @@
       }
       if (this._unifiedProviders && new URLSearchParams(location.search).get('providerManager') === '1') document.documentElement.classList.add('embedded-provider-manager');
       this.initInvitePanel();
-      this.bindEvents();
-      this.restoreSidebarCollapse();
       document.addEventListener('i18n:ready', () => {
         this.renderSidebarCollapse(document.querySelector('.app-container')?.classList.contains('sidebar-collapsed'));
       });
-      this._bindHashRouting();
-      // 预加载统计信息刷新间隔（失败则用默认 10s）
-      this._statsRefreshIntervalSec = 10;
-      this._prefetchStatsRefreshInterval().catch(() => {});
       // 从 URL hash 恢复页面（刷新后保持原位置）
       const restored = this._parseAdminHash(location.hash);
       const teamPages = new Set(['adminTeams', 'adminUserGroups', 'adminAuditLogs']);

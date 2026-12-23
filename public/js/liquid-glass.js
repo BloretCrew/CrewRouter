@@ -1395,18 +1395,23 @@
   const CONTENT_HOSTS = '#adminModelLibraryPage, .model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content, .up-body, #suitesDetail';
   const contentObserved = new WeakSet();
   let contentObserver = null;
+  function disposeElement(el) {
+    if (lenses.has(el)) unregister(el);
+    if (readyBoxes.has(el)) disposeBox(el, readyBoxes.get(el));
+    if (observedPagePanels.has(el)) {
+      pageViewport?.unobserve(el);
+      observedPagePanels.delete(el);
+      visiblePagePanels.delete(el);
+    }
+  }
   function disposeDetachedNode(node) {
     if (!node || node.nodeType !== 1) return;
-    const nodes = [node, ...node.querySelectorAll?.('*') || []];
-    for (const el of nodes) {
-      if (lenses.has(el)) unregister(el);
-      if (readyBoxes.has(el)) disposeBox(el, readyBoxes.get(el));
-      if (observedPagePanels.has(el)) {
-        pageViewport?.unobserve(el);
-        observedPagePanels.delete(el);
-        visiblePagePanels.delete(el);
-      }
-    }
+    if (!lenses.size && !readyBoxes.size && !observedPagePanels.size) return;
+    disposeElement(node);
+    if (!node.firstElementChild) return;
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+    let current;
+    while ((current = walker.nextNode())) disposeElement(current);
   }
   function watchContentHosts() {
     if (!scope || compactSuspended) return;

@@ -93,7 +93,11 @@
 
     async init() {
       const editionRequest = window.CrewRouterEditionBadge?.load?.();
-      await this.loadUserInfo();
+      const userRequest = this.loadUserInfo();
+      this.restoreSidebarCollapse();
+      this.bindEvents();
+      this._bindHashRouting();
+      await userRequest;
       if (!this.user) return;
       this._initModelTestTasks?.();
       try {
@@ -110,8 +114,6 @@
       if (this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') {
         document.querySelectorAll('[data-page="myUpstream"] [data-i18n="我的上游"]').forEach(el => { el.dataset.i18n = '供应商管理'; el.textContent = t('供应商管理'); });
       }
-      this.bindEvents();
-      this.restoreSidebarCollapse();
       document.addEventListener('i18n:ready', () => {
         this.renderSidebarCollapse(document.querySelector('.app-container')?.classList.contains('sidebar-collapsed'));
         this.rerenderApiKeyPermissionPickers();
@@ -129,7 +131,6 @@
           this._applyKeyTagFilter();
         }
       });
-      this._bindHashRouting();
       // 从 URL hash 恢复页面（刷新后保持原位置）
       const restored = this._parseConsoleHash(location.hash);
       const teamHashPages = new Set();
