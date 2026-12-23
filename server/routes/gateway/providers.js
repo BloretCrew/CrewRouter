@@ -16,6 +16,7 @@ const { extractRequestIdentity } = require('../../utils/session-identity');
 const { classifyRequestSemantics } = require('../../utils/request-semantics');
 const { readProviderCandidates } = require('../../utils/provider-candidates');
 const { selectHealthyWeighted } = require('../../utils/provider-selector');
+const { applyProviderSelect: applyProviderSelectStrategy } = require('../../utils/provider-routing');
 
 async function getProvider(providerId) {
   return (await readProviderCandidates(pool, providerId, { selectGroup: false }))?.provider ?? null;
@@ -30,17 +31,13 @@ async function getProviderForRequest(providerId) {
   const group = provider.grp;
   if (candidates.length === 1) return applyProviderSelect(provider);
 
-  // 加权轮询前，插件 provider:select 可过滤或重排候选供应商。
-  if (pluginHooks.hasSubscribers('provider:select')) {
-    try {
-      const out = await pluginHooks.apply('provider:select', { candidates: candidates.map(r => ({ ...r })) }, { providerId: provider.id, group });
-      if (Array.isArray(out?.candidates) && out.candidates.length > 0) {
-        candidates = out.candidates;
-      }
-    } catch (err) {
-      Logger.warn(`[provider:select] 钩子异常: ${err.message}`);
-    }
-  }
+  // 加权轮询前，插件 provider:select 以纯排序策略重排候选；无效结果 fail-open 回退原顺序。
+  candidates = await applyProviderSelectStrategy({
+    candidates,
+    group,
+    providerId: provider.id,
+    context: { model: provider._requestedModel || null, userId: provider._userId ?? null },
+  });
   const selected = selectHealthyWeighted(candidates, `provider:${group}`);
   Logger.info(`[负载均衡] 供应商组 "${group}": 从 ${candidates.length} 个中选择 ${selected?.id || selected?.provider_id || '?'}`);
   return selected || null;
@@ -49,13 +46,12 @@ async function getProviderForRequest(providerId) {
 // 单个供应商（无组）场景的 provider:select 收口：返回所选或 null
 async function applyProviderSelect(provider) {
   if (!pluginHooks.hasSubscribers('provider:select')) return provider;
-  try {
-    const out = await pluginHooks.apply('provider:select', { candidates: [{ ...provider }] }, { providerId: provider.id, group: provider.grp || '' });
-    if (Array.isArray(out?.candidates) && out.candidates.length > 0) return out.candidates[0] || null;
-  } catch (err) {
-    Logger.warn(`[provider:select] 钩子异常: ${err.message}`);
-  }
-  return provider;
+  const ordered = await applyProviderSelectStrategy({
+    candidates: [{ ...provider }],
+    providerId: provider.id,
+    group: provider.grp || '',
+  });
+  return ordered[0] || provider;
 }
 
 async function getModelConfig(modelId, userId) {

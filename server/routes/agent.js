@@ -113,14 +113,11 @@ async function loadProvider(model) {
     const group = await pool.query('SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE', [provider.grp]);
     if (group.rows.length > 1) {
       let candidates = group.rows;
-      if (pluginHooks.hasSubscribers('provider:select')) {
-        try {
-          const out = await pluginHooks.apply('provider:select', { candidates: candidates.map(item => ({ ...item })) }, { providerId: provider.id, group: provider.grp });
-          if (Array.isArray(out?.candidates) && out.candidates.length) candidates = out.candidates;
-        } catch (err) {
-          Logger.warn(`[Agent provider:select] 钩子异常: ${err.message}`);
-        }
-      }
+      candidates = await require('../utils/provider-routing').applyProviderSelect({
+        candidates,
+        providerId: provider.id,
+        group: provider.grp,
+      });
       provider = selectHealthyWeighted(candidates, `provider:${provider.grp}`) || provider;
     }
   }
@@ -468,7 +465,7 @@ async function continueManage(req, res, { thread, messages, model, claim }) {
 
 router.post('/images', requireAuth, async (req, res) => {
   try {
-    const prompt = String(req.body?.prompt || '').trim();
+    let prompt = String(req.body?.prompt || '').trim();
     if (!prompt || prompt.length > 4000) return res.status(400).json({ error: '请填写 4000 字以内的提示词' });
     const sizeCheck = assertImageSize(req.body?.size);
     if (!sizeCheck.ok) return res.status(sizeCheck.status).json({ error: sizeCheck.error });
@@ -477,6 +474,10 @@ router.post('/images', requireAuth, async (req, res) => {
     const model = await loadUsableModel(req.authUser.id, req.body?.model);
     const modelCheck = assertImageModel(model);
     if (!modelCheck.ok) return res.status(modelCheck.status).json({ error: modelCheck.error });
+    const received = await gatewayPluginPipeline.applyGatewayRequestReceived(req, { requestType: 'image', model: model?.id || null });
+    if (received.handled) return res.status(received.status || 200).json(received.body ?? {});
+    prompt = String(req.body?.prompt || prompt).trim();
+    if (!prompt || prompt.length > 4000) return res.status(400).json({ error: '请填写 4000 字以内的提示词' });
 
     let bytes = TEST_IMAGE_PNG;
     let mime = 'image/png';
@@ -487,31 +488,49 @@ router.post('/images', requireAuth, async (req, res) => {
       if (!provider) return res.status(500).json({ error: '供应商未配置' });
       const attempts = keyAttempts(provider);
       if (!attempts.length) return res.status(500).json({ error: '供应商 API Key 未配置' });
-      const url = upstreamUrl(provider.base_url, '/images/generations');
-      const urlCheck = await validateUrl(url, { allowPrivate: false });
+      const baseUrl = upstreamUrl(provider.base_url, '/images/generations');
+      const initialHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${attempts[0]}` };
+      const initialBody = {
+        model: model.upstream_model_id,
+        prompt,
+        size: sizeCheck.size,
+        n: 1,
+        response_format: 'b64_json'
+      };
+      const prepared = await gatewayPluginPipeline.applyGatewayBeforeUpstreamJson({
+        url: baseUrl,
+        headers: initialHeaders,
+        body: initialBody,
+        model: model.upstream_model_id,
+        provider,
+        requestType: 'image',
+      });
+      const urlCheck = await validateUrl(prepared.url, { allowPrivate: false });
       if (!urlCheck.ok) return res.status(400).json({ error: `供应商 URL 校验失败: ${urlCheck.error}` });
       let lastStatus = 502;
       let lastText = '上游请求失败';
       let payload = null;
       for (let i = 0; i < attempts.length; i += 1) {
+        const attemptHeaders = i === 0 ? prepared.headers : { ...prepared.headers, Authorization: `Bearer ${attempts[i]}` };
         const response = await quotaFetch(urlCheck.url.toString(), {
           quotaProvider: provider,
           quotaKey: attempts[i],
           quotaModel: model,
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attempts[i]}` },
-          body: JSON.stringify({
-            model: model.upstream_model_id,
-            prompt,
-            size: sizeCheck.size,
-            n: 1,
-            response_format: 'b64_json'
-          }),
+          headers: attemptHeaders,
+          body: prepared.changed ? prepared.bodyText : JSON.stringify(initialBody),
           signal: AbortSignal.timeout(60000),
           redirect: 'manual'
         });
         if (response.ok) {
           payload = await response.json();
+          payload = await gatewayPluginPipeline.applyGatewayUpstreamResponse({
+            status: response.status,
+            body: payload,
+            provider,
+            model: model.upstream_model_id,
+            requestType: 'image',
+          });
           identity.observe(payload);
           identity.finish();
           break;

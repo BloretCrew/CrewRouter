@@ -1,5 +1,7 @@
 'use strict';
 
+const pluginProviders = require('./plugin-mcp-providers');
+
 const PROMPTS = [
   {
     name: 'switch-model-for-client',
@@ -26,10 +28,12 @@ const PROMPTS = [
 ];
 
 async function listPrompts() {
-  return PROMPTS;
+  return [...PROMPTS, ...pluginProviders.listPrompts()];
 }
 
-async function getPrompt(name, args = {}) {
+async function getPrompt(name, args = {}, context = {}) {
+  const pluginPrompt = await pluginProviders.getPrompt(name, args, context);
+  if (pluginPrompt !== null) return pluginPrompt;
   switch (name) {
     case 'switch-model-for-client':
       return {

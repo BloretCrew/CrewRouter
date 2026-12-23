@@ -256,6 +256,8 @@ function unloadOne(id) {
   try { require('../utils/crewrouter-command').unregisterPluginCommands(id); } catch (_) { /* 注册表未加载时忽略 */ }
   try { require('../utils/document-extract').unregisterPluginExtractors(id); } catch (_) { /* 注册表未加载时忽略 */ }
   try { require('../utils/custom-instructions-extractor').unregisterPluginParsers(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../utils/plugin-prompt-registry').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
+  try { require('../mcp/plugin-mcp-providers').unregisterPlugin(id); } catch (_) { /* 注册表未加载时忽略 */ }
   clearPluginCron(id);
   taskHandlers.delete(id);
   for (const key of exposedHandlers.keys()) {

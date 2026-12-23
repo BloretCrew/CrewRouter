@@ -1,6 +1,7 @@
 'use strict';
 
 const { callSelfHttp, sanitizePayload } = require('./contract-engine');
+const pluginProviders = require('./plugin-mcp-providers');
 
 const RESOURCES = [
   {
@@ -30,12 +31,23 @@ const RESOURCES = [
 ];
 
 async function listResources() {
-  return RESOURCES;
+  return [...RESOURCES, ...pluginProviders.listResources()];
 }
 
-async function readResource(uri, { req, authContext, callHttp }) {
+async function readResource(uri, { req, authContext, callHttp } = {}) {
   const doCall = callHttp || callSelfHttp;
   const wrapJson = (data) => [{ uri, mimeType: 'application/json', text: JSON.stringify(sanitizePayload(data), null, 2) }];
+
+  if (String(uri || '').startsWith('crewrouter://plugins/')) {
+    const data = await pluginProviders.readResource(uri, { req, authContext });
+    if (data === null) {
+      const err = new Error(`未找到资源: ${uri}`);
+      err.rpcCode = -32602;
+      throw err;
+    }
+    if (typeof data === 'string') return [{ uri, mimeType: 'text/plain', text: data }];
+    return wrapJson(data);
+  }
 
   switch (uri) {
     case 'crewrouter://status': {

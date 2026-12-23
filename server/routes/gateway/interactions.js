@@ -43,6 +43,7 @@ async function handleInteractionsCreate(req, res) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
+  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: requestedModel || null, requestType: 'interactions' });
   if (req.apiUser?.swallowImages) {
     const stripped = swallowImages.applySwallowImagesToInteractionsBody(req.body);
     if (stripped > 0) {

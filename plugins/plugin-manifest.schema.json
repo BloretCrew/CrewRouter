@@ -47,6 +47,7 @@
       }
     },
     "permissions": {
+      "description": "插件权限声明。常用权限：storage/network/gateway:modify/provider:register/quota:register/apikey:modify/billing:modify/policy:modify/ratelimit:modify/masking:modify/notifications:send/tools:register/mcp:register/prompts:modify/observer:register/documents:register/commands:register/events:subscribe/tasks:register/usage:read/models:read/preferences:read/export:usage/meta:read/webhook:register/admin:view/audit:write/pages:register/slots:register/routes:register/cron:register/themes:register。未知权限仅告警不阻断。",
       "type": "array",
       "uniqueItems": true,
       "items": {

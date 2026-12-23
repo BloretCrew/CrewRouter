@@ -143,6 +143,16 @@ export interface PluginCredentialExporterDefinition {
   export(provider: Record<string, any>, options: { includeSecrets?: boolean }): Record<string, any> | Promise<Record<string, any>>;
 }
 
+export type PluginHookName =
+  | 'gateway:requestReceived' | 'gateway:beforeUpstream' | 'gateway:upstreamResponse'
+  | 'gateway:responseChunk' | 'gateway:finalResponse' | 'gateway:observe'
+  | 'provider:select' | 'provider:registerFormats' | 'proxy:select' | 'model:queue' | 'model:resolve'
+  | 'models:list' | 'stats:record' | 'billing:calculate'
+  | 'apikey:validate' | 'apikey:created' | 'apikey:authenticated' | 'apikey:updated'
+  | 'apikey:deleted' | 'apikey:revoked' | 'apikey:rotated'
+  | 'policy:preCheck' | 'policy:ruleProvider' | 'policy:action'
+  | 'rateLimit:check' | 'masking:rules' | 'connector:synced';
+
 export interface PluginToolDefinition {
   name: string;
   description: string;
@@ -150,7 +160,48 @@ export interface PluginToolDefinition {
   write?: boolean;
   adminOnly?: boolean;
   requiredScope?: string;
-  handler(args: Record<string, any>, context: Record<string, any>): Record<string, any> | Promise<Record<string, any>>;
+  /** 每工具超时，默认 30000ms，范围 100-120000ms；超时后会通过 context.signal 通知取消。 */
+  timeoutMs?: number;
+  /** 仅对列出的 Agent（请求来源）可见；不填表示全部可见。 */
+  agents?: string[];
+  /** 对列出的 Agent 隐藏。 */
+  hiddenForAgents?: string[];
+  handler(args: Record<string, any>, context: Record<string, any> & { signal?: AbortSignal }): Record<string, any> | Promise<Record<string, any>>;
+}
+
+export interface PluginPromptTemplateDefinition {
+  name: string;
+  description?: string;
+  /** build 或 template 二选一；template 支持 {{model}}、{{requestType}}、{{vars.xxx}}。 */
+  build?(context: { request: Record<string, any>; body: Record<string, any>; model: string | null; requestType: string; user: Record<string, any> | null; vars: Record<string, any> }): string;
+  template?: string;
+  /** 匹配条件：函数或 { requestTypes?, models?, modelPrefixes? }；不填时仅能由插件自己 render。 */
+  match?: ((context: { model: string | null; requestType: string; body: Record<string, any> }) => boolean) | { requestTypes?: string[]; models?: string[]; modelPrefixes?: string[] };
+  priority?: number;
+}
+
+export interface PluginContextProviderDefinition {
+  name: string;
+  description?: string;
+  provide(context: { request: Record<string, any>; body: Record<string, any>; model: string | null; requestType: string; user: Record<string, any> | null; vars: Record<string, any> }): string | string[] | { system?: string } | Array<{ system?: string }> | Promise<string | string[] | { system?: string } | Array<{ system?: string }>>;
+  match?: PluginPromptTemplateDefinition['match'];
+  priority?: number;
+}
+
+export interface PluginMcpResourceDefinition {
+  name: string;
+  title?: string;
+  description?: string;
+  mimeType?: string;
+  uri?: string;
+  read(context: { userId: number | null; isAdmin: boolean; authType: string | null }): unknown | Promise<unknown>;
+}
+
+export interface PluginMcpPromptDefinition {
+  name: string;
+  description?: string;
+  arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+  get(args: Record<string, any>, context: { userId: number | null; isAdmin: boolean; authType: string | null }): unknown | Promise<unknown>;
 }
 
 export interface PluginDocumentExtractorDefinition {
@@ -199,7 +250,7 @@ export interface PluginContext {
     warn(...values: unknown[]): void;
     error(...values: unknown[]): void;
   };
-  on(name: string, handler: (payload: Record<string, unknown>, meta: Readonly<Record<string, unknown>>) => unknown | Promise<unknown>, priority?: number): void;
+  on(name: PluginHookName | string, handler: (payload: Record<string, unknown>, meta: Readonly<Record<string, unknown>>) => unknown | Promise<unknown>, priority?: number): void;
   tasks?: {
     register(name: string, handler: (payload: Record<string, unknown>, meta: { taskId: number; attempt: number; signal: AbortSignal }) => Record<string, unknown> | null | Promise<Record<string, unknown> | null>): void;
     enqueue(name: string, payload: Record<string, unknown>, options: { idempotencyKey: string; maxAttempts?: number }): Promise<PluginTaskRecord>;
@@ -255,6 +306,14 @@ export interface PluginContext {
   registerNotificationChannel?(definition: PluginNotificationChannelDefinition): Record<string, any>;
   notify?(userId: number, type: string, body: string, metadata?: Record<string, any>): Promise<unknown>;
   registerMaskingRule?(definition: PluginMaskingRuleDefinition): Record<string, any>;
+  registerPromptTemplate?(definition: PluginPromptTemplateDefinition): Record<string, any>;
+  registerContextProvider?(definition: PluginContextProviderDefinition): Record<string, any>;
+  promptTemplates?: {
+    list(): Array<{ pluginId: string; name: string; description: string }>;
+    render(name: string, vars?: Record<string, any>): string;
+  };
+  registerMcpResource?(definition: PluginMcpResourceDefinition): Record<string, any>;
+  registerMcpPrompt?(definition: PluginMcpPromptDefinition): Record<string, any>;
 }
 
 export type PluginFactory = (ctx: PluginContext) => void | Promise<void>;

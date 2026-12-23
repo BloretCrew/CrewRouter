@@ -34,7 +34,10 @@
     "documents:register",
     "commands:register",
     "events:subscribe",
-    "tasks:register"
+    "tasks:register",
+    "prompts:modify",
+    "observer:register",
+    "mcp:register"
   ],
   "allowedHosts": [
     "webhook.bloret.net",

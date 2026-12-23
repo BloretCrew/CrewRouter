@@ -18,7 +18,7 @@ const { collectDiscoverableKeyModels } = require('./handler-chat');
 const { fetchWithModelIdentity } = require('./identity');
 const { discardEndpointErrorForFallback, runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
-const { resolveRoutingGroupsForRequest } = require('./routing-group-queue');
+const { resolveRequestModelQueue } = require('./model-resolution');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, isProxyErrorResult } = require('./upstream');
 
@@ -200,7 +200,8 @@ async function handleGeminiCountTokens(req, res) {
       if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
       if (out?.body !== undefined) req.body = out.body;
     }
-    const resolved = await resolveRoutingGroupsForRequest(req, resolveModelQueueForRequest(req.apiUser, { ...req, body: req.body?.generateContentRequest || req.body }));
+    await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.params?.[0] || req.body?.model || null, requestType: 'gemini/countTokens' });
+    const resolved = await resolveRequestModelQueue({ ...req, body: req.body?.generateContentRequest || req.body }, req.apiUser, { requestType: 'gemini' });
     const queueModelId = resolved.queue[0];
     if (resolved.mappingDenied) {
       return googleError.sendGoogleError(res, 403, `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, { reason: 'PERMISSION_DENIED' });
@@ -248,6 +249,7 @@ async function handleGeminiGenerateContent(req, res, action) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
+  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: requestedModel || null, requestType: 'gemini' });
   if (req.apiUser?.swallowImages) {
     const stripped = swallowImages.applySwallowImagesToGeminiBody(req.body);
     if (stripped > 0) {

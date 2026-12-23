@@ -7,6 +7,7 @@
 const Logger = require('../../logger');
 const pluginHooks = require('../../plugins/hooks');
 const { validateBeforeUpstreamRewrite } = require('../../utils/before-upstream-policy');
+const promptRegistry = require('../../utils/plugin-prompt-registry');
 
 function gatewayMeta(req, requestType, model, extra = {}) {
   return {
@@ -21,19 +22,28 @@ function gatewayMeta(req, requestType, model, extra = {}) {
  * gateway:requestReceived：可改写请求体或短路直接响应。
  * @returns {Promise<{handled: boolean, status?: number, body?: any}>}
  */
+async function applyGatewayRequestExtensions(req, meta = {}) {
+  return promptRegistry.applyRequestExtensions(req, {
+    model: meta.model ?? req?.body?.model ?? req?._requestedModel ?? null,
+    requestType: meta.requestType || 'gateway',
+  });
+}
+
 async function applyGatewayRequestReceived(req, meta = {}) {
-  if (!pluginHooks.hasSubscribers('gateway:requestReceived')) return { handled: false };
-  try {
-    const out = await pluginHooks.apply('gateway:requestReceived', { body: req.body }, {
-      model: meta.model ?? req.body?.model ?? req._requestedModel ?? null,
-      requestType: meta.requestType || 'gateway',
-      provider: meta.provider || null,
-    });
-    if (out?.shortCircuit) return { handled: true, status: out.status || 200, body: out.body ?? {} };
-    if (out?.body !== undefined) req.body = out.body;
-  } catch (error) {
-    Logger.warn(`[plugins] gateway:requestReceived 钩子异常: ${error.message}`);
+  if (pluginHooks.hasSubscribers('gateway:requestReceived')) {
+    try {
+      const out = await pluginHooks.apply('gateway:requestReceived', { body: req.body }, {
+        model: meta.model ?? req.body?.model ?? req._requestedModel ?? null,
+        requestType: meta.requestType || 'gateway',
+        provider: meta.provider || null,
+      });
+      if (out?.shortCircuit) return { handled: true, status: out.status || 200, body: out.body ?? {} };
+      if (out?.body !== undefined) req.body = out.body;
+    } catch (error) {
+      Logger.warn(`[plugins] gateway:requestReceived 钩子异常: ${error.message}`);
+    }
   }
+  await applyGatewayRequestExtensions(req, meta);
   return { handled: false };
 }
 
@@ -137,6 +147,7 @@ async function applyGatewayFinalResponse(res, meta = {}, body) {
 
 module.exports = {
   gatewayMeta,
+  applyGatewayRequestExtensions,
   applyGatewayRequestReceived,
   applyGatewayBeforeUpstream,
   applyGatewayBeforeUpstreamJson,

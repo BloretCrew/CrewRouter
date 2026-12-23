@@ -402,5 +402,64 @@ async (ctx) => {
     }
   }
 
+
+  // ---- 能力导向新增：提示词模板 / 上下文提供者 / 只读观察者 / 路由策略 / MCP 提供者 ----
+  if (ctx.registerPromptTemplate) {
+    try {
+      ctx.registerPromptTemplate({
+        name: 'allcap_demo_prompt',
+        description: '全能力示例提示词模板',
+        match: { requestTypes: ['openai'] },
+        template: 'AllCap demo context for {{model}}',
+      });
+      log.info('[prompts:modify] 可用（已注册提示词模板 allcap_demo_prompt）');
+    } catch (e) {
+      log.warn('[prompts:modify] 模板注册失败:', e.message);
+    }
+  }
+  if (ctx.registerContextProvider) {
+    try {
+      ctx.registerContextProvider({
+        name: 'allcap_demo_context',
+        description: '全能力示例上下文提供者',
+        match: { requestTypes: ['openai'] },
+        provide: async () => 'AllCap demo RAG context.',
+      });
+      log.info('[prompts:modify] 可用（已注册上下文提供者 allcap_demo_context）');
+    } catch (e) {
+      log.warn('[prompts:modify] 上下文提供者注册失败:', e.message);
+    }
+  }
+  if (ctx.registerMcpResource) {
+    try {
+      ctx.registerMcpResource({
+        name: 'demo',
+        description: '全能力示例 MCP 资源',
+        read: async () => ({ plugin: ctx.pluginId, ok: true }),
+      });
+      ctx.registerMcpPrompt({
+        name: 'demo',
+        description: '全能力示例 MCP Prompt',
+        arguments: [{ name: 'topic', required: false }],
+        get: async args => `AllCap MCP prompt: ${args.topic || 'demo'}`,
+      });
+      log.info('[mcp:register] 可用（已注册 MCP 资源与 Prompt）');
+    } catch (e) {
+      log.warn('[mcp:register] 注册失败:', e.message);
+    }
+  }
+  if (ctx.on) {
+    try {
+      ctx.on('gateway:observe', async payload => payload);
+      ctx.on('provider:select', async payload => payload);
+      ctx.on('proxy:select', async payload => payload);
+      ctx.on('model:queue', async payload => payload);
+      ctx.on('model:resolve', async payload => payload);
+      log.info('[routing/observer] 可用（已注册 gateway:observe 与路由策略钩子）');
+    } catch (e) {
+      log.warn('[routing/observer] 注册失败:', e.message);
+    }
+  }
+
   log.info('全能力示例插件能力验证完毕');
 }

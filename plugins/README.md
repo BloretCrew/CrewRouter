@@ -1,5 +1,21 @@
 # CrewRouter 插件能力参考
 
+## 文档导航（按能力分类）
+
+本文件是插件能力的快速参考；更细的分类文档见 [`plugins/docs/`](./docs/README.md)：
+
+| 分类 | 文档 | 覆盖内容 |
+|---|---|---|
+| 供应商与模型 | [01-provider-models.md](./docs/01-provider-models.md) | 上游格式、协议转换、密钥模式、模型来源/归一化、价格/额度、健康检查、错误与重试 |
+| 路由与高可用 | [02-routing-reliability.md](./docs/02-routing-reliability.md) | `provider:select` 纯排序策略、`proxy:select`、`model:queue`/`model:resolve`、fail-open 与授权边界 |
+| 请求与响应加工 | [03-request-response.md](./docs/03-request-response.md) | 网关五类钩子、提示词模板、上下文/RAG 提供者、流式与最终响应改写 |
+| 治理、安全与合规 | [04-governance-security.md](./docs/04-governance-security.md) | 策略、限流、脱敏、Key 生命周期、认证属性、通知与安全边界 |
+| 计费与额度 | [05-billing-quota.md](./docs/05-billing-quota.md) | 计费钩子、额度查询方式、用量统计与导出、余额/额度事件 |
+| 可观测与运维 | [06-observability-operations.md](./docs/06-observability-operations.md) | 只读观察者 `gateway:observe`、hook 统计、事件、任务、Webhook、诊断 |
+| Agent / MCP / 工具 | [07-agent-mcp-tools.md](./docs/07-agent-mcp-tools.md) | 工具注册、超时/取消/可见性、MCP resources/prompts、文档解析、命令 |
+| 前端与生命周期 | [08-frontend-lifecycle.md](./docs/08-frontend-lifecycle.md) | 插槽、菜单/命令、`CrewPluginRuntime`、配置 schema、生命周期与隔离模式 |
+| 开发与测试 | [09-development-testing.md](./docs/09-development-testing.md) | 本地开发、权限清单维护、测试脚本与验收清单 |
+
 本文档描述插件系统（`server/plugins/`）开放的权限与 `ctx` 能力。权限在 `plugin.json` 的 `permissions` 数组声明，由 `server/plugins/host.js` 按权限门控挂载到 `ctx`。
 
 ## 权限总表
@@ -8,10 +24,10 @@
 |---|---|---|
 | `storage` | `ctx.storage` | 插件私有 KV（`plugin_data` 表） |
 | `network` | `ctx.fetch` | 受限网络（SSRF 校验 + 10s 超时） |
-| `gateway:modify` | `ctx.on` 网关钩子 | 改请求/改写响应 chunk/加响应头 |
+| `gateway:modify` | `ctx.on` 网关钩子 | 改请求/改写响应 chunk/加响应头/最终状态与响应体（受控） |
 | `billing:modify` | `ctx.on` 计费钩子 | 改积分/加权 |
 | `apikey:modify` | `ctx.on` API Key 钩子 | `apikey:validate`、`apikey:authenticated`、`apikey:created/updated/deleted/revoked/rotated` 生命周期钩子 |
-| `provider:register` | `ctx.registerProviderFormat/registerTransform/registerKeyMode/registerModelSource/registerBillingRateParser/registerProxyResolver/registerCredentialImporter/registerHealthCheck/registerKeyCheck/registerModelNormalizer/registerErrorClassifier/registerRetryPolicy/registerPriceOverride/registerCredentialExporter` | 注册上游格式/协议转换、密钥获取方式、模型列表来源、价格目录解析、代理策略、凭据导入、健康检查、Key 校验、模型元数据归一化、错误分类、重试策略、价格覆盖、凭据导出；运行于宿主链路，仅支持 `trusted-in-process` |
+| `provider:register` | `ctx.registerProviderFormat/registerTransform/registerKeyMode/registerModelSource/registerBillingRateParser/registerProxyResolver/registerCredentialImporter/registerHealthCheck/registerKeyCheck/registerModelNormalizer/registerErrorClassifier/registerRetryPolicy/registerPriceOverride/registerCredentialExporter` + `ctx.on('provider:select'/'proxy:select'/'model:queue'/'model:resolve')` | 注册上游格式/协议转换、密钥获取方式、模型列表来源、价格目录解析、代理策略、凭据导入、健康检查、Key 校验、模型元数据归一化、错误分类、重试策略、价格覆盖、凭据导出；以及路由策略与模型队列/解析钩子；运行于宿主链路，仅支持 `trusted-in-process` |
 | **`quota:register`** | `ctx.registerQuotaMode` | 注册供应商额度查询方式，支持 `configFields`（配置字段 schema，管理端自动渲染）、`normalize`（结果归一化）、`defaultThreshold`、`scheduleInterval`；在后台供应商编辑「额度查询方式」中可选；查询运行于宿主链路，仅支持 `trusted-in-process` |
 | `stats:record` | `ctx.on` 统计钩子 | 加 plugin_meta 维度 |
 | `pages:register` | manifest.pages | 前端页面 |
@@ -36,6 +52,9 @@
 | **`tools:register`** | `ctx.registerTool` | 注册 Agent/MCP 工具（按权限和用户上下文暴露） |
 | **`documents:register`** | `ctx.registerDocumentExtractor` / `ctx.registerInstructionParser` | 注册文档文本提取器与声明式指令解析器 |
 | **`commands:register`** | `ctx.registerCommand` | 注册 `/crewrouter` 扩展命令 |
+| **`prompts:modify`** | `ctx.registerPromptTemplate` / `ctx.registerContextProvider` / `ctx.promptTemplates` | 注册自动匹配的提示词模板与请求上下文提供者（只追加 system/instructions 文本，fail-open） |
+| **`observer:register`** | `ctx.on('gateway:observe')` | 注册只读观察者，接收请求完成/钩子摘要白名单事件；不可修改请求、失败不影响主流程 |
+| **`mcp:register`** | `ctx.registerMcpResource` / `ctx.registerMcpPrompt` | 注册 MCP resources / prompts 提供者（固定插件命名空间） |
 
 - `executionMode: "isolated-hooks"` 是独立运行模式而非权限；目前只允许运行 JSON-safe `billing:calculate`、`stats:record`、`gateway:finalResponse`、`models:list`、`provider:select`，宿主每次调用启动 bwrap worker；finalResponse 只可写 `X-Plugin-<pluginId>-*` header；models:list 只能过滤原列表；provider:select 只收到候选 ID/name，只能重排/过滤原候选，由宿主映射回含凭据对象。Secrets、请求正文、用户 ID 不会传给 handler；其它 hook 均在 trusted-in-process 中运行。
 - `executionMode: "isolated-routes"` 只支持精确静态路径及 `user/admin` 鉴权，handler 获取 ≤64 KiB JSON body/query 和 `authRole`，返回 JSON object；不传 Cookie、headers、session、user ID 或 Express 对象。
@@ -90,6 +109,15 @@ ctx.events.on('model.health.changed.v1', async event => {
 - 以上动作均会发布 `plugin.lifecycle.v1` 事件（插件仍需声明 `events:subscribe` 才能订阅）。
 - 管理端诊断：`GET /api/admin/plugins/:id/diagnostics` 返回已注册钩子与耗时统计、供应商扩展、任务队列、Webhook 投递状态。
 - 插件配置 `configSchema` 额外支持 `textarea`、`array`（`items`）、`json` 类型，以及 `optionsFrom` 动态选项声明。
+
+## 路由策略与请求扩展
+
+- `provider:select`：纯排序策略，payload 为 `{ candidates, capabilities, peek }`；可返回数组、`{ order }` 或 `{ candidates }`；只允许原候选的排列/子集，越权/非法结果 fail-open。候选已清洗，不含 `api_key` 等敏感字段。
+- `proxy:select`：可重排供应商代理候选，随后仍经过既有 429 冷却与 affinity 逻辑。
+- `model:queue` / `model:resolve`：分别在路由组展开前/后重排或裁剪已授权模型队列，不能新增模型，异常回退原队列。
+- `ctx.registerPromptTemplate` / `ctx.registerContextProvider`：匹配 `requestTypes`/`models`/`modelPrefixes` 时自动追加 system/instructions；模板支持 `{{model}}`、`{{requestType}}`、`{{vars.xxx}}`。
+- `gateway:observe`：只读观察者，自动接收 `request.received`、`request.before_upstream`、`upstream.response`、`response.final` 的白名单摘要，以及请求完成事件；不接收正文和密钥。
+- `ctx.registerMcpResource` / `ctx.registerMcpPrompt`：MCP 资源 URI 固定为 `crewrouter://plugins/<pluginId>/<name>`，prompt 名自动加插件前缀。
 
 ## 策略、限流、脱敏、通知、工具与解析器
 

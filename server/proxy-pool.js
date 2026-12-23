@@ -695,7 +695,14 @@ async function proxyFetchTransport(url, options = {}) {
  * 返回首次选路与基于同一代理列表的尝试上限
  */
 async function getProxyRoute(provider, affinityKey = null) {
-  const proxies = (await getProxies(provider, { logInvalidSingleProxy: true })).filter(proxy => proxy.enabled !== false);
+  let proxies = (await getProxies(provider, { logInvalidSingleProxy: true })).filter(proxy => proxy.enabled !== false);
+  if (proxies.length > 1 && provider) {
+    // 插件 proxy:select 仅重排代理候选；后续 affinity/429 冷却逻辑保持不变，无效结果 fail-open。
+    proxies = await require('./utils/provider-routing').applyProxySelect({
+      candidates: proxies,
+      providerId: provider.id,
+    });
+  }
   let hasPluginResolver = false;
   if (provider?.proxy_enabled && provider.proxy_resolver) {
     try { hasPluginResolver = require('./utils/provider-extension-registry').isRegisteredProxyResolver(provider.proxy_resolver); } catch (_) { hasPluginResolver = false; }

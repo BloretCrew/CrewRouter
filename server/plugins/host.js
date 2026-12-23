@@ -24,6 +24,9 @@
  *  - tools:register   允许注册插件工具（Agent 与 MCP 共用工具注册表）
  *  - documents:register 允许注册文档文本提取器与自定义提示词解析器
  *  - commands:register 允许注册扩展命令
+ *  - prompts:modify   允许注册提示词模板与请求上下文提供者
+ *  - mcp:register     允许注册 MCP resources / prompts 提供者
+ *  - observer:register 允许注册只读网关观察者（gateway:observe，不可修改请求）
  *  - cron:register    允许在清单中声明 cron 定时任务（由 host 调度）
  */
 
@@ -59,6 +62,10 @@ const HOOK_PERMISSIONS = {
   'billing:calculate': 'billing:modify',
   'provider:select': 'provider:register',
   'provider:registerFormats': 'provider:register',
+  'proxy:select': 'provider:register',
+  'model:queue': 'provider:register',
+  'model:resolve': 'provider:register',
+  'gateway:observe': 'observer:register',
   'policy:preCheck': 'policy:modify',
   'policy:ruleProvider': 'policy:modify',
   'policy:action': 'policy:modify',
@@ -84,6 +91,8 @@ const KNOWN_PERMISSIONS = new Set([
   // 四期新增能力（策略/限流/脱敏/通知/工具/解析器/命令）
   'policy:modify', 'ratelimit:modify', 'masking:modify', 'notifications:send',
   'tools:register', 'documents:register', 'commands:register',
+  // 五期新增能力（能力导向：请求扩展/只读观察/MCP 提供者）
+  'prompts:modify', 'observer:register', 'mcp:register',
 ]);
 
 // 权限中文释义单一来源：前端运行时清单与安装确认页均复用，避免多处漂移
@@ -119,6 +128,9 @@ const PERMISSION_LABELS = Object.freeze({
   'tools:register': '注册 Agent/MCP 工具',
   'documents:register': '注册文档提取器/指令解析器',
   'commands:register': '注册 /crewrouter 扩展命令',
+  'prompts:modify': '注册提示词模板与请求上下文提供者',
+  'observer:register': '注册只读网关观察者（仅字段白名单摘要）',
+  'mcp:register': '注册 MCP resources / prompts 提供者',
 });
 
 /**
@@ -622,6 +634,22 @@ function buildContext(plugin, hooksBus, logPrefix) {
   if (perms.has('masking:modify')) {
     const maskingRules = require('../utils/masking/rules');
     ctx.registerMaskingRule = (definition = {}) => maskingRules.registerPluginRule({ pluginId: id, ...definition });
+  }
+
+  if (perms.has('prompts:modify')) {
+    const promptRegistry = require('../utils/plugin-prompt-registry');
+    ctx.registerPromptTemplate = (definition = {}) => promptRegistry.registerTemplate({ pluginId: id, ...definition });
+    ctx.registerContextProvider = (definition = {}) => promptRegistry.registerContextProvider({ pluginId: id, ...definition });
+    ctx.promptTemplates = {
+      list: () => promptRegistry.listTemplates().filter(entry => entry.pluginId === id),
+      render: (name, vars = {}) => promptRegistry.renderByName(name, vars, { model: null, requestType: 'template' }),
+    };
+  }
+
+  if (perms.has('mcp:register')) {
+    const mcpProviders = require('../mcp/plugin-mcp-providers');
+    ctx.registerMcpResource = (definition = {}) => mcpProviders.registerResource({ pluginId: id, ...definition });
+    ctx.registerMcpPrompt = (definition = {}) => mcpProviders.registerPrompt({ pluginId: id, ...definition });
   }
 
   return ctx;

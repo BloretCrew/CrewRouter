@@ -21,6 +21,63 @@ let errorReporter = null; // (pluginId, hookName, err) => void，由 registry �
 // 轻量诊断统计：hookName -> { calls, errors, totalMs }
 const hookStats = new Map();
 
+// 被自动镜像到只读观察者（gateway:observe）的钩子；观察者只收到字段白名单摘要，绝不接收请求正文/凭证。
+const OBSERVED_HOOKS = new Set([
+  'gateway:requestReceived',
+  'gateway:beforeUpstream',
+  'gateway:upstreamResponse',
+  'gateway:finalResponse',
+]);
+
+function summarizeForObserver(hookName, payload = {}, meta = {}) {
+  const eventByHook = {
+    'gateway:requestReceived': 'request.received',
+    'gateway:beforeUpstream': 'request.before_upstream',
+    'gateway:upstreamResponse': 'upstream.response',
+    'gateway:finalResponse': 'response.final',
+  };
+  const safe = {
+    event: eventByHook[hookName] || hookName,
+    hook: hookName,
+    model: meta.model ?? payload.model ?? null,
+    requestType: meta.requestType || 'gateway',
+    providerId: meta.provider?.id || payload.provider?.id || payload.providerId || null,
+  };
+  if (Number.isFinite(Number(payload.status ?? payload.statusCode))) safe.status = Number(payload.status ?? payload.statusCode);
+  if (payload.body !== undefined) {
+    try { safe.bodyBytes = Buffer.byteLength(JSON.stringify(payload.body), 'utf8'); } catch { safe.bodyBytes = null; }
+  }
+  if (payload.bodyText !== undefined && typeof payload.bodyText === 'string') safe.bodyBytes = Buffer.byteLength(payload.bodyText, 'utf8');
+  if (payload.headers && typeof payload.headers === 'object') safe.headerNames = Object.keys(payload.headers).slice(0, 50);
+  if (payload.changed !== undefined) safe.changed = payload.changed === true;
+  if (payload.shortCircuit === true) safe.shortCircuit = true;
+  return safe;
+}
+
+/**
+ * 只读观察者事件发射：fire-and-forget，失败/超时都不影响请求；调用方只传字段白名单摘要。
+ */
+function observe(event, meta = {}) {
+  if (!hasSubscribers('gateway:observe')) return false;
+  if (!event || typeof event !== 'object') return false;
+  Promise.resolve()
+    .then(() => apply('gateway:observe', { event }, {
+      model: event.model ?? null,
+      requestType: event.requestType || 'gateway',
+      providerId: event.providerId || null,
+    }))
+    .catch(() => { /* 观察者绝不影响主流程 */ });
+  return true;
+}
+
+/**
+ * 只读观察者发射：由网关钩子自动镜像字段白名单摘要。
+ */
+function emitObserver(hookName, payload, meta = {}) {
+  if (hookName === 'gateway:observe' || !OBSERVED_HOOKS.has(hookName)) return;
+  observe(summarizeForObserver(hookName, payload, meta), meta);
+}
+
 function recordHookStat(hookName, ms, failed) {
   const stat = hookStats.get(hookName) || { calls: 0, errors: 0, totalMs: 0 };
   stat.calls += 1;
@@ -118,6 +175,7 @@ async function apply(hookName, payload, meta = {}) {
       reportError(sub.pluginId, hookName, err);
     }
   }
+  emitObserver(hookName, current, meta);
   return current;
 }
 
@@ -225,6 +283,9 @@ module.exports = {
   subscribe,
   unsubscribePlugin,
   apply,
+  observe,
+  emitObserver,
+  summarizeForObserver,
   maybeRewriteChunk,
   applyBeforeUpstream,
   applyUpstreamResponse,

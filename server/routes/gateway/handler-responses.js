@@ -42,7 +42,7 @@ const { captureCallError } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const providerExtensionRegistry = require('../../utils/provider-extension-registry');
 const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
-const { resolveRoutingGroupsForRequest } = require('./routing-group-queue');
+const { resolveRequestModelQueue } = require('./model-resolution');
 const { modelRouteParameters } = require('./route-parameters');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
@@ -62,6 +62,7 @@ async function handleResponses(req, res) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
+  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'responses' });
   if (!Object.prototype.hasOwnProperty.call(req, '_requestedModel')) req._requestedModel = req.body?.model;
 
   // 吞图：剥离 input 中的图片并注入提示（默认禁用）；须在转换/透传前执行
@@ -91,7 +92,7 @@ async function handleResponses(req, res) {
 
   // CrewRouter: 使用请求名映射；无匹配时按 Harness 与默认队列回退
   req._requestedModel = req._requestedModel ?? req.body?.model;
-  const resolved = await resolveRoutingGroupsForRequest(req, resolveModelQueueForRequest(req.apiUser, req));
+  const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'responses' });
   const modelQueue = resolved.queue;
   if (resolved.mappingDenied) {
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });

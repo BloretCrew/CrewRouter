@@ -56,7 +56,7 @@ const { handleFusionRequest } = require('./handler-fusion');
 const { bridgeRequest, captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { TEST_MODEL_TEXT, TEST_MODEL_THINKING, refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
-const { resolveRoutingGroupsForRequest } = require('./routing-group-queue');
+const { resolveRequestModelQueue } = require('./model-resolution');
 const { modelRouteParameters } = require('./route-parameters');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyAnthropic } = require('./proxy-anthropic');
@@ -78,6 +78,7 @@ async function handleChatCompletion(req, res) {
     if (out?.shortCircuit) return res.status(out.status || 200).json(out.body ?? {});
     if (out?.body !== undefined) req.body = out.body;
   }
+  await require('./plugin-pipeline').applyGatewayRequestExtensions(req, { model: req.body?.model || null, requestType: 'openai' });
   if (!Object.prototype.hasOwnProperty.call(req, '_requestedModel')) req._requestedModel = req.body?.model;
 
   // 吞图：在转发前剥离客户端图片并注入提示（默认禁用）
@@ -108,7 +109,7 @@ async function handleChatCompletion(req, res) {
 
   // CrewRouter: 有请求名映射时按请求名选择；否则使用 Harness / 默认队列。
   req._requestedModel = req._requestedModel ?? req.body?.model;
-  const resolved = await resolveRoutingGroupsForRequest(req, resolveModelQueueForRequest(req.apiUser, req));
+  const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'chat' });
   const modelQueue = resolved.queue;
   if (resolved.mappingDenied) {
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });

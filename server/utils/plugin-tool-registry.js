@@ -8,6 +8,8 @@ const Logger = require('../logger');
 
 const TOOL_NAME_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
 const MAX_TOOLS_PER_PLUGIN = 20;
+const DEFAULT_TIMEOUT_MS = 30000;
+const MAX_TIMEOUT_MS = 120000;
 
 const tools = new Map();
 
@@ -79,6 +81,15 @@ function register(definition = {}) {
   const description = typeof definition.description === 'string' ? definition.description.trim().slice(0, 1000) : '';
   if (!description) throw new Error(`插件工具 ${name} 需要 description`);
   const inputSchema = normalizeSchema(definition.inputSchema);
+  const timeoutMs = definition.timeoutMs === undefined
+    ? DEFAULT_TIMEOUT_MS
+    : Number(definition.timeoutMs);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 100 || timeoutMs > MAX_TIMEOUT_MS) {
+    throw new Error(`插件工具 ${name} 的 timeoutMs 必须在 100-${MAX_TIMEOUT_MS} 之间`);
+  }
+  const agents = Array.isArray(definition.agents)
+    ? definition.agents.map(agent => String(agent || '').trim()).filter(Boolean).slice(0, 50)
+    : null;
   const entry = {
     pluginId,
     name,
@@ -88,10 +99,22 @@ function register(definition = {}) {
     write: definition.write === true,
     adminOnly: definition.adminOnly === true,
     requiredScope: typeof definition.requiredScope === 'string' ? definition.requiredScope : null,
+    timeoutMs,
+    agents,
+    hiddenForAgents: Array.isArray(definition.hiddenForAgents)
+      ? definition.hiddenForAgents.map(agent => String(agent || '').trim()).filter(Boolean).slice(0, 50)
+      : [],
   };
   tools.set(name, entry);
   Logger.info(`[plugins] ${pluginId} 注册了工具 ${name}`);
-  return { name: entry.name, description: entry.description, inputSchema: entry.inputSchema, write: entry.write };
+  return {
+    name: entry.name,
+    description: entry.description,
+    inputSchema: entry.inputSchema,
+    write: entry.write,
+    timeoutMs: entry.timeoutMs,
+    agents: entry.agents,
+  };
 }
 
 function get(name) {
@@ -115,14 +138,20 @@ function listPluginTools() {
     write: entry.write,
     adminOnly: entry.adminOnly,
     requiredScope: entry.requiredScope,
+    timeoutMs: entry.timeoutMs,
+    agents: entry.agents,
+    hiddenForAgents: entry.hiddenForAgents,
     pluginId: entry.pluginId,
   }));
 }
 
 function listForContext(ctx = {}) {
+  const agent = ctx.agent ? String(ctx.agent) : null;
   return [...tools.values()].filter(entry => {
     if (entry.adminOnly && ctx.isAdmin === false) return false;
     if (entry.requiredScope && Array.isArray(ctx.scopes) && !ctx.scopes.includes(entry.requiredScope)) return false;
+    if (agent && entry.hiddenForAgents.includes(agent)) return false;
+    if (agent && entry.agents && entry.agents.length && !entry.agents.includes(agent)) return false;
     return true;
   });
 }
@@ -132,13 +161,19 @@ async function execute(name, args, ctx = {}) {
   if (!entry) return { error: '未知工具' };
   const argError = validateArgs(entry.inputSchema, args);
   if (argError) return { error: argError, code: 'invalid_arguments' };
+  const controller = new AbortController();
+  let timer;
   try {
     const timeout = new Promise((_, reject) => {
-      const timer = setTimeout(() => reject(new Error('插件工具执行超时')), 30000);
+      timer = setTimeout(() => {
+        controller.abort(new Error('插件工具执行超时'));
+        reject(new Error('插件工具执行超时'));
+      }, entry.timeoutMs || DEFAULT_TIMEOUT_MS);
       timer.unref?.();
     });
+    const callCtx = { ...ctx, signal: controller.signal };
     const result = await Promise.race([
-      Promise.resolve().then(() => entry.handler(args && typeof args === 'object' ? args : {}, ctx)),
+      Promise.resolve().then(() => entry.handler(args && typeof args === 'object' ? args : {}, callCtx)),
       timeout,
     ]);
     if (result === undefined || result === null) return { ok: true };
@@ -147,6 +182,8 @@ async function execute(name, args, ctx = {}) {
   } catch (error) {
     Logger.warn(`[plugins] 工具 ${name} 执行失败: ${error.message}`);
     return { error: error.message || '插件工具执行失败', pluginId: entry.pluginId };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -167,6 +204,8 @@ function reset() {
 module.exports = {
   TOOL_NAME_PATTERN,
   MAX_TOOLS_PER_PLUGIN,
+  DEFAULT_TIMEOUT_MS,
+  MAX_TIMEOUT_MS,
   register,
   get,
   isPluginTool,

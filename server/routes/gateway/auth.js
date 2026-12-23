@@ -18,6 +18,7 @@ const { suspensionState } = require('../../utils/policy/suspension');
 const { recordSuspensionHit } = require('../../utils/policy/hit-recorder');
 const { sha256Hex } = require('../../utils/key-hash');
 const pluginHooks = require('../../plugins/hooks');
+const { attachGatewayObserver } = require('./observer');
 const { extractRequestIdentity } = require('../../utils/session-identity');
 const crypto = require('crypto');
 
@@ -104,6 +105,7 @@ async function validateOAuthGateway(req, res, next, { row, user }, required) {
     apiUser.injectPrompt = await buildInjectedPrompt(user.id, null).catch(() => null);
   }
   req.apiUser = apiUser;
+  attachGatewayObserver(req, res);
   return next();
 }
 
@@ -220,6 +222,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
         return sendAuthError(authenticated.status, 'permission_error', authenticated.reason, { code: 'plugin_blocked' });
       }
       req.apiUser = apiUser;
+      attachGatewayObserver(req, res);
       return next();
     }
 
@@ -323,6 +326,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
       return sendAuthError(authenticated.status, 'permission_error', authenticated.reason, { code: 'plugin_blocked' });
     }
     req.apiUser = apiUser;
+    attachGatewayObserver(req, res);
     next();
   } catch (error) {
     if (error instanceof ApiKeyLifecycleError) {

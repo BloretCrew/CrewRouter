@@ -34,7 +34,7 @@ const { clientErrorBody } = require('./formats-ir');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { getAuthorizedModelIds, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
-const { resolveRoutingGroupsForRequest } = require('./routing-group-queue');
+const { resolveRequestModelQueue } = require('./model-resolution');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
 const { createModelRateLimitCheck, checkPluginRateLimit } = require('./rate-limit');
@@ -129,7 +129,7 @@ async function runBridgeModelQueue({
   req, res, sourceDialect, clientDialect, body, stream, clientAlt, clientResponseId,
   requestType, upstreamAction, onSuccess
 }) {
-  const resolved = await resolveRoutingGroupsForRequest(req, resolveModelQueueForRequest(req.apiUser, { ...req, body: body || req.body }));
+  const resolved = await resolveRequestModelQueue({ ...req, body: body || req.body }, req.apiUser, { requestType: 'bridge' });
   const modelQueue = resolved.queue;
   if (req.policyDecision?.modelQueueOverride?.length) {
     const policyAllowed = await getAuthorizedModelIds(req.apiUser.userId, modelQueue);
