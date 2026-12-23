@@ -1,4 +1,4 @@
-// public/js/app/shortcuts-01-editor.js — 快捷指令编辑器：触发器、动作链、输出与预览。
+// public/js/app/shortcuts-01-editor.js — 快捷指令编辑器：Apple 快捷指令工作台、触发器、动作链、输出与预览。
 (function (parts) {
   'use strict';
 
@@ -7,6 +7,61 @@
     ['equals', '等于'], ['not_equals', '不等于'], ['contains', '包含'], ['not_contains', '不包含'],
     ['gt', '大于'], ['gte', '大于等于'], ['lt', '小于'], ['lte', '小于等于'], ['exists', '存在'], ['empty', '为空'],
   ];
+
+  const LIBRARY_CATEGORIES = [
+    ['all', '所有操作', 'board-20-regular'],
+    ['automation', '自动化', 'arrow-clockwise-20-regular'],
+    ['script', '脚本', 'code-20-regular'],
+    ['control', '控制', 'options-20-regular'],
+    ['device', '设备', 'desktop-20-regular'],
+    ['location', '位置', 'navigation-20-regular'],
+    ['media', '媒体', 'image-20-regular'],
+    ['share', '共享', 'share-20-regular'],
+    ['documents', '文稿', 'document-20-regular'],
+    ['web', '网页', 'globe-20-regular'],
+  ];
+
+  const CATEGORY_ACTIONS = {
+    automation: ['if', 'delay', 'notify'],
+    script: ['if', 'set_variable', 'format_text', 'delay'],
+    control: ['if', 'delay', 'modify_request'],
+    device: ['http', 'notify'],
+    location: [],
+    media: ['generate'],
+    share: ['notify'],
+    documents: ['format_text', 'set_variable'],
+    web: ['http', 'plugin_tool'],
+  };
+
+  const CATEGORY_TRIGGERS = {
+    automation: ['schedule', 'webhook', 'gateway', 'virtual_model'],
+    location: ['gateway'],
+    share: ['webhook'],
+  };
+
+  const PINNED_ACTIONS = ['generate', 'notify', 'http'];
+  const SCRIPT_ACTIONS = ['if', 'set_variable', 'format_text', 'delay'];
+  const MODEL_ACTIONS = ['route', 'plugin_tool', 'modify_request'];
+
+  const ACTION_DESCRIPTIONS = {
+    route: '把多个模型组合成有序回退队列，支持策略、条件规则、意图分类与模板。',
+    generate: '用指定模型生成文本，结果可交给后续动作或直接输出。',
+    modify_request: '改写模型、系统提示词、推理强度等请求参数。',
+    if: '根据变量或上一步输出选择执行 then / else 分支。',
+    set_variable: '把文本、数值或 JSON 保存为变量供后续步骤使用。',
+    format_text: '用模板拼接变量、输入与上一步输出。',
+    delay: '等待一段时间后继续，最长 30 秒。',
+    http: '向外部地址发送受控请求，结果可作为变量或输出。',
+    notify: '发送站内通知，可选同时使用 Bark 等通知渠道。',
+    plugin_tool: '调用当前用户可用的插件工具。',
+  };
+
+  const PARAM_CHIP = (text) => `<span class="sc-param">${esc(text)}</span>`;
+  const PLUS_INLINE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.1 1.2-1.8 2.2-1.2l9.5 5.9c1 .6 1 2 0 2.6l-9.5 5.9c-1 .6-2.2-.1-2.2-1.2V5.6Z" fill="currentColor"/></svg>';
+  const BACK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.8 4.8 7.6 12l7.2 7.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const SEARCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const WAND_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m29 8 11 11-3 3-11-11 3-3Z" fill="currentColor"/><path d="M27.6 14.4 33.6 20.4 19.4 34.6a2 2 0 0 1-2.8 0l-3.2-3.2a2 2 0 0 1 0-2.8L27.6 14.4Z" fill="currentColor" opacity=".5"/><path d="M11.8 7.2 13 10l2.8 1.2L13 12.4l-1.2 2.8-1.2-2.8L7.8 11.2 10.6 10l1.2-2.8ZM36.2 29.2 37.4 32l2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2 1.2-2.8Z" fill="currentColor"/></svg>';
 
   function esc(value) {
     return escapeHtml(value == null ? '' : String(value));
@@ -42,6 +97,15 @@
       default: break;
     }
     return base;
+  }
+
+  function truncate(text, max = 42) {
+    const str = String(text == null ? '' : text);
+    return str.length > max ? `${str.slice(0, max - 1)}…` : str;
+  }
+
+  function isMobileEditor() {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches;
   }
 
   Object.assign(parts, {
@@ -130,11 +194,7 @@
       }
       if (!Array.isArray(draft.config.actions)) draft.config.actions = [];
       if (!draft.config.output) draft.config.output = { source: '', format: 'auto' };
-      const dialog = Dialog.showModal({
-        title: `<span>${esc(isNew ? t('新建快捷指令') : t('编辑快捷指令'))}</span>`,
-        width: 'min(900px, 96vw)',
-        content: `<div id="scEditorBody"></div>`,
-      });
+      if (!Array.isArray(draft.triggers)) draft.triggers = [];
       this._shortcutEditor = {
         id: existingId,
         isNew,
@@ -146,21 +206,118 @@
         previewInput: '{{input.text}}',
         previewText: '你好，请帮我总结一下今天的安排',
         previewing: false,
-        dialog,
+        dialog: null,
+        tab: 'library',
+        libraryCategory: 'all',
+        librarySearch: '',
+        expandedAction: null,
+        expandedTrigger: null,
+        panelMobileOpen: false,
+        history: [],
+        future: [],
       };
-      this._shortcutEditorDialog = dialog;
-      dialog.promise.finally(() => {
-        if (this._shortcutEditorDialog === dialog) this._shortcutEditorDialog = null;
-        if (this._shortcutEditor?.dialog === dialog) this._shortcutEditor = null;
-      });
       this._renderShortcutEditor();
+      const titleInput = document.getElementById('scEditorTitleInput');
+      if (titleInput && !existingId && !draft.name) setTimeout(() => titleInput.focus?.(), 60);
     },
+
+    /* ---------- 撤销 / 重做 ---------- */
+
+    _scSnapshot() {
+      const editor = this._scEditorState();
+      if (!editor) return '';
+      return JSON.stringify({ actions: editor.draft.config.actions, triggers: editor.draft.triggers });
+    },
+
+    _scPushHistory() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.history = editor.history || [];
+      editor.future = [];
+      editor.history.push(this._scSnapshot());
+      if (editor.history.length > 60) editor.history.shift();
+    },
+
+    _scRestoreSnapshot(snapshot) {
+      const editor = this._scEditorState();
+      if (!editor || !snapshot) return;
+      try {
+        const data = JSON.parse(snapshot);
+        editor.draft.config.actions = data.actions || [];
+        editor.draft.triggers = data.triggers || [];
+        editor.expandedAction = null;
+        editor.expandedTrigger = null;
+        this._renderShortcutEditor();
+      } catch (_) { /* ignore */ }
+    },
+
+    _scUndo() {
+      const editor = this._scEditorState();
+      if (!editor || !(editor.history || []).length) return;
+      editor.future = editor.future || [];
+      editor.future.push(this._scSnapshot());
+      const snapshot = editor.history.pop();
+      this._scRestoreSnapshot(snapshot);
+    },
+
+    _scRedo() {
+      const editor = this._scEditorState();
+      if (!editor || !(editor.future || []).length) return;
+      editor.history = editor.history || [];
+      editor.history.push(this._scSnapshot());
+      const snapshot = editor.future.pop();
+      this._scRestoreSnapshot(snapshot);
+    },
+
+    /* ---------- 元数据 / 触发器 / 动作编辑 ---------- */
 
     _scSetMeta(field, value) {
       const editor = this._scEditorState();
       if (!editor) return;
       editor.draft[field] = field === 'enabled' ? !!value : value;
-      if (field === 'enabled') this._renderShortcutEditor();
+      if (field === 'name') this._scSyncTitleInput(value);
+      if (field === 'enabled' || field === 'icon') this._renderShortcutEditor();
+    },
+
+    _scSyncTitleInput(value) {
+      const input = document.getElementById('scEditorTitleInput');
+      if (input && input.value !== String(value || '')) input.value = String(value || '');
+      if (input) this._scResizeEditorTitle(input);
+    },
+
+    _scResizeEditorTitle(input) {
+      if (!input) return;
+      const len = String(input.value || '').length;
+      input.style.width = `${Math.min(520, Math.max(120, len * 24 + 40))}px`;
+    },
+
+    _scSetIcon(icon) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.draft.icon = icon;
+      this._renderShortcutEditor();
+    },
+
+    _scSetPreviewText(value) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.previewText = value;
+    },
+
+    _scToggleActionExpand(index) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.expandedAction = Number(editor.expandedAction) === Number(index) ? null : Number(index);
+      editor.expandedTrigger = null;
+      this._renderShortcutEditor();
+    },
+
+    _scToggleTriggerExpand(index) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.expandedTrigger = Number(editor.expandedTrigger) === Number(index) ? null : Number(index);
+      editor.expandedAction = null;
+      this._renderShortcutEditor();
     },
 
     _scAddTrigger(type) {
@@ -170,14 +327,20 @@
         this.showToast(t('同一条快捷指令只能有一个虚拟模型触发器'), 'info');
         return;
       }
+      this._scPushHistory();
       editor.draft.triggers.push(newTrigger(type));
+      editor.expandedTrigger = editor.draft.triggers.length - 1;
+      editor.expandedAction = null;
+      if (isMobileEditor()) editor.panelMobileOpen = false;
       this._renderShortcutEditor();
     },
 
     _scRemoveTrigger(index) {
       const editor = this._scEditorState();
       if (!editor) return;
+      this._scPushHistory();
       editor.draft.triggers.splice(index, 1);
+      editor.expandedTrigger = null;
       this._renderShortcutEditor();
     },
 
@@ -189,6 +352,21 @@
       else if (field === 'config') tr.config = value && typeof value === 'object' ? value : tr.config;
       else tr.config[field] = value;
       if (field === 'type' || field === 'enabled') this._renderShortcutEditor();
+      else this._renderTriggerSummaryOnly(index);
+    },
+
+    _scRenderTriggerSummaryOnly(index) {
+      const editor = this._scEditorState();
+      const tr = editor?.draft.triggers[index];
+      const card = document.querySelector(`.sc-trigger-item[data-sc-trigger-index="${index}"] .sc-action-card__summary`);
+      if (card && tr) setHTML(card, this._scTriggerSummaryHtml(tr));
+    },
+
+    _scRenderActionSummaryOnly(index) {
+      const editor = this._scEditorState();
+      const action = editor?.draft.config.actions[index];
+      const card = document.querySelector(`.sc-action-item[data-sc-action-index="${index}"] .sc-action-card__summary`);
+      if (card && action) setHTML(card, this._scActionSummaryHtml(action));
     },
 
     _scSetScheduleType(index, value) {
@@ -223,6 +401,8 @@
       } else {
         if (value === '' || value == null) delete cond[field]; else cond[field] = value;
       }
+      if (field === 'intent') this._renderShortcutEditor();
+      else this._renderTriggerSummaryOnly(index);
     },
 
     _scToggleScheduleDay(index, day, checked) {
@@ -254,14 +434,22 @@
     _scAddAction(type) {
       const editor = this._scEditorState();
       if (!editor) return;
+      this._scPushHistory();
       editor.draft.config.actions.push(newAction(type));
+      editor.expandedAction = editor.draft.config.actions.length - 1;
+      editor.expandedTrigger = null;
+      if (isMobileEditor()) editor.panelMobileOpen = false;
       this._renderShortcutEditor();
+      const card = document.querySelector(`.sc-action-item[data-sc-action-index="${editor.expandedAction}"]`);
+      card?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
     },
 
     _scRemoveAction(index) {
       const editor = this._scEditorState();
       if (!editor) return;
+      this._scPushHistory();
       editor.draft.config.actions.splice(index, 1);
+      editor.expandedAction = null;
       this._renderShortcutEditor();
     },
 
@@ -271,8 +459,10 @@
       const list = editor.draft.config.actions;
       const next = index + delta;
       if (next < 0 || next >= list.length) return;
+      this._scPushHistory();
       const [item] = list.splice(index, 1);
       list.splice(next, 0, item);
+      editor.expandedAction = next;
       this._renderShortcutEditor();
     },
 
@@ -282,6 +472,7 @@
       if (!action) return;
       if (field === 'id') action.id = String(value || '').trim();
       else action.config[field] = value;
+      this._scRenderActionSummaryOnly(index);
     },
 
     _scSetActionJson(index, value, field = 'json') {
@@ -295,6 +486,7 @@
         editor.error = '';
       } catch (error) {
         editor.error = `${t('JSON 格式错误')}：${error.message}`;
+        this._renderShortcutEditor();
       }
     },
 
@@ -304,12 +496,14 @@
       if (!action) return;
       if (!action.config.condition) action.config.condition = { value: '', op: 'exists', compare: '' };
       action.config.condition[field] = value;
+      this._scRenderActionSummaryOnly(index);
     },
 
     _scOpenRouteAction(index) {
       const editor = this._scEditorState();
       const action = editor?.draft.config.actions[index];
       if (!action) return;
+      this._scPushHistory();
       this.openRouteActionEditor(action, () => {
         if (this._scEditorState() === editor) this._renderShortcutEditor();
       });
@@ -321,24 +515,104 @@
       editor.draft.config.output[field] = value;
     },
 
-    _scTriggerEditorHtml(tr, index) {
+    /* ---------- 摘要（Apple 动作卡片上的蓝色参数胶囊） ---------- */
+
+    _scActionSummaryHtml(action) {
+      const cfg = action?.config || {};
+      const name = esc(this._scActionName(action?.type));
+      const catalog = this._scCatalogById();
+      switch (action?.type) {
+        case 'route': {
+          const count = (cfg.members || []).length;
+          const strat = { order: '顺序', fastest: '最快', rotate: '轮换', weighted: '权重' }[cfg.routing || 'order'] || cfg.routing;
+          return `<span class="sc-action-title">路由</span> ${PARAM_CHIP(`${count} 个模型`)} <span class="sc-action-dim">通过</span> ${PARAM_CHIP(strat)}${(cfg.rules || []).length ? ` ${PARAM_CHIP(`${cfg.rules.length} 条规则`)}` : ''}`;
+        }
+        case 'generate': {
+          const model = catalog.get(String(cfg.model_id))?.name || cfg.model_id || '选择一个模型';
+          return `<span class="sc-action-title">生成</span> ${PARAM_CHIP(model)} <span class="sc-action-dim">，提示词</span> ${PARAM_CHIP(truncate(cfg.prompt || '{{input.text}}', 30))}`;
+        }
+        case 'if': {
+          const cond = cfg.condition || {};
+          const opLabel = (CONDITION_OPS.find(([v]) => v === cond.op) || ['', cond.op || '存在'])[1];
+          return `<span class="sc-action-title">如果</span> ${PARAM_CHIP(truncate(cond.value || '空', 26))} <span class="sc-action-dim">${esc(t(opLabel))}</span>${cond.compare ? ` ${PARAM_CHIP(truncate(cond.compare, 20))}` : ''}`;
+        }
+        case 'set_variable':
+          return `<span class="sc-action-title">设置变量</span> ${PARAM_CHIP(cfg.name || 'result')} <span class="sc-action-dim">为</span> ${PARAM_CHIP(truncate(typeof cfg.value === 'string' ? cfg.value : JSON.stringify(cfg.value ?? ''), 30))}`;
+        case 'format_text':
+          return `<span class="sc-action-title">格式化文本</span> ${PARAM_CHIP(truncate(cfg.template || '', 42) || '输入模板')}`;
+        case 'delay':
+          return `<span class="sc-action-title">等待</span> ${PARAM_CHIP(`${Number(cfg.ms) || 0} 毫秒`)}`;
+        case 'http':
+          return `<span class="sc-action-title">请求</span> ${PARAM_CHIP(cfg.method || 'GET')} ${PARAM_CHIP(truncate(cfg.url || 'URL', 40))}`;
+        case 'notify': {
+          const channel = { inapp: '站内通知', bark: 'Bark', all: '全部渠道' }[cfg.channel || 'all'] || cfg.channel;
+          return `<span class="sc-action-title">发送通知</span> ${PARAM_CHIP(channel)} <span class="sc-action-dim">标题</span> ${PARAM_CHIP(truncate(cfg.title || '', 26) || '无')}`;
+        }
+        case 'plugin_tool':
+          return `<span class="sc-action-title">调用插件工具</span> ${PARAM_CHIP(cfg.name || '选择工具')}`;
+        case 'modify_request': {
+          const bits = [];
+          if (cfg.model) bits.push(PARAM_CHIP(cfg.model));
+          if (cfg.reasoning_effort) bits.push(PARAM_CHIP(cfg.reasoning_effort));
+          if (cfg.temperature !== undefined && cfg.temperature !== null && cfg.temperature !== '') bits.push(PARAM_CHIP(`温度 ${cfg.temperature}`));
+          if (cfg.system_append) bits.push(PARAM_CHIP(truncate(cfg.system_append, 26)));
+          return `<span class="sc-action-title">改写当前请求</span> ${bits.join(' ') || PARAM_CHIP('未设置')}`;
+        }
+        default:
+          return `<span class="sc-action-title">${name}</span>`;
+      }
+    },
+
+    _scTriggerSummaryHtml(tr) {
+      const cfg = tr?.config || {};
+      if (tr?.type === 'schedule') {
+        const st = cfg.type || 'daily';
+        if (st === 'interval') return `<span class="sc-action-title">定时触发</span> ${PARAM_CHIP(`每 ${Number(cfg.minutes) || 60} 分钟`)}`;
+        if (st === 'weekly') {
+          const days = (cfg.days || []).map(d => WEEKDAYS.find(([k]) => k === d)?.[1] || d).join('、');
+          return `<span class="sc-action-title">定时触发</span> ${PARAM_CHIP(`每周${days || '一'}`)} ${PARAM_CHIP(cfg.time || '09:00')}`;
+        }
+        if (st === 'monthly') return `<span class="sc-action-title">定时触发</span> ${PARAM_CHIP(`每月 ${Number(cfg.day_of_month) || 1} 日`)} ${PARAM_CHIP(cfg.time || '09:00')}`;
+        return `<span class="sc-action-title">定时触发</span> ${PARAM_CHIP('每天')} ${PARAM_CHIP(cfg.time || '09:00')}`;
+      }
+      if (tr?.type === 'webhook') return `<span class="sc-action-title">Webhook</span> ${PARAM_CHIP('POST')} ${PARAM_CHIP(tr.webhook_url ? '已生成 URL' : '保存后生成 URL')}`;
+      if (tr?.type === 'virtual_model') return `<span class="sc-action-title">虚拟模型请求</span> ${PARAM_CHIP(cfg.name || 'virtual')} ${PARAM_CHIP('仅自己可见')}`;
+      if (tr?.type === 'gateway') {
+        const cond = cfg.conditions || {};
+        const bits = [];
+        if ((cond.models || []).length) bits.push(PARAM_CHIP(`${cond.models.length} 个模型`));
+        if ((cond.keywords || []).length) bits.push(PARAM_CHIP(`${cond.keywords.length} 个关键词`));
+        if ((cond.agents || []).length) bits.push(PARAM_CHIP(`${cond.agents.length} 个客户端`));
+        if (cond.images) bits.push(PARAM_CHIP('带图片'));
+        if (cond.compact) bits.push(PARAM_CHIP('压缩请求'));
+        if (cond.effort) bits.push(PARAM_CHIP(`≥ ${cond.effort}`));
+        if (cond.tokens) bits.push(PARAM_CHIP(`≥ ${cond.tokens} tokens`));
+        if (cfg.delivery === 'sidecar') bits.push(PARAM_CHIP('旁路异步'));
+        return `<span class="sc-action-title">网关条件</span> ${bits.join(' ') || PARAM_CHIP('匹配任意请求')}`;
+      }
+      return `<span class="sc-action-title">手动运行</span>${cfg.note ? ` ${PARAM_CHIP(truncate(cfg.note, 30))}` : ''}`;
+    },
+
+    _scTriggerIconHtml(type) {
+      const visual = this._scTriggerVisual(type);
+      if (type === 'manual') {
+        return `<span class="sc-glyph sc-glyph--svg" aria-hidden="true">${PLAY_SVG}</span>`;
+      }
+      return `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(visual.icon)}" data-fluent-size="20"></span></span>`;
+    },
+
+    /* ---------- 触发器 / 动作卡片与配置表单 ---------- */
+
+    _scTriggerBodyHtml(tr, index) {
       const cfg = tr.config || {};
-      const head = `
-        <div class="rg-editor__section-head">
-          <span class="rg-editor__section-title">${esc(this._scTriggerName(tr.type))}</span>
-          <div class="sc-row-actions">
-            <label class="rg-rule__check"><input type="checkbox" ${tr.enabled !== false ? 'checked' : ''} onchange="app._scSetTriggerField(${index}, 'enabled', this.checked)"><span>${t('启用')}</span></label>
-            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="app._scRemoveTrigger(${index})">${t('移除')}</button>
-          </div>
-        </div>`;
-      let body = '';
       if (tr.type === 'manual') {
-        body = `<label class="rg-editor__field"><span class="rg-editor__label">${t('备注（可选）')}</span>
-          <input class="rg-editor__input" type="text" value="${esc(cfg.note || '')}" onchange="app._scSetTriggerField(${index}, 'note', this.value)"></label>`;
-      } else if (tr.type === 'schedule') {
+        return `<label class="rg-editor__field"><span class="rg-editor__label">${t('备注（可选）')}</span>
+          <input class="rg-editor__input" type="text" value="${esc(cfg.note || '')}" placeholder="${esc(t('手动运行为什么场景准备'))}" onchange="app._scSetTriggerField(${index}, 'note', this.value)"></label>`;
+      }
+      if (tr.type === 'schedule') {
         const st = cfg.type || 'daily';
         const timeVal = cfg.time || '09:00';
-        body = `
+        return `
           <div class="rg-editor__row">
             <label class="rg-editor__field"><span class="rg-editor__label">${t('频率')}</span>
               <select class="rg-editor__select" onchange="app._scSetScheduleType(${index}, this.value)">
@@ -358,21 +632,24 @@
           </div></div>` : ''}
           ${st === 'monthly' ? `<label class="rg-editor__field"><span class="rg-editor__label">${t('每月日期 (1-31)')}</span>
             <input class="rg-editor__input" type="number" min="1" max="31" value="${Number(cfg.day_of_month) || 1}" onchange="app._scSetTriggerField(${index}, 'day_of_month', Math.min(31, Math.max(1, Number(this.value) || 1)))"></label>` : ''}`;
-      } else if (tr.type === 'webhook') {
-        body = tr.webhook_url
-          ? `<div class="rg-group-card__ref">
-              <code class="rg-group-card__ref-code">${esc(tr.webhook_url)}</code>
-              <button type="button" class="rg-group-card__copy" onclick="navigator.clipboard?.writeText(location.origin + '${esc(tr.webhook_url)}')">${t('复制')}</button>
-            </div>
-            <div class="rg-editor__section-hint">${esc(t('POST 到该 URL 即可触发快捷指令；支持 ?async=1 异步运行。'))}</div>
-            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app._scRotateWebhook('${esc(tr.id)}')">${t('轮换令牌')}</button>`
-          : `<div class="rg-editor__section-hint">${esc(t('保存后会自动生成 Webhook URL 与令牌。'))}</div>
-             ${tr.id ? `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app._scRotateWebhook('${esc(tr.id)}')">${t('生成 / 轮换令牌')}</button>` : ''}`;
-      } else if (tr.type === 'virtual_model') {
+      }
+      if (tr.type === 'webhook') {
+        if (!tr.webhook_url) {
+          return `<div class="rg-editor__field"><span class="rg-editor__label">${t('Webhook 地址')}</span>
+            <div class="sc-code-row"><code>${esc(t('保存后会自动生成 Webhook URL 与令牌。'))}</code>
+            <button type="button" class="sc-mini-btn" onclick="app._scRotateWebhook('${esc(tr.id)}')">${t('生成 / 轮换令牌')}</button></div></div>`;
+        }
+        return `<div class="rg-editor__field"><span class="rg-editor__label">${t('Webhook 地址')}</span>
+            <div class="sc-code-row"><code>${esc(tr.webhook_url)}</code>
+            <button type="button" class="sc-mini-btn" onclick="navigator.clipboard?.writeText(location.origin + '${esc(tr.webhook_url)}')">${t('复制')}</button></div>
+            <span class="rg-editor__section-hint">${esc(t('POST 到该 URL 即可触发快捷指令；支持 ?async=1 异步运行。'))}</span>
+            <div class="sc-inline-actions"><button type="button" class="sc-mini-btn" onclick="app._scRotateWebhook('${esc(tr.id)}')">${t('轮换令牌')}</button></div></div>`;
+      }
+      if (tr.type === 'virtual_model') {
         const ref = this._scEditorState()?.id ? `virtual/${this._scEditorState().id}` : t('保存后生成 virtual/<id>');
-        body = `
-          <div class="rg-editor__section-hint">${esc(t('添加此触发器后，快捷指令会作为虚拟模型出现在你的个人 Team 模型库中，仅你本人可见可用。'))}</div>
-          <div class="rg-editor__section-hint">${t('请求名')}：<code>${esc(ref)}</code></div>
+        return `
+          <span class="rg-editor__section-hint">${esc(t('添加此触发器后，快捷指令会作为虚拟模型出现在你的个人 Team 模型库中，仅你本人可见可用。'))}</span>
+          <div class="sc-ref-row"><span>${t('请求名')}</span> <code>${esc(ref)}</code></div>
           <div class="rg-editor__row">
             <label class="rg-editor__field"><span class="rg-editor__label">${t('模型显示名称')}</span>
               <input class="rg-editor__input" type="text" value="${esc(cfg.name || '')}" onchange="app._scSetTriggerField(${index}, 'name', this.value)"></label>
@@ -381,11 +658,12 @@
           </div>
           <label class="rg-editor__field"><span class="rg-editor__label">${t('模型描述（可选）')}</span>
             <input class="rg-editor__input" type="text" value="${esc(cfg.description || '')}" onchange="app._scSetTriggerField(${index}, 'description', this.value)"></label>`;
-      } else if (tr.type === 'gateway') {
+      }
+      if (tr.type === 'gateway') {
         const cond = cfg.conditions || {};
         const agentList = (this._scState().data?.agents || []);
-        body = `
-          <div class="rg-editor__section-hint">${esc(t('仅匹配你自己的快捷指令；同步执行路由队列、改写请求参数、直接返回或旁路异步运行。'))}</div>
+        return `
+          <span class="rg-editor__section-hint">${esc(t('仅匹配你自己的快捷指令；同步执行路由队列、改写请求参数、直接返回或旁路异步运行。'))}</span>
           <label class="rg-editor__field"><span class="rg-editor__label">${t('匹配模型（逗号分隔，支持 virtual/<id>）')}</span>
             <input class="rg-editor__input" type="text" value="${esc((cond.models || []).join(', '))}" placeholder="gpt-4o, virtual/daily" onchange="app._scSetTriggerCond(${index}, 'models', this.value)"></label>
           <label class="rg-editor__field"><span class="rg-editor__label">${t('关键词（逗号分隔，任一命中）')}</span>
@@ -425,26 +703,45 @@
               ${(this._scState().data?.classifier_options || []).map(m => `<option value="${esc(m.id)}"${cfg.classifier === m.id ? ' selected' : ''}>${esc(m.name)}${m.provider_name ? ` · ${esc(m.provider_name)}` : ''}</option>`).join('')}
             </select></label>` : ''}`;
       }
-      return `<div class="sc-trigger-card">${head}${body}</div>`;
+      return '';
     },
 
-    _scActionEditorHtml(action, index) {
+    _scTriggerEditorHtml(tr, index) {
+      const editor = this._scEditorState();
+      const expanded = Number(editor?.expandedTrigger) === Number(index);
+      const visual = this._scTriggerVisual(tr.type);
+      return `<div class="sc-trigger-item" data-sc-trigger-index="${index}">
+        <div class="sc-action-card sc-action-card--trigger${expanded ? ' is-expanded' : ''}${tr.enabled === false ? ' is-disabled' : ''}">
+          <div class="sc-action-card__row">
+            <button type="button" class="sc-action-icon" style="background:${visual.color}" title="${esc(this._scTriggerName(tr.type))}" aria-label="${esc(this._scTriggerName(tr.type))}" onclick="app._scToggleTriggerExpand(${index})">${this._scTriggerIconHtml(tr.type)}</button>
+            <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleTriggerExpand(${index})">${this._scTriggerSummaryHtml(tr)}</button>
+            <div class="sc-action-card__controls">
+              <label class="sc-enabled-check" title="${esc(tr.enabled !== false ? t('启用') : t('已停用'))}"><input type="checkbox" ${tr.enabled !== false ? 'checked' : ''} onchange="app._scSetTriggerField(${index}, 'enabled', this.checked)"><span>${tr.enabled !== false ? t('启用') : t('停用')}</span></label>
+              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="app._scToggleTriggerExpand(${index})"><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="app._scRemoveTrigger(${index})"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            </div>
+          </div>
+          ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form">${this._scTriggerBodyHtml(tr, index)}</div>` : ''}
+        </div>
+      </div>`;
+    },
+
+    _scActionBodyHtml(action, index) {
       const cfg = action.config || {};
       const catalog = this._scState().data?.catalog || [];
-      let body = '';
+      const editor = this._scEditorState();
       switch (action.type) {
         case 'route': {
           const members = (cfg.members || []).map(m => {
             const info = this._scCatalogById().get(String(m.model_id)) || { model_id: m.model_id, name: m.model_id };
             return { ...info, model_id: m.model_id, enabled: m.enabled !== false, weight: m.weight || 1 };
           });
-          body = `<div class="rg-chain">${this._scChainHtml(members, { weights: true }) || `<span class="rg-editor__section-hint">${t('尚未配置成员')}</span>`}</div>
+          return `<div class="rg-chain">${this._scChainHtml(members, { weights: true }) || `<span class="rg-editor__section-hint">${t('尚未配置成员')}</span>`}</div>
             <div class="rg-editor__section-hint">${esc(t('策略'))}：${esc(this._rgStrategyHint(cfg.routing || 'order'))}${(cfg.rules || []).length ? ` · ${t('规则')} ${cfg.rules.length}` : ''}${cfg.template ? ` · ${t('模板跟随')}` : ''}</div>
-            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app._scOpenRouteAction(${index})">${esc(t('编辑路由配置（成员、策略、规则、分类器）'))}</button>`;
-          break;
+            <div class="sc-inline-actions"><button type="button" class="sc-mini-btn sc-mini-btn--accent" onclick="app._scOpenRouteAction(${index})">${esc(t('编辑路由配置（成员、策略、规则、分类器）'))}</button></div>`;
         }
         case 'generate':
-          body = `
+          return `
             <label class="rg-editor__field"><span class="rg-editor__label">${t('生成模型')}</span>
               <select class="rg-editor__select" onchange="app._scSetActionField(${index}, 'model_id', this.value)">
                 <option value="">${t('请选择模型')}</option>
@@ -460,10 +757,9 @@
               <label class="rg-editor__field"><span class="rg-editor__label">${t('温度（可选 0-2）')}</span>
                 <input class="rg-editor__input" type="number" step="0.1" min="0" max="2" value="${cfg.temperature ?? ''}" onchange="app._scSetActionField(${index}, 'temperature', this.value === '' ? undefined : Number(this.value))"></label>
             </div>`;
-          break;
         case 'if': {
           const cond = cfg.condition || { value: '', op: 'exists', compare: '' };
-          body = `
+          return `
             <div class="rg-editor__row">
               <label class="rg-editor__field"><span class="rg-editor__label">${t('条件值')}</span>
                 <input class="rg-editor__input" type="text" value="${esc(cond.value || '')}" placeholder="{{input.text}}" onchange="app._scSetActionIfField(${index}, 'cond', 'value', this.value)"></label>
@@ -476,26 +772,22 @@
             </div>
             <label class="rg-editor__field"><span class="rg-editor__label">${t('then / else 动作（JSON 数组）')}</span>
               <textarea class="rg-editor__input" rows="3" onchange="app._scSetActionJson(${index}, this.value)">${esc(JSON.stringify({ condition: cfg.condition, then: cfg.then || [], else: cfg.else || [] }, null, 2))}</textarea></label>`;
-          break;
         }
         case 'set_variable':
-          body = `<div class="rg-editor__row">
+          return `<div class="rg-editor__row">
             <label class="rg-editor__field"><span class="rg-editor__label">${t('变量名')}</span>
               <input class="rg-editor__input" type="text" value="${esc(cfg.name || '')}" onchange="app._scSetActionField(${index}, 'name', this.value)"></label>
             <label class="rg-editor__field"><span class="rg-editor__label">${t('值（支持模板）')}</span>
               <input class="rg-editor__input" type="text" value="${esc(typeof cfg.value === 'string' ? cfg.value : JSON.stringify(cfg.value ?? ''))}" onchange="app._scSetActionField(${index}, 'value', this.value)"></label>
           </div>`;
-          break;
         case 'format_text':
-          body = `<label class="rg-editor__field"><span class="rg-editor__label">${t('文本模板')}</span>
+          return `<label class="rg-editor__field"><span class="rg-editor__label">${t('文本模板')}</span>
             <textarea class="rg-editor__input" rows="3" onchange="app._scSetActionField(${index}, 'template', this.value)">${esc(cfg.template || '')}</textarea></label>`;
-          break;
         case 'delay':
-          body = `<label class="rg-editor__field"><span class="rg-editor__label">${t('延迟毫秒（0-30000）')}</span>
+          return `<label class="rg-editor__field"><span class="rg-editor__label">${t('延迟毫秒（0-30000）')}</span>
             <input class="rg-editor__input" type="number" min="0" max="30000" value="${Number(cfg.ms) || 0}" onchange="app._scSetActionField(${index}, 'ms', Math.max(0, Number(this.value) || 0))"></label>`;
-          break;
         case 'http':
-          body = `<div class="rg-editor__row">
+          return `<div class="rg-editor__row">
             <label class="rg-editor__field"><span class="rg-editor__label">${t('方法')}</span>
               <select class="rg-editor__select" onchange="app._scSetActionField(${index}, 'method', this.value)">
                 ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(m => `<option value="${m}"${(cfg.method || 'GET') === m ? ' selected' : ''}>${m}</option>`).join('')}
@@ -507,9 +799,8 @@
             <textarea class="rg-editor__input" rows="2" onchange="app._scSetActionField(${index}, 'body', this.value)">${esc(typeof cfg.body === 'string' ? cfg.body : JSON.stringify(cfg.body || '', null, 2))}</textarea></label>
           <label class="rg-editor__field"><span class="rg-editor__label">${t('超时毫秒（1000-20000）')}</span>
             <input class="rg-editor__input" type="number" min="1000" max="20000" value="${Number(cfg.timeout_ms) || 15000}" onchange="app._scSetActionField(${index}, 'timeout_ms', Math.min(20000, Math.max(1000, Number(this.value) || 15000)))"></label>`;
-          break;
         case 'notify':
-          body = `<div class="rg-editor__row">
+          return `<div class="rg-editor__row">
             <label class="rg-editor__field"><span class="rg-editor__label">${t('渠道')}</span>
               <select class="rg-editor__select" onchange="app._scSetActionField(${index}, 'channel', this.value)">
                 ${[['inapp', '站内通知'], ['bark', 'Bark'], ['all', '全部']].map(([v, l]) => `<option value="${v}"${(cfg.channel || 'all') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}
@@ -519,20 +810,18 @@
           </div>
           <label class="rg-editor__field"><span class="rg-editor__label">${t('内容（支持模板）')}</span>
             <textarea class="rg-editor__input" rows="2" onchange="app._scSetActionField(${index}, 'body', this.value)">${esc(cfg.body || '')}</textarea></label>`;
-          break;
         case 'plugin_tool': {
           const tools = this._scState().data?.plugin_tools || [];
-          body = `<label class="rg-editor__field"><span class="rg-editor__label">${t('插件工具')}</span>
+          return `<label class="rg-editor__field"><span class="rg-editor__label">${t('插件工具')}</span>
               <select class="rg-editor__select" onchange="app._scSetActionField(${index}, 'name', this.value)">
                 <option value="">${t('请选择工具')}</option>
                 ${tools.map(pt => `<option value="${esc(pt.name)}"${cfg.name === pt.name ? ' selected' : ''}>${esc(pt.name)}${pt.description ? ` · ${esc(pt.description)}` : ''}</option>`).join('')}
               </select></label>
             <label class="rg-editor__field"><span class="rg-editor__label">${t('参数（JSON 对象）')}</span>
               <textarea class="rg-editor__input" rows="3" onchange="app._scSetActionJson(${index}, this.value, 'args')">${esc(JSON.stringify(cfg.args || {}, null, 2))}</textarea></label>`;
-          break;
         }
         case 'modify_request':
-          body = `<div class="rg-editor__section-hint">${esc(t('仅网关 / 虚拟模型触发时生效；模型改写必须是你可用的模型。'))}</div>
+          return `<div class="rg-editor__section-hint">${esc(t('仅网关 / 虚拟模型触发时生效；模型改写必须是你可用的模型。'))}</div>
             <div class="rg-editor__row">
               <label class="rg-editor__field"><span class="rg-editor__label">${t('改写模型（可选）')}</span>
                 <input class="rg-editor__input" type="text" value="${esc(cfg.model || '')}" onchange="app._scSetActionField(${index}, 'model', this.value)"></label>
@@ -546,115 +835,382 @@
             </div>
             <label class="rg-editor__field"><span class="rg-editor__label">${t('追加系统提示词')}</span>
               <textarea class="rg-editor__input" rows="2" onchange="app._scSetActionField(${index}, 'system_append', this.value)">${esc(cfg.system_append || '')}</textarea></label>`;
-          break;
         default:
-          body = `<label class="rg-editor__field"><span class="rg-editor__label">${t('配置（JSON）')}</span>
+          return `<label class="rg-editor__field"><span class="rg-editor__label">${t('配置（JSON）')}</span>
             <textarea class="rg-editor__input" rows="3" onchange="app._scSetActionJson(${index}, this.value)">${esc(JSON.stringify(cfg, null, 2))}</textarea></label>`;
       }
-      return `
-        <div class="sc-action-card">
-          <div class="rg-editor__section-head">
-            <span class="rg-editor__section-title">${index + 1}. ${esc(this._scActionName(action.type))}
-              <input class="rg-editor__input sc-action-id" type="text" value="${esc(action.id || '')}" title="${esc(t('步骤 id（用于引用步骤输出）'))}" onchange="app._scSetActionField(${index}, 'id', this.value)">
-            </span>
-            <div class="sc-row-actions">
-              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" ${index === 0 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, -1)">↑</button>
-              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" ${index === this._scEditorState().draft.config.actions.length - 1 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, 1)">↓</button>
-              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="app._scRemoveAction(${index})">${t('移除')}</button>
-            </div>
-          </div>
-          ${body}
-        </div>`;
     },
 
-    _renderShortcutEditor() {
+    _scActionEditorHtml(action, index) {
       const editor = this._scEditorState();
-      const host = editor?.dialog?.element?.querySelector('#scEditorBody');
-      if (!editor || !host) return;
+      const expanded = Number(editor?.expandedAction) === Number(index);
+      const visual = this._scActionVisual(action.type);
+      const count = editor?.draft.config.actions.length || 0;
+      return `<div class="sc-action-item" data-sc-action-index="${index}">
+        <div class="sc-action-card${expanded ? ' is-expanded' : ''}">
+          <div class="sc-action-card__row">
+            <button type="button" class="sc-action-icon" style="background:${visual.color}" title="${esc(this._scActionName(action.type))}" aria-label="${esc(this._scActionName(action.type))}" onclick="app._scToggleActionExpand(${index})">
+              <span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(visual.icon)}" data-fluent-size="20"></span></span>
+            </button>
+            <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleActionExpand(${index})">${this._scActionSummaryHtml(action)}</button>
+            <div class="sc-action-card__controls">
+              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="app._scToggleActionExpand(${index})"><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="app._scRemoveAction(${index})"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            </div>
+          </div>
+          ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form">
+            ${this._scActionBodyHtml(action, index)}
+            <div class="sc-action-meta">
+              <label class="sc-action-meta__id"><span>${t('步骤 ID')}</span><input class="rg-editor__input" type="text" value="${esc(action.id || '')}" title="${esc(t('步骤 id（用于引用步骤输出）'))}" onchange="app._scSetActionField(${index}, 'id', this.value)"></label>
+              <div class="sc-action-meta__moves">
+                <button type="button" class="sc-mini-btn" ${index === 0 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, -1)" title="${esc(t('上移'))}"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="14" aria-hidden="true"></span>${t('上移')}</button>
+                <button type="button" class="sc-mini-btn" ${index === count - 1 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, 1)" title="${esc(t('下移'))}"><span data-fluent-icon="arrow-down-16-regular" data-fluent-size="14" aria-hidden="true"></span>${t('下移')}</button>
+              </div>
+            </div>
+          </div>` : ''}
+        </div>
+      </div>`;
+    },
+
+    /* ---------- 右侧动作库面板 ---------- */
+
+    _scLibraryActionMeta(type) {
+      const fromServer = (this._scState().data?.action_types || []).find(x => x.value === type);
+      return {
+        type,
+        label: fromServer?.label ? t(fromServer.label) : this._scActionName(type),
+        description: fromServer?.description ? t(fromServer.description) : t(ACTION_DESCRIPTIONS[type] || ''),
+      };
+    },
+
+    _scLibraryItemsForCategory(category) {
+      const items = [];
+      const pushAction = (type) => {
+        const meta = this._scLibraryActionMeta(type);
+        const visual = this._scActionVisual(type);
+        items.push({ kind: 'action', value: type, label: meta.label, description: meta.description, color: visual.color, icon: visual.icon });
+      };
+      const pushTrigger = (type) => {
+        const visual = this._scTriggerVisual(type);
+        items.push({
+          kind: 'trigger',
+          value: type,
+          label: this._scTriggerName(type),
+          description: t({
+            manual: '在页面点击播放或通过 API 手动运行。',
+            schedule: '按每天、每周、每月或固定间隔自动触发。',
+            webhook: '生成 URL，外部系统 POST 即可触发。',
+            gateway: '匹配网关请求条件时自动执行。',
+            virtual_model: '发布为仅自己可见的虚拟模型 virtual/<id>。',
+          }[type] || ''),
+          color: visual.color,
+          icon: visual.icon,
+        });
+      };
+      if (category === 'all') {
+        for (const type of PINNED_ACTIONS) pushAction(type);
+        for (const type of SCRIPT_ACTIONS) pushAction(type);
+        for (const type of MODEL_ACTIONS) pushAction(type);
+        for (const type of ['manual', 'schedule', 'webhook', 'gateway', 'virtual_model']) pushTrigger(type);
+        return [{ title: '已置顶', items: items.slice(0, PINNED_ACTIONS.length) },
+          { title: '脚本', items: items.slice(PINNED_ACTIONS.length, PINNED_ACTIONS.length + SCRIPT_ACTIONS.length) },
+          { title: '模型与集成', items: items.slice(PINNED_ACTIONS.length + SCRIPT_ACTIONS.length, PINNED_ACTIONS.length + SCRIPT_ACTIONS.length + MODEL_ACTIONS.length) },
+          { title: '触发器', items: items.slice(PINNED_ACTIONS.length + SCRIPT_ACTIONS.length + MODEL_ACTIONS.length) }];
+      }
+      for (const type of (CATEGORY_ACTIONS[category] || [])) pushAction(type);
+      for (const type of (CATEGORY_TRIGGERS[category] || [])) pushTrigger(type);
+      return items.length ? [{ title: '', items }] : [];
+    },
+
+    _scLibraryListHtml() {
+      const editor = this._scEditorState();
+      if (!editor) return '';
+      const query = String(editor.librarySearch || '').trim().toLowerCase();
+      const groups = this._scLibraryItemsForCategory(editor.libraryCategory || 'all')
+        .map(group => ({
+          ...group,
+          items: group.items.filter(item => !query || `${item.label} ${item.description} ${item.value}`.toLowerCase().includes(query)),
+        }))
+        .filter(group => group.items.length);
+      if (!groups.length) {
+        return `<div class="sc-lib-empty"><span data-fluent-icon="search-20-regular" data-fluent-size="28" aria-hidden="true"></span><p>${t('没有匹配的操作')}</p></div>`;
+      }
+      const itemHtml = (item) => {
+        const action = item.kind === 'action' ? `app._scAddAction('${esc(item.value)}')` : `app._scAddTrigger('${esc(item.value)}')`;
+        const glyph = item.icon === 'play'
+          ? `<span class="sc-glyph sc-glyph--svg" aria-hidden="true">${PLAY_SVG}</span>`
+          : `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(item.icon)}" data-fluent-size="20"></span></span>`;
+        return `<button type="button" class="sc-lib-item" onclick="${action}">
+          <span class="sc-lib-item__icon" style="background:${item.color}">${glyph}</span>
+          <span class="sc-lib-item__text"><span class="sc-lib-item__name">${esc(item.label)}</span>${item.description ? `<span class="sc-lib-item__desc">${esc(item.description)}</span>` : ''}</span>
+          <span class="sc-lib-item__add" aria-hidden="true"><span data-fluent-icon="add-16-regular" data-fluent-size="16"></span></span>
+        </button>`;
+      };
+      return groups.map(group => `${group.title ? `<div class="sc-lib-section">${esc(t(group.title))}</div>` : ''}<div class="sc-lib-list">${group.items.map(itemHtml).join('')}</div>`).join('');
+    },
+
+    _scFilterLibrary(value) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.librarySearch = String(value || '');
+      const host = document.getElementById('scLibList');
+      if (!host) return;
+      setHTML(host, this._scLibraryListHtml());
+      window.FluentIcons?.mount?.(host);
+    },
+
+    _scSetLibraryCategory(category) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.libraryCategory = category;
+      editor.tab = 'library';
+      editor.panelMobileOpen = true;
+      this._renderShortcutEditor();
+    },
+
+    _scSetEditorTab(tab) {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.tab = tab === 'info' ? 'info' : 'library';
+      editor.panelMobileOpen = true;
+      this._renderShortcutEditor();
+    },
+
+    _scOpenLibrary() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.tab = 'library';
+      editor.panelMobileOpen = true;
+      this._renderShortcutEditor();
+      setTimeout(() => { document.getElementById('scLibSearch')?.focus?.(); }, 60);
+    },
+
+    _scCloseEditorPanel() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.panelMobileOpen = false;
+      this._renderShortcutEditor();
+    },
+
+    _scEnsurePanelOpen() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      editor.panelMobileOpen = true;
+      this._renderShortcutEditor();
+    },
+
+    _scLibraryPanelHtml() {
+      const editor = this._scEditorState();
+      if (!editor) return '';
+      const category = editor.libraryCategory || 'all';
+      const isInfo = editor.tab === 'info';
+      return `<aside class="sc-editor-panel${editor.panelMobileOpen ? ' is-mobile-open' : ''}">
+        <div class="sc-panel-head">
+          <div class="sc-panel-seg" role="group">
+            <button type="button" class="${!isInfo ? 'is-active' : ''}" title="${esc(t('操作库'))}" aria-label="${esc(t('操作库'))}" onclick="app._scSetEditorTab('library')"><span data-fluent-icon="library-20-regular" data-fluent-size="20"></span></button>
+            <button type="button" class="${isInfo ? 'is-active' : ''}" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scSetEditorTab('info')"><span data-fluent-icon="info-20-regular" data-fluent-size="20"></span></button>
+          </div>
+          <button type="button" class="sc-panel-close" title="${esc(t('关闭'))}" aria-label="${esc(t('关闭'))}" onclick="app._scCloseEditorPanel()"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16"></span></button>
+        </div>
+        ${isInfo ? this._scInfoPanelHtml() : `
+          <div class="sc-panel-search">
+            <label class="sc-search sc-search--panel">
+              <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
+              <input id="scLibSearch" type="search" value="${esc(editor.librarySearch)}" placeholder="${esc(t('搜索操作'))}" aria-label="${esc(t('搜索操作'))}" autocomplete="off" oninput="app._scFilterLibrary(this.value)">
+            </label>
+          </div>
+          <div class="sc-cat-grid">
+            ${LIBRARY_CATEGORIES.map(([value, label, icon]) => `<button type="button" class="sc-cat${category === value ? ' is-active' : ''}" onclick="app._scSetLibraryCategory('${value}')">
+              <span class="sc-cat__icon" aria-hidden="true"><span data-fluent-icon="${icon}" data-fluent-size="20"></span></span>
+              <span>${esc(t(label))}</span>
+            </button>`).join('')}
+          </div>
+          <div class="sc-lib-scroll" id="scLibList">${this._scLibraryListHtml()}</div>`}
+      </aside>`;
+    },
+
+    /* ---------- 信息面板（元数据、输出、预览与运行历史） ---------- */
+
+    _scInfoPanelHtml() {
+      const editor = this._scEditorState();
+      if (!editor) return '';
       const draft = editor.draft;
-      const data = this._scState().data || {};
-      const actionTypes = data.action_types || [];
-      const triggerTypes = data.trigger_types || [];
-      const triggersHtml = draft.triggers.length
-        ? draft.triggers.map((tr, i) => this._scTriggerEditorHtml(tr, i)).join('')
-        : `<div class="rg-editor__section-hint">${t('还没有触发器。可以手动运行，或添加定时、Webhook、网关条件、虚拟模型触发器。')}</div>`;
-      const actionsHtml = draft.config.actions.length
-        ? draft.config.actions.map((a, i) => this._scActionEditorHtml(a, i)).join('')
-        : `<div class="rg-editor__section-hint">${t('还没有动作。添加「路由 / 模型包」、「调用模型生成内容」等动作。')}</div>`;
+      const cfg = draft.config || {};
+      const outputCfg = cfg.output || {};
       const previewHtml = editor.previewing
         ? `<div class="rg-preview__note">${t('预览中...')}</div>`
         : editor.previewError
-          ? `<div class="rg-preview__note" style="color:var(--destructive,#dc2626);">${esc(editor.previewError)}</div>`
+          ? `<div class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`
           : editor.preview
             ? `<pre class="sc-preview__pre">${esc(typeof editor.preview.output === 'string' ? editor.preview.output : JSON.stringify(editor.preview.output, null, 2))}</pre>
                ${(editor.preview.queue || []).length ? `<div class="rg-preview__list">${this._scChainHtml(editor.preview.members || editor.preview.queue)}</div>` : ''}
                <div class="rg-preview__note">${esc(this._scPreviewSummary(editor.preview))}</div>`
             : `<div class="rg-preview__note">${t('点击「预览」干跑动作链，不写运行记录、不执行副作用。')}</div>`;
-
-      setHTML(host, `
-        <div class="rg-editor sc-editor">
-          ${editor.error ? `<div class="rg-editor__error" role="alert">${esc(editor.error)}</div>` : ''}
-          ${editor.id ? `<div class="rg-editor__section-hint">${t('请求名')}：<code>virtual/${esc(editor.id)}</code></div>` : ''}
-          <div class="rg-editor__row">
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('名称')}</span>
-              <input id="scEditorName" class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" onchange="app._scSetMeta('name', this.value)"></label>
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('图标')}</span>
-              <input class="rg-editor__input" type="text" maxlength="64" value="${esc(draft.icon || '')}" onchange="app._scSetMeta('icon', this.value)"></label>
-            <label class="rg-editor__field rg-rule__check"><input type="checkbox" ${draft.enabled !== false ? 'checked' : ''} onchange="app._scSetMeta('enabled', this.checked)"><span>${t('启用')}</span></label>
+      const icons = ['flash-20-regular', 'sparkle-20-regular', 'wand', 'rocket', 'image-20-regular', 'globe-20-regular'];
+      return `<div class="sc-info-panel rg-editor sc-editor-form">
+        ${editor.id ? `<div class="sc-ref-row"><span>${t('请求名')}</span> <code>virtual/${esc(editor.id)}</code>
+          <button type="button" class="sc-mini-btn" onclick="app.copyShortcutRef('${esc(editor.id)}')">${t('复制')}</button></div>` : `<div class="rg-editor__section-hint">${t('保存后会生成快捷指令 ID 与 virtual/<id> 请求名。')}</div>`}
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('名称')}</span>
+          <input class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" oninput="app._scSetMeta('name', this.value)"></label>
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('说明（可选）')}</span>
+          <textarea class="rg-editor__input" rows="2" maxlength="2000" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea></label>
+        <div class="rg-editor__field"><span class="rg-editor__label">${t('图标')}</span>
+          <div class="sc-icon-picker">
+            ${icons.map(icon => `<button type="button" class="sc-icon-option${String(draft.icon || '') === icon ? ' is-active' : ''}" title="${esc(icon)}" aria-label="${esc(icon)}" onclick="app._scSetIcon('${esc(icon)}')">${this._scIconGlyphHtml(icon)}</button>`).join('')}
           </div>
-          <label class="rg-editor__field"><span class="rg-editor__label">${t('说明（可选）')}</span>
-            <input class="rg-editor__input" type="text" maxlength="2000" value="${esc(draft.description || '')}" onchange="app._scSetMeta('description', this.value)"></label>
+          <input class="rg-editor__input" type="text" maxlength="64" value="${esc(draft.icon || '')}" placeholder="flash-20-regular 或 emoji" onchange="app._scSetMeta('icon', this.value)">
+        </div>
+        <label class="rg-editor__field sc-toggle-field"><input type="checkbox" ${draft.enabled !== false ? 'checked' : ''} onchange="app._scSetMeta('enabled', this.checked)"><span>${t('启用快捷指令')}</span></label>
 
-          <div class="rg-editor__section">
-            <div class="rg-editor__section-head">
-              <span class="rg-editor__section-title">${t('触发器')}</span>
-              <div class="sc-add-row">
-                ${(triggerTypes.length ? triggerTypes : ['manual', 'schedule', 'webhook', 'gateway', 'virtual_model'].map(v => ({ value: v }))).map(tt => `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app._scAddTrigger('${esc(tt.value)}')">+ ${esc(this._scTriggerName(tt.value))}</button>`).join('')}
+        <div class="sc-info-section">${t('输出配置')}</div>
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('输出来源（留空取最后一步，可用步骤 id 或 vars.x）')}</span>
+          <input class="rg-editor__input" type="text" value="${esc(outputCfg.source || '')}" placeholder="last / steps.a1.text / vars.result" onchange="app._scSetOutput('source', this.value)"></label>
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('输出格式')}</span>
+          <select class="rg-editor__select" onchange="app._scSetOutput('format', this.value)">
+            ${[['auto', '自动'], ['text', '文本'], ['json', 'JSON']].map(([v, l]) => `<option value="${v}"${(outputCfg.format || 'auto') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}
+          </select></label>
+        <div class="rg-editor__section-hint">${esc(t('模板变量：{{input.text}}、{{vars.名称}}、{{步骤id}}、{{steps.步骤id.text}}、{{last}}、{{trigger.type}}。'))}</div>
+
+        <div class="sc-info-section">${t('预览（干跑）')}</div>
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('样例输入文本')}</span>
+          <input class="rg-editor__input" type="text" value="${esc(editor.previewText || '')}" oninput="app._scSetPreviewText(this.value)"></label>
+        <div class="sc-inline-actions"><button type="button" class="sc-mini-btn sc-mini-btn--accent" onclick="app._scRunPreview()" ${editor.previewing ? 'disabled' : ''}>${editor.previewing ? t('预览中...') : t('预览')}</button></div>
+        <div class="rg-preview sc-preview-box">${previewHtml}</div>
+
+        <div class="sc-info-section">${t('运行')}</div>
+        <div class="sc-inline-actions">
+          <button type="button" class="sc-mini-btn" onclick="app._scRunFromEditor()">${t('运行快捷指令')}</button>
+          <button type="button" class="sc-mini-btn" onclick="app._scOpenRunsFromEditor()">${t('运行历史')}</button>
+          <button type="button" class="sc-mini-btn is-danger" onclick="app._scDeleteFromEditor()">${t('删除')}</button>
+        </div>
+        <button type="button" class="sc-save-big" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? t('保存中...') : t('保存快捷指令')}</button>
+      </div>`;
+    },
+
+    _renderShortcutEditor() {
+      const editor = this._scEditorState();
+      const root = document.getElementById('shortcutsRoot');
+      if (!editor || !root) return;
+      const draft = editor.draft;
+      const actionCount = draft.config.actions.length;
+      const triggersHtml = draft.triggers.length
+        ? draft.triggers.map((tr, i) => this._scTriggerEditorHtml(tr, i)).join('')
+        : '';
+      const actionsHtml = actionCount
+        ? draft.config.actions.map((a, i) => this._scActionEditorHtml(a, i)).join('')
+        : `<div class="sc-canvas-empty">
+            <div class="sc-canvas-empty__art">${WAND_SVG}</div>
+            <p class="sc-canvas-empty__title">${t('添加第一个操作')}</p>
+            <p class="sc-canvas-empty__desc">${t('从右侧操作库选择动作，或点击下方按钮开始搭建动作链。')}</p>
+          </div>`;
+      const previewText = editor.previewText || '';
+      const title = draft.name || '';
+      const gradient = `linear-gradient(135deg, #ff8a7a 0%, #ff6a5e 48%, #f2503f 100%)`;
+      setHTML(root, `
+        <div class="sc-workbench sc-workbench--editor">
+          <header class="sc-editor-top">
+            <div class="sc-editor-top__left">
+              <div class="sc-window-dots" aria-hidden="true"><span class="is-red"></span><span class="is-yellow"></span><span class="is-green"></span></div>
+              <button type="button" class="sc-editor-back" title="${esc(t('返回资料库'))}" aria-label="${esc(t('返回资料库'))}" onclick="app._scCloseEditor()">${BACK_SVG}</button>
+              <span class="sc-editor-icon" style="--sc-tile-bg:${gradient}">${this._scTileIconHtml(draft)}</span>
+              <input id="scEditorTitleInput" class="sc-editor-title" type="text" maxlength="255" value="${esc(title)}" placeholder="${esc(t('标题'))}" aria-label="${esc(t('快捷指令名称'))}" oninput="app._scSetMeta('name', this.value);app._scResizeEditorTitle(this)">
+            </div>
+            <div class="sc-editor-top__right">
+              <button type="button" class="sc-editor-save" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? esc(t('保存中...')) : esc(t('保存'))}</button>
+              <button type="button" class="sc-editor-round" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()"><span data-fluent-icon="share-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
+              <button type="button" class="sc-editor-round sc-editor-round--play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="app._scRunFromEditor()">${PLAY_SVG}</button>
+            </div>
+          </header>
+          ${editor.error ? `<div class="sc-editor-error" role="alert">${esc(editor.error)}</div>` : ''}
+          <div class="sc-editor-body">
+            <main class="sc-editor-canvas">
+              <div class="sc-canvas-inner">
+                <div class="sc-comment-card">
+                  <div class="sc-comment-card__head">
+                    <span class="sc-comment-card__glyph" aria-hidden="true"><span data-fluent-icon="line-horizontal-3-16-regular" data-fluent-size="18"></span></span>
+                    <span class="sc-comment-card__title">${t('注释')}</span>
+                  </div>
+                  <textarea class="sc-comment-card__input" rows="2" placeholder="${esc(t('输入注释...'))}" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea>
+                </div>
+                <div class="sc-canvas-cards">
+                  ${triggersHtml}
+                  ${actionsHtml}
+                </div>
+                <button type="button" class="sc-add-action" onclick="app._scOpenLibrary()">
+                  <span class="sc-add-action__plus" aria-hidden="true">${PLUS_INLINE}</span>
+                  <span>${t('添加操作')}</span>
+                </button>
               </div>
-            </div>
-            <div class="sc-triggers">${triggersHtml}</div>
+            </main>
+            ${this._scLibraryPanelHtml()}
           </div>
-
-          <div class="rg-editor__section">
-            <div class="rg-editor__section-head">
-              <span class="rg-editor__section-title">${t('动作链')}</span>
-              <select class="rg-editor__select sc-add-action" aria-label="${esc(t('添加动作'))}" onchange="if (this.value) { app._scAddAction(this.value); this.value=''; }">
-                <option value="">+ ${t('添加动作')}</option>
-                ${(actionTypes.length ? actionTypes : []).map(at => `<option value="${esc(at.value)}">${esc(at.label || this._scActionName(at.value))}${at.description ? ` — ${esc(at.description)}` : ''}</option>`).join('')}
-              </select>
+          <div class="sc-editor-mobilebar">
+            <label class="sc-mobilebar__search">
+              <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
+              <input type="search" readonly placeholder="${esc(t('搜索'))}" aria-label="${esc(t('搜索操作'))}" onclick="app._scOpenLibrary()">
+            </label>
+            <div class="sc-mobilebar__row">
+              <button type="button" title="${esc(t('撤销'))}" aria-label="${esc(t('撤销'))}" onclick="app._scUndo()" ${(editor.history || []).length ? '' : 'disabled'}><span data-fluent-icon="arrow-reply-16-regular" data-fluent-size="20" aria-hidden="true"></span></button>
+              <button type="button" title="${esc(t('重做'))}" aria-label="${esc(t('重做'))}" onclick="app._scRedo()" ${(editor.future || []).length ? '' : 'disabled'}><span data-fluent-icon="arrow-clockwise-16-regular" data-fluent-size="20" aria-hidden="true"></span></button>
+              <button type="button" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scSetEditorTab('info')"><span data-fluent-icon="info-20-regular" data-fluent-size="22" aria-hidden="true"></span></button>
+              <button type="button" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()"><span data-fluent-icon="share-20-regular" data-fluent-size="22" aria-hidden="true"></span></button>
+              <button type="button" class="sc-mobilebar__play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="app._scRunFromEditor()">${PLAY_SVG}</button>
             </div>
-            <div class="sc-actions">${actionsHtml}</div>
-          </div>
-
-          <div class="rg-editor__section">
-            <div class="rg-editor__section-head"><span class="rg-editor__section-title">${t('输出配置')}</span></div>
-            <div class="rg-editor__row">
-              <label class="rg-editor__field"><span class="rg-editor__label">${t('输出来源（留空取最后一步，可用步骤 id 或 vars.x）')}</span>
-                <input class="rg-editor__input" type="text" value="${esc(draft.config.output.source || '')}" placeholder="last / steps.a1.text / vars.result" onchange="app._scSetOutput('source', this.value)"></label>
-              <label class="rg-editor__field"><span class="rg-editor__label">${t('输出格式')}</span>
-                <select class="rg-editor__select" onchange="app._scSetOutput('format', this.value)">
-                  ${[['auto', '自动'], ['text', '文本'], ['json', 'JSON']].map(([v, l]) => `<option value="${v}"${(draft.config.output.format || 'auto') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}
-                </select></label>
-            </div>
-            <div class="rg-editor__section-hint">${esc(t('模板变量：{{input.text}}、{{vars.名称}}、{{步骤id}}、{{steps.步骤id.text}}、{{last}}、{{trigger.type}}。'))}</div>
-          </div>
-
-          <div class="rg-editor__section">
-            <div class="rg-editor__section-head">
-              <span class="rg-editor__section-title">${t('预览（干跑）')}</span>
-              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app._scRunPreview()" ${editor.previewing ? 'disabled' : ''}>${t('预览')}</button>
-            </div>
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('样例输入文本')}</span>
-              <input class="rg-editor__input" type="text" value="${esc(editor.previewText || '')}" onchange="app._scEditorState().previewText = this.value"></label>
-            <div class="rg-preview">${previewHtml}</div>
-          </div>
-
-          <div class="rg-editor__actions">
-            <button type="button" class="blora-button" data-variant="secondary" onclick="app._scCloseEditor()">${esc(t('取消'))}</button>
-            <button type="button" class="blora-button" data-variant="primary" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? esc(t('保存中...')) : esc(t('保存'))}</button>
           </div>
         </div>`);
-      window.FluentIcons?.mount?.(host);
+      window.FluentIcons?.mount?.(root);
+      const titleInput = document.getElementById('scEditorTitleInput');
+      if (titleInput) {
+        const len = String(titleInput.value || '').length;
+        titleInput.style.width = `${Math.min(520, Math.max(120, len * 24 + 40))}px`;
+      }
+    },
+
+    _scShareFromEditor() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      if (editor.id) this.copyShortcutRef(editor.id);
+      else this.showToast(t('请先保存快捷指令'), 'info');
+    },
+
+    _scOpenRunsFromEditor() {
+      const editor = this._scEditorState();
+      if (!editor?.id) {
+        this.showToast(t('请先保存快捷指令'), 'info');
+        return;
+      }
+      this.openShortcutRuns(editor.id);
+    },
+
+    async _scDeleteFromEditor() {
+      const editor = this._scEditorState();
+      if (!editor?.id) {
+        this._scCloseEditor();
+        return;
+      }
+      const item = (this._scState().data?.shortcuts || []).find(s => String(s.id) === String(editor.id));
+      const ok = await Dialog.confirm(t('删除快捷指令'), `${t('确定删除快捷指令')}「${item?.name || editor.draft.name || editor.id}」？${t('使用该虚拟模型的 API Key 队列会回退到下一个模型。')}`, { danger: true, confirmText: t('删除') });
+      if (!ok) return;
+      try {
+        await this._scApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}`, { method: 'DELETE' });
+        this.showToast(t('快捷指令已删除'), 'success');
+        this._shortcutEditor = null;
+        await this.loadShortcuts();
+      } catch (error) {
+        this.showToast(error.message || t('删除失败'), 'error');
+      }
+    },
+
+    async _scRunFromEditor() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      if (!editor.id) {
+        const id = await this._scSaveEditor({ stay: true });
+        if (!id) return;
+        this.openShortcutRun(id);
+        return;
+      }
+      this.openShortcutRun(editor.id);
     },
 
     _scPreviewSummary(preview) {
@@ -711,34 +1267,44 @@
     },
 
     _scCloseEditor() {
-      const dialog = this._shortcutEditorDialog;
       this._shortcutEditor = null;
       this._shortcutEditorDialog = null;
-      dialog?.close?.();
+      this._renderShortcuts();
     },
 
-    async _scSaveEditor() {
+    async _scSaveEditor(options = {}) {
       const editor = this._scEditorState();
-      if (!editor || editor.saving) return;
+      if (!editor || editor.saving) return null;
       const payload = this._scEditorPayload();
       if (!payload.name) {
         editor.error = t('快捷指令名称不能为空');
         this._renderShortcutEditor();
-        return;
+        return null;
       }
       editor.saving = true;
       editor.error = '';
       this._renderShortcutEditor();
       try {
+        let savedId = editor.id;
         if (editor.id) {
           await this._scApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}`, { method: 'PUT', body: payload });
         } else {
           const result = await this._scApi('/api/user/shortcuts', { method: 'POST', body: payload });
           if (result.shortcut?.id) editor.id = result.shortcut.id;
+          savedId = editor.id;
         }
-        this._scCloseEditor();
+        editor.saving = false;
+        if (options.stay) {
+          editor.isNew = false;
+          if (this._scEditorState() === editor) this._renderShortcutEditor();
+          this.showToast(`${t('快捷指令已保存')}：${payload.name}`, 'success');
+          await this.loadShortcuts();
+          return savedId;
+        }
+        this._shortcutEditor = null;
         this.showToast(`${t('快捷指令已保存')}：${payload.name}`, 'success');
         await this.loadShortcuts();
+        return savedId;
       } catch (error) {
         const current = this._scEditorState();
         if (current === editor) {
@@ -746,7 +1312,9 @@
           editor.error = error.message || t('保存失败');
           this._renderShortcutEditor();
         }
+        return null;
       }
     },
   });
+
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});
