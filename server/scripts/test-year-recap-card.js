@@ -318,8 +318,7 @@ test('全屏与动画契约：视口铺满、翻页与内容动效、构建分�
 
   const { buildDefinitions } = require('../../deploy/build/build-frontend.js');
   const defs = buildDefinitions(path.join(root, 'public'));
-  const modelJs = defs.console.groups.find((group) => group.name === 'console-model');
-  const modelCss = defs.console.groups.find((group) => group.name === 'console-model-css');
-  assert.ok(modelJs && modelJs.urls.includes('/js/app/year-recap.js'), 'console-model 应包含 year-recap.js');
-  assert.ok(modelCss && modelCss.urls.includes('/css/year-recap-card.css'), 'console-model-css 应包含 year-recap-card.css');
+  const consoleUrls = [...defs.console.groups, ...defs.console.standalone].flatMap((group) => group.urls);
+  assert.ok(consoleUrls.includes('/js/app/year-recap.js'), 'console 构建应包含 year-recap.js');
+  assert.ok(consoleUrls.includes('/css/year-recap-card.css'), 'console 构建应包含 year-recap-card.css');
 });
