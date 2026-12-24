@@ -60,6 +60,8 @@
   const PLUS_INLINE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.1 1.2-1.8 2.2-1.2l9.5 5.9c1 .6 1 2 0 2.6l-9.5 5.9c-1 .6-2.2-.1-2.2-1.2V5.6Z" fill="currentColor"/></svg>';
   const BACK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.8 4.8 7.6 12l7.2 7.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const TRASH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4.8c0-.7.5-1.3 1.3-1.3h2.4c.8 0 1.3.6 1.3 1.3v1.7M6.5 6.5l.8 12.2c.1 1 .9 1.8 2 1.8h5.4c1.1 0 1.9-.8 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const GRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="6" r="1.5" fill="currentColor"/><circle cx="15.5" cy="6" r="1.5" fill="currentColor"/><circle cx="8.5" cy="12" r="1.5" fill="currentColor"/><circle cx="15.5" cy="12" r="1.5" fill="currentColor"/><circle cx="8.5" cy="18" r="1.5" fill="currentColor"/><circle cx="15.5" cy="18" r="1.5" fill="currentColor"/></svg>';
   const SEARCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const WAND_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m29 8 11 11-3 3-11-11 3-3Z" fill="currentColor"/><path d="M27.6 14.4 33.6 20.4 19.4 34.6a2 2 0 0 1-2.8 0l-3.2-3.2a2 2 0 0 1 0-2.8L27.6 14.4Z" fill="currentColor" opacity=".5"/><path d="M11.8 7.2 13 10l2.8 1.2L13 12.4l-1.2 2.8-1.2-2.8L7.8 11.2 10.6 10l1.2-2.8ZM36.2 29.2 37.4 32l2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2 1.2-2.8Z" fill="currentColor"/></svg>';
 
@@ -938,9 +940,10 @@
       const editor = this._scEditorState();
       const expanded = editor?.expandedTrigger !== null && editor?.expandedTrigger !== undefined && Number(editor.expandedTrigger) === Number(index);
       const visual = this._scTriggerVisual(tr.type);
-      return `<div class="sc-trigger-item" data-sc-trigger-index="${index}">
+      return `<div class="sc-trigger-item sc-dnd-item" data-sc-kind="trigger" data-sc-index="${index}" data-sc-trigger-index="${index}">
         <div class="sc-action-card sc-action-card--trigger${expanded ? ' is-expanded' : ''}${tr.enabled === false ? ' is-disabled' : ''}">
           <div class="sc-action-card__row">
+            <button type="button" class="sc-drag-handle" title="${esc(t('按住拖动调整顺序'))}" aria-label="${esc(t('拖动调整顺序'))}" tabindex="-1">${GRIP_SVG}</button>
             <button type="button" class="sc-action-icon" style="background:${visual.color}" title="${esc(this._scTriggerName(tr.type))}" aria-label="${esc(this._scTriggerName(tr.type))}" onclick="app._scToggleTriggerExpand(${index})">${this._scTriggerIconHtml(tr.type)}</button>
             <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleTriggerExpand(${index})">${this._scTriggerSummaryHtml(tr)}</button>
             <div class="sc-action-card__controls">
@@ -1074,16 +1077,17 @@
       const justAdded = editor?._justAddedAction != null && Number(editor._justAddedAction) === Number(index);
       const visual = this._scActionVisual(action.type);
       const count = editor?.draft.config.actions.length || 0;
-      return `<div class="sc-action-item${justAdded ? ' is-just-added' : ''}" data-sc-action-index="${index}">
+      return `<div class="sc-action-item sc-dnd-item${justAdded ? ' is-just-added' : ''}" data-sc-kind="action" data-sc-index="${index}" data-sc-action-index="${index}">
         <div class="sc-action-card${expanded ? ' is-expanded' : ''}">
           <div class="sc-action-card__row">
+            <button type="button" class="sc-drag-handle" title="${esc(t('按住拖动调整顺序'))}" aria-label="${esc(t('拖动调整顺序'))}" tabindex="-1">${GRIP_SVG}</button>
             <button type="button" class="sc-action-icon" style="background:${visual.color}" title="${esc(this._scActionName(action.type))}" aria-label="${esc(this._scActionName(action.type))}" onclick="app._scToggleActionExpand(${index})">
               <span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(visual.icon)}" data-fluent-size="19"></span></span>
             </button>
             <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleActionExpand(${index})">${this._scActionSummaryHtml(action)}</button>
             <div class="sc-action-card__controls">
-              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="event.stopPropagation();app._scToggleActionExpand(${index})">'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'</button>
-              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="event.stopPropagation();app._scRemoveAction(${index})">'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'</button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="event.stopPropagation();app._scToggleActionExpand(${index})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="event.stopPropagation();app._scRemoveAction(${index})">'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
             </div>
           </div>
           ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form">
@@ -1168,7 +1172,7 @@
         const glyph = item.icon === 'play'
           ? `<span class="sc-glyph sc-glyph--svg" aria-hidden="true">${PLAY_SVG}</span>`
           : `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(item.icon)}" data-fluent-size="18"></span></span>`;
-        return `<button type="button" class="sc-lib-item" title="${esc(item.description || item.label)}" onclick="${action}">
+        return `<button type="button" class="sc-lib-item" data-sc-lib-kind="${item.kind}" data-sc-lib-type="${esc(item.value)}" title="${esc(item.description || item.label)}（可点击添加或拖入画布）" onclick="${action}">
           <span class="sc-lib-item__icon" style="background:${item.color}">${glyph}</span>
           <span class="sc-lib-item__text"><span class="sc-lib-item__name">${esc(item.label)}</span></span>
           <span class="sc-lib-item__add" aria-hidden="true"><span data-fluent-icon="add-16-regular" data-fluent-size="15"></span></span>
@@ -1491,6 +1495,715 @@
           if (ed.panelMobileOpen && isMobileEditor()) this._scCloseEditorPanel();
           else this._scCloseEditor();
         });
+      }
+      this._scBindEditorDnd();
+    },
+
+    /* ---------- 拖拽添加 / 移除 / 排序 ---------- */
+
+    _scBindEditorDnd() {
+      const root = document.getElementById('shortcutsRoot');
+      if (!root || !this._scEditorState() || root.dataset.dndBound === '1') return;
+      root.dataset.dndBound = '1';
+
+      root.addEventListener('contextmenu', (e) => {
+        if (this._scDragState) e.preventDefault();
+      });
+
+      root.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return;
+        if (e.button !== undefined && e.button !== 0) return;
+        if (this._scDragState) return;
+        const target = e.target instanceof Element ? e.target : null;
+        if (!target || target.closest('input, textarea, select')) return;
+
+        const libEl = target.closest('.sc-lib-item');
+        if (libEl && root.contains(libEl)) {
+          this._scBeginPendingDrag({
+            mode: 'library',
+            kind: libEl.dataset.scLibKind === 'trigger' ? 'trigger' : 'action',
+            type: libEl.dataset.scLibType,
+            fromIndex: -1,
+            sourceEl: libEl,
+            startX: e.clientX,
+            startY: e.clientY,
+            pointerId: e.pointerId,
+            pointerType: e.pointerType || 'mouse',
+          }, e);
+          return;
+        }
+
+        const cardEl = target.closest('.sc-dnd-item');
+        if (!cardEl || !root.contains(cardEl)) return;
+        const onHandle = !!target.closest('.sc-drag-handle');
+        if (!onHandle) {
+          if (target.closest('.sc-action-card__body, .sc-comment-card')) return;
+          if (target.closest('button, a') && !target.closest('.sc-action-card__summary, .sc-action-icon')) return;
+        }
+        const kind = cardEl.dataset.scKind === 'trigger' ? 'trigger' : 'action';
+        const index = Number(kind === 'trigger' ? cardEl.dataset.scTriggerIndex : cardEl.dataset.scActionIndex);
+        if (Number.isNaN(index)) return;
+        this._scBeginPendingDrag({
+          mode: 'reorder',
+          kind,
+          fromIndex: index,
+          sourceEl: cardEl,
+          startX: e.clientX,
+          startY: e.clientY,
+          pointerId: e.pointerId,
+          pointerType: e.pointerType || 'mouse',
+          fromHandle: onHandle,
+        }, e);
+      });
+
+      root.addEventListener('touchstart', (e) => {
+        if (this._scDragState || e.touches.length !== 1) return;
+        const target = e.target instanceof Element ? e.target : null;
+        if (!target || target.closest('input, textarea, select')) return;
+        const t = e.touches[0];
+
+        const libEl = target.closest('.sc-lib-item');
+        if (libEl && root.contains(libEl)) {
+          this._scBeginTouchDrag({
+            mode: 'library',
+            kind: libEl.dataset.scLibKind === 'trigger' ? 'trigger' : 'action',
+            type: libEl.dataset.scLibType,
+            fromIndex: -1,
+            sourceEl: libEl,
+            startX: t.clientX,
+            startY: t.clientY,
+            lastX: t.clientX,
+            lastY: t.clientY,
+            identifier: t.identifier,
+          }, 170);
+          return;
+        }
+
+        const cardEl = target.closest('.sc-dnd-item');
+        if (!cardEl || !root.contains(cardEl)) return;
+        const onHandle = !!target.closest('.sc-drag-handle');
+        if (!onHandle) {
+          if (target.closest('.sc-action-card__body, .sc-comment-card')) return;
+          if (target.closest('button, a') && !target.closest('.sc-action-card__summary, .sc-action-icon')) return;
+        }
+        const kind = cardEl.dataset.scKind === 'trigger' ? 'trigger' : 'action';
+        const index = Number(kind === 'trigger' ? cardEl.dataset.scTriggerIndex : cardEl.dataset.scActionIndex);
+        if (Number.isNaN(index)) return;
+        this._scBeginTouchDrag({
+          mode: 'reorder',
+          kind,
+          fromIndex: index,
+          sourceEl: cardEl,
+          startX: t.clientX,
+          startY: t.clientY,
+          lastX: t.clientX,
+          lastY: t.clientY,
+          identifier: t.identifier,
+        }, onHandle ? 90 : 210);
+      }, { passive: true });
+
+      if (!this._scDndEscBound) {
+        this._scDndEscBound = true;
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && this._scDragState?.active) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this._scCancelDrag(true);
+          }
+        }, true);
+      }
+    },
+
+    _scBeginTouchDrag(info, holdMs) {
+      const rect = info.sourceEl?.getBoundingClientRect?.() || { left: info.startX, top: info.startY, width: 320, height: 72 };
+      const st = {
+        ...info,
+        pointerId: 'touch',
+        active: false,
+        ghost: null,
+        placeholder: null,
+        insertIndex: -1,
+        dropZone: 'outside',
+        sourceRect: rect,
+        grabOffsetX: Math.min(Math.max(rect.width / 2, 24), rect.width - 16),
+        grabOffsetY: Math.min(Math.max(info.startY - rect.top, 14), Math.max(30, rect.height - 14)),
+        sheetPeeked: false,
+        cleanup: null,
+        scrollTimer: null,
+      };
+      this._scDragState = st;
+
+      let activatedByHold = false;
+      const holdTimer = setTimeout(() => {
+        if (st.cleanup === null || st.active) return;
+        activatedByHold = true;
+        try { navigator.vibrate?.(8); } catch (_) {}
+        this._scActivateDrag(st);
+      }, holdMs);
+
+      const onTouchMove = (ev) => {
+        const t = Array.from(ev.changedTouches || []).find(x => x.identifier === st.identifier);
+        if (!t) return;
+        st.lastX = t.clientX;
+        st.lastY = t.clientY;
+        if (!st.active) {
+          const dist = Math.hypot(st.lastX - st.startX, st.lastY - st.startY);
+          // 未激活时手指已明显滑动 -> 视为滚动列表，取消长按计时
+          if (dist > 10) {
+            clearTimeout(holdTimer);
+            window.removeEventListener('touchmove', onTouchMove);
+            window.removeEventListener('touchend', onTouchEnd);
+            window.removeEventListener('touchcancel', onTouchCancel);
+            st.cleanup = null;
+            if (this._scDragState === st) this._scDragState = null;
+          }
+          return;
+        }
+        // 已激活拖拽：阻止浏览器滚动/下拉刷新
+        if (ev.cancelable) ev.preventDefault();
+        this._scUpdateDrag(st, st.lastX, st.lastY);
+      };
+
+      const detach = () => {
+        clearTimeout(holdTimer);
+        window.removeEventListener('touchmove', onTouchMove);
+        window.removeEventListener('touchend', onTouchEnd);
+        window.removeEventListener('touchcancel', onTouchCancel);
+        if (st.scrollTimer) { clearInterval(st.scrollTimer); st.scrollTimer = null; }
+        st.cleanup = null;
+      };
+
+      const onTouchEnd = (ev) => {
+        const t = Array.from(ev.changedTouches || []).find(x => x.identifier === st.identifier);
+        if (!t) return;
+        detach();
+        if (st.active) {
+          st.lastX = t.clientX;
+          st.lastY = t.clientY;
+          // 用最后触点同步一次放置判定
+          this._scUpdateDrag(st, st.lastX, st.lastY);
+          this._scFinishDrag(st);
+        } else if (this._scDragState === st) {
+          this._scDragState = null;
+        }
+      };
+
+      const onTouchCancel = (ev) => {
+        const t = Array.from(ev.changedTouches || []).find(x => x.identifier === st.identifier);
+        if (t && !st.active) return; // 未激活时被系统手势中断则放弃
+        if (!t && ev.cancelable !== false) { detach(); return; }
+        detach();
+        if (st.active) this._scCancelDrag(true);
+        else if (this._scDragState === st) this._scDragState = null;
+      };
+
+      st.cleanup = detach;
+      window.addEventListener('touchmove', onTouchMove, { passive: false });
+      window.addEventListener('touchend', onTouchEnd);
+      window.addEventListener('touchcancel', onTouchCancel);
+    },
+
+    _scBeginPendingDrag(info, downEvent) {
+      const rect = info.sourceEl?.getBoundingClientRect?.() || { left: downEvent.clientX, top: downEvent.clientY, width: 320, height: 72 };
+      const st = {
+        ...info,
+        active: false,
+        ghost: null,
+        placeholder: null,
+        insertIndex: -1,
+        dropZone: info.mode === 'reorder' ? 'canvas' : 'outside',
+        startX: downEvent.clientX,
+        startY: downEvent.clientY,
+        lastX: downEvent.clientX,
+        lastY: downEvent.clientY,
+        sourceRect: rect,
+        grabOffsetX: Math.min(Math.max(downEvent.clientX - rect.left, 16), Math.max(48, rect.width - 16)),
+        grabOffsetY: Math.min(Math.max(downEvent.clientY - rect.top, 14), Math.max(30, rect.height - 14)),
+        sheetPeeked: false,
+        cleanup: null,
+        scrollTimer: null,
+      };
+      this._scDragState = st;
+
+      const threshold = st.pointerType === 'touch' ? (st.fromHandle || st.mode === 'library' ? 8 : 12) : 5;
+      const holdMs = st.pointerType === 'touch' ? (st.mode === 'library' ? 160 : 210) : 0;
+      let holdTimer = null;
+
+      const armTimer = () => {
+        if (!holdMs || st.active || st.cleanup === null) return;
+        holdTimer = setTimeout(() => {
+          if (st.active) return;
+          if (Math.hypot(st.lastX - st.startX, st.lastY - st.startY) < 10) {
+            this._scActivateDrag(st);
+          }
+        }, holdMs);
+      };
+      if (holdMs) armTimer();
+      else st.holdArmed = true;
+
+      const onMove = (ev) => {
+        if (ev.pointerId !== st.pointerId) return;
+        st.lastX = ev.clientX;
+        st.lastY = ev.clientY;
+        const dist = Math.hypot(ev.clientX - st.startX, ev.clientY - st.startY);
+        if (!st.active) {
+          if (!holdMs || dist >= threshold) {
+            if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+            if (dist >= threshold) this._scActivateDrag(st);
+          } else if (dist > 12) {
+            // 触屏手指已明显滚动，放弃长按拖拽
+            cleanupListeners();
+            this._scDragState = null;
+          }
+          return;
+        }
+        if (ev.cancelable) ev.preventDefault();
+        this._scUpdateDrag(st, ev.clientX, ev.clientY);
+      };
+
+      const onUp = (ev) => {
+        if (ev.pointerId !== st.pointerId) return;
+        cleanupListeners();
+        if (st.active) this._scFinishDrag(st);
+        else this._scDragState = null;
+      };
+
+      const onCancel = (ev) => {
+        if (ev && ev.pointerId !== st.pointerId) return;
+        cleanupListeners();
+        if (st.active) this._scCancelDrag(true);
+        else this._scDragState = null;
+      };
+
+      const cleanupListeners = () => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        if (st.scrollTimer) { clearInterval(st.scrollTimer); st.scrollTimer = null; }
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        st.cleanup = null;
+      };
+      st.cleanup = cleanupListeners;
+
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    },
+
+    _scActivateDrag(st) {
+      if (st.active) return;
+      const editor = this._scEditorState();
+      const root = document.getElementById('shortcutsRoot');
+      if (!editor || !root || !st.sourceEl?.isConnected) return;
+      st.active = true;
+
+      const cardNode = st.mode === 'library' ? st.sourceEl : (st.sourceEl.querySelector('.sc-action-card') || st.sourceEl);
+      const origRect = cardNode.getBoundingClientRect();
+      st.grabOffsetY = Math.min(Math.max(st.lastY - origRect.top, 14), Math.max(30, origRect.height - 12));
+      st.grabOffsetX = Math.min(Math.max(st.lastX - origRect.left, 16), Math.max(60, origRect.width - 16));
+
+      const panelNode = root.querySelector('.sc-editor-panel');
+      st.sheetTopY = (panelNode && panelNode.classList.contains('is-mobile-open')) ? panelNode.getBoundingClientRect().top : null;
+      const inner = root.querySelector('.sc-canvas-inner');
+      st.cardWidth = inner ? inner.clientWidth : origRect.width;
+
+      // 悬浮幽灵卡片
+      const clone = cardNode.cloneNode(true);
+      clone.querySelector('.sc-action-card__body')?.remove();
+      clone.classList.remove('is-expanded');
+      clone.classList.add('sc-drag-ghost');
+      document.body.appendChild(clone);
+      st.ghost = clone;
+      st.ghost.style.left = `${origRect.left}px`;
+      st.ghost.style.top = `${origRect.top}px`;
+      st.ghost.style.width = `${origRect.width}px`;
+      st.ghost.style.height = `${cardNode.offsetHeight}px`;
+
+      // 占位条
+      const placeholder = document.createElement('div');
+      placeholder.className = 'sc-dnd-placeholder';
+      placeholder.style.height = `${Math.min(origRect.height, 80)}px`;
+      st.placeholder = placeholder;
+
+      root.classList.add('sc-is-dragging');
+      document.body.style.userSelect = 'none';
+
+      const suppressNextClick = (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        window.removeEventListener('click', suppressNextClick, true);
+      };
+      window.addEventListener('click', suppressNextClick, true);
+      setTimeout(() => window.removeEventListener('click', suppressNextClick, true), 450);
+
+      // 每次拖拽按需创建垃圾桶并挂到 body，避免父级 transform 影响定位或残留
+      document.querySelectorAll('.sc-drag-trash').forEach(el => el.remove());
+      const trash = document.createElement('div');
+      trash.className = 'sc-drag-trash';
+      trash.setAttribute('aria-hidden', 'true');
+      trash.innerHTML = `<div class="sc-drag-trash__bubble">${TRASH_SVG}<span>${esc(t('拖到此处移除'))}</span></div>`;
+      document.body.appendChild(trash);
+      void trash.offsetHeight; // 触发入场过渡
+      requestAnimationFrame(() => trash.classList.add('is-visible'));
+
+      if (st.mode === 'reorder') {
+        st.sourceEl.parentNode.insertBefore(placeholder, st.sourceEl);
+        st.sourceEl.style.display = 'none';
+        st.insertIndex = st.fromIndex;
+      } else {
+        // 从库中拖出：初始占位插入到末尾同类型之后
+        const ctx = this._scDropContext(st);
+        if (ctx) {
+          const anchor = this._scAnchorForIndex(ctx.siblings, st.kind, ctx.list.length);
+          if (anchor) ctx.host.insertBefore(placeholder, anchor);
+          else ctx.host.appendChild(placeholder);
+          st.insertIndex = ctx.list.length;
+        }
+        // 若右侧有半透明拖出的视觉反馈
+        st.sourceEl.classList.add('is-drag-source');
+      }
+
+      this._scSyncDropLayout(st);
+      this._scUpdateDrag(st, st.lastX, st.lastY);
+
+      // 画布边缘自动滚动
+      const canvas = root.querySelector('.sc-editor-canvas');
+      if (canvas) {
+        st.scrollTimer = setInterval(() => {
+          const cur = this._scDragState;
+          if (!cur || !cur.active || cur.dropZone !== 'canvas') return;
+          const cRect = canvas.getBoundingClientRect();
+          const margin = 76;
+          let speed = 0;
+          if (cur.lastY < cRect.top + margin) speed = -Math.ceil((cRect.top + margin - cur.lastY) / 3);
+          else if (cur.lastY > cRect.bottom - margin) speed = Math.ceil((cur.lastY - (cRect.bottom - margin)) / 3);
+          if (speed !== 0) {
+            canvas.scrollTop += speed;
+            this._scSyncDropLayout(cur);
+          }
+        }, 16);
+      }
+    },
+
+    _scAnchorForIndex(siblings, kind, index) {
+      if (index < siblings.length) return siblings[index];
+      // 末尾：触发器需插到第一个动作之前，动作插到所有卡片之后
+      if (kind === 'trigger') {
+        const host = siblings[0]?.parentNode;
+        if (host) {
+          for (const child of host.children) {
+            if (child.matches('.sc-action-item') && child !== this._scDragState?.sourceEl) return child;
+          }
+        }
+      }
+      return null;
+    },
+
+    _scDropContext(st) {
+      const editor = this._scEditorState();
+      const root = document.getElementById('shortcutsRoot');
+      const host = root?.querySelector('.sc-canvas-cards');
+      if (!editor || !host) return null;
+      const list = st.kind === 'trigger' ? editor.draft.triggers : editor.draft.config.actions;
+      const siblings = Array.from(host.children).filter(el => el.matches('.sc-dnd-item') && el.dataset.scKind === st.kind && el !== st.sourceEl);
+      return { editor, host, list, siblings };
+    },
+
+    _scSyncDropLayout(st) {
+      const ctx = this._scDropContext(st);
+      if (!ctx || !st.placeholder) return;
+      const { host, siblings, list } = ctx;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+      // 1. 当前视觉位置（含未结束动画的位移）
+      const oldTops = new Map();
+      siblings.forEach(el => oldTops.set(el, el.getBoundingClientRect().top));
+
+      // 2. 计算目标插入索引
+      const canvas = document.querySelector('#shortcutsRoot .sc-editor-canvas');
+      const cRect = canvas ? canvas.getBoundingClientRect() : null;
+      const inCanvas = st.dropZone === 'canvas' || (cRect && st.lastX >= cRect.left - 30 && st.lastX <= cRect.right + 30 && st.lastY >= cRect.top - 30 && st.lastY <= cRect.bottom + 20);
+
+      if (st.dropZone === 'canvas') {
+        let byY = siblings.length;
+        for (let i = 0; i < siblings.length; i += 1) {
+          const r = siblings[i].getBoundingClientRect();
+          if (st.lastY < r.top + r.height * 0.48) { byY = i; break; }
+        }
+        st.insertIndex = Math.max(0, Math.min(siblings.length, byY));
+      }
+      st.insertIndex = Math.max(0, Math.min(siblings.length, st.insertIndex));
+
+      // 3. 移动占位条并做 FLIP 弹簧动画
+      const clearTransforms = () => {
+        siblings.forEach(el => {
+          el.style.transition = 'none';
+          el.style.transform = '';
+        });
+      };
+      clearTransforms();
+      void host.offsetHeight; // reflow
+
+      const anchor = this._scAnchorForIndex(siblings, st.kind, st.insertIndex);
+      if (anchor) host.insertBefore(st.placeholder, anchor);
+      else host.appendChild(st.placeholder);
+
+      if (reduceMotion || !Element.prototype.animate) {
+        siblings.forEach(el => { el.style.transition = ''; });
+        return;
+      }
+
+      siblings.forEach(el => {
+        const newTop = el.getBoundingClientRect().top;
+        const dy = oldTops.get(el) - newTop;
+        if (Math.abs(dy) > 1) {
+          el.animate(
+            [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
+            { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        }
+      });
+    },
+
+    _scUpdateDrag(st, x, y) {
+      if (!st.active || !st.ghost) return;
+      st.lastX = x;
+      st.lastY = y;
+
+      const root = document.getElementById('shortcutsRoot');
+      if (!root) return;
+
+      const left = parseFloat(st.ghost.style.left) || 0;
+      const top = parseFloat(st.ghost.style.top) || 0;
+      const gx = x - st.grabOffsetX;
+      const gy = y - st.grabOffsetY;
+      st.ghost.style.transform = `translate3d(${gx - left}px, ${gy - top}px, 0) rotate(-1.4deg) scale(1.02)`;
+
+      const canvas = root.querySelector('.sc-editor-canvas');
+      const cRect = canvas ? canvas.getBoundingClientRect() : null;
+      const panel = root.querySelector('.sc-editor-panel');
+      const pRect = panel ? panel.getBoundingClientRect() : null;
+
+      // 移动端：从底部抽屉向上拖出面板范围时，让抽屉退下露出画布
+      let sheetCovering = false;
+      if (isMobileEditor() && st.mode === 'library' && pRect && pRect.width > 0) {
+        const edgeY = st.sheetPeeked ? (st.sheetTopY ?? 160) : Math.max(pRect.top, st.sheetTopY ?? pRect.top);
+        const thresholdY = (st.sheetTopY ?? edgeY) + 36;
+        if (!st.sheetPeeked && y < thresholdY) {
+          st.sheetPeeked = true;
+          panel.classList.add('is-drag-peek');
+          root.classList.add('sc-sheet-peeked');
+          root.querySelector('.sc-editor-backdrop')?.classList.remove('is-visible');
+          st.insertIndex = Math.max(0, Math.min(st.insertIndex || 0, 0));
+        }
+        if (!st.sheetPeeked && pRect.top > 40 && y > pRect.top + 36) sheetCovering = true;
+      }
+
+      const inCanvas = !sheetCovering && (cRect ? (x >= cRect.left - 20 && x <= cRect.right + 20 && y >= cRect.top - 20 && y <= cRect.bottom + 10) : true);
+      const inTrash = (() => {
+        const bubble = document.querySelector('body > .sc-drag-trash__bubble, #shortcutsRoot .sc-drag-trash__bubble') || document.querySelector('.sc-drag-trash__bubble');
+        if (!bubble) return false;
+        const r = bubble.getBoundingClientRect();
+        return x >= r.left - 28 && x <= r.right + 28 && y >= r.top - 28 && y <= r.bottom + 28;
+      })();
+      const inLibrary = st.mode === 'reorder' && !inTrash && pRect && pRect.width > 30 && !panel.classList.contains('is-drag-peek')
+        && x >= pRect.left && x <= pRect.right && y >= pRect.top && y <= pRect.bottom;
+
+      st.dropZone = (inTrash || inLibrary) ? 'remove' : (inCanvas ? 'canvas' : 'outside');
+      if (sheetCovering) st.dropZone = 'outside';
+
+      (document.querySelector('body > .sc-drag-trash') || root.querySelector('.sc-drag-trash'))?.classList.toggle('is-hot', st.dropZone === 'remove');
+      root.classList.toggle('sc-drag-over-canvas', st.dropZone === 'canvas');
+      root.classList.toggle('sc-drag-will-remove', st.dropZone === 'remove');
+      st.ghost.classList.toggle('is-over-remove', st.dropZone === 'remove');
+      st.ghost.classList.toggle('is-over-canvas', st.dropZone === 'canvas');
+
+      if (st.placeholder) st.placeholder.classList.toggle('is-placeholder-hidden', st.dropZone !== 'canvas');
+      if (st.dropZone === 'canvas') this._scSyncDropLayout(st);
+    },
+
+    _scCleanupDragVisuals(st) {
+      if (st.scrollTimer) { clearInterval(st.scrollTimer); st.scrollTimer = null; }
+      const root = document.getElementById('shortcutsRoot');
+      root?.classList.remove('sc-is-dragging', 'sc-drag-over-canvas', 'sc-drag-will-remove', 'sc-sheet-peeked');
+      document.body.style.userSelect = '';
+      const panel = root?.querySelector('.sc-editor-panel');
+      panel?.classList.remove('is-drag-peek');
+      if (st.sheetPeeked) { const ed = this._scEditorState(); if (ed) ed.panelMobileOpen = true; }
+      this._scSyncEditorChrome?.();
+
+      if (st.sourceEl) {
+        st.sourceEl.style.display = '';
+        st.sourceEl.style.opacity = '';
+        st.sourceEl.classList.remove('is-drag-source');
+      }
+      st.placeholder?.remove();
+      st.placeholder = null;
+      st.ghost?.remove();
+      st.ghost = null;
+      root?.querySelectorAll('.sc-dnd-item').forEach(el => {
+        el.style.transform = '';
+        el.style.transition = '';
+      });
+      document.querySelectorAll('.sc-drag-trash').forEach(el => el.remove());
+      if (this._scDragState === st) this._scDragState = null;
+      if (!document.getElementById('shortcutsPage')?.classList.contains('active')) trash?.remove();
+    },
+
+    _scCancelDrag(animateBack = true) {
+      const st = this._scDragState;
+      if (!st) return;
+      if (st.cleanup) st.cleanup();
+      if (!st.active) { this._scDragState = null; return; }
+
+      // 计算回弹目标位置（在清理占位前）
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      let destRect = null;
+      if (st.mode === 'reorder' && st.placeholder) destRect = st.placeholder.getBoundingClientRect();
+      else destRect = st.sourceEl?.getBoundingClientRect?.() || st.sourceRect;
+
+      const ghost = st.ghost;
+      const left = parseFloat(ghost?.style.left) || 0;
+      const top = parseFloat(ghost?.style.top) || 0;
+      const curTransform = ghost?.style.transform || '';
+
+      if (animateBack && ghost && !reduceMotion && destRect) {
+        this._scCleanupDragVisuals(st);
+        if (st.sourceEl) st.sourceEl.style.opacity = '0';
+        ghost.style.position = 'fixed';
+        ghost.style.left = `${left}px`;
+        ghost.style.top = `${top}px`;
+        ghost.style.width = `${destRect.width}px`;
+        ghost.style.transform = curTransform;
+        document.body.appendChild(ghost);
+        ghost.getAnimations?.().forEach(a => a.cancel());
+        const anim = ghost.animate([
+          { transform: curTransform, opacity: 1 },
+          { transform: `translate3d(${destRect.left - left}px, ${destRect.top - top}px, 0) rotate(0deg) scale(1)`, opacity: 0.9 },
+        ], { duration: 270, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        anim.onfinish = () => {
+          ghost.remove();
+          if (st.sourceEl?.isConnected) st.sourceEl.style.opacity = '';
+        };
+      } else {
+        this._scCleanupDragVisuals(st);
+      }
+    },
+
+    _scFinishDrag(st) {
+      const editor = this._scEditorState();
+      if (!editor || !st.active) { this._scCleanupDragVisuals(st); return; }
+      if (st.cleanup) st.cleanup();
+      const zone = st.dropZone || 'outside';
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+      // 1. 移除分支
+      if (zone === 'remove') {
+        if (st.mode !== 'reorder') {
+          this._scCancelDrag(true);
+          return;
+        }
+        const kind = st.kind;
+        const fromIndex = st.fromIndex;
+        this._scCleanupDragVisuals(st);
+        this._scPushHistory();
+        const target = kind === 'trigger'
+          ? document.querySelector(`.sc-trigger-item[data-sc-trigger-index="${fromIndex}"]`)
+          : document.querySelector(`.sc-action-item[data-sc-action-index="${fromIndex}"]`);
+        const commitRemove = () => {
+          if (kind === 'trigger') {
+            editor.draft.triggers.splice(fromIndex, 1);
+            editor.expandedTrigger = null;
+          } else {
+            editor.draft.config.actions.splice(fromIndex, 1);
+            editor.expandedAction = null;
+          }
+          this._scRefreshCanvas();
+        };
+        if (target && !reduceMotion && target.animate) {
+          target.style.overflow = 'hidden';
+          const h = target.offsetHeight;
+          target.animate([
+            { opacity: 1, transform: 'scale(1)', height: `${h}px`, marginBottom: '24px' },
+            { opacity: 0, transform: 'scale(0.88)', height: '0px', marginBottom: '0px' },
+          ], { duration: 240, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
+          setTimeout(commitRemove, 230);
+        } else {
+          commitRemove();
+        }
+        this.showToast(t('已移除，可撤销'), 'info');
+        return;
+      }
+
+      // 2. 未放在画布内则取消
+      if (zone !== 'canvas') {
+        this._scCancelDrag(true);
+        return;
+      }
+
+      const list = st.kind === 'trigger' ? editor.draft.triggers : editor.draft.config.actions;
+      const insertIndex = Math.max(0, Math.min(list.length, st.insertIndex));
+
+      // 3. 从操作库拖入新增
+      if (st.mode === 'library') {
+        if (st.kind === 'trigger' && st.type === 'virtual_model' && editor.draft.triggers.some(tr => tr.type === 'virtual_model')) {
+          this._scCancelDrag(true);
+          this.showToast(t('同一条快捷指令只能有一个虚拟模型触发器'), 'info');
+          return;
+        }
+        this._scCleanupDragVisuals(st);
+        this._scPushHistory();
+        const item = st.kind === 'trigger' ? newTrigger(st.type) : newAction(st.type);
+        list.splice(insertIndex, 0, item);
+        if (st.kind === 'trigger') {
+          editor.expandedTrigger = insertIndex;
+          editor.expandedAction = null;
+        } else {
+          editor.expandedAction = insertIndex;
+          editor.expandedTrigger = null;
+        }
+        if (isMobileEditor()) editor.panelMobileOpen = false;
+        this._scRefreshCanvas({ scrollToAdded: false });
+        const selector = st.kind === 'trigger'
+          ? `.sc-trigger-item[data-sc-trigger-index="${insertIndex}"]`
+          : `.sc-action-item[data-sc-action-index="${insertIndex}"]`;
+        const newEl = document.querySelector(`#shortcutsRoot ${selector}`);
+        if (newEl) {
+          if (newEl.scrollIntoView) newEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          if (!reduceMotion && newEl.animate) {
+            newEl.animate([
+              { opacity: 0.2, transform: 'translateY(-10px) scale(0.96)' },
+              { opacity: 1, transform: 'translateY(0) scale(1.015)', offset: 0.7 },
+              { transform: 'translateY(0) scale(1)' },
+            ], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+          }
+        }
+        this.showToast(st.kind === 'trigger' ? t('已添加触发器') : t('已添加操作'), 'success');
+        return;
+      }
+
+      // 4. 画布内重排
+      const from = st.fromIndex;
+      const to = Math.max(0, Math.min(list.length - 1, insertIndex));
+      if (to === from) {
+        this._scCancelDrag(true);
+        return;
+      }
+      this._scCleanupDragVisuals(st);
+      this._scPushHistory();
+      const [moved] = list.splice(from, 1);
+      list.splice(to, 0, moved);
+      editor.expandedAction = null;
+      editor.expandedTrigger = null;
+      this._scRefreshCanvas({ scrollToAdded: false });
+      const newEl = document.querySelector(st.kind === 'trigger'
+        ? `.sc-trigger-item[data-sc-trigger-index="${to}"]`
+        : `.sc-action-item[data-sc-action-index="${to}"]`);
+      if (newEl?.animate && !reduceMotion) {
+        newEl.animate([
+          { filter: 'brightness(1.22)' },
+          { filter: 'brightness(1)' },
+        ], { duration: 420, easing: 'ease-out' });
       }
     },
 

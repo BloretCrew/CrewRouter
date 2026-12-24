@@ -3095,3 +3095,219 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
   #shortcutsPage .sc-sidebar { z-index: 30; }
   #shortcutsPage .sc-sidebar-overlay { z-index: 29; }
 }
+
+/* =========================================================================
+   拖拽添加 / 移除 / 排序（Apple Shortcuts 风格浮起卡片 + 占位让位 + 垃圾桶）
+   ========================================================================= */
+#shortcutsPage .sc-drag-handle {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(235, 235, 245, 0.22);
+  cursor: grab;
+  touch-action: none;
+  transition: color 0.2s ease, background-color 0.2s ease, transform 0.2s var(--sc-spring);
+}
+#shortcutsPage .sc-drag-handle svg { width: 16px; height: 16px; }
+#shortcutsPage .sc-action-card__row:hover .sc-drag-handle,
+#shortcutsPage .sc-drag-handle:hover { color: rgba(235, 235, 245, 0.55); background: rgba(255, 255, 255, 0.05); }
+#shortcutsPage .sc-drag-handle:active { cursor: grabbing; }
+
+#shortcutsPage .sc-lib-item {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#shortcutsPage .sc-lib-item.is-drag-source { opacity: 0.45; }
+#shortcutsPage .sc-action-card__summary--btn,
+#shortcutsPage .sc-action-icon {
+  -webkit-user-select: none;
+  user-select: none;
+}
+#shortcutsPage .sc-is-dragging,
+#shortcutsPage .sc-is-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+#shortcutsPage .sc-is-dragging .sc-dnd-item .sc-action-card__row { cursor: grabbing; }
+
+/* 悬浮拖拽卡片（Fixed 在视口，不受面板 overflow 裁剪） */
+.sc-drag-float-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  pointer-events: none;
+  overflow: visible;
+}
+.sc-drag-ghost {
+  position: fixed !important;
+  margin: 0 !important;
+  pointer-events: none;
+  will-change: transform, width, opacity;
+  background: #353534 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 26px 56px rgba(0, 0, 0, 0.48), 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  transition: box-shadow 0.22s ease, background-color 0.22s ease, border-color 0.22s ease;
+  animation: sc-ghost-lift 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  overflow: hidden;
+}
+.sc-drag-ghost.sc-lib-item {
+  display: flex;
+  border-radius: 16px !important;
+  background: #3a3a38 !important;
+}
+.sc-drag-ghost .sc-action-card__row {
+  min-height: 76px;
+  padding: 13px 18px;
+}
+.sc-drag-ghost.sc-lib-item .sc-lib-item__name { font-size: 15px; font-weight: 600; }
+.sc-drag-ghost.is-over-canvas {
+  background: #383837 !important;
+  border-color: rgba(10, 132, 255, 0.45) !important;
+  box-shadow: 0 30px 64px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(10, 132, 255, 0.25) !important;
+}
+.sc-drag-ghost.is-over-remove {
+  background: rgba(80, 34, 32, 0.92) !important;
+  border-color: rgba(255, 69, 58, 0.45) !important;
+  opacity: 0.6 !important;
+  filter: saturate(0.6);
+}
+@keyframes sc-ghost-lift {
+  from { transform: scale(0.98); }
+  to { transform: scale(1.02); }
+}
+
+/* 占位条：蓝色虚线槽 */
+#shortcutsPage .sc-dnd-placeholder {
+  position: relative;
+  margin: 0 0 24px 0;
+  border-radius: 26px;
+  border: 2px dashed rgba(10, 132, 255, 0.55);
+  background: rgba(10, 132, 255, 0.12);
+  box-shadow: inset 0 0 20px rgba(10, 132, 255, 0.06);
+  transition: height 0.26s var(--sc-spring), margin-bottom 0.26s var(--sc-spring), opacity 0.2s ease, background-color 0.2s ease;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+#shortcutsPage .sc-dnd-placeholder::before,
+#shortcutsPage .sc-dnd-placeholder::after {
+  content: '';
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  width: 10px; height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: #2f96ff;
+  box-shadow: 0 0 12px rgba(47, 150, 255, 0.6);
+}
+#shortcutsPage .sc-dnd-placeholder::after {
+  top: auto;
+  bottom: -13px;
+}
+#shortcutsPage .sc-dnd-placeholder.is-placeholder-hidden {
+  height: 0 !important;
+  margin-bottom: 0 !important;
+  opacity: 0;
+  border-color: transparent;
+  overflow: hidden;
+}
+#shortcutsPage .sc-dnd-placeholder.is-placeholder-hidden::before,
+#shortcutsPage .sc-dnd-placeholder.is-placeholder-hidden::after { display: none; }
+
+#shortcutsPage .sc-canvas-cards { min-height: 120px; border-radius: 26px; transition: background-color 0.25s ease; }
+#shortcutsPage .sc-drag-over-canvas .sc-canvas-inner { filter: none; }
+
+/* 拖动垃圾桶（桌面在画布底部居中，移动端在底部抽屉上方） */
+#shortcutsPage .sc-drag-trash {
+  position: fixed;
+  left: calc(50% - 100px);
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 1040;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+#shortcutsPage .sc-drag-trash.is-visible { opacity: 1; }
+#shortcutsPage .sc-drag-trash__bubble {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: rgba(44, 44, 46, 0.88);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  color: #f2f2f7;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateY(26px) scale(0.85);
+  transition: transform 0.32s var(--sc-spring-bounce), background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease;
+}
+#shortcutsPage .sc-drag-trash.is-visible .sc-drag-trash__bubble { transform: translateY(0) scale(1); }
+#shortcutsPage .sc-drag-trash__bubble svg { width: 21px; height: 21px; transition: transform 0.25s var(--sc-spring-bounce); }
+#shortcutsPage .sc-drag-trash.is-hot .sc-drag-trash__bubble {
+  background: rgba(255, 69, 58, 0.95);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-4px) scale(1.14);
+}
+#shortcutsPage .sc-drag-trash.is-hot .sc-drag-trash__bubble svg { transform: rotate(-10deg) scale(1.1); }
+
+@media (max-width: 900px) {
+  #shortcutsPage .sc-drag-trash {
+    left: 50%;
+    bottom: 178px;
+  }
+  #shortcutsPage .sc-drag-handle {
+    opacity: 0.5;
+    width: 16px;
+    flex-basis: 16px;
+    margin-left: -4px;
+    margin-right: -2px;
+  }
+  #shortcutsPage .sc-drag-ghost .sc-action-card__row { padding: 15px 20px 15px 16px; }
+  /* 从底部抽屉向上拖入画布时抽屉退下 */
+  #shortcutsPage .sc-editor-panel.is-drag-peek {
+    transform: translateY(108%) !important;
+    transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  }
+}
+
+/* 幽灵卡片挂载 body 后直接 fixed 定位；垃圾桶层级高于编辑器画布 */
+.sc-drag-ghost { z-index: 3000 !important; }
+body > .sc-drag-trash { z-index: 2990; left: 50%; transform: translateX(-50%); }
+@media (max-width: 900px) {
+  body > .sc-drag-trash { bottom: 178px; }
+}
+#shortcutsPage .sc-dnd-item .sc-action-card__row { touch-action: pan-y; }
+#shortcutsPage .sc-drag-handle { touch-action: none; }
+/* 拖拽中的卡片与抽屉平滑让位 */
+#shortcutsPage .sc-dnd-item { will-change: auto; }
+#shortcutsPage .sc-editor-canvas { overflow-anchor: none; }
+
+/* 修复拖拽幽灵卡 CSS 动画覆盖内联 transform、以及移动端抽屉高度随内容漂移 */
+.sc-drag-ghost {
+  animation: none !important;
+  transition: opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+@media (max-width: 900px) {
+  #shortcutsPage .sc-workbench--editor .sc-editor-body {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+}
