@@ -97,7 +97,7 @@ async function loadUsableModel(userId, modelId) {
             p.name AS provider_name, p.base_url AS provider_base_url,
             COALESCE(m.output_kind, 'chat') AS output_kind,
             COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
-            m.model_multiplier
+            m.model_multiplier, m.billing_mode, m.model_price, m.fixed_billing_unit
      FROM models m
      JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
      JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
@@ -558,6 +558,7 @@ router.post('/images', requireAuth, async (req, res) => {
       promptTokens: tokens.promptTokens, completionTokens: tokens.completionTokens,
       cachedTokens: tokens.cachedTokens || 0,
       imageTokens: tokens.imageTokens,
+      requestBody: { prompt, size: sizeCheck.size, n: 1 },
       identity: identity.snapshot(), req,
       persist: async client => {
         saved = await insertImage(client, { userId: req.authUser.id, modelId: model.id,

@@ -84,7 +84,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
   descriptionFrom: (req) => `创建模型「${req.body?.name || req.body?.id || '-'}」`,
 }), async (req, res) => {
   const { id, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
-    completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, thinking_model_id, non_thinking_model_id,
+    completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, fixed_billing_unit, thinking_model_id, non_thinking_model_id,
     model_multiplier, completion_multiplier, cache_multiplier, forward_reasoning_effort, benchmark_rankings } = req.body;
   if (!provider) {
     return res.status(400).json({ error: '提供商不能为空' });
@@ -103,13 +103,13 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
     }
     await (client || pool).query(`
       INSERT INTO models (id, name, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
-        completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, thinking_model_id, non_thinking_model_id,
+        completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, fixed_billing_unit, thinking_model_id, non_thinking_model_id,
         model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, forward_reasoning_effort, benchmark_rankings)
-      VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, TRUE), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29::jsonb)
+      VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, TRUE), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30::jsonb)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         provider = EXCLUDED.provider,
-        series = CASE WHEN $30::boolean THEN EXCLUDED.series ELSE models.series END,
+        series = CASE WHEN $31::boolean THEN EXCLUDED.series ELSE models.series END,
         description = EXCLUDED.description,
         enabled = COALESCE($6::boolean, models.enabled),
         input_price_per_1k_tokens = EXCLUDED.input_price_per_1k_tokens,
@@ -128,8 +128,18 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
           ELSE EXCLUDED.image_ratio
         END,
         audio_ratio = EXCLUDED.audio_ratio,
-        model_price = EXCLUDED.model_price,
-        billing_mode = EXCLUDED.billing_mode,
+        model_price = CASE
+          WHEN models.automatic_billing_rates_enabled THEN models.model_price
+          ELSE EXCLUDED.model_price
+        END,
+        billing_mode = CASE
+          WHEN models.automatic_billing_rates_enabled THEN models.billing_mode
+          ELSE EXCLUDED.billing_mode
+        END,
+        fixed_billing_unit = CASE
+          WHEN models.automatic_billing_rates_enabled THEN models.fixed_billing_unit
+          ELSE EXCLUDED.fixed_billing_unit
+        END,
         thinking_model_id = EXCLUDED.thinking_model_id,
         non_thinking_model_id = EXCLUDED.non_thinking_model_id,
         model_multiplier = CASE
@@ -145,7 +155,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         forward_reasoning_effort = EXCLUDED.forward_reasoning_effort,
         benchmark_rankings = EXCLUDED.benchmark_rankings
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
-      completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', thinking_model_id || '', non_thinking_model_id || '',
+      completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', fixed_billing_unit || '', thinking_model_id || '', non_thinking_model_id || '',
       normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true, JSON.stringify(normalizeExternalRankings(benchmark_rankings)), hasSeriesField]);
     if (!series) {
       await fillMissingModelSeries(client || pool, [{ id: modelId, name, alias: alias || '', upstream_model_id: upstreamModelId, series: '' }], { inTransaction: !!client });
@@ -182,7 +192,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
       }
     }
 
-    res.json({ success: true });
+    res.json({ success: true, id: modelId });
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});
     Logger.error('[创建/更新模型] 错误:', error);

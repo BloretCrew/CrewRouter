@@ -321,7 +321,7 @@
             : '尚未启用，点击“开启自动倍率”生成预览。');
         const sourceText = sources.map(source => {
         const detail = source.error ? '，' + source.error : '';
-        const sourceName = source.provider_id ? (source.provider_name || source.source) : ({ openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source);
+        const sourceName = source.provider_id ? (source.provider_name || source.source) : ({ alias: '价格映射', openrouter: 'OpenRouter', models_dev: 'models.dev' }[source.source] || source.source);
         const sourceStatus = {
           ok: '正常',
           no_matches: '未匹配启用模型',
@@ -331,6 +331,9 @@
         return sourceName + ': ' + sourceStatus + '（' + source.quote_count + ' 个报价）' + detail;
         }).join(' · ');
         setStatus(stateText + (sourceText ? ' · ' + sourceText : ''));
+        if (typeof this.loadAutomaticBillingRateAliases === 'function') {
+          void this.loadAutomaticBillingRateAliases();
+        }
       } catch (_) {
         setStatus('自动倍率状态加载失败，其他设置不受影响');
       }

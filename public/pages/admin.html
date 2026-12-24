@@ -1666,10 +1666,92 @@
                                     <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.saveAutomaticBillingRatesSettings()">刷新供应商价格源</button>
                                     <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.openAdminStatsTab('billing')">查看报价与预览明细</button>
                                   </div>
+                                  <div class="billing-rate-aliases-section" style="margin-top:18px;">
+                                    <h4 style="margin:0 0 6px;">模型价格映射</h4>
+                                    <p class="settings-hint" style="margin:0 0 8px;">为没有公开报价或需要指定参考价的模型维护映射；映射来源优先级最高，保存后会立即同步报价。</p>
+                                    <div id="automaticBillingRatesAliases" class="settings-billing-data" style="overflow:auto;">加载中…</div>
+                                    <div id="billingRateAliasForm" hidden style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:8px;">
+                                      <div class="form-group">
+                                        <label for="aliasModelId">模型</label>
+                                        <select id="aliasModelId" class="input"></select>
+                                      </div>
+                                      <div class="form-group">
+                                        <label for="aliasMode">映射方式</label>
+                                        <select id="aliasMode" class="input" onchange="adminApp.onAliasModeChange()">
+                                          <option value="reference">引用已有模型/来源报价</option>
+                                          <option value="fixed">填写固定价格</option>
+                                        </select>
+                                      </div>
+                                      <div id="aliasReferenceFields">
+                                        <div class="form-group">
+                                          <label for="aliasReferenceSource">参考来源（可选）</label>
+                                          <input type="text" id="aliasReferenceSource" class="input" placeholder="openrouter、p:供应商ID 或留空按本地模型ID查找">
+                                        </div>
+                                        <div class="form-group">
+                                          <label for="aliasReferenceModelId">参考模型 ID / 上游模型 ID</label>
+                                          <input type="text" id="aliasReferenceModelId" class="input" placeholder="例如 openai/gpt-6.1-sol">
+                                        </div>
+                                      </div>
+                                      <div id="aliasFixedFields" hidden>
+                                        <div class="form-group">
+                                          <label for="aliasPricingMode">价格类型</label>
+                                          <select id="aliasPricingMode" class="input" onchange="adminApp.onAliasPricingModeChange()">
+                                            <option value="token">按 Token 价格</option>
+                                            <option value="fixed">固定单价（按次/按秒/按字符/按图片）</option>
+                                          </select>
+                                        </div>
+                                        <div class="form-group">
+                                          <label for="aliasCurrency">币种</label>
+                                          <input type="text" id="aliasCurrency" class="input" value="USD" maxlength="3">
+                                        </div>
+                                        <div id="aliasTokenFields">
+                                          <div class="form-group">
+                                            <label for="aliasInputPrice">输入价（每百万 Token）</label>
+                                            <input type="number" id="aliasInputPrice" class="input" min="0" step="0.000001">
+                                          </div>
+                                          <div class="form-group">
+                                            <label for="aliasOutputPrice">输出价（每百万 Token）</label>
+                                            <input type="number" id="aliasOutputPrice" class="input" min="0" step="0.000001">
+                                          </div>
+                                          <div class="form-group">
+                                            <label for="aliasCachedInputPrice">缓存输入价（可选，每百万 Token）</label>
+                                            <input type="number" id="aliasCachedInputPrice" class="input" min="0" step="0.000001">
+                                          </div>
+                                        </div>
+                                        <div id="aliasFixedUnitFields" hidden>
+                                          <div class="form-group">
+                                            <label for="aliasFixedUnit">计费单位</label>
+                                            <select id="aliasFixedUnit" class="input">
+                                              <option value="call">按次（call）</option>
+                                              <option value="second">按秒（second）</option>
+                                              <option value="10k_chars">每 1 万字符（10k_chars）</option>
+                                              <option value="image">按图片（image）</option>
+                                            </select>
+                                          </div>
+                                          <div class="form-group">
+                                            <label for="aliasFixedPrice">固定单价（每单位）</label>
+                                            <input type="number" id="aliasFixedPrice" class="input" min="0" step="0.0001">
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <div class="form-group">
+                                        <label for="aliasNote">备注（可选）</label>
+                                        <input type="text" id="aliasNote" class="input" maxlength="500">
+                                      </div>
+                                      <div class="settings-actions">
+                                        <button type="button" class="blora-button" data-variant="primary" onclick="adminApp.saveBillingRateAlias()">保存映射</button>
+                                        <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.hideBillingRateAliasForm()">取消</button>
+                                      </div>
+                                    </div>
+                                    <div class="settings-actions" style="margin-top:10px;">
+                                      <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.showBillingRateAliasForm()">新增价格映射</button>
+                                    </div>
+                                  </div>
                                   <details class="automatic-rates-help">
                                     <summary>规则与配置说明</summary>
                                     <ul>
-                                      <li>价格来源优先级：供应商价格目录 → OpenRouter → models.dev。供应商价格目录需为 JSON 数组，每项含 id、currency、input、output，可选 cached_input、image_input、unit（per_token / per_1k_tokens / per_million_tokens，默认每百万 Token）。</li>
+                                      <li>价格来源优先级：价格映射 → 供应商价格目录 → OpenRouter → models.dev。供应商价格目录需为 JSON 数组，每项含 id、currency、input、output，可选 cached_input、image_input、unit（per_token / per_1k_tokens / per_million_tokens，默认每百万 Token）。</li>
+                                      <li>固定单价模型按次、按秒、按 1 万字符或按图片计费，不使用 Token 倍率；其余模型直接采用目标倍率。</li>
                                       <li>没有匹配报价、有效汇率或窗口内可用用量的模型会保持当前倍率；零倍率模型保持不扣积分。</li>
                                       <li>启用后价格来源每 6 小时自动同步；关闭自动倍率不会停止价格同步。</li>
                                     </ul>
@@ -2558,6 +2640,24 @@
     <div slot="footer" class="edit-user-actions">
       <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
       <button type="button" id="saveUserBtn" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="保存">保存</span></button>
+    </div>
+  </blora-dialog>
+
+  <!-- 新增模型价格提醒模态框 -->
+  <blora-dialog id="modelPriceNoticeModal" class="lg-scope" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>模型价格确认</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="modelPriceNoticeText"></p>
+        <div id="modelPriceNoticeCandidates" style="margin:12px 0;"></div>
+        <div class="settings-actions">
+          <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.resolveModelPriceNotice('keep')">保持倍率 1（稍后处理）</button>
+          <button type="button" class="blora-button" data-variant="primary" id="modelPriceApplySuggestionBtn" onclick="adminApp.resolveModelPriceNotice('apply')" hidden>采用建议参考价</button>
+        </div>
+      </div>
     </div>
   </blora-dialog>
 

@@ -194,6 +194,45 @@ function resolveModelBasenameConsensus(index, modelId) {
   return { ...priced[0], confidence: 'global_basename' };
 }
 
+function modelFamilyName(value) {
+  let name = modelBasename(value);
+  if (!name) return '';
+  name = name.replace(/:.*$/, '');
+  return name.replace(/(?:[-_](?:free|batch|preview|latest|fast|low|medium|high|thinking|reasoning|mini|pro))+$/g, '');
+}
+
+// 仅用于向管理员推荐相近模型；不自动写入计费价格。
+function findSimilarModelCandidates(index, modelId, limit = 5) {
+  const targetBase = modelBasename(modelId).replace(/:.*$/, '');
+  const targetFamily = modelFamilyName(modelId);
+  if (!targetFamily || !index || typeof index !== 'object') return [];
+  const candidates = [];
+  for (const [providerId, entry] of Object.entries(index)) {
+    for (const [key, model] of Object.entries(entry?.models || {})) {
+      if (!model || typeof model !== 'object' || !model.cost) continue;
+      if (model.cost.input == null && model.cost.output == null) continue;
+      const canonical = typeof model.canonical_model_id === 'string' ? model.canonical_model_id : '';
+      const bases = [modelBasename(key), modelBasename(canonical)].filter(Boolean);
+      let match = '';
+      if (bases.some(base => modelFamilyName(base) === targetFamily)) match = 'family';
+      else if (bases.some(base => base.length >= 4 && targetBase.length >= 4 && (base.startsWith(targetBase) || targetBase.startsWith(base)))) match = 'prefix';
+      if (!match) continue;
+      candidates.push({
+        provider_id: providerId,
+        model_id: key,
+        canonical_model_id: canonical,
+        cost: model.cost,
+        match,
+      });
+    }
+  }
+  return candidates
+    .sort((left, right) => (left.match === 'family' ? 0 : 1) - (right.match === 'family' ? 0 : 1)
+      || left.provider_id.localeCompare(right.provider_id)
+      || left.model_id.localeCompare(right.model_id))
+    .slice(0, limit);
+}
+
 // 匹配优先级：供应商登记的 models.dev id 精确匹配 → 全局模型 id 唯一匹配。
 // 全局匹配到多个供应商视为置信度不足，返回 null（只同步目录、跳过元数据）。
 function resolveModelMetadata(index, provider, modelId) {
@@ -258,4 +297,4 @@ async function lookupModelMetadata(provider, modelId) {
   return resolveModelMetadata(index, provider, modelId);
 }
 
-module.exports = { lookupProvider, searchProviders, fetchProvidersIndex, getCacheStatus, resetCacheStats, resolveModelMetadata, buildModelPriceUpdate, buildModelMetadataUpdate, pricesFromModelsDevCost, lookupModelMetadata };
+module.exports = { lookupProvider, searchProviders, fetchProvidersIndex, getCacheStatus, resetCacheStats, resolveModelMetadata, findSimilarModelCandidates, buildModelPriceUpdate, buildModelMetadataUpdate, pricesFromModelsDevCost, lookupModelMetadata };

@@ -125,7 +125,14 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
           ELSE $16
         END,
         audio_ratio = $17,
-        model_price = $18, billing_mode = $19,
+        model_price = CASE
+          WHEN automatic_billing_rates_enabled THEN model_price
+          ELSE $18
+        END,
+        billing_mode = CASE
+          WHEN automatic_billing_rates_enabled THEN billing_mode
+          ELSE $19
+        END,
         model_multiplier = CASE
           WHEN automatic_billing_rates_enabled THEN model_multiplier
           ELSE $20

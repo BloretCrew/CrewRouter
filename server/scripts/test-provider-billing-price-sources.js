@@ -10,10 +10,10 @@ async function main() {
   const pool = new Pool({ ...cluster.connection, max: 3 });
   try {
     await cluster.assertIsolation(pool);
-    await pool.query("CREATE TABLE providers(id varchar(100) PRIMARY KEY, name text, enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text, models_dev_provider_id text); CREATE TABLE models(id varchar(100) PRIMARY KEY, name text, upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric DEFAULT 1, cache_multiplier numeric DEFAULT 1, image_ratio numeric DEFAULT 1)");
+    await pool.query("CREATE TABLE providers(id varchar(100) PRIMARY KEY, name text, enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', billing_rates_parser text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text, key_mode text DEFAULT 'fixed', models_dev_provider_id text); CREATE TABLE models(id varchar(100) PRIMARY KEY, name text, upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric DEFAULT 1, cache_multiplier numeric DEFAULT 1, image_ratio numeric DEFAULT 1, billing_mode varchar(20) DEFAULT 'ratio', model_price real DEFAULT 0)");
     await pool.query('CREATE TABLE settings(key text PRIMARY KEY,value jsonb,updated_at timestamptz DEFAULT now()); CREATE TABLE usage_records(model_id text,prompt_tokens bigint,completion_tokens bigint,cached_tokens bigint,image_tokens bigint,weighted_tokens bigint,request_type text,created_at timestamptz DEFAULT now())');
     const source = require('node:fs').readFileSync(require.resolve('../db/migrations/billing-rates'), 'utf8');
-    const body = source.slice(source.indexOf('async function ensureBillingRatesSchema()'), source.indexOf('\n}\n') + 3);
+    const body = source.slice(source.indexOf('async function ensureBillingRatesSchema('), source.indexOf('\n}\n') + 3);
     const ensureSchema = new Function('pool', body + '; return ensureBillingRatesSchema;')({ query: (...args) => pool.query(...args) });
     await ensureSchema();
     await pool.query("INSERT INTO providers(id,name,billing_rates_url) VALUES ('provider-a','Provider A','https://prices.example/a.json'),('provider-b','Provider B','https://prices.example/b.json'); INSERT INTO models(id,name,upstream_model_id,provider) VALUES ('model-a','Model A','up-a','provider-a'),('model-b','Model B','up-b','provider-b')");

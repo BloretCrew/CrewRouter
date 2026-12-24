@@ -16,6 +16,7 @@
 
 const DEFAULT_CACHE_MULTIPLIER = 1.0;
 const PER_MILLION = 1000000;
+const FIXED_BILLING_UNITS = new Set(['call', 'second', '10k_chars', 'image']);
 const DEFAULT_IMAGE_TOKEN_ESTIMATE = (() => {
   const configured = Number(process.env.CREWROUTER_IMAGE_TOKEN_ESTIMATE);
   return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 1024;
@@ -91,6 +92,93 @@ function normalizeCacheMultiplier(value) {
   return Math.min(number, 1);
 }
 
+function positiveQuantity(...values) {
+  for (const value of values) {
+    const number = Number(value);
+    if (Number.isFinite(number) && number > 0) return number;
+  }
+  return null;
+}
+
+function collectText(value, seen = new Set(), depth = 0) {
+  if (value == null || depth > 12) return '';
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value.map(item => collectText(item, seen, depth + 1)).join('');
+  }
+  if (typeof value !== 'object' || seen.has(value)) return '';
+  seen.add(value);
+  if (typeof value.text === 'string') return value.text;
+  if (typeof value.content === 'string') return value.content;
+  if (Array.isArray(value.content)) return value.content.map(item => collectText(item, seen, depth + 1)).join('');
+  if (Array.isArray(value.messages)) {
+    return value.messages.map(item => collectText(item?.content ?? item, seen, depth + 1)).join('');
+  }
+  if (typeof value.input === 'string') return value.input;
+  if (typeof value.prompt === 'string') return value.prompt;
+  return '';
+}
+
+function fixedBillingQuantity(unit, tokenUsage = {}, requestBody = null) {
+  const explicit = positiveQuantity(tokenUsage?.billingQuantity, tokenUsage?.quantity);
+  if (explicit != null) return explicit;
+  if (unit === 'call') return 1;
+  if (unit === 'image') {
+    return positiveQuantity(
+      tokenUsage?.imageCount,
+      requestBody?.n,
+      requestBody?.num_images,
+      requestBody?.image_count,
+      requestBody?.samples,
+    ) || 1;
+  }
+  if (unit === 'second') {
+    return positiveQuantity(
+      tokenUsage?.durationSeconds,
+      tokenUsage?.duration_seconds,
+      tokenUsage?.duration,
+      tokenUsage?.seconds,
+      requestBody?.duration,
+      requestBody?.seconds,
+      requestBody?.video_length,
+      requestBody?.duration_seconds,
+      requestBody?.parameters?.duration,
+      requestBody?.parameters?.seconds,
+      requestBody?.input?.duration,
+      requestBody?.generation_config?.duration,
+    ) || 1;
+  }
+  if (unit === '10k_chars') {
+    const reported = positiveQuantity(tokenUsage?.characters, tokenUsage?.char_count, tokenUsage?.billed_characters);
+    if (reported != null) return Math.max(1, Math.ceil(reported / 10000));
+    const text = stringifyTextSource(requestBody);
+    const chars = Array.from(text).length;
+    return Math.max(1, Math.ceil(chars / 10000));
+  }
+  return 1;
+}
+
+function stringifyTextSource(requestBody) {
+  if (!requestBody) return '';
+  if (typeof requestBody === 'string') return requestBody;
+  if (typeof requestBody !== 'object') return '';
+  const candidates = [
+    requestBody.input,
+    requestBody.text,
+    requestBody.prompt,
+    requestBody.query,
+    requestBody.messages,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.length) return candidate;
+    if (candidate && typeof candidate === 'object') {
+      const text = collectText(candidate);
+      if (text) return text;
+    }
+  }
+  return '';
+}
+
 /**
  * Calculate weighted tokens and points cost for a single API request.
  *
@@ -105,6 +193,38 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
     completionTokens = 0,
     cachedTokens = 0
   } = tokenUsage;
+  const fixedUnit = String(modelConfig.fixed_billing_unit || '').trim().toLowerCase();
+  const fixedPrice = Number(modelConfig.model_price);
+  if (modelConfig.billing_mode === 'fixed' && FIXED_BILLING_UNITS.has(fixedUnit)
+    && Number.isFinite(fixedPrice) && fixedPrice >= 0) {
+    const quantity = fixedBillingQuantity(fixedUnit, tokenUsage, requestBody);
+    const pointsCost = moneyToApiNumber(moneyToString(Math.max(fixedPrice * quantity, 0)));
+    const weightedTokens = Math.round(pointsCost * PER_MILLION);
+    const imageTokens = observedTokenCount(tokenUsage.imageTokens) ?? 0;
+    return {
+      cost: pointsCost,
+      weightedTokens,
+      pointsCost,
+      imageTokens,
+      equivalentRequests: quantity,
+      breakdown: {
+        pricingMode: 'fixed',
+        fixedUnit,
+        fixedPriceCny: fixedPrice,
+        quantity,
+        promptTokens,
+        completionTokens,
+        cachedTokens,
+        imageTokens,
+        weightedTokens,
+        pointsCost,
+        equivalentRequests: quantity,
+        multiplier: 0,
+        cacheMultiplier: 0,
+        cacheHitRate: promptTokens > 0 ? (Math.min(cachedTokens, promptTokens) / promptTokens * 100).toFixed(1) : 0,
+      },
+    };
+  }
 
   // 唯一倍率系数；0 表示无限制（不消耗积分）
   const multiplier = normalizeModelMultiplier(modelConfig.model_multiplier);
@@ -166,10 +286,12 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
 
 module.exports = {
   calculateCost,
+  fixedBillingQuantity,
   normalizeModelMultiplier,
   normalizeCacheMultiplier,
   countImageBlocks,
   estimateImageTokens,
   DEFAULT_CACHE_MULTIPLIER,
-  DEFAULT_IMAGE_TOKEN_ESTIMATE
+  DEFAULT_IMAGE_TOKEN_ESTIMATE,
+  FIXED_BILLING_UNITS
 };

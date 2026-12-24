@@ -13,9 +13,30 @@ const CURRENCY_CODES = new Set('AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD 
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const PRICE_SOURCES = [
+  { id: 'alias', label: '价格映射' },
   { id: 'openrouter', label: 'OpenRouter' },
   { id: 'models_dev', label: 'models.dev' },
 ];
+const ALIAS_SOURCE = PRICE_SOURCES[0];
+const ALIAS_SOURCE_ID = 'alias';
+const FIXED_UNIT_ALIASES = new Map([
+  ['call', 'call'],
+  ['calls', 'call'],
+  ['request', 'call'],
+  ['requests', 'call'],
+  ['per_call', 'call'],
+  ['second', 'second'],
+  ['seconds', 'second'],
+  ['sec', 'second'],
+  ['per_second', 'second'],
+  ['10k_chars', '10k_chars'],
+  ['10k_characters', '10k_chars'],
+  ['per_10k_chars', '10k_chars'],
+  ['image', 'image'],
+  ['images', 'image'],
+  ['per_image', 'image'],
+]);
+const FIXED_UNITS = new Set(['call', 'second', '10k_chars', 'image']);
 const DEFAULTS = { billing_rates_enabled: false, billing_rates_interval_days: 7, billing_rates_max_change_percent: 10, billing_rates_window_days: 30 };
 const SCHEDULER_TICK_MS = 60_000;
 const PRICE_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -92,7 +113,7 @@ async function writeSetting(db, key, value) {
 }
 
 async function getPreviewInputFingerprint(db, settings) {
-  const quotes = await db.query(`SELECT q.model_id,q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at
+  const quotes = await db.query(`SELECT q.model_id,q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at
       FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id
       WHERE q.fetched_at >= NOW()-INTERVAL '14 days'
         AND (q.provider_id IS NULL OR (p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')))
@@ -100,8 +121,10 @@ async function getPreviewInputFingerprint(db, settings) {
   const sourceStatuses = await db.query('SELECT source,status,error,last_checked_at,quote_count FROM billing_rate_source_status ORDER BY source');
   const exchangeRates = await db.query(`SELECT DISTINCT ON(currency) currency,cny_per_unit,source,fetched_at FROM billing_rate_exchange_rates
       WHERE fetched_at > NOW()-INTERVAL '48 hours' ORDER BY currency,fetched_at DESC`);
-  const models = await db.query(`SELECT id,provider,model_multiplier,cache_multiplier,image_ratio,automatic_billing_rates_enabled,automatic_billing_rates_managed
+  const models = await db.query(`SELECT id,provider,model_multiplier,cache_multiplier,image_ratio,billing_mode,model_price,fixed_billing_unit,automatic_billing_rates_enabled,automatic_billing_rates_managed
       FROM models WHERE enabled=TRUE ORDER BY id`);
+  const aliases = await db.query(`SELECT model_id,mode,reference_source,reference_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,pricing_mode,fixed_unit,fixed_price,enabled
+      FROM billing_rate_model_aliases ORDER BY model_id`);
   // 线上请求会持续写入 usage_records；用量变化不应让待确认预览失效，
   // 只有价格、汇率、模型倍率或配置变化才需要重新生成预览。
   const input = {
@@ -110,6 +133,7 @@ async function getPreviewInputFingerprint(db, settings) {
     source_statuses: sourceStatuses.rows,
     exchange_rates: exchangeRates.rows,
     models: models.rows,
+    aliases: aliases.rows,
   };
   return require('node:crypto').createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
@@ -216,13 +240,61 @@ function normalizeUnit(value) {
   return UNIT_ALIASES.get(key) || key;
 }
 
+function normalizeFixedUnit(value) {
+  const key = String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return FIXED_UNIT_ALIASES.get(key) || '';
+}
+
+function buildFixedQuote(source, modelId, fixedUnit, fixedPrice, { currency = 'USD', upstreamModelId = modelId } = {}) {
+  if (!FIXED_UNITS.has(fixedUnit) || !Number.isFinite(fixedPrice) || fixedPrice < 0) return null;
+  return {
+    source,
+    model_id: modelId,
+    upstream_model_id: upstreamModelId,
+    currency,
+    unit: 'per_' + fixedUnit,
+    pricing_mode: 'fixed',
+    fixed_unit: fixedUnit,
+    fixed_price: fixedPrice,
+    input: 0,
+    output: 0,
+    cached_input: null,
+    image_input: null,
+  };
+}
+
 function normalizeNewApiQuote(source, item) {
-  if (item.model_ratio == null || item.quota_type == null) return null;
   const modelId = String(item.model_name || '').trim();
   if (!modelId) return null;
+  const hasRatio = item.model_ratio != null;
+  if (!hasRatio && item.quota_type == null) return null;
+  const quotaType = item.quota_type == null ? null : Number(item.quota_type);
   const billingUnit = String(item.billing_unit || '').trim().toLowerCase();
+  const fixedUnit = normalizeFixedUnit(billingUnit);
+  const unitPrice = nonNegativeNumber(item.unit_price);
+  const modelPrice = nonNegativeNumber(item.model_price);
+  const fixedPrice = unitPrice != null && unitPrice > 0
+    ? unitPrice
+    : (modelPrice != null && modelPrice > 0 ? modelPrice : null);
+  // 按次/按秒/按 10k 字符/按图片的固定单价条目。
+  if (fixedUnit) {
+    if (fixedPrice == null) return null;
+    return buildFixedQuote(source, modelId, fixedUnit, fixedPrice);
+  }
+  if (quotaType === 1) {
+    if (billingUnit === '1m_tokens') {
+      // 部分实时音视频模型同时标记 quota_type=1 与 1M_tokens，但带有效
+      // model_ratio；按 token 倍率规则解析，model_ratio 为 0 时才视为语义冲突跳过。
+      const ratio = nonNegativeNumber(item.model_ratio);
+      if (!hasRatio || ratio == null || ratio <= 0) return null;
+    } else {
+      if (billingUnit) return null;
+      if (fixedPrice == null) return null;
+      return buildFixedQuote(source, modelId, 'call', fixedPrice);
+    }
+  }
+  if (!hasRatio || item.quota_type == null) return null;
   if (billingUnit && billingUnit !== '1m_tokens') return null;
-  if (Number(item.quota_type) === 1 && !billingUnit) return null;
   const ratio = nonNegativeNumber(item.model_ratio);
   if (ratio == null || ratio <= 0) return null;
   // New API 的 model_ratio 以「1 = 每百万输入 token 2 美元」计价，
@@ -358,7 +430,10 @@ function mapModelsDevModels(models, index, resolveMetadata = resolveModelMetadat
 function sameQuotePrice(left, right) {
   return left.currency === right.currency && left.unit === right.unit
     && left.input === right.input && left.output === right.output
-    && left.cached_input === right.cached_input && left.image_input === right.image_input;
+    && left.cached_input === right.cached_input && left.image_input === right.image_input
+    && (left.pricing_mode || 'token') === (right.pricing_mode || 'token')
+    && (left.fixed_unit || '') === (right.fixed_unit || '')
+    && Number(left.fixed_price ?? 0) === Number(right.fixed_price ?? 0);
 }
 
 function isFreeModelIdentifier(value) {
@@ -409,7 +484,7 @@ function quoteRowsFromPayload(source, payload, models, { allowBasenameFallback =
       if (source === 'openrouter' && /:batch$/i.test(localId)) {
         const baseId = localId.replace(/:batch$/i, '');
         const baseQuote = normalizedQuotes.find(quote => quote.model_id === baseId);
-        if (!baseQuote) continue;
+        if (!baseQuote || baseQuote.pricing_mode === 'fixed') continue;
         const discount = value => value == null ? null : Math.round(value * 0.5 * 1e10) / 1e10;
         matchedIds.add(model.id);
         rows.push({
@@ -562,6 +637,118 @@ async function fetchPluginSourceQuotes(source, parser, models) {
   return { quotes, status: quotes.length ? 'ok' : 'no_matches', error: quotes.length ? null : '价格源有数据，但没有报价匹配已启用模型 ID' };
 }
 
+function quoteRowToAliasQuote(alias, row) {
+  if (!row) return null;
+  const currency = String(row.currency || '').trim().toUpperCase();
+  if (!CURRENCY_CODES.has(currency)) return null;
+  if (row.pricing_mode === 'fixed') {
+    return buildFixedQuote(ALIAS_SOURCE_ID, alias.model_id, row.fixed_unit, Number(row.fixed_price), {
+      currency,
+      upstreamModelId: row.upstream_model_id || alias.reference_model_id || alias.model_id,
+    });
+  }
+  const input = nonNegativeNumber(row.input_price);
+  const output = nonNegativeNumber(row.output_price);
+  const cachedInput = row.cached_input_price == null ? null : nonNegativeNumber(row.cached_input_price);
+  const imageInput = row.image_input_price == null ? null : nonNegativeNumber(row.image_input_price);
+  if (input == null || output == null || (row.cached_input_price != null && cachedInput == null)
+    || (row.image_input_price != null && imageInput == null)) return null;
+  return {
+    source: ALIAS_SOURCE_ID,
+    model_id: alias.model_id,
+    upstream_model_id: row.upstream_model_id || alias.reference_model_id || alias.model_id,
+    currency,
+    unit: row.unit || 'per_million_tokens',
+    input,
+    output,
+    cached_input: cachedInput,
+    image_input: imageInput,
+  };
+}
+
+async function findAliasReferenceRow(db, alias, modelsById) {
+  const referenceId = String(alias.reference_model_id || '').trim();
+  const referenceSource = String(alias.reference_source || '').trim();
+  if (!referenceId) return null;
+  if (!referenceSource && modelsById.has(referenceId)) {
+    const result = await db.query(`SELECT q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at
+      FROM billing_rate_quotes q
+      LEFT JOIN providers p ON p.id=q.provider_id
+      LEFT JOIN billing_rate_source_status s ON s.source=q.source
+      WHERE q.model_id=$1 AND q.source <> $2 AND q.fetched_at >= NOW()-INTERVAL '14 days'
+        AND (q.provider_id IS NULL OR (p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')))
+        AND COALESCE(s.status,'ok') NOT IN ('error','not_configured')
+      ORDER BY (q.provider_id IS NULL) ASC,
+        CASE q.source WHEN 'openrouter' THEN 1 WHEN 'models_dev' THEN 2 ELSE 0 END ASC,
+        q.fetched_at DESC LIMIT 1`, [referenceId, ALIAS_SOURCE_ID]);
+    return result.rows[0] || null;
+  }
+  if (!referenceSource) return null;
+  const result = await db.query(`SELECT q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at
+    FROM billing_rate_quotes q
+    LEFT JOIN providers p ON p.id=q.provider_id
+    LEFT JOIN billing_rate_source_status s ON s.source=q.source
+    WHERE q.source=$1 AND q.source <> $2 AND (q.upstream_model_id=$3 OR q.model_id=$3)
+      AND q.fetched_at >= NOW()-INTERVAL '14 days'
+      AND (q.provider_id IS NULL OR (p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')))
+      AND COALESCE(s.status,'ok') NOT IN ('error','not_configured')
+    ORDER BY q.fetched_at DESC LIMIT 1`, [referenceSource, ALIAS_SOURCE_ID, referenceId]);
+  return result.rows[0] || null;
+}
+
+function buildAliasFixedQuote(alias) {
+  const currency = String(alias.currency || 'USD').trim().toUpperCase();
+  if (!CURRENCY_CODES.has(currency)) return null;
+  if (alias.pricing_mode === 'fixed') {
+    const fixedPrice = nonNegativeNumber(alias.fixed_price);
+    if (fixedPrice == null || !FIXED_UNITS.has(String(alias.fixed_unit || ''))) return null;
+    return buildFixedQuote(ALIAS_SOURCE_ID, alias.model_id, alias.fixed_unit, fixedPrice, {
+      currency,
+      upstreamModelId: `alias:${alias.reference_model_id || alias.model_id}`,
+    });
+  }
+  const unit = normalizeUnit(alias.unit);
+  const input = normalizePerMillion(alias.input_price, unit);
+  const output = normalizePerMillion(alias.output_price, unit);
+  const cachedRaw = alias.cached_input_price;
+  const cachedInput = cachedRaw == null ? null : normalizePerMillion(cachedRaw, unit);
+  const imageRaw = alias.image_input_price;
+  const imageInput = imageRaw == null ? null : normalizePerMillion(imageRaw, unit);
+  if (input == null || output == null || (cachedRaw != null && cachedInput == null) || (imageRaw != null && imageInput == null)) return null;
+  return {
+    source: ALIAS_SOURCE_ID,
+    model_id: alias.model_id,
+    upstream_model_id: `alias:${alias.reference_model_id || alias.model_id}`,
+    currency,
+    unit,
+    input,
+    output,
+    cached_input: cachedInput,
+    image_input: imageInput,
+  };
+}
+
+async function fetchAliasQuotes(db, models) {
+  const aliasesResult = await db.query(`SELECT a.* FROM billing_rate_model_aliases a
+    JOIN models m ON m.id=a.model_id
+    WHERE a.enabled=TRUE AND m.enabled=TRUE ORDER BY a.model_id`);
+  const modelsById = new Map(models.map(model => [String(model.id), model]));
+  const quotes = [];
+  const unresolved = [];
+  for (const alias of aliasesResult.rows) {
+    const quote = alias.mode === 'fixed'
+      ? buildAliasFixedQuote(alias)
+      : quoteRowToAliasQuote(alias, await findAliasReferenceRow(db, alias, modelsById));
+    if (quote) quotes.push(quote);
+    else unresolved.push(alias.model_id);
+  }
+  const status = quotes.length ? 'ok' : 'no_matches';
+  const error = unresolved.length
+    ? `以下价格映射未能解析：${unresolved.slice(0, 8).join('、')}${unresolved.length > 8 ? ' 等 ' + unresolved.length + ' 个' : ''}`
+    : null;
+  return { quotes, status, error };
+}
+
 async function fetchSourceQuotes(source, settings, models) {
   let entries = [];
   let status = 'ok';
@@ -648,7 +835,7 @@ async function saveQuotes(db, source, result) {
       await client.query('DELETE FROM billing_rate_quotes WHERE source=$1 AND provider_id IS NOT DISTINCT FROM $2', [source.id, source.provider_id || null]);
     }
     for (const quote of result.quotes) {
-      await client.query(`INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())`, [quote.model_id, source.id, source.provider_id || null, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input]);
+      await client.query(`INSERT INTO billing_rate_quotes(model_id,source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,pricing_mode,fixed_unit,fixed_price,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NOW())`, [quote.model_id, source.id, source.provider_id || null, quote.upstream_model_id || quote.model_id, quote.currency, quote.unit, quote.input, quote.output, quote.cached_input, quote.image_input, quote.pricing_mode || 'token', quote.fixed_unit || null, quote.fixed_price ?? null]);
     }
     await client.query(`INSERT INTO billing_rate_source_status(source,status,error,last_checked_at,last_attempt_at,quote_count)
       VALUES($1::varchar,$2::varchar,$3,CASE WHEN $2::varchar='error' THEN (SELECT last_checked_at FROM billing_rate_source_status WHERE source=$1::varchar) ELSE NOW() END,NOW(),$4)
@@ -692,16 +879,25 @@ async function syncPriceQuotesWithLock(db, { fetchSource = fetchSourceQuotes, fo
   const updatedSources = [];
   const providersResult = await db.query("SELECT id,name,billing_rates_url,api_key,api_keys,api_key_select_mode,billing_rates_parser,key_mode FROM providers WHERE enabled=TRUE AND (billing_rates_url <> '' OR COALESCE(billing_rates_parser,'') <> '') ORDER BY id");
   const providerSources = providersResult.rows.map(provider => ({ id: 'p:' + provider.id, provider_id: provider.id, label: provider.name, provider }));
-  const sources = [...providerSources, ...PRICE_SOURCES];
+  const sources = [
+    ...providerSources,
+    ...PRICE_SOURCES.filter(source => source.id !== ALIAS_SOURCE_ID),
+    ALIAS_SOURCE,
+  ];
   for (const source of sources) {
     if (onlySources && !onlySources.includes(source.id) && !(source.provider_id && onlySources.includes('provider'))) continue;
     if (skipSources.includes(source.id)) continue;
-    const sourceState = await db.query('SELECT status,last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
-    const previous = sourceState.rows[0];
-    if (!forceSources.includes(source.id) && previous && previous.status !== 'not_configured'
-        && !shouldRetryPriceSource(previous.status, previous.last_attempt_at || previous.last_checked_at)) continue;
+    const isAlias = source.id === ALIAS_SOURCE_ID;
+    if (!isAlias) {
+      const sourceState = await db.query('SELECT status,last_checked_at,last_attempt_at FROM billing_rate_source_status WHERE source=$1', [source.id]);
+      const previous = sourceState.rows[0];
+      if (!forceSources.includes(source.id) && previous && previous.status !== 'not_configured'
+          && !shouldRetryPriceSource(previous.status, previous.last_attempt_at || previous.last_checked_at)) continue;
+    }
     const sourceModels = source.provider_id ? models.filter(model => String(model.provider_id) === String(source.provider_id)) : models;
-    const result = await fetchSource(source, settings, sourceModels);
+    const result = isAlias
+      ? await fetchAliasQuotes(db, sourceModels)
+      : await fetchSource(source, settings, sourceModels);
     await saveQuotes(db, source, result);
     updatedSources.push(source.id);
     if (result.status === 'error') refreshHadError = true;
@@ -730,23 +926,42 @@ async function refreshConfiguredPriceSources(db = pool, dependencies = {}) {
   };
 }
 
+async function refreshModelAliases(db = pool) {
+  await ensureBillingRatesSchema(db);
+  const result = await syncPriceQuotes(db, { forceSources: [ALIAS_SOURCE_ID], onlySources: [ALIAS_SOURCE_ID] });
+  if (result.skipped === 'locked') return result;
+  const status = await db.query('SELECT source,status,error FROM billing_rate_source_status WHERE source=$1', [ALIAS_SOURCE_ID]);
+  return {
+    ...result,
+    failedSources: status.rows.filter(source => source.status === 'error'),
+  };
+}
+
 function selectQuote(quotes, rates, sourceStatuses = new Map()) {
   const orderedQuotes = [
-    ...quotes.filter(item => item.provider_id).sort((left, right) => String(left.source).localeCompare(String(right.source))),
-    ...PRICE_SOURCES.flatMap(source => quotes.filter(item => item.source === source.id)),
+    ...quotes.filter(item => item.source === ALIAS_SOURCE_ID),
+    ...quotes.filter(item => item.provider_id && item.source !== ALIAS_SOURCE_ID).sort((left, right) => String(left.source).localeCompare(String(right.source))),
+    ...PRICE_SOURCES.filter(source => source.id !== ALIAS_SOURCE_ID).flatMap(source => quotes.filter(item => item.source === source.id)),
   ];
   for (const quote of orderedQuotes) {
-    const source = { id: quote.source };
+    const sourceConfig = PRICE_SOURCES.find(item => item.id === quote.source);
+    const source = { id: quote.source, label: sourceConfig?.label || quote.source };
     const sourceStatus = sourceStatuses.get(source.id);
     if (sourceStatus === 'error' || sourceStatus === 'not_configured') continue;
     if (!quote.fetched_at || !Number.isFinite(new Date(quote.fetched_at).getTime())
         || Date.now() < new Date(quote.fetched_at).getTime()
         || Date.now() - new Date(quote.fetched_at).getTime() > 14 * 86400000) continue;
-    const rate = rates.get(quote.currency)?.rate;
-    if (Number.isFinite(rate) && rate > 0 && Number.isFinite(Number(quote.input_price)) && Number(quote.input_price) >= 0
+    const rate = rates.get(String(quote.currency || '').toUpperCase())?.rate;
+    if (!Number.isFinite(rate) || rate <= 0) continue;
+    if (quote.pricing_mode === 'fixed') {
+      const fixedPrice = Number(quote.fixed_price);
+      if (!FIXED_UNITS.has(String(quote.fixed_unit || '')) || !Number.isFinite(fixedPrice) || fixedPrice < 0) continue;
+      return { quote, rate, source, pricingMode: 'fixed' };
+    }
+    if (Number.isFinite(Number(quote.input_price)) && Number(quote.input_price) >= 0
         && Number.isFinite(Number(quote.output_price)) && Number(quote.output_price) >= 0
         && (quote.cached_input_price == null || (Number.isFinite(Number(quote.cached_input_price)) && Number(quote.cached_input_price) >= 0))
-        && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0))) return { quote, rate, source };
+        && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0))) return { quote, rate, source, pricingMode: 'token' };
   }
   return null;
 }
@@ -760,7 +975,7 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
 }
 
 async function calculateModelTargets(db, settings) {
-  const modelsResult = await db.query("SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
+  const modelsResult = await db.query("SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.billing_mode,m.model_price,m.fixed_billing_unit,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
   let seriesIndex = new Map();
   try {
     const seriesResult = await db.query('SELECT name, icon_url FROM series');
@@ -783,7 +998,7 @@ async function calculateModelTargets(db, settings) {
       provider_base_url: model.provider_base_url || ''
     };
     const seriesIconUrl = resolveModelSeriesIcon(modelIdentity, { seriesIndex });
-    const quoteRows = await db.query("SELECT DISTINCT ON (q.source) q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id WHERE q.model_id=$1 AND q.fetched_at >= NOW()-INTERVAL '14 days' AND ((q.provider_id=$2 AND p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')) OR (q.provider_id IS NULL AND q.source = ANY($3::varchar[]))) ORDER BY q.source,q.fetched_at DESC", [model.id, model.provider_id, PRICE_SOURCES.map(source => source.id)]);
+    const quoteRows = await db.query("SELECT DISTINCT ON (q.source) q.source,q.provider_id,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at FROM billing_rate_quotes q LEFT JOIN providers p ON p.id=q.provider_id WHERE q.model_id=$1 AND q.fetched_at >= NOW()-INTERVAL '14 days' AND ((q.provider_id=$2 AND p.enabled=TRUE AND (COALESCE(p.billing_rates_url,'') <> '' OR COALESCE(p.billing_rates_parser,'') <> '')) OR (q.provider_id IS NULL AND q.source = ANY($3::varchar[]))) ORDER BY q.source,q.fetched_at DESC", [model.id, model.provider_id, PRICE_SOURCES.map(source => source.id)]);
     const exchangeRates = await getExchangeRates(db, requiredCurrenciesFromQuotes(quoteRows.rows));
     const selected = selectQuote(quoteRows.rows, exchangeRates, sourceStatuses);
     const availableQuotes = quoteRows.rows.filter(quote => (quote.provider_id || PRICE_SOURCES.some(source => source.id === quote.source))
@@ -793,17 +1008,23 @@ async function calculateModelTargets(db, settings) {
       .map(quote => {
         const sourceStatus = sourceStatuses.get(quote.source) || 'unknown';
         const exchangeRate = exchangeRates.get(String(quote.currency).toUpperCase());
-        const completePrices = quote.input_price != null && quote.output_price != null
-          && Number.isFinite(Number(quote.input_price)) && Number(quote.input_price) >= 0
-          && Number.isFinite(Number(quote.output_price)) && Number(quote.output_price) >= 0
-          && (quote.cached_input_price == null || (Number.isFinite(Number(quote.cached_input_price)) && Number(quote.cached_input_price) >= 0))
-          && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0));
+        const fixed = quote.pricing_mode === 'fixed';
+        const completePrices = fixed
+          ? FIXED_UNITS.has(String(quote.fixed_unit || '')) && Number.isFinite(Number(quote.fixed_price)) && Number(quote.fixed_price) >= 0
+          : quote.input_price != null && quote.output_price != null
+            && Number.isFinite(Number(quote.input_price)) && Number(quote.input_price) >= 0
+            && Number.isFinite(Number(quote.output_price)) && Number(quote.output_price) >= 0
+            && (quote.cached_input_price == null || (Number.isFinite(Number(quote.cached_input_price)) && Number(quote.cached_input_price) >= 0))
+            && (quote.image_input_price == null || (Number.isFinite(Number(quote.image_input_price)) && Number(quote.image_input_price) >= 0));
         return {
           source: quote.source,
           source_label: quote.provider_id ? (model.provider_name || '供应商价格') : (PRICE_SOURCES.find(source => source.id === quote.source)?.label || quote.source),
           source_status: sourceStatus,
           eligible_for_fit: sourceStatus !== 'error' && sourceStatus !== 'not_configured'
             && Number.isFinite(exchangeRate?.rate) && exchangeRate.rate > 0 && completePrices,
+          pricing_mode: fixed ? 'fixed' : 'token',
+          fixed_unit: fixed ? quote.fixed_unit : null,
+          fixed_price: fixed ? Number(quote.fixed_price) : null,
           upstream_model_id: quote.upstream_model_id,
           currency: quote.currency,
           unit: quote.unit,
@@ -822,6 +1043,46 @@ async function calculateModelTargets(db, settings) {
     const selectedRate = selected.rate;
     if (!Number.isFinite(selectedRate) || selectedRate <= 0) {
       previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_price', reason: '报价币种缺少有效汇率', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null, quotes: availableQuotes });
+      continue;
+    }
+    if (selected.pricingMode === 'fixed') {
+      const quote = selected.quote;
+      const fixedPrice = Number(quote.fixed_price);
+      const fixedPriceCny = fixedPrice * selectedRate;
+      previews.push({
+        model_id: model.id,
+        name: model.name,
+        ...modelIdentity,
+        series_icon_url: seriesIconUrl,
+        status: 'ready',
+        pricing_mode: 'fixed',
+        source: selected.source.id,
+        source_label: selected.quote.provider_id ? (model.provider_name || '供应商价格') : selected.source.label,
+        quotes: availableQuotes.map(availableQuote => ({
+          ...availableQuote,
+          exchange_rate: exchangeRates.get(String(availableQuote.currency).toUpperCase())?.rate ?? null,
+          exchange_rate_fetched_at: exchangeRates.get(String(availableQuote.currency).toUpperCase())?.fetchedAt ?? null,
+        })),
+        quote_currency: quote.currency,
+        exchange_rate: selectedRate,
+        quote_fetched_at: quote.fetched_at,
+        fixed_unit: quote.fixed_unit,
+        fixed_price: fixedPrice,
+        fixed_price_cny: fixedPriceCny,
+        window_days: null,
+        usage: null,
+        current_multiplier: currentMultiplier,
+        current_cache_multiplier: currentCacheMultiplier,
+        current_billing_mode: model.billing_mode || 'ratio',
+        current_model_price: Number(model.model_price) || 0,
+        current_fixed_billing_unit: model.fixed_billing_unit || '',
+        proposed_multiplier: currentMultiplier,
+        proposed_cache_multiplier: currentCacheMultiplier,
+        target_multiplier: currentMultiplier,
+        initial_multiplier: model.automatic_billing_rates_managed !== true,
+        change_percent: 0,
+        zero_multiplier_requires_confirmation: false,
+      });
       continue;
     }
     const windowDays = settings.billing_rates_window_days;
@@ -873,7 +1134,7 @@ async function calculateModelTargets(db, settings) {
       series_icon_url: seriesIconUrl,
       status: 'ready',
       source: selected.source.id,
-      source_label: selected.source.label,
+      source_label: selected.quote.provider_id ? (model.provider_name || '供应商价格') : selected.source.label,
       quotes: availableQuotes.map(availableQuote => ({
         ...availableQuote,
         exchange_rate: exchangeRates.get(availableQuote.currency)?.rate ?? null,
@@ -928,6 +1189,16 @@ async function buildPreview(db = pool) {
   }
 }
 
+function previewModelChanged(item, current) {
+  if (!current || current.automatic === true) return true;
+  if (item.pricing_mode === 'fixed') {
+    return (current.billingMode || 'ratio') !== (item.current_billing_mode || 'ratio')
+      || Number(current.modelPrice || 0) !== Number(item.current_model_price || 0)
+      || (current.fixedBillingUnit || '') !== (item.current_fixed_billing_unit || '');
+  }
+  return current.multiplier !== Number(item.current_multiplier);
+}
+
 async function buildPreviewWithPriceSyncLock(db) {
   const settings = await readSettings(db);
   await syncPriceQuotesWithLock(db);
@@ -944,14 +1215,16 @@ async function buildPreviewWithPriceSyncLock(db) {
     await client.query('SELECT pg_advisory_xact_lock($1)', [APPLY_LOCK_ID]);
     const enabled = await client.query("SELECT value FROM settings WHERE key='billing_rates_enabled' FOR UPDATE");
     if (jsonValue(enabled.rows[0]?.value) === true) throw new Error('自动倍率已启用，不能生成会覆盖定时计划的人工预览');
-    const currentModels = await client.query('SELECT id,COALESCE(model_multiplier,1) AS model_multiplier,automatic_billing_rates_enabled FROM models WHERE enabled=TRUE ORDER BY id');
+    const currentModels = await client.query('SELECT id,COALESCE(model_multiplier,1) AS model_multiplier,billing_mode,model_price,fixed_billing_unit,automatic_billing_rates_enabled FROM models WHERE enabled=TRUE ORDER BY id');
     const currentById = new Map(currentModels.rows.map(row => [row.id, {
       multiplier: Number(row.model_multiplier),
       automatic: row.automatic_billing_rates_enabled === true,
+      billingMode: row.billing_mode || 'ratio',
+      modelPrice: Number(row.model_price) || 0,
+      fixedBillingUnit: row.fixed_billing_unit || '',
     }]));
     if (preview.models.some(item => item.status === 'ready'
-        && (currentById.get(item.model_id)?.multiplier !== Number(item.current_multiplier)
-        || currentById.get(item.model_id)?.automatic === true))) {
+        && previewModelChanged(item, currentById.get(item.model_id)))) {
       throw new Error('生成预览期间模型倍率已修改，请重新生成预览');
     }
     preview.generated_at = createPreviewId();
@@ -994,14 +1267,16 @@ async function applyPreview(db, preview, approved) {
     }
     if (!isScheduled) {
       const ids = storedPreview.models.filter(item => item.status === 'ready').map(item => item.model_id);
-      const currentModels = await client.query('SELECT id,COALESCE(model_multiplier,1) AS model_multiplier,automatic_billing_rates_enabled FROM models WHERE id = ANY($1::varchar[]) ORDER BY id FOR UPDATE', [ids]);
+      const currentModels = await client.query('SELECT id,COALESCE(model_multiplier,1) AS model_multiplier,billing_mode,model_price,fixed_billing_unit,automatic_billing_rates_enabled FROM models WHERE id = ANY($1::varchar[]) ORDER BY id FOR UPDATE', [ids]);
       const currentById = new Map(currentModels.rows.map(row => [row.id, {
         multiplier: Number(row.model_multiplier),
         automatic: row.automatic_billing_rates_enabled === true,
+        billingMode: row.billing_mode || 'ratio',
+        modelPrice: Number(row.model_price) || 0,
+        fixedBillingUnit: row.fixed_billing_unit || '',
       }]));
       if (storedPreview.models.some(item => item.status === 'ready'
-          && (currentById.get(item.model_id)?.multiplier !== Number(item.current_multiplier)
-            || currentById.get(item.model_id)?.automatic === true))) {
+          && previewModelChanged(item, currentById.get(item.model_id)))) {
         throw new Error('模型倍率已在预览后修改，请重新生成预览');
       }
     }
@@ -1017,8 +1292,21 @@ async function applyPreview(db, preview, approved) {
     let appliedCount = 0;
     for (const item of modelsToApply) {
       if (item.status !== 'ready') continue;
+      if (item.pricing_mode === 'fixed') {
+        const fixedPriceCny = Number(item.fixed_price_cny);
+        const fixedUnit = String(item.fixed_unit || '');
+        if (!Number.isFinite(fixedPriceCny) || fixedPriceCny < 0 || !FIXED_UNITS.has(fixedUnit)) continue;
+        const changed = await client.query("UPDATE models SET billing_mode='fixed',model_price=$2,fixed_billing_unit=$3,image_ratio=1,automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1", [item.model_id, fixedPriceCny, fixedUnit]);
+        if (!changed.rowCount) continue;
+        appliedCount += changed.rowCount;
+        item.applied_fixed_price_cny = fixedPriceCny;
+        item.applied_fixed_unit = fixedUnit;
+        const historyDetails = { ...item, quote_error: null };
+        await client.query('INSERT INTO billing_rate_multiplier_history(model_id,old_multiplier,target_multiplier,new_multiplier,source,details,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,NOW())', [item.model_id,item.current_multiplier,item.target_multiplier,item.proposed_multiplier,item.source,JSON.stringify(historyDetails)]);
+        continue;
+      }
       const proposedCacheMultiplier = roundCacheMultiplier(item.proposed_cache_multiplier);
-      const changed = await client.query('UPDATE models SET model_multiplier=$2,cache_multiplier=COALESCE($4,cache_multiplier),image_ratio=1,automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND COALESCE(model_multiplier,1)=$3', [item.model_id,item.proposed_multiplier,item.current_multiplier,proposedCacheMultiplier]);
+      const changed = await client.query("UPDATE models SET model_multiplier=$2,cache_multiplier=COALESCE($4,cache_multiplier),image_ratio=1,billing_mode='ratio',fixed_billing_unit='',automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND COALESCE(model_multiplier,1)=$3", [item.model_id,item.proposed_multiplier,item.current_multiplier,proposedCacheMultiplier]);
       if (!changed.rowCount) continue;
       appliedCount += changed.rowCount;
       item.applied_multiplier = Number(item.proposed_multiplier);
@@ -1103,4 +1391,4 @@ function startAutomaticBillingRatesScheduler() {
 
 function stopAutomaticBillingRatesScheduler() { if (timer) clearInterval(timer); timer = null; }
 
-module.exports = { PRICE_SOURCES, readSettings, normalizeQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier, saveQuotes, clearProviderPriceSource, syncPriceQuotes, refreshConfiguredPriceSources, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
+module.exports = { PRICE_SOURCES, ALIAS_SOURCE_ID, FIXED_UNITS, readSettings, normalizeQuote, normalizeNewApiQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, buildFixedQuote, fetchAliasQuotes, calculateTargetMultiplier, saveQuotes, clearProviderPriceSource, syncPriceQuotes, refreshConfiguredPriceSources, refreshModelAliases, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };

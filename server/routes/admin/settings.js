@@ -40,6 +40,126 @@ function rejectAutomaticBillingRateControlKey(key) {
   return null;
 }
 
+const ALIAS_TOKEN_UNITS = new Set(['per_million_tokens', 'per_1k_tokens', 'per_token']);
+const ALIAS_FIXED_UNITS = new Set(['call', 'second', '10k_chars', 'image']);
+
+function aliasNonNegativeNumber(value) {
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function normalizeAliasInput(body = {}, fixedModelId = null) {
+  const modelId = String(fixedModelId || body.model_id || '').trim();
+  if (!modelId) return { error: '模型 ID 不能为空' };
+  if (modelId.length > 100) return { error: '模型 ID 过长' };
+  const mode = String(body.mode || 'reference').trim().toLowerCase();
+  if (!['reference', 'fixed'].includes(mode)) return { error: '映射模式只能是 reference 或 fixed' };
+  const enabled = body.enabled === undefined ? true : body.enabled === true;
+  const note = String(body.note || '').slice(0, 500);
+  if (mode === 'reference') {
+    const referenceModelId = String(body.reference_model_id || '').trim();
+    if (!referenceModelId) return { error: '引用模式需要填写参考模型 ID 或上游模型 ID' };
+    if (referenceModelId.length > 255) return { error: '参考模型 ID 过长' };
+    return {
+      value: {
+        model_id: modelId,
+        mode,
+        reference_source: String(body.reference_source || '').trim().slice(0, 120),
+        reference_model_id: referenceModelId,
+        currency: 'USD',
+        unit: 'per_million_tokens',
+        input_price: null,
+        output_price: null,
+        cached_input_price: null,
+        image_input_price: null,
+        pricing_mode: 'token',
+        fixed_unit: '',
+        fixed_price: null,
+        enabled,
+        note,
+      },
+    };
+  }
+  const pricingMode = String(body.pricing_mode || 'token').trim().toLowerCase();
+  if (!['token', 'fixed'].includes(pricingMode)) return { error: '价格类型只能是 token 或 fixed' };
+  const currency = String(body.currency || 'USD').trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) return { error: '币种必须是三位大写字母代码' };
+  if (pricingMode === 'fixed') {
+    const fixedUnit = String(body.fixed_unit || '').trim().toLowerCase();
+    const fixedPrice = aliasNonNegativeNumber(body.fixed_price);
+    if (!ALIAS_FIXED_UNITS.has(fixedUnit)) return { error: '固定单价单位必须是 call / second / 10k_chars / image' };
+    if (fixedPrice == null) return { error: '固定单价必须是非负数字' };
+    return {
+      value: {
+        model_id: modelId,
+        mode,
+        reference_source: '',
+        reference_model_id: '',
+        currency,
+        unit: 'per_' + fixedUnit,
+        input_price: null,
+        output_price: null,
+        cached_input_price: null,
+        image_input_price: null,
+        pricing_mode: 'fixed',
+        fixed_unit: fixedUnit,
+        fixed_price: fixedPrice,
+        enabled,
+        note,
+      },
+    };
+  }
+  const unit = String(body.unit || 'per_million_tokens').trim().toLowerCase();
+  if (!ALIAS_TOKEN_UNITS.has(unit)) return { error: 'token 价格单位必须是 per_million_tokens / per_1k_tokens / per_token' };
+  const input = aliasNonNegativeNumber(body.input_price ?? body.input);
+  const output = aliasNonNegativeNumber(body.output_price ?? body.output);
+  const cachedRaw = body.cached_input_price ?? body.cached_input;
+  const imageRaw = body.image_input_price ?? body.image_input;
+  const cachedInput = cachedRaw == null || cachedRaw === '' ? null : aliasNonNegativeNumber(cachedRaw);
+  const imageInput = imageRaw == null || imageRaw === '' ? null : aliasNonNegativeNumber(imageRaw);
+  if (input == null || output == null) return { error: '输入价和输出价必须是非负数字' };
+  if ((cachedRaw != null && cachedRaw !== '' && cachedInput == null)
+    || (imageRaw != null && imageRaw !== '' && imageInput == null)) return { error: '缓存价或图片价格式无效' };
+  return {
+    value: {
+      model_id: modelId,
+      mode,
+      reference_source: '',
+      reference_model_id: '',
+      currency,
+      unit,
+      input_price: input,
+      output_price: output,
+      cached_input_price: cachedInput,
+      image_input_price: imageInput,
+      pricing_mode: 'token',
+      fixed_unit: '',
+      fixed_price: null,
+      enabled,
+      note,
+    },
+  };
+}
+
+async function upsertModelAlias(db, value) {
+  const result = await db.query(`INSERT INTO billing_rate_model_aliases
+    (model_id,mode,reference_source,reference_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,pricing_mode,fixed_unit,fixed_price,enabled,note,updated_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
+    ON CONFLICT (model_id) DO UPDATE SET
+      mode=EXCLUDED.mode,reference_source=EXCLUDED.reference_source,reference_model_id=EXCLUDED.reference_model_id,
+      currency=EXCLUDED.currency,unit=EXCLUDED.unit,input_price=EXCLUDED.input_price,output_price=EXCLUDED.output_price,
+      cached_input_price=EXCLUDED.cached_input_price,image_input_price=EXCLUDED.image_input_price,
+      pricing_mode=EXCLUDED.pricing_mode,fixed_unit=EXCLUDED.fixed_unit,fixed_price=EXCLUDED.fixed_price,
+      enabled=EXCLUDED.enabled,note=EXCLUDED.note,updated_at=NOW()
+    RETURNING *`, [
+    value.model_id, value.mode, value.reference_source, value.reference_model_id, value.currency, value.unit,
+    value.input_price, value.output_price, value.cached_input_price, value.image_input_price,
+    value.pricing_mode, value.fixed_unit, value.fixed_price, value.enabled, value.note,
+  ]);
+  return result.rows[0];
+}
+
 // 更新系统设置（支持单个或批量）
 router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_SETTINGS, {
   resourceType: 'system',
@@ -227,7 +347,7 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
         model_providers.name AS provider_name,model_providers.base_url AS provider_base_url,
         series_icons.icon_url AS series_icon_url,
         q.source,q.upstream_model_id,q.currency,q.unit,
-      q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
+      q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at,
       COALESCE(statuses.status,'unknown') AS source_status,statuses.error AS source_error,q.provider_id,
       (statuses.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
       x.cny_per_unit AS exchange_rate
@@ -269,7 +389,7 @@ router.get('/billing-rates', requireAuth, requireAdmin, async (req, res) => {
         model_providers.name AS provider_name,model_providers.base_url AS provider_base_url,
         series_icons.icon_url AS series_icon_url,
         q.source,q.upstream_model_id,q.currency,q.unit,
-        q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.fetched_at,
+        q.input_price,q.output_price,q.cached_input_price,q.image_input_price,q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at,
         COALESCE(statuses.status,'unknown') AS source_status,statuses.error AS source_error,q.provider_id,
         (statuses.status='ok' AND q.fetched_at >= NOW()-INTERVAL '14 days') AS eligible_for_fit,
         x.cny_per_unit AS exchange_rate
@@ -388,6 +508,142 @@ router.post('/billing-rates/disable', requireAuth, requireAdmin, async (req, res
   } catch (error) {
     Logger.error('[自动倍率] 停用失败:', error);
     res.status(500).json({ error: '自动倍率停用失败' });
+  }
+});
+
+router.get('/billing-rates/aliases', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await require('../../db/migrations/billing-rates').ensureBillingRatesSchema(pool);
+    const aliases = await pool.query(`SELECT a.*,m.name AS model_name,m.upstream_model_id,p.name AS provider_name
+      FROM billing_rate_model_aliases a
+      JOIN models m ON m.id=a.model_id
+      LEFT JOIN providers p ON p.id=m.provider
+      ORDER BY m.name`);
+    const unpriced = await pool.query(`SELECT m.id,m.name,m.upstream_model_id,p.name AS provider_name,m.model_multiplier,m.billing_mode,m.model_price,m.fixed_billing_unit
+      FROM models m LEFT JOIN providers p ON p.id=m.provider
+      WHERE m.enabled=TRUE AND NOT EXISTS (
+        SELECT 1 FROM billing_rate_quotes q WHERE q.model_id=m.id AND q.fetched_at >= NOW()-INTERVAL '14 days'
+      )
+      ORDER BY m.name LIMIT 200`);
+    const modelOptions = await pool.query(`SELECT m.id,m.name,m.upstream_model_id,p.name AS provider_name
+      FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.name LIMIT 1000`);
+    res.json({ aliases: aliases.rows, unpriced_models: unpriced.rows, models: modelOptions.rows });
+  } catch (error) {
+    Logger.error('[价格映射] 读取失败:', error);
+    res.status(500).json({ error: '价格映射读取失败' });
+  }
+});
+
+router.post('/billing-rates/aliases', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await require('../../db/migrations/billing-rates').ensureBillingRatesSchema(pool);
+    const normalized = normalizeAliasInput(req.body || {});
+    if (normalized.error) return res.status(400).json({ error: normalized.error });
+    const model = await pool.query('SELECT id FROM models WHERE id=$1', [normalized.value.model_id]);
+    if (!model.rows.length) return res.status(404).json({ error: '模型不存在' });
+    const alias = await upsertModelAlias(pool, normalized.value);
+    const rates = require('../../utils/automatic-billing-rates');
+    const sourceRefresh = await rates.refreshModelAliases(pool);
+    res.json({ success: true, alias, source_refresh: sourceRefresh });
+  } catch (error) {
+    Logger.error('[价格映射] 保存失败:', error);
+    res.status(400).json({ error: error.message || '价格映射保存失败' });
+  }
+});
+
+router.patch('/billing-rates/aliases/:modelId', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await require('../../db/migrations/billing-rates').ensureBillingRatesSchema(pool);
+    const modelId = String(req.params.modelId || '').trim();
+    const existing = await pool.query('SELECT * FROM billing_rate_model_aliases WHERE model_id=$1', [modelId]);
+    if (!existing.rows.length) return res.status(404).json({ error: '价格映射不存在' });
+    const merged = { ...existing.rows[0], ...(req.body || {}), model_id: modelId };
+    const normalized = normalizeAliasInput(merged, modelId);
+    if (normalized.error) return res.status(400).json({ error: normalized.error });
+    const alias = await upsertModelAlias(pool, normalized.value);
+    const rates = require('../../utils/automatic-billing-rates');
+    const sourceRefresh = await rates.refreshModelAliases(pool);
+    res.json({ success: true, alias, source_refresh: sourceRefresh });
+  } catch (error) {
+    Logger.error('[价格映射] 更新失败:', error);
+    res.status(400).json({ error: error.message || '价格映射更新失败' });
+  }
+});
+
+router.delete('/billing-rates/aliases/:modelId', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const modelId = String(req.params.modelId || '').trim();
+    await pool.query('DELETE FROM billing_rate_model_aliases WHERE model_id=$1', [modelId]);
+    const rates = require('../../utils/automatic-billing-rates');
+    const sourceRefresh = await rates.refreshModelAliases(pool);
+    res.json({ success: true, source_refresh: sourceRefresh });
+  } catch (error) {
+    Logger.error('[价格映射] 删除失败:', error);
+    res.status(500).json({ error: '价格映射删除失败' });
+  }
+});
+
+router.get('/billing-rates/model-suggestion', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const modelId = String(req.query.model_id || '').trim();
+    if (!modelId) return res.status(400).json({ error: '缺少 model_id' });
+    await require('../../db/migrations/billing-rates').ensureBillingRatesSchema(pool);
+    const modelResult = await pool.query(`SELECT m.id,m.name,m.upstream_model_id,m.model_multiplier,m.billing_mode,m.model_price,m.fixed_billing_unit,
+        m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed,COALESCE(p.models_dev_provider_id,'') AS models_dev_provider_id
+      FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.id=$1`, [modelId]);
+    if (!modelResult.rows.length) return res.status(404).json({ error: '模型不存在' });
+    const model = modelResult.rows[0];
+    const quoteResult = await pool.query(`SELECT q.source,q.upstream_model_id,q.currency,q.unit,q.input_price,q.output_price,q.cached_input_price,
+        q.pricing_mode,q.fixed_unit,q.fixed_price,q.fetched_at
+      FROM billing_rate_quotes q WHERE q.model_id=$1 AND q.fetched_at >= NOW()-INTERVAL '14 days'
+      ORDER BY q.source,q.fetched_at DESC LIMIT 10`, [modelId]);
+    let suggestion = null;
+    let candidates = [];
+    try {
+      const lookup = require('../../provider-lookup');
+      const index = await lookup.fetchProvidersIndex();
+      const target = model.upstream_model_id || model.name || model.id;
+      const metadata = lookup.resolveModelMetadata(index, {
+        models_dev_provider_id: model.models_dev_provider_id || '',
+      }, target);
+      const cost = metadata?.model?.cost;
+      if (cost && (cost.input != null || cost.output != null)) {
+        suggestion = {
+          source: 'models_dev',
+          provider_id: metadata.provider_id,
+          model_id: target,
+          currency: 'USD',
+          unit: 'per_million_tokens',
+          input: Number(cost.input) || 0,
+          output: Number(cost.output) || 0,
+          cached_input: cost.cache_read == null ? null : Number(cost.cache_read),
+          confidence: metadata.confidence || 'global',
+        };
+      }
+      candidates = lookup.findSimilarModelCandidates(index, target).map(candidate => ({
+        source: 'models_dev',
+        provider_id: candidate.provider_id,
+        model_id: candidate.model_id,
+        match: candidate.match,
+        currency: 'USD',
+        input: Number(candidate.cost.input) || 0,
+        output: Number(candidate.cost.output) || 0,
+        cached_input: candidate.cost.cache_read == null ? null : Number(candidate.cost.cache_read),
+      }));
+    } catch (lookupError) {
+      Logger.warn('[价格建议] models.dev 查询失败: ' + lookupError.message);
+    }
+    res.json({
+      model_id: model.id,
+      model_name: model.name,
+      has_quote: quoteResult.rows.length > 0,
+      quotes: quoteResult.rows,
+      suggestion,
+      candidates,
+    });
+  } catch (error) {
+    Logger.error('[价格建议] 查询失败:', error);
+    res.status(500).json({ error: '价格建议查询失败' });
   }
 });
 

@@ -135,6 +135,7 @@
           body: JSON.stringify({ id, upstream_model_id, alias, provider, series, description, benchmark_rankings, input_price_per_1k_tokens: 1.0, output_price_per_1k_tokens: 1.0, rate_limit_rpm, rate_limit_tpm, enabled, model_multiplier, cache_multiplier, thinking_model_id, non_thinking_model_id, forward_reasoning_effort, test_user_agent })
         });
 
+        const result = await response.json().catch(() => ({}));
         if (response.ok) {
           const cached = (this._providerOptionsCache || []).find(p => String(p.id) === String(provider));
           if (cached) cached.test_user_agent = test_user_agent;
@@ -142,6 +143,9 @@
           this._invalidateAdminProviderModelsCache();
           this._notifyModelsCatalogChanged();
           this.loadModels();
+          if (!id && result.id) {
+            await this.notifyNewModelPricing(result.id, upstream_model_id);
+          }
         } else {
           alert(t('保存失败'));
         }
@@ -149,6 +153,93 @@
         console.error(t('保存模型失败:'), error);
         alert(t('保存失败'));
       }
+    },
+
+    async notifyNewModelPricing(modelId, upstreamModelId) {
+      try {
+        const response = await fetch('/api/admin/billing-rates/model-suggestion?model_id=' + encodeURIComponent(modelId), { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.has_quote) return;
+        const suggestion = data.suggestion || null;
+        const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+        const fallbackCandidate = !suggestion && candidates.length ? { ...candidates[0], match: 'similar' } : null;
+        const applyTarget = suggestion || fallbackCandidate;
+        this._modelPriceNotice = { modelId, applyTarget };
+        const text = document.getElementById('modelPriceNoticeText');
+        const box = document.getElementById('modelPriceNoticeCandidates');
+        const applyBtn = document.getElementById('modelPriceApplySuggestionBtn');
+        const targetName = upstreamModelId || data.model_name || modelId;
+        const describe = item => (item.currency || 'USD') + ' ' + item.input + ' / ' + item.output + ' 每百万 token'
+          + (item.cached_input == null ? '' : '（缓存 ' + item.cached_input + '）');
+        if (text) {
+          text.textContent = suggestion
+            ? `模型「${targetName}」当前没有精确报价，已找到参考价：${describe(suggestion)}（来源 ${suggestion.source} / ${suggestion.provider_id || 'unknown'}）。当前按倍率 1 处理，是否采用该参考价？`
+            : `模型「${targetName}」当前没有公开报价，已尽量查找相近模型。当前按倍率 1 处理，你可以在自动倍率页面手工设置价格映射。`;
+        }
+        if (box) {
+          box.innerHTML = '';
+          if (suggestion) {
+            const line = document.createElement('div');
+            line.textContent = '建议参考价：' + describe(suggestion) + (suggestion.confidence ? '（置信度：' + suggestion.confidence + '）' : '');
+            box.append(line);
+          } else if (candidates.length) {
+            const title = document.createElement('div');
+            title.textContent = '相近候选（仅作参考，不会自动写入）：';
+            box.append(title);
+            candidates.slice(0, 5).forEach(candidate => {
+              const line = document.createElement('div');
+              line.style.fontSize = '12px';
+              line.style.marginTop = '4px';
+              line.textContent = `${candidate.provider_id} / ${candidate.model_id}：${describe(candidate)}（${candidate.match === 'family' ? '同系列' : '前缀相近'}）`;
+              box.append(line);
+            });
+          }
+        }
+        if (applyBtn) {
+          applyBtn.hidden = !applyTarget;
+          applyBtn.textContent = suggestion ? '采用建议参考价' : '采用第一个相近参考价';
+        }
+        this.showModal('modelPriceNoticeModal');
+      } catch (error) {
+        console.warn('查询新模型参考价失败:', error);
+      }
+    },
+
+    async resolveModelPriceNotice(action) {
+      const notice = this._modelPriceNotice;
+      this._modelPriceNotice = null;
+      if (action === 'apply' && notice?.applyTarget) {
+        const target = notice.applyTarget;
+        const body = {
+          model_id: notice.modelId,
+          mode: 'fixed',
+          pricing_mode: 'token',
+          currency: target.currency || 'USD',
+          unit: 'per_million_tokens',
+          input_price: target.input,
+          output_price: target.output,
+          cached_input_price: target.cached_input,
+          note: target.match ? '新增模型时管理员采用的相近参考价' : '新增模型时管理员采用的建议参考价',
+        };
+        try {
+          const response = await fetch('/api/admin/billing-rates/aliases', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            alert(data.error || t('保存参考价失败'));
+            return;
+          }
+          this.showToast?.('已保存价格映射，下次自动倍率预览或同步后生效', 'success');
+        } catch (error) {
+          alert(t('保存参考价失败'));
+          return;
+        }
+      }
+      this.closeModals();
     },
 
     async syncModelBenchmarks(button = null) {

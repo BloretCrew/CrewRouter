@@ -14,11 +14,11 @@ async function main() {
   const cluster = createIsolatedPostgres('billing-rates');
   const pool = new Pool({ ...cluster.connection, max: 4 });
   try {
-    const ensureBillingRatesSchema = new Function('pool', 'Logger', `${migrationSource.slice(migrationSource.indexOf('async function ensureBillingRatesSchema()'), migrationSource.indexOf('\n}\n') + 3)}; return ensureBillingRatesSchema;`)({ query: (...args) => pool.query(...args) }, {});
+    const ensureBillingRatesSchema = new Function('pool', 'Logger', `${migrationSource.slice(migrationSource.indexOf('async function ensureBillingRatesSchema('), migrationSource.indexOf('\n}\n') + 3)}; return ensureBillingRatesSchema;`)({ query: (...args) => pool.query(...args) }, {});
     await cluster.assertIsolation(pool);
     await pool.query(`
-      CREATE TABLE models (id varchar(100) PRIMARY KEY, name text, alias text DEFAULT '', series text DEFAULT '', icon_url text DEFAULT '', upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric(14,6) DEFAULT 1, cache_multiplier numeric(8,4) DEFAULT 1, image_ratio numeric(8,4) DEFAULT 1);
-      CREATE TABLE providers (id text PRIMARY KEY, name text, base_url text DEFAULT '', enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text DEFAULT 'order', models_dev_provider_id text);
+      CREATE TABLE models (id varchar(100) PRIMARY KEY, name text, alias text DEFAULT '', series text DEFAULT '', icon_url text DEFAULT '', upstream_model_id text, provider text, enabled boolean DEFAULT TRUE, model_multiplier numeric(14,6) DEFAULT 1, cache_multiplier numeric(8,4) DEFAULT 1, image_ratio numeric(8,4) DEFAULT 1, billing_mode varchar(20) DEFAULT 'ratio', model_price real DEFAULT 0);
+      CREATE TABLE providers (id text PRIMARY KEY, name text, base_url text DEFAULT '', enabled boolean DEFAULT TRUE, billing_rates_url text DEFAULT '', billing_rates_parser text DEFAULT '', api_key text DEFAULT '', api_keys jsonb, api_key_select_mode text DEFAULT 'order', key_mode text DEFAULT 'fixed', models_dev_provider_id text);
       CREATE TABLE settings (key text PRIMARY KEY, value jsonb, updated_at timestamptz DEFAULT now());
       CREATE TABLE usage_records (model_id varchar(100), prompt_tokens bigint, completion_tokens bigint, cached_tokens bigint, image_tokens bigint, weighted_tokens bigint, request_type text, created_at timestamptz DEFAULT now());
     `);
@@ -58,7 +58,7 @@ async function main() {
       quotes: source.id === 'p:p1' ? [{ model_id: 'm_disabled', upstream_model_id: 'upstream-disabled', currency: 'CNY', unit: 'per_million_tokens', input: 3, output: 5 }] : [],
       status: 'ok', error: null,
     }) });
-    assert.deepEqual(disabledSync.updatedSources, ['p:p1', 'openrouter', 'models_dev']);
+    assert.deepEqual(disabledSync.updatedSources, ['p:p1', 'openrouter', 'models_dev', 'alias']);
     assert.equal((await pool.query("SELECT input_price FROM billing_rate_quotes WHERE model_id='m_disabled' AND source='p:p1'")).rows[0].input_price, '3.0000000000', 'prices continue syncing while automatic multiplier updates are disabled');
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync, 'disabled price sync does not change model multipliers');
     assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_multiplier_history WHERE model_id='m_disabled'")).rows[0].count, 0);

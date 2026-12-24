@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { calculateCost, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
+const { calculateCost, fixedBillingQuantity, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { decodeResponse } = require('../protocol/bridge');
 const { normalizeQuote, normalizePerMillion, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, calculateTargetMultiplier } = require('../utils/automatic-billing-rates');
@@ -111,9 +111,22 @@ test('New API pricing ratios convert to USD per million tokens', () => {
   assert.equal(unitPriced.input, 5);
   assert.equal(unitPriced.output, 30);
   assert.equal(unitPriced.cached_input, 2);
-  // 固定按次/按秒/按字符计费、无 model_ratio 的条目不能换算成 token 单价
-  assert.equal(normalizeQuote('p:tokenrouter', { model_name: 'kling-v3', quota_type: 1, model_ratio: 0, model_price: 1.68 }), null);
-  assert.equal(normalizeQuote('p:openlux', { model_name: 'eleven_v3', quota_type: 0, model_ratio: 40, completion_ratio: 1, billing_unit: '10k_chars' }), null);
+  // 固定按次/按秒/按字符计费的 New API 条目生成固定单价报价
+  const perCall = normalizeQuote('p:tokenrouter', { model_name: 'kling-v3', quota_type: 1, model_ratio: 0, model_price: 1.68 });
+  assert.equal(perCall.pricing_mode, 'fixed');
+  assert.equal(perCall.fixed_unit, 'call');
+  assert.equal(perCall.fixed_price, 1.68);
+  assert.equal(perCall.unit, 'per_call');
+  const perChar = normalizeQuote('p:openlux', { model_name: 'eleven_v3', quota_type: 0, model_ratio: 40, completion_ratio: 1, billing_unit: '10k_chars', unit_price: 0.4 });
+  assert.equal(perChar.pricing_mode, 'fixed');
+  assert.equal(perChar.fixed_unit, '10k_chars');
+  assert.equal(perChar.fixed_price, 0.4);
+  // quota_type=1 但带有效 model_ratio 的 1M_tokens 实时模型仍按 token 价解析
+  const realtime = normalizeQuote('p:openlux', { model_name: 'qwen3.8-omni-flash-realtime', quota_type: 1, model_ratio: 0.115, completion_ratio: 3.04347826087, billing_unit: '1M_tokens', unit_price: 0.23 });
+  assert.equal(realtime.input, 0.23);
+  assert.ok(Math.abs(realtime.output - 0.7) < 1e-9);
+  // billing_unit=1M_tokens 与 quota_type=1 且 model_ratio=0 冲突，无法判断计费单位时不自动套用
+  assert.equal(normalizeQuote('p:openlux', { model_name: 'doubao-seedance', quota_type: 1, model_ratio: 0, model_price: 0.01, billing_unit: '1M_tokens', unit_price: 7 }), null);
   assert.equal(normalizeQuote('p:openlux', { model_name: 'free-less', quota_type: 0, model_ratio: 0, completion_ratio: 1 }), null);
 });
 
@@ -583,7 +596,7 @@ test('automatic billing rates use upstream image tokens as ordinary input', () =
 
 test('automatic multiplier application normalizes image ratio to one', async () => {
   const source = require('node:fs').readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
-  assert.match(source, /UPDATE models SET model_multiplier=\$2,cache_multiplier=COALESCE\(\$4,cache_multiplier\),image_ratio=1,automatic_billing_rates_enabled=TRUE/);
+  assert.match(source, /UPDATE models SET model_multiplier=\$2,cache_multiplier=COALESCE\(\$4,cache_multiplier\),image_ratio=1,billing_mode='ratio',fixed_billing_unit='',automatic_billing_rates_enabled=TRUE/);
   const fs = require('node:fs');
   const modelUpsert = fs.readFileSync(require.resolve('../routes/admin/models'), 'utf8');
   assert.match(modelUpsert, /image_ratio = CASE[\s\S]*WHEN models.automatic_billing_rates_enabled THEN 1.0[\s\S]*ELSE EXCLUDED.image_ratio/);
@@ -828,4 +841,71 @@ test('provider price catalogs fall back to unique same-name pricing for routing 
     { id: 'qwenwork-intl/glm-5.3', pricing: { prompt: '0.000003', completion: '0.000004' } },
   ], [{ id: 'alias-glm', upstream_model_id: 'auto/glm-5.3' }], { allowBasenameFallback: true });
   assert.equal(conflicting.length, 0);
+});
+
+test('fixed billing mode charges per call, second, character block, and image', () => {
+  const base = { billing_mode: 'fixed', fixed_billing_unit: 'call', model_price: 2.5, model_multiplier: 1 };
+  const call = calculateCost(base, { promptTokens: 999999, completionTokens: 999999 });
+  assert.equal(call.pointsCost, 2.5);
+  assert.equal(call.weightedTokens, 2500000);
+  assert.equal(call.equivalentRequests, 1);
+  assert.equal(call.breakdown.pricingMode, 'fixed');
+
+  const second = calculateCost({ billing_mode: 'fixed', fixed_billing_unit: 'second', model_price: 0.1 }, {}, { duration: 5 });
+  assert.equal(second.pointsCost, 0.5);
+  assert.equal(second.equivalentRequests, 5);
+
+  const chars = calculateCost({ billing_mode: 'fixed', fixed_billing_unit: '10k_chars', model_price: 1.2 }, {}, { input: 'x'.repeat(10001) });
+  assert.equal(chars.equivalentRequests, 2);
+  assert.equal(chars.pointsCost, 2.4);
+
+  const images = calculateCost({ billing_mode: 'fixed', fixed_billing_unit: 'image', model_price: 0.04 }, {}, { n: 3 });
+  assert.equal(images.equivalentRequests, 3);
+  assert.equal(images.pointsCost, 0.12);
+
+  assert.equal(fixedBillingQuantity('second', {}, {}), 1);
+  assert.equal(fixedBillingQuantity('10k_chars', {}, { prompt: 'hello' }), 1);
+  assert.equal(fixedBillingQuantity('call', { billingQuantity: 2 }, {}), 2);
+});
+
+test('selectQuote prioritizes alias mapping and accepts fixed-price quotes', () => {
+  const now = new Date().toISOString();
+  const rates = new Map([['USD', { rate: 7 }]]);
+  const fixed = {
+    source: 'alias', model_id: 'local', currency: 'USD', unit: 'per_call',
+    pricing_mode: 'fixed', fixed_unit: 'call', fixed_price: 0.3,
+    input_price: 0, output_price: 0, fetched_at: now,
+  };
+  const providerToken = {
+    source: 'p:provider', provider_id: 'provider', model_id: 'local', currency: 'USD',
+    unit: 'per_million_tokens', input_price: 2, output_price: 10, fetched_at: now,
+  };
+  const selectedFixed = selectQuote([providerToken, fixed], rates);
+  assert.equal(selectedFixed.pricingMode, 'fixed');
+  assert.equal(selectedFixed.source.id, 'alias');
+  assert.equal(Number(selectedFixed.quote.fixed_price), 0.3);
+  const selectedToken = selectQuote([providerToken], rates);
+  assert.equal(selectedToken.pricingMode, 'token');
+  assert.equal(selectedToken.rate, 7);
+  // 固定单价缺少有效单位或价格为负时跳过
+  assert.equal(selectQuote([{ ...fixed, fixed_unit: 'bogus' }], rates), null);
+  assert.equal(selectQuote([{ ...fixed, fixed_price: -1 }], rates), null);
+});
+
+test('similar model lookup returns family candidates for admin confirmation only', () => {
+  const { findSimilarModelCandidates } = require('../provider-lookup');
+  const index = {
+    'provider-a': { models: {
+      'vendor/gpt-6.3-astra': { cost: { input: 8, output: 40 } },
+      'other/unrelated': { cost: { input: 1, output: 2 } },
+    } },
+    'provider-b': { models: {
+      'qwork/gpt-6.3-astra-low': { cost: { input: 8, output: 40 } },
+    } },
+  };
+  const candidates = findSimilarModelCandidates(index, 'vendor/gpt-6.3-astra-low');
+  assert.ok(candidates.length >= 2);
+  assert.ok(candidates.every(candidate => /astra/.test(candidate.model_id)));
+  assert.ok(candidates.some(candidate => candidate.provider_id === 'provider-a' && candidate.model_id === 'vendor/gpt-6.3-astra'));
+  assert.equal(findSimilarModelCandidates(index, 'vendor/unknown-model').length, 0);
 });
