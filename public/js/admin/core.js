@@ -651,6 +651,10 @@
     },
 
     async loadPage(page, options = {}) {
+      // 已迁移到共享 feature 的页面统一交由 CrewFeatures 挂载与驱动
+      if (window.CrewFeatures && await CrewFeatures.mountForPage(page, this, `${page}Page`)) {
+        return;
+      }
       // 清除自动刷新定时器
       if (this._statsRefreshTimer) {
         clearInterval(this._statsRefreshTimer);

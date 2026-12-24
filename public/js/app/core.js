@@ -451,6 +451,14 @@
     },
 
     async loadPage(page) {
+      // 已迁移到共享 feature 的页面统一交由 CrewFeatures 挂载与驱动
+      if (window.CrewFeatures) {
+        const handled = await CrewFeatures.mountForPage(page, this, `${page}Page`);
+        if (handled) {
+          if (page === 'prompts') await this.loadInjectPrompts();
+          return;
+        }
+      }
       // 离开页面时统一清理刷新定时器，避免后台继续请求并改写隐藏页面。
       if (this._statsRefreshTimer) {
         clearInterval(this._statsRefreshTimer);

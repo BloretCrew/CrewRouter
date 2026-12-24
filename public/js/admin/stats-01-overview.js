@@ -185,9 +185,14 @@
       if (tab === 'traffic') {
         window.CrewRouterTraffic?.load();
       }
-      if (tab === 'logs' && !this._usageLogsLoaded) {
-        this.loadUsageLogs(1);
-        this._usageLogsLoaded = true;
+      if (tab === 'logs') {
+        if (window.CrewFeatures) {
+          CrewFeatures.mountForPage('statsTabLogs', 'admin', 'statsTabLogs', { scope: 'team', hostTag: 'admin' });
+          this._usageLogsLoaded = true;
+        } else if (!this._usageLogsLoaded) {
+          this.loadUsageLogs(1);
+          this._usageLogsLoaded = true;
+        }
       }
 
       // 切换到供应商或组织分析 tab 时重新渲染图表（Chart.js 需要 canvas 可见才能正确计算尺寸）

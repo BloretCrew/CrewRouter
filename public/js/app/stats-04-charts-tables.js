@@ -465,7 +465,11 @@
         this.loadLatencyStats();
       }
       if (tab === 'logs') {
-        this.loadUsageLogs(this.usageLogPage || 1);
+        if (window.CrewFeatures) {
+          CrewFeatures.mountForPage('statsTabLogs', 'app', 'statsTabLogs', { scope: 'personal', hostTag: 'app' });
+        } else {
+          this.loadUsageLogs(this.usageLogPage || 1);
+        }
       }
     }
   });

@@ -1,0 +1,126 @@
+/* 共享 Feature 页面通用样式（personal / team 同一实现共用） */
+
+.cr-audit-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px;
+  margin-block-end: 16px;
+  border-radius: var(--lg-radius-pill, 999px);
+  background: var(--lg-group-bg, var(--blora-color-surface-raised));
+}
+
+.cr-audit-controls .cr-audit-search {
+  min-height: 36px;
+  border-radius: var(--lg-radius-pill, 999px);
+}
+
+.cr-audit-controls blora-select {
+  display: block;
+  min-inline-size: 10rem;
+  inline-size: 10rem;
+}
+
+.cr-audit-controls blora-select::part(trigger) {
+  min-height: 36px;
+  border-radius: var(--lg-radius-pill, 999px);
+}
+
+.cr-audit-controls .blora-button {
+  --blora-button-height: 36px;
+  min-height: 36px;
+}
+
+.cr-feature-host .prompt-detail-tabs .blora-button {
+  min-height: 2.5rem;
+}
+
+.cr-feature-host .prompt-refs-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.cr-feature-host .prompt-refs-table th,
+.cr-feature-host .prompt-refs-table td {
+  padding: 0.625rem 0.75rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--lg-divider, var(--border));
+}
+
+.cr-feature-host .prompt-detail-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--lg-divider, var(--border));
+}
+
+.cr-feature-host .prompt-detail-label {
+  color: var(--lg-fg-secondary, var(--muted-foreground));
+  font-size: 13px;
+}
+
+.cr-feature-host .prompt-detail-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.cr-feature-host .prompt-detail-full-content {
+  max-height: min(55dvh, 38rem);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--lg-divider, var(--border));
+  border-radius: 12px;
+  background: var(--lg-group-bg, var(--blora-color-surface-raised));
+  font: 13px/1.6 var(--lg-font-mono, monospace);
+}
+
+.cr-feature-host .prompt-detail-copy,
+.cr-feature-host .prompt-detail-pagination {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.cr-feature-host .prompt-detail-pagination {
+  justify-content: flex-end;
+}
+
+.cr-feature-host .prompt-refs-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--lg-divider, var(--border));
+  border-radius: 12px;
+}
+
+@media (max-width: 640px) {
+  .cr-audit-controls {
+    width: 100%;
+    border-radius: 20px;
+  }
+  .cr-audit-controls .cr-audit-search {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .cr-audit-controls blora-select {
+    flex: 1 1 9rem;
+  }
+  .cr-feature-host .prompt-detail-row {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .cr-feature-host .prompt-detail-pagination {
+    justify-content: space-between;
+  }
+  .cr-feature-host .prompt-refs-scroll {
+    max-width: calc(100vw - 4rem);
+  }
+}

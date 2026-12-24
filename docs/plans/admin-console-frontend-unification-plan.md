@@ -1,7 +1,7 @@
 # 管理后台与用户控制台前端统一规划
 
-> 状态：草案，待确认。
-> 日期：2026-12-24。
+> 状态：进行中（阶段 0 与阶段 1 的「提示词 / 操作日志」已落地并测试通过；调用记录也已统一）。
+> 日期：2026-12-24（最近更新：2026-12-24 实施记录见 §7）。
 > 范围：前端（`public/pages`、`public/js/app`、`public/js/admin`、`public/js/shared` 及对应 CSS）。服务端 API 合并列为可选收尾项。
 
 ## 1. 背景与现状
@@ -177,3 +177,39 @@ CrewFeatures.define('prompts', {
 2. `/admin` 与 `/console` 是否都保留（老书签与外部链接），还是最后收敛为一个 `/console`？
 3. 服务端 API 是否跟随合并（统一 scope 中间件），还是只做前端适配层？
 4. 模型库的 team / personal 是最终合成一个页面按 scope 渲染，还是各自独立视图但复用组件（可先复用组件，组件稳定后再合并页面）？
+
+
+## 7. 实施进展记录（2026-12-24）
+
+已完成：
+
+- 阶段 0 基础层：
+  - `public/js/shared/feature-registry.js`：`CrewFeatures` 注册表、生命周期（`mount / onShow / onHide / destroy`）、多宿主与显式 scope 管理、prototype 兼容桥（`installBridge`）。
+  - `public/js/shared/api-client.js`：`CrewApiClient.forScope(scope)`，统一请求 `prompts`、`audit`、`usageLogs` 资源并归一化 `items` / `logs` 分页返回。
+  - `public/js/shared/ui.js` 与 `public/css/features-shared.css`：共享转义、加载占位、相对时间、来源徽章、分页 HTML 与弹窗控制，以及两端一致的筛选/详情样式。
+- 阶段 1 试点（部分）与调用记录：
+  - `features/prompts`：统一个人/管理端「历史自定义提示词」列表与三页详情弹窗（team 显示「关联用户」与用户列，personal 只显示自身字段）。个人端「注入提示词」管理保留在 `js/app/prompts.js`（个人 Key 专属能力）。
+  - `features/audit`：统一个人/管理端「操作日志」，含资源类型筛选、搜索、刷新、分页与详情展开（personal 原先隐藏 `section-header` 中的筛选行，现已统一为独立可见筛选条）。
+  - `features/usage-logs`：统一统计页「调用记录」子页签（列表、筛选、分页、CSV 导出、详情弹窗、脱敏与自定义提示词片段）。team 显示用户/供应商/延迟列与用户筛选，personal 显示系列/API Key/缓存命中列。
+- 旧实现清理：删除 `js/admin/logs-01-usage-logs.js`、`js/admin/logs-02-audit.js`、`js/admin/logs-03-custom-prompts.js`；精简 `js/app/usage-logs.js` 与 `js/app/prompts.js`，保留个人专属注入提示词与客户端来源元数据方法。
+- 测试：
+  - `scripts/test-feature-registry.js`（node:test 单元测试）
+  - `scripts/test-shared-features-prompts-audit-browser.js`
+  - `scripts/test-shared-usage-logs-browser.js`
+  - 既有 `test-model-identity-browser.js`（214 项断言）、`test-prompts-audit-browser.js`、`test-console-prompt-filters-browser.js`、`test-admin-prompt-detail-pages-browser.js`、`test-admin-audit-resource-filter-browser.js` 全部通过。
+  - 注：`scripts/test-admin-audit-log-responsive-browser.js` 在改动前的基线代码上同样失败（测试字符串嵌套转义与 `pre` 文本断言存在固有竞争/缺陷），未作为回归门槛。
+
+实施中验证的重要经验：
+
+1. 本项目静态文件响应头为 `Cache-Control: max-age=31536000, immutable`，修改任何已有 JS/CSS 文件都必须同步更新 HTML 中的 `?v=` 参数，否则浏览器继续使用缓存旧版。
+2. 顶部 `const` 声明的脚本变量（如 `ModelIdentity`）不在 `window` 上，共享脚本中不能直接写 `window.ModelIdentity`，需用 `typeof ModelIdentity !== 'undefined'` 引用。
+3. feature 内部不要依赖 HTML 静态 `onclick` 之外的隐式绑定；若保留 `onclick` 属性做旧测试/书签兼容，请通过宿主 prototype 桥（`installBridge`）调用 feature 实例方法。
+4. `features/prompts` 与 `features/audit` 曾在 `mount` 返回 Promise 时与宿主启动期 hash 重入产生重复加载，已在 registry 中改为同步执行 DOM mount 并对已可见实例去重。
+
+未完成（后续阶段）：
+
+- 阶段 1 剩余：策略中心（`adminPolicies` 管理策略 vs 个人端 `policyCenter` 安全与策略视图，二者定位不完全相同，需先对齐信息架构）。
+- 阶段 2 剩余：统计概览、趋势、多维筛选、延迟分析面板（目前 `stats-bento-desktop.js`、`stats-mobile-ios27.js`、`multi-dimension-chart.js` 已共享，概览卡片与 tab 骨架仍分两套）。
+- 阶段 3：模型库（卡片与筛选器部分共享，列表与绑定逻辑仍分两套）。
+- 阶段 4：设置中心表单原语抽取。
+- 阶段 5：单壳 `pages/app.html` 与 `/console`、`/admin` 统一入口。

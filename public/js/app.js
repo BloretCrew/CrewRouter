@@ -194,6 +194,11 @@ _uptimeCacheTtlMs = 15 * 60 * 1000;
 
 // Domain methods live in public/js/app/ (loaded by the page before this file).
 Object.assign(ConsoleApp.prototype, window.__CR_CONSOLE_PARTS || {});
+if (window.CrewFeatures) {
+    CrewFeatures.installBridge(ConsoleApp.prototype, 'prompts', 'personal', 'app');
+    CrewFeatures.installBridge(ConsoleApp.prototype, 'auditLogs', 'personal', 'app');
+    CrewFeatures.installBridge(ConsoleApp.prototype, 'statsTabLogs', 'personal', 'app');
+}
 
 const app = new ConsoleApp();
 window.app = app;

@@ -271,6 +271,11 @@ _adminAuditLogPage = 1;
 
 // Domain methods live in public/js/admin/ (loaded by the page before this file).
 Object.assign(AdminApp.prototype, window.__CR_ADMIN_PARTS || {});
+if (window.CrewFeatures) {
+    CrewFeatures.installBridge(AdminApp.prototype, 'adminPrompts', 'team', 'admin');
+    CrewFeatures.installBridge(AdminApp.prototype, 'adminAuditLogs', 'team', 'admin');
+    CrewFeatures.installBridge(AdminApp.prototype, 'statsTabLogs', 'team', 'admin');
+}
 
 // 初始化应用
 let adminApp;
