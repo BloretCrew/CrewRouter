@@ -52,108 +52,31 @@
 
   Object.assign(parts, {
     showSettingsOverview(options = {}) {
-      const shell = document.querySelector('#settingsPage .settings-shell');
-      if (!shell) return;
-      const state = settingsShellState(shell);
-      if (!this._isCompactSettingsViewport()) {
-        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
-          || state.navItems.find(item => !item.hidden);
-        if (current) {
-          if (shell.dataset.settingsView !== 'detail') {
-            this.showSettingsCategory(current.dataset.settingsCategory, { skipHistory: options.preserveCategory === true });
-          }
-          return;
-        }
-      }
-      shell.dataset.settingsView = 'list';
-      this._settingsExpandCategory = null;
-      setSettingsActive(state, null);
-      this._activeSettingsCategory = null;
-      if (!options.preserveCategory) this._writeSettingsQuery(null);
-      const title = settingsTitle(state, 'settingsDetailTitle');
-      if (title) title.textContent = '';
-      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
+      return window.SettingsShellController?.showOverview('personal', this, options);
     },
 
     closeSettingsDetail(options = {}) {
-      const shell = document.querySelector('#settingsPage .settings-shell');
-      if (!shell) return;
-      const state = settingsShellState(shell);
-      if (!this._isCompactSettingsViewport()) {
-        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
-          || state.navItems.find(item => !item.hidden);
-        if (current) {
-          this.showSettingsCategory(current.dataset.settingsCategory, { skipHistory: options.keepCategory === true });
-          return;
-        }
-      }
-      shell.dataset.settingsView = 'list';
-      this._settingsExpandCategory = null;
-      setSettingsActive(state, null);
-      const title = settingsTitle(state, 'settingsDetailTitle');
-      if (title) title.textContent = '';
-      this._activeSettingsCategory = null;
-      if (!options.keepCategory) this._writeSettingsQuery(null);
-      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
+      return window.SettingsShellController?.closeDetail('personal', this, options);
     },
 
     isSettingsDetailOpen() {
-      return document.querySelector('#settingsPage .settings-shell')?.dataset.settingsView === 'detail';
+      return !!window.SettingsShellController?.isDetailOpen('personal');
     },
 
     _isCompactSettingsViewport() {
-      if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 640px)').matches;
-      return Number(window.innerWidth) <= 640;
+      return window.SettingsShellController ? window.SettingsShellController.isCompact() : Number(window.innerWidth) <= 640;
     },
 
     showSettingsCategory(category, options = {}) {
-      const shell = document.querySelector('#settingsPage .settings-shell');
-      if (!shell || !category) return false;
-      category = settingsAliases[category] || category;
-      const state = settingsShellState(shell);
-      const navItem = state.navByCategory.get(category);
-      const panel = state.panelByCategory.get(category);
-      if (!panel || !navItem || navItem.hidden) return false;
-      const previousCategory = this._activeSettingsCategory;
-      setSettingsActive(state, category);
-      if (previousCategory === category && shell.dataset.settingsView === 'detail'
-          && !panel.hidden && navItem.classList.contains('is-active')) {
-        if (!options.skipHistory) this._writeSettingsQuery(category);
-        if (this._settingsCategoryLoaded?.[category]) this._loadSettingsCategory(category, options);
-        window.dispatchEvent(new CustomEvent('crewrouter:settings-category', { detail: { category } }));
-        return true;
-      }
-      this._activeSettingsCategory = category;
-      this._settingsExpandCategory = null;
-      shell.dataset.settingsView = 'detail';
-      const title = settingsTitle(state, 'settingsDetailTitle');
-      if (title) {
-        const nextTitle = categoryTitleShell(navItem).textContent?.trim() || '';
-        if (title.textContent !== nextTitle) title.textContent = nextTitle;
-      }
-      if (!options.skipHistory) this._writeSettingsQuery(category);
-      this._loadSettingsCategory(category, options);
-      window.CrewRouterLiquid?.requestScan?.([shell.querySelector('.settings-sidebar'), shell.querySelector('.settings-content')].filter(Boolean), { skipLenses: true, skipDroplets: true });
-      if (category === 'interface') window.CrewThemes?.refreshPickers?.();
-      if (category === 'desktop') this.loadDesktopSettingsEmbed();
-      window.dispatchEvent(new CustomEvent('crewrouter:settings-category', { detail: { category } }));
-      return true;
+      return window.SettingsShellController?.showCategory('personal', this, category, options);
     },
 
     _settingsQueryUrl(category) {
-      const params = new URLSearchParams(location.search);
-      if ((category || null) === params.get('settings')) return `${location.pathname}${location.search}${location.hash}`;
-      if (category) params.set('settings', category);
-      else params.delete('settings');
-      const query = params.toString();
-      return `${location.pathname}${query ? `?${query}` : ''}${location.hash}`;
+      return window.SettingsShellController?.queryUrl(category, 'personal');
     },
 
     _writeSettingsQuery(category) {
-      const next = this._settingsQueryUrl(category);
-      const current = `${location.pathname}${location.search}${location.hash}`;
-      if (next === current) return;
-      history.replaceState(null, '', next);
+      return window.SettingsShellController?.writeQuery(category, 'personal');
     },
 
     _loadSettingsCategory(category, options = {}) {
@@ -1080,6 +1003,13 @@
         statusEl.textContent = t('修改密码失败，请稍后重试');
         statusEl.style.color = 'var(--destructive)';
       }
+    }
+  });
+
+  window.SettingsShellController?.setConfig('personal', {
+    aliases: settingsAliases,
+    onCategoryExtra(category, host) {
+      if (category === 'desktop' && typeof host.loadDesktopSettingsEmbed === 'function') host.loadDesktopSettingsEmbed();
     }
   });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

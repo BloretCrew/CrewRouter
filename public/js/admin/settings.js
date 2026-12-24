@@ -456,103 +456,31 @@
     },
 
     showAdminSettingsOverview(options = {}) {
-      const shell = document.querySelector('#adminSettingsPage .settings-shell');
-      if (!shell) return;
-      const state = adminSettingsShellState(shell);
-      if (!this._isCompactAdminSettingsViewport()) {
-        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
-          || state.navItems.find(item => !item.hidden);
-        if (current) {
-          if (shell.dataset.settingsView !== 'detail') {
-            this.showAdminSettingsCategory(current.dataset.adminSettingsCategory, { skipHistory: options.preserveCategory === true });
-          }
-          return;
-        }
-      }
-      shell.dataset.settingsView = 'list';
-      setAdminSettingsActive(state, null);
-      this._activeAdminSettingsCategory = null;
-      const title = adminSettingsTitle(state, 'adminSettingsDetailTitle');
-      if (title) title.textContent = '';
-      if (!options.preserveCategory) this._writeAdminSettingsQuery(null);
-      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
+      return window.SettingsShellController?.showOverview('team', this, options);
     },
 
     closeAdminSettingsDetail(options = {}) {
-      const shell = document.querySelector('#adminSettingsPage .settings-shell');
-      if (!shell) return;
-      const state = adminSettingsShellState(shell);
-      if (!this._isCompactAdminSettingsViewport()) {
-        const current = state.navItems.find(item => item.classList.contains('is-active') && !item.hidden)
-          || state.navItems.find(item => !item.hidden);
-        if (current) {
-          this.showAdminSettingsCategory(current.dataset.adminSettingsCategory, { skipHistory: options.keepCategory === true });
-          return;
-        }
-      }
-      shell.dataset.settingsView = 'list';
-      setAdminSettingsActive(state, null);
-      this._activeAdminSettingsCategory = null;
-      const title = adminSettingsTitle(state, 'adminSettingsDetailTitle');
-      if (title) title.textContent = '';
-      if (!options.keepCategory) this._writeAdminSettingsQuery(null);
-      window.CrewRouterLiquid?.requestScan?.(shell, { skipLenses: true, skipDroplets: true });
+      return window.SettingsShellController?.closeDetail('team', this, options);
     },
 
     isAdminSettingsDetailOpen() {
-      return document.querySelector('#adminSettingsPage .settings-shell')?.dataset.settingsView === 'detail';
+      return !!window.SettingsShellController?.isDetailOpen('team');
     },
 
     _isCompactAdminSettingsViewport() {
-      if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 640px)').matches;
-      return Number(window.innerWidth) <= 640;
+      return window.SettingsShellController ? window.SettingsShellController.isCompact() : Number(window.innerWidth) <= 640;
     },
 
     _adminSettingsQueryUrl(category) {
-      const params = new URLSearchParams(location.search);
-      if ((category || null) === params.get('adminSettings')) return `${location.pathname}${location.search}${location.hash}`;
-      if (category) params.set('adminSettings', category);
-      else params.delete('adminSettings');
-      const query = params.toString();
-      return `${location.pathname}${query ? `?${query}` : ''}${location.hash}`;
+      return window.SettingsShellController?.queryUrl(category, 'team');
     },
 
     _writeAdminSettingsQuery(category) {
-      const next = this._adminSettingsQueryUrl(category);
-      const current = `${location.pathname}${location.search}${location.hash}`;
-      if (next === current) return;
-      history.replaceState(null, '', next);
+      return window.SettingsShellController?.writeQuery(category, 'team');
     },
 
     showAdminSettingsCategory(category, options = {}) {
-      const shell = document.querySelector('#adminSettingsPage .settings-shell');
-      if (!shell || !category) return false;
-      category = adminSettingsAliases[category] || category;
-      const state = adminSettingsShellState(shell);
-      const navItem = state.navByCategory.get(category);
-      const panel = state.panelByCategory.get(category);
-      if (!panel || !navItem) return false;
-      const previousCategory = this._activeAdminSettingsCategory;
-      setAdminSettingsActive(state, category);
-      if (previousCategory === category && shell.dataset.settingsView === 'detail'
-          && !panel.hidden && navItem.classList.contains('is-active')) {
-        if (!options.skipHistory) this._writeAdminSettingsQuery(category);
-        if (this._adminSettingsCategoryLoaded?.[category]) this._loadAdminSettingsCategory(category, options);
-        window.dispatchEvent(new CustomEvent('crewrouter:admin-settings-category', { detail: { category } }));
-        return true;
-      }
-      this._activeAdminSettingsCategory = category;
-      shell.dataset.settingsView = 'detail';
-      const title = adminSettingsTitle(state, 'adminSettingsDetailTitle');
-      if (title) {
-        const nextTitle = navItem.querySelector('strong')?.textContent?.trim() || navItem.textContent.trim();
-        if (title.textContent !== nextTitle) title.textContent = nextTitle;
-      }
-      if (!options.skipHistory) this._writeAdminSettingsQuery(category);
-      this._loadAdminSettingsCategory(category, options);
-      window.CrewRouterLiquid?.requestScan?.([shell.querySelector('.settings-sidebar'), shell.querySelector('.settings-content')].filter(Boolean), { skipLenses: true, skipDroplets: true });
-      window.dispatchEvent(new CustomEvent('crewrouter:admin-settings-category', { detail: { category } }));
-      return true;
+      return window.SettingsShellController?.showCategory('team', this, category, options);
     },
 
     async _loadAdminSettingsCache(force = false) {
@@ -1901,5 +1829,9 @@
         alert(t('回调地址已复制'));
       }
     }
+  });
+
+  window.SettingsShellController?.setConfig('team', {
+    aliases: adminSettingsAliases
   });
 })(window.__CR_ADMIN_PARTS = window.__CR_ADMIN_PARTS || {});

@@ -1,6 +1,6 @@
 # 管理后台与用户控制台前端统一规划
 
-> 状态：进行中（阶段 0 与阶段 1 的「提示词 / 操作日志」已落地并测试通过；调用记录也已统一）。
+> 状态：进行中（已落地：共享基础层；提示词列表/详情、操作日志、调用记录、延迟分析子页签统一为共享 feature；设置中心分栏壳控制器双端共用）。
 > 日期：2026-12-24（最近更新：2026-12-24 实施记录见 §7）。
 > 范围：前端（`public/pages`、`public/js/app`、`public/js/admin`、`public/js/shared` 及对应 CSS）。服务端 API 合并列为可选收尾项。
 
@@ -209,7 +209,11 @@ CrewFeatures.define('prompts', {
 未完成（后续阶段）：
 
 - 阶段 1 剩余：策略中心（`adminPolicies` 管理策略 vs 个人端 `policyCenter` 安全与策略视图，二者定位不完全相同，需先对齐信息架构）。
-- 阶段 2 剩余：统计概览、趋势、多维筛选、延迟分析面板（目前 `stats-bento-desktop.js`、`stats-mobile-ios27.js`、`multi-dimension-chart.js` 已共享，概览卡片与 tab 骨架仍分两套）。
+- 阶段 2 剩余：统计概览卡片、每日/模型/成员等趋势图表页签（延迟分析子页签已由 `features/stats-latency` 统一；多维自选分析面板已由 `public/js/multi-dimension-chart.js` 共享，管理端专属多维组合面板仍保留在 admin）。
 - 阶段 3：模型库（卡片与筛选器部分共享，列表与绑定逻辑仍分两套）。
-- 阶段 4：设置中心表单原语抽取。
+- 阶段 4 剩余：设置分类表单控件与保存流程统一（设置分栏壳控制器 `SettingsShellController` 已抽成 `features/settings/shell-controller.js`，两端概览/详情切换、移动端返回、URL query 同步已共用）。
 - 阶段 5：单壳 `pages/app.html` 与 `/console`、`/admin` 统一入口。
+
+补充完成（第二次提交）：
+- `features/stats-latency`：两端统计页「延迟分析」子页签统一实现（8 项概览卡、TTFT/TPS 图表、模型与供应商延迟表、限流状态表；供应商表两端均可显示）。
+- `features/settings/shell-controller.js`（`SettingsShellController`）：两端设置中心分栏导航统一控制，保留各自分类内容加载逻辑。

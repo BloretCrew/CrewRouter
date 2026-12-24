@@ -462,7 +462,11 @@
         this.loadMessageStats();
       }
       if (tab === 'latency') {
-        this.loadLatencyStats();
+        if (window.CrewFeatures) {
+          CrewFeatures.mountForPage('statsTabLatency', 'app', 'statsTabLatency', { scope: 'personal', hostTag: 'app' });
+        } else {
+          this.loadLatencyStats();
+        }
       }
       if (tab === 'logs') {
         if (window.CrewFeatures) {

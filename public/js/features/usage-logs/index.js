@@ -247,7 +247,7 @@
               const tokenSub = [`${t('入')}${bigNum(promptTokens)}`, `${t('出')}${bigNum(completionTokens)}`, cachedTokens > 0 ? `${t('缓存')}${bigNum(cachedTokens)} (${cacheRate}%)` : null].filter(Boolean).join(' · ');
               const seriesLine = log.series ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;">${esc(log.series)}</div>` : '';
               const keyHint = log.key_prefix ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;"><code style="font-size:11px;">${esc(log.key_prefix)}****</code>${log.key_name ? ` ${esc(log.key_name)}` : ''}</div>` : '';
-              return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" title="${t('点击查看详情')}">
+              return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" title="${t('点击查看详情')}" onclick="${ctx.isTeam ? 'adminApp' : 'app'}.showUsageDetail(${idx})">
                 <td style="white-space:nowrap;">${esc(fmtTime(log.created_at))}</td>
                 <td class="cell-clip-sm" title="${esc(log.username || String(log.user_id || ''))}">${esc(log.username || String(log.user_id || '-'))}</td>
                 <td style="white-space:normal;overflow-wrap:anywhere;" title="${esc(modelLabel(log))}"><div style="font-weight:500;">${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${seriesLine}${keyHint}</td>
@@ -263,7 +263,7 @@
             const cacheDisplay = cachedTokens > 0
               ? `<span style="color:var(--success);" title="${cachedTokens.toLocaleString()}">${bigNum(cachedTokens)}</span> <span style="font-size:11px;color:var(--muted-foreground);">(${cacheRate}%)</span>`
               : '<span style="color:var(--muted-foreground);">-</span>';
-            return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}">
+            return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" onclick="app.showUsageDetail(${idx})">
               <td style="white-space:nowrap;">${esc(fmtTime(log.created_at))}</td>
               <td style="white-space:normal;overflow-wrap:anywhere;"><div>${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}</td>
               <td>${esc(log.series || '-')}</td>
@@ -276,12 +276,7 @@
           }).join('');
 
           ui.setHtml(container, `<table class="usage-logs-table">${colgroup}<thead>${thead}</thead><tbody>${rowsHtml}</tbody></table>`);
-          container.querySelectorAll('tr[data-usage-log-idx]').forEach(tr => {
-            tr.addEventListener('click', e => {
-              if (e.target.closest('button')) return;
-              showUsageDetail(parseInt(tr.getAttribute('data-usage-log-idx'), 10));
-            });
-          });
+
           container.querySelectorAll('button[data-usage-detail-idx]').forEach(btn => {
             btn.addEventListener('click', e => {
               e.stopPropagation();

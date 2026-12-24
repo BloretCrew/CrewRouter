@@ -198,6 +198,7 @@ if (window.CrewFeatures) {
     CrewFeatures.installBridge(ConsoleApp.prototype, 'prompts', 'personal', 'app');
     CrewFeatures.installBridge(ConsoleApp.prototype, 'auditLogs', 'personal', 'app');
     CrewFeatures.installBridge(ConsoleApp.prototype, 'statsTabLogs', 'personal', 'app');
+  CrewFeatures.installBridge(ConsoleApp.prototype, 'statsTabLatency', 'personal', 'app');
 }
 
 const app = new ConsoleApp();

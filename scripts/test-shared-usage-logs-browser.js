@@ -94,6 +94,6 @@ class CDP {
     }
   } finally {
     cdp.ws.close();
-    await fetch(`${process.env.BLORA_CDP_URL || 'http://127.0.0.1:18572'}/json/close/${target.id}`, {method:'PUT'}).then(r=>r.json());
     await fetch(`${process.env.BLORA_CDP_URL || 'http://127.0.0.1:18572'}/json/close/${target.id}`);
+  }
 })().catch(e => { console.error(e); process.exit(1); });

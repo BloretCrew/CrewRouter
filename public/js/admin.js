@@ -275,6 +275,7 @@ if (window.CrewFeatures) {
     CrewFeatures.installBridge(AdminApp.prototype, 'adminPrompts', 'team', 'admin');
     CrewFeatures.installBridge(AdminApp.prototype, 'adminAuditLogs', 'team', 'admin');
     CrewFeatures.installBridge(AdminApp.prototype, 'statsTabLogs', 'team', 'admin');
+  CrewFeatures.installBridge(AdminApp.prototype, 'statsTabLatency', 'team', 'admin');
 }
 
 // 初始化应用

@@ -180,7 +180,11 @@
         this.loadDatabaseStats();
       }
       if (tab === 'latency') {
-        this.loadLatencyStats();
+        if (window.CrewFeatures) {
+          CrewFeatures.mountForPage('statsTabLatency', 'admin', 'statsTabLatency', { scope: 'team', hostTag: 'admin' });
+        } else {
+          this.loadLatencyStats();
+        }
       }
       if (tab === 'traffic') {
         window.CrewRouterTraffic?.load();
