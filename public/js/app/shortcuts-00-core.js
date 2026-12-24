@@ -78,6 +78,9 @@
     redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 3.5 4.5 4.5-4.5 4.5M19.5 8H10a5.5 5.5 0 0 0 0 11h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     chevronRight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    monitor: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 20h6M12 16.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   };
 
@@ -150,6 +153,75 @@
   }
 
   Object.assign(parts, {
+    _scThemeMode() {
+      return window.themeManager?.theme || localStorage.getItem('theme') || 'system';
+    },
+
+    _scResolvedTheme() {
+      const mode = this._scThemeMode();
+      if (mode === 'light' || mode === 'dark') return mode;
+      return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
+    },
+
+    _scApplyTheme() {
+      const page = document.getElementById('shortcutsPage');
+      if (!page) return;
+      const resolved = this._scResolvedTheme();
+      page.dataset.scTheme = resolved;
+      page.dataset.scThemeMode = this._scThemeMode();
+      page.style.colorScheme = resolved;
+      const mode = this._scThemeMode();
+      const iconSvg = mode === 'light' ? ICON_SVGS.sun : (mode === 'dark' ? ICON_SVGS.moon : ICON_SVGS.monitor);
+      const label = mode === 'light' ? t('浅色模式') : (mode === 'dark' ? t('深色模式') : t('跟随系统'));
+      const tip = `${label}（点击切换）`;
+      page.querySelectorAll('[data-sc-theme-btn]').forEach(btn => {
+        if (btn.classList.contains('sc-theme-foot-btn')) {
+          const iconHost = btn.querySelector('.sc-theme-foot-btn__icon');
+          const lbl = btn.querySelector('.sc-theme-btn__label');
+          if (iconHost) iconHost.innerHTML = iconSvg;
+          if (lbl) lbl.textContent = label;
+        } else if (btn.dataset.scLastMode !== mode || !btn.querySelector('svg')) {
+          btn.innerHTML = iconSvg + (btn.classList.contains('sc-theme-btn--labeled') ? `<span class="sc-theme-btn__label">${esc(label)}</span>` : '');
+          btn.dataset.scLastMode = mode;
+        }
+        btn.title = tip;
+        btn.setAttribute('aria-label', tip);
+      });
+    },
+
+    _scCycleTheme() {
+      if (window.themeManager?.toggle) {
+        window.themeManager.toggle();
+      } else {
+        const order = ['light', 'dark', 'system'];
+        const cur = this._scThemeMode();
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        try { localStorage.setItem('theme', next); } catch (_) {}
+        const root = document.documentElement;
+        const resolved = next === 'system' ? (window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light') : next;
+        root.dataset.theme = resolved;
+        root.setAttribute('data-blora-color-scheme', resolved);
+        root.classList.remove('light', 'dark');
+        root.classList.add(resolved);
+      }
+      this._scApplyTheme();
+    },
+
+    _scThemeBtnHtml(extraClass = '') {
+      const mode = this._scThemeMode();
+      const iconSvg = mode === 'light' ? ICON_SVGS.sun : (mode === 'dark' ? ICON_SVGS.moon : ICON_SVGS.monitor);
+      const label = mode === 'light' ? t('浅色模式') : (mode === 'dark' ? t('深色模式') : t('跟随系统'));
+      return `<button type="button" class="sc-theme-btn ${extraClass}" data-sc-theme-btn data-sc-last-mode="${mode}" title="${esc(label)}（点击切换）" aria-label="${esc(label)}" onclick="event.stopPropagation();app._scCycleTheme()">${iconSvg}</button>`;
+    },
+
+    _scBindThemeSync() {
+      if (this._scThemeObserver) return;
+      const root = document.documentElement;
+      this._scThemeObserver = new MutationObserver(() => this._scApplyTheme());
+      this._scThemeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-blora-color-scheme', 'class'] });
+      window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => this._scApplyTheme());
+    },
+
     _scState() {
       if (!this._shortcutsState) {
         this._shortcutsState = {
@@ -509,6 +581,8 @@
     _renderShortcuts() {
       const root = document.getElementById('shortcutsRoot');
       if (!root) return;
+      this._scApplyTheme();
+      this._scBindThemeSync();
       if (this._shortcutEditor) return;
       try {
         this._renderShortcutsInner(root);
@@ -573,6 +647,10 @@
                   <span data-fluent-icon="sparkle-20-regular" data-fluent-size="18"></span>
                   <span>${t('由 Blora Agent 生成')}</span>
                 </button>
+                <button type="button" class="sc-sidebar__foot-btn sc-theme-foot-btn" data-sc-theme-btn onclick="app._scCycleTheme()">
+                  <span class="sc-theme-foot-btn__icon">${ICON_SVGS.monitor}</span>
+                  <span class="sc-theme-btn__label">${esc(this._scThemeMode() === 'light' ? t('浅色模式') : (this._scThemeMode() === 'dark' ? t('深色模式') : t('跟随系统')))}</span>
+                </button>
                 <button type="button" class="sc-sidebar__foot-btn" onclick="app.navigateTo('modelLibrary')">
                   <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="18"></span>
                   <span>${t('返回控制台')}</span>
@@ -584,12 +662,16 @@
           <main class="sc-main">
             <div class="sc-mobile-topbar">
               <button type="button" class="sc-mobile-round" aria-label="${esc(t('菜单'))}" onclick="app._scToggleSidebar(true)">${PHONE_BACK_SVG}</button>
-              <button type="button" class="sc-mobile-select-btn" onclick="app._scToggleSelectMode()">${state.selectMode ? t('完成') : t('选择')}</button>
+              <div class="sc-mobile-topbar__right">
+                ${this._scThemeBtnHtml('sc-theme-btn--circle')}
+                <button type="button" class="sc-mobile-select-btn" onclick="app._scToggleSelectMode()">${state.selectMode ? t('完成') : t('选择')}</button>
+              </div>
             </div>
             <header class="sc-toolbar">
               <button type="button" class="sc-toolbar__expand" title="${esc(t('展开侧栏'))}" aria-label="${esc(t('展开侧栏'))}" onclick="app._scToggleSidebar(true)">${ICON_SVGS.panelLeft}</button>
               <h1 class="sc-toolbar__title" id="scToolbarTitle">${esc(title)}</h1>
               <div class="sc-toolbar__actions">
+                ${this._scThemeBtnHtml('sc-theme-btn--circle')}
                 <button type="button" class="sc-toolbar__add" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)">${PLUS_SVG}</button>
                 <div class="sc-view-toggle" role="group" aria-label="${esc(t('视图'))}">
                   <span class="sc-view-toggle__thumb${state.layout === 'list' ? ' is-right' : ''}" aria-hidden="true"></span>

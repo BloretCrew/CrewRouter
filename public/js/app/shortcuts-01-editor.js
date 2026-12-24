@@ -1349,6 +1349,8 @@
       const editor = this._scEditorState();
       const root = document.getElementById('shortcutsRoot');
       if (!editor || !root) return;
+      this._scApplyTheme?.();
+      this._scBindThemeSync?.();
       const draft = editor.draft;
       const actionCount = draft.config.actions.length;
       const triggersHtml = draft.triggers.length
@@ -1376,6 +1378,7 @@
               <button type="button" class="sc-editor-title-caret" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scToggleEditorInfo()"><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="14"></span></button>
             </div>
             <div class="sc-editor-top__right">
+              ${this._scThemeBtnHtml('sc-theme-btn--circle')}
               <button type="button" class="sc-editor-save" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? esc(t('保存中...')) : esc(t('保存'))}</button>
               <button type="button" class="sc-editor-round" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()">${icoSvg('share')}</button>
               <button type="button" class="sc-editor-round sc-editor-round--play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="app._scRunFromEditor()">${PLAY_SVG}</button>
@@ -1400,6 +1403,9 @@
             </main>
             ${this._scLibraryPanelHtml()}
             <button type="button" class="sc-editor-backdrop${editor.panelMobileOpen ? ' is-visible' : ''}" aria-label="${esc(t('关闭面板'))}" onclick="app._scCloseEditorPanel()"></button>
+          </div>
+          <div class="sc-editor-mobile-top-actions">
+            ${this._scThemeBtnHtml('sc-theme-btn--circle sc-theme-btn--mobile-editor')}
           </div>
           <div class="sc-editor-mobilebar">
             <div class="sc-mobilebar__grabber" aria-hidden="true"><span></span></div>
