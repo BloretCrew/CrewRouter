@@ -19,7 +19,6 @@ const CONFIG = {
     user: 'unused',
     password: '',
   },
-  demo: false,
   edition: 'personal',
   runtime: 'server',
   loginReport: { enabled: false },

@@ -60,7 +60,7 @@ mock('plugins/hooks.js', { hasSubscribers: () => false, apply: async () => ({}),
 mock('fusion.js', { processFusion: async () => { throw new Error('Fusion outside fixture'); } });
 mock('utils/secret-crypto.js', { decryptSecret: value => value });
 mock('utils/crewrouter-command.js', { tryHandleCrewRouterCommand: async () => false });
-mock('store/gemini-interactions.js', { RETENTION_DAYS: 55, newInteractionId: () => 'v1_signature_local', ensureInteractionTables: asyncNoop,
+mock('utils/gemini-interactions.js', { RETENTION_DAYS: 55, newInteractionId: () => 'v1_signature_local', ensureInteractionTables: asyncNoop,
   createInteraction: async record => record.id, updateInteraction: asyncNoop, cleanupExpired: async () => 0,
   getInteraction: async () => null, deleteInteraction: async () => false, abortActive: () => false,
   isActive: () => false, registerActive: () => noop });

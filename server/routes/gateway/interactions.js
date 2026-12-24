@@ -6,7 +6,7 @@ const { pool } = require('../../models/database');
 const Logger = require('../../logger');
 const pluginHooks = require('../../plugins/hooks');
 const interactionsCodec = require('../../protocol/interactions');
-const interactionStore = require('../../store/gemini-interactions');
+const interactionStore = require('../../utils/gemini-interactions');
 const swallowImages = require('../../utils/swallow-images');
 
 const { runBridgeModelQueue, sendBridgeError } = require('./bridge-usage');

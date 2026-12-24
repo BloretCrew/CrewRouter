@@ -6,20 +6,10 @@ const { APP_TIMEZONE, ensureProcessTimezone } = require('../utils/timezone');
 // 进程与数据库会话统一使用上海时区，保证 TIMESTAMP 墙钟与业务日历日一致
 ensureProcessTimezone();
 
-const isDemo = config.demo === true;
-
 let pool;
 let ownsPool = true;
 
-if (isDemo) {
-  // 演示模式：导出模拟 pool，不连接数据库
-  pool = {
-    query: () => Promise.resolve({ rows: [], rowCount: 0, command: 'SELECT', fields: [] }),
-    end: () => Promise.resolve(),
-    on: () => {},
-  };
-  Logger.info('[数据库] 演示模式，跳过数据库连接');
-} else if (runtime.externalPool) {
+if (runtime.externalPool) {
   // Embedded hosts may supply their own pool before this module is loaded.
   pool = runtime.externalPool;
   ownsPool = false;

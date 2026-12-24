@@ -64,8 +64,8 @@ test('loader is lazy and preserves same-instance caches and factories', async ()
 
 test('index feature gates precede lazy loading and preserve mount-table order', async () => {
   const source = await fs.readFile(path.join(root, 'server/index.js'), 'utf8');
-  const start = source.indexOf('  for (const entry of REAL_MOUNTS)');
-  const end = source.indexOf('\n  // 插件系统', start);
+  const start = source.indexOf('for (const entry of REAL_MOUNTS)');
+  const end = source.indexOf('\n// 插件系统', start);
   assert.ok(start >= 0 && end > start);
   for (const features of [[], ['gateway'], ['console'], ['plugins'], null]) {
     for (const consoleEnabled of [false, true]) {

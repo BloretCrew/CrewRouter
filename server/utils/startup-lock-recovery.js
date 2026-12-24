@@ -18,10 +18,6 @@ const config = require('../config-loader');
 const Logger = require('../logger');
 
 async function recoverStartupLockBlockers({ minWedgeAgeMs = 60000 } = {}) {
-  if (config.demo === true) {
-    return { terminated: 0 };
-  }
-
   const pool = new Pool({
     host: config.database.host,
     port: config.database.port,

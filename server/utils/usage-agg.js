@@ -394,11 +394,11 @@ const retentionScheduler = createDailyTaskScheduler({
 });
 
 function startDailyAggScheduler() {
-  if (!config.demo) dailyAggScheduler.start({ immediate: true });
+  dailyAggScheduler.start({ immediate: true });
 }
 
 function startRetentionScheduler() {
-  if (!config.demo) retentionScheduler.start();
+  retentionScheduler.start();
 }
 
 async function stopUsageAggSchedulers() {

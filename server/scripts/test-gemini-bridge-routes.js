@@ -74,7 +74,7 @@ mock('utils/secret-crypto.js', { decryptSecret: value => value });
 mock('utils/crewrouter-command.js', { tryHandleCrewRouterCommand: async () => false });
 
 const interactions = new Map();
-mock('store/gemini-interactions.js', {
+mock('utils/gemini-interactions.js', {
   RETENTION_DAYS: 55,
   newInteractionId: () => `v1_test_${Math.random().toString(36).slice(2, 8)}`,
   ensureInteractionTables: asyncNoop,

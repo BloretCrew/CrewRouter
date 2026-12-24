@@ -5,8 +5,7 @@
     "port": 20003,
     "host": "localhost",
     "publicOrigin": "https://router.example.com",
-    "sessionSecret": "your-session-secret-here",
-    "demo": false
+    "sessionSecret": "your-session-secret-here"
   },
   "database": {
     "host": "localhost",
@@ -70,7 +69,6 @@
       "SSL": true
     }
   },
-  "demo": false,
   "loginReport": {
     "enabled": true,
     "url": "https://crewrouter.bloret.net/api/login-report",
@@ -101,19 +99,10 @@
     "masterKey": "set-a-random-secret-in-production"
   },
   "store": {
-    "seedDemo": true,
-    "passportNote": "store.passport 仅用于插件商店 OAuth；顶层 passport 用于 CrewRouter 主认证。",
     "pluginSource": ["https://crewrouter.bloret.net"],
     "updateCheck": {
       "enabled": true,
       "intervalHours": 24
-    },
-    "passport": {
-      "appId": "your-passport-app-id",
-      "appSecret": "your-passport-app-secret",
-      "redirectUri": "https://router.bloret.net/store/auth/callback",
-      "sessionSecret": "your-store-session-signing-secret",
-      "adminUsernames": ["admin"]
     }
   }
 }

@@ -311,13 +311,6 @@ async function main() {
     assert.equal(microsoftSaved.clientSecret, 'microsoft-client-secret');
     assert.equal(microsoftConfig.toPublicMicrosoftConfig(await microsoftConfig.getMicrosoftLoginConfig(pool)).clientSecret, undefined);
 
-    const { getPassportConfig } = require('../store/passport');
-    const sessionSecret = crypto.randomBytes(32).toString('base64url');
-    const passportCfg = getPassportConfig({ store: { passport: {
-      appId: 'passport-app', appSecret: encryptSecret('passport-app-secret'), sessionSecret,
-    } } });
-    assert.equal(passportCfg.appSecret, 'passport-app-secret');
-    assert.equal(passportCfg.isConfigured, true);
     assert.equal(decryptSecret(encryptSecret('roundtrip')), 'roundtrip');
 
     // ---- 日志脱敏：凭证原文不进入捕获输出 ----

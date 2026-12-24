@@ -12,7 +12,6 @@ const CONFIG = {
     host: '127.0.0.1',
     sessionSecret: 'embedded-console-test-secret',
   },
-  demo: true,
   edition: 'team',
   runtime: 'server',
   loginReport: { enabled: false },
@@ -22,6 +21,7 @@ const CONFIG = {
 test('console:true serves static console pages', async () => {
   const cr = createCrewRouter({
     config: CONFIG,
+    pool: { query: async () => ({ rows: [], rowCount: 0 }), end: async () => {} },
     console: true,
     migrate: false,
     backgroundTasks: false,

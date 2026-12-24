@@ -17,7 +17,7 @@ const protocolBridge = require('../../protocol/bridge');
 const bridgeProxy = require('../../gateway/bridge-proxy');
 const { createStreamWriter } = require('../../protocol/stream-writers');
 const geminiSignatures = require('../../utils/gemini-signatures');
-const interactionStore = require('../../store/gemini-interactions');
+const interactionStore = require('../../utils/gemini-interactions');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,

@@ -261,7 +261,7 @@ async function main() {
       app: { sessionSecret: randomBytes(32).toString('hex') },
       loginReport: { enabled: false }, statsReport: { enabled: false } }));
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CR_|CRW_|CREWROUTER_|PG|DATABASE_URL$|ORIGIN$|RP_ID$|OAUTH_ISSUER$)/.test(key)));
-    Object.assign(env, { CR_CONNECTOR_PTY: verifyPty ? '1' : '0', CR_SKIP_AUTOSTART: '1', CR_CONFIG_PATH: config, CR_EDITION: 'team', CR_DEMO: 'false',
+    Object.assign(env, { CR_CONNECTOR_PTY: verifyPty ? '1' : '0', CR_SKIP_AUTOSTART: '1', CR_CONFIG_PATH: config, CR_EDITION: 'team',
       CR_DB_HOST: cluster.connection.host, CR_DB_PORT: String(cluster.connection.port), CR_DB_NAME: 'postgres',
       CR_DB_USER: 'postgres', CR_DB_PASSWORD: cluster.connection.password,
       CR_APP_PUBLIC_ORIGIN: 'https://crew.example.test', CR_SESSION_SECRET: randomBytes(32).toString('hex'),

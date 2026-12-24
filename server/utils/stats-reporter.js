@@ -1,5 +1,5 @@
 /**
- * 使用统计上报模块（仅 demo: false 的自建实例生效）
+ * 使用统计上报模块（自建实例生效）
  *
  * 每个自建 CrewRouter 实例按固定间隔向官方服务器上报一次匿名聚合的使用统计，
  * 用于统计各网关的使用规模与趋势。默认关闭，必须在管理后台开启（或首次进入时
@@ -104,7 +104,6 @@ let enabledCache = { value: false, loadedAt: 0 };
 
 async function isEnabled() {
   if (!CONFIG_ENABLED) return false;
-  if (config.demo) return false;
   const now = Date.now();
   if (now - enabledCache.loadedAt < SETTINGS_CACHE_TTL_MS) return enabledCache.value;
   const raw = await readSetting('stats_report_enabled');
@@ -264,7 +263,7 @@ async function resolveWindow() {
 
 async function reportNow() {
   try {
-    if (config.demo || !(await isEnabled())) return;
+    if (!(await isEnabled())) return;
     const { windowStart, windowEnd } = await resolveWindow();
     const granularity = await resolveGranularity();
     const stats = await collectStats(windowStart, windowEnd, granularity);
@@ -300,9 +299,8 @@ async function reportNow() {
   }
 }
 
-/** 启动定时上报（非 demo 模式下调用；demo 模式内部自动跳过） */
+/** 启动定时上报 */
 function startStatsReporter({ intervalMs } = {}) {
-  if (config.demo) return;
   const ms = Number.isFinite(intervalMs) && intervalMs > 0
     ? intervalMs
     : ((config.statsReport && config.statsReport.interval) || 3600) * 1000;

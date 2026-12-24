@@ -3,17 +3,16 @@
 // Declarative route mount table.
 //
 // `server/index.js` is the runtime source of truth for now; this table mirrors
-// its non-demo mounts in the same order and is consumed by the SDK contract
+// its mounted routes in the same order and is consumed by the SDK contract
 // generator, route coverage checks and (from Phase 2a) the app factory itself.
 //
 // Fields:
 //   id          stable identifier used by generated docs/tests
 //   mount       Express mount prefix
 //   module      route module, relative to server/routes
-//   feature     SDK feature preset (gateway | management | events | tools | console | oauth | plugins | public | demo)
+//   feature     SDK feature preset (gateway | management | events | tools | console | oauth | plugins | public)
 //   runtime     'index'  -> mounted directly by server/index.js
 //               'nested' -> mounted by its parent route module
-//               'demo'   -> demo-only mount
 //   parent      parent mount id for nested entries
 //   sameInstance shared router instance mounted at more than one prefix
 //   create      factory name for routers that cannot be required directly
@@ -77,15 +76,4 @@ const REAL_MOUNTS = [
   { id: 'public-plugins', mount: '/api/plugins', module: './plugins', feature: 'plugins', runtime: 'index', factory: 'createPluginsRoutes:publicRouter' },
 ];
 
-const DEMO_MOUNTS = [
-  { id: 'demo-client-events', mount: '/api/client-events', module: '../demo/client-events', feature: 'demo', runtime: 'demo' },
-  { id: 'demo-extra', mount: '/api/user', module: '../demo/extra', feature: 'demo', runtime: 'demo' },
-  { id: 'demo-routes-user', mount: '/api/user', module: '../demo/routes', feature: 'demo', runtime: 'demo' },
-  { id: 'demo-routes-admin', mount: '/api/admin', module: '../demo/routes', feature: 'demo', runtime: 'demo' },
-  { id: 'demo-playground', mount: '/api/playground', module: '../demo/playground', feature: 'demo', runtime: 'demo' },
-  { id: 'demo-conversations', mount: '/api/conversations', module: '../demo/conversations', feature: 'demo', runtime: 'demo' },
-  { id: 'demo-auth', mount: '/auth', module: '../demo/auth', feature: 'demo', runtime: 'demo' },
-  { id: 'store', mount: '/store', module: './store', feature: 'demo', runtime: 'demo', factory: 'createStoreRoutes' },
-];
-
-module.exports = { REAL_MOUNTS, DEMO_MOUNTS };
+module.exports = { REAL_MOUNTS };

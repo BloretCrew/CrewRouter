@@ -463,14 +463,6 @@ async function testUsageExport(client) {
   assert.strictEqual(csvEscape(' \t=SUM(1)'), "' \t=SUM(1)");
   assert.strictEqual(csvEscape(null), '');
   assert.strictEqual(csvEscape(-1), '-1');
-  const demoRoute = require('../demo/routes').stack.find(layer => layer.route?.path === '/usage-logs/export').route;
-  const demo = response();
-  demoRoute.stack[0].handle({}, demo);
-  assert.equal(demo.headers['Content-Type'], 'text/csv; charset=utf-8');
-  assert.match(demo.data, /^\ufeff时间,模型,/);
-  const [demoHeader, demoFirstRow, ...demoRemainingRows] = demo.data.slice(1).split('\n');
-  assert.equal(demoRemainingRows.length, 49);
-  assert.match(demoFirstRow, /^[^,]+,GPT-4\.1,gpt-4\.1,/);
 
   for (const file of ['routes/user.js', 'routes/admin.js']) {
     const admin = file.includes('admin');
@@ -497,7 +489,6 @@ async function testUsageExport(client) {
       '积分', '延迟ms', '流式', 'TTFTms', 'TPOTms', '输出TPS', 'E2Ems', '上游处理ms', '服务层级',
       'IP', ...(admin ? ['自定义提示词文件'] : []), '客户端请求模型', '路由模型', '上游响应模型',
     ].join(','));
-    if (!admin) assert.equal(demoHeader, header);
     assert.deepStrictEqual(limited.map(line => line.split(',').at(-1)), ['response-3', admin ? 'response-2' : 'response-1']);
     assert.match(calls[0].sql, /ORDER BY u\.created_at DESC, u\.id DESC\s*LIMIT \$\d+\s*\) u\s*LEFT JOIN/);
     assert.doesNotMatch(calls[0].sql.split('SELECT u.*')[1].split('LIMIT')[0], /JOIN/);

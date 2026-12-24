@@ -25,7 +25,6 @@ const ALL_FEATURES = ['gateway', 'management', 'events', 'tools', 'console', 'oa
  * @param {boolean} [options.migrate]    Run startup migrations (default false)
  * @param {boolean} [options.backgroundTasks] Start schedulers/key refresh (default false)
  * @param {boolean} [options.plugins]    Load plugins (default false)
- * @param {boolean} [options.store]      Initialize plugin store (default false)
  * @param {boolean} [options.handleSignals] Install SIGINT/SIGTERM handlers (default false)
  * @returns {{ app: import('express').Express, config: object, readonly server: import('node:http').Server|null, start: Function, stop: Function }}
  */
@@ -135,7 +134,6 @@ function createCrewRouter(options = {}) {
               ? startOptions.backgroundTasks
               : options.backgroundTasks === true,
             plugins: startOptions.plugins !== undefined ? startOptions.plugins : options.plugins === true,
-            store: startOptions.store !== undefined ? startOptions.store : options.store === true,
             handleSignals: startOptions.handleSignals !== undefined
               ? startOptions.handleSignals
               : options.handleSignals === true,

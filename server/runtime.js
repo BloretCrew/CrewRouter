@@ -12,6 +12,6 @@ module.exports = {
   features: null,
   /** null = default (console enabled in CLI); false disables pages/static. */
   console: null,
-  /** null = default (pg in server, memory in demo); false/none disables sessions. */
+  /** null = default (pg); false/none disables sessions. */
   session: null,
 };

@@ -35,7 +35,6 @@ const DEFAULTS = {
     host: 'localhost',
     publicOrigin: '',
     sessionSecret: 'change-me-in-production',
-    demo: false,
   },
   database: {
     host: 'localhost',
@@ -122,7 +121,6 @@ const DEFAULTS = {
     interval: 3600,                // 上报间隔（秒），默认 1 小时
     granularity: 'detailed',       // 'counts' | 'detailed'：是否含模型/供应商明细
   },
-  demo: false,
   gateway: {
     fourth_cache_breakpoint: false,
     masterKey: '',
@@ -157,7 +155,6 @@ const ENV_MAP = {
   CR_SESSION_SECRET:     'app.sessionSecret',
   CR_AUTH_REQUIRED:       'auth.required',
   CR_AUTH_METHODS:        'auth.methods',
-  CR_DEMO:               'demo',
   CR_PROVIDER_KEY_ENCRYPTION_KEY: 'providerKeyEncryptionKey',
   CRW_MASTER_KEY:          'gateway.masterKey',
   CR_MASTER_KEY:           'gateway.masterKey',

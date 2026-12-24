@@ -20,7 +20,6 @@ const cr = createCrewRouter({
   migrate: false,
   backgroundTasks: false,
   plugins: false,
-  store: false,
   handleSignals: false,
 });
 
@@ -158,8 +157,7 @@ async function main() {
     console: false,
     backgroundTasks: false,
     plugins: false,
-    store: false,
-    handleSignals: false,
+      handleSignals: false,
   });
 
   // Run startup work (migrations, edition, optional plugins/tasks) without

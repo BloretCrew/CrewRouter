@@ -2,7 +2,6 @@
 const config = require('../config-loader');
 let capturePool;
 function getQuotaCapturePool() {
-  if (config.demo === true) return require('../models/database').pool;
   if (!capturePool) {
     const { Pool } = require('pg');
     capturePool = new Pool({

@@ -13,16 +13,21 @@ const CONFIG = {
     host: '127.0.0.1',
     sessionSecret: 'embedded-test-secret',
   },
-  demo: true,
   edition: 'team',
   runtime: 'server',
   loginReport: { enabled: false },
   statsReport: { enabled: false },
 };
 
+const mockPool = {
+  query: async () => ({ rows: [], rowCount: 0 }),
+  end: async () => {},
+};
+
 function options(extra = {}) {
   return {
     config: CONFIG,
+    pool: mockPool,
     migrate: false,
     backgroundTasks: false,
     plugins: false,

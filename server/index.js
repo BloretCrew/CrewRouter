@@ -7,15 +7,11 @@ const session = require('express-session');
 const path = require('path');
 const config = require('./config-loader');
 
-// Demo 是独立运行形态；Desktop Local 使用完整服务端和本地认证上下文。
+// Desktop Local 使用完整服务端和本地认证上下文。
 const runtime = config.runtime || 'server';
 const isDesktopLocal = runtime === 'desktop-local';
-const isDemo = config.demo === true && !isDesktopLocal;
 
-let PgSession;
-if (!isDemo) {
-  PgSession = require('connect-pg-simple')(session);
-}
+const PgSession = require('connect-pg-simple')(session);
 const database = require('./models/database');
 const { pool } = database;
 const embedRuntime = require('./runtime');
@@ -24,7 +20,7 @@ const embedRuntime = require('./runtime');
 const enabledFeatures = Array.isArray(embedRuntime.features) ? new Set(embedRuntime.features) : null;
 const featureEnabled = (name) => !enabledFeatures || enabledFeatures.has(name);
 const consoleEnabled = featureEnabled('console') && embedRuntime.console !== false;
-const sessionMode = embedRuntime.session == null ? (isDemo ? 'memory' : 'pg') : embedRuntime.session;
+const sessionMode = embedRuntime.session == null ? 'pg' : embedRuntime.session;
 const sessionEnabled = sessionMode !== false && sessionMode !== 'none';
 const Logger = require('./logger');
 const crypto = require('crypto');
@@ -35,7 +31,7 @@ const { encryptSecret, assertEncryptionKeyConfigured } = require('./utils/secret
 const { resolveEdition, initializeEdition, inspectLegacyData } = require('./utils/instance-edition');
 const { preferLatestSessionCookie, applyEmbeddedSessionCookie } = require('./middleware/session-cookie');
 
-if (!isDemo && (process.env.NODE_ENV === 'production' || process.env.CR_ENV === 'production')) {
+if (process.env.NODE_ENV === 'production' || process.env.CR_ENV === 'production') {
   assertEncryptionKeyConfigured();
 }
 
@@ -243,7 +239,7 @@ app.use((err, req, res, next) => {
 
 // 会话配置
 if (sessionEnabled) {
-  const memoryMode = isDemo || sessionMode === 'memory';
+  const memoryMode = sessionMode === 'memory';
   const store = memoryMode
     ? undefined
     : (typeof sessionMode === 'object' ? sessionMode : new PgSession({
@@ -290,17 +286,6 @@ if (sessionEnabled) {
   });
 }
 
-// 演示模式：自动填充 session 用户（必须在请求身份解析前）
-if (isDemo && sessionEnabled) {
-  const { getUser } = require('./demo/data');
-  app.use((req, res, next) => {
-    if (!req.session.user) {
-      req.session.user = getUser();
-    }
-    next();
-  });
-}
-
 if (isDesktopLocal && sessionEnabled) {
   app.use(require('./utils/local-passport').localSessionGuard(pool));
 }
@@ -336,7 +321,6 @@ startApiKeyUserCacheCleanup();
 
 // 解析 API Key 对应的用户名（带缓存）
 async function resolveApiKeyUser(apiKey) {
-  if (isDemo) return 'Demo User';
   const cached = apiKeyUserCache.get(apiKey);
   if (cached && Date.now() - cached.ts < KEY_CACHE_TTL) {
     return cached.username;
@@ -432,10 +416,10 @@ app.get('/api/version', (req, res) => {
   res.json(payload);
 });
 
-// 应用前端所需的基础配置（无需认证）：demo 等标志
+// 应用前端所需的基础配置（无需认证）
 app.get('/api/config', (req, res) => {
   res.json({
-    demo: !!isDemo,
+    demo: false,
     name: config.app?.name || 'CrewRouter',
     version: APP_VERSION,
   });
@@ -445,7 +429,7 @@ app.get('/api/config', (req, res) => {
 app.get('/api/instance', async (req, res) => {
   try {
     const { metadata } = require('./utils/instance-edition');
-    const edition = isDemo ? 'team' : (instanceEdition || await ensureInstanceEdition());
+    const edition = instanceEdition || await ensureInstanceEdition();
     const authMode = isDesktopLocal ? 'passport' : await require('./utils/auth-mode').getAuthMode();
     res.json(metadata(edition, { runtime, authMode }));
   } catch (error) {
@@ -510,11 +494,6 @@ app.get('/api/updates/latest', (req, res) => {
 
 if (consoleEnabled) {
 // 页面路由
-app.get('/showcase', (req, res) => {
-  if (!isDemo) return res.status(404).json({ error: 'not_found' });
-  return res.sendFile(path.join(PUBLIC_DIR, 'pages/showcase.html'));
-});
-
 function sendLoginPage(res, file) {
   // 登录页内联了表单处理逻辑；禁止缓存 HTML，并显式允许跨域 iframe 嵌入。
   res.set('Cache-Control', 'no-store');
@@ -523,9 +502,6 @@ function sendLoginPage(res, file) {
 }
 
 app.get('/', (req, res) => {
-  if (isDemo) {
-    return res.sendFile(path.join(PUBLIC_DIR, 'pages/showcase.html'));
-  }
   return sendLoginPage(res, path.join(PUBLIC_DIR, 'pages/index.html'));
 });
 
@@ -572,81 +548,32 @@ app.get('/setup', (req, res) => {
 app.get('/plugin-install', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'pages/plugin-install.html'));
 });
-
-// 插件商店（第三期）：独立功能页 + OAuth + API，仅 demo: true 时启用
-if (isDemo) {
-  app.get('/store', (req, res) => {
-    res.sendFile(path.join(PUBLIC_DIR, 'pages/store.html'));
-  });
-  app.get('/store/', (req, res) => {
-    res.sendFile(path.join(PUBLIC_DIR, 'pages/store.html'));
-  });
-  app.get('/data', (req, res) => {
-    res.sendFile(path.join(PUBLIC_DIR, 'pages/data.html'));
-  });
-}
 }
 
 // 路由
-if (isDemo) {
-  // 演示模式：挂载演示路由，拦截所有 API 和认证请求
-  app.use('/api/client-events', require('./demo/client-events'));
-  app.use('/api/user', require('./demo/extra'));
-  app.use('/api/user', require('./demo/routes'));
-  app.use('/api/admin', require('./demo/routes'));
-  app.use('/api/playground', require('./demo/playground'));
-  app.use('/api/conversations', require('./demo/conversations'));
-  app.use('/auth', require('./demo/auth'));
-  app.use('/oauth', require('./demo/oauth'));
-  app.use('/api/setup', (req, res, next) => {
-    if (req.path === '/status' || req.originalUrl === '/api/setup/status') {
-      return res.json({ needsSetup: false });
-    }
-    next();
-  });
-  // 演示模式下禁用 /v1 API 代理
-  app.use(['/v1', '/v1beta'], (req, res) => {
-    res.status(403).json({
-      error: { message: '演示模式下 API 访问已禁用', type: 'demo_mode_restricted' }
-    });
-  });
-  // i18n 目录接口只读，演示模式下同样可用（前端语言切换依赖）
-  app.use('/api/i18n', require('./routes/i18n'));
-  // 登录状态上报接收端：其他自建 CrewRouter 实例上报用户登录/退出事件
-  app.use('/api/login-report', require('./routes/login-report'));
-  // 统计信息上报接收端：落库真实上报，/data 页读 overview（不再使用假数据）
-  app.use('/api/stats-report', require('./routes/stats-report'));
-} else {
-  const { REAL_MOUNTS } = require('./routes/mounts');
-  const { createMountRouterLoader } = require('./routes/mount-loader');
-  const loadMountRouter = createMountRouterLoader();
+const { REAL_MOUNTS } = require('./routes/mounts');
+const { createMountRouterLoader } = require('./routes/mount-loader');
+const loadMountRouter = createMountRouterLoader();
 
-  for (const entry of REAL_MOUNTS) {
-    if (entry.runtime !== 'index') continue;
-    // Public metadata/i18n stays available to hosts even with a reduced feature set.
-    if (entry.feature !== 'public' && !featureEnabled(entry.feature)) continue;
-    if (entry.feature === 'console' && !consoleEnabled) continue;
-    app.use(entry.mount, loadMountRouter(entry));
-  }
-
-  // 插件系统：插件自有静态资源（管理/公共 API 已由挂载表处理）
-  if (featureEnabled('plugins')) {
-    app.use('/plugins', (req, res, next) => {
-      // /plugins/<pluginId>/<entry>：仅已启用插件的目录可读
-      const parts = req.path.split('/').filter(Boolean);
-      const pluginId = parts[0];
-      const registry = require('./plugins/registry');
-      if (!pluginId || !registry.isLoaded(pluginId)) return res.status(404).end();
-      req.url = '/' + parts.slice(1).join('/');
-      express.static(path.join(registry.PLUGINS_DIR, pluginId))(req, res, next);
-    });
-  }
+for (const entry of REAL_MOUNTS) {
+  if (entry.runtime !== 'index') continue;
+  // Public metadata/i18n stays available to hosts even with a reduced feature set.
+  if (entry.feature !== 'public' && !featureEnabled(entry.feature)) continue;
+  if (entry.feature === 'console' && !consoleEnabled) continue;
+  app.use(entry.mount, loadMountRouter(entry));
 }
 
-// 插件商店（第三期）：独立于网关核心，仅 demo: true 时启用
-if (isDemo) {
-  const { createStoreRoutes } = require('./routes/store');
-  app.use('/store', createStoreRoutes());
+// 插件系统：插件自有静态资源（管理/公共 API 已由挂载表处理）
+if (featureEnabled('plugins')) {
+  app.use('/plugins', (req, res, next) => {
+    // /plugins/<pluginId>/<entry>：仅已启用插件的目录可读
+    const parts = req.path.split('/').filter(Boolean);
+    const pluginId = parts[0];
+    const registry = require('./plugins/registry');
+    if (!pluginId || !registry.isLoaded(pluginId)) return res.status(404).end();
+    req.url = '/' + parts.slice(1).join('/');
+    express.static(path.join(registry.PLUGINS_DIR, pluginId))(req, res, next);
+  });
 }
 
 // /v1 路由 404 诊断
@@ -707,7 +634,6 @@ let modelTraceSignalHandlers = null;
 let stopServerPromise = null;
 
 async function ensureInstanceEdition() {
-  if (isDemo) return null;
   const { pool: db } = require('./models/database');
   instanceEdition = await resolveEdition(db, config.edition);
   if (!instanceEdition && config.edition) {
@@ -804,7 +730,7 @@ async function startServer(options = {}) {
     ['./utils/quota-data', 'startQuotaDataFlush'],
   ]) startLoadedModule(modulePath, startMethod);
 
-  if (!isDemo && migrate) {
+  if (migrate) {
     // 首次运行必须先完成建表 + 迁移，再对外提供服务（含 OOBE）
     const maxAttempts = 4;
     let lastErr;
@@ -814,7 +740,7 @@ async function startServer(options = {}) {
         const { initDatabase } = require('./scripts/init-db');
         await initDatabase();
         await runPendingMigrations();
-        await require('./store/gemini-interactions').cleanupExpired(pool).catch(() => {});
+        await require('./utils/gemini-interactions').cleanupExpired(pool).catch(() => {});
         await ensureInstanceEdition();
         // 插件系统：表结构就绪后扫描并加载已启用插件
         if (options.plugins !== false) {
@@ -822,14 +748,6 @@ async function startServer(options = {}) {
             await require('./plugins/registry').init();
           } catch (err) {
             Logger.error(`[plugins] 初始化失败: ${err.message}`);
-          }
-        }
-        // 插件商店（第三期）：初始化 plugin_store_* 表 + 演示数据（不影响系统表）
-        if (options.store !== false) {
-          try {
-            await require('./store/store').init({ seedDemo: config.store && config.store.seedDemo !== false });
-          } catch (err) {
-            Logger.error(`[store] 插件商店初始化失败: ${err.message}`);
           }
         }
         Logger.success('[启动] 数据库已就绪，可以接受请求');
@@ -951,10 +869,8 @@ async function startServer(options = {}) {
     }
   }
 
-  if (!isDemo) {
-    startLoadedModule('./utils/model-uptime', 'startUptimeCleanup');
-    startLoadedModule('./utils/error-records', 'startErrorRecordsCleanup');
-  }
+  startLoadedModule('./utils/model-uptime', 'startUptimeCleanup');
+  startLoadedModule('./utils/error-records', 'startErrorRecordsCleanup');
 
   if (options.listen === false) return null;
 
@@ -1077,7 +993,6 @@ function stopServer() {
       if (typeof quota.stopQuotaData === 'function') await quota.stopQuotaData();
     }
   } catch (_) {
-    // quota-data may not be loaded in demo mode
   }
   try {
     if (database.ownsPool) await pool.end();

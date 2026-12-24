@@ -5,8 +5,8 @@
  *  - popup_notices：管理员创建的弹窗内容（标题 / 正文 / 关闭按钮文字 / 启停）
  *  - popup_notice_views：按用户记录的已读明细（复合主键，删除通知级联清理）
  *  - 用户端只返回 enabled 且该用户未读的通知；已读写入幂等
- *  - 表由 server/index.js 的 runPendingMigrations() 统一创建，demo 模式不建表，
- *    因此调用方必须能容忍表不存在（演示路由走 server/demo/extra.js 的桩）
+ *  - 表由 server/index.js 的 runPendingMigrations() 统一创建，
+ *    因此调用方必须能容忍表不存在
  */
 
 const { pool } = require('../models/database');

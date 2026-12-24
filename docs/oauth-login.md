@@ -9,7 +9,7 @@
 | 1 | Bloret PassPort 主登录 | 用户 → CrewRouter | OAuth 客户端 | Personal / Desktop Local 唯一登录方式；Team 可选 |
 | 2 | 飞书企业登录 | 用户 → CrewRouter | OAuth 客户端 | Team 实例可选（`auth_mode=feishu`）；与密码登录并存 |
 | 3 | Team 联邦 OAuth / OIDC 登录 | 用户 → CrewRouter | OAuth / OIDC 客户端 | 仅 Team 版（非 Desktop Local）可用；支持 GitHub、Claude、Google、Apple、X、ChatGPT、LinuxDo、Discord、Microsoft |
-| 4 | 插件商店 PassPort | 商店访客 → CrewRouter 商店 | OAuth 客户端 | 仅 `demo: true` 时挂载，身份与主站完全隔离 |
+| 4 | 插件商店 PassPort | 商店访客 → CrewRouter 商店 | OAuth 客户端 | 已迁移至独立私有门户项目；身份与主站隔离 |
 | 5 | CrewRouter OAuth 2.0 授权服务 | Desktop / CLI / Blora Agent / MCP / 第三方应用 → CrewRouter | 授权服务器 | 正式；PKCE + 授权码 + 设备码 + 刷新令牌轮换 + 首次使用自动注册 + RFC 7591 动态注册 + RFC 9728/8414 发现 |
 | 6 | GitHub Actions OIDC | CI Workflow → CrewRouter | Token 兑换服务端 | 预览；`POST /oauth/github-actions` 换取 10 分钟短期 `crh_...` 令牌（见 [github-actions-oidc.md](./github-actions-oidc.md)） |
 | — | 旧版 GitHub 登录 | 用户 → CrewRouter | 原 OAuth 客户端 | 已停用，`/auth/github-legacy` 固定返回 410；新版请使用 `/auth/github` |
@@ -55,9 +55,6 @@
 | GET | `/api/account-bindings` | 列出当前账号全部外部身份绑定与可用性 | 会话 |
 | POST | `/api/account-bindings/:provider/unbind` | 统一解绑入口 | 会话 |
 | GET / PUT | `/api/admin/{provider}-login` | 联邦登录配置管理（含 `feishu` 与上述 9 个提供方） | 管理员 |
-| GET | `/store/auth/login` | 商店 PassPort 登录入口（仅 Demo） | 否 |
-| GET | `/store/auth/callback` | 商店 PassPort 回调（仅 Demo） | 否（校验签名 state） |
-| GET / POST | `/store/auth/logout` | 商店退出（仅 Demo） | 否 |
 | GET | `/oauth/authorize` | 自有 OAuth 授权入口 | 会话 |
 | GET | `/oauth/authorize/info` | 授权确认页数据 | 会话 |
 | POST | `/oauth/authorize/approve` | 同意/拒绝授权 | 会话 + CSRF |
@@ -272,11 +269,13 @@
 
 ## 5. 插件商店 PassPort 登录（独立身份）
 
+> 插件商店已拆分至独立的私有门户项目。以下内容保留作为原商店 OAuth 契约的历史说明，开源主服务不再挂载 `/store` 路由。
+
 商店登录与 CrewRouter 主站 session 完全隔离，仅用于插件提交、评分、审核等商店写操作；商店管理员身份也独立。
 
 ### 5.1 挂载与配置
 
-- 仅在 `demo: true` 时挂载 `/store` 页面与 `/store/*` 路由（`server/routes/store.js`）以及商店数据初始化（`server/store/store.js`）。
+- 插件商店的页面、路由、数据初始化与 PassPort 配置均由私有门户项目拥有，主仓库不再包含这些实现。
 - 配置在 `store.passport`：
   - `baseUrl`、`appId`、`appSecret`、`redirectUri`、`sessionSecret`、`adminUsernames`；
   - 环境变量优先级：`PASSPORT_*` / `CR_STORE_PASSPORT_*`（`PASSPORT_BASE_URL`、`PASSPORT_APP_ID`、`PASSPORT_APP_SECRET`、`PASSPORT_REDIRECT_URI`）；
@@ -320,7 +319,7 @@
 - 商店 state 依赖浏览器 Cookie 签名，跨进程的一次性仍依赖 PassPort 的一次性 code。
 - 历史契约是 GET 交换，`app_secret` 会出现在查询串中；HTTPS 只保护链路，不消除端点日志风险。
 - 商店 Cookie 没有单会话撤销能力；轮换 `sessionSecret` 会让全部商店会话和待授权 state 失效。
-- 商店只在 Demo 模式挂载；顶层 PassPort 配置不会自动配置商店。
+- 商店由私有门户项目独立部署；顶层 PassPort 配置不会自动配置商店。
 
 ---
 
@@ -745,7 +744,7 @@ GitHub Actions 工作流可使用 GitHub OIDC JWT 通过 `POST /oauth/github-act
 
 1. **`redirectCallbackHost` 未使用**：顶层 `passport.redirectCallbackHost` 仍保留在默认配置与环境变量映射中，但主登录路由没有读取它。
 2. **主 PassPort 的 `baseUrl` 无环境变量映射**：只能写 `config.json`；商店则支持 `PASSPORT_BASE_URL` / `CR_STORE_PASSPORT_BASE_URL`。
-3. **商店仅在 Demo 模式可用**：`/store` 仅在 `demo: true` 时挂载；非 demo 部署不会暴露商店 OAuth。
+3. **商店已拆分**：`/store` 由私有门户项目提供；开源 CrewRouter 不包含商店 OAuth 路由。
 4. **商店 GET 交换会暴露 `app_secret` 到查询串**：属于历史契约。
 5. **当前不支持 OpenID Connect ID Token**：自有 OAuth 2.0 授权服务不签发 `id_token`；未为浏览器 SPA 配置跨域 CORS，SPA 建议使用后端代理或 PKCE 公共客户端模式。
 6. **Desktop 官方登录与商店耦合**：`helper_login=1` 的实例列表按访问者 IP/设备弱关联，不要求商店 PassPort 会话。
@@ -761,7 +760,7 @@ GitHub Actions 工作流可使用 GitHub OIDC JWT 通过 `POST /oauth/github-act
 | Desktop Local PassPort | `server/utils/local-passport.js`、`CrewRouter-Desktop/src/app/local-passport.js` |
 | 飞书登录 | `server/routes/feishu.js`、`server/utils/feishu-config.js`、`server/routes/admin/feishu.js`、`public/pages/feishu-bind.html` |
 | Team 联邦登录 | `server/routes/{github,claude,google,apple,x,openai,linuxdo,discord,microsoft}-auth.js`、`server/routes/admin/federated-login.js`、`server/routes/admin/github-login.js`、`server/routes/account-bindings.js`、`server/utils/oauth-login-config.js` |
-| 商店 PassPort | `server/routes/store.js`、`server/store/passport.js`、`server/store/session.js`、`server/utils/passport-store-state.js` |
+| 商店 PassPort | 已迁移至独立私有门户项目（原 `server/routes/store.js`、`server/store/passport.js`、`server/store/session.js`、`server/utils/passport-store-state.js`） |
 | 自有 OAuth 服务 | `server/routes/oauth.js`、`server/middleware/oauth-bearer.js`、`server/middleware/request-auth.js`、`server/utils/oauth-scopes.js`、`server/utils/oauth-step-up.js` |
 | OAuth 客户端注册表 | `server/utils/oauth-clients.js`、`server/routes/admin-oauth-clients.js` |
 | MCP OAuth 发现 | `server/routes/mcp.js`、`server/routes/oauth.js` |

@@ -72,33 +72,12 @@ function fixture({ failWrite = false, failCommit = false, access = true, demo = 
     invalidateUserApiKeyCache(id) { events.push(`user-cache:${id}`); },
     invalidateApiKeyCacheByKeyId(id) { events.push(`key-cache:${id}`); },
   };
-  if (demo) {
-    context.require = name => {
-      if (name === 'express') return { Router: () => router };
-      if (name === './data') return {
-        apiKeys: () => [key], settings: () => ({ ...userSettings }),
-        updateSignatureSettings({ enabled, template }) {
-          writes.push({ enabled, template });
-          userSettings = { api_signature_enabled: enabled, api_signature_template: template };
-        }
-      };
-      if (name === '../utils/api-signature') return core;
-      if (name === '../utils/usage-logs-export') return { sendUsageLogsCsv() {} };
-      if (name === '../utils/request-source') return { HARNESS_SOURCES: [], isHarnessSource: () => false, sourceLabel: value => String(value || '') };
-      if (name === '../utils/request-model-bindings') return { normalizeRequestModelBindings: value => value };
-      if (name === '../utils/route-parameters') return { routeParameterOptions: () => [], parseRouteParameters: () => ({}) };
-      throw new Error(`unexpected import ${name}`);
-    };
-    context.module = { exports: {} };
-    vm.runInNewContext(read('../demo/routes.js'), context);
-  } else {
     const helpers = ['getApiKeyAccess', 'withApiKeyWrite', 'validateSignatureSettings', 'keySignatureResponse', 'saveUserSettings'].map(declaration).join('\n');
     const keyStart = source.indexOf("router.get('/api-keys/:id/signature'");
     const keyEnd = source.indexOf('// 切换 API Key 启用/禁用状态', keyStart);
     const userStart = source.indexOf("router.get('/signature'");
     const userEnd = source.indexOf('// ========== 兑换码', userStart);
-    vm.runInNewContext(helpers + '\n' + source.slice(keyStart, keyEnd) + '\n' + source.slice(userStart, userEnd), context);
-  }
+  vm.runInNewContext(helpers + '\n' + source.slice(keyStart, keyEnd) + '\n' + source.slice(userStart, userEnd), context);
   return { writes, events, audits, key, owner, async request(route, body, user = { id: 7, ...owner, api_signature_template: 'member default' }) {
     const req = { body, authUser: user, params: { id: 9 } }, res = response();
     const fns = handlers[route];
@@ -110,7 +89,7 @@ function fixture({ failWrite = false, failCommit = false, access = true, demo = 
   } };
 }
 
-for (const demo of [false, true]) {
+for (const demo of [false]) {
   const mode = demo ? 'Demo' : '生产 handler';
   test(`${mode}: new/legacy 完整 Key PUT、三态与 GET 兼容`, async () => {
     for (const enabled of [true, false, null]) {
@@ -147,15 +126,9 @@ for (const demo of [false, true]) {
     assert.equal(put.body.template, 'trimmed');
     assert.equal(put.body.enabled, false);
     await f.request('put /settings', { api_signature_enabled: true });
-    if (demo) {
-      const get = (await f.request('get /signature')).res.body;
-      assert.equal(get.enabled, true);
-      assert.equal(get.template, 'trimmed');
-    } else {
-      assert(f.writes[1].sql.includes('api_signature_enabled'));
-      assert(!f.writes[1].sql.includes('api_signature_template'));
-      assert.deepEqual(f.events.filter(event => event.startsWith('user-cache:')), ['user-cache:7', 'user-cache:7']);
-    }
+    assert(f.writes[1].sql.includes('api_signature_enabled'));
+    assert(!f.writes[1].sql.includes('api_signature_template'));
+    assert.deepEqual(f.events.filter(event => event.startsWith('user-cache:')), ['user-cache:7', 'user-cache:7']);
     assert.equal((await f.request('put /signature', { api_signature_enabled: true, api_signature_template: null })).res.statusCode, 200);
   });
   test(`${mode}: 显式空模板、null 与 2000 字边界`, async () => {
@@ -228,7 +201,7 @@ test('独立用户 PUT 失败不更新会话/缓存；null 开关非法且旧别
   assert.equal(result.user.api_signature_enabled, true);
   assert(!f.events.some(event => event.includes('cache:')));
   assert.equal(f.audits.length, 0);
-  for (const demo of [false, true]) {
+  for (const demo of [false]) {
     const invalid = fixture({ demo });
     assert.equal((await invalid.request('put /signature', { enabled: null, template: '' })).res.statusCode, 400);
     assert.equal(invalid.writes.length, 0);
@@ -236,28 +209,6 @@ test('独立用户 PUT 失败不更新会话/缓存；null 开关非法且旧别
   const legacy = fixture();
   await legacy.request('put /signature', { api_signature_enabled: true, api_signature_template: ' t ' });
   assert.equal(legacy.audits[0].api_signature_enabled, true);
-});
-
-test('加载演示路由/默认数据不加载签名核心及生产连接', () => {
-  const module = { exports: {} };
-  vm.runInNewContext(read('../demo/data.js'), {
-    module, require(name) { throw new Error(`演示数据不应加载外部依赖 ${name}`); },
-    Date, Math,
-  });
-  assert.equal(typeof module.exports.settings, 'function');
-  const router = new Proxy({}, { get: () => () => {} });
-  vm.runInNewContext(read('../demo/routes.js'), {
-    module: { exports: {} },
-    require(name) {
-      if (name === 'express') return { Router: () => router };
-      if (name === './data') return module.exports;
-      if (name === '../utils/usage-logs-export') return { sendUsageLogsCsv() {} };
-      if (name === '../utils/request-source') return { HARNESS_SOURCES: [], isHarnessSource: () => false, sourceLabel: value => String(value || '') };
-      if (name === '../utils/request-model-bindings') return { normalizeRequestModelBindings: value => value };
-      if (name === '../utils/route-parameters') return { routeParameterOptions: () => [], parseRouteParameters: () => ({}) };
-      throw new Error(`演示路由初始化不应加载 ${name}`);
-    }
-  });
 });
 
 test('独立用户 GET 从数据库读取；新端点权限绑定资料读写而非默认网关权限', async () => {
