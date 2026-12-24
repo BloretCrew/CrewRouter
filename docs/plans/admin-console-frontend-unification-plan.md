@@ -1,0 +1,179 @@
+# 管理后台与用户控制台前端统一规划
+
+> 状态：草案，待确认。
+> 日期：2026-12-24。
+> 范围：前端（`public/pages`、`public/js/app`、`public/js/admin`、`public/js/shared` 及对应 CSS）。服务端 API 合并列为可选收尾项。
+
+## 1. 背景与现状
+
+管理后台（`/admin`，`public/pages/admin.html` + `public/js/admin/*`）与用户控制台（`/console`，`public/pages/console.html` + `public/js/app/*`）目前是两套独立实现，但目标用户看到的很多页面其实是同一件事的两个视角：
+
+- 两个独立 HTML 壳：`console.html` 约 3870 行、`admin.html` 约 4704 行，各自维护导航、页面骨架和脚本清单。
+- 两套入口类与两套脚本：`app.js` + `window.__CR_CONSOLE_PARTS`（`public/js/app/*` 约 2.47 万行）与 `admin.js` + `window.__CR_ADMIN_PARTS`（`public/js/admin/*` 约 1.77 万行）。
+- 功能成对存在、各自实现：统计（`app/stats-*` 与 `admin/stats-*`）、用量日志/错误日志、模型库与模型管理、设置中心、提示词、审计日志、策略中心、快捷指令。
+- 服务端也成对存在：`/api/admin/*` 与 `/api/user/*` 下的 `stats`、`usage-logs`、`models`、`library` 等路由，分别用 `requireAdmin` 与 `requireAuth`（按当前用户过滤）。
+- 已经存在少量共享文件（`shared/model-multiplier.js`、`shared/model-library-filter-bar.js`、`provider-model-picker.js`、`stats-bento-desktop.js`、`stats-mobile-ios27.js` 等），说明共享是可行的，但缺少统一约定，共享与否靠人记。
+
+直接后果：同一个功能两端长得不一样、交互不一样、数据口径可能不一样；修一个 bug 要改两遍；新功能往往只做一端，另一端的用户"用不来"。
+
+## 2. 目标与约束
+
+目标：
+
+1. **单应用**：一个前端壳 + 一份导航清单，按登录用户的角色与 capability 渲染管理视角（team）或个人视角（personal）页面，同一功能只有一份实现。
+2. **差异显式化**：admin 与 personal 的差别（数据范围、可见列、可执行操作、筛选项）在 feature 的 manifest 中声明，而不是复制页面。
+3. **渐进迁移**：不引入打包器和框架，现有页面可以一页一页迁入，每阶段可独立上线、可回退。
+4. **体验不回退**：保留现有 Blora 设计系统、主题皮肤、i18n（`lang/zh.json`、`lang/en.json`），桌面端与移动端同时验收。
+
+约束：
+
+- 无构建：`public/` 静态文件直接由 Node 服务提供，不增加 Node 构建步骤，不依赖外部 CDN。
+- 保持现有视觉与 i18n 键值。
+- 桌面端、移动端都要照顾。
+
+## 3. 目标架构
+
+### 3.1 分层
+
+1. **壳层 Shell（单入口、路由、导航）**
+   - 最终只有一份应用壳（`public/pages/app.html`，阶段 5 落地；之前先在两个现有壳里挂载 feature）。
+   - 启动时读取 `/auth/me` 得到 role 与 capabilities，由导航 manifest 生成导航项。
+   - 路由继续用 hash，但收敛为 feature 路由；老 hash（`adminUsers`、`apiKeys` 等）通过 alias 表兼容。
+   - `/console` 与 `/admin` 服务同一份页面，区别只有默认首页与初始视角参数；管理员可以同时看到个人视角与团队视角两组导航。
+
+2. **Feature 注册表与统一上下文**
+   - 每个功能一个目录 `public/js/features/<name>/`，导出一个 manifest 与 `create(ctx)`。
+   - 生命周期固定：`mount(el, ctx)` / `onShow(params)` / `onHide()` / `destroy()`。
+   - `ctx` 提供：`scope`（`team` / `personal`）、`capabilities`、`api`（统一数据层）、`route`、`i18n`、`ui`（Blora dialog/toast/loading 等）、`user`。
+   - feature 不依赖 `AdminApp` / `ConsoleApp` 实例，不读全局页面状态，不往 `window` 挂函数。
+
+3. **统一数据访问层 api-client**
+   - 提供逻辑资源 API，例如 `api.stats.overview()`、`api.stats.trend()`、`api.usageLogs.list()`、`api.models.list()`、`api.prompts.list()`。
+   - 根据 `ctx.scope` 映射到 `/api/admin/*` 或 `/api/user/*`，并把两端返回结构（字段名、分页结构、错误码）归一化成同一份 view model。
+   - 服务端暂不强制改造；后续可以把成对路由合并为共享 handler（按 scope 决定过滤），作为可选收尾项，前端不需要感知。
+
+4. **Manifest 与差异声明**
+   - 每个 feature 声明：id、导航项（i18n key、图标、排序、capability）、路由与 scope、默认权限。
+   - 差异化配置（列、筛选项、操作按钮、批量操作、空状态、权限）按 scope 在 manifest 或 feature 内的 `scopes.js` 中集中声明，禁止在视图中散落 `if (isAdmin)`。
+   - 导航是否出现、管理员按钮是否显示，统一由 capability 计算。
+
+### 3.2 建议目录结构
+
+```text
+public/
+  pages/
+    app.html                    # 阶段 5：唯一应用壳
+  js/
+    shell/                      # 壳：启动、路由、导航、懒加载
+      bootstrap.js  router.js  nav.js
+    shared/
+      feature-registry.js       # CrewFeatures 注册表
+      api-client.js             # 统一数据层（scope → /api/admin 或 /api/user）
+      ui/                       # 共享 UI 原语：表格、筛选条、表单控件、dialog、toast
+    features/
+      stats/      manifest.js  api.js  view.js  charts.js  stats.css
+      model-library/ ...
+      settings/   ...
+      prompts/    ...
+      audit/      ...
+      policies/   ...
+      shortcuts/  ...
+    admin/  app/                # 只保留尚未迁移的页面，迁完逐步清空
+```
+
+### 3.3 Feature 契约示例
+
+```js
+// public/js/features/prompts/index.js
+CrewFeatures.define('prompts', {
+  manifest: {
+    id: 'prompts',
+    title: 'features.prompts.title',
+    nav: [{ id: 'prompts', label: 'nav.prompts', icon: 'prompt', order: 80, capability: null }],
+    routes: [
+      { path: 'prompts', scope: 'personal' },
+      { path: 'admin/prompts', scope: 'team' }
+    ]
+  },
+  scopes: {
+    personal: { api: 'prompts', columns: ['name', 'content', 'actions'] },
+    team:     { api: 'adminPrompts', columns: ['name', 'owner', 'enabled', 'actions'] }
+  },
+  create(ctx) {
+    const { scope, api, i18n, ui } = ctx;
+    return {
+      mount(el) { /* 渲染骨架 */ },
+      onShow() { /* 拉数据、绑定事件 */ },
+      onHide() { /* 暂停轮询等 */ },
+      destroy() { /* 解绑事件、释放资源 */ }
+    };
+  }
+});
+```
+
+### 3.4 对齐规则（防止再次分叉）
+
+- 新功能只允许写在 `features/` 下；禁止在 `js/admin`、`js/app` 新增页面逻辑。
+- 两端都有的页面只能有一份实现 + manifest 差异；不允许"先复制再改"。
+- 共享 UI 原语沉淀到 `shared/ui/`；feature 样式放在 feature 自己的 CSS 中，不再新增 `admin-*` / `console-*` 成对样式。
+- i18n 只使用 `data-i18n` 与 `lang/*.json` 的 key；两端共用同一 key，避免同一文案两份翻译。
+- 移动端样式由 feature 自己按现有断点与 `mobile-tabbar` / `mobile-pages` 约定适配。
+- feature 脚本按路由懒加载（沿用 `console-startup.js` 动态加载 Chart 的方式），顺带减少首屏脚本体积。
+
+## 4. 迁移阶段
+
+### 阶段 0：基础层（不改变任何现有行为）
+
+- 实现 `feature-registry.js`、`app-context`、`api-client.js` 骨架与 nav manifest 格式。
+- 写 feature 契约说明与一个示例 feature。
+- 建立验证方式：同一个 feature 可以分别挂到 console 壳和 admin 壳；沿用 `scripts/test-*-browser.js` 的浏览器用例做回归。
+- 验收：现有测试全部通过，页面无视觉变化。
+
+### 阶段 1：试点（提示词 / 审计日志 / 策略中心 / 快捷指令）
+
+- 选择原因：结构相对独立、差异点清楚，适合先把契约跑通。
+- 做法：以一端现有实现为基准抽出 feature，用 manifest 声明 scope 差异；挂到两端后逐项对比原实现，验收后删除旧文件。
+- 验收：两端同功能的入口、布局、i18n、移动端表现一致；旧脚本删除，无保留两份实现。
+
+### 阶段 2：统计与用量（stats / 用量日志 / 错误日志 / 多维分析）
+
+- 这是重复最多、差异也最大的部分：先统一 view model（概览卡片、趋势、排行榜、多维筛选、延迟），图表引擎与 bento/移动布局沿用已有共享脚本。
+- personal 隐藏全局维度（按用户/团队/供应商的全局视角）与导出；team 增加全站筛选、供应商额度与导出。
+- 验收：相同筛选条件下两端数据口径一致；桌面与移动端图表回归通过。
+
+### 阶段 3：模型库与模型选择
+
+- 体积最大（两端合计约 9000 行）：先抽共享模型卡片、筛选条（已有 `shared/model-library-filter-bar.js`）、模型选择器（已有 `provider-model-picker.js`）、倍率与用量展示（已有 `shared/model-multiplier.js`）。
+- 列表页做成一个 feature 的两个 scope：personal = 我的可用模型与 API Key 绑定；team = 全站模型管理、同步、批量操作。
+- 验收：两端使用同一套卡片与筛选组件；批量/管理类操作由 capability 控制显隐；删除重复的 render 代码。
+
+### 阶段 4：设置中心
+
+- 抽取设置面板骨架（分类侧栏、dirty 状态、保存/重置、校验）与统一表单控件。
+- 个人设置分类与后台系统设置分类由 manifest 声明，共用面板渲染器。
+- 验收：两端表单交互、提示、保存行为一致，主题与 i18n 无缺口。
+
+### 阶段 5：单壳收尾
+
+- 落单 `pages/app.html`，`/console` 与 `/admin` 服务同一壳，导航完全由 manifest 生成；老 hash 经 alias 表兼容。
+- 清理 `js/admin`、`js/app` 残留脚本与两份 HTML 中重复的页面骨架，更新脚本清单。
+- 可选：服务端合并 `/api/admin` 与 `/api/user` 下成对的 stats / usage-logs / models handler，共享查询逻辑、由 scope 决定过滤范围，消除后端两套口径的风险。
+- 验收：单入口 + 角色导航；旧深层链接可用；不再使用的文件已删除。
+
+## 5. 风险与对策
+
+| 风险 | 对策 |
+| --- | --- |
+| 全局脚本命名冲突、DOM id 冲突 | feature 用 IIFE + 唯一命名空间；新增 id 加 feature 前缀；迁移期保留旧 id 兼容现有 CSS |
+| 旧 App 类状态耦合严重 | feature 只通过 `ctx` 交互；迁移时参考旧实现但不引用 `this` / 实例字段 |
+| 两端视觉本来就已漂移 | 以两端中较新的实现为基准；每阶段对桌面端和移动端做截图对比后再删旧代码 |
+| 一次改动面过大 | 每阶段独立交付、可回退；旧文件验收通过后才删除 |
+| URL / 书签兼容 | 保留 `/admin`、`/console` 与旧 hash alias 映射（成本很低） |
+| 测试覆盖不足 | 沿用浏览器测试脚本，补充 feature 挂载、权限可见性、数据口径三类用例 |
+
+## 6. 待确认事项
+
+1. 试点顺序是否按「阶段 1 提示词/审计/策略/快捷指令 → 阶段 2 统计 → 阶段 3 模型库 → 阶段 4 设置」推进？
+2. `/admin` 与 `/console` 是否都保留（老书签与外部链接），还是最后收敛为一个 `/console`？
+3. 服务端 API 是否跟随合并（统一 scope 中间件），还是只做前端适配层？
+4. 模型库的 team / personal 是最终合成一个页面按 scope 渲染，还是各自独立视图但复用组件（可先复用组件，组件稳定后再合并页面）？
