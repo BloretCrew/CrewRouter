@@ -143,6 +143,18 @@ test('models.dev 匹配：登记 id 优先、全局唯一兜底、歧义跳过',
   assert.equal(caseMatch.confidence, 'registered');
   assert.equal(caseMatch.model.cost.input, 0.7);
   assert.equal(realLookup.resolveModelMetadata(caseIndex, { models_dev_provider_id: 'hf' }, 'DUP-A'), null, '多个大小写变体视为歧义');
+
+  // 基名共识：仅当所有同名候选价格完全一致时兜底（如箭头模型 / grok-build-0.1）
+  const basenameIndex = {
+    first: { models: { 'vendor/arrow-2.5': { id: 'vendor/arrow-2.5', cost: { input: 4, output: 20, cache_read: 0.4 } } } },
+    second: { models: { 'arrow-2.5': { id: 'arrow-2.5', cost: { input: 4, output: 20, cache_read: 0.4 } } } },
+    third: { models: { 'vendor/conflict-x': { id: 'vendor/conflict-x', cost: { input: 1, output: 2 } } } },
+    fourth: { models: { 'conflict-x': { id: 'conflict-x', cost: { input: 2, output: 4 } } } },
+  };
+  const consensus = realLookup.resolveModelMetadata(basenameIndex, { models_dev_provider_id: '' }, 'local/arrow-2.5');
+  assert.equal(consensus.confidence, 'global_basename');
+  assert.equal(consensus.model.cost.input, 4);
+  assert.equal(realLookup.resolveModelMetadata(basenameIndex, { models_dev_provider_id: '' }, 'local/conflict-x'), null, '同名价格不一致跳过');
 });
 
 test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回填不覆盖、失败零改动、调度到期筛选', async () => {

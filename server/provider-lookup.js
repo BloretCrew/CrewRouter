@@ -161,6 +161,39 @@ function findModelEntry(models, modelId) {
   return caseInsensitive.length === 1 ? caseInsensitive[0] : null;
 }
 
+function modelBasename(value) {
+  const raw = String(value || '').trim().replace(/^~/, '');
+  if (!raw) return '';
+  const slash = raw.lastIndexOf('/');
+  return (slash >= 0 ? raw.slice(slash + 1) : raw).toLowerCase();
+}
+
+function costSignature(cost) {
+  if (!cost || typeof cost !== 'object') return null;
+  if (cost.input == null && cost.output == null) return null;
+  return JSON.stringify([cost.input ?? null, cost.output ?? null, cost.cache_read ?? null]);
+}
+
+// 基名匹配只作为最后兜底：忽略厂商前缀（如 gpt-6.1-sol 与 qwenwork-intl/gpt-6.1-sol），
+// 仅当所有带价格的同名候选完全一致时才采用，避免误用不同厂商的报价。
+function resolveModelBasenameConsensus(index, modelId) {
+  const target = modelBasename(modelId);
+  if (!target) return null;
+  const candidates = [];
+  for (const [providerId, entry] of Object.entries(index)) {
+    for (const [key, model] of Object.entries(entry?.models || {})) {
+      if (!model || typeof model !== 'object') continue;
+      const canonical = typeof model.canonical_model_id === 'string' ? model.canonical_model_id : '';
+      if (modelBasename(key) !== target && modelBasename(canonical) !== target) continue;
+      candidates.push({ provider_id: providerId, model });
+    }
+  }
+  const priced = candidates.filter(candidate => costSignature(candidate.model.cost));
+  if (!priced.length) return null;
+  if (new Set(priced.map(candidate => costSignature(candidate.model.cost))).size !== 1) return null;
+  return { ...priced[0], confidence: 'global_basename' };
+}
+
 // 匹配优先级：供应商登记的 models.dev id 精确匹配 → 全局模型 id 唯一匹配。
 // 全局匹配到多个供应商视为置信度不足，返回 null（只同步目录、跳过元数据）。
 function resolveModelMetadata(index, provider, modelId) {
@@ -175,10 +208,11 @@ function resolveModelMetadata(index, provider, modelId) {
     const model = findModelEntry(entry?.models, modelId);
     if (model) {
       matches.push({ provider_id: providerId, model, confidence: 'global' });
-      if (matches.length > 1) return null;
+      if (matches.length > 1) break;
     }
   }
-  return matches.length === 1 ? matches[0] : null;
+  if (matches.length === 1) return matches[0];
+  return resolveModelBasenameConsensus(index, modelId);
 }
 
 // 参考价始终刷新；实际价仅在本地为 0/空时回填，管理员已设价格不被覆盖。

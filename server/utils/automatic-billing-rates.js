@@ -361,6 +361,24 @@ function sameQuotePrice(left, right) {
     && left.cached_input === right.cached_input && left.image_input === right.image_input;
 }
 
+function isFreeModelIdentifier(value) {
+  return /(?::|[-_])free$/i.test(String(value || '').trim());
+}
+
+function buildFreeQuote(source, upstreamModelId, modelId) {
+  return {
+    source,
+    model_id: modelId,
+    upstream_model_id: upstreamModelId,
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input: 0,
+    output: 0,
+    cached_input: null,
+    image_input: null,
+  };
+}
+
 function quoteRowsFromPayload(source, payload, models, { allowBasenameFallback = false } = {}) {
   const entries = parseJsonPayload(payload);
   const vendorsByName = quoteVendorsByName(entries, source);
@@ -376,6 +394,35 @@ function quoteRowsFromPayload(source, payload, models, { allowBasenameFallback =
       if (!quoteMatchesModel(quote.model_id, model, vendorsByName)) continue;
       matchedIds.add(model.id);
       rows.push({ ...quote, model_id: model.id });
+    }
+  }
+  // 免费变体（:free / -free）与 OpenRouter 批量变体（:batch，按标准价五折）
+  // 在目录里通常没有独立条目，可由命名与基础模型报价推导。
+  for (const model of models) {
+    if (matchedIds.has(model.id)) continue;
+    for (const localId of [model.upstream_model_id, model.id].filter(Boolean).map(String)) {
+      if (isFreeModelIdentifier(localId)) {
+        matchedIds.add(model.id);
+        rows.push(buildFreeQuote(source, localId, model.id));
+        break;
+      }
+      if (source === 'openrouter' && /:batch$/i.test(localId)) {
+        const baseId = localId.replace(/:batch$/i, '');
+        const baseQuote = normalizedQuotes.find(quote => quote.model_id === baseId);
+        if (!baseQuote) continue;
+        const discount = value => value == null ? null : Math.round(value * 0.5 * 1e10) / 1e10;
+        matchedIds.add(model.id);
+        rows.push({
+          ...baseQuote,
+          model_id: model.id,
+          upstream_model_id: localId,
+          input: discount(baseQuote.input),
+          output: discount(baseQuote.output),
+          cached_input: discount(baseQuote.cached_input),
+          image_input: discount(baseQuote.image_input),
+        });
+        break;
+      }
     }
   }
   if (allowBasenameFallback) {

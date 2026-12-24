@@ -787,6 +787,25 @@ test('one public quote can serve multiple local models sharing the same upstream
   assert.deepEqual(quotes.map(quote => quote.model_id).sort(), ['local-a', 'local-b']);
 });
 
+test('free and batch model variants derive quotes from naming and base pricing', () => {
+  const models = [
+    { id: 'free-or', upstream_model_id: 'meta/muse-ember-1.1:free' },
+    { id: 'batch-or', upstream_model_id: 'morph/morph-v3-fast:batch' },
+    { id: 'free-tr', upstream_model_id: 'deepseek/deepseek-v4.1-flash-1017-free' },
+  ];
+  const openrouter = quoteRowsFromPayload('openrouter', [
+    { id: 'morph/morph-v3-fast', pricing: { prompt: '0.0000008', completion: '0.0000012' } },
+  ], models);
+  assert.deepEqual(openrouter.map(quote => [quote.model_id, quote.input, quote.output]).sort(), [
+    ['batch-or', 0.4, 0.6],
+    ['free-or', 0, 0],
+    ['free-tr', 0, 0],
+  ]);
+  // 非 OpenRouter 来源只兜底免费命名，不推导 batch 折扣
+  const provider = quoteRowsFromPayload('p:tokenrouter', [], [{ id: 'batch-tr', upstream_model_id: 'morph/morph-v3-fast:batch' }]);
+  assert.equal(provider.length, 0);
+});
+
 test('provider price catalogs fall back to unique same-name pricing for routing aliases', () => {
   const models = [
     { id: 'alias-glm', upstream_model_id: 'auto/glm-5.3' },
