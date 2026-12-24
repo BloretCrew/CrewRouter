@@ -71,6 +71,10 @@
     return String(value || '').split(/[\n,]/).map(s => s.trim()).filter(Boolean);
   }
 
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value == null ? null : value));
+  }
+
   function newTrigger(type) {
     const id = `${type}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     if (type === 'schedule') return { id, type, enabled: true, config: { type: 'daily', time: '09:00', timezone: 'Asia/Shanghai' } };
@@ -352,7 +356,7 @@
       else if (field === 'config') tr.config = value && typeof value === 'object' ? value : tr.config;
       else tr.config[field] = value;
       if (field === 'type' || field === 'enabled') this._renderShortcutEditor();
-      else this._renderTriggerSummaryOnly(index);
+      else this._scRenderTriggerSummaryOnly(index);
     },
 
     _scRenderTriggerSummaryOnly(index) {
@@ -402,7 +406,7 @@
         if (value === '' || value == null) delete cond[field]; else cond[field] = value;
       }
       if (field === 'intent') this._renderShortcutEditor();
-      else this._renderTriggerSummaryOnly(index);
+      else this._scRenderTriggerSummaryOnly(index);
     },
 
     _scToggleScheduleDay(index, day, checked) {

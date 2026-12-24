@@ -382,6 +382,24 @@
 
     _scTemplateCardHtml(template) { return this._scTemplateTileHtml(template); },
 
+    _scChainHtml(members, options = {}) {
+      const list = Array.isArray(members) ? members : [];
+      if (!list.length) return '';
+      return list.map((member, index) => {
+        const item = typeof member === 'string' ? { model_id: member, name: member } : member;
+        const label = item.name || item.model_id || '';
+        const disabled = item.enabled === false || item.available === false;
+        const status = item.available === false ? t('不可用') : (item.enabled === false ? t('已停用') : '');
+        const title = [label, item.provider_name, status].filter(Boolean).join(' · ');
+        const arrow = index > 0 ? `<span class="rg-chain__arrow" aria-hidden="true">→</span>` : '';
+        const badge = options.weights && item.weight > 1 ? ` ×${item.weight}` : '';
+        const icon = window.ModelIcon?.modelIconHtml(item, { className: 'rg-chain__icon', escape: escapeHtml }) || '';
+        return `${arrow}<span class="rg-chain__item${disabled ? ' is-disabled' : ''}" title="${esc(title)}">${icon}<span>${esc(label)}${badge}</span></span>`;
+      }).join('');
+    },
+
+    _rgChainHtml(members, options = {}) { return this._scChainHtml(members, options); },
+
     _rgTemplateCardHtml(template) { return this._scTemplateTileHtml(template); },
 
     _rgTemplateNeedText(template) {
@@ -458,6 +476,18 @@
       const root = document.getElementById('shortcutsRoot');
       if (!root) return;
       if (this._shortcutEditor) return;
+      try {
+        this._renderShortcutsInner(root);
+      } catch (error) {
+        console.error('[快捷指令] 渲染失败:', error);
+        setHTML(root, `<div class="sc-workbench"><div class="sc-load-error">
+          <p>${esc(error?.message || t('渲染快捷指令失败'))}</p>
+          <button type="button" class="sc-pill-btn sc-pill-btn--accent" onclick="app._shortcutsState = null; app.loadShortcuts()">${t('重试')}</button>
+        </div></div>`);
+      }
+    },
+
+    _renderShortcutsInner(root) {
       const state = this._scState();
       if (state.loading && !state.data) {
         setHTML(root, `<div class="sc-workbench sc-workbench--loading"><div class="sc-loading"><span class="sc-loading__spinner"></span><span>${t('加载中...')}</span></div></div>`);
