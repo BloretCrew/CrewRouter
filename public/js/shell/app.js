@@ -347,11 +347,16 @@
       if (this._ignoreNextHashUntil && Date.now() < this._ignoreNextHashUntil) return;
       const raw = String(location.hash || '').replace(/^#/, '').split('/')[0];
       if (!raw) return;
-      const targetScope = Core.TEAM_PAGES.has(raw) ? 'team' : (Core.PERSONAL_PAGES.has(raw) ? 'personal' : this.scope);
+      const alias = ALIASES[raw];
+      const targetScope = alias ? alias.scope : (Core.TEAM_PAGES.has(raw) ? 'team' : (Core.PERSONAL_PAGES.has(raw) ? 'personal' : this.scope));
+      const page = this.normalizePageForScope(raw, targetScope);
+      const extra = this._hashExtra(raw);
       if (targetScope !== this.scope) {
-        await this.switchTo(targetScope, { page: raw });
+        await this.switchTo(targetScope, { page, ...extra });
       } else {
-        await this.navigateInScope(this.scope, raw, this._hashExtra(raw));
+        // 旧/别名 hash（#docs、#home 等）归一化为当前作用域的规范 hash，避免地址栏停留在失效路由
+        if (page !== raw) this._writeHashFor(this.scope, page, extra);
+        await this.navigateInScope(this.scope, page, extra);
       }
     },
 

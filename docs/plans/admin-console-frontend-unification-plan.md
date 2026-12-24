@@ -260,3 +260,6 @@ CrewFeatures.define('prompts', {
   - `public/css/admin-model-library.css` 追加管理端增量（`.aml-directory-providers` 垂直布局、`.aml-flat-grid` 网格、勾选框位置、移除个人端「已绑定当前模型」勾选对勾、隐藏参考价格行等）。
 - **demo 数据修复**：`server/demo/routes.js` 的 `/model-library` 按 `req.baseUrl === '/api/admin'` 返回真实管理端契约（`items`、`providers`、`stats`、`provider_options`、`series_options`、`gateways`，支持 `view=providers|models`、过滤与排序），并新增 demo 内存态 `/api/admin/models/batch-update`、`/api/admin/teams/:teamId/models/:modelId`、`/api/admin/teams/:teamId/models/batch`，修复 demo 模式管理端模型库此前显示 0 个供应商的问题。
 - **测试**：新增 `scripts/test-shared-model-library-shell-browser.js`（桌面 1440 / 移动 390：两端卡片骨架一致、筛选胶囊样式、管理端开关交互、卡片布局无溢出、跨作用域来回切换、零未捕获异常）。
+
+补充修复（单壳 hash 归一化）：
+- `public/js/shell/app.js` 的 `_onHashChange` 在单壳内处理已移除/别名路由（如 `#docs`、`#home`）时，原先直接以 `skipHash: true` 调用控制器，导致地址栏停留在失效 hash；现已按别名所属作用域与 `normalizePageForScope` 归一化目标页面，并在同作用域时用 `_writeHashFor` 回写规范 hash。`test-console-removed-pages-browser.js` 1440px 恢复通过（390px `#sidebarToggle` 隐藏为基线既有问题）。
