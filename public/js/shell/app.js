@@ -107,7 +107,7 @@
       if (!main) return;
       const pageNodes = new Map();
       for (const div of [...main.querySelectorAll(':scope > .page')]) {
-        if (div.id) pageNodes.set(div.id, div);
+        if (div.id && !div.dataset.crPluginPage) pageNodes.set(div.id, div);
       }
       const prev = this.caches[scope];
       if (prev) {
@@ -179,9 +179,11 @@
         } finally {
           this._adopting = false;
         }
+        window.CrewPluginRuntime?.patchShellControllers?.();
         if (inst._crInitPromise) {
           await Promise.race([inst._crInitPromise, new Promise(r => setTimeout(r, 12000))]);
         }
+        window.CrewPluginRuntime?.patchShellControllers?.();
         return inst;
       })();
       try {
@@ -229,6 +231,8 @@
 
           const ctrl = await this.ensureController(targetScope);
           if (seq !== this._switchSeq) return false;
+          window.CrewPluginRuntime?.patchShellControllers?.();
+          window.CrewPluginRuntime?.syncShellScope?.();
           if (ctrl && ctrl.user && ctrl.user.isAdmin === false && targetScope === 'team') {
             this._patchPluginRuntimeAdmin?.();
           }
@@ -261,6 +265,12 @@
         this._writeHashFor(targetScope, pageId, options);
       }
       await this.navigateInScope(targetScope, pageId, options);
+      window.CrewPluginRuntime?.patchShellControllers?.();
+      window.CrewPluginRuntime?.syncShellScope?.();
+      if (pageId.startsWith('plugin_')) {
+        // 触发插件页渲染（patchApp 包装后的 navigateTo 已处理，此处兜底刷插槽）
+        window.CrewPluginRuntime?.refreshSlots?.();
+      }
       setTimeout(() => { this._suppressHashHandling = false; }, 50);
       window.CrewShellNav?.syncNavigation?.();
       return true;
@@ -270,6 +280,7 @@
       let p = String(page || '').replace(/^#/, '').split('/')[0] || '';
       const alias = ALIASES[p];
       if (alias && alias.scope === scope) return alias.page;
+      if (p.startsWith('plugin_')) return p;
       const valid = scope === 'team'
         ? new Set([...this._knownAdminPages(), ...EXTRA_TEAM_PAGES])
         : Core.PERSONAL_PAGES;

@@ -120,7 +120,15 @@
     context: {},
   };
 
+  function activeArea() {
+    if (window.__CR_UNIFIED_SHELL__ && window.CrewShell?.scope) {
+      return window.CrewShell.scope === 'team' ? 'admin' : 'console';
+    }
+    return state.area;
+  }
+
   function detectArea() {
+    if (window.__CR_UNIFIED_SHELL__) return document.body.classList.contains('blora-admin-page') || location.pathname.startsWith('/admin') ? 'admin' : 'console';
     if (document.getElementById('statsPage')) return 'console';
     if (document.querySelector('.nav-item[data-page="adminUsers"]')) return 'admin';
     return null;
@@ -163,10 +171,12 @@
     if (!navSection || state.pages.length === 0) return;
 
     for (const p of [...state.pages].reverse()) {
+      if (window.__CR_UNIFIED_SHELL__ && p.area !== activeArea()) continue;
       if (document.querySelector(`.nav-item[data-page="${p.pageId}"]`)) continue;
       const item = document.createElement('div');
       item.className = 'nav-item';
       item.setAttribute('data-page', p.pageId);
+      item.dataset.pluginArea = p.area || 'console';
       item.innerHTML = `<span data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span>
         <span><span>${esc(p.title)}</span></span>`;
       item.addEventListener('click', () => {
@@ -186,10 +196,13 @@
     const parent = refPage.parentElement;
 
     for (const p of state.pages) {
+      if (window.__CR_UNIFIED_SHELL__ && p.area !== activeArea()) continue;
       if (document.getElementById(`${p.pageId}Page`)) continue;
       const wrap = document.createElement('div');
       wrap.className = 'page';
       wrap.id = `${p.pageId}Page`;
+      wrap.dataset.crPluginPage = p.area || 'console';
+      wrap.dataset.pluginArea = p.area || 'console';
       wrap.innerHTML = `<div class="content-section" data-plugin-page="${esc(p.pageId)}"></div>`;
       parent.appendChild(wrap);
     }
@@ -254,7 +267,7 @@
         pluginId: s.pluginId,
         page: pageId,
         position: s.position,
-        area: state.area,
+        area: activeArea(),
         isAdmin: state.isAdminUser === true,
         t,
         esc,
@@ -285,7 +298,7 @@
     const context = {
       pluginId: p.pluginId,
       pageId,
-      area: state.area,
+      area: activeArea(),
       isAdmin: state.isAdminUser === true,
       theme: document.documentElement.dataset.theme || '',
       locale: document.documentElement.lang || '',
@@ -359,7 +372,7 @@
     const regFn = window.CrewPluginRegistry[p.pluginId]?.pages?.[p.render];
     container.innerHTML = '';
     if (typeof regFn === 'function') {
-      const pageCtx = { pluginId: p.pluginId, page: pageId, area: state.area, isAdmin: state.isAdminUser === true, t, esc };
+      const pageCtx = { pluginId: p.pluginId, page: pageId, area: activeArea(), isAdmin: state.isAdminUser === true, t, esc };
       const previousContext = helpers.context;
       helpers.context = pageCtx;
       try { regFn(container, { ...helpers, context: pageCtx }); } catch (e) {
@@ -382,12 +395,20 @@
   function patchApp(appObj, area) {
     if (!appObj || appObj.__pluginPatched) return;
 
-    // hash 白名单并入插件页面（仅控制台有白名单校验）
-    if (typeof appObj._consolePageIds === 'function') {
+    const isForAdmin = area === 'admin' || appObj.constructor?.name === 'AdminApp';
+    if (!isForAdmin && typeof appObj._consolePageIds === 'function') {
       const origIds = appObj._consolePageIds.bind(appObj);
       appObj._consolePageIds = function () {
         const s = origIds();
         state.pages.forEach(p => s.add(p.pageId));
+        return s;
+      };
+    }
+    if (isForAdmin && typeof appObj._adminPageIds === 'function') {
+      const origIds = appObj._adminPageIds.bind(appObj);
+      appObj._adminPageIds = function () {
+        const s = origIds();
+        state.pages.forEach(p => { if (!p.area || p.area === 'admin') s.add(p.pageId); });
         return s;
       };
     }
@@ -397,7 +418,8 @@
       for (const pluginId of [...state.pageCleanups.keys()]) runCleanups(state.pageCleanups, pluginId);
       await origNavigate(page, options);
       try {
-        const pluginPage = state.pages.find(x => x.pageId === page);
+        const curArea = isForAdmin ? 'admin' : 'console';
+        const pluginPage = state.pages.find(x => x.pageId === page && (!window.__CR_UNIFIED_SHELL__ || (x.area || 'console') === curArea));
         if (pluginPage) {
           setPageTitle(pluginPage.title);
           await renderPluginPageIfAny(page);
@@ -410,8 +432,7 @@
         // 设置页渲染主题选择器
         if (page === 'settings') renderUserThemePicker(document.getElementById('pluginThemePicker'));
         if (page === 'adminSettings') renderDefaultThemePicker(document.getElementById('pluginDefaultThemePicker'));
-        // 常规页面激活后填充插槽
-        await renderSlotsFor(page);
+        if (page !== 'modelLibrary' || page.startsWith('plugin_')) await renderSlotsFor(page);
       } catch (e) { console.warn('[plugins] 导航后处理失败', e); }
     };
     appObj.__pluginPatched = true;
@@ -621,11 +642,13 @@
         state.themes.push({ id: th.id, name: th.name, url: th.url, jsUrl: th.jsUrl || '', pluginId: p.id });
       }
       for (const pg of p.pages || []) {
-        if ((pg.area || 'console') !== area) continue;
+        const pgArea = pg.area || 'console';
+        if (!window.__CR_UNIFIED_SHELL__ && pgArea !== area) continue;
         const entry = pg.entry ? `${p.assetsBase}/${String(pg.entry).replace(/^\/+/, '')}` : null;
         if (entry) await loadScript(entry + '?v=' + encodeURIComponent(p.version || ''));
         state.pages.push({
           pluginId: p.id,
+          area: pgArea,
           pageId: sanitizePageId(`plugin_${p.id}_${pg.id || 'main'}`),
           title: pg.title || p.name,
           render: pg.render || 'renderPage',
@@ -650,9 +673,10 @@
       }
       for (const menu of p.menus || []) {
         const surface = menu.surface || 'console';
-        if (surface !== 'both' && surface !== area) continue;
+        if (surface !== 'both' && surface !== area && !window.__CR_UNIFIED_SHELL__) continue;
         state.pages.push({
           pluginId: p.id,
+          area: surface === 'admin' ? 'admin' : 'console',
           pageId: sanitizePageId(`plugin_${p.id}_${menu.id || 'main'}`),
           title: menu.label || menu.title || p.name,
           render: menu.render || 'renderPage',
@@ -681,6 +705,12 @@
       ? await waitForApp(() => window.app)
       : await waitForApp(() => window.adminApp || (typeof adminApp !== 'undefined' ? adminApp : null));
     if (appObj) patchApp(appObj, area);
+    if (window.__CR_UNIFIED_SHELL__) {
+      const other = area === 'console'
+        ? (window.adminApp || (typeof adminApp !== 'undefined' ? adminApp : null))
+        : window.app;
+      if (other) patchApp(other, area === 'console' ? 'admin' : 'console');
+    }
 
     state.ready = true;
 
@@ -1109,6 +1139,32 @@
   }
 
   window.CrewPluginRuntime = {
+    patchShellControllers() {
+      if (!window.__CR_UNIFIED_SHELL__ || !state.ready) return;
+      if (window.app) patchApp(window.app, 'console');
+      const adm = window.adminApp || (typeof adminApp !== 'undefined' ? adminApp : null);
+      if (adm) patchApp(adm, 'admin');
+    },
+    syncShellScope() {
+      if (!window.__CR_UNIFIED_SHELL__ || !state.ready) return;
+      // 移除当前作用域未匹配的旧插件 nav 项与 page 容器，再注入当前作用域的
+      const cur = activeArea();
+      document.querySelectorAll('.nav-item[data-page^="plugin_"]').forEach(el => {
+        if ((el.dataset.pluginArea || 'console') !== cur) el.remove();
+      });
+      document.querySelectorAll('.page[data-cr-plugin-page]').forEach(el => {
+        if ((el.dataset.pluginArea || 'console') !== cur) el.remove();
+      });
+      injectNav(cur);
+      injectPageContainers(cur);
+      // 给插件页容器打标，便于切换时清理
+      for (const p of state.pages) {
+        if (p.area !== cur) continue;
+        const el = document.getElementById(`${p.pageId}Page`);
+        if (el) el.dataset.crPluginPage = p.area;
+      }
+      renderSlotsFor(document.querySelector('.main-content > .page.active')?.id?.replace(/Page$/, '') || '');
+    },
     renderSlotsFor,
     refreshSlots: () => renderSlotsFor(currentPage()),
     toast: helpers.toast,

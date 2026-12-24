@@ -212,7 +212,7 @@ CrewFeatures.define('prompts', {
 - 阶段 2 剩余：统计概览卡片、每日/模型/成员等趋势图表页签（延迟分析子页签已由 `features/stats-latency` 统一；多维自选分析面板已由 `public/js/multi-dimension-chart.js` 共享，管理端专属多维组合面板仍保留在 admin）。
 - 阶段 3：模型库（卡片与筛选器部分共享，列表与绑定逻辑仍分两套）。
 - 阶段 4 剩余：设置分类表单控件与保存流程统一（设置分栏壳控制器 `SettingsShellController` 已抽成 `features/settings/shell-controller.js`，两端概览/详情切换、移动端返回、URL query 同步已共用）。
-- ~~阶段 5：单壳 `pages/app.html` 与 `/console`、`/admin` 统一入口。~~（已完成，详见文末第三次提交记录；`js/admin` 与 `js/app` 重复骨架清理、跨作用域插件页 manifest 动态加载为后续收尾项。）
+- ~~阶段 5：单壳 `pages/app.html` 与 `/console`、`/admin` 统一入口。~~（已完成，详见文末第三次提交记录；`js/admin` 与 `js/app` 脚本及原 HTML 暂保留以兼容直接读取 `console.html`/`admin.html` 或自建 mock server 加载原页面的既有测试。）
 
 补充完成（第二次提交）：
 - `features/stats-latency`：两端统计页「延迟分析」子页签统一实现（8 项概览卡、TTFT/TPS 图表、模型与供应商延迟表、限流状态表；供应商表两端均可显示）。
@@ -238,3 +238,9 @@ CrewFeatures.define('prompts', {
   - 新增 `scripts/test-unified-shell-browser.js`（跨作用域切换、侧边栏真实点击入口、hash 兼容、控制器复用、CSS/弹窗隔离、桌面/移动端布局与底部 Tab、零未捕获异常）全部通过。
   - 通过：既有 `test-model-identity-browser.js`（214 项断言）、`test-liquid-wallpaper-browser.js`（含 admin#settings 壁纸）、`test-prompts-audit-browser.js`、`test-console-prompt-filters-browser.js`、`test-admin-prompt-detail-pages-browser.js`、`test-admin-audit-resource-filter-browser.js`、`test-admin-model-filters-browser.js`、`test-admin-provider-controls-browser.js`、`test-admin-error-detail-browser.js`、`test-admin-report-granularity-select-browser.js`、`test-admin-users-teams-layout-browser.js`、`test-admin-invite-team-select-browser.js`、`test-blora-plugin-bootstrap.js` 及全部共享 feature 测试。
   - 已知基线同样失败的测试（经 A/B 对比基线 `/pages/*.html` 确认非本次回归）：`test-sidebar-regression-browser.js`（基线在底部 Tab 点击与 `admin 390px` 汉堡断言上失败，单壳已修复底部 Tab 切换）、`test-admin-stats-range-browser.js`（390px 下 `adminStatsDays` 在两基线中均为 0×0 不可见）、`test-admin-multi-filters-browser.js`、`test-api-keys-desktop-layout-browser.js`、`test-api-key-search-browser.js`、`test-balance-leaderboard-browser.js`、`test-client-config-browser.js`。
+
+补充完成（第四次提交 · 插件运行时跨作用域适配）：
+
+- `public/js/plugin-runtime.js` 支持单壳双控制器：启动时收集两端作用域的插件页面，分别 patch 懒加载出来的 `app` 与 `adminApp`（含各自 hash 白名单与 `navigateTo` 后插件页/插槽渲染）；
+- 新增 `CrewPluginRuntime.patchShellControllers()` 与 `syncShellScope()`，壳在每次切换作用域后调用，清理旧作用域插件菜单与页面容器并注入当前作用域插件入口、主题选择器与插槽；
+- 已通过 `test-blora-plugin-bootstrap.js`、单测（feature-registry、nav-manifest）与 `test-unified-shell-browser.js` 回归。
