@@ -8,6 +8,7 @@ const {
   builtinRules,
   compileCustomRules,
   getPluginRules,
+  getPluginRulesVersion,
   PERSONAL_KINDS,
   PERSONAL_CATEGORIES,
 } = require('./rules');
@@ -36,7 +37,48 @@ function isPersonalCategoryOn(options, catId) {
   return cat.kinds.some((k) => kinds[k] === true);
 }
 
+const OPTIONS_CACHE_LIMIT = 64;
+const optionsCache = new Map();
+
+function optionsCacheKey(options) {
+  return JSON.stringify({
+    enabled: options.enabled === true,
+    secrets: options.secrets !== false,
+    personal: options.personal === true,
+    kinds: options.kinds || null,
+    words: Array.isArray(options.words) ? options.words : [],
+    wordsAnyCase: options.wordsAnyCase === true,
+    wordsWhole: options.wordsWhole === true,
+    rules: Array.isArray(options.rules) ? options.rules : [],
+    actions: options.actions && typeof options.actions === 'object' ? options.actions : {},
+    allow: Array.isArray(options.allow) ? options.allow : [],
+    pluginRules: options.pluginRules !== false,
+    pluginRulesVersion: getPluginRulesVersion(),
+  });
+}
+
+function clearOptionsCache() {
+  optionsCache.clear();
+}
+
 function buildOptions(options = {}) {
+  let key;
+  try { key = optionsCacheKey(options); } catch { key = null; }
+  if (key !== null && optionsCache.has(key)) {
+    return optionsCache.get(key);
+  }
+  const built = buildOptionsUncached(options);
+  if (key !== null) {
+    if (optionsCache.size >= OPTIONS_CACHE_LIMIT) {
+      const oldest = optionsCache.keys().next().value;
+      optionsCache.delete(oldest);
+    }
+    optionsCache.set(key, built);
+  }
+  return built;
+}
+
+function buildOptionsUncached(options) {
   const allow = new Set((Array.isArray(options.allow) ? options.allow : [])
     .map((v) => String(v || '').trim().toLowerCase())
     .filter(Boolean));
@@ -77,10 +119,11 @@ function buildOptions(options = {}) {
 function wordSpans(text, opts) {
   const out = [];
   const s = text;
+  let hayLower = null;
   for (const word of opts.words) {
     const needle = opts.wordsAnyCase ? word.toLowerCase() : word;
-    const hay = opts.wordsAnyCase ? s.toLowerCase() : s;
-    // 大小写转换可能改变长度（极少数字符），长度不同时退回逐字寻找
+    const hay = opts.wordsAnyCase ? (hayLower = hayLower ?? s.toLowerCase()) : s;
+    // 大小写转换可能改变长度（极少数名字符），长度不同时退回逐字寻找
     if (hay.length !== s.length) {
       const re = new RegExp(escapeRegExp(word), opts.wordsAnyCase ? 'giu' : 'gu');
       let m;
@@ -118,9 +161,28 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function rulePassesPrefilter(text, lowerRef, rule) {
+  if (rule.requires && !rule.requires.every((s) => text.includes(s))) return false;
+  if (rule.requiresAny && !rule.requiresAny.some((s) => text.includes(s))) return false;
+  if (rule.requiresAnyCI) {
+    if (lowerRef.value === null) lowerRef.value = text.toLowerCase();
+    if (!rule.requiresAnyCI.some((s) => lowerRef.value.includes(s))) return false;
+  }
+  return true;
+}
+
 function ruleSpans(text, opts) {
   const out = [];
+  const lowerRef = { value: null };
   for (const rule of opts.rules) {
+    if (!rulePassesPrefilter(text, lowerRef, rule)) continue;
+    if (rule.find) {
+      for (const sp of rule.find(text)) {
+        if (rule.check && !rule.check(sp.value, text, sp.start, sp.end)) continue;
+        out.push({ start: sp.start, end: sp.end, kind: rule.kind, order: rule.order, value: sp.value });
+      }
+      continue;
+    }
     const re = rule.re;
     re.lastIndex = 0;
     let m;
@@ -149,12 +211,22 @@ function ruleSpans(text, opts) {
   return out;
 }
 
-function overlapsPlaceholder(text, starts, a, b) {
-  if (!text.includes('{{')) return false;
+function placeholderRanges(text) {
+  if (!text.includes('{{')) return null;
+  const ranges = [];
   PLACEHOLDER_RE.lastIndex = 0;
   let m;
   while ((m = PLACEHOLDER_RE.exec(text)) !== null) {
-    if (a < m.index + m[0].length && b > m.index) return true;
+    ranges.push([m.index, m.index + m[0].length]);
+  }
+  return ranges;
+}
+
+function overlapsRanges(ranges, a, b) {
+  if (!ranges) return false;
+  for (const range of ranges) {
+    if (range[0] >= b) break;
+    if (a < range[1] && b > range[0]) return true;
   }
   return false;
 }
@@ -176,11 +248,12 @@ function maskText(text, opts, ctx) {
   // 排序：起点升序、更长优先、order 升序
   spans.sort((x, y) => x.start - y.start || (y.end - y.start) - (x.end - x.start) || x.order - y.order);
 
+  const phRanges = placeholderRanges(text);
   const accepted = [];
   let next = 0;
   for (const sp of spans) {
     if (sp.start < next) continue;
-    if (overlapsPlaceholder(text, null, sp.start, sp.end)) continue;
+    if (overlapsRanges(phRanges, sp.start, sp.end)) continue;
     const value = sp.value || text.slice(sp.start, sp.end);
     if (opts.allow.has(value.trim().toLowerCase())) {
       next = sp.end;
@@ -194,20 +267,33 @@ function maskText(text, opts, ctx) {
   const parts = [];
   let pos = 0;
   let changed = false;
+  let delta = 0;
   for (const sp of accepted) {
     const action = opts.actions[sp.kind] === 'warn' || opts.actions[sp.kind] === 'block'
       ? opts.actions[sp.kind] : 'mask';
     const personal = PERSONAL_KINDS.has(sp.kind);
     const { head, len } = hint(sp.kind, sp.value, personal);
     if (action === 'warn') {
-      if (ctx && ctx.hits) ctx.hits.push({ kind: sp.kind, action: 'warn', head, len });
+      if (ctx && ctx.hits) {
+        ctx.hits.push({
+          kind: sp.kind, action: 'warn', head, len,
+          start: sp.start + delta, end: sp.end + delta,
+        });
+      }
       continue; // 原文保留
     }
     const placeholder = placeholderFor(sp.kind, sp.value, ctx?.remember !== false);
+    const outStart = sp.start + delta;
+    delta += placeholder.length - (sp.end - sp.start);
     if (action === 'block' && ctx) {
       ctx.blocked = ctx.blocked || { kind: sp.kind, head, len };
     }
-    if (ctx && ctx.hits) ctx.hits.push({ kind: sp.kind, action, head, len, placeholder });
+    if (ctx && ctx.hits) {
+      ctx.hits.push({
+        kind: sp.kind, action, head, len, placeholder,
+        start: outStart, end: outStart + placeholder.length,
+      });
+    }
     parts.push(text.slice(pos, sp.start), placeholder);
     pos = sp.end;
     changed = true;
@@ -323,6 +409,7 @@ function resolveEffective(config, keyMaskMode) {
 
 module.exports = {
   buildOptions,
+  clearOptionsCache,
   maskText,
   maskJsonValue,
   previewText,

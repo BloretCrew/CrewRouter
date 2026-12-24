@@ -194,16 +194,28 @@ function createSseRestorer(stats) {
 }
 
 // splitSseBlocks 把缓冲文本切成完整事件块（以空行结尾），返回 { list, rest }。
+// 用下标扫描而不是反复 slice 剩余缓冲，避免大流下 O(n²) 复制。
 function splitSseBlocks(buf) {
   const list = [];
-  let rest = buf;
-  while (true) {
-    const m = /\r?\n\r?\n/.exec(rest);
-    if (!m) break;
-    list.push(rest.slice(0, m.index));
-    rest = rest.slice(m.index + m[0].length);
+  let start = 0;
+  let cursor = 0;
+  while (cursor < buf.length) {
+    const nl = buf.indexOf('\n', cursor);
+    if (nl < 0) break;
+    let sepEnd = 0;
+    const firstCr = nl > start && buf[nl - 1] === '\r';
+    if (buf[nl + 1] === '\n') sepEnd = nl + 2;
+    else if (buf[nl + 1] === '\r' && buf[nl + 2] === '\n') sepEnd = nl + 3;
+    if (sepEnd > 0) {
+      list.push(buf.slice(start, firstCr ? nl - 1 : nl));
+      start = sepEnd;
+      cursor = sepEnd;
+      continue;
+    }
+    // 单独一个换行可能是事件内多行 data:，也可能是跨块的 \r\n 分片
+    cursor = nl + 1;
   }
-  return { list, rest };
+  return { list, rest: buf.slice(start) };
 }
 
 // processSseBlock 返回还原后的完整事件块文本（含结尾空行），空字符串表示事件被暂存。

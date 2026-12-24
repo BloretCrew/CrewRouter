@@ -46,6 +46,62 @@ function headerValue(v) {
   return v.includes('=');
 }
 
+// 邮箱与 URL 密码的候选锚定匹配：先定位 '@' / '://'，再用粘性正则从锚点向后匹配。
+// 这样避免 [A-Za-z0-9._%+-]+@ 这类模式在长文本（尤其无 '@' 或 '@' 很远）上逐位回溯成 O(n²)。
+const EMAIL_DOMAIN_RE = /[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/y;
+const URL_USERINFO_RE = /[^\s:@/?#"'<>]*:([^\s/?#"'<>]{3,})@/y;
+const schemeCh = /[A-Za-z0-9+.-]/;
+
+function isEmailLocalCode(c) {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+    || c === 46 || c === 95 || c === 37 || c === 43 || c === 45;
+}
+
+function findEmails(text) {
+  const out = [];
+  let at = text.indexOf('@');
+  while (at >= 0) {
+    let start = at;
+    while (start > 0 && isEmailLocalCode(text.charCodeAt(start - 1))) start--;
+    if (start < at) {
+      EMAIL_DOMAIN_RE.lastIndex = at + 1;
+      const m = EMAIL_DOMAIN_RE.exec(text);
+      if (m) {
+        const end = at + 1 + m[0].length;
+        out.push({ start, end, value: text.slice(start, end) });
+        at = text.indexOf('@', end);
+        continue;
+      }
+    }
+    at = text.indexOf('@', at + 1);
+  }
+  return out;
+}
+
+function findUrlPasswords(text) {
+  const out = [];
+  let from = 0;
+  while (true) {
+    const sep = text.indexOf('://', from);
+    if (sep < 0) break;
+    from = sep + 3;
+    let s = sep;
+    while (s > 0 && schemeCh.test(text[s - 1])) s--;
+    while (s < sep && !/[A-Za-z]/.test(text[s])) s++;
+    if (s >= sep) continue;
+    URL_USERINFO_RE.lastIndex = sep + 3;
+    const m = URL_USERINFO_RE.exec(text);
+    if (!m) continue;
+    const colon = m[0].indexOf(':');
+    const start = sep + 3 + colon + 1;
+    const value = m[1];
+    const end = start + value.length;
+    out.push({ start, end, value });
+    from = end + 1;
+  }
+  return out;
+}
+
 const fileExt = new Set(('jpg jpeg png gif webp svg heic heif avif bmp tif tiff ico pdf svgz apng jxl psd eps ' +
   'mp4 m4v webm mkv avi mp3 m4a wav ogg flac aac ttf otf woff woff2 eot json yaml yml toml xml txt csv tsv ' +
   'log html htm css scss less js mjs cjs jsx ts tsx doc docx xls xlsx ppt pptx gz tgz tar rar 7z dmg').split(' '));
@@ -188,112 +244,129 @@ const builtinRules = [
   {
     kind: 'PRIVATE_KEY',
     re: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]+?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g,
+    requires: ['-----BEGIN ', 'PRIVATE KEY'],
   },
   {
     kind: 'API_KEY',
     re: new RegExp(`(?<![A-Za-z0-9_-])sk-(?:ant-|proj-|or-|svcacct-|admin-)?[${tokenCh}]{20,}`, 'g'),
+    requires: ['sk-'],
     check: (v) => notASlug(v),
   },
   {
     kind: 'API_KEY',
     re: new RegExp(`(?<![A-Za-z0-9_])[a-z]{2,4}_sk_[${tokenCh}]{20,}`, 'g'),
+    requires: ['_sk_'],
     check: (v) => secretValue(v),
   },
   {
     kind: 'API_KEY',
     re: new RegExp(`(?<![A-Za-z0-9_])ark-[A-Za-z0-9][${tokenCh}]{15,}`, 'g'),
+    requires: ['ark-'],
     check: (v) => secretValue(v),
   },
   {
     kind: 'API_KEY',
     re: /(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,})/g,
+    requiresAny: ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'glpat-'],
   },
-  { kind: 'API_KEY', re: /AIza[0-9A-Za-z_-]{35}/g },
-  { kind: 'TOKEN', re: /ya29\.[A-Za-z0-9_.-]{19,}[A-Za-z0-9_-]/g },
+  { kind: 'API_KEY', re: /AIza[0-9A-Za-z_-]{35}/g, requires: ['AIza'] },
+  { kind: 'TOKEN', re: /ya29\.[A-Za-z0-9_.-]{19,}[A-Za-z0-9_-]/g, requires: ['ya29.'] },
   {
     kind: 'TOKEN',
     re: /(?:^|[^A-Za-z0-9_:/.-])(1\/\/0[A-Za-z0-9_-]{20,})/g,
     group: 1,
+    requires: ['1//0'],
   },
-  { kind: 'TOKEN', re: /ao[ar]A{4}[A-Za-z0-9_-]{40,}(?::[A-Za-z0-9+/=]{20,})?/g },
-  { kind: 'API_KEY', re: /xox[abposr]-[0-9A-Za-z-]{10,}/g },
-  { kind: 'API_KEY', re: /(?:sk|rk)_live_[0-9A-Za-z]{20,}/g },
-  { kind: 'API_KEY', re: /(?:AKIA|ASIA)[0-9A-Z]{16}/g },
+  { kind: 'TOKEN', re: /ao[ar]A{4}[A-Za-z0-9_-]{40,}(?::[A-Za-z0-9+/=]{20,})?/g, requiresAny: ['aoa', 'aor'] },
+  { kind: 'API_KEY', re: /xox[abposr]-[0-9A-Za-z-]{10,}/g, requires: ['xox'] },
+  { kind: 'API_KEY', re: /(?:sk|rk)_live_[0-9A-Za-z]{20,}/g, requires: ['_live_'] },
+  { kind: 'API_KEY', re: /(?:AKIA|ASIA)[0-9A-Z]{16}/g, requiresAny: ['AKIA', 'ASIA'] },
   {
     kind: 'API_KEY',
     re: /(?:hf_[A-Za-z0-9]{30,}|gsk_[A-Za-z0-9]{40,}|xai-[A-Za-z0-9]{40,}|npm_[A-Za-z0-9]{36}|pypi-[A-Za-z0-9_-]{50,}|dop_v1_[a-f0-9]{64}|SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43})/g,
+    requiresAny: ['hf_', 'gsk_', 'xai-', 'npm_', 'pypi-', 'dop_v1_', 'SG.'],
   },
-  { kind: 'API_KEY', re: /cf(?:ut|at|k|oat)_[A-Za-z0-9_-]{40,}/g },
-  { kind: 'API_KEY', re: /v1\.0-[A-Za-z0-9]{16,}-[A-Za-z0-9]{40,}/g },
-  { kind: 'TOKEN', re: /eyJhIjoi[A-Za-z0-9+/_-]{40,}={0,2}/g },
+  { kind: 'API_KEY', re: /cf(?:ut|at|k|oat)_[A-Za-z0-9_-]{40,}/g, requiresAny: ['cfut_', 'cfat_', 'cfk_', 'cfoat_'] },
+  { kind: 'API_KEY', re: /v1\.0-[A-Za-z0-9]{16,}-[A-Za-z0-9]{40,}/g, requires: ['v1.0-'] },
+  { kind: 'TOKEN', re: /eyJhIjoi[A-Za-z0-9+/_-]{40,}={0,2}/g, requires: ['eyJhIjoi'] },
   {
     kind: 'SECRET',
     re: /x-auth-(?:user-service-)?key["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9._-]{16,})/gi,
     group: 1,
+    requiresAnyCI: ['x-auth-'],
     check: (v) => notAVariable(v),
   },
-  { kind: 'TOKEN', re: /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
+  { kind: 'TOKEN', re: /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, requires: ['eyJ'] },
   {
     kind: 'PASSWORD',
-    re: /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s:@/?#"'<>]*:([^\s/?#"'<>]{3,})@/g,
-    group: 1,
+    requires: ['://', '@'],
+    find: findUrlPasswords,
     check: (v, s, a, b) => notAVariable(v) && !hiddenInURL(s, a, b),
   },
   {
     kind: 'SECRET',
     re: new RegExp(
-      `[A-Za-z0-9_.-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|priv[_-]?key|credential)[A-Za-z0-9_.-]*${quote}[ \\t]*[:=][ \\t]*${quote}(${secretCh}{8,})`,
+      `(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|priv[_-]?key|credential)[A-Za-z0-9_.-]*${quote}[ \t]*[:=][ \t]*${quote}(${secretCh}{8,})`,
       'gi'
     ),
     group: 1,
+    requiresAnyCI: ['pass', 'secret', 'token', 'key', 'credential'],
     check: (v, s, a) => secretValue(v) && notPlainKey(s, a),
   },
   {
     kind: 'SECRET',
-    re: new RegExp(`(?:^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*_(?:KEY|PASS)${quote}[ \\t]*[:=][ \\t]*${quote}(${secretCh}{8,})`, 'g'),
+    re: new RegExp(`_(?:KEY|PASS)${quote}[ \\t]*[:=][ \\t]*${quote}(${secretCh}{8,})`, 'g'),
     group: 1,
+    requiresAny: ['_KEY', '_PASS'],
     check: (v, s, a) => secretValue(v) && notAPlainKey(s, a),
   },
   {
     kind: 'SECRET',
     re: /(?:^|[ \t])(?:[<>][ \t]*)?(?:proxy-)?(?:authorization|cookie)[ \t]*:[ \t]*(\S[^\r\n]{7,})/gim,
     group: 1,
+    requiresAnyCI: ['authorization', 'cookie'],
     check: (v) => headerValue(v),
   },
   {
     kind: 'SECRET',
     re: /(?:(?:^|\s)(?:-H|--header)[ \t]*=?[ \t]*\\?["']|\\?["'])(?:proxy-)?(?:authorization|cookie)(?:\\?["'])?[ \t]*:[ \t]*(?:\[[ \t]*)?(?:\\?["'])?(\S[^\r\n"'\\]{7,})/gi,
     group: 1,
+    requiresAnyCI: ['authorization', 'cookie'],
     check: (v) => headerValue(v),
   },
   {
     kind: 'SECRET',
     re: /(?:[<>][ \t]*)?set-cookie2?[ \t]*:[ \t]*[^=;\s]+[ \t]*=[ \t]*"?([^;\s"]{8,})/gim,
     group: 1,
+    requiresAnyCI: ['set-cookie'],
     check: (v) => notAVariable(v) && !/^\*+$/.test(v),
   },
   {
     kind: 'SECRET',
     re: /\\?["']set-cookie2?\\?["'][ \t]*:[ \t]*(?:\[[ \t]*)?\\?["'][^=;\s"'\\]+=([^;\s"'\\]{8,})/gi,
     group: 1,
+    requiresAnyCI: ['set-cookie'],
     check: (v) => notAVariable(v),
   },
   {
     kind: 'SECRET',
     re: new RegExp(`(?:^|[^A-Za-z0-9_.-])${quote}key${quote}[ \\t]*[:=][ \\t]*${quote}(${secretCh}{16,})`, 'gi'),
     group: 1,
+    requiresAnyCI: ['key'],
     check: (v) => notAVariable(v) && !/^\d+$/.test(v),
   },
   {
     kind: 'PASSWORD',
     re: new RegExp(`${cjkPasswordName}[ \\t]*(?:[:：=][ \\t]*|[为為是][ \\t]*[:：]?[ \\t]*|は[ \\t]*|는[ \\t]*)?(?:\\\\?["'“「])?(${secretCh}{3,63}[A-Za-z0-9_\\-/+=~!@#%^&*])`, 'g'),
     group: 1,
+    requiresAny: ['码', '碼', '口令', 'パスワード', '暗証番号', '비밀번호', '암호', '비번'],
     check: (v) => notAVariable(v) && /[A-Za-z]/.test(v) && /\d/.test(v),
   },
   {
     kind: 'EMAIL',
     personal: 'email',
-    re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g,
+    requires: ['@'],
+    find: findEmails,
     check: (v, s, a, b) => realEmail(v) && emailAt(s, a, b),
   },
   {
@@ -318,6 +391,7 @@ const builtinRules = [
     kind: 'IP',
     personal: 'ip',
     re: /(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9.])/g,
+    requires: ['.'],
     check: (v, s, a, b) => ipAt(s, a, b),
   },
 ].map((r, index) => ({ ...r, builtin: true, order: index }));
@@ -415,6 +489,7 @@ function clearPluginRules() {
 }
 
 let pluginRulesCache = null;
+let pluginRulesVersion = 0;
 
 function normalizePluginRule(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -481,6 +556,11 @@ function collectPluginRules() {
 
 function invalidatePluginRulesCache() {
   pluginRulesCache = null;
+  pluginRulesVersion += 1;
+}
+
+function getPluginRulesVersion() {
+  return pluginRulesVersion;
 }
 
 function getPluginRules() {
@@ -500,6 +580,7 @@ module.exports = {
   compileCustomRules,
   normalizeKind,
   getPluginRules,
+  getPluginRulesVersion,
   registerPluginRule,
   unregisterPluginRules,
   clearPluginRules,
@@ -509,4 +590,6 @@ module.exports = {
   PERSONAL_KINDS,
   // exported for tests / preview
   checks: { notASlug, secretValue, headerValue, realEmail, chineseID, luhn },
+  _findEmails: findEmails,
+  _findUrlPasswords: findUrlPasswords,
 };

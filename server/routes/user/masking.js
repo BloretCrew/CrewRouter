@@ -144,6 +144,8 @@ router.post('/masking/preview', requireAuth, async (req, res) => {
       head: hit.head,
       len: hit.len,
       placeholder: hit.placeholder || null,
+      start: hit.start,
+      end: hit.end,
     }));
     res.json({ success: true, masked: result.masked, hits });
   } catch (error) {

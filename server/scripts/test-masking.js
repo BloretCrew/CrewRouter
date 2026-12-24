@@ -299,6 +299,39 @@ test('user personal config overrides global defaults unless key forces on/off', 
   await assert.rejects(() => loadEffectiveMasking({ userMaskingConfig: '{bad json' }, { getConfig: getOff }));
 });
 
+test('preview hits expose spans in the masked text for highlight rendering', () => {
+  const text = `key ${SECRET} phone ${PHONE}`;
+  const { masked, hits } = previewText(text, {
+    enabled: true, secrets: true, personal: true, actions: { PHONE: 'warn' },
+  });
+  assert.equal(hits.length, 2);
+  const keyHit = hits.find((h) => h.kind === 'API_KEY');
+  assert.equal(masked.slice(keyHit.start, keyHit.end), keyHit.placeholder);
+  const phoneHit = hits.find((h) => h.kind === 'PHONE');
+  assert.equal(phoneHit.action, 'warn');
+  assert.equal(masked.slice(phoneHit.start, phoneHit.end), PHONE);
+});
+
+test('long adversarial text does not trigger quadratic regex backtracking', () => {
+  const text = 'x'.repeat(120000) + '\n' + SECRET + '\n' + 'a'.repeat(120000) + '@';
+  const started = Date.now();
+  const { hits } = previewText(text, { enabled: true, secrets: true, personal: true });
+  const elapsed = Date.now() - started;
+  assert.ok(hits.some((h) => h.kind === 'API_KEY'));
+  assert.ok(elapsed < 5000, `preview took ${elapsed}ms`);
+});
+
+test('known values sharing a first character are all detected', () => {
+  placeholders.resetForTest();
+  const a = 'sk-shared-aaaaaaaaaaaa1111';
+  const b = 'sk-shared-bbbbbbbbbbbb2222';
+  const pa = placeholders.placeholderFor('API_KEY', a);
+  const pb = placeholders.placeholderFor('API_KEY', b);
+  const spans = placeholders.knownSpans(`first ${a} second ${b} done`);
+  assert.equal(spans.length, 2);
+  assert.deepEqual(new Set(spans.map((s) => s.placeholder)), new Set([pa, pb]));
+});
+
 test('checks validate ids and cards', () => {
   assert.equal(checks.chineseID('11010519491231002X'), true);
   assert.equal(checks.chineseID('110105194912310021'), false);

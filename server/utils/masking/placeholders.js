@@ -39,10 +39,11 @@ function resetForTest() {
   keyFilePath = null;
   keyOverridden = false;
   values.clear();
-  used.clear();
-  clock = 0;
   knownByPrefix.clear();
+  knownPrefixByPlaceholder.clear();
+  knownFirstCharCounts.clear();
   knownAddOrder.length = 0;
+  knownHead = 0;
 }
 
 function loadKey() {
@@ -89,31 +90,48 @@ function tag(kind, value) {
   return '{{' + kind + '_' + base32(h, 8) + '}}';
 }
 
+// values 按最近访问顺序保存（Map 插入顺序）：touch 把条目移到末尾，
+// makeRoom 直接淘汰前一半，避免满表时排序 20 万条。
 const values = new Map(); // placeholder -> { value, kind }
-const used = new Map(); // placeholder -> clock
-let clock = 0;
 
 function touch(p) {
-  clock += 1;
-  used.set(p, clock);
+  const entry = values.get(p);
+  if (!entry) return;
+  values.delete(p);
+  values.set(p, entry);
 }
 
 function makeRoom() {
   if (values.size < MAX_VALUES) return;
-  const entries = [...used.entries()].sort((a, b) => a[1] - b[1]);
-  const drop = entries.slice(0, Math.floor(entries.length / 2));
-  for (const [p] of drop) {
-    const entry = values.get(p);
+  let drop = Math.ceil(values.size / 2);
+  for (const p of values.keys()) {
+    if (drop-- <= 0) break;
     values.delete(p);
-    used.delete(p);
-    if (entry) forgetKnown(p);
+    forgetKnown(p);
   }
 }
 
 // 已脱敏过的值：按前 8 个字符索引，后续请求里脱离规则上下文出现也认得出来。
 const knownByPrefix = new Map(); // prefix(8) -> Map(placeholder -> value)
+const knownPrefixByPlaceholder = new Map(); // placeholder -> prefix(8)
+const knownFirstCharCounts = new Map(); // 首字符 code -> 以该字符开头的 prefix 数
 const knownAddOrder = [];
+let knownHead = 0;
 const MAX_KNOWN = MAX_VALUES;
+
+function removeKnownFromBucket(prefix, placeholder) {
+  knownPrefixByPlaceholder.delete(placeholder);
+  const bucket = knownByPrefix.get(prefix);
+  if (!bucket) return;
+  bucket.delete(placeholder);
+  if (bucket.size === 0) {
+    knownByPrefix.delete(prefix);
+    const code = prefix.charCodeAt(0);
+    const count = knownFirstCharCounts.get(code) || 0;
+    if (count <= 1) knownFirstCharCounts.delete(code);
+    else knownFirstCharCounts.set(code, count - 1);
+  }
+}
 
 function addKnown(placeholder, value) {
   if (value.length < MIN_KNOWN_LEN) return;
@@ -122,26 +140,28 @@ function addKnown(placeholder, value) {
   if (!bucket) {
     bucket = new Map();
     knownByPrefix.set(prefix, bucket);
+    const code = prefix.charCodeAt(0);
+    knownFirstCharCounts.set(code, (knownFirstCharCounts.get(code) || 0) + 1);
   }
   if (bucket.has(placeholder)) return;
   bucket.set(placeholder, value);
+  knownPrefixByPlaceholder.set(placeholder, prefix);
   knownAddOrder.push({ prefix, placeholder });
-  while (knownAddOrder.length > MAX_KNOWN) {
-    const old = knownAddOrder.shift();
+  while (knownAddOrder.length - knownHead > MAX_KNOWN) {
+    const old = knownAddOrder[knownHead++];
     const b = knownByPrefix.get(old.prefix);
-    if (!b) continue;
-    b.delete(old.placeholder);
-    if (b.size === 0) knownByPrefix.delete(old.prefix);
+    if (!b || !b.has(old.placeholder)) continue;
+    removeKnownFromBucket(old.prefix, old.placeholder);
+  }
+  if (knownHead > 8192 && knownHead * 2 > knownAddOrder.length) {
+    knownAddOrder.splice(0, knownHead);
+    knownHead = 0;
   }
 }
 
 function forgetKnown(placeholder) {
-  for (const bucket of knownByPrefix.values()) {
-    bucket.delete(placeholder);
-  }
-  for (const [prefix, bucket] of knownByPrefix) {
-    if (bucket.size === 0) knownByPrefix.delete(prefix);
-  }
+  const prefix = knownPrefixByPlaceholder.get(placeholder);
+  if (prefix !== undefined) removeKnownFromBucket(prefix, placeholder);
 }
 
 // remember 记住一个值并返回占位符。preview 场景用 tag 直接计算，不写内存。
@@ -152,6 +172,7 @@ function placeholderFor(kind, value, remember = true) {
     makeRoom();
     values.set(p, { value: String(value), kind });
     addKnown(p, String(value));
+    return p;
   }
   touch(p);
   return p;
@@ -166,6 +187,7 @@ function knownSpans(text) {
   if (knownByPrefix.size === 0 || text.length < MIN_KNOWN_LEN) return [];
   const out = [];
   for (let i = 0; i <= text.length - MIN_KNOWN_LEN; i++) {
+    if (!knownFirstCharCounts.has(text.charCodeAt(i))) continue;
     const prefix = text.slice(i, i + MIN_KNOWN_LEN);
     const bucket = knownByPrefix.get(prefix);
     if (!bucket) continue;
