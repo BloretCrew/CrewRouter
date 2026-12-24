@@ -486,13 +486,160 @@ router.get('/docs-content', (req, res) => {
 });
 
 // 模型库
+// demo 下同时挂载在 /api/user 与 /api/admin，管理端模型库需要独立的供应商/模型目录契约
+const demoAdminModelState = {
+  systemEnabled: null,
+  teamGrants: new Map(),
+};
+
+function getDemoSystemEnabled() {
+  if (!demoAdminModelState.systemEnabled) {
+    demoAdminModelState.systemEnabled = new Map(data.adminModels().map(m => [m.id, m.enabled !== false]));
+  }
+  return demoAdminModelState.systemEnabled;
+}
+
+function getDemoTeamGrants(teamId) {
+  const tid = String(teamId || '1');
+  if (!demoAdminModelState.teamGrants.has(tid)) {
+    demoAdminModelState.teamGrants.set(tid, new Set(data.adminModels().filter(m => m.enabled !== false).map(m => m.id)));
+  }
+  return demoAdminModelState.teamGrants.get(tid);
+}
+
+function buildDemoAdminLibrary(query) {
+  const view = query.view === 'models' || query.mode === 'models' ? 'models' : 'providers';
+  const teamId = query.teamId ? String(query.teamId) : '';
+  const sysMap = getDemoSystemEnabled();
+  const teamGrants = teamId ? getDemoTeamGrants(teamId) : null;
+  const providerEnabled = p => p.enabled !== false;
+  const allModels = data.adminModels().map(m => {
+    const p = data.adminProviders().find(pr => pr.id === m.provider);
+    const provider_enabled = p ? providerEnabled(p) : true;
+    const system_enabled = sysMap.get(m.id) ?? (m.enabled !== false);
+    const team_enabled = teamGrants ? teamGrants.has(m.id) : null;
+    const pass = !/haiku/i.test(m.id);
+    return {
+      ...m,
+      model_id: m.id,
+      provider_id: m.provider,
+      enabled: system_enabled,
+      system_enabled,
+      provider_enabled,
+      team_enabled,
+      test_ok: pass ? true : false,
+      test_status: pass ? 'ok' : 'failed',
+      test_latency_ms: pass ? (120 + (m.id.length * 37) % 380) : null,
+      test_tokens_per_second: pass ? Number((35 + (m.id.length * 7) % 45) + 0.5) : null,
+      tags: [],
+    };
+  });
+  const q = String(query.q || '').trim().toLowerCase();
+  const filteredModels = allModels.filter(m => {
+    if (query.provider && m.provider !== query.provider && m.provider_id !== query.provider) return false;
+    if (query.series && m.series !== query.series) return false;
+    if (q && !`${m.name} ${m.alias || ''} ${m.provider_name} ${m.id}`.toLowerCase().includes(q)) return false;
+    if (query.systemEnabled && String(m.system_enabled) !== query.systemEnabled) return false;
+    if (teamId && query.teamEnabled && String(m.team_enabled) !== query.teamEnabled) return false;
+    if (query.test === 'pass' && !m.test_ok) return false;
+    if (query.test === 'fail' && m.test_ok !== false) return false;
+    if (query.test === 'untested' && m.test_ok != null) return false;
+    if (query.free === 'true' && !(Number(m.input_price_per_1k_tokens || 0) === 0 && Number(m.output_price_per_1k_tokens || 0) === 0)) return false;
+    return true;
+  });
+
+  const page = Math.max(1, Number(query.page || 1));
+  const limit = Math.max(1, Number(query.limit || (view === 'models' ? 24 : 20)));
+  const sort = query.sort || 'name';
+  const sortModels = list => [...list].sort((a, b) => {
+    if (sort === 'price_asc') return Number(a.input_price_per_1k_tokens || 0) - Number(b.input_price_per_1k_tokens || 0);
+    if (sort === 'price_desc') return Number(b.input_price_per_1k_tokens || 0) - Number(a.input_price_per_1k_tokens || 0);
+    if (sort === 'test_latency') return Number(b.test_latency_ms || 999999) - Number(a.test_latency_ms || 999999);
+    if (sort === 'newest') return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    return sort === 'name_desc'
+      ? String(b.name).localeCompare(String(a.name))
+      : String(a.name).localeCompare(String(b.name));
+  });
+
+  const ps = data.adminProviders().map(p => {
+    const pm = filteredModels.filter(m => m.provider_id === p.id);
+    return {
+      ...p,
+      provider_id: p.id,
+      provider_name: p.name,
+      provider_enabled: providerEnabled(p),
+      model_count: pm.length,
+      system_enabled_count: pm.filter(m => m.system_enabled).length,
+      team_enabled_count: teamId ? pm.filter(m => m.team_enabled).length : 0,
+      tags: [],
+    };
+  }).filter(p => {
+    if (query.provider && p.id !== query.provider && p.provider_name !== query.provider) return false;
+    if (q && !pmHasProviderMatch(p, allModels, filteredModels, q)) return false;
+    return p.model_count > 0 || (query.provider && (p.id === query.provider || p.provider_name === query.provider));
+  });
+
+  const stats = {
+    provider_count: view === 'providers' ? ps.length : new Set(filteredModels.map(m => m.provider_id)).size,
+    model_count: filteredModels.length,
+    system_enabled_count: filteredModels.filter(m => m.system_enabled).length,
+    team_enabled_count: teamId ? filteredModels.filter(m => m.team_enabled).length : null,
+    available_count: filteredModels.filter(m => m.system_enabled && m.provider_enabled && (!teamId || m.team_enabled)).length,
+  };
+  const seriesNames = [...new Set(allModels.map(m => m.series).filter(Boolean))].sort();
+  const base = {
+    view,
+    team_id: teamId ? Number(teamId) || teamId : null,
+    gateways: [],
+    stats,
+    provider_options: ps.map(p => ({ provider_id: p.id, id: p.id, provider_name: p.name, name: p.name })),
+    series_options: seriesNames.map(name => ({ value: name, name, label: name, series: name })),
+  };
+  if (view === 'models') {
+    const sorted = sortModels(filteredModels);
+    const items = sorted.slice((page - 1) * limit, page * limit);
+    return { ...base, items, total: sorted.length, page, limit };
+  }
+  const sortedP = [...ps].sort((a, b) => sort === 'name_desc' ? String(b.name).localeCompare(String(a.name)) : String(a.name).localeCompare(String(b.name)));
+  const items = sortedP.slice((page - 1) * limit, page * limit);
+  return { ...base, items, providers: sortedP, total: sortedP.length, page, limit };
+}
+
+function pmHasProviderMatch(p, allModels, filteredModels, q) {
+  if (String(p.name).toLowerCase().includes(q)) return filteredModels.some(m => m.provider_id === p.id) || true;
+  return filteredModels.some(m => m.provider_id === p.id);
+}
+
 router.get('/model-library', (req, res) => {
+  if (req.baseUrl === '/api/admin') return res.json(buildDemoAdminLibrary(req.query));
   const library = data.modelLibrary();
   res.json({
     ...library,
     available_series: library.available_series || [],
     total_models: library.total_models || 0
   });
+});
+
+router.post('/models/batch-update', (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const enabled = req.body?.enabled !== false;
+  const sysMap = getDemoSystemEnabled();
+  ids.forEach(id => sysMap.set(String(id), enabled));
+  res.json({ success: true, updated: ids.length, cleared_keys: 0 });
+});
+
+router.put('/teams/:teamId/models/:modelId', (req, res) => {
+  const grants = getDemoTeamGrants(req.params.teamId);
+  if (req.body?.enabled !== false) grants.add(String(req.params.modelId));
+  else grants.delete(String(req.params.modelId));
+  res.json({ success: true, enabled: req.body?.enabled !== false });
+});
+
+router.post('/teams/:teamId/models/batch', (req, res) => {
+  const grants = getDemoTeamGrants(req.params.teamId);
+  const ids = Array.isArray(req.body?.modelIds) ? req.body.modelIds : [];
+  ids.forEach(id => req.body?.enabled !== false ? grants.add(String(id)) : grants.delete(String(id)));
+  res.json({ success: true, updated: ids.length, cleared_keys: 0 });
 });
 
 // 模型库全局搜索（demo）

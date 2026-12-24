@@ -104,7 +104,8 @@
       this.container = container;
       const restored = this.app._parseAdminHash?.(window.location?.hash || '');
       this.teamId = this.canManageTeams() ? String(restored?.teamId ?? this.teamId ?? '') : '';
-      container.classList.add('admin-model-library', 'blora-model-library', 'lg-page');
+      container.classList.remove?.('blora-model-library');
+      container.classList.add('admin-model-library', 'lg-page');
       this.shell = () => {
         return `<div id="adminModelLibraryPills" class="cr-library-pills-host"></div>
         <header class="aml-header model-library-header" data-liquid-surface="panel">
@@ -527,6 +528,7 @@
         this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.modelLimit, this.total, 'directory-page');
         window.FluentIcons?.mount(directory);
         this.renderSelection();
+        this.refreshVisibleUptime();
         return;
       }
       const gatewayById = new Map((this.gateways || []).map(gw => [String(gw.id), gw]));
@@ -549,10 +551,11 @@
         if (gatewayId) continue;
         chunks.push(window.AdminLibraryConsoleView.provider(this, provider));
       }
-      directory.innerHTML = `<div class="model-library-list">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div>`;
+      directory.innerHTML = `<div class="aml-directory-providers">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
       window.FluentIcons?.mount(directory);
       window.CrewRouterQuotaStats?.syncSummaries?.('admin');
+      this.refreshVisibleUptime();
     }
 
     providerElement(id) {
@@ -595,6 +598,31 @@
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
       window.FluentIcons?.mount(element);
       this.renderSelection();
+      this.refreshVisibleUptime();
+    }
+
+    refreshVisibleUptime() {
+      if (!this.container) return;
+      const cards = [...this.container.querySelectorAll('.ml-card-uptime[data-uptime-model]')];
+      const ids = cards.map(el => el.dataset.uptimeModel).filter(Boolean);
+      if (!ids.length) return;
+      const renderOne = el => {
+        const id = el.dataset.uptimeModel;
+        const summary = this.app?._uptimeCache?.[id] || null;
+        const next = window.AdminLibraryConsoleView?.uptimeHtml?.(id, el.dataset.uptimeName || id, summary);
+        if (!next) return;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = next;
+        const fresh = tmp.firstElementChild;
+        if (fresh) el.replaceWith(fresh);
+      };
+      cards.forEach(renderOne);
+      if (typeof this.app?._loadModelUptimeForIds === 'function') {
+        Promise.resolve(this.app._loadModelUptimeForIds(ids)).then(() => {
+          if (!this.container) return;
+          this.container.querySelectorAll('.ml-card-uptime[data-uptime-model]').forEach(renderOne);
+        }).catch(() => {});
+      }
     }
 
     card(model) {

@@ -327,3 +327,83 @@
 @media (max-width: 390px) {
   #adminModelLibraryPage .ml-model-filter-bar { border-radius: 22px; }
 }
+
+/* 与控制台共用 model-library-console.css 后的管理端增量：
+ * 供应商目录按垂直列表排列（.model-library-list 只用于模型卡片网格）。 */
+.admin-model-library .aml-directory-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-model-library .aml-directory-providers > .aml-empty {
+  padding: 32px 20px;
+  text-align: center;
+}
+.admin-model-library .aml-directory-providers > .aml-empty strong {
+  display: block;
+  margin-block-end: 6px;
+  font-size: 15px;
+}
+.admin-model-library .aml-directory-providers > .aml-empty p {
+  margin: 0 0 14px;
+  color: var(--lg-fg-secondary, #5b6770);
+  font-size: 13px;
+}
+.admin-model-library .aml-model-grid.aml-flat-grid {
+  grid-template-columns: repeat(auto-fill, minmax(var(--ml-card-min, 264px), 1fr));
+  gap: 12px;
+}
+/* 管理端的 selected 表示批量勾选，不显示个人端“已绑定当前模型”的右上角对勾 */
+#adminModelLibraryPage .model-library-item.selected::after { content: none; }
+#adminModelLibraryPage .model-library-provider-title .aml-provider-name small { display: none; }
+#adminModelLibraryPage .model-library-item.selected .model-library-item-name { padding-inline-end: 0; }
+.admin-model-library .model-library-item.aml-card { cursor: default; }
+.admin-model-library .aml-check {
+  flex: none;
+  margin-inline-start: -4px;
+  margin-inline-end: 2px;
+}
+.admin-model-library .aml-check input {
+  inline-size: 15px;
+  block-size: 15px;
+  accent-color: var(--lg-accent, var(--primary));
+  cursor: pointer;
+}
+.admin-model-library .aml-model-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.admin-model-library .aml-model-title small.aml-model-upstream {
+  font-size: 11.5px;
+  color: var(--lg-fg-tertiary);
+  font-weight: 400;
+}
+.admin-model-library .model-library-provider-title .aml-provider-name {
+  flex: 0 1 auto;
+}
+.admin-model-library .model-library-provider-title .aml-provider-name strong {
+  white-space: nowrap;
+}
+.admin-model-library .model-library-provider-title .aml-provider-name small {
+  font-weight: 400;
+}
+@media (max-width: 640px) {
+  .admin-model-library .model-library-provider-actions .aml-provider-auth { display: none; }
+  .admin-model-library .model-library-item-actions .aml-button[data-action="edit-model"] { display: none; }
+}
+
+#adminModelLibraryPage .model-library-item-price { display: none; }
+.admin-model-library .model-library-header-left { display: none; }
+.admin-model-library .model-library-header { justify-content: flex-end; }
+.admin-model-library .model-library-header-actions { margin-inline-start: auto; }
+.admin-model-library .model-library-provider-title .aml-provider-name {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+#adminModelLibraryPage .aml-upstream-line {
+  font-size: 11.5px !important;
+  color: var(--lg-fg-tertiary) !important;
+  -webkit-line-clamp: 1 !important;
+}

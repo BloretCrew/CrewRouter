@@ -6,14 +6,14 @@
    .font-card 的做法（半透明 + 高光 + 描边，不做模糊），保证大量卡片时的流畅。
    ========================================================================= */
 
-#modelLibraryPage {
+:is(#modelLibraryPage, #adminModelLibraryPage) {
   --ml-section-gap: 20px;
   --ml-card-min: 264px;
 }
-#modelLibraryPage .ml-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- 1. 顶部说明与操作 ---------- */
-#modelLibraryPage .model-library-header {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -21,36 +21,36 @@
   gap: 12px 16px;
   margin-block-end: var(--ml-section-gap);
 }
-#modelLibraryPage .model-library-header-left { flex: 1 0 auto; min-width: 0; max-width: 100%; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-left { flex: 1 0 auto; min-width: 0; max-width: 100%; }
 #libraryQuickAddSystemProvider[hidden] { display: none !important; }
 @media (max-width: 640px) {
-  .blora-page #modelLibraryPage .model-library-header-left:has(#libraryQuickAddSystemProvider:not([hidden])) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-left:has(#libraryQuickAddSystemProvider:not([hidden])) {
     display: block;
     padding-inline: 16px;
   }
 }
-#modelLibraryPage .model-library-header-hint { color: var(--lg-fg-secondary); font-size: 13.5px; line-height: 1.5; }
-#modelLibraryPage .model-library-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
-#modelLibraryPage .model-library-header-actions .blora-button {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-hint { color: var(--lg-fg-secondary); font-size: 13.5px; line-height: 1.5; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions .blora-button {
   --blora-button-height: 34px;
   min-height: 34px;
   padding-inline: 14px;
   font-size: 13.5px;
 }
-#modelLibraryPage .model-library-header-actions .blora-button[data-variant="secondary"],
-#modelLibraryPage .model-library-header-more .ml-library-more-trigger {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions .blora-button[data-variant="secondary"],
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-more .ml-library-more-trigger {
   --blora-button-bg: var(--field);
   --blora-button-bd: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
 }
-#modelLibraryPage .model-library-header-actions .blora-button[data-variant="secondary"]:hover,
-#modelLibraryPage .model-library-header-more .ml-library-more-trigger:hover {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions .blora-button[data-variant="secondary"]:hover,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-more .ml-library-more-trigger:hover {
   --blora-button-bg: var(--lg-card-bg-hover);
   --blora-button-bd: var(--lg-glass-border-strong);
 }
-#modelLibraryPage .model-library-header-more .ml-library-more-trigger {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-more .ml-library-more-trigger {
   --blora-button-fg: var(--lg-fg);
   inline-size: 34px;
   padding: 0;
@@ -130,7 +130,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   .ml-route-mode-labels, .ml-route-value-labels { font-size: 0.68rem; gap: 3px; }
   .ml-route-mode-labels > span, .ml-route-value-labels > span { padding-inline: 2px; }
 }
-#modelLibraryPage .ml-route-parameter-summary { color: var(--lg-fg-secondary); font-size: 0.75rem; font-weight: 400; line-height: 1.4; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-route-parameter-summary { color: var(--lg-fg-secondary); font-size: 0.75rem; font-weight: 400; line-height: 1.4; }
 .lg-scope .ml-request-binding-form-heading { display: inline-flex; align-items: center; gap: 6px; color: var(--lg-fg-secondary); font-size: 12px; font-weight: 500; }
 .lg-scope .ml-request-binding-form-heading > [data-fluent-icon] { color: var(--lg-accent); }
 .lg-scope .ml-request-form-label { display: inline-flex; align-items: center; gap: 5px; }
@@ -150,7 +150,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 }
 
 /* ---------- 2. 绑定卡：本页主焦点，真实玻璃 ---------- */
-#modelLibraryPage .model-library-binding-bar {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-binding-bar {
   position: relative;
   z-index: 4;
   display: flex;
@@ -167,14 +167,14 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   backdrop-filter: var(--lens, var(--g-fallback));
   box-shadow: var(--g-depth), var(--shadow-win);
 }
-#modelLibraryPage .model-library-binding-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; inline-size: 100%; max-inline-size: 100%; min-width: 0; }
-#modelLibraryPage .model-library-key-selector { display: none !important; }
-#modelLibraryPage .binding-active { display: flex; flex-direction: column; gap: 8px; }
-#modelLibraryPage .binding-key-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
-#modelLibraryPage .ml-binding-item { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-binding-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; inline-size: 100%; max-inline-size: 100%; min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-key-selector { display: none !important; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-active { display: flex; flex-direction: column; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-item { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
 /* 小节标签：HTML-Clock .section-title（11px 大写、字距 0.1em、次级色） */
-#modelLibraryPage .ml-binding-item-label,
-#modelLibraryPage .model-library-key-label {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-item-label,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-key-label {
   min-block-size: 14px;
   color: var(--lg-fg-secondary);
   font-size: 11px;
@@ -183,7 +183,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-#modelLibraryPage .ml-binding-item-value {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-item-value {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -192,23 +192,23 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-fg);
   font-size: 15px;
 }
-#modelLibraryPage .ml-binding-key-value { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; min-block-size: var(--lg-control-h); }
-#modelLibraryPage .ml-binding-model-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-#modelLibraryPage .binding-model-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
-#modelLibraryPage .ml-binding-model-icon { inline-size: 22px; block-size: 22px; border-radius: 6px; }
-#modelLibraryPage .ml-binding-inline-icon { inline-size: 15px; block-size: 15px; border-radius: 4px; }
-#modelLibraryPage .ml-binding-speed-meta { color: var(--lg-fg-secondary); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#modelLibraryPage .ml-binding-speed-meta.is-fail { color: var(--lg-red-ink); }
-#modelLibraryPage .ml-binding-unset,
-#modelLibraryPage .binding-model-unset { color: var(--lg-fg-tertiary); }
-#modelLibraryPage .binding-arrow {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-key-value { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; min-block-size: var(--lg-control-h); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-model-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-model-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-model-icon { inline-size: 22px; block-size: 22px; border-radius: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-inline-icon { inline-size: 15px; block-size: 15px; border-radius: 4px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-speed-meta { color: var(--lg-fg-secondary); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-speed-meta.is-fail { color: var(--lg-red-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-unset,
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-model-unset { color: var(--lg-fg-tertiary); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-arrow {
   display: inline-flex;
   align-self: flex-start;
   padding-block-start: calc(14px + 6px + (var(--lg-control-h) - 1em) / 2);
   color: var(--lg-fg-tertiary);
 }
 /* 当前 Key：强调色着色胶囊，再次点击打开工具菜单 */
-#modelLibraryPage .binding-key-button {
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-button {
   --blora-button-height: 32px;
   --blora-button-bg: var(--lg-accent-tint);
   --blora-button-fg: var(--lg-accent-ink);
@@ -217,9 +217,9 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   font-size: 14px;
   font-weight: 600;
 }
-#modelLibraryPage .binding-key-button:hover { --blora-button-bg: color-mix(in srgb, var(--lg-accent) 20%, transparent); color: var(--lg-accent-ink); }
-#modelLibraryPage .binding-key-name { font-weight: 600; }
-#modelLibraryPage .binding-active > .binding-uptime {
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-button:hover { --blora-button-bg: color-mix(in srgb, var(--lg-accent) 20%, transparent); color: var(--lg-accent-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-name { font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-active > .binding-uptime {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -228,29 +228,29 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   padding-block-start: 16px;
   border-top: 1px solid var(--lg-divider);
 }
-#modelLibraryPage .binding-active > .binding-uptime > .ml-model-uptime { flex: 1 1 auto; inline-size: 100%; margin: 0; padding: 0; border: 0; }
-#modelLibraryPage .binding-active > .binding-uptime .ml-uptime-track { gap: 2px; block-size: 22px; }
-#modelLibraryPage .binding-active > .binding-uptime .ml-uptime-seg { border-radius: 3px; }
-#modelLibraryPage .ml-binding-key-switch-row { display: flex; align-items: center; margin-block-start: 8px; }
-#modelLibraryPage .ml-key-switch { display: inline-flex; align-items: center; min-block-size: var(--lg-control-h); min-inline-size: 0; }
-#modelLibraryPage .ml-key-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; min-inline-size: 0; max-inline-size: 100%; }
-#modelLibraryPage .ml-key-choice-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-inline-size: 0; }
-#modelLibraryPage .ml-key-choice-group-title { flex-basis: 100%; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; }
-#modelLibraryPage .ml-key-choice { min-block-size: 32px; max-inline-size: 220px; overflow: hidden; padding: 5px 12px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-pill); background: var(--lg-chip-bg); color: var(--lg-fg-secondary); font: 500 13px/1.2 var(--lg-font); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-#modelLibraryPage .ml-key-choice:has(.ml-key-choice-model) { display: inline-flex; align-items: center; gap: 6px; max-inline-size: min(360px, 100%); padding: 4px 8px 4px 12px; }
-#modelLibraryPage .ml-key-choice-activity { inline-size: 8px; block-size: 8px; flex: 0 0 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 18%, transparent); }
-#modelLibraryPage .ml-key-choice-name,
-#modelLibraryPage .ml-key-choice-model { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-#modelLibraryPage .ml-key-choice-name { flex: 0 1 auto; }
-#modelLibraryPage .ml-key-choice-model { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; max-inline-size: 150px; padding: 2px 7px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-pill); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-size: 11px; font-weight: 500; line-height: 1.2; }
-#modelLibraryPage .ml-key-choice-model.is-unbound { background: color-mix(in srgb, var(--lg-red) 14%, transparent); color: var(--lg-red-ink); border-color: color-mix(in srgb, var(--lg-red) 30%, transparent); }
-#modelLibraryPage .ml-key-expand { flex: 0 0 auto; color: var(--lg-accent-ink); }
-#modelLibraryPage .ml-key-choice:hover { background: var(--lg-chip-hover); color: var(--lg-fg); }
-#modelLibraryPage .ml-key-choice.is-selected { border-color: color-mix(in srgb, var(--lg-accent) 35%, transparent); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-weight: 600; }
-#modelLibraryPage .ml-key-choice:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
-#modelLibraryPage .binding-hint { color: var(--lg-fg-secondary); font-size: 12.5px; }
-#modelLibraryPage .binding-harness-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-#modelLibraryPage .binding-harness-chip {
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-active > .binding-uptime > .ml-model-uptime { flex: 1 1 auto; inline-size: 100%; margin: 0; padding: 0; border: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-active > .binding-uptime .ml-uptime-track { gap: 2px; block-size: 22px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-active > .binding-uptime .ml-uptime-seg { border-radius: 3px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-key-switch-row { display: flex; align-items: center; margin-block-start: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-switch { display: inline-flex; align-items: center; min-block-size: var(--lg-control-h); min-inline-size: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; min-inline-size: 0; max-inline-size: 100%; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-inline-size: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-group-title { flex-basis: 100%; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice { min-block-size: 32px; max-inline-size: 220px; overflow: hidden; padding: 5px 12px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-pill); background: var(--lg-chip-bg); color: var(--lg-fg-secondary); font: 500 13px/1.2 var(--lg-font); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:has(.ml-key-choice-model) { display: inline-flex; align-items: center; gap: 6px; max-inline-size: min(360px, 100%); padding: 4px 8px 4px 12px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-activity { inline-size: 8px; block-size: 8px; flex: 0 0 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 18%, transparent); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-name,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-name { flex: 0 1 auto; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; max-inline-size: 150px; padding: 2px 7px; border: 1px solid var(--lg-divider); border-radius: var(--lg-radius-pill); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-size: 11px; font-weight: 500; line-height: 1.2; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model.is-unbound { background: color-mix(in srgb, var(--lg-red) 14%, transparent); color: var(--lg-red-ink); border-color: color-mix(in srgb, var(--lg-red) 30%, transparent); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-expand { flex: 0 0 auto; color: var(--lg-accent-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:hover { background: var(--lg-chip-hover); color: var(--lg-fg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice.is-selected { border-color: color-mix(in srgb, var(--lg-accent) 35%, transparent); background: var(--lg-accent-tint); color: var(--lg-accent-ink); font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-hint { color: var(--lg-fg-secondary); font-size: 12.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -265,12 +265,12 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   cursor: pointer;
   transition: background-color var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
-#modelLibraryPage .binding-harness-chip::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--h-color, var(--lg-accent)); }
-#modelLibraryPage .binding-harness-chip:hover { background: var(--lg-chip-hover); }
-#modelLibraryPage .binding-harness-chip:active { transform: scale(0.96); }
-#modelLibraryPage .binding-harness-chip-label { color: var(--lg-fg-secondary); }
-#modelLibraryPage .binding-harness-chip-model { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-#modelLibraryPage .binding-mode-banner {
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chip::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--h-color, var(--lg-accent)); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chip:hover { background: var(--lg-chip-hover); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chip:active { transform: scale(0.96); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chip-label { color: var(--lg-fg-secondary); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-harness-chip-model { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-mode-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -281,10 +281,10 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-fg);
   font-size: 13.5px;
 }
-#modelLibraryPage .binding-mode-banner strong { color: var(--lg-accent-ink); }
-#modelLibraryPage .binding-mode-exit { margin-inline-start: auto; }
-#modelLibraryPage .binding-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; text-align: center; }
-#modelLibraryPage .binding-empty-icon {
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-mode-banner strong { color: var(--lg-accent-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-mode-exit { margin-inline-start: auto; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; text-align: center; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-empty-icon {
   display: inline-grid;
   place-items: center;
   inline-size: 48px;
@@ -294,17 +294,17 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-accent);
   font-size: 22px;
 }
-#modelLibraryPage .binding-empty-title { color: var(--lg-fg); font-size: 15px; font-weight: 600; }
-#modelLibraryPage .binding-empty-desc { color: var(--lg-fg-secondary); font-size: 13px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-empty-title { color: var(--lg-fg); font-size: 15px; font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-empty-desc { color: var(--lg-fg-secondary); font-size: 13px; }
 
-#modelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .model-library-sticky-bar, .model-library-team, .ml-model-quota-section, .ml-library-reorder-toolbar, .model-library-empty)::before {
+:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-binding-bar, .ml-model-filter-bar, .model-library-sticky-bar, .model-library-team, .ml-model-quota-section, .ml-library-reorder-toolbar, .model-library-empty)::before {
   content: none;
 }
-#modelLibraryPage .model-library-empty { position: relative; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty { position: relative; }
 
 /* ---------- 3. 筛选工具栏：玻璃胶囊；滚出后变为顶部悬浮工具栏 ---------- */
-#modelLibraryPage .ml-model-filter-bar,
-#modelLibraryPage .model-library-sticky-bar {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar {
   box-sizing: border-box;
   isolation: isolate;
   border: 0;
@@ -314,7 +314,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   backdrop-filter: var(--lens, var(--g-fallback));
   box-shadow: var(--g-depth), var(--shadow-float);
 }
-#modelLibraryPage .ml-model-filter-bar {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar {
   position: relative;
   z-index: 3;
   display: flex;
@@ -324,9 +324,9 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   margin-block-end: var(--ml-section-gap);
   padding: 6px;
 }
-#modelLibraryPage .ml-model-filter-bar:has(#libraryMoreFiltersBtn[aria-expanded="true"]) { border-radius: 24px; }
-#modelLibraryPage .ml-model-filter-advanced { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 6px; }
-#modelLibraryPage .model-library-sticky-bar {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar:has(#libraryMoreFiltersBtn[aria-expanded="true"]) { border-radius: 24px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-advanced { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar {
   /* 窗口滚动，祖先有 overflow，position: sticky 不生效；fixed 悬浮，位置由 JS 按内容区写入 */
   position: fixed;
   top: 12px;
@@ -340,23 +340,23 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   box-shadow: var(--g-depth), var(--shadow-float);
   animation: ml-glass-in 0.32s var(--lg-ease-out) backwards;
 }
-#modelLibraryPage .model-library-sticky-bar[hidden] { display: none; }
-#modelLibraryPage .model-library-sticky-bar:has(#libraryStickyAdvancedFilters.is-open) { border-radius: 24px; }
-#modelLibraryPage .model-library-sticky-inner { display: flex; align-items: center; gap: 6px; }
-#modelLibraryPage .model-library-sticky-advanced { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 6px; }
-#modelLibraryPage .model-library-sticky-more-btn,
-#modelLibraryPage .model-library-sticky-key-wrap { flex: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar[hidden] { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar:has(#libraryStickyAdvancedFilters.is-open) { border-radius: 24px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-inner { display: flex; align-items: center; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-advanced { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-more-btn,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-key-wrap { flex: none; }
 
 /* 工具栏内所有控件同高（选择、搜索、按钮） */
-#modelLibraryPage #libraryProviderFilter,
-#modelLibraryPage .model-library-sticky-select { flex: none; inline-size: 160px; }
-#modelLibraryPage #librarySearchInput,
-#modelLibraryPage .model-library-sticky-search { flex: 1 1 auto; min-width: 0; }
-#modelLibraryPage .ml-model-filter-advanced blora-select,
-#modelLibraryPage .model-library-sticky-advanced blora-select { inline-size: 168px; }
-#modelLibraryPage #libraryMoreFiltersBtn,
-#modelLibraryPage .model-library-sticky-more-btn,
-#modelLibraryPage .model-library-sticky-key {
+:is(#modelLibraryPage, #adminModelLibraryPage) #libraryProviderFilter,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-select { flex: none; inline-size: 160px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) #librarySearchInput,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-search { flex: 1 1 auto; min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-advanced blora-select,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-advanced blora-select { inline-size: 168px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) #libraryMoreFiltersBtn,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-more-btn,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-key {
   --blora-button-height: var(--lg-control-h);
   height: var(--lg-control-h);
   min-height: var(--lg-control-h);
@@ -364,13 +364,13 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   padding-inline: 14px;
   font-size: 13.5px;
 }
-#modelLibraryPage #libraryMoreFiltersBtn[aria-pressed="true"],
-#modelLibraryPage .model-library-sticky-more-btn[aria-pressed="true"] {
+:is(#modelLibraryPage, #adminModelLibraryPage) #libraryMoreFiltersBtn[aria-pressed="true"],
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-more-btn[aria-pressed="true"] {
   --blora-button-bg: var(--lg-accent-tint);
   --blora-button-fg: var(--lg-accent-ink);
   color: var(--lg-accent-ink);
 }
-#modelLibraryPage .model-library-sticky-key {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-key {
   --blora-button-bg: var(--lg-chip-bg);
   --blora-button-bd: transparent;
   display: inline-flex;
@@ -381,15 +381,15 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   backdrop-filter: none;
   box-shadow: none;
 }
-#modelLibraryPage .model-library-sticky-key:hover { --blora-button-bg: var(--lg-chip-hover); --blora-button-bd: transparent; box-shadow: none; }
-#modelLibraryPage .model-library-sticky-key .blora-tag { background: var(--lg-accent-tint); color: var(--lg-accent-ink); }
-#modelLibraryPage .model-library-sticky-key .ml-sticky-model-tag { display: inline-flex; align-items: center; gap: 5px; }
-#modelLibraryPage .ml-sticky-key-name { font-weight: 600; }
-#modelLibraryPage .ml-sticky-key-chevron { inline-size: 1em; block-size: 1em; color: var(--lg-fg-secondary); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-key:hover { --blora-button-bg: var(--lg-chip-hover); --blora-button-bd: transparent; box-shadow: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-key .blora-tag { background: var(--lg-accent-tint); color: var(--lg-accent-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-key .ml-sticky-model-tag { display: inline-flex; align-items: center; gap: 5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-sticky-key-name { font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-sticky-key-chevron { inline-size: 1em; block-size: 1em; color: var(--lg-fg-secondary); }
 
 /* ---------- 4. 分组层级：Team / 已收藏 = 玻璃面板，供应商 = 分组底 ---------- */
-#modelLibraryPage .model-library-grid { display: flow-root; }
-#modelLibraryPage .model-library-team {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid { display: flow-root; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team {
   position: relative;
   margin-block-end: var(--ml-section-gap);
   padding: 18px;
@@ -400,7 +400,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   box-shadow: var(--lg-rim), var(--lg-shadow-panel);
   animation: ml-glass-in 0.36s var(--lg-ease-out) backwards;
 }
-#modelLibraryPage .model-library-team-header {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -408,7 +408,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   padding-inline: 4px;
   cursor: pointer;
 }
-#modelLibraryPage .model-library-team-header h3 {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header h3 {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
@@ -421,28 +421,28 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#modelLibraryPage .ml-header-spacer { flex: 1; }
-#modelLibraryPage .model-library-team-content { display: flex; flex-direction: column; gap: 12px; margin-block-start: 14px; }
-#modelLibraryPage .model-library-team-content,
-#modelLibraryPage .model-library-starred > .model-library-list {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-header-spacer { flex: 1; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-content { display: flex; flex-direction: column; gap: 12px; margin-block-start: 14px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-content,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred > .model-library-list {
   overflow: hidden;
   opacity: 1;
   transition: opacity 180ms ease;
 }
-#modelLibraryPage .model-library-team.collapsed:not(.collapsing) .model-library-team-content,
-#modelLibraryPage .model-library-starred.collapsed:not(.collapsing) > .model-library-list { display: none; opacity: 0; }
-#modelLibraryPage .model-library-team.collapsing:not(.collapsed) .model-library-team-content { display: flex; opacity: 0; }
-#modelLibraryPage .model-library-starred.collapsing:not(.collapsed) > .model-library-list { display: grid; opacity: 0; }
-#modelLibraryPage .ml-model-star-heading-icon { display: inline-flex; inline-size: 18px; block-size: 18px; color: var(--lg-orange); }
-#modelLibraryPage .ml-model-star-heading-icon svg { inline-size: 100%; block-size: 100%; fill: currentColor; }
-#modelLibraryPage .model-library-starred .model-library-list { padding: 14px 0 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team.collapsed:not(.collapsing) .model-library-team-content,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred.collapsed:not(.collapsing) > .model-library-list { display: none; opacity: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team.collapsing:not(.collapsed) .model-library-team-content { display: flex; opacity: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred.collapsing:not(.collapsed) > .model-library-list { display: grid; opacity: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-heading-icon { display: inline-flex; inline-size: 18px; block-size: 18px; color: var(--lg-orange); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-heading-icon svg { inline-size: 100%; block-size: 100%; fill: currentColor; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred .model-library-list { padding: 14px 0 0; }
 
-#modelLibraryPage .model-library-provider {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider {
   position: relative;
   border-radius: var(--lg-radius-group);
   background: var(--lg-group-bg);
 }
-#modelLibraryPage .model-library-provider-header {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -452,54 +452,54 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   border-radius: var(--lg-radius-group) var(--lg-radius-group) 0 0;
   cursor: pointer;
 }
-#modelLibraryPage .model-library-provider.collapsed .model-library-provider-header { border-radius: var(--lg-radius-group); }
-#modelLibraryPage .model-library-provider-title,
-#modelLibraryPage .model-library-provider-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-#modelLibraryPage .model-library-provider-title { color: var(--lg-fg); font-size: 15px; font-weight: 600; }
-#modelLibraryPage .model-library-provider-actions { flex: none; gap: 6px; }
-#modelLibraryPage .ml-provider-model-count { color: var(--lg-fg-secondary); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#modelLibraryPage .lib-ping:not(:empty) { color: var(--lg-fg-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
-#modelLibraryPage .model-library-provider .model-action-icon { --blora-button-height: 30px; inline-size: 30px; padding: 0; }
-#modelLibraryPage .model-library-provider .model-library-list {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed .model-library-provider-header { border-radius: var(--lg-radius-group); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-title,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-title { color: var(--lg-fg); font-size: 15px; font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions { flex: none; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-provider-model-count { color: var(--lg-fg-secondary); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .lib-ping:not(:empty) { color: var(--lg-fg-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-action-icon { --blora-button-height: 30px; inline-size: 30px; padding: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-library-list {
   overflow: hidden;
   opacity: 1;
   transition: opacity 180ms ease, padding 180ms ease;
 }
-#modelLibraryPage .model-library-provider.collapsed:not(.collapsing) .model-library-list { display: none; }
-#modelLibraryPage .model-library-item,
-#modelLibraryPage .model-library-provider,
-#modelLibraryPage .model-library-team,
-#modelLibraryPage .model-library-starred { animation: ml-content-enter 180ms ease both; }
-#modelLibraryPage .model-library-provider:not(.collapsed) .model-library-list .model-library-item { animation: ml-content-enter 180ms ease both; }
-#modelLibraryPage .model-library-provider.collapsing .model-library-list,
-#modelLibraryPage .model-library-starred.collapsing > .model-library-list { display: grid; opacity: 0; }
-#modelLibraryPage .model-library-team.collapsing .model-library-team-content { display: flex; opacity: 0; }
-#modelLibraryPage .model-library-item,
-#modelLibraryPage .model-library-provider,
-#modelLibraryPage .model-library-team-content,
-#modelLibraryPage .model-library-starred > .model-library-list { transition: opacity 180ms ease; }
-#modelLibraryPage .model-library-provider:not(.collapsed) .model-library-list .model-library-item.ml-content-removing,
-#modelLibraryPage .model-library-starred:not(.collapsed) .model-library-list .model-library-item.ml-content-removing { animation: ml-content-exit 180ms ease both !important; opacity: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed:not(.collapsing) .model-library-list { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred { animation: ml-content-enter 180ms ease both; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider:not(.collapsed) .model-library-list .model-library-item { animation: ml-content-enter 180ms ease both; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsing .model-library-list,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred.collapsing > .model-library-list { display: grid; opacity: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team.collapsing .model-library-team-content { display: flex; opacity: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-content,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred > .model-library-list { transition: opacity 180ms ease; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider:not(.collapsed) .model-library-list .model-library-item.ml-content-removing,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred:not(.collapsed) .model-library-list .model-library-item.ml-content-removing { animation: ml-content-exit 180ms ease both !important; opacity: 0; }
 @keyframes ml-content-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ml-content-exit { from { opacity: 1; } to { opacity: 0; } }
-#modelLibraryPage .model-library-provider.collapsing .model-library-list,
-#modelLibraryPage .model-library-team.collapsing .model-library-team-content,
-#modelLibraryPage .model-library-starred.collapsing > .model-library-list { animation: ml-content-exit 180ms ease both; }
-#modelLibraryPage .model-library-provider.collapsing,
-#modelLibraryPage .model-library-team.collapsing,
-#modelLibraryPage .model-library-starred.collapsing { animation: ml-content-exit 180ms ease both; }
-#modelLibraryPage .model-library-list[aria-hidden="true"] { pointer-events: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsing .model-library-list,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team.collapsing .model-library-team-content,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred.collapsing > .model-library-list { animation: ml-content-exit 180ms ease both; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsing,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team.collapsing,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred.collapsing { animation: ml-content-exit 180ms ease both; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-list[aria-hidden="true"] { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  #modelLibraryPage .model-library-item,
-  #modelLibraryPage .model-library-team,
-  #modelLibraryPage .model-library-starred,
-  #modelLibraryPage .model-library-provider .model-library-list { animation: none; transition: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-library-list { animation: none; transition: none; }
 }
-#modelLibraryPage .provider-disabled { color: var(--lg-fg-tertiary); }
-#modelLibraryPage .provider-disabled-overlay { border-radius: var(--lg-radius-group); background: color-mix(in srgb, var(--lg-bg) 35%, transparent); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .provider-disabled { color: var(--lg-fg-tertiary); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .provider-disabled-overlay { border-radius: var(--lg-radius-group); background: color-mix(in srgb, var(--lg-bg) 35%, transparent); }
 
 /* 折叠箭头：小圆底，展开/收起旋转（HTML-Clock 关闭按钮的圆形底） */
-#modelLibraryPage .ml-collapse-icon {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-collapse-icon {
   display: inline-grid;
   place-items: center;
   inline-size: 22px;
@@ -509,26 +509,26 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-fg-secondary);
   transition: transform var(--lg-dur) var(--lg-ease), background-color var(--lg-dur-fast) var(--lg-ease);
 }
-#modelLibraryPage .ml-collapse-icon svg { inline-size: 14px; block-size: 14px; }
-#modelLibraryPage .model-library-team-header:hover > .ml-collapse-icon,
-#modelLibraryPage .model-library-provider-header:hover .ml-collapse-icon { background: var(--lg-chip-bg); color: var(--lg-fg); }
-#modelLibraryPage .collapsed > .model-library-team-header .ml-collapse-icon,
-#modelLibraryPage .collapsed > .model-library-provider-header .ml-collapse-icon { transform: rotate(-90deg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-collapse-icon svg { inline-size: 14px; block-size: 14px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header:hover > .ml-collapse-icon,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-header:hover .ml-collapse-icon { background: var(--lg-chip-bg); color: var(--lg-fg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .collapsed > .model-library-team-header .ml-collapse-icon,
+:is(#modelLibraryPage, #adminModelLibraryPage) .collapsed > .model-library-provider-header .ml-collapse-icon { transform: rotate(-90deg); }
 
 /* 卡片网格 */
-#modelLibraryPage .model-library-provider .model-library-list,
-#modelLibraryPage .model-library-starred .model-library-list {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-library-list,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred .model-library-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--ml-card-min), 1fr));
   gap: 12px;
 }
-#modelLibraryPage .model-library-provider .model-library-list { padding: 2px 12px 12px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-library-list { padding: 2px 12px 12px; }
 
 /* 「更多操作」等次要菜单按钮：小号灰色胶囊 */
-#modelLibraryPage .ml-library-more-trigger { display: inline-flex; align-items: center; gap: 4px; }
-#modelLibraryPage .model-library-team-header .ml-library-more-trigger,
-#modelLibraryPage .model-library-provider-actions .ml-library-more-trigger,
-#modelLibraryPage .model-library-item-actions .ml-library-more-trigger {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-more-trigger { display: inline-flex; align-items: center; gap: 4px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header .ml-library-more-trigger,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions .ml-library-more-trigger,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions .ml-library-more-trigger {
   --blora-button-height: 30px;
   min-height: 30px;
   padding-inline: 12px 10px;
@@ -536,11 +536,11 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 }
 
 /* 菜单打开时提升所在层，避免被后面的卡片或分组盖住 */
-#modelLibraryPage :is(.model-library-team, .model-library-provider, .model-library-item):has(.blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
-#modelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):has(:focus-within, .blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
+:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-team, .model-library-provider, .model-library-item):has(.blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
+:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):has(:focus-within, .blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
 
 /* ---------- 5. 模型卡：HTML-Clock .font-card 的玻璃卡片 ---------- */
-#modelLibraryPage .model-library-item {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -559,19 +559,19 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
     background-color var(--lg-dur) var(--lg-ease),
     border-color var(--lg-dur) var(--lg-ease);
 }
-#modelLibraryPage .model-library-item:hover {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:hover {
   border-color: var(--lg-glass-border-strong);
   background-color: var(--lg-card-bg-hover);
   box-shadow: var(--lg-rim), var(--lg-shadow-card-hover);
   transform: translateY(-2px);
 }
-#modelLibraryPage .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: scale(0.985); transition-duration: 0.12s; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: scale(0.985); transition-duration: 0.12s; }
 /* 当前绑定：强调色描边 + 光晕 + 右上角对勾（HTML-Clock .font-card.active / .check） */
-#modelLibraryPage .model-library-item.selected {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected {
   border-color: var(--lg-accent);
   box-shadow: var(--lg-rim), 0 0 0 1px var(--lg-accent), 0 12px 30px var(--lg-accent-glow);
 }
-#modelLibraryPage .model-library-item.selected::after {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected::after {
   content: "";
   position: absolute;
   inset-block-start: 14px;
@@ -583,11 +583,11 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   box-shadow: 0 2px 8px var(--lg-accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   pointer-events: none;
 }
-#modelLibraryPage .model-library-item.selected .model-library-item-name { padding-inline-end: 28px; }
-#modelLibraryPage .model-library-item.model-disabled { cursor: default; }
-#modelLibraryPage .model-library-item.model-hidden { opacity: 0.66; }
-#modelLibraryPage .model-library-item-info { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
-#modelLibraryPage .model-library-item-name {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected .model-library-item-name { padding-inline-end: 28px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.model-disabled { cursor: default; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.model-hidden { opacity: 0.66; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-info { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-name {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -597,7 +597,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   font-weight: 600;
   letter-spacing: -0.005em;
 }
-#modelLibraryPage .ml-model-name {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name {
   display: -webkit-box;
   flex: 1 1 auto;
   min-width: 0;
@@ -608,22 +608,22 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-#modelLibraryPage .ml-model-series-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
-#modelLibraryPage .ml-model-star-btn {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-series-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-btn {
   --blora-button-height: 28px;
   --blora-button-fg: var(--lg-fg-tertiary);
   inline-size: 28px;
   margin-inline-start: -6px;
   padding: 0;
 }
-#modelLibraryPage .ml-model-star-btn:hover { --blora-button-fg: var(--lg-orange); }
-#modelLibraryPage .ml-model-star-btn.starred { --blora-button-fg: var(--lg-orange); color: var(--lg-orange); }
-#modelLibraryPage .ml-model-star-btn.starred svg { fill: currentColor; }
-#modelLibraryPage .ml-model-item-badges { display: flex; flex-wrap: wrap; gap: 6px; }
-#modelLibraryPage .ml-model-test-badge { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-btn:hover { --blora-button-fg: var(--lg-orange); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-btn.starred { --blora-button-fg: var(--lg-orange); color: var(--lg-orange); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-btn.starred svg { fill: currentColor; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-item-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-test-badge { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 测速通过：绿色小圆点 + 中性底（Apple 状态指示） */
-#modelLibraryPage .ml-model-test-badge.pass::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-green); }
-#modelLibraryPage .ml-model-test-badge.fail::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-red); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-test-badge.pass::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-green); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-test-badge.fail::before { content: ""; inline-size: 6px; block-size: 6px; flex: none; border-radius: 50%; background: var(--lg-red); }
 
 /* 模型测试后台任务条 */
 .model-test-task { align-items: flex-start; flex-wrap: wrap; }
@@ -639,7 +639,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   .model-test-task { gap: 10px; }
   .model-test-task .session-task-bar__actions { inline-size: 100%; justify-content: flex-end; }
 }
-#modelLibraryPage .model-library-item-desc {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-desc {
   display: -webkit-box;
   overflow: hidden;
   color: var(--lg-fg-secondary);
@@ -648,25 +648,25 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-#modelLibraryPage .model-library-item-price {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-price {
   display: flex;
   padding-block-start: 10px;
   border-top: 1px solid var(--lg-divider);
   font-size: 13px;
 }
-#modelLibraryPage .ml-model-price-item { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 8px; }
-#modelLibraryPage .ml-model-price-label { color: var(--lg-fg-secondary); }
-#modelLibraryPage .ml-model-price-value { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-#modelLibraryPage .model-library-item .ml-model-uptime { padding-block-start: 10px; border-top: 1px solid var(--lg-divider); }
-#modelLibraryPage .model-library-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-#modelLibraryPage .model-library-item-actions .model-action-disabled { --blora-button-height: 30px; font-size: 12.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-price-item { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-price-label { color: var(--lg-fg-secondary); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-price-value { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item .ml-model-uptime { padding-block-start: 10px; border-top: 1px solid var(--lg-divider); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions .model-action-disabled { --blora-button-height: 30px; font-size: 12.5px; }
 
-#modelLibraryPage .ml-model-detail-card { gap: 12px; }
-#modelLibraryPage .ml-model-detail-card .ml-trace-latest:empty { display: none; }
-#modelLibraryPage .ml-model-detail-card .ml-mult-wrap { flex: none; white-space: nowrap; }
-#modelLibraryPage .ml-model-detail-card:has(.ml-mult-wrap:is(:hover, :focus-within)) { z-index: 2; }
-#modelLibraryPage .ml-model-detail-card:has(.ml-benchmark-rank-wrap:is(:hover, :focus-within)) { z-index: 3; }
-#modelLibraryPage .ml-model-detail-card .ml-mult-tip {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card { gap: 12px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-trace-latest:empty { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-wrap { flex: none; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card:has(.ml-mult-wrap:is(:hover, :focus-within)) { z-index: 2; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card:has(.ml-benchmark-rank-wrap:is(:hover, :focus-within)) { z-index: 3; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-tip {
   inset-inline: auto 0;
   transform: none;
   max-inline-size: min(18rem, 100vw - 80px);
@@ -674,9 +674,9 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   font-weight: 400;
   white-space: normal;
 }
-#modelLibraryPage .ml-model-detail-card .ml-mult-tip::before,
-#modelLibraryPage .ml-model-detail-card .ml-mult-tip::after { inset-inline-start: calc(100% - 16px); }
-#modelLibraryPage .ml-model-detail-card button.ml-mult-value {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-tip::before,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-tip::after { inset-inline-start: calc(100% - 16px); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card button.ml-mult-value {
   padding: 2px 0;
   background: none;
   border: 0;
@@ -690,7 +690,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   border-block-end: 1px dashed currentColor;
   font-variant-numeric: tabular-nums;
 }
-#modelLibraryPage .ml-model-detail-card .ml-mult-value,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-value,
 #keyModelsModal .ml-mult-value {
   color: var(--lg-fg);
   font-size: 12px;
@@ -717,12 +717,12 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   line-height: 1.45;
   white-space: normal;
 }
-#modelLibraryPage .ml-model-benchmarks {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-benchmarks {
   display: grid;
   gap: 6px;
   min-width: 0;
 }
-#modelLibraryPage .ml-benchmark-item {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item {
   display: grid;
   gap: 3px;
   min-width: 0;
@@ -731,45 +731,45 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   border-radius: var(--lg-radius-item);
   background: var(--lg-card-bg);
 }
-#modelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="artificial_analysis"] {
   border-color: color-mix(in srgb, #5267f4 34%, var(--lg-divider));
   background: linear-gradient(135deg, color-mix(in srgb, #5267f4 10%, var(--lg-card-bg)), var(--lg-card-bg) 62%);
 }
-#modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] {
   border-color: color-mix(in srgb, #f08a24 38%, var(--lg-divider));
   background: linear-gradient(135deg, color-mix(in srgb, #f08a24 12%, var(--lg-card-bg)), var(--lg-card-bg) 62%);
 }
-#modelLibraryPage .ml-benchmark-head,
-#modelLibraryPage .ml-benchmark-line {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-head,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
-#modelLibraryPage .ml-benchmark-head { justify-content: flex-start; }
-#modelLibraryPage .ml-benchmark-icon { inline-size: 15px; block-size: 15px; flex: none; border-radius: 3px; object-fit: contain; }
-#modelLibraryPage .ml-benchmark-source { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-#modelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #4054d8; }
-#modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #b8620d; }
-:root.dark #modelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
-:root[data-theme="dark"] #modelLibraryPage .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #9eabff; }
-:root.dark #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
-:root[data-theme="dark"] #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #ffbc73; }
-#modelLibraryPage .ml-benchmark-line { color: var(--lg-fg-secondary); font-size: 11px; }
-#modelLibraryPage .ml-benchmark-score { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-#modelLibraryPage .ml-benchmark-rank-wrap { position: relative; display: inline-flex; align-self: flex-start; cursor: help; }
-#modelLibraryPage .ml-benchmark-rank {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-head { justify-content: flex-start; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-icon { inline-size: 15px; block-size: 15px; flex: none; border-radius: 3px; object-fit: contain; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-source { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #4054d8; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #b8620d; }
+:root.dark :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source,
+:root[data-theme="dark"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="artificial_analysis"] .ml-benchmark-source { color: #9eabff; }
+:root.dark :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source,
+:root[data-theme="dark"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-source { color: #ffbc73; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-line { color: var(--lg-fg-secondary); font-size: 11px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-score { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap { position: relative; display: inline-flex; align-self: flex-start; cursor: help; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank {
   border-block-end: 1px dashed currentColor;
   color: var(--lg-fg);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-#modelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble { display: none; }
-#modelLibraryPage .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
-#modelLibraryPage .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
-#modelLibraryPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap > .blora-tooltip__bubble { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
   display: grid;
   gap: 4px;
   opacity: 1;
@@ -783,30 +783,30 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   white-space: normal;
   z-index: var(--blora-z-dropdown);
 }
-#modelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
-#modelLibraryPage .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after { display: none; }
-#modelLibraryPage .ml-benchmark-tip-title { color: var(--lg-tooltip-fg); font-size: 12px; font-weight: 700; }
-#modelLibraryPage .ml-benchmark-tip-row { display: flex; justify-content: space-between; gap: 16px; }
-#modelLibraryPage .ml-benchmark-tip-row > span { color: var(--lg-tooltip-fg); opacity: .72; }
-#modelLibraryPage .ml-benchmark-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-#modelLibraryPage .ml-benchmark-source-link { color: var(--lg-tooltip-fg); font-size: 11px; text-decoration: underline; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap > .blora-tooltip__bubble::before,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap > .blora-tooltip__bubble::after { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-tip-title { color: var(--lg-tooltip-fg); font-size: 12px; font-weight: 700; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-tip-row { display: flex; justify-content: space-between; gap: 16px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-tip-row > span { color: var(--lg-tooltip-fg); opacity: .72; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-tip-row > b { color: var(--lg-tooltip-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-source-link { color: var(--lg-tooltip-fg); font-size: 11px; text-decoration: underline; }
 @media (max-width: 360px) {
-  #modelLibraryPage .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
-  #modelLibraryPage .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
-  #modelLibraryPage .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap:hover > .blora-tooltip__bubble,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap:focus-visible > .blora-tooltip__bubble,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap:focus-within > .blora-tooltip__bubble {
     inset-inline: 0;
     max-inline-size: calc(100vw - 48px);
   }
 }
-#modelLibraryPage .ml-card-test-metrics {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-test-metrics {
   display: grid;
   flex: 1 1 112px;
   grid-template-columns: repeat(2, minmax(max-content, 1fr));
   gap: 8px;
   margin: 0;
 }
-#modelLibraryPage .ml-card-test-metrics dt { color: var(--lg-fg-secondary); font-size: 11.5px; }
-#modelLibraryPage .ml-card-test-metrics dd {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-test-metrics dt { color: var(--lg-fg-secondary); font-size: 11.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-test-metrics dd {
   margin: 1px 0 0;
   color: var(--lg-fg);
   font-size: 13px;
@@ -814,7 +814,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#modelLibraryPage .ml-card-footer {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -823,8 +823,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   padding-block-start: 10px;
   border-top: 1px solid var(--lg-divider);
 }
-#modelLibraryPage .ml-card-metric-unit { color: var(--lg-fg-secondary); font-size: 10px; white-space: nowrap; }
-#modelLibraryPage .ml-model-detail-card .ml-card-uptime {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-metric-unit { color: var(--lg-fg-secondary); font-size: 10px; white-space: nowrap; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-card-uptime {
   display: grid;
   gap: 6px;
   min-inline-size: 0;
@@ -839,38 +839,38 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   text-align: start;
   cursor: pointer;
 }
-#modelLibraryPage .ml-card-uptime:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
-#modelLibraryPage .ml-card-uptime-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; justify-content: space-between; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-#modelLibraryPage .ml-card-uptime-head:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
-#modelLibraryPage .ml-card-uptime-head strong { color: var(--lg-fg); font-variant-numeric: tabular-nums; }
-#modelLibraryPage .ml-card-uptime.is-danger strong { color: var(--lg-red-ink); }
-#modelLibraryPage .ml-card-uptime .ml-uptime-track { block-size: 10px; gap: 2px; }
-#modelLibraryPage .ml-card-uptime :is(.ml-uptime-seg, .ml-uptime-seg-wrap) { min-inline-size: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; justify-content: space-between; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime-head:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime-head strong { color: var(--lg-fg); font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime.is-danger strong { color: var(--lg-red-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime .ml-uptime-track { block-size: 10px; gap: 2px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-uptime :is(.ml-uptime-seg, .ml-uptime-seg-wrap) { min-inline-size: 0; }
 
 /* ---------- 6. 在线率时间线（卡片与绑定卡共用） ---------- */
-#modelLibraryPage .ml-uptime-timeline {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-timeline {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 6px 12px;
   cursor: pointer;
 }
-#modelLibraryPage .ml-uptime-track { display: flex; gap: 2px; block-size: 10px; min-inline-size: 0; }
-#modelLibraryPage .ml-uptime-seg-wrap { display: flex; flex: 1 1 0; min-inline-size: 1px; }
-#modelLibraryPage .ml-uptime-seg-wrap > .ml-uptime-seg { flex: 1 1 auto; }
-#modelLibraryPage .ml-uptime-seg {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-track { display: flex; gap: 2px; block-size: 10px; min-inline-size: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap { display: flex; flex: 1 1 0; min-inline-size: 1px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap > .ml-uptime-seg { flex: 1 1 auto; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg {
   flex: 1 1 0;
   min-inline-size: 1px;
   border-radius: 2px;
   background: var(--lg-chip-hover);
   transition: transform var(--lg-dur-fast) var(--lg-ease), filter var(--lg-dur-fast) var(--lg-ease);
 }
-#modelLibraryPage .ml-uptime-seg[data-status="ok"] { background: var(--lg-green); }
-#modelLibraryPage .ml-uptime-seg[data-status="degraded"] { background: var(--lg-orange); }
-#modelLibraryPage .ml-uptime-seg[data-status="outage"] { background: var(--lg-red); }
-#modelLibraryPage .ml-uptime-seg[data-status="none"] { background: var(--lg-chip-hover); }
-#modelLibraryPage .ml-uptime-seg-wrap:hover > .ml-uptime-seg { filter: brightness(1.12) saturate(1.1); transform: scaleY(1.22); }
-#modelLibraryPage .ml-uptime-axis {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="ok"] { background: var(--lg-green); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="degraded"] { background: var(--lg-orange); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="outage"] { background: var(--lg-red); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="none"] { background: var(--lg-chip-hover); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .ml-uptime-seg { filter: brightness(1.12) saturate(1.1); transform: scaleY(1.22); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-axis {
   display: flex;
   grid-column: 1;
   grid-row: 2;
@@ -878,34 +878,34 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-fg-tertiary);
   font-size: 11.5px;
 }
-#modelLibraryPage .ml-uptime-axis-end { display: inline-flex; align-items: center; gap: 8px; }
-#modelLibraryPage .ml-uptime-timeline .ml-uptime-meta { display: inline-flex; grid-column: 2; grid-row: 1; align-items: center; gap: 8px; }
-#modelLibraryPage .ml-uptime-timeline .ml-model-uptime-pct { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#modelLibraryPage .ml-uptime-timeline.is-danger .ml-model-uptime-pct { color: var(--lg-red-ink); }
-#modelLibraryPage .ml-model-uptime .blora-progress__fill.ml-uptime-danger { background: var(--lg-red); }
-#modelLibraryPage .ml-demo-tag { flex: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-axis-end { display: inline-flex; align-items: center; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-timeline .ml-uptime-meta { display: inline-flex; grid-column: 2; grid-row: 1; align-items: center; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-timeline .ml-model-uptime-pct { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-timeline.is-danger .ml-model-uptime-pct { color: var(--lg-red-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-uptime .blora-progress__fill.ml-uptime-danger { background: var(--lg-red); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-demo-tag { flex: none; }
 /* 悬停提示：隐藏时不参与滚动宽度；首尾 8 格贴边显示 */
-#modelLibraryPage .ml-uptime-seg-wrap > .blora-tooltip__bubble { display: none; }
-#modelLibraryPage .ml-uptime-seg-wrap:hover > .blora-tooltip__bubble,
-#modelLibraryPage .ml-uptime-seg-wrap:focus-visible > .blora-tooltip__bubble {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap > .blora-tooltip__bubble { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .blora-tooltip__bubble,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:focus-visible > .blora-tooltip__bubble {
   display: block;
   opacity: 1;
   transform: translateX(calc(-50% + var(--blora-float-shift-x))) translateY(0);
 }
-#modelLibraryPage .ml-uptime-seg-wrap:nth-child(-n+8) > .blora-tooltip__bubble { inset-inline-start: 0; transform: none; }
-#modelLibraryPage .ml-uptime-seg-wrap:nth-last-child(-n+8) > .blora-tooltip__bubble { inset-inline-start: auto; inset-inline-end: 0; transform: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:nth-child(-n+8) > .blora-tooltip__bubble { inset-inline-start: 0; transform: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:nth-last-child(-n+8) > .blora-tooltip__bubble { inset-inline-start: auto; inset-inline-end: 0; transform: none; }
 
 /* ---------- 7. 额度、排序、空态、加载、分页、拖拽 ---------- */
-#modelLibraryPage .ml-model-quota-section {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section {
   position: relative;
   z-index: 2;
   margin-block-end: var(--ml-section-gap);
   padding: 18px;
 }
-#modelLibraryPage .ml-model-quota-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 14px; padding-inline: 4px; }
-#modelLibraryPage .ml-model-quota-section-header h3 { margin: 0; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
-#modelLibraryPage .ml-model-quota-section-header p { margin: 2px 0 0; color: var(--lg-fg-secondary); font-size: 12.5px; }
-#modelLibraryPage .ml-model-quota-refresh {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 14px; padding-inline: 4px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header h3 { margin: 0; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header p { margin: 2px 0 0; color: var(--lg-fg-secondary); font-size: 12.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh {
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -918,14 +918,14 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   cursor: pointer;
   transition: background-color var(--lg-dur-fast) var(--lg-ease), transform 0.4s var(--lg-ease);
 }
-#modelLibraryPage .ml-model-quota-refresh:hover { background: var(--lg-chip-hover); transform: rotate(45deg); }
-#modelLibraryPage .ml-model-quota-refresh:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
-#modelLibraryPage .ml-model-quota-refresh > * { grid-area: 1 / 1; }
-#modelLibraryPage .ml-model-quota-refresh [data-fluent-icon] { display: inline-flex; inline-size: 16px; block-size: 16px; }
-#modelLibraryPage .ml-model-quota-refresh .ml-loading-spinner { display: none; }
-#modelLibraryPage .ml-model-quota-refresh.is-loading { cursor: progress; transform: none; }
-#modelLibraryPage .ml-model-quota-refresh.is-loading [data-fluent-icon] { display: none; }
-#modelLibraryPage .ml-model-quota-refresh.is-loading .ml-loading-spinner {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh:hover { background: var(--lg-chip-hover); transform: rotate(45deg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh > * { grid-area: 1 / 1; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh [data-fluent-icon] { display: inline-flex; inline-size: 16px; block-size: 16px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh .ml-loading-spinner { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh.is-loading { cursor: progress; transform: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh.is-loading [data-fluent-icon] { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh.is-loading .ml-loading-spinner {
   display: block;
   inline-size: 16px;
   block-size: 16px;
@@ -934,8 +934,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   border-radius: 50%;
   animation: ml-spin 0.8s linear infinite;
 }
-#modelLibraryPage .ml-model-quota-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-#modelLibraryPage .ml-model-quota-card {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -947,26 +947,26 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   background-image: var(--lg-sheen);
   box-shadow: var(--lg-rim), var(--lg-shadow-card);
 }
-#modelLibraryPage .ml-model-quota-card.error { border-color: color-mix(in srgb, var(--lg-red) 40%, transparent); }
-#modelLibraryPage .ml-model-quota-card.error .ml-model-quota-header > span:not(.ml-model-quota-name) { color: var(--lg-red-ink); font-size: 12.5px; font-weight: 500; }
-#modelLibraryPage .ml-model-quota-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-#modelLibraryPage .ml-model-quota-name { color: var(--lg-fg); font-size: 14px; font-weight: 600; }
-#modelLibraryPage button.quota-history-title { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-#modelLibraryPage button.quota-history-title:hover, #modelLibraryPage button.quota-history-title:focus-visible { color: var(--lg-fg); text-decoration: underline; }
-#modelLibraryPage button.quota-history-title:focus-visible { outline: 2px solid var(--lg-fg); outline-offset: 3px; }
-#modelLibraryPage .ml-model-quota-plan { padding: 2px 8px; border-radius: var(--lg-radius-pill); background: var(--lg-chip-bg); color: var(--lg-fg-secondary); font-size: 11.5px; }
-#modelLibraryPage .ml-model-quota-numbers { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
-#modelLibraryPage .ml-model-quota-remaining { color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
-#modelLibraryPage .ml-model-quota-total { color: var(--lg-fg-secondary); font-size: 13px; }
-#modelLibraryPage .ml-model-quota-period-header { display: flex; justify-content: space-between; gap: 8px; color: var(--lg-fg-secondary); font-size: 12px; }
-#modelLibraryPage .model-quota-period,
-#modelLibraryPage .model-quota-key { display: flex; flex-direction: column; gap: 6px; }
-#modelLibraryPage .model-quota-periods,
-#modelLibraryPage .model-quota-keys { display: flex; flex-direction: column; gap: 10px; }
-#modelLibraryPage .model-quota-period-reset,
-#modelLibraryPage .model-quota-credits { color: var(--lg-fg-tertiary); font-size: 11.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card.error { border-color: color-mix(in srgb, var(--lg-red) 40%, transparent); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card.error .ml-model-quota-header > span:not(.ml-model-quota-name) { color: var(--lg-red-ink); font-size: 12.5px; font-weight: 500; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-name { color: var(--lg-fg); font-size: 14px; font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) button.quota-history-title { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+:is(#modelLibraryPage, #adminModelLibraryPage) button.quota-history-title:hover, :is(#modelLibraryPage, #adminModelLibraryPage) button.quota-history-title:focus-visible { color: var(--lg-fg); text-decoration: underline; }
+:is(#modelLibraryPage, #adminModelLibraryPage) button.quota-history-title:focus-visible { outline: 2px solid var(--lg-fg); outline-offset: 3px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-plan { padding: 2px 8px; border-radius: var(--lg-radius-pill); background: var(--lg-chip-bg); color: var(--lg-fg-secondary); font-size: 11.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-numbers { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-remaining { color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-total { color: var(--lg-fg-secondary); font-size: 13px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-period-header { display: flex; justify-content: space-between; gap: 8px; color: var(--lg-fg-secondary); font-size: 12px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-period,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-key { display: flex; flex-direction: column; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-periods,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-keys { display: flex; flex-direction: column; gap: 10px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-period-reset,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-credits { color: var(--lg-fg-tertiary); font-size: 11.5px; }
 /* 进度：HTML-Clock .schedule-progress（4px 胶囊轨道 + 强调色填充） */
-#modelLibraryPage progress.model-quota-progress {
+:is(#modelLibraryPage, #adminModelLibraryPage) progress.model-quota-progress {
   inline-size: 100%;
   block-size: 6px;
   overflow: hidden;
@@ -977,10 +977,10 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   -webkit-appearance: none;
   appearance: none;
 }
-#modelLibraryPage progress.model-quota-progress::-webkit-progress-bar { border-radius: var(--lg-radius-pill); background: var(--lg-chip-bg); }
-#modelLibraryPage progress.model-quota-progress::-webkit-progress-value { border-radius: var(--lg-radius-pill); background: var(--lg-accent); transition: width 0.3s var(--lg-ease); }
-#modelLibraryPage progress.model-quota-progress::-moz-progress-bar { border-radius: var(--lg-radius-pill); background: var(--lg-accent); }
-#modelLibraryPage .ml-model-quota-card > button[data-quota-provider] {
+:is(#modelLibraryPage, #adminModelLibraryPage) progress.model-quota-progress::-webkit-progress-bar { border-radius: var(--lg-radius-pill); background: var(--lg-chip-bg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) progress.model-quota-progress::-webkit-progress-value { border-radius: var(--lg-radius-pill); background: var(--lg-accent); transition: width 0.3s var(--lg-ease); }
+:is(#modelLibraryPage, #adminModelLibraryPage) progress.model-quota-progress::-moz-progress-bar { border-radius: var(--lg-radius-pill); background: var(--lg-accent); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card > button[data-quota-provider] {
   align-self: flex-start;
   margin-block-start: 2px;
   padding: 5px 12px;
@@ -992,10 +992,10 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   cursor: pointer;
   transition: background-color var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
-#modelLibraryPage .ml-model-quota-card > button[data-quota-provider]:hover { background: color-mix(in srgb, var(--lg-accent) 22%, transparent); }
-#modelLibraryPage .ml-model-quota-card > button[data-quota-provider]:active { transform: scale(0.96); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card > button[data-quota-provider]:hover { background: color-mix(in srgb, var(--lg-accent) 22%, transparent); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card > button[data-quota-provider]:active { transform: scale(0.96); }
 
-#modelLibraryPage .ml-library-reorder-toolbar {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar {
   position: relative;
   z-index: 2;
   flex-wrap: wrap;
@@ -1012,11 +1012,11 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   backdrop-filter: var(--lens, var(--g-fallback));
   box-shadow: var(--g-depth), var(--shadow-float);
 }
-#modelLibraryPage .ml-library-reorder-toolbar-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; color: var(--lg-fg); font-weight: 600; }
-#modelLibraryPage .ml-library-reorder-toolbar-hint { color: var(--lg-fg-secondary); font-size: 12.5px; font-weight: 400; }
-#modelLibraryPage .ml-library-reorder-toolbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-#modelLibraryPage .ml-library-reorder-toolbar-actions button,
-#modelLibraryPage .model-library-empty-actions button {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; color: var(--lg-fg); font-weight: 600; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-hint { color: var(--lg-fg-secondary); font-size: 12.5px; font-weight: 400; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-actions button,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty-actions button {
   min-block-size: 32px;
   padding: 0 14px;
   border: 0;
@@ -1027,15 +1027,15 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   cursor: pointer;
   transition: background-color var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
-#modelLibraryPage .ml-library-reorder-toolbar-actions button:hover,
-#modelLibraryPage .model-library-empty-actions button:hover { background: var(--lg-chip-hover); }
-#modelLibraryPage .ml-library-reorder-toolbar-actions button:active,
-#modelLibraryPage .model-library-empty-actions button:active { transform: scale(0.96); }
-#modelLibraryPage .ml-library-reorder-toolbar-actions button:focus-visible,
-#modelLibraryPage .model-library-empty-actions button:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
-#modelLibraryPage .model-library-empty-actions button:last-child { background: var(--lg-accent); color: var(--lg-on-accent); box-shadow: 0 4px 14px var(--lg-accent-glow); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-actions button:hover,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty-actions button:hover { background: var(--lg-chip-hover); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-actions button:active,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty-actions button:active { transform: scale(0.96); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-reorder-toolbar-actions button:focus-visible,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty-actions button:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty-actions button:last-child { background: var(--lg-accent); color: var(--lg-on-accent); box-shadow: 0 4px 14px var(--lg-accent-glow); }
 
-#modelLibraryPage .model-library-empty {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1047,10 +1047,10 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   background-image: var(--lg-sheen);
   box-shadow: var(--lg-rim), var(--lg-shadow-panel);
 }
-#modelLibraryPage .model-library-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-#modelLibraryPage .model-library-loading,
-#modelLibraryPage .library-inline-loading,
-#modelLibraryPage .model-quota-loading {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-loading,
+:is(#modelLibraryPage, #adminModelLibraryPage) .library-inline-loading,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-quota-loading {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1058,8 +1058,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-fg-secondary);
   font-size: 13px;
 }
-#modelLibraryPage .model-library-loading { min-block-size: 180px; }
-#modelLibraryPage :is(.model-library-loading, .library-inline-loading) > span[aria-hidden="true"]:empty {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-loading { min-block-size: 180px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-loading, .library-inline-loading) > span[aria-hidden="true"]:empty {
   inline-size: 18px;
   block-size: 18px;
   border: 2px solid var(--lg-chip-hover);
@@ -1067,8 +1067,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   border-radius: 50%;
   animation: ml-spin 0.8s linear infinite;
 }
-#modelLibraryPage .binding-placeholder { justify-content: flex-start; min-block-size: var(--lg-control-h); }
-#modelLibraryPage .model-library-placeholder {
+:is(#modelLibraryPage, #adminModelLibraryPage) .binding-placeholder { justify-content: flex-start; min-block-size: var(--lg-control-h); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-placeholder {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
@@ -1077,8 +1077,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   color: var(--lg-fg-secondary);
   font-size: 13px;
 }
-#modelLibraryPage .model-library-placeholder a { color: var(--lg-accent-ink); }
-#modelLibraryPage .model-library-pagination {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-placeholder a { color: var(--lg-accent-ink); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-pagination {
   display: flex;
   grid-column: 1 / -1;
   flex-wrap: wrap;
@@ -1087,7 +1087,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   gap: 6px;
   padding-block-start: 4px;
 }
-#modelLibraryPage .model-library-page-btn {
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-page-btn {
   --blora-button-height: 30px;
   --blora-button-bg: var(--lg-chip-bg);
   --blora-button-bd: transparent;
@@ -1102,17 +1102,17 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   font: 500 12.5px/1 var(--lg-font);
   cursor: pointer;
 }
-#modelLibraryPage .model-library-page-btn:hover:not(:disabled) { background: var(--lg-chip-hover); }
-#modelLibraryPage .model-library-page-btn.active { --blora-button-bg: var(--lg-accent); --blora-button-fg: var(--lg-on-accent); background: var(--lg-accent); color: var(--lg-on-accent); opacity: 1; }
-#modelLibraryPage .model-library-page-btn:disabled:not(.active) { opacity: 0.42; cursor: default; }
-#modelLibraryPage .model-library-page-ellipsis,
-#modelLibraryPage .model-library-page-summary { color: var(--lg-fg-secondary); font-size: 12px; }
-#modelLibraryPage .library-drag-handle { inline-size: 26px; block-size: 26px; border-radius: 50%; color: var(--lg-fg-tertiary); cursor: grab; }
-#modelLibraryPage .library-drag-handle:hover { background: var(--lg-chip-bg); color: var(--lg-fg); }
-#modelLibraryPage .library-dragging { opacity: 0.5; }
-#modelLibraryPage .library-drag-over { outline: 2px dashed var(--lg-accent); outline-offset: 3px; }
-#modelLibraryPage .ml-trace-reports-banner:not(:empty) { margin-block-end: var(--ml-section-gap); }
-#modelLibraryPage .model-library-count:not([hidden]) { margin: -6px 6px 12px; color: var(--lg-fg-secondary); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-page-btn:hover:not(:disabled) { background: var(--lg-chip-hover); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-page-btn.active { --blora-button-bg: var(--lg-accent); --blora-button-fg: var(--lg-on-accent); background: var(--lg-accent); color: var(--lg-on-accent); opacity: 1; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-page-btn:disabled:not(.active) { opacity: 0.42; cursor: default; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-page-ellipsis,
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-page-summary { color: var(--lg-fg-secondary); font-size: 12px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .library-drag-handle { inline-size: 26px; block-size: 26px; border-radius: 50%; color: var(--lg-fg-tertiary); cursor: grab; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .library-drag-handle:hover { background: var(--lg-chip-bg); color: var(--lg-fg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .library-dragging { opacity: 0.5; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .library-drag-over { outline: 2px dashed var(--lg-accent); outline-offset: 3px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-trace-reports-banner:not(:empty) { margin-block-end: var(--ml-section-gap); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-count:not([hidden]) { margin: -6px 6px 12px; color: var(--lg-fg-secondary); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 /* ---------- 8. Key 工具浮层（挂在 body 下，单独套用玻璃菜单） ---------- */
 body.blora-page #libraryKeyBubbleMenu {
@@ -1152,56 +1152,56 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
 @keyframes ml-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 768px) {
-  #modelLibraryPage { --ml-section-gap: 16px; --ml-card-min: 240px; }
-  #modelLibraryPage .model-library-binding-bar { padding: 16px; border-radius: 22px; }
-  #modelLibraryPage .model-library-team,
-  #modelLibraryPage .ml-model-quota-section { padding: 12px; border-radius: 22px; }
-  #modelLibraryPage .model-library-provider .model-library-list { padding: 2px 8px 8px; }
-  #modelLibraryPage .model-library-provider-header { flex-wrap: wrap; padding-inline: 12px 8px; }
-  #modelLibraryPage .model-library-item { gap: 10px; padding: 14px; border-radius: 18px; }
-  #modelLibraryPage .model-library-item-actions { justify-content: stretch; flex-wrap: wrap; }
-  #modelLibraryPage .model-library-item-actions > .blora-button,
-  #modelLibraryPage .model-library-item-actions > blora-dropdown { min-height: 40px; }
-  #modelLibraryPage .model-library-provider-actions .model-action-icon { min-width: 38px; min-height: 38px; }
-  #modelLibraryPage .ml-key-choice { min-height: 40px; }
-  #modelLibraryPage .ml-key-choice:has(.ml-key-choice-model) { max-width: min(100%, 360px); }
-  #modelLibraryPage .ml-key-choice-model { max-width: 112px; }
-  #modelLibraryPage .ml-model-filter-bar,
-  #modelLibraryPage .model-library-sticky-bar { border-radius: 22px; }
-  #modelLibraryPage #libraryProviderFilter,
-  #modelLibraryPage .model-library-sticky-select { inline-size: 132px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) { --ml-section-gap: 16px; --ml-card-min: 240px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-binding-bar { padding: 16px; border-radius: 22px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section { padding: 12px; border-radius: 22px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-library-list { padding: 2px 8px 8px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-header { flex-wrap: wrap; padding-inline: 12px 8px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item { gap: 10px; padding: 14px; border-radius: 18px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions { justify-content: stretch; flex-wrap: wrap; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > .blora-button,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > blora-dropdown { min-height: 40px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions .model-action-icon { min-width: 38px; min-height: 38px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice { min-height: 40px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:has(.ml-key-choice-model) { max-width: min(100%, 360px); }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { max-width: 112px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-bar,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar { border-radius: 22px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) #libraryProviderFilter,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-select { inline-size: 132px; }
 }
 @media (max-width: 640px) {
-  #modelLibraryPage .model-library-header { gap: 10px; padding: 16px; border-radius: 18px; }
-  #modelLibraryPage .model-library-header-left { flex-basis: 100%; }
-  #modelLibraryPage .model-library-header-hint { font-size: 12.5px; }
-  #modelLibraryPage .model-library-header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  #modelLibraryPage .model-library-header-actions > .blora-button { min-height: 42px; }
-  #modelLibraryPage .model-library-team-header { padding-block: 4px; }
-  #modelLibraryPage .model-library-provider-title { flex: 1 1 100%; }
-  #modelLibraryPage .model-library-provider-actions { width: 100%; justify-content: flex-end; }
-  #modelLibraryPage .model-library-item-actions { gap: 8px; }
-  #modelLibraryPage .model-library-item-actions > .blora-button { flex: 1 1 auto; }
-  #modelLibraryPage .model-library-item-actions > blora-dropdown { flex: 0 0 auto; }
-  #modelLibraryPage .ml-model-quota-section-header { align-items: flex-start; flex-direction: column; }
-  #modelLibraryPage .ml-model-quota-section-header > .blora-button { width: 100%; }
-  #modelLibraryPage .model-library-header-actions { flex-wrap: wrap; }
-  #modelLibraryPage .model-library-team-header { flex-wrap: wrap; row-gap: 6px; }
-  #modelLibraryPage .binding-arrow { display: none; }
-  #modelLibraryPage .binding-key-row { flex-direction: column; gap: 12px; }
-  #modelLibraryPage .ml-model-filter-advanced blora-select,
-  #modelLibraryPage .model-library-sticky-advanced blora-select { flex: 1 1 140px; inline-size: auto; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header { gap: 10px; padding: 16px; border-radius: 18px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-left { flex-basis: 100%; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-hint { font-size: 12.5px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions > .blora-button { min-height: 42px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header { padding-block: 4px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-title { flex: 1 1 100%; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions { width: 100%; justify-content: flex-end; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions { gap: 8px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > .blora-button { flex: 1 1 auto; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > blora-dropdown { flex: 0 0 auto; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header { align-items: flex-start; flex-direction: column; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header > .blora-button { width: 100%; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-actions { flex-wrap: wrap; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header { flex-wrap: wrap; row-gap: 6px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .binding-arrow { display: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-row { flex-direction: column; gap: 12px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-filter-advanced blora-select,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-advanced blora-select { flex: 1 1 140px; inline-size: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #modelLibraryPage .model-library-team,
-  #modelLibraryPage .model-library-sticky-bar { animation: none; }
-  #modelLibraryPage .model-library-item:hover,
-  #modelLibraryPage .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: none; }
-  #modelLibraryPage .ml-uptime-seg-wrap:hover > .ml-uptime-seg { transform: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar { animation: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:hover,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .ml-uptime-seg { transform: none; }
 }
 
 @media (max-width: 640px) {
-  #modelLibraryPage #libraryKeyBubbleMenu {
+  :is(#modelLibraryPage, #adminModelLibraryPage) #libraryKeyBubbleMenu {
     position: fixed !important;
     inset-inline: 8px !important;
     inset-block-end: max(8px, env(safe-area-inset-bottom)) !important;
@@ -1216,12 +1216,12 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
     transform-origin: bottom center;
     padding: 8px;
   }
-  #modelLibraryPage #libraryKeyBubbleMenu .library-key-bubble-item { min-height: 44px; }
-  #modelLibraryPage #libraryKeyBubbleMenu .library-key-bubble-section-label { padding-block: 10px 5px; }
-  #modelLibraryPage .model-library-provider-header { gap: 8px; }
-  #modelLibraryPage .model-library-provider-actions { gap: 8px; }
-  #modelLibraryPage .model-library-provider .model-library-list { gap: 10px; }
-  #modelLibraryPage .model-library-item-actions > .blora-button { min-height: 42px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) #libraryKeyBubbleMenu .library-key-bubble-item { min-height: 44px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) #libraryKeyBubbleMenu .library-key-bubble-section-label { padding-block: 10px 5px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-header { gap: 8px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions { gap: 8px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider .model-library-list { gap: 10px; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > .blora-button { min-height: 42px; }
 }
 
 /* ---------- 批量设置：多选 Key 卡片 + 单选模型 ---------- */
@@ -1332,20 +1332,20 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
 
 
 /* 榜单单行展示 + Arena 图标深色适配 */
-#modelLibraryPage .ml-benchmark-item {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-#modelLibraryPage .ml-benchmark-head {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-head {
   flex: 1 1 auto;
   min-width: 0;
   justify-content: flex-start;
   gap: 5px;
 }
-#modelLibraryPage .ml-benchmark-category {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-category {
   min-width: 0;
   overflow: hidden;
   color: var(--lg-fg-secondary);
@@ -1353,25 +1353,25 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#modelLibraryPage .ml-benchmark-meta {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-meta {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
-#modelLibraryPage .ml-benchmark-meta .ml-benchmark-rank-wrap { align-self: center; }
-:root.dark #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
-:root[data-theme="dark"] #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
-:root[data-blora-color-scheme="dark"] #modelLibraryPage .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-meta .ml-benchmark-rank-wrap { align-self: center; }
+:root.dark :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-theme="dark"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon,
+:root[data-blora-color-scheme="dark"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-item[data-benchmark-source="arena"] .ml-benchmark-icon {
   filter: brightness(0) invert(1);
   opacity: .92;
 }
 
 /* Key 切换胶囊中的模型名称完整显示，不再截断 */
-#modelLibraryPage .ml-key-choice:has(.ml-key-choice-model) { max-inline-size: 100%; }
-#modelLibraryPage .ml-key-choice-model { max-inline-size: none; flex: 0 0 auto; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:has(.ml-key-choice-model) { max-inline-size: 100%; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { max-inline-size: none; flex: 0 0 auto; }
 @media (max-width: 640px) {
-  #modelLibraryPage .ml-key-choice:has(.ml-key-choice-model) { max-width: 100%; }
-  #modelLibraryPage .ml-key-choice-model { max-width: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:has(.ml-key-choice-model) { max-width: 100%; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { max-width: none; }
 }

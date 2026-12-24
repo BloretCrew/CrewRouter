@@ -244,3 +244,19 @@ CrewFeatures.define('prompts', {
 - `public/js/plugin-runtime.js` 支持单壳双控制器：启动时收集两端作用域的插件页面，分别 patch 懒加载出来的 `app` 与 `adminApp`（含各自 hash 白名单与 `navigateTo` 后插件页/插槽渲染）；
 - 新增 `CrewPluginRuntime.patchShellControllers()` 与 `syncShellScope()`，壳在每次切换作用域后调用，清理旧作用域插件菜单与页面容器并注入当前作用域插件入口、主题选择器与插槽；
 - 已通过 `test-blora-plugin-bootstrap.js`、单测（feature-registry、nav-manifest）与 `test-unified-shell-browser.js` 回归。
+
+补充完成（第五次提交 · 模型库页面本身统一）：
+
+- **样式统一（单一来源）**：
+  - 将个人端 `public/css/model-library-console.css` 的作用域选择器泛化为 `:is(#modelLibraryPage, #adminModelLibraryPage)`（`:is()` 取最高特异性，与原先单 ID 权重一致，不改变个人端任何样式优先级），并在 `scripts/build-unified-shell.py` 中强制归入 `cssShared`，两端作用域同时启用；`public/pages/admin.html` 也直接引用该文件，替代原先只作用于 `.blora-model-library` 的 `model-library-blora.css`。
+  - 精简 `public/css/admin-model-library-console.css`（原为个人端样式的过时复制件）为仅保留网关分组卡片与 `#adminModelsPage`/`#adminTeamsPage` 等页面外规则，不再覆盖模型库页面样式。
+  - `public/css/mobile-pages.css` 中 `.ml-model-detail-card` 的 4 条移动端规则补上 `#adminModelLibraryPage`。
+  - 管理端容器去掉 `blora-model-library` 旧皮肤类，避免旧 `.blora-model-library` 规则混入。
+- **卡片与目录组件统一**：
+  - `public/js/admin-library-console-view.js` 的 `provider()` 与 `card()` 改为复用控制台 DOM 骨架：供应商面板恢复全宽纵向排列（`renderDirectory` 外层用 `.aml-directory-providers` 垂直列表，不再误用 `.model-library-list` 模型网格类导致 220px 列宽挤压），模型卡采用 `model-library-item ml-model-detail-card` 结构（倍率胶囊 `ml-mult-value` + 悬浮气泡、测试状态徽章、描述、基准排名、24h 可用率时间线、延迟/吞吐指标 `ml-card-test-metrics`），管理端动作（批量勾选框、系统/TEAM 开关、编辑按钮、4 项「更多操作」菜单、系统关闭时的「前往系统启用」入口）嵌入同一卡片右侧动作区，不暴露 Key 绑定。
+  - 管理端菜单触发器补齐 `.ml-more-ellipsis`（移动端收缩为圆点 `⋯` 按钮），与管理端/控制台共用 `_renderLibraryMoreMenu` 形态。
+  - 管理端新增 `refreshVisibleUptime()` 复用 `AdminApp._loadModelUptimeForIds` 填充卡片可用率时间线；`AdminLibraryConsoleView` 导出 `uptimeHtml`。
+  - 管理端页头对齐控制台：去掉说明文案占位，直接呈现「供应商管理 / 添加供应商（primary）/ 更多」，网关与模型/TEAM 管理入口保留在「更多」中。
+  - `public/css/admin-model-library.css` 追加管理端增量（`.aml-directory-providers` 垂直布局、`.aml-flat-grid` 网格、勾选框位置、移除个人端「已绑定当前模型」勾选对勾、隐藏参考价格行等）。
+- **demo 数据修复**：`server/demo/routes.js` 的 `/model-library` 按 `req.baseUrl === '/api/admin'` 返回真实管理端契约（`items`、`providers`、`stats`、`provider_options`、`series_options`、`gateways`，支持 `view=providers|models`、过滤与排序），并新增 demo 内存态 `/api/admin/models/batch-update`、`/api/admin/teams/:teamId/models/:modelId`、`/api/admin/teams/:teamId/models/batch`，修复 demo 模式管理端模型库此前显示 0 个供应商的问题。
+- **测试**：新增 `scripts/test-shared-model-library-shell-browser.js`（桌面 1440 / 移动 390：两端卡片骨架一致、筛选胶囊样式、管理端开关交互、卡片布局无溢出、跨作用域来回切换、零未捕获异常）。

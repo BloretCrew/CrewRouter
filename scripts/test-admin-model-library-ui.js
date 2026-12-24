@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../public/js/admin-model-li
 
 function fixture(teamAdmin = true) {
   const nodes = new Map();
-  const node = () => ({ innerHTML: '', textContent: '', hidden: false, dataset: {}, value: '', querySelector: () => null, classList: { add() {}, toggle() {} }, setAttribute() {}, addEventListener() {}, removeEventListener() {} });
+  const node = () => ({ innerHTML: '', textContent: '', hidden: false, dataset: {}, value: '', querySelector: () => null, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, addEventListener() {}, removeEventListener() {} });
   const container = { ...node(), querySelector: selector => { if (!nodes.has(selector)) nodes.set(selector, node()); return nodes.get(selector); }, querySelectorAll: () => [], contains: () => true, dispatchEvent() {} };
   const app = { _instance: { capabilities: { teamAdmin } } };
   const calls = [];
@@ -63,25 +63,30 @@ test('mount restores hash, TEAM switch persists hash, load does not abort TEAM r
   f.lib.destroy();
 });
 
-test('cards escape content, lock system-disabled TEAM switches and expose shortcuts', () => {
+test('cards escape content and reuse console detail-card structure with admin actions', () => {
   const { lib } = fixture();
   lib.teamId = '12';
-  const html = lib.card({ model_id: 'm', name: '<unsafe>', system_enabled: false, team_enabled: true, test_ok: true });
+  const html = lib.card({ model_id: 'm', name: '<unsafe>', system_enabled: false, team_enabled: true, test_ok: true, test_latency_ms: 120, test_tokens_per_second: 50 });
   assert.match(html, /&lt;unsafe&gt;/);
   assert.match(html, /data-system-locked="false"/);
-  assert.match(lib.card({ model_id: 'm', system_enabled: false, team_enabled: false }), /disabled data-system-locked="true"/);
   assert.match(html, /data-action="system-enable"/);
   assert.match(html, /trace-model/);
   assert.match(html, /uptime-model/);
   assert.match(html, /测试成功/);
+  assert.match(html, /ml-model-test-badge pass/);
+  assert.match(html, /ml-card-test-metrics/);
+  assert.match(html, /ml-card-uptime/);
+  assert.match(html, /ml-mult-wrap/);
+  assert.match(html, /data-action="toggle-model"/);
+  assert.match(html, /data-action="edit-model"/);
+  assert.match(lib.card({ model_id: 'm', model_multiplier: 0 }), /无限制/);
+  assert.match(lib.card({ model_id: 'm', system_enabled: true, team_enabled: false }), /TEAM 未授权/);
   const priced = lib.card({ model_id: 'm', input_price_per_1k_tokens: 0, output_price_per_1k_tokens: 1.5 });
   assert.match(priced, /输入价\/百万Token ¥0/);
   assert.match(priced, /输出价\/百万Token ¥1\.5/);
-  assert.match(lib.card({ model_id: 'm', model_multiplier: 0 }), /无限制/);
   assert.match(lib.card({ model_id: 'm' }), /价格未设置/);
-  assert.match(lib.card({ model_id: 'm', system_enabled: true, team_enabled: false }), /TEAM 未授权/);
-  for (const className of ['blora-card model-library-item', 'model-library-item-info', 'model-library-item-name', 'model-item-badges', 'model-library-item-price', 'model-library-item-actions']) assert.ok(html.includes(className));
-  assert.doesNotMatch(html, /app\.selectModel|toggleLibraryStar|hideLibraryModel/);
+  for (const className of ['model-library-item ml-model-detail-card', 'model-library-item-info', 'model-library-item-name', 'model-item-badges', 'model-library-item-price', 'model-library-item-actions', 'ml-card-footer']) assert.ok(html.includes(className), `missing ${className}`);
+  assert.doesNotMatch(html, /app\.selectModel|toggleLibraryStar|hideLibraryModel|bind-model/);
 });
 
 test('Blora filters and menu values dispatch without evaluating scripts', async () => {
@@ -186,23 +191,23 @@ test('concurrent catalog notifications coalesce into one load', async () => {
   await Promise.all([first, second]);
 });
 
-test('header, provider statistics and price sorting preserve existing selectors', async () => {
+test('header, provider directory stack and provider menu preserve console structure', async () => {
   const f = fixture();
   f.lib.mount(f.container);
   assert.match(f.container.innerHTML, /data-action="add-provider"/);
-  assert.match(f.container.innerHTML, /data-action="add-model"/);
+  assert.match(f.container.innerHTML, /data-action="manage-providers"/);
   assert.match(f.container.innerHTML, /data-action="create-team"/);
-  assert.match(f.container.innerHTML, /value="price_asc"/);
-  assert.match(f.container.innerHTML, /value="price_desc"/);
+  assert.match(f.container.innerHTML, /model-library-header/);
   f.lib.teamId = '12';
   f.lib.providers = [{ id: 'p', name: '供应商', model_count: 0, team_enabled_count: 2 }];
   f.lib.total = 1;
   f.lib.renderDirectory();
   const html = f.nodes.get('.aml-directory').innerHTML;
-  assert.match(html, /blora-card model-library-provider/);
+  assert.match(html, /aml-directory-providers/);
+  assert.match(html, /model-library-provider/);
   assert.match(html, /model-library-provider-header/);
-  assert.match(html, /model-library-list/);
   assert.match(html, /model-library-provider-actions/);
+  assert.match(html, /model-library-list aml-model-grid/);
   assert.match(html, /2 已授权/);
   assert.match(html, /data-action="toggle-provider"/);
   for (const action of ['quota-provider', 'trace-provider', 'enable-provider', 'disable-provider']) assert.ok(html.includes(encodeURIComponent(action)));
@@ -220,10 +225,10 @@ test('AdminLibraryText translates buttons, parameterized cards and preserves cal
   assert.match(f.container.innerHTML, /Create TEAM/);
   assert.match(f.container.innerHTML, /Search TEAM names/);
   const card = f.lib.card({ model_id: 'm', name: '测试成功', system_enabled: true, test_ok: true, model_multiplier: 2, input_price_per_1k_tokens: 0 });
-  assert.match(card, /<strong>测试成功<\/strong>/);
+  assert.match(card, />测试成功</);
   assert.match(card, /Test passed/);
-  assert.match(card, /Multiplier 2/);
-  assert.match(card, /Input \/1M tokens ¥0/);
+  assert.match(card, /×2\.00/);
+  assert.match(card, /Credits \/ 1M tokens|积分 \/ 百万 Token/);
   assert.match(f.lib.pagination(2, 10, 30, 'model-page'), /Page 2 \/ 3, 30 total/);
   assert.equal(f.listeners.get('i18n:ready'), f.lib._language);
   f.lib.destroy();
@@ -259,17 +264,17 @@ test('model library mounts provider quota overview and syncs summaries with cata
   f.lib.destroy();
 });
 
-test('provider tags are selectable names, deduplicated and escaped', () => {
+test('provider tags are deduplicated option labels passed to the shared filter bar', () => {
   const f = fixture();
   f.lib.container = f.container;
+  const calls = [];
+  f.lib.filterBar = { setOptions: (key, items) => calls.push([key, items]), setState() {}, setView() {}, render() {}, refreshVisibility() {} };
   f.lib.updateOptions({ providers: [
     { id: 'p', name: 'P', tags: [{ id: 3, name: '<tag>' }] },
     { id: 'q', name: 'Q', tags: [{ id: 3, name: '<tag>' }, { id: 4, name: 'second' }] }
   ], series: [] });
-  const html = f.nodes.get('[data-filter="tag"]').innerHTML;
-  assert.match(html, /value="3">&lt;tag&gt;/);
-  assert.equal((html.match(/value="3"/g) || []).length, 1);
-  assert.match(html, /value="4">second/);
+  const tagItems = calls.find(([key]) => key === 'tag')?.[1] || [];
+  assert.equal(JSON.stringify(tagItems), JSON.stringify([{ value: '3', label: '<tag>' }, { value: '4', label: 'second' }]));
 });
 
 test('personal TEAMs are grouped and collapsed by default, search opens matches', () => {

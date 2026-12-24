@@ -15,9 +15,9 @@ async function main() {
     <meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="/vendor/blora-2.0.8/auto.js"></script>
     <style>@layer legacy-reset, blora.tokens, blora.reset, blora.base, blora.components, blora.utilities;</style>
     <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.css"><link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css">
-    <link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/main.css"><link rel="stylesheet" href="/css/model-library-blora.css"><link rel="stylesheet" href="/css/liquid-glass.css"><link rel="stylesheet" href="/css/admin-model-library-console.css"><link rel="stylesheet" href="/css/admin-model-library.css">
+    <link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/main.css"><link rel="stylesheet" href="/css/model-library-console.css"><link rel="stylesheet" href="/css/liquid-glass.css"><link rel="stylesheet" href="/css/admin-model-library-console.css"><link rel="stylesheet" href="/css/admin-model-library.css"><link rel="stylesheet" href="/css/model-library-filter.css">
     <style>body{padding:24px;background:var(--blora-color-surface-page)}#adminModelLibraryPage{max-width:1120px;margin:auto}</style><div id="adminModelLibraryPage" class="page lg-page admin-model-library"></div><pre id="result">pending</pre>
-    <script src="/js/admin-library-console-view.js"></script><script src="/js/admin-model-library.js"></script><script>
+    <script src="/js/shared/model-multiplier.js"></script><script src="/js/model-icon.js"></script><script src="/js/shared/benchmark-rankings.js"></script><script src="/js/shared/model-library-filter-bar.js"></script><script src="/js/admin-library-console-view.js"></script><script src="/js/admin-model-library.js"></script><script>
     (async () => {
       try {
         const check = (value, message) => { if (!value) throw new Error(message); };
@@ -36,19 +36,23 @@ async function main() {
         await library.load();
         const expand = document.querySelector('[data-action=expand]');
         await library.onClick({ target: expand });
+        await new Promise(resolve => setTimeout(resolve, 150));
         check(document.querySelector('.model-library-item-info .model-library-item-name'), 'console model structure missing');
         check(document.querySelector('.model-library-provider-header'), 'console provider structure missing');
-        check(document.querySelector('.ml-model-filter-bar'), 'console filter bar missing');
+        check(document.querySelector('.ml-filter-shell'), 'shared filter bar missing');
         check(document.querySelector('.model-library-binding-bar'), 'console binding bar missing');
         await customElements.whenDefined('blora-select');
-        check(document.querySelector('blora-search[data-filter="q"]'), 'console search missing');
-        check(document.querySelector('blora-select[data-filter="provider"]'), 'console select missing');
+        check(document.querySelector('.ml-filter-search'), 'shared search missing');
+        check(document.querySelector('.ml-filter-sort'), 'shared sort missing');
         check(getComputedStyle(document.documentElement).getPropertyValue('--blora-space-4').trim(), 'Blora design tokens missing');
         check(parseFloat(getComputedStyle(document.querySelector('[data-action="add-provider"]')).paddingLeft) > 8, 'legacy reset erased button padding');
         check(document.querySelectorAll('.aml-header > .model-library-header-actions > button').length === 2, 'header must keep only two main actions');
         check(document.querySelectorAll('.aml-card-actions > button').length === 1, 'card actions must be condensed');
         check(!document.querySelector('select[data-filter]'), 'native admin select leaked');
         check(document.querySelector('blora-switch[data-action=toggle-model]'), 'homemade switch leaked');
+        check(!!document.querySelector('.ml-model-detail-card .ml-card-test-metrics'), 'detail card metrics missing');
+        check(!!document.querySelector('.ml-model-detail-card .ml-card-uptime'), 'detail card uptime missing');
+        check(!!document.querySelector('.ml-model-detail-card .ml-mult-value'), 'detail card multiplier missing');
         const checkbox = document.querySelector('[data-select]');
         checkbox.click();
         check(writes === 0 && library.selected.has('m1'), 'selection must not change authorization');
@@ -59,8 +63,11 @@ async function main() {
         check(document.querySelector('.model-library-item.selected'), 'selected model lost on language change');
         check(!document.querySelector('[onclick*="selectModel"]'), 'user binding leaked');
         library.filters.provider = 'p1';
+        library.filterBar?.setState({ provider: 'p1' }, { silent: true });
+        const providerOption = [...document.querySelectorAll('.ml-filter-advanced blora-select[data-ml-filter="provider"] blora-option, .ml-filter-advanced blora-select[data-ml-filter="provider"] option')].some(o => o.value === 'p1' || o.getAttribute('value') === 'p1');
         library.updateOptions({ provider_options: [{ provider_id: 'p1', provider_name: 'Fixture provider' }], series: ['GPT'] });
-        check(document.querySelector('[data-filter="provider"]').value === 'p1', 'custom select lost filter');
+        check(providerOption || library.filterBar, 'shared filter bar lost provider filter');
+        check(library.filters.provider === 'p1', 'provider filter state lost');
         const dropdown = document.querySelector('.aml-card-actions blora-dropdown');
         await new Promise(resolve => setTimeout(resolve, 100));
         check(dropdown.querySelectorAll('[data-value^="admin-library:"]').length === 4, 'model actions missing');

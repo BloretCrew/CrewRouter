@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs]
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'unify-shell-20261225b'
+V = 'unify-ml-console-20261224e'
 
 
 def with_v(u, keep_vendor=True):
@@ -108,9 +108,14 @@ css_a = [l['href'] for l in a.find_all('link', href=True) if is_stylesheet(l)]
 set_a = {u.split('?')[0] for u in css_a}
 set_c = {u.split('?')[0] for u in css_c}
 # 共享 CSS 使用各自在 console 中的版本字符串（内容一致）
-css_shared = [u for u in css_c if u.split('?')[0] in set_a]
-css_personal = [u for u in css_c if u.split('?')[0] not in set_a]
-css_team = [u for u in css_a if u.split('?')[0] not in set_c]
+# 模型库页面骨架样式两端共用（选择器已泛化到 #modelLibraryPage 与 #adminModelLibraryPage）
+FORCE_SHARED_CSS = {'/css/model-library-console.css'}
+css_shared = []
+for u in css_c:
+    if u.split('?')[0] in set_a or u.split('?')[0] in FORCE_SHARED_CSS:
+        css_shared.append(u)
+css_personal = [u for u in css_c if u.split('?')[0] not in set_a and u.split('?')[0] not in FORCE_SHARED_CSS]
+css_team = [u for u in css_a if u.split('?')[0] not in set_c and u.split('?')[0] not in FORCE_SHARED_CSS]
 
 
 def extract_scope(soup):

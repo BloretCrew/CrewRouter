@@ -25,7 +25,7 @@
   const multiplierLabel = value => (window.ModelMultiplier ? window.ModelMultiplier.label(value) : String(value ?? ''));
 
   function menu(items, label = '更多操作') {
-    return `<blora-dropdown class="library-more-menu" align="end"><button slot="trigger" type="button" class="blora-button library-more-trigger ml-library-more-trigger" data-variant="secondary" data-size="sm" aria-label="${html(label)}"><span>${html(label)}</span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="12" aria-hidden="true"></span></button>${items.map(([action, name, id = '']) => `<blora-dropdown-item value="admin-library:${esc(encodeURIComponent(JSON.stringify([action, id])))}">${html(name)}</blora-dropdown-item>`).join('')}</blora-dropdown>`;
+    return `<blora-dropdown class="library-more-menu" align="end"><button slot="trigger" type="button" class="blora-button library-more-trigger ml-library-more-trigger" data-variant="secondary" data-size="sm" aria-label="${html(label)}"><span>${html(label)}</span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="12" aria-hidden="true"></span><span class="ml-more-ellipsis" data-fluent-icon="more-horizontal-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>${items.map(([action, name, id = '']) => `<blora-dropdown-item value="admin-library:${esc(encodeURIComponent(JSON.stringify([action, id])))}">${html(name)}</blora-dropdown-item>`).join('')}</blora-dropdown>`;
   }
 
   function shell(markup, library) {
@@ -34,7 +34,7 @@
     const root = template.content;
     const header = root.querySelector('.aml-header');
     if (header) {
-      header.innerHTML = `<div class="model-library-header-left"><h2 class="ml-visually-hidden">${html('模型库')}</h2><span class="model-library-header-hint">${html('浏览供应商模型，管理系统可用状态与 TEAM 授权。')}</span></div><div class="model-library-header-actions">${button('manage-providers', '供应商管理')}${button('add-provider', '添加供应商')}<span class="aml-header-gateway-wrap">${button('add-gateway', '添加网关系统')}</span>${menu([['add-model', '添加模型'], ['add-gateway', '添加网关系统'], ['manage-models', '模型管理'], ...(library.canManageTeams() ? [['create-team', '创建 TEAM'], ['manage-teams', 'TEAM 管理']] : []), ['refresh', '刷新']], '更多')}</div>`;
+      header.innerHTML = `<div class="model-library-header-left"><h2 class="ml-visually-hidden">${html('模型库')}</h2></div><div class="model-library-header-actions">${button('manage-providers', '供应商管理')}${button('add-provider', '添加供应商')}${menu([['add-gateway', '添加网关系统'], ['add-model', '添加模型'], ['manage-models', '模型管理'], ...(library.canManageTeams() ? [['create-team', '创建 TEAM'], ['manage-teams', 'TEAM 管理']] : []), ['refresh', '刷新']], '更多')}</div>`;
       const add = header.querySelector('[data-action="add-provider"]');
       const manage = header.querySelector('[data-action="manage-providers"]');
       if (add) add.dataset.variant = 'primary';
@@ -61,21 +61,35 @@
     const gatewayName = item.gateway_name ? String(item.gateway_name) : '';
     const syncAction = gatewayId ? 'sync-gateway' : 'sync-provider';
     const syncId = gatewayId || id;
-    return `<section class="blora-card model-library-provider aml-provider ${expanded ? '' : 'collapsed'} ${locked ? 'provider-disabled' : ''}" data-variant="hover" data-provider="${esc(id)}" data-provider-id="${esc(id)}"${gatewayId ? ` data-gateway-id="${esc(gatewayId)}"` : ''}>
+    const name = item.provider_name ?? item.name ?? item.provider ?? text('未命名供应商');
+    const providerTag = window.renderProviderNameTag
+      ? window.renderProviderNameTag(name, { tag: false })
+      : `<span class="model-provider-name">${esc(name)}</span>`;
+    const providerMenu = menu([
+      ['edit-provider', '编辑', id],
+      [syncAction, gatewayId ? '由网关同步' : '同步模型', syncId],
+      ['test-provider', '连通性', id],
+      ['quota-provider', '额度 / 刷新', id],
+      ['trace-provider', '模型归因', id],
+      ...(library.teamId ? [['enable-provider', '全部授权', id], ['disable-provider', '全部取消授权', id]] : []),
+      ['provider-manager', '完整管理', id]
+    ]);
+    return `<section class="model-library-provider aml-provider ${expanded ? '' : 'collapsed'} ${locked ? 'provider-disabled' : ''}" data-provider="${esc(id)}" data-provider-id="${esc(id)}"${gatewayId ? ` data-gateway-id="${esc(gatewayId)}"` : ''}>
       ${locked ? '<div class="provider-disabled-overlay"></div>' : ''}
-      <div class="model-library-provider-header aml-provider-header">
-        <button type="button" class="model-library-provider-title aml-provider-toggle" data-action="expand" data-id="${esc(id)}" aria-expanded="${expanded}">
-          ${icon}<span class="aml-provider-name"><strong>${esc(item.provider_name ?? item.name ?? item.provider ?? text('未命名供应商'))}</strong>${formatLabel(item.format ?? item.type) ? `<small>${esc(formatLabel(item.format ?? item.type))}</small>` : ''}</span>
+      <div class="model-library-provider-header">
+        <button type="button" class="model-library-provider-title aml-provider-toggle" data-action="expand" data-id="${esc(id)}" aria-expanded="${expanded}" aria-label="${esc(name)}">
+          ${icon}
+          <span class="aml-provider-name"><strong>${esc(name)}</strong></span>
+          ${gatewayId ? `<span class="blora-tag aml-gateway-badge" data-variant="info" title="${esc(gatewayName ? text('来自网关 {name}', { name: gatewayName }) : text('来自网关'))}">${esc(text('来自网关'))}${gatewayKey ? ` · ${esc(gatewayKey === 'group' ? text('路由组') : gatewayKey)}` : ''}</span>` : ''}
+          ${tags.slice(0, 4).map(tag => `<span class="blora-tag" data-variant="info">${esc(tag.name)}</span>`).join('')}${tags.length > 4 ? `<span class="aml-provider-tag-more">+${tags.length - 4}</span>` : ''}
+          ${locked ? `<span class="blora-tag" data-variant="danger">${html('供应商已关闭')}</span>` : ''}
         </button>
-        ${gatewayId ? `<span class="blora-tag aml-gateway-badge" data-variant="info" title="${esc(gatewayName ? text('来自网关 {name}', { name: gatewayName }) : text('来自网关'))}">${esc(text('来自网关'))}${gatewayKey ? ` · ${esc(gatewayKey === 'group' ? text('路由组') : gatewayKey)}` : ''}</span>` : ''}
-        ${tags.length ? `<div class="aml-provider-tags">${tags.slice(0, 4).map(tag => `<span class="blora-tag" data-variant="info">${esc(tag.name)}</span>`).join('')}${tags.length > 4 ? `<span class="aml-provider-tag-more">+${tags.length - 4}</span>` : ''}</div>` : ''}
-        ${locked ? `<span class="blora-tag" data-variant="danger">${html('供应商已关闭')}</span>` : ''}
         <div class="model-library-provider-actions">
-          <span class="provider-model-count ml-provider-model-count aml-count">${html('{count} 个模型', { count })}</span>
+          <span class="provider-model-count ml-provider-model-count">${html('{count} 个模型', { count })}</span>
           <span class="aml-provider-auth">${html('{count} {status}', { count: authorized ?? 0, status: text(library.teamId ? '已授权' : '系统启用') })}</span>
           ${quota != null ? `<span class="aml-provider-quota">${html('额度')} ${esc(quota)}</span>` : ''}
           <blora-switch role="switch" class="aml-provider-switch" aria-label="${html('供应商全局启用（影响所有 TEAM）')}" title="${html('供应商全局启用（影响所有 TEAM）')}" aria-checked="${enabled !== false}" ${enabled !== false ? 'checked' : ''} data-action="toggle-provider" data-id="${esc(id)}" data-enabled="${enabled === false}"></blora-switch>
-          ${menu([['edit-provider', '编辑', id], [syncAction, gatewayId ? '由网关同步' : '同步模型', syncId], ['test-provider', '连通性', id], ['quota-provider', '额度 / 刷新', id], ['trace-provider', '模型归因', id], ...(library.teamId ? [['enable-provider', '全部授权', id], ['disable-provider', '全部取消授权', id]] : []), ['provider-manager', '完整管理', id]])}
+          ${providerMenu}
         </div>
       </div>
       <div class="ml-provider-quota-summary aml-provider-quota-summary" data-provider-quota-summary data-provider-id="${esc(id)}" hidden></div>
@@ -116,6 +130,23 @@
     </section>`;
   }
 
+  function multiplierTip(model, showPrices) {
+    if (!window.ModelMultiplier) return '';
+    const fmt = window.ModelMultiplier.format;
+    const expected = window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier);
+    const label = fmt(expected);
+    const rate = window.ModelMultiplier.number(model.model_multiplier);
+    const cache = model.cache_multiplier == null || model.cache_multiplier === '' ? 1 : window.ModelMultiplier.number(model.cache_multiplier);
+    const row = (k, v) => `<span class="ml-mult-tip-row"><span>${html(k)}</span><b>${esc(v)}</b></span>`;
+    const rows = [row('计费倍率', fmt(model.model_multiplier))];
+    if (cache !== 1) rows.push(row('缓存命中倍率', fmt(cache)));
+    if (showPrices) {
+      const price = new Intl.NumberFormat(document.documentElement?.lang || undefined, { maximumSignificantDigits: 8 });
+      rows.push(`<span class="ml-card-pricing">${html('积分 / 百万 Token')}</span>`, row('普通输入', price.format(rate)), row('输出', price.format(rate)), row('缓存读取', price.format(rate * cache)));
+    }
+    return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>${showPrices ? `<button type="button" class="ml-mult-value">${esc(label)}</button>` : `<span class="ml-mult-value">${esc(label)}</span>`}<span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span></span>`;
+  }
+
   function card(library, model) {
     const id = String(model.model_id ?? model.id ?? '');
     const systemEnabled = bool(model.system_enabled ?? model.enabled);
@@ -123,19 +154,21 @@
     const providerEnabled = model.provider_enabled !== false;
     const enabled = library.teamId ? teamEnabled : systemEnabled;
     const available = systemEnabled && providerEnabled && (!library.teamId || teamEnabled);
-    const tested = model.test_status ?? ((model.test_ok ?? model.last_test_ok) === true ? 'ok' : (model.test_ok ?? model.last_test_ok) === false ? 'failed' : 'untested');
-    const passed = ['ok', 'success', 'pass'].includes(tested);
-    const failed = ['failed', 'error', 'fail'].includes(tested);
+    const tested = model.test_status ?? ((model.test_ok ?? model.last_test_ok) === true ? 'pass' : (model.test_ok ?? model.last_test_ok) === false ? 'fail' : 'untested');
+    const passed = tested === 'pass' || model.test_ok === true;
+    const failed = tested === 'fail' || model.test_ok === false;
     const testLabel = passed ? '测试成功' : failed ? '测试失败' : '未测试';
     const selected = library.selected.has(id);
-    const latency = model.test_latency_ms ?? model.last_test_latency_ms;
-    const speed = model.test_tokens_per_second ?? model.last_test_tokens_per_second;
+    const latencyVal = model.test_latency_ms ?? model.last_test_latency_ms;
+    const speedVal = model.test_tokens_per_second ?? model.last_test_tokens_per_second;
+    const hasLatency = passed && latencyVal != null && Number.isFinite(Number(latencyVal)) && Number(latencyVal) >= 0;
+    const latency = hasLatency ? Number(latencyVal) : null;
+    const speed = hasLatency && speedVal != null && Number.isFinite(Number(speedVal)) ? speedVal : null;
+    const tpsText = speed != null ? (Math.round(Number(speed) * 10) / 10) : null;
     const input = model.input_price_per_1k_tokens ?? model.input_price;
     const output = model.output_price_per_1k_tokens ?? model.output_price;
     const hasPrice = input != null || output != null;
     const unavailableLabel = !providerEnabled ? '供应商已关闭' : !systemEnabled ? '系统已关闭' : library.teamId && !teamEnabled ? 'TEAM 未授权' : '不可用';
-    // TEAM 开关只表达授权状态；模型即使被系统关闭，也允许管理员预先授权。
-    const locked = false;
     const switchDisabled = library.busy;
     const name = model.alias || model.name || model.upstream_model_id || id;
     const benchmarkRankings = window.BenchmarkRankings?.render
@@ -143,32 +176,68 @@
       : '';
     const seriesIcon = window.ModelIcon?.modelIconHtml(model, { className: 'ml-model-series-icon', escape: esc }) || '';
     const testBadge = passed
-      ? `<span class="blora-tag ml-model-test-badge pass" data-variant="neutral">${esc(latency != null ? `${latency}ms` : text(testLabel))}${speed != null ? ` · ${esc(speed)} t/s` : ''}</span>`
+      ? `<span class="blora-tag ml-model-test-badge pass" data-variant="success">${html('测试成功')}</span>`
       : failed
-        ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" title="${esc(model.last_test_error || model.test_error || '')}">${html('失败')}</span>`
-        : `<span class="blora-badge model-test-badge aml-badge" data-variant="neutral">${html(testLabel)}</span>`;
-    return `<article class="blora-card model-library-item aml-card ${selected ? 'selected is-selected' : ''} ${available ? '' : 'is-unavailable model-disabled'}" data-variant="hover" data-model="${esc(id)}" data-model-id="${esc(id)}">
+        ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" title="${esc(model.last_test_error || model.test_error || '')}">${html('测试失败')}</span>`
+        : '';
+    const statusBadge = available ? '' : `<span class="blora-tag" data-variant="warning">${html(unavailableLabel)}</span>`;
+    const series = model.series ? `<span class="blora-tag" data-variant="neutral">${esc(model.series)}</span>` : '';
+    const metric = (label, value, unit) => `<div><dt>${html(label)}</dt><dd>${value == null ? '—' : `${esc(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
+    const cachedSummary = library.app?._uptimeCache?.[id] || null;
+    const uptimeHtml = renderCardUptime(library, id, model.name || name, cachedSummary);
+    const switchLabel = library.teamId ? 'TEAM 授权 {name}' : '系统启用 {name}';
+    const modelMenu = menu([['test-model', '测试', id], ['trace-model', '模型归因', id], ['uptime-model', '在线状态', id], ['model-manager', '高级管理', id]]);
+
+    return `<article class="model-library-item ml-model-detail-card aml-card ${selected ? 'selected is-selected' : ''} ${available ? '' : 'is-unavailable model-disabled'}" data-variant="hover" data-model="${esc(id)}" data-model-id="${esc(id)}" data-provider-id="${esc(model.provider_id || '')}">
       <div class="model-library-item-info">
         <div class="model-library-item-name aml-card-heading">
-          <label class="aml-check"><input type="checkbox" data-select="${esc(id)}" ${selected ? 'checked' : ''} ${library.busy ? 'disabled' : ''} aria-label="${html('选择 {name}', { name })}"></label>
+          <label class="aml-check" title="${html('勾选用于批量操作')}"><input type="checkbox" data-select="${esc(id)}" ${selected ? 'checked' : ''} ${library.busy ? 'disabled' : ''} aria-label="${html('选择 {name}', { name })}"></label>
           ${seriesIcon}
-          <span class="ml-model-name aml-model-title"><strong>${esc(name)}</strong>${model.upstream_model_id && model.upstream_model_id !== name ? `<small>${esc(model.upstream_model_id)}</small>` : ''}</span>
+          <span class="ml-model-name aml-model-title" title="${esc(name)}">${esc(name)}</span>
+          ${multiplierTip(model, true)}
         </div>
-        <div class="ml-model-item-badges model-item-badges aml-statuses">
-          <span class="blora-badge aml-badge ${available ? 'aml-success' : 'aml-warning'}" data-variant="${available ? 'success' : 'warning'}">${html(available ? '可调用' : unavailableLabel)}</span>
-          ${testBadge}
-          ${model.series ? `<span class="blora-tag" data-variant="neutral">${esc(model.series)}</span>` : ''}
-        </div>
+        ${testBadge || statusBadge || series ? `<div class="ml-model-item-badges model-item-badges">${testBadge}${statusBadge}${series}</div>` : ''}
+        ${model.upstream_model_id && model.upstream_model_id !== name ? `<div class="model-library-item-desc aml-upstream-line">${esc(model.upstream_model_id)}</div>` : ''}
         ${model.description ? `<div class="model-library-item-desc">${esc(model.description)}</div>` : ''}
         ${benchmarkRankings}
-        <div class="model-library-item-price aml-card-meta">${hasPrice ? `<span class="model-price-item ml-model-price-item">${html('输入价/百万Token')} ${input == null ? '—' : `¥${esc(input)}`} · ${html('输出价/百万Token')} ${output == null ? '—' : `¥${esc(output)}`}</span>` : `<span class="model-price-item ml-model-price-item">${html('价格未设置')}</span>`}${model.model_multiplier != null ? `<span class="model-price-item model-price-value ml-model-price-value">${html('倍率 {multiplier}', { multiplier: multiplierLabel(model.model_multiplier) })}</span>` : ''}</div>
+        <div class="model-library-item-price">${hasPrice ? `<span class="model-price-item ml-model-price-item">${html('输入价/百万Token')} ${input == null ? '—' : `¥${esc(input)}`} · ${html('输出价/百万Token')} ${output == null ? '—' : `¥${esc(output)}`}</span>` : `<span class="model-price-item ml-model-price-item">${html('价格未设置')}</span>`}</div>
+        <div class="ml-trace-latest" data-trace-latest="${esc(id)}"></div>
+        ${uptimeHtml}
       </div>
-      <div class="model-library-item-actions aml-card-actions">
-        <blora-switch role="switch" class="aml-model-switch" aria-checked="${enabled}" ${enabled ? 'checked' : ''} aria-label="${html(library.teamId ? 'TEAM 授权 {name}' : '系统启用 {name}', { name })}" data-action="toggle-model" data-id="${esc(id)}" data-enabled="${!enabled}" ${switchDisabled ? 'disabled' : ''} data-system-locked="${locked}"></blora-switch>
-        ${button('edit-model', '编辑', id)}${menu([['test-model', '测试', id], ['trace-model', '模型归因', id], ['uptime-model', '在线状态', id], ...(library.teamId && !systemEnabled ? [['edit-model', '编辑', id]] : []), ['model-manager', '高级管理', id]])}
+      <div class="ml-card-footer">
+        <dl class="ml-card-test-metrics" title="${html(testLabel)}">
+          ${metric('延迟', latency == null ? null : (latency < 1000 ? latency : Number((latency / 1000).toFixed(2))), latency != null && latency >= 1000 ? 's' : 'ms')}
+          ${metric('吞吐', tpsText, 't/s')}
+        </dl>
+        <div class="model-library-item-actions aml-card-actions">
+          <blora-switch role="switch" class="aml-model-switch" aria-checked="${enabled}" ${enabled ? 'checked' : ''} aria-label="${html(switchLabel, { name })}" title="${html(switchLabel, { name })}" data-action="toggle-model" data-id="${esc(id)}" data-enabled="${!enabled}" ${switchDisabled ? 'disabled' : ''} data-system-locked="false"></blora-switch>
+          ${library.teamId && !systemEnabled ? button('system-enable', '前往系统启用', id) : ''}
+          ${button('edit-model', '编辑', id)}
+          ${modelMenu}
+        </div>
       </div>
     </article>`;
   }
 
-  window.AdminLibraryConsoleView = { provider, gateway, card, shell };
+  function renderCardUptime(library, modelId, modelName, summary) {
+    const pctNum = summary?.uptime_pct == null ? null : Number(summary.uptime_pct);
+    const pct = pctNum == null || !Number.isFinite(pctNum) ? '—' : `${pctNum.toFixed(2)}%`;
+    const n = 96;
+    const spark = Array.isArray(summary?.spark) ? summary.spark.slice(-n) : [];
+    let slots = spark.length < n ? Array(n - spark.length).fill('none').concat(spark) : spark;
+    const rank = { none: 0, ok: 1, degraded: 2, outage: 3 };
+    const merged = [];
+    for (let i = 0; i < slots.length; i += 4) {
+      const real = slots.slice(i, i + 4).filter(x => x && x !== 'none');
+      merged.push(real.length ? real.reduce((a, b) => ((rank[b] || 0) > (rank[a] || 0) ? b : a)) : 'none');
+    }
+    const segs = merged.map(st => `<span class="ml-uptime-seg" data-status="${['ok', 'degraded', 'outage'].includes(st) ? st : 'none'}"></span>`).join('');
+    const danger = pctNum != null && pctNum < 99.0;
+    return `<div class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${esc(modelId)}" data-uptime-name="${esc(modelName || modelId)}">
+      <button type="button" class="ml-card-uptime-head" data-action="uptime-model" data-id="${esc(modelId)}" aria-label="${html('近 24 小时可用率')} ${esc(pct)}"><span>${html('近 24 小时可用率')}</span><strong class="ml-model-uptime-pct">${esc(pct)}</strong></button>
+      <span class="ml-uptime-track" aria-hidden="true">${segs}</span>
+    </div>`;
+  }
+
+  window.AdminLibraryConsoleView = { provider, gateway, card, shell, uptimeHtml: (id, name, summary) => renderCardUptime({ app: {} }, id, name, summary) };
 })();
