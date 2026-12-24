@@ -389,19 +389,12 @@
       document.querySelectorAll('.page.active').forEach(p => { if (p !== target) p.classList.remove('active'); });
       target?.classList.add('active');
 
-      const titles = {
-        'dashboard': t('控制台'), 'home': t('个人工作台'), 'modelLibrary': t('模型库'), 'shortcuts': t('快捷指令'), 'routingGroups': t('快捷指令'), 'myUpstream': (this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') ? t('供应商管理') : t('我的上游'),
-        'myProviders': t('我的上游'), 'myTeamModels': t('我的上游'),
-        'apiKeys': t('API Key 与用量'), 'stats': t('统计信息'), 'projectWork': t('项目工作'), 'leaderboard': t('排行榜'),
-        'balance': t('积分'), 'suites': t('套件'), 'settings': t('用户设置'), 'auditLogs': t('操作日志'), 'prompts': t('提示词'), 'sessions': t('会话'),
-        'policyCenter': t('安全与策略'),
-        'bloraAgent': 'Blora Agent'
-      };
+      const pageTitleText = window.CrewNav ? CrewNav.titleFor(targetPage, this) : targetPage;
       const pageTitleEl = document.getElementById('pageTitle');
-      if (pageTitleEl) pageTitleEl.textContent = titles[targetPage] || targetPage;
+      if (pageTitleEl) pageTitleEl.textContent = pageTitleText;
       // 同步移动端顶部标题
       const mobileTitle = document.getElementById('mobilePageTitle');
-      if (mobileTitle) mobileTitle.textContent = titles[targetPage] || targetPage;
+      if (mobileTitle) mobileTitle.textContent = pageTitleText;
       // 关闭移动端侧边栏
       document.querySelector('.sidebar')?.classList.remove('open');
       document.querySelector('.sidebar-overlay')?.classList.remove('active');

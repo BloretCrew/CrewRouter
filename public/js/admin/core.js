@@ -537,24 +537,12 @@
       target?.classList.add('active');
 
       // 更新页面标题
-      const titles = {
-        'adminUsers': t('用户管理'),
-        'adminPolicies': t('策略'),
-        'adminModels': t('模型管理'),
-        'adminProviders': t('供应商管理'),
-        'adminStats': t('统计信息'),
-        'adminErrorLogs': t('调用错误'),
-        'adminSettings': t('系统设置'),
-        'adminTeams': t('Team 管理'),
-        'adminAuditLogs': t('操作日志'),
-        'adminPrompts': t('提示词'),
-        'adminPlugins': t('插件管理')
-      };
+      const pageTitleText = window.CrewNav ? CrewNav.titleFor(page, this) : page;
       const pageTitleEl = document.getElementById('pageTitle');
-      if (pageTitleEl) pageTitleEl.textContent = titles[page] || page;
+      if (pageTitleEl) pageTitleEl.textContent = pageTitleText;
       // 同步移动端顶部标题
       const mobileTitle = document.getElementById('mobilePageTitle');
-      if (mobileTitle) mobileTitle.textContent = titles[page] || page;
+      if (mobileTitle) mobileTitle.textContent = pageTitleText;
       // 关闭移动端侧边栏
       document.querySelector('.sidebar')?.classList.remove('open');
       document.querySelector('.sidebar-overlay')?.classList.remove('active');

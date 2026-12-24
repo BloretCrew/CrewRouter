@@ -181,6 +181,7 @@
 
       <nav class="sidebar-nav">
         <div class="nav-section">
+          <div class="nav-section-title"><span data-i18n="使用">使用</span></div>
           <div class="nav-item" data-page="modelLibrary">
             <span data-fluent-icon="library-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="模型库">模型库</span></span>
@@ -195,7 +196,7 @@
           </div>
           <div class="nav-item" data-page="apiKeys">
             <span data-fluent-icon="key-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-            <span><span data-i18n="API Key与用量">API Key与用量</span></span>
+            <span><span data-i18n="API Key 与用量">API Key 与用量</span></span>
           </div>
           <div class="nav-item" data-page="stats">
             <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -206,13 +207,17 @@
             <span><span data-i18n="项目工作">项目工作</span></span>
           </div>
           <div class="nav-item" data-page="leaderboard">
-            <span data-fluent-icon="trophy-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span data-fluent-icon="ribbon-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="排行榜">排行榜</span></span>
           </div>
           <div class="nav-item" data-page="balance">
             <span data-fluent-icon="money-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="积分">积分</span></span>
           </div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title"><span data-i18n="记录与工具">记录与工具</span></div>
           <div class="nav-item" data-page="auditLogs" data-capability="auditLogs">
             <span data-fluent-icon="clipboard-task-list-ltr-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="操作日志">操作日志</span></span>
@@ -248,7 +253,7 @@
         </div>
 
         <div class="nav-section">
-          <div class="nav-item admin-link" id="adminLink" style="display: none;">
+          <div class="nav-item admin-link" id="adminLink" style="display: none;" onclick="window.location.href='/admin'">
             <span data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="管理后台">管理后台</span></span>
           </div>
@@ -2903,7 +2908,8 @@
   <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
-  <script src="/js/app/core.js?v=unify-20261224a" defer></script>
+  <script src="/js/shared/nav-manifest.js?v=unify-20261224n" defer></script>
+  <script src="/js/app/core.js?v=unify-20261224n" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=oauth-devices-20261219" defer></script>
   <script src="/js/app/api-keys-01-tags.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129" defer></script>
