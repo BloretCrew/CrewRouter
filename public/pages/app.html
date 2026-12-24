@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-console-boot="loading">
+<head>
+    <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+  <meta content="watch" name="disabled-adaptations"/>
+  <meta content="yes" name="apple-mobile-web-app-capable"/>
+  <meta content="yes" name="mobile-web-app-capable"/>
+  <meta content="CrewRouter" name="apple-mobile-web-app-title"/>
+  <meta content="default" name="apple-mobile-web-app-status-bar-style"/>
+  <meta content="#f2f3f5" media="(prefers-color-scheme: light)" name="theme-color"/>
+  <meta content="#121318" media="(prefers-color-scheme: dark)" name="theme-color"/>
+  <link href="/favicon.ico" rel="icon" sizes="any"/>
+  <link href="/favicon-32.png" rel="icon" sizes="32x32" type="image/png"/>
+  <link href="/favicon-16.png" rel="icon" sizes="16x16" type="image/png"/>
+  <link href="/apple-touch-icon.png" rel="apple-touch-icon"/>
+  <link href="/manifest.webmanifest" rel="manifest"/>
+  <title data-i18n="控制台 - CrewRouter">控制台 - CrewRouter</title>
+  <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
+  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
+  <script>
+    (function () {
+      var mode = localStorage.getItem('theme') || 'system';
+      var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.classList.toggle('light', !dark);
+      document.documentElement.setAttribute('data-blora-color-scheme', dark ? 'dark' : 'light');
+    }());
+  </script>
+  <script>
+    (function() {
+      var theme = localStorage.getItem('theme') || 'system';
+      var resolved = theme;
+      if (theme === 'system') {
+        resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.classList.add(resolved);
+    })();
+  </script>
+  <style id="cr-critical-boot">
+    /* Critical first paint: styles resolve first, then the interface reveals top-to-bottom. */
+    html[data-console-boot="loading"] body { background-color: #dfe7ec; }
+    html[data-theme="dark"][data-console-boot="loading"] body,
+    html[data-blora-color-scheme="dark"][data-console-boot="loading"] body { background-color: #13181d; }
+    html[data-console-stage="styles"] .app-container,
+    html[data-console-stage="styles"] .mobile-topbar,
+    html[data-console-stage="styles"] .mobile-bottom-tabbar { opacity: 0; }
+    .cr-console-loading {
+      position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 10000; display: block;
+      block-size: 3px; margin: 0; overflow: hidden; pointer-events: none; background: rgba(120, 130, 145, 0.18);
+      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 50% 0;
+    }
+    .cr-console-loading__bar {
+      position: absolute; inset: 0; display: block; transform-origin: 0 50%;
+      transform: scaleX(var(--cr-boot-progress, 0.12));
+      background: linear-gradient(90deg, #1456f0, #38bdf8 52%, #8b5cf6);
+      transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .cr-console-loading__bar::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.6) 50%, transparent 70%);
+      background-size: 200% 100%; animation: cr-boot-sheen 1.5s linear infinite;
+    }
+    @keyframes cr-boot-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+    .cr-console-loading__retry { display: none; }
+    html[data-console-boot="waiting"] .cr-console-loading__retry { display: inline-flex; }
+    @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after { animation: none; } }
+  </style>
+  <script src="/js/console-startup.js?v=7"></script>
+  <script src="/js/shell/templates.js?v=unify-shell-20261225a"></script>
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/console-startup.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/themes.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/model-identity.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/features-shared.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/model-trace.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/provider-model-picker.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/main.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/sidebar-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/badges-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/progress-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/sliders-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/toggles-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-glass.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/popup-notices.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/model-library-filter.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/masking-panel.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/stats-bento-desktop.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/multi-dimension-chart.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/settings.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/admin-policies-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/edition-badge.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/provider-quota-stats.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/quota-cycle-report.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/fluent-icons.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/harness-icons.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/mobile-tabbar.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/mobile-pages.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-material.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/console-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/my-upstream.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/model-library-console.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/year-recap-card.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/api-keys.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/config-dialog-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/stats-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/project-work.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/project-work-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/leaderboard-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/balance-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/suites-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/shortcuts.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/audit-logs-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/settings-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/sessions-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/vendor/xterm-5.5.0/xterm.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/blora-agent.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/blora-agent-watch.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="personal" href="/css/prompts-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/model-library-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-library-manager.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-model-library-base.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/retention-settings.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-stats-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-users-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-teams-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-models-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-providers-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-error-logs-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-audit-logs-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-prompts-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-settings-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-plugins-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-dialogs-blora.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-model-library-console.css?v=unify-shell-20261225a">
+  <link rel="stylesheet" data-cr-css-group="team" href="/css/admin-model-library.css?v=unify-shell-20261225a">
+  
+</head>
+<body class="blora-page">
+  <div class="cr-console-loading" role="status" aria-live="polite" aria-label="正在加载控制台…">
+    <span class="cr-console-loading__bar" aria-hidden="true"></span>
+  </div>
+  <a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a>
+  <div id="crScopeTopbarSlot"></div>
+  <blora-drawer id="mobileSidebarDrawer" class="mobile-sidebar-drawer lg-scope" position="left" title="主导航" data-i18n-title="主导航">
+    <div class="mobile-sidebar-drawer-content"></div>
+  </blora-drawer>
+  <div class="app-container">
+<!-- 侧边栏 -->
+<aside class="sidebar">
+<div class="sidebar-header">
+<div style="display:flex;align-items:center;gap:10px;">
+<img alt="Logo" src="/icon-192.png" style="width:28px;height:28px;border-radius:6px;"/>
+<h2>CrewRouter <span class="brand-edition-badge" data-edition-badge="" hidden=""></span></h2>
+</div>
+</div>
+<nav class="sidebar-nav"></nav>
+<div class="sidebar-footer">
+<div class="user-info">
+<img alt="头像" class="avatar" data-i18n-alt="头像" data-i18n-title="头像" hidden="" id="userAvatar"/>
+<span aria-hidden="true" class="blora-avatar cr-avatar-initial" data-size="sm" id="userAvatarInitial">…</span>
+<span id="username"></span>
+</div>
+<button aria-label="收起侧边栏" class="blora-button" data-i18n-aria-label="收起侧边栏" data-i18n-title="收起侧边栏" data-size="icon" data-variant="ghost" id="sidebarCollapseBtn" title="收起侧边栏" type="button">
+<span aria-hidden="true" data-fluent-icon="arrow-left-20-regular" data-fluent-size="20" data-sidebar-icon="contract"></span>
+<span aria-hidden="true" data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" data-sidebar-icon="expand" hidden=""></span>
+</button>
+</div>
+</aside>
+<!-- 主内容区 -->
+<main class="main-content">
+<div aria-hidden="true" class="mobile-large-title" id="mobileLargeTitle"></div>
+<div class="content-header lg-scope">
+<h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
+<div class="theme-toggle">
+<button class="blora-button" data-i18n-title="通知记录" data-size="icon" data-variant="secondary" id="notificationsButton" onclick="app.openNotificationsModal()" title="通知记录" type="button">
+<span aria-hidden="true" data-fluent-icon="alert-20-regular" data-fluent-size="20"></span>
+</button>
+<button class="blora-button" data-i18n-title="切换主题" data-size="icon" data-variant="secondary" id="themeToggle" title="切换主题">
+<span aria-hidden="true" class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20"></span>
+<span aria-hidden="true" class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none"></span>
+<span aria-hidden="true" class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none"></span>
+</button>
+</div>
+</div>
+<!-- 模型库页面 (CrewRouter) - 首页 -->
+
+<!-- 我的上游（供应商 + 模型 合并页） -->
+
+<!-- 兼容旧 hash/脚本：保留空壳 id，避免 navigate 报错 -->
+
+
+<!-- 批量编辑模型模态框 -->
+<blora-dialog aria-labelledby="batchEditMyModelsTitle" aria-modal="true" class="lg-scope" id="batchEditMyModelsModal" role="dialog">
+<span id="batchEditMyModelsTitle" slot="title"><span data-i18n="批量编辑模型">批量编辑模型</span></span>
+<div class="up-dialog-stack">
+<p class="up-dialog-note" id="batchEditMyModelsInfo"></p>
+<div class="blora-field"><label class="blora-field__label up-check-label"><input id="batchEditMyModelsEnabledCheck" type="checkbox"/><span data-i18n="启用状态">启用状态</span></label><blora-select disabled="" id="batchEditMyModelsEnabled"><blora-option value="true"><span data-i18n="启用">启用</span></blora-option><blora-option value="false"><span data-i18n="禁用">禁用</span></blora-option></blora-select></div>
+<div class="blora-field"><label class="blora-field__label up-check-label"><input id="batchEditMyModelsSeriesCheck" type="checkbox"/><span data-i18n="系列">系列</span></label><input class="blora-input" data-i18n-placeholder="系列名称" disabled="" id="batchEditMyModelsSeries" placeholder="系列名称" type="text"/></div>
+<div class="blora-field"><label class="blora-field__label up-check-label"><input id="batchEditMyModelsDescCheck" type="checkbox"/><span data-i18n="描述">描述</span></label><textarea class="blora-textarea" data-i18n-placeholder="模型描述" disabled="" id="batchEditMyModelsDesc" placeholder="模型描述" rows="2"></textarea></div>
+<div class="blora-field"><label class="blora-field__label up-check-label"><input id="batchEditMyModelsAliasCheck" type="checkbox"/><span data-i18n="别名">别名</span></label><input class="blora-input" data-i18n-placeholder="模型别名" disabled="" id="batchEditMyModelsAlias" placeholder="模型别名" type="text"/></div>
+<div class="up-grid-2">
+<div class="blora-field"><label class="blora-field__label up-check-label"><input id="batchEditMyModelsInputPriceCheck" type="checkbox"/><span data-i18n="输入价格">输入价格</span></label><input class="blora-input" data-i18n-placeholder="每 1K tokens" disabled="" id="batchEditMyModelsInputPrice" min="0" placeholder="每 1K tokens" step="0.001" type="number"/></div>
+<div class="blora-field"><label class="blora-field__label up-check-label"><input id="batchEditMyModelsOutputPriceCheck" type="checkbox"/><span data-i18n="输出价格">输出价格</span></label><input class="blora-input" data-i18n-placeholder="每 1K tokens" disabled="" id="batchEditMyModelsOutputPrice" min="0" placeholder="每 1K tokens" step="0.001" type="number"/></div>
+</div>
+</div>
+<div class="up-dialog-actions" slot="footer">
+<button class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()" type="button"><span data-i18n="取消">取消</span></button>
+<button class="blora-button" data-variant="primary" onclick="app.saveBatchEditMyModels()" type="button"><span data-i18n="保存">保存</span></button>
+</div>
+</blora-dialog>
+<!-- API密钥页面 -->
+
+<!-- 统计信息页面 -->
+
+<!-- 提示词页面（历史自定义提示词，重复合并） -->
+
+<!-- 会话页面（经网关的客户端会话聚合，只读） -->
+
+<!-- Blora Agent：Chat / Imagine / Manage -->
+
+<!-- 项目工作页面 -->
+
+<!-- 排行榜页面 -->
+
+<!-- 积分页面 -->
+
+<!-- 快捷指令页面 -->
+
+<!-- 生态套件页面（全部概览 + 详情子页） -->
+
+<!-- 用户设置页面 -->
+
+<!-- 安全与策略页面 -->
+
+<!-- 用户设置页面 -->
+
+<!-- 移动端「更多」原生浏览页（仅 <= 640px 显示） -->
+
+
+</main>
+<!-- 移动端底部悬浮 Tab 栏 -->
+<nav aria-label="移动端底部导航" class="mobile-bottom-tabbar" data-i18n-aria-label="移动端底部导航" id="mobileBottomTabBar">
+<div class="mobile-bottom-tabbar__list">
+<span aria-hidden="true" class="mobile-bottom-tabbar__indicator"></span>
+<button class="mobile-bottom-tab" data-tab-index="0" data-tab-page="modelLibrary" type="button">
+<span class="mobile-bottom-tab__icon">
+<span aria-hidden="true" data-fluent-icon="library-20-regular" data-fluent-size="22"></span>
+</span>
+<span class="mobile-bottom-tab__label" data-i18n="模型">模型</span>
+</button>
+<button class="mobile-bottom-tab" data-tab-index="1" data-tab-page="apiKeys" type="button">
+<span class="mobile-bottom-tab__icon">
+<span aria-hidden="true" data-fluent-icon="key-20-regular" data-fluent-size="22"></span>
+</span>
+<span class="mobile-bottom-tab__label" data-i18n="密钥">密钥</span>
+</button>
+<button class="mobile-bottom-tab" data-tab-index="2" data-tab-page="stats" type="button">
+<span class="mobile-bottom-tab__icon">
+<span aria-hidden="true" data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="22"></span>
+</span>
+<span class="mobile-bottom-tab__label" data-i18n="统计">统计</span>
+</button>
+<button class="mobile-bottom-tab" data-tab-action="browse" data-tab-index="3" type="button">
+<span class="mobile-bottom-tab__icon">
+<span aria-hidden="true" data-fluent-icon="grid-20-regular" data-fluent-size="22"></span>
+</span>
+<span class="mobile-bottom-tab__label" data-i18n="更多">更多</span>
+</button>
+</div>
+</nav>
+</div>
+  <div id="crScopeModals"></div>
+  <script src="/js/shell/early.js?v=unify-shell-20261225a"></script>
+  <script>
+    (function () {
+      function apply() { if (window.I18N) I18N.applyDom(); }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
+      else apply();
+      document.addEventListener('i18n:ready', apply);
+      var el = document.getElementById('langToggle');
+      if (el && window.I18N) {
+        el.setAttribute('value', I18N.current());
+        el.addEventListener('change', function () { I18N.load(el.getAttribute('value')); });
+      }
+    }());
+  </script>
+</body>
+</html>

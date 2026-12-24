@@ -57,6 +57,7 @@
     },
 
     _writeConsoleHash(page, options = {}) {
+      if (window.CrewShell && (window.CrewShell.isRoutingSuppressed || (window.CrewShell.controller && window.CrewShell.controller !== this))) return;
       const next = this._buildConsoleHash(page, options);
       if (location.hash === next) return;
       // 统一 replace，避免侧边栏切换堆出大量历史记录
@@ -76,10 +77,11 @@
         const mobileViewport = isMobileViewport();
         if (mobileViewport === lastMobileViewport) return;
         lastMobileViewport = mobileViewport;
-        this._syncStatsViewport?.();
+        if (!window.CrewShell || window.CrewShell.controller === this) this._syncStatsViewport?.();
       });
       window.addEventListener('hashchange', () => {
         if (this._ignoreHashChange) return;
+        if (window.CrewShell && (window.CrewShell.controller !== this || window.CrewShell.isRoutingSuppressed)) return;
         const restored = this._parseConsoleHash(location.hash);
         const page = restored.page || 'modelLibrary';
         if (!restored.page) this._writeConsoleHash(page);
@@ -288,10 +290,15 @@
       document.getElementById('desktopSettingsCard')?.addEventListener('click', () => this.showSettingsCategory('desktop'));
       document.getElementById('settingsBackButton')?.addEventListener('click', () => this.closeSettingsDetail());
 
-      document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());
+      document.addEventListener('click', (event) => {
+        if (!event.target?.closest?.('#sidebarCollapseBtn')) return;
+        if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
+        this.toggleSidebarCollapse();
+      });
       document.addEventListener('click', (event) => {
         const logout = event.target.closest?.('[data-user-logout]');
         if (!logout) return;
+        if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
         logout.closest('blora-dropdown')?.close?.();
         this.logout();
       });
@@ -309,8 +316,10 @@
       // Change password
       document.getElementById('changePasswordBtn')?.addEventListener('click', () => this.changePassword());
 
-      document.querySelectorAll('.modal-close').forEach(btn => {
-        btn.addEventListener('click', () => this.closeModals());
+      document.addEventListener('click', (event) => {
+        if (!event.target?.closest?.('.modal-close')) return;
+        if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
+        this.closeModals();
       });
 
       // 统计上报授权弹窗按钮（首次进入控制台，仅管理员可见）
@@ -360,6 +369,7 @@
     },
 
     async navigateTo(page, options = {}) {
+      if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
       // 旧入口重定向到合并页
       let targetPage = ['home', 'modelTrace', 'docs'].includes(page) ? 'modelLibrary' : page;
       const capability = targetPage === 'projectWork' ? 'projects' : (targetPage === 'auditLogs' ? 'auditLogs' : null);
@@ -444,9 +454,10 @@
     },
 
     async loadPage(page) {
+      if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
       // 已迁移到共享 feature 的页面统一交由 CrewFeatures 挂载与驱动
       if (window.CrewFeatures) {
-        const handled = await CrewFeatures.mountForPage(page, this, `${page}Page`);
+        const handled = await CrewFeatures.mountForPage(page, this, `${page}Page`, { hostTag: 'app' });
         if (handled) {
           if (page === 'prompts') await this.loadInjectPrompts();
           return;

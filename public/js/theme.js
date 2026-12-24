@@ -87,9 +87,11 @@ class ThemeManager {
   }
 
   bindEvents() {
-    const toggleButtons = document.querySelectorAll('#themeToggle');
-    toggleButtons.forEach(btn => {
-      btn.addEventListener('click', () => this.toggle());
+    if (this._toggleEventsBound) return;
+    this._toggleEventsBound = true;
+    document.addEventListener('click', (event) => {
+      const btn = event.target?.closest?.('#themeToggle');
+      if (btn) this.toggle();
     });
   }
 }

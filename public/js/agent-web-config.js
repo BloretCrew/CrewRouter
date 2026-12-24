@@ -132,13 +132,14 @@
 
   function init() {
     const els = formEls();
-    if (!els) return;
+    if (!els || els.form.dataset.crBound === '1') return;
+    els.form.dataset.crBound = '1';
     els.form.addEventListener('submit', save);
     els.testButton?.addEventListener('click', test);
     load();
   }
 
-  window.CrewRouterAgentWebConfig = { load };
+  window.CrewRouterAgentWebConfig = { load, rebind: init };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 }());

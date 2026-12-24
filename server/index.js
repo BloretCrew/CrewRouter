@@ -534,7 +534,7 @@ app.get('/plain-login', (req, res) => {
 });
 
 app.get('/console', (req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, 'pages/console.html'));
+  res.sendFile(path.join(PUBLIC_DIR, 'pages/app.html'));
 });
 
 app.get('/usage', (req, res) => {
@@ -558,7 +558,7 @@ app.get('/oauth-consent', (req, res) => {
 });
 
 app.get('/admin', (req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, 'pages/admin.html'));
+  res.sendFile(path.join(PUBLIC_DIR, 'pages/app.html'));
 });
 
 app.get('/playground', (req, res) => {

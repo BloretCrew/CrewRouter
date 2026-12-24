@@ -201,5 +201,14 @@ if (window.CrewFeatures) {
   CrewFeatures.installBridge(ConsoleApp.prototype, 'statsTabLatency', 'personal', 'app');
 }
 
-const app = new ConsoleApp();
+// 单壳模式下由 shell/app.js 按需实例化，避免控制台与管理端控制器同时初始化。
+// 使用 var 而非 const，使全局变量与 window.app 保持同一绑定（内联 onclick 依赖这一点）。
+var app = (window.__CR_UNIFIED_SHELL__ && !window.__CR_ALLOW_APP_AUTOINIT__) ? undefined : new ConsoleApp();
 window.app = app;
+window.__CR_createConsoleApp = function () {
+  if (!app) {
+    app = new ConsoleApp();
+    window.app = app;
+  }
+  return app;
+};

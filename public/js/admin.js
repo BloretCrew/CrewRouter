@@ -278,8 +278,19 @@ if (window.CrewFeatures) {
   CrewFeatures.installBridge(AdminApp.prototype, 'statsTabLatency', 'team', 'admin');
 }
 
-// 初始化应用
-let adminApp;
-document.addEventListener('DOMContentLoaded', () => {
-  adminApp = new AdminApp();
-});
+// 初始化应用（单壳模式下由 shell/app.js 按需实例化）
+// 使用 var 而非 let，使全局变量与 window.adminApp 保持同一绑定。
+var adminApp;
+if (!window.__CR_UNIFIED_SHELL__ || window.__CR_ALLOW_ADMIN_AUTOINIT__) {
+  document.addEventListener('DOMContentLoaded', () => {
+    adminApp = new AdminApp();
+    window.adminApp = adminApp;
+  });
+}
+window.__CR_createAdminApp = function () {
+  if (!adminApp) {
+    adminApp = new AdminApp();
+    window.adminApp = adminApp;
+  }
+  return adminApp;
+};

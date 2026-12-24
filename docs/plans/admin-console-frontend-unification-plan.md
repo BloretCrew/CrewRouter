@@ -212,8 +212,29 @@ CrewFeatures.define('prompts', {
 - 阶段 2 剩余：统计概览卡片、每日/模型/成员等趋势图表页签（延迟分析子页签已由 `features/stats-latency` 统一；多维自选分析面板已由 `public/js/multi-dimension-chart.js` 共享，管理端专属多维组合面板仍保留在 admin）。
 - 阶段 3：模型库（卡片与筛选器部分共享，列表与绑定逻辑仍分两套）。
 - 阶段 4 剩余：设置分类表单控件与保存流程统一（设置分栏壳控制器 `SettingsShellController` 已抽成 `features/settings/shell-controller.js`，两端概览/详情切换、移动端返回、URL query 同步已共用）。
-- 阶段 5：单壳 `pages/app.html` 与 `/console`、`/admin` 统一入口。
+- ~~阶段 5：单壳 `pages/app.html` 与 `/console`、`/admin` 统一入口。~~（已完成，详见文末第三次提交记录；`js/admin` 与 `js/app` 重复骨架清理、跨作用域插件页 manifest 动态加载为后续收尾项。）
 
 补充完成（第二次提交）：
 - `features/stats-latency`：两端统计页「延迟分析」子页签统一实现（8 项概览卡、TTFT/TPS 图表、模型与供应商延迟表、限流状态表；供应商表两端均可显示）。
 - `features/settings/shell-controller.js`（`SettingsShellController`）：两端设置中心分栏导航统一控制，保留各自分类内容加载逻辑。
+
+补充完成（第三次提交 · 阶段 5 单壳合并落地）：
+
+- **统一单壳页面 `public/pages/app.html`**：
+  - 生产与 demo 服务的 `/console`、`/admin` 路由均已改为发送同一个 `pages/app.html`；原 URL、`hash` 书签与 `?settings` / `?adminSettings` query 全部保留。
+  - 生成器：`scripts/build-unified-shell.py` 从保留的 `console.html` / `admin.html` 提取两端模板、样式分组与原始顺序脚本清单，生成 `pages/app.html` 与 `public/js/shell/templates.js`。`console.html` 与 `admin.html` 保留在仓库中，兼容直接读取文件或自建 mock server 的测试。
+- **壳运行时**（`public/js/shell/`）：
+  - `early.js`：在全部业务脚本之前同步执行，按入口路径与 hash 解析初始作用域，挂载初始作用域的页面/弹窗子树与样式分组，并以同步流方式注入该作用域原始脚本序列（保证首屏脚本集合与顺序与原页面一致，避免加载另一作用域特有副作用脚本）。
+  - `navigation.js`（`CrewShellNav`）：统一桌面 Blora 侧边栏、移动抽屉、底部悬浮 Tab、「更多」浏览页与手势；跨作用域入口（「管理后台」/「返回用户控制台」）改为 SPA 内切换不刷新页面；保留隐藏源菜单节点与控制器事件绑定。
+  - `app.js`（`CrewShell`）：惰性实例化 `ConsoleApp`（`app`）与 `AdminApp`（`adminApp`），来回切换时复用原控制器；切换作用域时关闭弹窗、停用上一作用域 DOM 子树与专属样式表并缓存复用、切换 `body.blora-admin-page` 与导航；跨作用域 hash 自动切换到对应作用域。
+  - 非激活控制器守卫：`app/core.js` 与 `admin/core.js` 的 `navigateTo`、`loadPage`、hash 写入、`hashchange`、`resize`、共享按钮点击均忽略非激活控制器调用；切离作用域时停止轮询定时器。
+  - `app.js` 与 `admin.js` 中全局变量 `app` / `adminApp` 改为 `var` 声明并暴露 `window.__CR_createConsoleApp` / `window.__CR_createAdminApp` 工厂（单壳下不自动实例化，保证词法全局与 `window` 属性一致）。
+  - `Settings` 配置模块（脱敏、请求额度、Agent 资料、榜单配置）事件绑定改为幂等并提供补绑接口；`theme.js` 主题按钮改为事件委托，避免切换子树后失效。
+  - CSS：个人与管理专属样式表分组启停，共享样式只加载一次（保留 `data-crewrouter-skin` 等属性）。
+- **本轮顺手修复的基线问题**：
+  - 底部 Tab `pointerdown` 即 `setPointerCapture` 导致普通点击无法派发 `click` 到按钮（在 `pointerdown` 改为只记录拖动起点，真正拖动超过阈值才捕获指针）。
+  - `mountForPage` 在 `app/core.js` 与 `admin/core.js` 中补齐 `hostTag: 'app' | 'admin'`，避免与 prototype 桥实例 key 不一致导致重复挂载两个实例。
+- **测试**：
+  - 新增 `scripts/test-unified-shell-browser.js`（跨作用域切换、侧边栏真实点击入口、hash 兼容、控制器复用、CSS/弹窗隔离、桌面/移动端布局与底部 Tab、零未捕获异常）全部通过。
+  - 通过：既有 `test-model-identity-browser.js`（214 项断言）、`test-liquid-wallpaper-browser.js`（含 admin#settings 壁纸）、`test-prompts-audit-browser.js`、`test-console-prompt-filters-browser.js`、`test-admin-prompt-detail-pages-browser.js`、`test-admin-audit-resource-filter-browser.js`、`test-admin-model-filters-browser.js`、`test-admin-provider-controls-browser.js`、`test-admin-error-detail-browser.js`、`test-admin-report-granularity-select-browser.js`、`test-admin-users-teams-layout-browser.js`、`test-admin-invite-team-select-browser.js`、`test-blora-plugin-bootstrap.js` 及全部共享 feature 测试。
+  - 已知基线同样失败的测试（经 A/B 对比基线 `/pages/*.html` 确认非本次回归）：`test-sidebar-regression-browser.js`（基线在底部 Tab 点击与 `admin 390px` 汉堡断言上失败，单壳已修复底部 Tab 切换）、`test-admin-stats-range-browser.js`（390px 下 `adminStatsDays` 在两基线中均为 0×0 不可见）、`test-admin-multi-filters-browser.js`、`test-api-keys-desktop-layout-browser.js`、`test-api-key-search-browser.js`、`test-balance-leaderboard-browser.js`、`test-client-config-browser.js`。

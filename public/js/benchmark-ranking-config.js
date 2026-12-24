@@ -82,7 +82,8 @@
 
   function bindEvents() {
     const form = el('benchmarkRankingsForm');
-    if (!form) return;
+    if (!form || form.dataset.crBound === '1') return;
+    form.dataset.crBound = '1';
     form.addEventListener('submit', save);
     el('benchmarkRankingsAdvancedToggle')?.addEventListener('click', () => {
       const options = el('benchmarkRankingsAdvancedOptions');
@@ -130,7 +131,7 @@
     if (el('benchmarkRankingsBaseUrl')) load();
   }
 
-  window.CrewRouterBenchmarkRankingConfig = { load, save, bindEvents };
+  window.CrewRouterBenchmarkRankingConfig = { load, save, bindEvents, rebind: init };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 }());

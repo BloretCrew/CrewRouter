@@ -150,6 +150,7 @@
     },
 
     _writeAdminHash(page, options = {}) {
+      if (window.CrewShell && (window.CrewShell.isRoutingSuppressed || (window.CrewShell.controller && window.CrewShell.controller !== this))) return;
       const next = this._buildAdminHash(page, options);
       if (location.hash === next) return;
       // 统一 replace，避免侧边栏切换堆出大量历史记录
@@ -169,10 +170,11 @@
         const mobileViewport = isMobileViewport();
         if (mobileViewport === lastMobileViewport) return;
         lastMobileViewport = mobileViewport;
-        this._syncAdminStatsViewport?.();
+        if (!window.CrewShell || window.CrewShell.controller === this) this._syncAdminStatsViewport?.();
       });
       window.addEventListener('hashchange', () => {
         if (this._ignoreHashChange) return;
+        if (window.CrewShell && (window.CrewShell.controller !== this || window.CrewShell.isRoutingSuppressed)) return;
         const restored = this._parseAdminHash(location.hash);
         const page = restored.page || 'adminStats';
         this.navigateTo(page, {
@@ -286,10 +288,15 @@
       });
 
       // 登出与侧栏收起
-      document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());
+      document.addEventListener('click', (event) => {
+        if (!event.target?.closest?.('#sidebarCollapseBtn')) return;
+        if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
+        this.toggleSidebarCollapse();
+      });
       document.addEventListener('click', (event) => {
         const logout = event.target.closest?.('[data-user-logout]');
         if (!logout) return;
+        if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
         logout.closest('blora-dropdown')?.close?.();
         this.logout();
       });
@@ -465,7 +472,10 @@
       const modalCloseButtons = document.querySelectorAll('.modal-close');
       modalCloseButtons.forEach(btn => {
         if (btn.closest('#addProviderModal')) return;
-        btn.addEventListener('click', () => this.closeModals());
+        btn.addEventListener('click', () => {
+          if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
+          this.closeModals();
+        });
       });
       this._bindProviderEditorEvents();
 
@@ -520,6 +530,7 @@
     },
 
     async navigateTo(page, options = {}) {
+      if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
       if (this._policyOnly && page !== 'adminPolicies') page = 'adminPolicies';
       if (this._unifiedProviders && ['adminStats', 'adminUsers', 'adminPolicies', 'adminTeams', 'adminUserGroups', 'adminAuditLogs'].includes(page)) page = 'adminProviders';
       if (document.documentElement.classList.contains('embedded-provider-manager') && !['adminProviders', 'adminModels'].includes(page)) page = 'adminProviders';
@@ -639,8 +650,9 @@
     },
 
     async loadPage(page, options = {}) {
+      if (window.CrewShell && window.CrewShell.controller !== this && !window.CrewShell._adopting) return;
       // 已迁移到共享 feature 的页面统一交由 CrewFeatures 挂载与驱动
-      if (window.CrewFeatures && await CrewFeatures.mountForPage(page, this, `${page}Page`)) {
+      if (window.CrewFeatures && await CrewFeatures.mountForPage(page, this, `${page}Page`, { hostTag: 'admin' })) {
         return;
       }
       // 清除自动刷新定时器

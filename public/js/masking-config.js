@@ -538,7 +538,8 @@
 
   function bind() {
     const form = el('maskingConfigForm');
-    if (!form) return;
+    if (!form || form.dataset.crMaskingBound === '1') return;
+    form.dataset.crMaskingBound = '1';
     form.addEventListener('submit', save);
     el('maskingEnabled')?.addEventListener('change', renderStatus);
     el('maskingPersonal')?.addEventListener('change', renderStatus);
@@ -564,5 +565,5 @@
     bind();
   }
 
-  window.CrewRouterMaskingConfig = { load, save, runPreview, clearPreview, applyConfig, renderStatus, resetUserConfig };
+  window.CrewRouterMaskingConfig = { load, save, runPreview, clearPreview, applyConfig, renderStatus, resetUserConfig, bind };
 })();

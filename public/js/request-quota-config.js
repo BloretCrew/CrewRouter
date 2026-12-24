@@ -20,7 +20,8 @@
   }
   function init() {
     const form = document.getElementById('requestQuotaConfigForm');
-    if (!form) return;
+    if (!form || form.dataset.crBound === '1') return;
+    form.dataset.crBound = '1';
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const save = form.querySelector('[type="submit"]');
@@ -38,6 +39,6 @@
     });
     load();
   }
-  window.CrewRouterRequestQuotaConfig = { load };
+  window.CrewRouterRequestQuotaConfig = { load, rebind: init };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
