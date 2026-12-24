@@ -9,16 +9,16 @@
   ];
 
   const LIBRARY_CATEGORIES = [
-    ['all', '所有操作', 'board-20-regular'],
-    ['automation', '自动化', 'arrow-clockwise-20-regular'],
-    ['script', '脚本', 'code-20-regular'],
-    ['control', '控制', 'options-20-regular'],
-    ['device', '设备', 'desktop-20-regular'],
-    ['location', '位置', 'navigation-20-regular'],
-    ['media', '媒体', 'image-20-regular'],
-    ['share', '共享', 'share-20-regular'],
-    ['documents', '文稿', 'document-20-regular'],
-    ['web', '网页', 'globe-20-regular'],
+    ['all', '所有操作', 'board-20-regular', '#0a84ff'],
+    ['automation', '自动化', 'arrow-clockwise-20-regular', '#0a84ff'],
+    ['script', '脚本', 'code-20-regular', '#0a84ff'],
+    ['control', '控制', 'options-20-regular', '#0a84ff'],
+    ['device', '设备', 'desktop-20-regular', '#0a84ff'],
+    ['location', '位置', 'navigation-20-regular', '#0a84ff'],
+    ['media', '媒体', 'image-20-regular', '#0a84ff'],
+    ['share', '共享', 'share-20-regular', '#0a84ff'],
+    ['documents', '文稿', 'document-20-regular', '#0a84ff'],
+    ['web', '网页', 'globe-20-regular', '#0a84ff'],
   ];
 
   const CATEGORY_ACTIONS = {
@@ -110,6 +110,19 @@
 
   function isMobileEditor() {
     return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches;
+  }
+
+  function tileGradientFallback(draft) {
+    const icons = {
+      rocket: 'linear-gradient(180deg, #f57cda 0%, #e666c7 100%)',
+      flash: 'linear-gradient(180deg, #f57cda 0%, #e666c7 100%)',
+      wand: 'linear-gradient(180deg, #ff8f5e 0%, #fa7150 100%)',
+      clock: 'linear-gradient(180deg, #ff8f5e 0%, #fa7150 100%)',
+      image: 'linear-gradient(180deg, #45a3ff 0%, #2888f5 100%)',
+      sparkle: 'linear-gradient(180deg, #ff8f5e 0%, #fa7150 100%)',
+    };
+    const key = Object.keys(icons).find(k => String(draft?.icon || '').toLowerCase().includes(k));
+    return icons[key] || 'linear-gradient(180deg, #ff8f5e 0%, #fa7150 100%)';
   }
 
   Object.assign(parts, {
@@ -220,9 +233,11 @@
         history: [],
         future: [],
       };
+      this._shortcutEditor._pushIn = true;
+      this._scState().sidebarOpen = false;
       this._renderShortcutEditor();
       const titleInput = document.getElementById('scEditorTitleInput');
-      if (titleInput && !existingId && !draft.name) setTimeout(() => titleInput.focus?.(), 60);
+      if (titleInput && !existingId && !draft.name) setTimeout(() => titleInput.focus?.(), 320);
     },
 
     /* ---------- 撤销 / 重做 ---------- */
@@ -251,7 +266,11 @@
         editor.draft.triggers = data.triggers || [];
         editor.expandedAction = null;
         editor.expandedTrigger = null;
-        this._renderShortcutEditor();
+        if (document.querySelector('#shortcutsRoot .sc-workbench--editor')) {
+          this._scRefreshCanvas();
+        } else {
+          this._renderShortcutEditor();
+        }
       } catch (_) { /* ignore */ }
     },
 
@@ -280,7 +299,13 @@
       if (!editor) return;
       editor.draft[field] = field === 'enabled' ? !!value : value;
       if (field === 'name') this._scSyncTitleInput(value);
-      if (field === 'enabled' || field === 'icon') this._renderShortcutEditor();
+      if (field === 'icon') {
+        const iconEl = document.querySelector('#shortcutsRoot .sc-editor-icon');
+        if (iconEl) iconEl.innerHTML = this._scTileIconHtml(editor.draft);
+        this._refreshEditorPanelOnly();
+      } else if (field === 'enabled') {
+        this._renderShortcutEditor();
+      }
     },
 
     _scSyncTitleInput(value) {
@@ -291,8 +316,13 @@
 
     _scResizeEditorTitle(input) {
       if (!input) return;
-      const len = String(input.value || '').length;
-      input.style.width = `${Math.min(520, Math.max(120, len * 24 + 40))}px`;
+      const cs = getComputedStyle(input);
+      if (!this._scTitleMeasureCtx) this._scTitleMeasureCtx = document.createElement('canvas').getContext('2d');
+      const ctx = this._scTitleMeasureCtx;
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const text = input.value || input.placeholder || '标题';
+      const w = ctx.measureText(text).width + 18;
+      input.style.width = `${Math.round(Math.min(520, Math.max(70, w)))}px`;
     },
 
     _scSetIcon(icon) {
@@ -311,17 +341,193 @@
     _scToggleActionExpand(index) {
       const editor = this._scEditorState();
       if (!editor) return;
-      editor.expandedAction = Number(editor.expandedAction) === Number(index) ? null : Number(index);
+      const prev = editor.expandedAction;
+      const prevTrigger = editor.expandedTrigger;
+      const next = (prev !== null && prev !== undefined && Number(prev) === Number(index)) ? null : Number(index);
+      editor.expandedAction = next;
       editor.expandedTrigger = null;
+      if (this._scPatchCardExpand('action', prev, false) && this._scPatchCardExpand('trigger', prevTrigger, false)) {
+        if (next === null || this._scPatchCardExpand('action', next, true)) return;
+      }
       this._renderShortcutEditor();
     },
 
     _scToggleTriggerExpand(index) {
       const editor = this._scEditorState();
       if (!editor) return;
-      editor.expandedTrigger = Number(editor.expandedTrigger) === Number(index) ? null : Number(index);
+      const prev = editor.expandedTrigger;
+      const prevAction = editor.expandedAction;
+      const next = (prev !== null && prev !== undefined && Number(prev) === Number(index)) ? null : Number(index);
+      editor.expandedTrigger = next;
       editor.expandedAction = null;
+      if (this._scPatchCardExpand('trigger', prev, false) && this._scPatchCardExpand('action', prevAction, false)) {
+        if (next === null || this._scPatchCardExpand('trigger', next, true)) return;
+      }
       this._renderShortcutEditor();
+    },
+
+    _scCardBodyInnerHtml(kind, index) {
+      const editor = this._scEditorState();
+      if (kind === 'trigger') {
+        const tr = editor.draft.triggers[index];
+        return `<label class="rg-editor__field sc-toggle-field"><input type="checkbox" ${tr.enabled !== false ? 'checked' : ''} onchange="app._scSetTriggerField(${index}, 'enabled', this.checked)"><span>${t('启用此触发器')}</span></label>${this._scTriggerBodyHtml(tr, index)}`;
+      }
+      const action = editor.draft.config.actions[index];
+      const count = editor.draft.config.actions.length || 0;
+      return `${this._scActionBodyHtml(action, index)}
+        <div class="sc-action-meta">
+          <label class="sc-action-meta__id"><span>${t('步骤 ID')}</span><input class="rg-editor__input" type="text" value="${esc(action.id || '')}" title="${esc(t('步骤 id（用于引用步骤输出）'))}" onchange="app._scSetActionField(${index}, 'id', this.value)"></label>
+          <div class="sc-action-meta__moves">
+            <button type="button" class="sc-mini-btn" ${index === 0 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, -1)" title="${esc(t('上移'))}"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="14" aria-hidden="true"></span>${t('上移')}</button>
+            <button type="button" class="sc-mini-btn" ${index === count - 1 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, 1)" title="${esc(t('下移'))}"><span data-fluent-icon="arrow-down-16-regular" data-fluent-size="14" aria-hidden="true"></span>${t('下移')}</button>
+          </div>
+        </div>`;
+    },
+
+    _scPatchCardExpand(kind, index, expand) {
+      if (index === null || index === undefined) return true;
+      const editor = this._scEditorState();
+      if (!editor) return false;
+      const selector = kind === 'trigger'
+        ? `.sc-trigger-item[data-sc-trigger-index="${index}"]`
+        : `.sc-action-item[data-sc-action-index="${index}"]`;
+      const wrapper = document.querySelector(selector);
+      if (!wrapper) return false;
+      const card = wrapper.querySelector('.sc-action-card');
+      if (!card) return false;
+      card.classList.toggle('is-expanded', !!expand);
+      const chevron = card.querySelector('.sc-circle-btn--chevron');
+      if (chevron) chevron.classList.toggle('is-open', !!expand);
+      const existingBody = card.querySelector('.sc-action-card__body');
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (!expand) {
+        if (existingBody) {
+          if (reduceMotion || !existingBody.animate) existingBody.remove();
+          else {
+            const h = existingBody.offsetHeight;
+            existingBody.style.overflow = 'hidden';
+            const anim = existingBody.animate(
+              [{ height: `${h}px`, opacity: 1, paddingTop: '', paddingBottom: '' }, { height: '0px', opacity: 0 }],
+              { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+            );
+            anim.onfinish = () => { if (existingBody.isConnected) existingBody.remove(); };
+          }
+        }
+        return true;
+      }
+      if (!existingBody) {
+        const body = document.createElement('div');
+        body.className = 'sc-action-card__body rg-editor sc-editor-form';
+        if (kind === 'trigger') {
+          const tr = editor.draft.triggers[index];
+          if (!tr) return false;
+          setHTML(body, `<label class="rg-editor__field sc-toggle-field"><input type="checkbox" ${tr.enabled !== false ? 'checked' : ''} onchange="app._scSetTriggerField(${index}, 'enabled', this.checked)"><span>${t('启用此触发器')}</span></label>${this._scTriggerBodyHtml(tr, index)}`);
+        } else {
+          const action = editor.draft.config.actions[index];
+          if (!action) return false;
+          const count = editor.draft.config.actions.length || 0;
+          setHTML(body, `${this._scActionBodyHtml(action, index)}
+            <div class="sc-action-meta">
+              <label class="sc-action-meta__id"><span>${t('步骤 ID')}</span><input class="rg-editor__input" type="text" value="${esc(action.id || '')}" title="${esc(t('步骤 id（用于引用步骤输出）'))}" onchange="app._scSetActionField(${index}, 'id', this.value)"></label>
+              <div class="sc-action-meta__moves">
+                <button type="button" class="sc-mini-btn" ${index === 0 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, -1)" title="${esc(t('上移'))}"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="14" aria-hidden="true"></span>${t('上移')}</button>
+                <button type="button" class="sc-mini-btn" ${index === count - 1 ? 'disabled' : ''} onclick="app._scMoveAction(${index}, 1)" title="${esc(t('下移'))}"><span data-fluent-icon="arrow-down-16-regular" data-fluent-size="14" aria-hidden="true"></span>${t('下移')}</button>
+              </div>
+            </div>`);
+        }
+        card.appendChild(body);
+        window.FluentIcons?.mount?.(body);
+        if (!reduceMotion && body.animate) {
+          body.style.overflow = 'hidden';
+          const targetH = body.offsetHeight;
+          const anim = body.animate(
+            [{ height: '0px', opacity: 0, transform: 'translateY(-4px)' }, { height: `${targetH}px`, opacity: 1, transform: 'translateY(0)' }],
+            { duration: 300, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+          );
+          anim.onfinish = () => { body.style.overflow = ''; };
+        }
+      }
+      return true;
+    },
+
+    _scCanvasCardsHtml() {
+      const editor = this._scEditorState();
+      if (!editor) return '';
+      const draft = editor.draft;
+      const triggersHtml = draft.triggers.map((tr, i) => this._scTriggerEditorHtml(tr, i)).join('');
+      const actionsHtml = draft.config.actions.length
+        ? draft.config.actions.map((a, i) => this._scActionEditorHtml(a, i)).join('')
+        : `<div class="sc-canvas-empty">
+            <div class="sc-canvas-empty__art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 4.5 5 5L8 21l-5-5L14.5 4.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 3v3M3.5 4.5h3M19 14v4M17 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+            <p class="sc-canvas-empty__title">${t('添加第一个操作')}</p>
+            <p class="sc-canvas-empty__desc">${t('从操作库选择动作，或点击下方按钮开始搭建动作链。')}</p>
+          </div>`;
+      return `${triggersHtml}${actionsHtml}`;
+    },
+
+    _scSyncEditorChrome() {
+      const editor = this._scEditorState();
+      const root = document.getElementById('shortcutsRoot');
+      if (!editor || !root) return;
+      const undoBtn = root.querySelector('[data-sc-act="undo"]');
+      const redoBtn = root.querySelector('[data-sc-act="redo"]');
+      if (undoBtn) undoBtn.disabled = !(editor.history || []).length;
+      if (redoBtn) redoBtn.disabled = !(editor.future || []).length;
+      const commentInput = root.querySelector('.sc-comment-card__input');
+      if (commentInput && commentInput.value !== (editor.draft.description || '')) commentInput.value = editor.draft.description || '';
+      const panel = root.querySelector('.sc-editor-panel');
+      if (panel) {
+        panel.classList.toggle('is-mobile-open', !!editor.panelMobileOpen);
+        panel.querySelectorAll('.sc-panel-seg button').forEach((b, i) => b.classList.toggle('is-active', i === 0 ? editor.tab !== 'info' : editor.tab === 'info'));
+      }
+      root.querySelector('.sc-editor-backdrop')?.classList.toggle('is-visible', !!editor.panelMobileOpen);
+    },
+
+    _scRefreshCanvas(options = {}) {
+      const editor = this._scEditorState();
+      const root = document.getElementById('shortcutsRoot');
+      if (!editor || !root) return;
+      const host = root.querySelector('.sc-canvas-cards');
+      const canvas = root.querySelector('.sc-editor-canvas');
+      if (!host) { this._renderShortcutEditor(); return; }
+      const prevScroll = canvas ? canvas.scrollTop : 0;
+      // 记录旧卡片位置用于 FLIP 过渡
+      const oldRects = new Map();
+      host.querySelectorAll('[data-sc-key]').forEach(el => oldRects.set(el.dataset.scKey, el.getBoundingClientRect()));
+      editor._justAddedAction = options.justAdded ?? null;
+      setHTML(host, this._scCanvasCardsHtml());
+      editor._justAddedAction = null;
+      window.FluentIcons?.mount?.(host);
+      // 标记触发器与动作的稳定 key 便于 FLIP
+      host.querySelectorAll('.sc-trigger-item').forEach((el, i) => el.setAttribute('data-sc-key', `tr-${editor.draft.triggers[i]?.id || i}`));
+      host.querySelectorAll('.sc-action-item').forEach((el, i) => el.setAttribute('data-sc-key', `ac-${editor.draft.config.actions[i]?.id || i}-${i}`));
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (!reduceMotion) {
+        host.querySelectorAll('.sc-action-item, .sc-trigger-item').forEach(el => {
+          const old = oldRects.get(el.dataset.scKey);
+          if (old && el.animate) {
+            const now = el.getBoundingClientRect();
+            const dy = old.top - now.top;
+            if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+          }
+        });
+      }
+      if (options.justAdded != null && !reduceMotion) {
+        const newEl = host.querySelector(`.sc-action-item[data-sc-action-index="${options.justAdded}"]`);
+        if (newEl?.animate) {
+          newEl.animate([
+            { opacity: 0, transform: 'translateY(18px) scale(0.95)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+          ], { duration: 380, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' });
+        }
+      }
+      if (canvas) canvas.scrollTop = prevScroll;
+      this._scSyncEditorChrome();
+      if (options.scrollToAdded && options.justAdded != null) {
+        requestAnimationFrame(() => {
+          host.querySelector(`.sc-action-item[data-sc-action-index="${options.justAdded}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        });
+      }
     },
 
     _scAddTrigger(type) {
@@ -336,7 +542,11 @@
       editor.expandedTrigger = editor.draft.triggers.length - 1;
       editor.expandedAction = null;
       if (isMobileEditor()) editor.panelMobileOpen = false;
-      this._renderShortcutEditor();
+      this._scRefreshCanvas();
+      const trEl = document.querySelector(`.sc-trigger-item[data-sc-trigger-index="${editor.expandedTrigger}"]`);
+      if (trEl?.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        trEl.animate([{ opacity: 0, transform: 'translateY(14px) scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' });
+      }
     },
 
     _scRemoveTrigger(index) {
@@ -345,7 +555,7 @@
       this._scPushHistory();
       editor.draft.triggers.splice(index, 1);
       editor.expandedTrigger = null;
-      this._renderShortcutEditor();
+      this._scRefreshCanvas();
     },
 
     _scSetTriggerField(index, field, value) {
@@ -440,21 +650,35 @@
       if (!editor) return;
       this._scPushHistory();
       editor.draft.config.actions.push(newAction(type));
-      editor.expandedAction = editor.draft.config.actions.length - 1;
+      const newIndex = editor.draft.config.actions.length - 1;
+      editor.expandedAction = newIndex;
       editor.expandedTrigger = null;
       if (isMobileEditor()) editor.panelMobileOpen = false;
-      this._renderShortcutEditor();
-      const card = document.querySelector(`.sc-action-item[data-sc-action-index="${editor.expandedAction}"]`);
-      card?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      this._scRefreshCanvas({ justAdded: newIndex, scrollToAdded: true });
     },
 
     _scRemoveAction(index) {
       const editor = this._scEditorState();
       if (!editor) return;
-      this._scPushHistory();
-      editor.draft.config.actions.splice(index, 1);
-      editor.expandedAction = null;
-      this._renderShortcutEditor();
+      const el = document.querySelector(`.sc-action-item[data-sc-action-index="${index}"]`);
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (el && !reduceMotion && el.animate) {
+        const h = el.offsetHeight;
+        const anim = el.animate([
+          { opacity: 1, transform: 'scale(1)', height: `${h}px`, marginBottom: '12px' },
+          { opacity: 0, transform: 'scale(0.94)', height: '0px', marginBottom: '0px' },
+        ], { duration: 220, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
+        el.style.overflow = 'hidden';
+        anim.onfinish = () => {
+          editor.draft.config.actions.splice(index, 1);
+          if (editor.expandedAction !== null && Number(editor.expandedAction) >= editor.draft.config.actions.length) editor.expandedAction = null;
+          this._scRefreshCanvas();
+        };
+      } else {
+        editor.draft.config.actions.splice(index, 1);
+        editor.expandedAction = null;
+        this._scRefreshCanvas();
+      }
     },
 
     _scMoveAction(index, delta) {
@@ -467,7 +691,7 @@
       const [item] = list.splice(index, 1);
       list.splice(next, 0, item);
       editor.expandedAction = next;
-      this._renderShortcutEditor();
+      this._scRefreshCanvas();
     },
 
     _scSetActionField(index, field, value) {
@@ -712,7 +936,7 @@
 
     _scTriggerEditorHtml(tr, index) {
       const editor = this._scEditorState();
-      const expanded = Number(editor?.expandedTrigger) === Number(index);
+      const expanded = editor?.expandedTrigger !== null && editor?.expandedTrigger !== undefined && Number(editor.expandedTrigger) === Number(index);
       const visual = this._scTriggerVisual(tr.type);
       return `<div class="sc-trigger-item" data-sc-trigger-index="${index}">
         <div class="sc-action-card sc-action-card--trigger${expanded ? ' is-expanded' : ''}${tr.enabled === false ? ' is-disabled' : ''}">
@@ -720,12 +944,11 @@
             <button type="button" class="sc-action-icon" style="background:${visual.color}" title="${esc(this._scTriggerName(tr.type))}" aria-label="${esc(this._scTriggerName(tr.type))}" onclick="app._scToggleTriggerExpand(${index})">${this._scTriggerIconHtml(tr.type)}</button>
             <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleTriggerExpand(${index})">${this._scTriggerSummaryHtml(tr)}</button>
             <div class="sc-action-card__controls">
-              <label class="sc-enabled-check" title="${esc(tr.enabled !== false ? t('启用') : t('已停用'))}"><input type="checkbox" ${tr.enabled !== false ? 'checked' : ''} onchange="app._scSetTriggerField(${index}, 'enabled', this.checked)"><span>${tr.enabled !== false ? t('启用') : t('停用')}</span></label>
-              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="app._scToggleTriggerExpand(${index})"><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="app._scRemoveTrigger(${index})"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="event.stopPropagation();app._scToggleTriggerExpand(${index})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除触发器'))}" aria-label="${esc(t('移除触发器'))}" onclick="event.stopPropagation();app._scRemoveTrigger(${index})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
             </div>
           </div>
-          ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form">${this._scTriggerBodyHtml(tr, index)}</div>` : ''}
+          ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form"><label class="rg-editor__field sc-toggle-field"><input type="checkbox" ${tr.enabled !== false ? 'checked' : ''} onchange="app._scSetTriggerField(${index}, 'enabled', this.checked)"><span>${t('启用此触发器')}</span></label>${this._scTriggerBodyHtml(tr, index)}</div>` : ''}
         </div>
       </div>`;
     },
@@ -847,19 +1070,20 @@
 
     _scActionEditorHtml(action, index) {
       const editor = this._scEditorState();
-      const expanded = Number(editor?.expandedAction) === Number(index);
+      const expanded = editor?.expandedAction !== null && editor?.expandedAction !== undefined && Number(editor.expandedAction) === Number(index);
+      const justAdded = editor?._justAddedAction != null && Number(editor._justAddedAction) === Number(index);
       const visual = this._scActionVisual(action.type);
       const count = editor?.draft.config.actions.length || 0;
-      return `<div class="sc-action-item" data-sc-action-index="${index}">
+      return `<div class="sc-action-item${justAdded ? ' is-just-added' : ''}" data-sc-action-index="${index}">
         <div class="sc-action-card${expanded ? ' is-expanded' : ''}">
           <div class="sc-action-card__row">
             <button type="button" class="sc-action-icon" style="background:${visual.color}" title="${esc(this._scActionName(action.type))}" aria-label="${esc(this._scActionName(action.type))}" onclick="app._scToggleActionExpand(${index})">
-              <span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(visual.icon)}" data-fluent-size="20"></span></span>
+              <span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(visual.icon)}" data-fluent-size="19"></span></span>
             </button>
             <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleActionExpand(${index})">${this._scActionSummaryHtml(action)}</button>
             <div class="sc-action-card__controls">
-              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="app._scToggleActionExpand(${index})"><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
-              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="app._scRemoveAction(${index})"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="event.stopPropagation();app._scToggleActionExpand(${index})">'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'</button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="event.stopPropagation();app._scRemoveAction(${index})">'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'</button>
             </div>
           </div>
           ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form">
@@ -943,11 +1167,11 @@
         const action = item.kind === 'action' ? `app._scAddAction('${esc(item.value)}')` : `app._scAddTrigger('${esc(item.value)}')`;
         const glyph = item.icon === 'play'
           ? `<span class="sc-glyph sc-glyph--svg" aria-hidden="true">${PLAY_SVG}</span>`
-          : `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(item.icon)}" data-fluent-size="20"></span></span>`;
-        return `<button type="button" class="sc-lib-item" onclick="${action}">
+          : `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(item.icon)}" data-fluent-size="18"></span></span>`;
+        return `<button type="button" class="sc-lib-item" title="${esc(item.description || item.label)}" onclick="${action}">
           <span class="sc-lib-item__icon" style="background:${item.color}">${glyph}</span>
-          <span class="sc-lib-item__text"><span class="sc-lib-item__name">${esc(item.label)}</span>${item.description ? `<span class="sc-lib-item__desc">${esc(item.description)}</span>` : ''}</span>
-          <span class="sc-lib-item__add" aria-hidden="true"><span data-fluent-icon="add-16-regular" data-fluent-size="16"></span></span>
+          <span class="sc-lib-item__text"><span class="sc-lib-item__name">${esc(item.label)}</span></span>
+          <span class="sc-lib-item__add" aria-hidden="true"><span data-fluent-icon="add-16-regular" data-fluent-size="15"></span></span>
         </button>`;
       };
       return groups.map(group => `${group.title ? `<div class="sc-lib-section">${esc(t(group.title))}</div>` : ''}<div class="sc-lib-list">${group.items.map(itemHtml).join('')}</div>`).join('');
@@ -969,7 +1193,24 @@
       editor.libraryCategory = category;
       editor.tab = 'library';
       editor.panelMobileOpen = true;
-      this._renderShortcutEditor();
+      const root = document.getElementById('shortcutsRoot');
+      const panel = root?.querySelector('.sc-editor-panel');
+      if (panel) {
+        panel.querySelectorAll('.sc-cat').forEach(btn => {
+          btn.classList.toggle('is-active', btn.getAttribute('onclick')?.includes(`'${category}'`) || false);
+        });
+        const list = document.getElementById('scLibList');
+        if (list) {
+          setHTML(list, this._scLibraryListHtml());
+          window.FluentIcons?.mount?.(list);
+          if (!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches && list.animate) {
+            list.animate([{ opacity: 0.3, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 220, easing: 'ease-out' });
+          }
+        }
+        this._scSyncEditorChrome();
+      } else {
+        this._renderShortcutEditor();
+      }
     },
 
     _scSetEditorTab(tab) {
@@ -977,7 +1218,11 @@
       if (!editor) return;
       editor.tab = tab === 'info' ? 'info' : 'library';
       editor.panelMobileOpen = true;
-      this._renderShortcutEditor();
+      if (isMobileEditor()) {
+        this._refreshEditorPanelOnly();
+      } else {
+        this._renderShortcutEditor();
+      }
     },
 
     _scOpenLibrary() {
@@ -985,15 +1230,19 @@
       if (!editor) return;
       editor.tab = 'library';
       editor.panelMobileOpen = true;
-      this._renderShortcutEditor();
-      setTimeout(() => { document.getElementById('scLibSearch')?.focus?.(); }, 60);
+      if (isMobileEditor() && document.querySelector('#shortcutsRoot .sc-editor-panel')) {
+        this._refreshEditorPanelOnly();
+      } else {
+        this._renderShortcutEditor();
+      }
+      setTimeout(() => { if (editor.panelMobileOpen) document.getElementById('scLibSearch')?.focus?.({ preventScroll: true }); }, 320);
     },
 
     _scCloseEditorPanel() {
       const editor = this._scEditorState();
       if (!editor) return;
       editor.panelMobileOpen = false;
-      this._renderShortcutEditor();
+      this._scSyncEditorChrome();
     },
 
     _scEnsurePanelOpen() {
@@ -1011,21 +1260,22 @@
       return `<aside class="sc-editor-panel${editor.panelMobileOpen ? ' is-mobile-open' : ''}">
         <div class="sc-panel-head">
           <div class="sc-panel-seg" role="group">
-            <button type="button" class="${!isInfo ? 'is-active' : ''}" title="${esc(t('操作库'))}" aria-label="${esc(t('操作库'))}" onclick="app._scSetEditorTab('library')"><span data-fluent-icon="library-20-regular" data-fluent-size="20"></span></button>
-            <button type="button" class="${isInfo ? 'is-active' : ''}" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scSetEditorTab('info')"><span data-fluent-icon="info-20-regular" data-fluent-size="20"></span></button>
+            <span class="sc-panel-seg__thumb${isInfo ? ' is-right' : ''}" aria-hidden="true"></span>
+            <button type="button" class="${!isInfo ? 'is-active' : ''}" title="${esc(t('操作库'))}" aria-label="${esc(t('操作库'))}" onclick="app._scSetEditorTab('library')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 8h9M7.5 12h9M7.5 16h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+            <button type="button" class="${isInfo ? 'is-active' : ''}" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scSetEditorTab('info')">${(window.__CR_CONSOLE_PARTS && window.__CR_CONSOLE_PARTS._SC_ICONS?.info) || ''}</button>
           </div>
-          <button type="button" class="sc-panel-close" title="${esc(t('关闭'))}" aria-label="${esc(t('关闭'))}" onclick="app._scCloseEditorPanel()"><span data-fluent-icon="dismiss-16-regular" data-fluent-size="16"></span></button>
+          <button type="button" class="sc-panel-close" title="${esc(t('关闭'))}" aria-label="${esc(t('关闭'))}" onclick="app._scCloseEditorPanel()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
         </div>
         ${isInfo ? this._scInfoPanelHtml() : `
           <div class="sc-panel-search">
             <label class="sc-search sc-search--panel">
               <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
-              <input id="scLibSearch" type="search" value="${esc(editor.librarySearch)}" placeholder="${esc(t('搜索操作'))}" aria-label="${esc(t('搜索操作'))}" autocomplete="off" oninput="app._scFilterLibrary(this.value)">
+              <input id="scLibSearch" type="search" value="${esc(editor.librarySearch)}" placeholder="${esc(t('搜索'))}" aria-label="${esc(t('搜索'))}" autocomplete="off" oninput="app._scFilterLibrary(this.value)">
             </label>
           </div>
-          <div class="sc-cat-grid">
-            ${LIBRARY_CATEGORIES.map(([value, label, icon]) => `<button type="button" class="sc-cat${category === value ? ' is-active' : ''}" onclick="app._scSetLibraryCategory('${value}')">
-              <span class="sc-cat__icon" aria-hidden="true"><span data-fluent-icon="${icon}" data-fluent-size="20"></span></span>
+          <div class="sc-cat-grid" id="scCatGrid">
+            ${LIBRARY_CATEGORIES.map(([value, label, icon, color]) => `<button type="button" class="sc-cat${category === value ? ' is-active' : ''}" onclick="app._scSetLibraryCategory('${value}')">
+              <span class="sc-cat__icon" style="color:${color || 'var(--sc-blue)'}" aria-hidden="true"><span data-fluent-icon="${icon}" data-fluent-size="20"></span></span>
               <span>${esc(t(label))}</span>
             </button>`).join('')}
           </div>
@@ -1107,21 +1357,23 @@
             <p class="sc-canvas-empty__title">${t('添加第一个操作')}</p>
             <p class="sc-canvas-empty__desc">${t('从右侧操作库选择动作，或点击下方按钮开始搭建动作链。')}</p>
           </div>`;
-      const previewText = editor.previewText || '';
       const title = draft.name || '';
-      const gradient = `linear-gradient(135deg, #ff8a7a 0%, #ff6a5e 48%, #f2503f 100%)`;
+      const gradient = tileGradientFallback(draft);
+      const icoSvg = (key, fallback) => (window.__CR_CONSOLE_PARTS && window.__CR_CONSOLE_PARTS._SC_ICONS && window.__CR_CONSOLE_PARTS._SC_ICONS[key]) || fallback || '';
       setHTML(root, `
-        <div class="sc-workbench sc-workbench--editor">
+        <div class="sc-workbench sc-workbench--editor${editor._pushIn ? ' sc-editor-push-in' : ''}">
           <header class="sc-editor-top">
             <div class="sc-editor-top__left">
-              <div class="sc-window-dots" aria-hidden="true"><span class="is-red"></span><span class="is-yellow"></span><span class="is-green"></span></div>
+              <div class="sc-window-dots sc-editor-dots" aria-hidden="true"><span class="is-red" onclick="app._scCloseEditor()" title="${esc(t('返回'))}"></span><span class="is-yellow"></span><span class="is-green"></span></div>
+              <span class="sc-editor-layers" aria-hidden="true">${icoSvg('layers')}</span>
               <button type="button" class="sc-editor-back" title="${esc(t('返回资料库'))}" aria-label="${esc(t('返回资料库'))}" onclick="app._scCloseEditor()">${BACK_SVG}</button>
-              <span class="sc-editor-icon" style="--sc-tile-bg:${gradient}">${this._scTileIconHtml(draft)}</span>
+              <span class="sc-editor-icon" style="--sc-tile-bg:${gradient}" onclick="app._scToggleEditorInfo()" role="button" tabindex="0" aria-label="${esc(t('快捷指令信息'))}">${this._scTileIconHtml(draft)}</span>
               <input id="scEditorTitleInput" class="sc-editor-title" type="text" maxlength="255" value="${esc(title)}" placeholder="${esc(t('标题'))}" aria-label="${esc(t('快捷指令名称'))}" oninput="app._scSetMeta('name', this.value);app._scResizeEditorTitle(this)">
+              <button type="button" class="sc-editor-title-caret" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scToggleEditorInfo()"><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="14"></span></button>
             </div>
             <div class="sc-editor-top__right">
               <button type="button" class="sc-editor-save" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? esc(t('保存中...')) : esc(t('保存'))}</button>
-              <button type="button" class="sc-editor-round" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()"><span data-fluent-icon="share-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
+              <button type="button" class="sc-editor-round" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()">${icoSvg('share')}</button>
               <button type="button" class="sc-editor-round sc-editor-round--play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="app._scRunFromEditor()">${PLAY_SVG}</button>
             </div>
           </header>
@@ -1131,33 +1383,32 @@
               <div class="sc-canvas-inner">
                 <div class="sc-comment-card">
                   <div class="sc-comment-card__head">
-                    <span class="sc-comment-card__glyph" aria-hidden="true"><span data-fluent-icon="line-horizontal-3-16-regular" data-fluent-size="18"></span></span>
+                    <span class="sc-comment-card__glyph" aria-hidden="true">${icoSvg('comment')}</span>
                     <span class="sc-comment-card__title">${t('注释')}</span>
+                    <button type="button" class="sc-comment-card__close" title="${esc(t('清空注释'))}" aria-label="${esc(t('清空注释'))}" onclick="app._scClearComment()">${icoSvg('close')}</button>
                   </div>
-                  <textarea class="sc-comment-card__input" rows="2" placeholder="${esc(t('输入注释...'))}" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea>
+                  <textarea class="sc-comment-card__input" rows="1" placeholder="${esc(t('输入注释...'))}" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea>
                 </div>
                 <div class="sc-canvas-cards">
-                  ${triggersHtml}
-                  ${actionsHtml}
+                  ${this._scCanvasCardsHtml()}
                 </div>
-                <button type="button" class="sc-add-action" onclick="app._scOpenLibrary()">
-                  <span class="sc-add-action__plus" aria-hidden="true">${PLUS_INLINE}</span>
-                  <span>${t('添加操作')}</span>
-                </button>
               </div>
             </main>
             ${this._scLibraryPanelHtml()}
+            <button type="button" class="sc-editor-backdrop${editor.panelMobileOpen ? ' is-visible' : ''}" aria-label="${esc(t('关闭面板'))}" onclick="app._scCloseEditorPanel()"></button>
           </div>
           <div class="sc-editor-mobilebar">
+            <div class="sc-mobilebar__grabber" aria-hidden="true"><span></span></div>
             <label class="sc-mobilebar__search">
               <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
               <input type="search" readonly placeholder="${esc(t('搜索'))}" aria-label="${esc(t('搜索操作'))}" onclick="app._scOpenLibrary()">
+              <span class="sc-search__mic" aria-hidden="true">${icoSvg('mic')}</span>
             </label>
             <div class="sc-mobilebar__row">
-              <button type="button" title="${esc(t('撤销'))}" aria-label="${esc(t('撤销'))}" onclick="app._scUndo()" ${(editor.history || []).length ? '' : 'disabled'}><span data-fluent-icon="arrow-reply-16-regular" data-fluent-size="20" aria-hidden="true"></span></button>
-              <button type="button" title="${esc(t('重做'))}" aria-label="${esc(t('重做'))}" onclick="app._scRedo()" ${(editor.future || []).length ? '' : 'disabled'}><span data-fluent-icon="arrow-clockwise-16-regular" data-fluent-size="20" aria-hidden="true"></span></button>
-              <button type="button" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scSetEditorTab('info')"><span data-fluent-icon="info-20-regular" data-fluent-size="22" aria-hidden="true"></span></button>
-              <button type="button" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()"><span data-fluent-icon="share-20-regular" data-fluent-size="22" aria-hidden="true"></span></button>
+              <button type="button" data-sc-act="undo" title="${esc(t('撤销'))}" aria-label="${esc(t('撤销'))}" onclick="app._scUndo()" ${(editor.history || []).length ? '' : 'disabled'}>${icoSvg('undo')}</button>
+              <button type="button" data-sc-act="redo" title="${esc(t('重做'))}" aria-label="${esc(t('重做'))}" onclick="app._scRedo()" ${(editor.future || []).length ? '' : 'disabled'}>${icoSvg('redo')}</button>
+              <button type="button" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scSetEditorTab('info')">${icoSvg('info')}</button>
+              <button type="button" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()">${icoSvg('share')}</button>
               <button type="button" class="sc-mobilebar__play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="app._scRunFromEditor()">${PLAY_SVG}</button>
             </div>
           </div>
@@ -1165,8 +1416,81 @@
       window.FluentIcons?.mount?.(root);
       const titleInput = document.getElementById('scEditorTitleInput');
       if (titleInput) {
-        const len = String(titleInput.value || '').length;
-        titleInput.style.width = `${Math.min(520, Math.max(120, len * 24 + 40))}px`;
+        this._scResizeEditorTitle(titleInput);
+      }
+      this._scBindEditorGestures();
+      editor._pushIn = false;
+    },
+
+    _scToggleEditorInfo() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      if (editor.tab === 'info' && (editor.panelMobileOpen || !isMobileEditor())) {
+        if (isMobileEditor()) { this._scCloseEditorPanel(); return; }
+      }
+      editor.tab = 'info';
+      editor.panelMobileOpen = true;
+      if (isMobileEditor()) {
+        this._refreshEditorPanelOnly();
+      } else {
+        this._renderShortcutEditor();
+      }
+    },
+
+    _scClearComment() {
+      const editor = this._scEditorState();
+      if (!editor) return;
+      this._scPushHistory();
+      editor.draft.description = '';
+      this._scSyncEditorChrome();
+    },
+
+    _refreshEditorPanelOnly() {
+      const editor = this._scEditorState();
+      const root = document.getElementById('shortcutsRoot');
+      const panel = root?.querySelector('.sc-editor-panel');
+      if (!editor || !panel) { this._renderShortcutEditor(); return; }
+      const html = this._scLibraryPanelHtml();
+      const tmp = document.createElement('div');
+      setHTML(tmp, html);
+      panel.replaceWith(tmp.firstElementChild);
+      window.FluentIcons?.mount?.(root);
+      this._scSyncEditorChrome();
+      if (editor.tab !== 'info' && editor.libraryCategory === 'all' && !editor.librarySearch) {
+        setTimeout(() => { if (editor.panelMobileOpen) document.getElementById('scLibSearch')?.focus?.(); }, 260);
+      }
+    },
+
+    _scBindEditorGestures() {
+      const bar = document.querySelector('#shortcutsRoot .sc-editor-mobilebar');
+      if (!bar || bar.dataset.gestureBound === '1') return;
+      bar.dataset.gestureBound = '1';
+      let startY = null;
+      bar.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        startY = e.touches[0].clientY;
+      }, { passive: true });
+      bar.addEventListener('touchmove', (e) => {
+        if (startY === null || !isMobileEditor()) return;
+        const dy = startY - e.touches[0].clientY;
+        if (dy > 28) {
+          startY = null;
+          this._scOpenLibrary();
+        }
+      }, { passive: true });
+      bar.addEventListener('touchend', () => { startY = null; }, { passive: true });
+      if (!this._scEscBound) {
+        this._scEscBound = true;
+        document.addEventListener('keydown', (e) => {
+          if (e.key !== 'Escape') return;
+          const ed = this._scEditorState?.();
+          if (!ed || this.currentPage !== 'shortcuts') return;
+          // 若有弹窗（删除确认/运行框等）由弹窗自身处理 Esc
+          if (document.querySelector('blora-dialog[open]')) return;
+          e.preventDefault();
+          if (ed.panelMobileOpen && isMobileEditor()) this._scCloseEditorPanel();
+          else this._scCloseEditor();
+        });
       }
     },
 
@@ -1271,9 +1595,20 @@
     },
 
     _scCloseEditor() {
+      const root = document.getElementById('shortcutsRoot');
+      const workbench = root?.querySelector('.sc-workbench--editor');
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       this._shortcutEditor = null;
       this._shortcutEditorDialog = null;
+      if (workbench && root && !reduceMotion) {
+        const cloneEl = workbench.cloneNode(true);
+        cloneEl.style.cssText = 'position:fixed;inset:0;z-index:901;pointer-events:none;animation:sc-editor-pop-out 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards;';
+        document.body.appendChild(cloneEl);
+        setTimeout(() => cloneEl.remove(), 320);
+      }
       this._renderShortcuts();
+      const lib = root?.querySelector('.sc-workbench--library');
+      if (lib) lib.classList.add('sc-library-pop-in');
     },
 
     async _scSaveEditor(options = {}) {

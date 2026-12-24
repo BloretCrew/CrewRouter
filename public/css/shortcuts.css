@@ -804,26 +804,31 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: #1c1c1e;
+  background: #1e1e1e;
   color: #f5f5f7;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
   color-scheme: dark;
-  --sc-bg: #1c1c1e;
-  --sc-sidebar: #252527;
-  --sc-panel: #2c2c2e;
+  --sc-bg: #1e1e1e;
+  --sc-sidebar: rgba(38, 38, 40, 0.82);
+  --sc-panel: #252527;
   --sc-panel-2: #3a3a3c;
   --sc-card: #2c2c2e;
   --sc-card-2: #38383a;
   --sc-line: rgba(255, 255, 255, 0.08);
+  --sc-glass-bg: rgba(255, 255, 255, 0.09);
+  --sc-glass-border: rgba(255, 255, 255, 0.14);
+  --sc-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --sc-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --sc-spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --sc-text: #f5f5f7;
   --sc-text-2: #a1a1a6;
-  --sc-text-3: #7c7c82;
+  --sc-text-3: #8e8e93;
   --sc-blue: #0a84ff;
   --sc-blue-soft: rgba(10, 132, 255, 0.22);
   --sc-red: #ff453a;
   --sc-yellow: #ffd60a;
   --sc-green: #30d158;
-  --sc-radius: 22px;
+  --sc-radius: 20px;
 }
 #shortcutsRoot.sc-shell, #shortcutsRoot { height: 100%; min-height: 0; width: 100%; }
 .sc-workbench {
@@ -838,6 +843,23 @@
   font-size: 14px;
   line-height: 1.45;
   box-sizing: border-box;
+  animation: sc-page-enter 0.26s var(--sc-spring) both;
+}
+@keyframes sc-page-enter {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes sc-tile-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sc-card-pop {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sc-expand-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .sc-workbench *, .sc-workbench *::before, .sc-workbench *::after { box-sizing: border-box; }
 .sc-workbench button { font-family: inherit; }
@@ -864,15 +886,42 @@
 
 /* ---------- 资料库侧栏 ---------- */
 .sc-sidebar {
-  flex: 0 0 268px;
-  width: 268px;
+  flex: 0 0 264px;
+  width: 264px;
   display: flex;
   flex-direction: column;
   background: var(--sc-sidebar);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
   min-height: 0;
   z-index: 5;
+  transition: flex-basis 0.28s var(--sc-spring), width 0.28s var(--sc-spring), opacity 0.2s ease, transform 0.28s var(--sc-spring);
 }
+.sc-workbench--library.is-sidebar-collapsed .sc-sidebar {
+  flex-basis: 0;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  border-right-color: transparent;
+  pointer-events: none;
+}
+.sc-toolbar__expand {
+  display: none;
+  width: 34px; height: 34px;
+  border: 1px solid var(--sc-glass-border);
+  border-radius: 50%;
+  background: var(--sc-glass-bg);
+  box-shadow: var(--sc-glass-highlight);
+  color: #e5e5ea;
+  align-items: center; justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, transform 0.16s var(--sc-spring);
+}
+.sc-toolbar__expand:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.sc-toolbar__expand:active { transform: scale(0.92); }
+.sc-workbench--library.is-sidebar-collapsed .sc-toolbar__expand { display: inline-flex; }
 .sc-sidebar__top {
   display: flex;
   align-items: center;
@@ -889,13 +938,15 @@
 .sc-sidebar__tool {
   width: 34px; height: 34px;
   display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--sc-glass-border); border-radius: 50%;
+  background: var(--sc-glass-bg);
+  box-shadow: var(--sc-glass-highlight);
   color: #d1d1d6;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.16s ease, transform 0.16s var(--sc-spring), color 0.16s ease;
 }
 .sc-sidebar__tool:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.sc-sidebar__tool:active { transform: scale(0.92); }
 .sc-sidebar__nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .sc-sidebar__section {
   padding: 16px 12px 6px;
@@ -970,45 +1021,62 @@
 }
 .sc-toolbar__actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .sc-toolbar__add {
-  width: 38px; height: 38px;
-  border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  width: 36px; height: 36px;
+  border: 1px solid var(--sc-glass-border); border-radius: 50%;
+  background: var(--sc-glass-bg);
+  box-shadow: var(--sc-glass-highlight);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   color: #e5e5ea;
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.16s ease, transform 0.16s var(--sc-spring);
 }
-.sc-toolbar__add:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
-.sc-toolbar__add svg { width: 20px; height: 20px; }
+.sc-toolbar__add:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.sc-toolbar__add:active { transform: scale(0.92); }
+.sc-toolbar__add svg { width: 19px; height: 19px; }
 .sc-view-toggle {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--sc-glass-border);
+  background: var(--sc-glass-bg);
+  box-shadow: var(--sc-glass-highlight);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
 }
 .sc-view-toggle button {
-  width: 34px; height: 30px;
+  width: 34px; height: 28px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 999px;
   background: transparent;
   color: #a1a1a6;
   cursor: pointer;
+  transition: background 0.18s var(--sc-spring), color 0.15s ease, transform 0.14s var(--sc-spring);
 }
+.sc-view-toggle button:active { transform: scale(0.92); }
 .sc-view-toggle button.is-active { background: rgba(255, 255, 255, 0.22); color: #fff; }
 .sc-view-toggle button .fluent-icon { width: 18px; height: 18px; }
 .sc-search {
   position: relative;
   display: flex;
   align-items: center;
-  height: 38px;
+  height: 36px;
   min-width: 220px;
   padding: 0 14px 0 34px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid var(--sc-glass-border);
+  background: var(--sc-glass-bg);
+  box-shadow: var(--sc-glass-highlight);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   color: #a1a1a6;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
+.sc-search:focus-within { border-color: rgba(10, 132, 255, 0.6); background: rgba(255, 255, 255, 0.12); }
+.sc-search__mic { display: none; color: #a1a1a6; flex-shrink: 0; margin-left: 6px; }
 .sc-search__icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; display: inline-flex; color: #a1a1a6; }
 .sc-search__icon svg { width: 17px; height: 17px; }
 .sc-search input {
@@ -1043,29 +1111,35 @@
 /* ---------- 网格卡片 ---------- */
 .sc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 16px;
   align-content: start;
 }
-.sc-grid--templates { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.sc-grid--templates { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .sc-tile {
   position: relative;
-  min-height: 156px;
+  min-height: 124px;
   border-radius: var(--sc-radius);
   background: var(--sc-tile-bg, linear-gradient(135deg, #7c8cff, #5e5ce6));
   overflow: visible;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset;
+  transition: transform 0.22s var(--sc-spring), box-shadow 0.22s var(--sc-spring), filter 0.18s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 4px 16px rgba(0, 0, 0, 0.22);
+  animation: sc-tile-in 0.34s var(--sc-spring) backwards;
+  animation-delay: calc(var(--sc-stagger, 0) * 22ms);
 }
-.sc-tile:hover { transform: translateY(-1px); }
+.sc-tile:hover {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 12px 28px rgba(0, 0, 0, 0.34);
+}
+.sc-tile:active { transform: scale(0.965); }
 .sc-tile__main {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   width: 100%;
   height: 100%;
-  min-height: 156px;
-  padding: 18px 20px 16px;
+  min-height: 124px;
+  padding: 16px 18px 15px;
   border: 0;
   border-radius: var(--sc-radius);
   background: transparent;
@@ -1078,21 +1152,21 @@
 .sc-tile__top { display: flex; align-items: flex-start; justify-content: space-between; width: 100%; }
 .sc-tile__icon {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px;
-  border-radius: 10px;
+  width: 28px; height: 28px;
+  border-radius: 8px;
   color: #fff;
-  font-size: 26px;
+  font-size: 24px;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.16));
 }
-.sc-tile__icon .sc-glyph { font-size: 26px; }
+.sc-tile__icon .sc-glyph { font-size: 24px; }
 .sc-tile__name {
   margin-top: auto;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   line-height: 1.25;
   color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1135,36 +1209,43 @@
 }
 .sc-tile__play {
   position: absolute;
-  top: 14px; right: 56px;
-  width: 34px; height: 34px;
+  top: 12px; right: 50px;
+  width: 32px; height: 32px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.26);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: #fff;
   cursor: pointer;
   opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 0.15s, transform 0.15s, background 0.15s;
+  transform: scale(0.84);
+  transition: opacity 0.18s ease, transform 0.2s var(--sc-spring-bounce), background 0.15s ease;
 }
-.sc-tile__play svg { width: 18px; height: 18px; margin-left: 2px; }
+.sc-tile__play svg { width: 16px; height: 16px; margin-left: 2px; }
 .sc-tile:hover .sc-tile__play, .sc-tile:focus-within .sc-tile__play { opacity: 1; transform: scale(1); }
-.sc-tile__play:hover { background: rgba(255, 255, 255, 0.42); }
+.sc-tile__play:hover { background: rgba(255, 255, 255, 0.42); transform: scale(1.06); }
+.sc-tile__play:active { transform: scale(0.9); }
 .sc-tile__more {
   position: absolute;
-  top: 14px; right: 14px;
-  width: 34px; height: 34px;
+  top: 12px; right: 12px;
+  width: 32px; height: 32px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: #fff;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s, background 0.15s;
+  transform: scale(0.84);
+  transition: opacity 0.18s ease, transform 0.2s var(--sc-spring-bounce), background 0.15s ease;
 }
-.sc-tile:hover .sc-tile__more, .sc-tile:focus-within .sc-tile__more { opacity: 1; }
-.sc-tile__more:hover { background: rgba(255, 255, 255, 0.36); }
+.sc-tile:hover .sc-tile__more, .sc-tile:focus-within .sc-tile__more { opacity: 1; transform: scale(1); }
+.sc-tile__more:hover { background: rgba(255, 255, 255, 0.36); transform: scale(1.06); }
+.sc-tile__more:active { transform: scale(0.9); }
 .sc-tile__menu {
   position: absolute;
   z-index: 30;
@@ -1357,45 +1438,63 @@
 .sc-editor-back:hover { background: rgba(255, 255, 255, 0.1); }
 .sc-editor-back svg { width: 22px; height: 22px; }
 .sc-editor-icon {
-  width: 34px; height: 34px; border-radius: 9px;
+  width: 28px; height: 28px; border-radius: 7px;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--sc-tile-bg, linear-gradient(135deg, #ff8a7a, #f2503f));
   color: #fff; flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.16s var(--sc-spring);
 }
-.sc-editor-icon .sc-glyph { font-size: 20px; }
+.sc-editor-icon:active { transform: scale(0.92); }
+.sc-editor-icon .sc-glyph { font-size: 16px; }
 .sc-editor-title {
   border: 0; background: transparent;
-  color: #fff; font-size: 17px; font-weight: 700;
-  letter-spacing: -0.01em;
-  padding: 6px 8px; margin: 0;
+  color: #fff; font-size: 16px; font-weight: 700;
+  letter-spacing: -0.015em;
+  padding: 5px 6px; margin: 0;
   border-radius: 8px;
-  min-width: 120px; max-width: 520px;
+  min-width: 90px; max-width: 480px;
   outline: none;
   text-overflow: ellipsis;
 }
 .sc-editor-title::placeholder { color: #636366; }
 .sc-editor-title:focus { background: rgba(255, 255, 255, 0.08); }
-.sc-editor-top__right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.sc-editor-title-caret {
+  width: 22px; height: 22px;
+  border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #a1a1a6;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.sc-editor-title-caret:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.sc-editor-top__right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .sc-editor-save {
-  min-height: 34px; padding: 0 16px;
+  min-height: 32px; padding: 0 15px;
   border: 0; border-radius: 999px;
   background: var(--sc-blue); color: #fff;
-  font-size: 13.5px; font-weight: 600; cursor: pointer;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s var(--sc-spring);
 }
 .sc-editor-save:hover { background: #1f8fff; }
+.sc-editor-save:active { transform: scale(0.95); }
 .sc-editor-round {
-  width: 38px; height: 38px;
+  width: 34px; height: 34px;
   display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--sc-glass-border); border-radius: 50%;
+  background: var(--sc-glass-bg);
+  box-shadow: var(--sc-glass-highlight);
   color: #fff; cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.15s ease, transform 0.16s var(--sc-spring);
 }
-.sc-editor-round:hover { background: rgba(255, 255, 255, 0.2); }
-.sc-editor-round svg { width: 20px; height: 20px; }
-.sc-editor-round--play { background: #fff; color: #1c1c1e; }
-.sc-editor-round--play:hover { background: #e5e5ea; }
-.sc-editor-round--play svg { width: 20px; height: 20px; }
+.sc-editor-round:hover { background: rgba(255, 255, 255, 0.18); }
+.sc-editor-round:active { transform: scale(0.9); }
+.sc-editor-round svg { width: 17px; height: 17px; }
+.sc-editor-round--play { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.sc-editor-round--play:hover { background: rgba(255, 255, 255, 0.28); }
+.sc-editor-round--play svg { width: 17px; height: 17px; margin-left: 2px; }
 .sc-editor-error { margin: 10px 20px 0; padding: 10px 14px; border-radius: 12px; background: rgba(255, 69, 58, 0.16); color: #ff6961; font-size: 13px; flex-shrink: 0; }
 .sc-editor-body { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; }
 .sc-editor-canvas {
@@ -1421,60 +1520,90 @@
 .sc-canvas-empty__title { margin: 0; font-size: 16px; font-weight: 600; color: #fff; }
 .sc-canvas-empty__desc { margin: 0; font-size: 13px; line-height: 1.5; }
 
-/* 注释卡片（黄色半透明） */
+/* 注释卡片（琥珀暗棕） */
 .sc-comment-card {
-  border-radius: 20px;
-  background: #2d2a1c;
-  border: 1px solid rgba(255, 214, 10, 0.12);
-  padding: 14px 16px 14px;
+  border-radius: 16px;
+  background: rgba(56, 44, 18, 0.72);
+  border: 1px solid rgba(255, 214, 10, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 214, 10, 0.08);
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.sc-comment-card__head { display: flex; align-items: center; gap: 8px; color: var(--sc-yellow); }
+.sc-comment-card__head { display: flex; align-items: center; gap: 8px; color: #ffd60a; }
 .sc-comment-card__glyph { display: inline-flex; }
-.sc-comment-card__title { font-size: 14px; font-weight: 700; }
+.sc-comment-card__title { font-size: 13.5px; font-weight: 700; }
 .sc-comment-card__input {
   width: 100%;
-  min-height: 58px;
+  min-height: 46px;
   resize: vertical;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(0, 0, 0, 0.14);
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(0, 0, 0, 0.2);
   color: #f5f5f7;
   font-family: inherit;
   font-size: 13.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   outline: none;
+  transition: border-color 0.15s ease;
 }
 .sc-comment-card__input::placeholder { color: #8e8e93; }
-.sc-comment-card__input:focus { border-color: rgba(255, 214, 10, 0.5); }
+.sc-comment-card__input:focus { border-color: rgba(255, 214, 10, 0.45); }
 
-.sc-canvas-cards { display: flex; flex-direction: column; gap: 12px; }
-.sc-action-item, .sc-trigger-item { min-width: 0; }
+.sc-canvas-cards { display: flex; flex-direction: column; gap: 0; }
+.sc-action-item, .sc-trigger-item {
+  position: relative;
+  min-width: 0;
+  margin-bottom: 10px;
+}
+.sc-action-item.is-just-added {
+  animation: sc-card-pop 0.32s var(--sc-spring-bounce) both;
+}
+.sc-action-item + .sc-action-item,
+.sc-trigger-item + .sc-action-item {
+  margin-top: 10px;
+}
+.sc-action-item + .sc-action-item::before,
+.sc-trigger-item + .sc-action-item::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 1px;
+  pointer-events: none;
+}
 .sc-action-card {
-  border-radius: 18px;
+  border-radius: 14px;
   background: var(--sc-card);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.18);
   color: var(--sc-text);
   margin: 0;
   padding: 0;
   display: block;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
-#shortcutsPage .sc-action-card--trigger { background: #29292b; border-style: dashed; border-color: rgba(255, 255, 255, 0.13); padding: 0; margin: 0; }
-.sc-action-card.is-expanded { background: #313134; border-color: rgba(255, 255, 255, 0.1); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); }
+#shortcutsPage .sc-action-card--trigger { background: #262628; border-style: dashed; border-color: rgba(255, 255, 255, 0.15); padding: 0; margin: 0; }
+.sc-action-card.is-expanded { background: #313134; border-color: rgba(255, 255, 255, 0.12); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.28); }
 .sc-action-card.is-disabled { opacity: 0.55; }
-.sc-action-card__row { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 10px; min-height: 56px; }
+.sc-action-card__row { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 10px; min-height: 46px; }
 .sc-action-icon {
-  flex: 0 0 36px;
-  width: 36px; height: 36px;
-  border: 0; border-radius: 9px;
+  flex: 0 0 28px;
+  width: 28px; height: 28px;
+  border: 0; border-radius: 7px;
   display: inline-flex; align-items: center; justify-content: center;
   color: #fff; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.15s var(--sc-spring);
 }
-.sc-action-icon .sc-glyph { font-size: 20px; }
+.sc-action-icon:active { transform: scale(0.9); }
+.sc-action-icon .sc-glyph { font-size: 16px; }
 .sc-action-card__summary {
   flex: 1 1 auto;
   min-width: 0;
@@ -1515,25 +1644,32 @@
 }
 .sc-enabled-check input { accent-color: var(--sc-blue); margin: 0; }
 .sc-circle-btn {
-  width: 28px; height: 28px;
+  width: 22px; height: 22px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.12);
   color: #a1a1a6;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s var(--sc-spring);
 }
-.sc-circle-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-.sc-circle-btn--chevron { color: var(--sc-blue); background: transparent; }
-.sc-circle-btn--chevron .fluent-icon { transition: transform 0.16s; }
+.sc-circle-btn:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.sc-circle-btn:active { transform: scale(0.88); }
+.sc-circle-btn--chevron {
+  width: 22px; height: 22px;
+  color: var(--sc-blue);
+  background: transparent;
+  border: 1.5px solid rgba(10, 132, 255, 0.72);
+}
+.sc-circle-btn--chevron .fluent-icon { transition: transform 0.22s var(--sc-spring); }
+.sc-circle-btn--chevron.is-open { background: var(--sc-blue-soft); }
 .sc-circle-btn--chevron.is-open .fluent-icon { transform: rotate(90deg); }
 .sc-circle-btn--chevron:hover { background: var(--sc-blue-soft); color: #6cb4ff; }
-.sc-circle-btn--remove:hover { background: rgba(255, 69, 58, 0.2); color: #ff6961; }
+.sc-circle-btn--remove:hover { background: rgba(255, 69, 58, 0.22); color: #ff6961; }
 .sc-action-card__body {
-  padding: 4px 16px 16px 56px;
+  padding: 12px 14px 14px 48px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   margin-top: 2px;
-  padding-top: 14px;
+  animation: sc-expand-in 0.22s var(--sc-spring) both;
 }
 .sc-action-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
 .sc-action-meta__id { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sc-text-2); }
@@ -1693,34 +1829,36 @@
   font-size: 12px;
   font-weight: 600;
 }
-.sc-lib-list { display: flex; flex-direction: column; gap: 4px; }
+.sc-lib-list { display: flex; flex-direction: column; gap: 5px; }
 .sc-lib-item {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.045);
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 11px;
+  background: #2c2c2e;
   color: #f2f2f7;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s;
+  transition: background 0.15s ease, transform 0.15s var(--sc-spring);
 }
-.sc-lib-item:hover { background: rgba(255, 255, 255, 0.11); }
+.sc-lib-item:hover { background: #38383a; }
+.sc-lib-item:active { transform: scale(0.98); }
 .sc-lib-item__icon {
-  flex: 0 0 30px;
-  width: 30px; height: 30px; border-radius: 8px;
+  flex: 0 0 26px;
+  width: 26px; height: 26px; border-radius: 7px;
   display: inline-flex; align-items: center; justify-content: center;
   color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
-.sc-lib-item__icon .sc-glyph { font-size: 18px; }
-.sc-lib-item__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sc-lib-item__icon .sc-glyph { font-size: 16px; }
+.sc-lib-item__text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 .sc-lib-item__name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-lib-item__desc { font-size: 11.5px; color: var(--sc-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-lib-item__add { color: #636366; display: inline-flex; flex-shrink: 0; }
-.sc-lib-item:hover .sc-lib-item__add { color: var(--sc-blue); }
+.sc-lib-item__add { color: #636366; display: inline-flex; flex-shrink: 0; opacity: 0; transition: opacity 0.15s ease, color 0.15s ease; }
+.sc-lib-item:hover .sc-lib-item__add { opacity: 1; color: var(--sc-blue); }
 .sc-lib-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 12px; color: var(--sc-text-3); font-size: 13px; }
 
 /* 信息 / 预览面板 */
@@ -1946,4 +2084,1014 @@
 .sc-editor-panel .sc-info-panel { flex: 1 1 auto; min-height: 0; height: auto; }
 @media (max-width: 900px) {
   .sc-editor-panel .sc-panel-close { display: inline-flex; }
+}
+
+/* =========================================================================
+   Apple Shortcuts 复刻增强（覆盖液态玻璃输入框、对齐截图、过渡动画）
+   ========================================================================= */
+
+/* 1. 作为独立 macOS 窗口铺满视口，避免外层控制台侧栏混入 */
+#shortcutsPage.active {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #1e1e1e;
+  overflow: hidden;
+}
+.blora-page:has(#shortcutsPage.active) > .lg-wallpaper { opacity: 0 !important; }
+
+#shortcutsPage {
+  --sc-bg: #1f1f1e;
+  --sc-sidebar: #262625;
+  --sc-panel: #232322;
+  --sc-card: #2d2d2c;
+  --sc-card-2: #383837;
+  --sc-blue: #0a84ff;
+  --sc-glass-bg: rgba(255, 255, 255, 0.085);
+  --sc-glass-border: rgba(255, 255, 255, 0.075);
+  --sc-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --sc-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --sc-spring-bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+#shortcutsRoot,
+#shortcutsRoot .sc-workbench { border-radius: 0; }
+
+/* 2. 输入控件恢复暗色质感（特异性高于 liquid-glass / console-blora） */
+body.blora-page #shortcutsPage .sc-workbench :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), textarea, select) {
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image: none;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  box-shadow: none;
+  color: #f5f5f7;
+  -webkit-text-fill-color: #f5f5f7;
+  font-family: inherit;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+body.blora-page #shortcutsPage .sc-workbench :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select):hover {
+  background-color: rgba(255, 255, 255, 0.09);
+  background-image: none;
+}
+body.blora-page #shortcutsPage .sc-workbench :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select):focus,
+body.blora-page #shortcutsPage .sc-workbench :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select):focus-visible {
+  background-color: rgba(255, 255, 255, 0.09);
+  background-image: none;
+  outline: none;
+  border-color: rgba(10, 132, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.2);
+}
+body.blora-page #shortcutsPage .sc-workbench input::placeholder,
+body.blora-page #shortcutsPage .sc-workbench textarea::placeholder {
+  color: rgba(235, 235, 245, 0.38);
+  -webkit-text-fill-color: rgba(235, 235, 245, 0.38);
+}
+
+/* 搜索框：圆角胶囊，内部 input 透明无边框 */
+body.blora-page #shortcutsPage label.sc-search {
+  border: 1px solid var(--sc-glass-border);
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: var(--sc-glass-highlight);
+  border-radius: 999px;
+}
+body.blora-page #shortcutsPage label.sc-search:hover,
+body.blora-page #shortcutsPage label.sc-search:focus-within {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+body.blora-page #shortcutsPage .sc-search > input:not([type='checkbox']):not([type='radio']):not([type='range']),
+body.blora-page #shortcutsPage .sc-search > input:not([type='checkbox']):not([type='radio']):not([type='range']):hover,
+body.blora-page #shortcutsPage .sc-search > input:not([type='checkbox']):not([type='radio']):not([type='range']):focus {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  height: 100%;
+  padding: 0;
+  font-size: 14px;
+  color: #f5f5f7;
+}
+
+/* 标题输入框：透明、像标签文字 */
+body.blora-page #shortcutsPage .sc-editor-title:not([type='checkbox']):not([type='radio']):not([type='range']),
+body.blora-page #shortcutsPage .sc-editor-title:not([type='checkbox']):not([type='radio']):not([type='range']):hover {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding: 4px 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+body.blora-page #shortcutsPage .sc-editor-title:not([type='checkbox']):not([type='radio']):not([type='range']):focus {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+body.blora-page #shortcutsPage .sc-editor-title::placeholder { color: rgba(235, 235, 245, 0.35); }
+
+/* 表单 select 与展开区控件深色化 */
+#shortcutsPage .sc-workbench select.rg-editor__select {
+  background: #1f1f1f;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f2f2f7;
+  border-radius: 10px;
+  min-height: 36px;
+  padding: 6px 10px;
+  appearance: auto;
+}
+#shortcutsPage .sc-workbench select.rg-editor__select option { background: #2c2c2e; color: #fff; }
+
+/* 复选框样式：iOS 开关感 */
+#shortcutsPage .sc-workbench input[type='checkbox'] {
+  accent-color: #0a84ff;
+  width: 16px;
+  height: 16px;
+  box-shadow: none;
+}
+
+/* 按钮不被外层 lg-page button 规则覆盖 */
+#shortcutsPage .sc-workbench button:not(.blora-button) {
+  box-shadow: none;
+}
+#shortcutsPage .sc-workbench .sc-action-card button,
+#shortcutsPage .sc-workbench .sc-tile button,
+#shortcutsPage .sc-workbench .sc-lib-item { text-transform: none; }
+
+/* 3. 资料库侧栏（macOS 截图复刻） */
+#shortcutsPage .sc-sidebar {
+  flex: 0 0 284px;
+  width: 284px;
+  background: #262625;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: hidden;
+}
+#shortcutsPage .sc-sidebar__inner {
+  width: 284px;
+  min-width: 284px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transition: opacity 0.24s ease, transform 0.34s var(--sc-spring);
+}
+#shortcutsPage .sc-workbench--library.is-sidebar-collapsed .sc-sidebar {
+  flex-basis: 0;
+  width: 0;
+  border-right-color: transparent;
+}
+#shortcutsPage .sc-workbench--library.is-sidebar-collapsed .sc-sidebar__inner {
+  opacity: 0;
+  transform: translateX(-24px);
+  pointer-events: none;
+}
+#shortcutsPage .sc-sidebar__top { padding: 18px 16px 8px 22px; min-height: 64px; }
+#shortcutsPage .sc-window-dots { gap: 9px; }
+#shortcutsPage .sc-window-dots span { width: 13px; height: 13px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.15); }
+#shortcutsPage .sc-window-dots span[title] { cursor: pointer; }
+#shortcutsPage .sc-sidebar__tool { width: 38px; height: 38px; color: #e5e5ea; }
+#shortcutsPage .sc-sidebar__tool svg { width: 19px; height: 19px; }
+#shortcutsPage .sc-sidebar__tool:hover svg { transform: scale(1.06); transition: transform 0.2s var(--sc-spring-bounce); }
+#shortcutsPage .sc-sidebar__nav { padding: 10px 12px 12px; gap: 3px; }
+#shortcutsPage .sc-sidebar__item {
+  position: relative;
+  min-height: 42px;
+  padding: 9px 13px;
+  border-radius: 11px;
+  color: #ececf1;
+  font-size: 14.5px;
+  font-weight: 500;
+  transition: background-color 0.2s ease, transform 0.16s var(--sc-spring);
+}
+#shortcutsPage .sc-sidebar__item:active { transform: scale(0.985); }
+#shortcutsPage .sc-sidebar__item.is-active { background: rgba(255, 255, 255, 0.115); color: #fff; }
+#shortcutsPage .sc-sidebar__item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  width: 3px; height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: #0a84ff;
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity 0.2s, transform 0.28s var(--sc-spring);
+}
+#shortcutsPage .sc-sidebar__item.is-active::before { opacity: 1; transform: scaleY(1); }
+#shortcutsPage .sc-sidebar__icon { width: 22px; height: 22px; color: #2f9bff; }
+#shortcutsPage .sc-sidebar__icon svg { width: 20px; height: 20px; display: block; }
+#shortcutsPage .sc-sidebar__icon .fluent-icon { width: 20px; height: 20px; }
+#shortcutsPage .sc-sidebar__section { padding: 18px 13px 6px; font-size: 12.5px; color: #8e8e93; }
+#shortcutsPage .sc-sidebar__footer { border-top: 0; padding: 8px 12px 16px; }
+#shortcutsPage .sc-sidebar__foot-btn { transition: background-color 0.18s, color 0.18s, transform 0.15s; }
+#shortcutsPage .sc-sidebar__foot-btn:active { transform: scale(0.98); }
+
+/* 4. 主区工具栏（macOS 玻璃圆钮 + 分段视图 + 搜索） */
+#shortcutsPage .sc-toolbar {
+  min-height: 80px;
+  padding: 20px 28px 14px 30px;
+  gap: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+#shortcutsPage .sc-toolbar__title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+#shortcutsPage .sc-toolbar__actions { gap: 12px; }
+#shortcutsPage .sc-toolbar__add { width: 42px; height: 42px; background: rgba(255,255,255,0.085); }
+#shortcutsPage .sc-toolbar__add svg { width: 21px; height: 21px; }
+#shortcutsPage .sc-toolbar__expand { width: 40px; height: 40px; }
+#shortcutsPage .sc-toolbar__expand svg { width: 19px; height: 19px; }
+
+#shortcutsPage .sc-view-toggle {
+  position: relative;
+  width: 92px;
+  height: 42px;
+  padding: 4px;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.085);
+}
+#shortcutsPage .sc-view-toggle__thumb {
+  position: absolute;
+  top: 4px; left: 4px;
+  width: 41px; height: 34px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.21);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.3s var(--sc-spring), width 0.3s var(--sc-spring);
+}
+#shortcutsPage .sc-view-toggle__thumb.is-right { transform: translateX(41px); }
+#shortcutsPage .sc-view-toggle button {
+  position: relative;
+  z-index: 1;
+  width: 42px;
+  height: 34px;
+  color: #d1d1d6;
+}
+#shortcutsPage .sc-view-toggle button.is-active { background: transparent; color: #fff; }
+#shortcutsPage .sc-view-toggle button svg { width: 19px; height: 19px; }
+
+#shortcutsPage .sc-search { height: 42px; min-width: 248px; width: 248px; }
+#shortcutsPage .sc-search__icon svg { width: 18px; height: 18px; }
+#shortcutsPage .sc-content { padding: 22px 28px 110px; }
+
+/* 5. 彩色卡片（截图质感：柔和渐变、左上白图标、左下粗体白字、右上毛玻璃播放钮） */
+#shortcutsPage .sc-grid {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 20px;
+}
+#shortcutsPage .sc-tile {
+  min-height: 142px;
+  border-radius: 28px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: transform 0.32s var(--sc-spring), box-shadow 0.32s var(--sc-spring), filter 0.25s ease;
+  will-change: transform;
+}
+#shortcutsPage .sc-tile:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+#shortcutsPage .sc-tile:active {
+  transform: scale(0.955);
+  transition-duration: 0.12s;
+}
+#shortcutsPage .sc-tile__main {
+  min-height: 142px;
+  padding: 18px 20px 18px;
+  border-radius: 28px;
+}
+#shortcutsPage .sc-tile__icon {
+  width: 34px; height: 34px;
+  filter: none;
+}
+#shortcutsPage .sc-tile__icon .sc-glyph { font-size: 30px; width: 30px; height: 30px; }
+#shortcutsPage .sc-tile__icon .sc-glyph--emoji { font-size: 26px; }
+#shortcutsPage .sc-tile__name { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; text-shadow: none; }
+#shortcutsPage .sc-tile__play {
+  top: 14px; right: 14px;
+  width: 38px; height: 38px;
+  background: rgba(255, 255, 255, 0.24);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.22s ease, transform 0.3s var(--sc-spring-bounce), background 0.2s ease;
+}
+#shortcutsPage .sc-tile:hover .sc-tile__play,
+#shortcutsPage .sc-tile:focus-within .sc-tile__play { opacity: 1; transform: scale(1); }
+#shortcutsPage .sc-tile__play svg { width: 17px; height: 17px; margin-left: 2px; }
+#shortcutsPage .sc-tile__more {
+  top: 54px; right: 14px;
+  width: 32px; height: 32px;
+  font-size: 18px;
+}
+#shortcutsPage .sc-tile:hover .sc-tile__more { opacity: 1; transform: scale(1); }
+#shortcutsPage .sc-tile__menu {
+  top: 46px; right: 12px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(48, 48, 50, 0.92);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  transform-origin: top right;
+  animation: sc-menu-pop 0.2s var(--sc-spring) both;
+}
+@keyframes sc-menu-pop {
+  from { opacity: 0; transform: scale(0.88) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+#shortcutsPage .sc-tile.is-selected {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--sc-blue), 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+#shortcutsPage .sc-tile__check {
+  transition: background-color 0.2s var(--sc-spring-bounce), transform 0.25s var(--sc-spring-bounce);
+}
+#shortcutsPage .sc-tile__check.is-checked { transform: scale(1.08); background: #0a84ff; border-color: #0a84ff; }
+
+/* 列表视图（更贴近苹果单行紧凑风格） */
+#shortcutsPage .sc-list { gap: 10px; }
+#shortcutsPage .sc-row {
+  background: #2b2b2a;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 18px;
+  padding: 11px 16px 11px 12px;
+  transition: background-color 0.2s ease, transform 0.2s var(--sc-spring);
+}
+#shortcutsPage .sc-row:hover { background: #323231; transform: translateX(2px); }
+#shortcutsPage .sc-row__icon { border-radius: 13px; }
+#shortcutsPage .sc-row__icon .sc-glyph svg { width: 22px; height: 22px; }
+
+/* 模板卡片紧凑排布 */
+#shortcutsPage .sc-tile--template .sc-tile__main { cursor: pointer; }
+#shortcutsPage .sc-template-btn { transition: transform 0.18s var(--sc-spring-bounce), background 0.15s; }
+#shortcutsPage .sc-template-btn:active { transform: scale(0.95); }
+
+/* 6. 编辑器（macOS / iOS 复刻） */
+#shortcutsPage .sc-workbench--editor { background: #1c1c1c; }
+#shortcutsPage .sc-editor-top {
+  min-height: 68px;
+  padding: 12px 18px 10px 22px;
+  background: #202020;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  position: relative;
+}
+#shortcutsPage .sc-editor-top__left { gap: 10px; position: relative; flex: 1 1 0; }
+#shortcutsPage .sc-editor-dots { margin-right: 6px; }
+#shortcutsPage .sc-editor-layers { display: inline-flex; width: 26px; height: 26px; color: #9a9aa0; align-items: center; justify-content: center; }
+#shortcutsPage .sc-editor-layers svg { width: 24px; height: 24px; }
+#shortcutsPage .sc-editor-back { display: none; width: 38px; height: 38px; background: rgba(255, 255, 255, 0.09); flex-shrink: 0; }
+#shortcutsPage .sc-editor-icon { width: 30px; height: 30px; border-radius: 8px; margin-left: 2px; }
+#shortcutsPage .sc-editor-icon .sc-glyph { font-size: 18px; width: 18px; height: 18px; }
+#shortcutsPage .sc-editor-icon .sc-glyph svg { width: 18px; height: 18px; }
+#shortcutsPage .sc-editor-title-caret { width: 24px; height: 24px; background: rgba(255,255,255,0.09); color: #b0b0b6; }
+#shortcutsPage .sc-editor-top__right { gap: 10px; }
+#shortcutsPage .sc-editor-save { min-height: 36px; padding: 0 18px; font-size: 14px; font-weight: 600; background: #0a84ff; }
+#shortcutsPage .sc-editor-round { width: 38px; height: 38px; background: rgba(255, 255, 255, 0.09); }
+#shortcutsPage .sc-editor-round svg { width: 18px; height: 18px; }
+#shortcutsPage .sc-editor-round--play svg { width: 16px; height: 16px; margin-left: 2px; }
+
+#shortcutsPage .sc-editor-canvas {
+  background: #1c1c1c;
+  padding: 32px 28px 120px;
+}
+#shortcutsPage .sc-canvas-inner { max-width: 980px; display: flex; flex-direction: column; gap: 26px; }
+
+/* 注释卡片：截图中的琥珀暖棕 + 顶部菜单图标/黄色标题/右上 × */
+#shortcutsPage .sc-comment-card {
+  position: relative;
+  border-radius: 26px;
+  background: #2f2612;
+  border: 0;
+  box-shadow: none;
+  padding: 18px 22px 20px;
+  gap: 12px;
+}
+#shortcutsPage .sc-comment-card__head { color: #f5d01a; gap: 12px; }
+#shortcutsPage .sc-comment-card__glyph { width: 20px; height: 20px; display: inline-flex; color: #e8c318; }
+#shortcutsPage .sc-comment-card__glyph svg { width: 20px; height: 20px; }
+#shortcutsPage .sc-comment-card__title { font-size: 15.5px; font-weight: 700; color: #f5d01a; }
+#shortcutsPage .sc-comment-card__close {
+  margin-left: auto;
+  width: 26px; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(30, 26, 18, 0.85);
+  cursor: pointer;
+  transition: transform 0.2s var(--sc-spring-bounce), background 0.15s;
+}
+#shortcutsPage .sc-comment-card__close svg { width: 15px; height: 15px; color: #2f2612; stroke: #f4f4f6; }
+#shortcutsPage .sc-comment-card__close svg path { stroke: #f4f4f6; }
+#shortcutsPage .sc-comment-card__close:hover { background: rgba(255, 255, 255, 0.24); transform: rotate(90deg); }
+body.blora-page #shortcutsPage .sc-comment-card .sc-comment-card__input,
+body.blora-page #shortcutsPage .sc-comment-card .sc-comment-card__input:hover,
+body.blora-page #shortcutsPage .sc-comment-card .sc-comment-card__input:focus {
+  background: rgba(0, 0, 0, 0.13) !important;
+  border: 1px solid rgba(255, 235, 150, 0.11) !important;
+  box-shadow: none !important;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #e8e4d8;
+  font-size: 14.5px;
+  min-height: 48px;
+  resize: vertical;
+}
+
+#shortcutsPage .sc-canvas-cards { gap: 0; }
+#shortcutsPage .sc-action-item, #shortcutsPage .sc-trigger-item { margin-bottom: 24px; }
+#shortcutsPage .sc-action-item + .sc-action-item,
+#shortcutsPage .sc-trigger-item + .sc-action-item,
+#shortcutsPage .sc-action-item + .sc-trigger-item,
+#shortcutsPage .sc-trigger-item + .sc-trigger-item {
+  margin-top: 0;
+}
+#shortcutsPage .sc-action-item + .sc-action-item::before,
+#shortcutsPage .sc-trigger-item + .sc-action-item::before,
+#shortcutsPage .sc-action-item + .sc-trigger-item::before,
+#shortcutsPage .sc-trigger-item + .sc-trigger-item::before {
+  top: -24px;
+  height: 24px;
+  width: 2.5px;
+  margin-left: -1.25px;
+  background: rgba(235, 235, 245, 0.28);
+  border-radius: 2px;
+}
+
+/* 动作/触发器卡片：大胶囊圆角、29px 圆角方形彩色图标、蓝色参数芯片、右圆钮 */
+#shortcutsPage .sc-action-card {
+  background: #2c2c2c;
+  border: 0;
+  border-radius: 26px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: background-color 0.25s ease, border-radius 0.3s var(--sc-spring), box-shadow 0.3s ease, transform 0.3s var(--sc-spring);
+}
+#shortcutsPage .sc-action-card:hover { background: #313130; }
+#shortcutsPage .sc-action-card.is-expanded {
+  background: #303030;
+  border: 0;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 26px;
+}
+#shortcutsPage .sc-action-card--trigger { background: #262625 !important; border: 0 !important; }
+#shortcutsPage .sc-action-card--trigger:hover { background: #2c2c2b !important; }
+#shortcutsPage .sc-action-card__row {
+  gap: 13px;
+  min-height: 76px;
+  padding: 13px 18px 13px 16px;
+}
+#shortcutsPage .sc-action-icon {
+  flex: 0 0 34px;
+  width: 34px; height: 34px;
+  border-radius: 9px;
+}
+#shortcutsPage .sc-action-icon .sc-glyph { font-size: 19px; width: 19px; height: 19px; }
+#shortcutsPage .sc-action-icon .sc-glyph svg { width: 19px; height: 19px; }
+#shortcutsPage .sc-action-card__summary {
+  font-size: 16.5px;
+  font-weight: 600;
+  gap: 6px 8px;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: #f5f5f7;
+  background: transparent;
+}
+#shortcutsPage .sc-action-title { font-weight: 600; color: #f5f5f7; }
+#shortcutsPage .sc-action-dim { color: #ececf1; font-weight: 600; }
+
+/* 参数芯片：蓝色文字 + 极淡蓝色底（接近苹果内联变量/参数） */
+#shortcutsPage .sc-param {
+  padding: 2px 9px;
+  margin: 0 2px;
+  border-radius: 8px;
+  background: rgba(10, 132, 255, 0.13);
+  color: #2f96ff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s var(--sc-spring-bounce);
+}
+#shortcutsPage .sc-action-card__summary:hover .sc-param { background: rgba(10, 132, 255, 0.2); color: #4aa5ff; }
+
+#shortcutsPage .sc-action-card__controls { gap: 9px; }
+#shortcutsPage .sc-circle-btn {
+  width: 28px; height: 28px;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.25s var(--sc-spring-bounce), border-color 0.2s;
+}
+#shortcutsPage .sc-circle-btn svg { width: 16px; height: 16px; display: block; }
+#shortcutsPage .sc-circle-btn:hover svg { transform: scale(1.1); }
+#shortcutsPage .sc-circle-btn--chevron {
+  width: 28px; height: 28px;
+  border: 2px solid #0a84ff;
+  background: transparent;
+  color: #2f96ff;
+}
+#shortcutsPage .sc-circle-btn--chevron svg { transition: transform 0.32s var(--sc-spring); width: 14px; height: 14px; }
+#shortcutsPage .sc-circle-btn--chevron.is-open { background: rgba(10, 132, 255, 0.16); transform: rotate(90deg); }
+#shortcutsPage .sc-circle-btn--chevron.is-open svg { transform: rotate(0deg); }
+#shortcutsPage .sc-circle-btn--remove {
+  background: rgba(255, 255, 255, 0.12);
+  color: #6e6e73;
+}
+#shortcutsPage .sc-circle-btn--remove svg path { stroke: #6e6e73; transition: stroke 0.15s; }
+#shortcutsPage .sc-circle-btn--remove:hover { background: rgba(255, 255, 255, 0.2); }
+#shortcutsPage .sc-circle-btn--remove:hover svg path { stroke: #ff6961; }
+
+#shortcutsPage .sc-action-card__body {
+  padding: 14px 22px 22px 62px;
+  border-top: 0;
+  margin-top: 0;
+  gap: 12px;
+}
+body.blora-page #shortcutsPage .sc-action-card__body .rg-editor__input {
+  background: rgba(0, 0, 0, 0.28);
+  border-color: rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+}
+
+#shortcutsPage .sc-canvas-empty { border: 1.5px dashed rgba(255, 255, 255, 0.12); background: rgba(255,255,255,0.015); }
+
+/* 右侧面板（macOS 截图：搜索框、2 列蓝图标分类网格、分区列表） */
+#shortcutsPage .sc-editor-panel {
+  position: relative;
+  flex: 0 0 360px;
+  width: 360px;
+  background: #262625;
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  z-index: 3;
+  transition: transform 0.4s var(--sc-spring), opacity 0.3s ease;
+}
+#shortcutsPage .sc-panel-head {
+  position: relative;
+  justify-content: center;
+  padding: 16px 18px 12px;
+  min-height: 68px;
+}
+#shortcutsPage .sc-panel-seg {
+  position: relative;
+  width: 116px;
+  height: 40px;
+  padding: 4px;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+#shortcutsPage .sc-panel-seg__thumb {
+  position: absolute;
+  top: 4px; left: 4px;
+  width: 52px; height: 30px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: transform 0.32s var(--sc-spring);
+}
+#shortcutsPage .sc-panel-seg__thumb.is-right { transform: translateX(54px); }
+#shortcutsPage .sc-panel-seg button {
+  position: relative; z-index: 1;
+  width: 53px; height: 30px;
+  color: #d1d1d6;
+}
+#shortcutsPage .sc-panel-seg button.is-active { background: transparent; color: #fff; }
+#shortcutsPage .sc-panel-seg button svg { width: 20px; height: 20px; }
+#shortcutsPage .sc-panel-close { position: absolute; right: 16px; top: 19px; }
+
+#shortcutsPage .sc-panel-search { padding: 4px 16px 12px; }
+#shortcutsPage .sc-panel-search .sc-search { height: 40px; background: rgba(255, 255, 255, 0.11); }
+
+#shortcutsPage .sc-cat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 6px;
+  padding: 2px 14px 10px;
+}
+#shortcutsPage .sc-cat {
+  min-height: 42px;
+  padding: 6px 10px;
+  gap: 10px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ececf1;
+  transition: background-color 0.2s ease, transform 0.16s var(--sc-spring);
+}
+#shortcutsPage .sc-cat:hover { background: rgba(255, 255, 255, 0.06); }
+#shortcutsPage .sc-cat:active { transform: scale(0.97); }
+#shortcutsPage .sc-cat.is-active { background: rgba(255, 255, 255, 0.13); color: #fff; font-weight: 600; }
+#shortcutsPage .sc-cat__icon { color: #2f96ff !important; width: 24px; height: 24px; flex-shrink: 0; }
+#shortcutsPage .sc-cat__icon .fluent-icon { width: 20px; height: 20px; }
+
+#shortcutsPage .sc-lib-scroll { border-top: 1px solid rgba(255, 255, 255, 0.06); padding: 2px 14px 28px; }
+#shortcutsPage .sc-lib-section { padding: 16px 8px 8px; color: #8e8e93; font-size: 12.5px; }
+#shortcutsPage .sc-lib-list { gap: 8px; }
+#shortcutsPage .sc-lib-item {
+  background: #333332;
+  border: 0;
+  border-radius: 13px;
+  min-height: 48px;
+  padding: 8px 12px;
+  box-shadow: none;
+  transition: background-color 0.18s ease, transform 0.2s var(--sc-spring-bounce);
+}
+#shortcutsPage .sc-lib-item:hover { background: #3c3c3b; }
+#shortcutsPage .sc-lib-item:active { transform: scale(0.975); }
+#shortcutsPage .sc-lib-item__icon { width: 28px; height: 28px; flex-basis: 28px; border-radius: 8px; }
+#shortcutsPage .sc-lib-item__name { font-size: 14.5px; font-weight: 600; }
+
+#shortcutsPage .sc-info-panel { padding: 6px 18px 28px; }
+#shortcutsPage .sc-info-panel .rg-editor__input { border-radius: 12px; }
+#shortcutsPage .sc-info-panel .rg-editor__label { font-size: 12.5px; color: #b5b5bd; }
+#shortcutsPage .sc-editor-backdrop { display: none; }
+
+/* 7. 动效关键帧 */
+@keyframes sc-page-enter {
+  from { opacity: 0; transform: scale(0.99); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes sc-tile-in {
+  from { opacity: 0; transform: translateY(22px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+#shortcutsPage .sc-tile { animation: sc-tile-in 0.48s cubic-bezier(0.22, 1.15, 0.36, 1) backwards; animation-delay: calc(var(--sc-stagger, 0) * 40ms); }
+#shortcutsPage .sc-no-entry-anim .sc-tile { animation: none !important; }
+#shortcutsPage .sc-grid--templates .sc-tile { animation: sc-tile-in 0.4s var(--sc-spring) backwards; }
+
+@keyframes sc-slide-in-right {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes sc-slide-in-left {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+#shortcutsPage .sc-slide-in-right { animation: sc-slide-in-right 0.32s var(--sc-spring) both; }
+#shortcutsPage .sc-slide-in-left { animation: sc-slide-in-left 0.32s var(--sc-spring) both; }
+
+@keyframes sc-layout-fade {
+  from { opacity: 0.25; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#shortcutsPage .sc-layout-fade { animation: sc-layout-fade 0.26s var(--sc-spring) both; }
+
+@keyframes sc-title-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#shortcutsPage .sc-title-in { animation: sc-title-in 0.28s var(--sc-spring) both; }
+
+@keyframes sc-row-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#shortcutsPage .sc-list .sc-row { animation: sc-row-in 0.34s var(--sc-spring) backwards; }
+#shortcutsPage .sc-list .sc-row:nth-child(2) { animation-delay: 25ms; }
+#shortcutsPage .sc-list .sc-row:nth-child(3) { animation-delay: 50ms; }
+#shortcutsPage .sc-list .sc-row:nth-child(4) { animation-delay: 75ms; }
+#shortcutsPage .sc-list .sc-row:nth-child(5) { animation-delay: 100ms; }
+#shortcutsPage .sc-list .sc-row:nth-child(n+6) { animation-delay: 120ms; }
+
+@keyframes sc-editor-push-in {
+  from { opacity: 0.6; transform: translateX(5%) scale(0.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+#shortcutsPage .sc-editor-push-in { animation: sc-editor-push-in 0.38s var(--sc-spring) both; }
+
+@keyframes sc-editor-pop-out {
+  from { opacity: 1; transform: translateX(0) scale(1); }
+  to { opacity: 0; transform: translateX(6%) scale(0.98); }
+}
+@keyframes sc-library-pop-in {
+  from { opacity: 0.4; transform: translateX(-2.5%) scale(0.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+#shortcutsPage .sc-library-pop-in { animation: sc-library-pop-in 0.34s var(--sc-spring) both; }
+
+@keyframes sc-select-bar-in {
+  from { opacity: 0; transform: translate(-50%, 22px) scale(0.94); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+#shortcutsPage .sc-select-bar { animation: sc-select-bar-in 0.32s var(--sc-spring-bounce) both; }
+
+@keyframes sc-fab-in {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+#shortcutsPage .sc-fab { transition: transform 0.26s var(--sc-spring-bounce), background-color 0.2s ease; }
+#shortcutsPage .sc-fab:hover { transform: scale(1.08); }
+#shortcutsPage .sc-fab:active { transform: scale(0.9); }
+@media (max-width: 900px) {
+  #shortcutsPage .sc-fab:hover { transform: translateX(50%) scale(1.06); }
+  #shortcutsPage .sc-fab:active { transform: translateX(50%) scale(0.9); }
+}
+#shortcutsPage .sc-fab { animation: sc-fab-in 0.38s var(--sc-spring-bounce) both; }
+
+/* 8. 移动端（复刻 iPhone 截图：黑色底、2 列大圆角卡片、底部 + 圆钮、编辑器底部浮动工具栏） */
+@media (max-width: 900px) {
+  #shortcutsPage .sc-workbench--library { background: #000; }
+  #shortcutsPage .sc-main { background: #000; }
+  #shortcutsPage .sc-mobile-topbar { padding: 14px 16px 6px; }
+  #shortcutsPage .sc-mobile-round {
+    width: 46px; height: 46px;
+    background: rgba(44, 44, 46, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    transition: transform 0.25s var(--sc-spring-bounce), background-color 0.2s;
+  }
+  #shortcutsPage .sc-mobile-round:active { transform: scale(0.9); }
+  #shortcutsPage .sc-mobile-select-btn {
+    min-height: 42px; padding: 0 20px;
+    background: rgba(44, 44, 46, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 15px; font-weight: 500;
+    transition: transform 0.2s var(--sc-spring-bounce), background-color 0.2s;
+  }
+  #shortcutsPage .sc-mobile-select-btn:active { transform: scale(0.94); }
+  #shortcutsPage .sc-mobile-title { padding: 10px 18px 12px; }
+  #shortcutsPage .sc-mobile-title h1 { font-size: 32px; font-weight: 800; }
+  #shortcutsPage .sc-mobile-search { padding: 0 18px 16px; }
+  body.blora-page #shortcutsPage .sc-mobile-search .sc-search {
+    height: 46px;
+    background: #1c1c1e;
+    border-color: rgba(255, 255, 255, 0.05);
+  }
+  #shortcutsPage .sc-search__mic {
+    display: inline-flex;
+    align-items: center; justify-content: center;
+    margin-left: 8px;
+    color: #b0b0b8;
+  }
+  #shortcutsPage .sc-search__mic svg { width: 20px; height: 20px; }
+  #shortcutsPage .sc-content { padding: 4px 18px 130px; }
+  #shortcutsPage .sc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  #shortcutsPage .sc-tile {
+    min-height: 132px;
+    border-radius: 24px;
+    background-image: var(--sc-tile-bg);
+  }
+  /* 截图中部分卡片为柔化半暗态（第二行未选中色温）——不强制降饱和，保持彩色通透 */
+  #shortcutsPage .sc-tile__main { min-height: 132px; padding: 16px 16px 16px; border-radius: 24px; }
+  #shortcutsPage .sc-tile__name { font-size: 17px; }
+  #shortcutsPage .sc-tile__icon .sc-glyph { font-size: 28px; width: 28px; height: 28px; }
+  #shortcutsPage .sc-tile__play {
+    opacity: 1; transform: none;
+    top: 14px; right: 14px;
+    width: 36px; height: 36px;
+    background: rgba(255, 255, 255, 0.24);
+  }
+  #shortcutsPage .sc-fab {
+    bottom: max(26px, env(safe-area-inset-bottom, 0px));
+    width: 68px; height: 68px;
+    background: rgba(44, 44, 46, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  #shortcutsPage .sc-fab svg { width: 30px; height: 30px; }
+
+  /* 移动端编辑器：顶部悬浮返回圆钮 + 居中「图标 + 标题 + 下拉圆点」 */
+  #shortcutsPage .sc-workbench--editor { background: #000; }
+  #shortcutsPage .sc-workbench--editor .sc-editor-top {
+    display: flex;
+    min-height: 84px;
+    padding: 16px 18px 10px;
+    background: transparent;
+    border-bottom: 0;
+    justify-content: center;
+    position: relative;
+    z-index: 5;
+  }
+  #shortcutsPage .sc-editor-top__left {
+    width: 100%;
+    justify-content: center;
+    gap: 8px;
+  }
+  #shortcutsPage .sc-editor-dots,
+  #shortcutsPage .sc-editor-layers,
+  #shortcutsPage .sc-editor-save,
+  #shortcutsPage .sc-editor-top__right .sc-editor-round:first-of-type {
+    display: none !important;
+  }
+  #shortcutsPage .sc-editor-back {
+    display: inline-flex;
+    position: absolute;
+    left: 0; top: 14px;
+    width: 46px; height: 46px;
+    background: rgba(44, 44, 46, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #fff;
+    z-index: 2;
+    transition: transform 0.2s var(--sc-spring-bounce);
+  }
+  #shortcutsPage .sc-editor-back:active { transform: scale(0.88); }
+  #shortcutsPage .sc-editor-icon { width: 34px; height: 34px; border-radius: 9px; margin-left: 0; }
+  #shortcutsPage .sc-editor-icon .sc-glyph { font-size: 20px; width: 20px; height: 20px; }
+  #shortcutsPage .sc-editor-icon .sc-glyph svg { width: 20px; height: 20px; }
+  #shortcutsPage .sc-editor-title {
+    max-width: 46vw !important;
+    width: auto !important;
+    font-size: 20px !important;
+    font-weight: 700;
+    text-align: left;
+  }
+  #shortcutsPage .sc-editor-title-caret {
+    width: 26px; height: 26px;
+    background: rgba(255, 255, 255, 0.13);
+    color: #d1d1d6;
+  }
+  #shortcutsPage .sc-editor-top__right {
+    position: absolute;
+    right: 18px; top: 16px;
+  }
+  #shortcutsPage .sc-editor-round--play {
+    display: inline-flex;
+    width: 46px; height: 46px;
+    background: rgba(44, 44, 46, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  #shortcutsPage .sc-editor-round--play svg { width: 20px; height: 20px; }
+
+  #shortcutsPage .sc-editor-body { position: relative; }
+  #shortcutsPage .sc-editor-canvas {
+    background: #000;
+    padding: 12px 18px 190px;
+  }
+  #shortcutsPage .sc-canvas-inner { gap: 20px; }
+  #shortcutsPage .sc-comment-card { border-radius: 24px; padding: 16px 18px 18px; }
+  #shortcutsPage .sc-comment-card__input { min-height: 44px; font-size: 15px; }
+  #shortcutsPage .sc-action-item, #shortcutsPage .sc-trigger-item { margin-bottom: 20px; }
+  #shortcutsPage .sc-action-item + .sc-action-item::before,
+  #shortcutsPage .sc-trigger-item + .sc-action-item::before,
+  #shortcutsPage .sc-action-item + .sc-trigger-item::before { top: -20px; height: 20px; }
+  #shortcutsPage .sc-action-card { border-radius: 30px; background: #262626; }
+  #shortcutsPage .sc-action-card.is-expanded { border-radius: 28px; }
+  #shortcutsPage .sc-action-card__row {
+    min-height: 76px;
+    padding: 15px 20px 15px 16px;
+    gap: 14px;
+  }
+  #shortcutsPage .sc-action-icon { flex-basis: 32px; width: 32px; height: 32px; border-radius: 9px; }
+  #shortcutsPage .sc-action-card__summary { font-size: 18px; font-weight: 500; }
+  #shortcutsPage .sc-action-title { font-weight: 500; }
+  #shortcutsPage .sc-action-dim { font-weight: 500; }
+  #shortcutsPage .sc-param { font-size: 17px; font-weight: 500; background: transparent; color: #2f96ff; padding: 2px 4px; }
+  #shortcutsPage .sc-circle-btn { width: 26px; height: 26px; }
+  #shortcutsPage .sc-circle-btn--chevron { width: 28px; height: 28px; }
+  #shortcutsPage .sc-circle-btn--chevron svg { width: 13px; height: 13px; }
+  #shortcutsPage .sc-circle-btn--remove { width: 28px; height: 28px; }
+  #shortcutsPage .sc-action-card__body { padding: 8px 18px 20px 62px; }
+
+  /* iPhone 底部浮动操作抽屉 */
+  #shortcutsPage .sc-editor-mobilebar {
+    left: 14px; right: 14px;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    border-radius: 38px;
+    background: rgba(48, 48, 50, 0.88);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    padding: 10px 14px 14px;
+    gap: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    transition: transform 0.4s var(--sc-spring), opacity 0.3s ease;
+  }
+  #shortcutsPage .sc-mobilebar__grabber {
+    display: flex; justify-content: center; align-items: center;
+    padding: 2px 0 4px;
+    cursor: grab;
+  }
+  #shortcutsPage .sc-mobilebar__grabber span {
+    width: 84px; height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.26);
+  }
+  #shortcutsPage .sc-mobilebar__search {
+    height: 52px;
+    border-radius: 999px;
+    background: rgba(28, 28, 30, 0.72);
+    padding: 0 18px 0 44px;
+  }
+  #shortcutsPage .sc-mobilebar__search .sc-search__icon { left: 16px; width: 20px; height: 20px; color: #fff; }
+  #shortcutsPage .sc-mobilebar__search .sc-search__icon svg { width: 20px; height: 20px; }
+  #shortcutsPage .sc-mobilebar__search input { font-size: 17px; color: #fff; }
+  #shortcutsPage .sc-mobilebar__search .sc-search__mic { margin-left: auto; color: #f2f2f7; }
+  #shortcutsPage .sc-mobilebar__row { padding: 4px 2px 0; }
+  #shortcutsPage .sc-mobilebar__row button {
+    width: 52px; height: 46px;
+    border-radius: 16px;
+    transition: transform 0.2s var(--sc-spring-bounce), background-color 0.15s;
+  }
+  #shortcutsPage .sc-mobilebar__row button:active { transform: scale(0.88); background: rgba(255,255,255,0.08); }
+  #shortcutsPage .sc-mobilebar__row button svg { width: 24px; height: 24px; }
+  #shortcutsPage .sc-mobilebar__row .sc-mobilebar__play svg { width: 28px; height: 28px; margin-left: 3px; }
+
+  /* 当底部工具抽屉展开为操作库时，隐藏底栏并显示遮罩 */
+  #shortcutsPage .sc-workbench--editor:has(.sc-editor-panel.is-mobile-open) .sc-editor-mobilebar {
+    transform: translateY(130%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  #shortcutsPage .sc-editor-panel {
+    z-index: 24;
+    max-height: 84dvh;
+    height: 84dvh;
+    background: #262625;
+    border-radius: 30px 30px 0 0;
+    transform: translateY(108%);
+    transition: transform 0.46s cubic-bezier(0.32, 0.72, 0, 1);
+    box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.6);
+  }
+  #shortcutsPage .sc-editor-panel.is-mobile-open { transform: translateY(0); }
+  #shortcutsPage .sc-editor-panel::before { top: 9px; width: 48px; background: rgba(255, 255, 255, 0.28); }
+  #shortcutsPage .sc-editor-panel .sc-panel-close { display: inline-flex; }
+  #shortcutsPage .sc-editor-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 22;
+    border: 0;
+    background: rgba(0, 0, 0, 0.42);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.32s ease;
+  }
+  #shortcutsPage .sc-editor-backdrop.is-visible { opacity: 1; pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #shortcutsPage .sc-workbench, #shortcutsPage .sc-tile, #shortcutsPage .sc-row,
+  #shortcutsPage .sc-editor-push-in, #shortcutsPage .sc-library-pop-in,
+  #shortcutsPage .sc-slide-in-right, #shortcutsPage .sc-slide-in-left {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 二次校验细节修正 */
+#shortcutsPage .sc-sidebar__item.is-active::before { display: none; }
+body.blora-page #shortcutsPage .sc-mobilebar__search > input:not([type='checkbox']):not([type='radio']):not([type='range']),
+body.blora-page #shortcutsPage .sc-mobilebar__search > input:not([type='checkbox']):not([type='radio']):not([type='range']):hover,
+body.blora-page #shortcutsPage .sc-mobilebar__search > input:not([type='checkbox']):not([type='radio']):not([type='range']):focus {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+@media (max-width: 900px) {
+  #shortcutsPage .sc-editor-top__right { display: none !important; }
+  #shortcutsPage .sc-action-card__summary { min-width: 0; }
+  #shortcutsPage .sc-param { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+}
+
+/* 三次校验：select 深色箭头、移动端面板绝对定位、标题测量与右上保存 */
+#shortcutsPage .sc-workbench select.rg-editor__select,
+body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type='checkbox']):not([type='radio']):not([type='range']) {
+  background-color: #1f1f20 !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23a1a1a6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='m4 6 4 4 4-4'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  color: #f2f2f7 !important;
+  box-shadow: none !important;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 8px 30px 8px 12px !important;
+  font-size: 13.5px !important;
+}
+#shortcutsPage .sc-workbench select.rg-editor__select option { background: #2c2c2e; color: #fff; }
+
+@media (max-width: 900px) {
+  #shortcutsPage .sc-editor-body { position: relative; height: auto; }
+  #shortcutsPage .sc-editor-panel {
+    position: absolute !important;
+    left: 0 !important; right: 0 !important; bottom: 0 !important;
+    width: 100% !important;
+    flex-basis: auto !important;
+    height: 82dvh !important;
+    max-height: 82dvh !important;
+    border-radius: 30px 30px 0 0;
+    border-left: 0;
+    transform: translateY(106%);
+    z-index: 24;
+  }
+  #shortcutsPage .sc-editor-panel.is-mobile-open { transform: translateY(0) !important; }
+  #shortcutsPage .sc-workbench--editor .sc-editor-top__left { padding: 0 96px; }
+  #shortcutsPage .sc-editor-title {
+    max-width: calc(100vw - 250px) !important;
+    flex: 0 1 auto;
+  }
+  #shortcutsPage .sc-editor-top__right {
+    display: flex !important;
+    position: absolute;
+    right: 18px; top: 21px;
+  }
+  #shortcutsPage .sc-editor-top__right .sc-editor-round { display: none !important; }
+  #shortcutsPage .sc-editor-save { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
+}
+
+@media (max-width: 900px) {
+  #shortcutsPage .sc-sidebar { z-index: 30; }
+  #shortcutsPage .sc-sidebar-overlay { z-index: 29; }
 }

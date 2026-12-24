@@ -45,15 +45,41 @@
   };
 
   const TILE_GRADIENTS = [
-    'linear-gradient(135deg, #f18be3 0%, #d18cff 48%, #a87bff 100%)',
-    'linear-gradient(135deg, #ffa37d 0%, #ff8a67 50%, #ff7451 100%)',
-    'linear-gradient(135deg, #5bb5ff 0%, #3d92ff 50%, #2875f5 100%)',
-    'linear-gradient(135deg, #5fe0a6 0%, #35c98a 55%, #1cae73 100%)',
-    'linear-gradient(135deg, #ffd86b 0%, #ffbe3a 55%, #f3a018 100%)',
-    'linear-gradient(135deg, #ff8d9e 0%, #ff6b82 55%, #ef4e6d 100%)',
-    'linear-gradient(135deg, #8e9bff 0%, #6c7bff 55%, #4d5cf0 100%)',
-    'linear-gradient(135deg, #63e2e8 0%, #35c9d6 55%, #1aa9bd 100%)',
+    'linear-gradient(180deg, #f57cda 0%, #e666c7 100%)',
+    'linear-gradient(180deg, #ff8f5e 0%, #fa7150 100%)',
+    'linear-gradient(180deg, #45a3ff 0%, #2888f5 100%)',
+    'linear-gradient(180deg, #4fd693 0%, #2bb674 100%)',
+    'linear-gradient(180deg, #f9c846 0%, #efa021 100%)',
+    'linear-gradient(180deg, #fb758d 0%, #eb526f 100%)',
+    'linear-gradient(180deg, #8b8cf8 0%, #6766e8 100%)',
+    'linear-gradient(180deg, #4ccfdc 0%, #24aebf 100%)',
   ];
+  const ICON_GRADIENT_INDEX = [
+    [/rocket|flash|bolt/, 0],
+    [/wand|sparkle|clock|schedule|timer/, 1],
+    [/image|photo|picture/, 2],
+    [/leaf|tree|plant|check/, 3],
+    [/sun|star|bookmark/, 4],
+    [/heart/, 5],
+    [/book|cube|box/, 6],
+    [/globe|cloud|weather/, 7],
+  ];
+
+  const ICON_SVGS = {
+    panelLeft: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 4.8v14.4" stroke="currentColor" stroke-width="1.8"/><path d="M5.4 8h1.6M5.4 11.5h1.6M5.4 15h1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    folderPlus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5a2.5 2.5 0 0 1 2.5-2.5h3.4l2.1 2h6.5A2.5 2.5 0 0 1 20 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-12A2.5 2.5 0 0 1 3 16.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 2v4.6M15.7 4.3h4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    squares: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+    listRows: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.8" cy="6" r="1.5" fill="currentColor"/><circle cx="4.8" cy="12" r="1.5" fill="currentColor"/><circle cx="4.8" cy="18" r="1.5" fill="currentColor"/><path d="M9 6h10.5M9 12h10.5M9 18h10.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.8 11a6.2 6.2 0 0 0 12.4 0M12 17.2V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 8.5 4.2L12 11.9 3.5 7.7 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m4.2 12.4 7.8 3.8 7.8-3.8M4.2 16.5l7.8 3.8 7.8-3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3m0 0L7.8 7.2M12 3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 8.5H6.5A2.5 2.5 0 0 0 4 11v8.5A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V11a2.5 2.5 0 0 0-2.5-2.5H16" transform="translate(0 -1.5)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="7.8" r="1.15" fill="currentColor"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3.5 4 8l4.5 4.5M4.5 8H14a5.5 5.5 0 0 1 0 11h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 3.5 4.5 4.5-4.5 4.5M19.5 8H10a5.5 5.5 0 0 0 0 11h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chevronRight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  };
 
   const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6c0-1.1 1.2-1.8 2.2-1.2l9.5 5.9c1 .6 1 2 0 2.6l-9.5 5.9c-1 .6-2.2-.1-2.2-1.2V5.6Z" fill="currentColor"/></svg>';
   const ROCKET_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M39.8 8.2c-6.5.2-12.5 2.7-17.1 7.3l-3.3 3.3-5.6-.9c-1-.2-2 .2-2.7.9l-4 4c-.8.8-.6 2.1.4 2.6l5.8 2.7 5.7 5.7 2.7 5.8c.5 1 1.8 1.2 2.6.4l4-4c.7-.7 1.1-1.7.9-2.7l-.9-5.6 3.3-3.3c4.6-4.6 7.1-10.6 7.3-17.1 0-1.7-1.4-3.1-3.1-3.1ZM31.5 21.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" fill="currentColor"/><path d="M12.4 31.4c-2.3 1-4.1 3.4-4.8 6.9 3.5-.7 5.9-2.5 6.9-4.8l-2.1-2.1ZM18.6 35.6c-1 2.3-3.4 4.1-6.9 4.8.7-3.5 2.5-5.9 4.8-6.9l2.1 2.1Z" fill="currentColor" opacity=".72"/></svg>';
@@ -66,6 +92,8 @@
 
   let tileMenuBound = false;
 
+  parts._SC_ICONS = ICON_SVGS;
+
   function esc(value) {
     return escapeHtml(value == null ? '' : String(value));
   }
@@ -77,8 +105,15 @@
   }
 
   function tileGradient(item) {
-    const seed = `${item?.id || ''}|${item?.name || ''}|${item?.icon || ''}`;
-    return TILE_GRADIENTS[hashString(seed) % TILE_GRADIENTS.length];
+    const icon = String(item?.icon || '').toLowerCase();
+    for (const [re, idx] of ICON_GRADIENT_INDEX) {
+      if (re.test(icon)) return TILE_GRADIENTS[idx];
+    }
+    if (item?.id || item?.name) {
+      const seed = `${item?.name || ''}|${item?.icon || ''}`;
+      return TILE_GRADIENTS[hashString(seed) % TILE_GRADIENTS.length];
+    }
+    return TILE_GRADIENTS[0];
   }
 
   function isEmojiIcon(icon) {
@@ -125,6 +160,7 @@
           view: 'all',
           layout: 'grid',
           sidebarOpen: false,
+          sidebarCollapsed: false,
           selectMode: false,
           selected: new Set(),
         };
@@ -276,32 +312,23 @@
       return items.filter(item => `${item.name || ''} ${item.description || ''} ${item.id || ''}`.toLowerCase().includes(q));
     },
 
-    _scShortcutTileHtml(item) {
+    _scShortcutTileHtml(item, index = 0) {
       const state = this._scState();
       const id = esc(item.id);
       const enabled = item.enabled !== false;
-      const triggers = Array.isArray(item.triggers) ? item.triggers : [];
-      const actionCount = (item.config?.actions || []).length;
-      const last = item.last_run;
       const selected = state.selected?.has(String(item.id));
-      const vm = item.virtual_model;
       const bg = tileGradient(item);
+      const stagger = Math.min(index, 12);
+      const titleTip = [item.name || id, item.description || '', item.virtual_model ? `virtual/${item.id}` : ''].filter(Boolean).join(' · ');
       return `
-        <article class="sc-tile sc-tile--shortcut${enabled ? '' : ' is-disabled'}${selected ? ' is-selected' : ''}" style="--sc-tile-bg:${bg}" data-sc-id="${id}">
+        <article class="sc-tile sc-tile--shortcut${enabled ? '' : ' is-disabled'}${selected ? ' is-selected' : ''}" style="--sc-tile-bg:${bg};--sc-stagger:${stagger}" data-sc-id="${id}" title="${esc(titleTip)}">
           <button type="button" class="sc-tile__main" onclick="app._scTileClick(event, '${id}')" aria-label="${esc(item.name || id)}">
             <span class="sc-tile__top">
               <span class="sc-tile__icon">${this._scTileIconHtml(item)}</span>
               ${state.selectMode ? `<span class="sc-tile__check${selected ? ' is-checked' : ''}">${selected ? '✓' : ''}</span>` : ''}
             </span>
             <span class="sc-tile__name">${esc(item.name || id)}</span>
-            ${item.description ? `<span class="sc-tile__desc">${esc(item.description)}</span>` : ''}
-            <span class="sc-tile__chips">
-              ${vm ? `<span class="sc-tile__chip">virtual/${esc(item.id)}</span>` : ''}
-              ${triggers.length ? triggers.slice(0, 2).map(tr => `<span class="sc-tile__chip">${esc(tr.type === 'virtual_model' ? t('虚拟模型') : this._scTriggerName(tr.type))}</span>`).join('') : `<span class="sc-tile__chip">${t('仅手动')}</span>`}
-              ${actionCount ? `<span class="sc-tile__chip">${t('动作')} ${actionCount}</span>` : ''}
-            </span>
             ${!enabled ? `<span class="sc-tile__badge">${t('已停用')}</span>` : ''}
-            ${last ? `<span class="sc-tile__status ${last.status === 'success' ? 'is-ok' : (last.status === 'running' ? 'is-running' : 'is-fail')}" title="${esc(last.status || '')}"></span>` : ''}
           </button>
           ${!state.selectMode ? `
             <button type="button" class="sc-tile__play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="event.stopPropagation();app.openShortcutRun('${id}')">${PLAY_SVG}</button>
@@ -459,14 +486,21 @@
       if (layout === 'list') {
         return `<div class="sc-list">${filtered.map(item => this._scShortcutRowHtml(item)).join('')}</div>`;
       }
-      return `<div class="sc-grid">${filtered.map(item => this._scShortcutTileHtml(item)).join('')}</div>`;
+      return `<div class="sc-grid">${filtered.map((item, idx) => this._scShortcutTileHtml(item, idx)).join('')}</div>`;
     },
 
     _scSidebarItemHtml(view, icon, label, count, countClass = '') {
       const state = this._scState();
       const active = (state.view || 'all') === view;
+      const customIcons = {
+        squares: ICON_SVGS.squares,
+        list: ICON_SVGS.listRows,
+      };
+      const iconHtml = customIcons[icon]
+        ? customIcons[icon]
+        : `<span data-fluent-icon="${icon}" data-fluent-size="20"></span>`;
       return `<button type="button" class="sc-sidebar__item${active ? ' is-active' : ''}" onclick="app._scSetView('${view}')">
-        <span class="sc-sidebar__icon" aria-hidden="true"><span data-fluent-icon="${icon}" data-fluent-size="20"></span></span>
+        <span class="sc-sidebar__icon" aria-hidden="true">${iconHtml}</span>
         <span class="sc-sidebar__label">${esc(label)}</span>
         ${count != null ? `<span class="sc-sidebar__count ${countClass}">${esc(count)}</span>` : ''}
       </button>`;
@@ -516,32 +550,34 @@
         </div>` : '';
 
       setHTML(root, `
-        <div class="sc-workbench sc-workbench--library">
+        <div class="sc-workbench sc-workbench--library${state.sidebarCollapsed ? ' is-sidebar-collapsed' : ''}">
           <aside class="sc-sidebar${state.sidebarOpen ? ' is-open' : ''}">
-            <div class="sc-sidebar__top">
-              <div class="sc-window-dots" aria-hidden="true"><span class="is-red"></span><span class="is-yellow"></span><span class="is-green"></span></div>
-              <div class="sc-sidebar__tools">
-                <button type="button" class="sc-sidebar__tool" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)"><span data-fluent-icon="folder-20-regular" data-fluent-size="18"></span></button>
-                <button type="button" class="sc-sidebar__tool sc-sidebar__collapse" title="${esc(t('收起侧栏'))}" aria-label="${esc(t('收起侧栏'))}" onclick="app._scToggleSidebar(false)"><span data-fluent-icon="board-20-regular" data-fluent-size="18"></span></button>
+            <div class="sc-sidebar__inner">
+              <div class="sc-sidebar__top">
+                <div class="sc-window-dots" aria-hidden="true"><span class="is-red" onclick="app.navigateTo('modelLibrary')" title="${esc(t('返回控制台'))}"></span><span class="is-yellow" onclick="app._scToggleSidebar(false)" title="${esc(t('收起侧栏'))}"></span><span class="is-green"></span></div>
+                <div class="sc-sidebar__tools">
+                  <button type="button" class="sc-sidebar__tool" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)">${ICON_SVGS.folderPlus}</button>
+                  <button type="button" class="sc-sidebar__tool sc-sidebar__collapse" title="${esc(t('收起侧栏'))}" aria-label="${esc(t('收起侧栏'))}" onclick="app._scToggleSidebar(false)">${ICON_SVGS.panelLeft}</button>
+                </div>
               </div>
-            </div>
-            <nav class="sc-sidebar__nav">
-              ${this._scSidebarItemHtml('center', 'library-20-regular', t('快捷指令中心'), null)}
-              ${this._scSidebarItemHtml('automation', 'arrow-clockwise-20-regular', t('自动化'), counts.automation)}
-              <div class="sc-sidebar__section">${t('资料库')}</div>
-              ${this._scSidebarItemHtml('all', 'board-20-regular', t('所有快捷指令'), counts.all)}
-              ${this._scSidebarItemHtml('shared', 'share-20-regular', t('共享表单'), counts.shared)}
-              ${this._scSidebarItemHtml('quick', 'flash-20-regular', t('快速操作'), counts.quick)}
-            </nav>
-            <div class="sc-sidebar__footer">
-              <button type="button" class="sc-sidebar__foot-btn" onclick="app.openShortcutGenerateDialog()">
-                <span data-fluent-icon="sparkle-20-regular" data-fluent-size="18"></span>
-                <span>${t('由 Blora Agent 生成')}</span>
-              </button>
-              <button type="button" class="sc-sidebar__foot-btn" onclick="app.navigateTo('modelLibrary')">
-                <span data-fluent-icon="home-20-regular" data-fluent-size="18"></span>
-                <span>${t('返回控制台')}</span>
-              </button>
+              <nav class="sc-sidebar__nav">
+                ${this._scSidebarItemHtml('center', 'squares', t('快捷指令中心'), null)}
+                ${this._scSidebarItemHtml('automation', 'clock-20-regular', t('自动化'), counts.automation)}
+                <div class="sc-sidebar__section">${t('资料库')}</div>
+                ${this._scSidebarItemHtml('all', 'list', t('所有快捷指令'), counts.all)}
+                ${this._scSidebarItemHtml('shared', 'arrow-upload-20-regular', t('共享表单'), counts.shared)}
+                ${this._scSidebarItemHtml('quick', 'options-20-regular', t('快速操作'), counts.quick)}
+              </nav>
+              <div class="sc-sidebar__footer">
+                <button type="button" class="sc-sidebar__foot-btn" onclick="app.openShortcutGenerateDialog()">
+                  <span data-fluent-icon="sparkle-20-regular" data-fluent-size="18"></span>
+                  <span>${t('由 Blora Agent 生成')}</span>
+                </button>
+                <button type="button" class="sc-sidebar__foot-btn" onclick="app.navigateTo('modelLibrary')">
+                  <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="18"></span>
+                  <span>${t('返回控制台')}</span>
+                </button>
+              </div>
             </div>
           </aside>
           <button type="button" class="sc-sidebar-overlay${state.sidebarOpen ? ' is-open' : ''}" aria-label="${esc(t('关闭侧栏'))}" onclick="app._scToggleSidebar(false)"></button>
@@ -551,13 +587,14 @@
               <button type="button" class="sc-mobile-select-btn" onclick="app._scToggleSelectMode()">${state.selectMode ? t('完成') : t('选择')}</button>
             </div>
             <header class="sc-toolbar">
-              <button type="button" class="sc-toolbar__menu" aria-label="${esc(t('菜单'))}" onclick="app._scToggleSidebar(true)">${MENU_SVG}</button>
-              <h1 class="sc-toolbar__title">${esc(title)}</h1>
+              <button type="button" class="sc-toolbar__expand" title="${esc(t('展开侧栏'))}" aria-label="${esc(t('展开侧栏'))}" onclick="app._scToggleSidebar(true)">${ICON_SVGS.panelLeft}</button>
+              <h1 class="sc-toolbar__title" id="scToolbarTitle">${esc(title)}</h1>
               <div class="sc-toolbar__actions">
                 <button type="button" class="sc-toolbar__add" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)">${PLUS_SVG}</button>
                 <div class="sc-view-toggle" role="group" aria-label="${esc(t('视图'))}">
-                  <button type="button" class="${(state.layout || 'grid') === 'grid' ? 'is-active' : ''}" title="${esc(t('网格视图'))}" onclick="app._scSetLayout('grid')"><span data-fluent-icon="grid-20-regular" data-fluent-size="18"></span></button>
-                  <button type="button" class="${state.layout === 'list' ? 'is-active' : ''}" title="${esc(t('列表视图'))}" onclick="app._scSetLayout('list')"><span data-fluent-icon="list-20-regular" data-fluent-size="18"></span></button>
+                  <span class="sc-view-toggle__thumb${state.layout === 'list' ? ' is-right' : ''}" aria-hidden="true"></span>
+                  <button type="button" class="${(state.layout || 'grid') === 'grid' ? 'is-active' : ''}" title="${esc(t('网格视图'))}" aria-label="${esc(t('网格视图'))}" onclick="app._scSetLayout('grid')">${ICON_SVGS.squares}</button>
+                  <button type="button" class="${state.layout === 'list' ? 'is-active' : ''}" title="${esc(t('列表视图'))}" aria-label="${esc(t('列表视图'))}" onclick="app._scSetLayout('list')">${ICON_SVGS.listRows}</button>
                 </div>
                 <label class="sc-search">
                   <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
@@ -567,15 +604,12 @@
             </header>
             <div class="sc-mobile-title">
               <h1>${esc(title)}</h1>
-              <button type="button" class="sc-view-toggle sc-view-toggle--mobile" role="group">
-                <button type="button" class="${(state.layout || 'grid') === 'grid' ? 'is-active' : ''}" onclick="app._scSetLayout('grid')"><span data-fluent-icon="grid-20-regular" data-fluent-size="18"></span></button>
-                <button type="button" class="${state.layout === 'list' ? 'is-active' : ''}" onclick="app._scSetLayout('list')"><span data-fluent-icon="list-20-regular" data-fluent-size="18"></span></button>
-              </button>
             </div>
             <div class="sc-mobile-search">
               <label class="sc-search">
                 <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
                 <input type="search" value="${esc(state.search)}" placeholder="${esc(t('搜索'))}" aria-label="${esc(t('搜索快捷指令'))}" autocomplete="off" oninput="app.filterShortcuts(this.value)">
+                <span class="sc-search__mic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.8 11a6.2 6.2 0 0 0 12.4 0M12 17.2V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
               </label>
             </div>
             ${state.error ? `<div class="sc-inline-error">${esc(state.error)}</div>` : ''}
@@ -592,6 +626,7 @@
       state.search = String(value || '');
       const host = document.getElementById('scGridHost');
       if (!host) return;
+      host.classList.add('sc-no-entry-anim');
       const data = state.data || { shortcuts: [], templates: [] };
       const items = Array.isArray(data.shortcuts) ? data.shortcuts : [];
       setHTML(host, this._scContentHtml(data, items));
@@ -602,22 +637,66 @@
 
     _scSetView(view) {
       const state = this._scState();
+      if (state.view === view) {
+        state.sidebarOpen = false;
+        this._renderShortcuts();
+        return;
+      }
+      const order = ['center', 'automation', 'all', 'shared', 'quick'];
+      const dir = order.indexOf(view) >= order.indexOf(state.view || 'all') ? 1 : -1;
       state.view = view;
       state.sidebarOpen = false;
       state.selectMode = false;
       state.selected = new Set();
       this._renderShortcuts();
+      const host = document.getElementById('scGridHost');
+      const titleEl = document.getElementById('scToolbarTitle');
+      if (host) host.classList.add(dir > 0 ? 'sc-slide-in-right' : 'sc-slide-in-left');
+      if (titleEl) titleEl.classList.add('sc-title-in');
     },
 
     _scSetLayout(layout) {
       const state = this._scState();
-      state.layout = layout === 'list' ? 'list' : 'grid';
-      this._renderShortcuts();
+      const next = layout === 'list' ? 'list' : 'grid';
+      if (state.layout === next) return;
+      state.layout = next;
+      const host = document.getElementById('scGridHost');
+      const buttons = document.querySelectorAll('.sc-view-toggle button');
+      const thumb = document.querySelector('.sc-view-toggle__thumb');
+      buttons.forEach((b, i) => b.classList.toggle('is-active', (i === 0 && next === 'grid') || (i === 1 && next === 'list')));
+      thumb?.classList.toggle('is-right', next === 'list');
+      if (host) {
+        const data = state.data || { shortcuts: [], templates: [] };
+        const items = Array.isArray(data.shortcuts) ? data.shortcuts : [];
+        host.classList.add('sc-no-entry-anim');
+        setHTML(host, this._scContentHtml(data, items));
+        window.FluentIcons?.mount?.(host);
+        host.classList.remove('sc-slide-in-right', 'sc-slide-in-left');
+        host.classList.add('sc-layout-fade');
+        setTimeout(() => host.classList.remove('sc-layout-fade'), 260);
+      } else {
+        this._renderShortcuts();
+      }
     },
 
     _scToggleSidebar(open) {
       const state = this._scState();
-      state.sidebarOpen = open === undefined ? !state.sidebarOpen : !!open;
+      const isMobile = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+      const wb = document.querySelector('#shortcutsRoot .sc-workbench--library');
+      if (isMobile) {
+        state.sidebarOpen = open === undefined ? !state.sidebarOpen : !!open;
+        if (wb) {
+          wb.querySelector('.sc-sidebar')?.classList.toggle('is-open', state.sidebarOpen);
+          wb.querySelector('.sc-sidebar-overlay')?.classList.toggle('is-open', state.sidebarOpen);
+          return;
+        }
+      } else {
+        state.sidebarCollapsed = open === undefined ? !state.sidebarCollapsed : !open;
+        if (wb) {
+          wb.classList.toggle('is-sidebar-collapsed', state.sidebarCollapsed);
+          return;
+        }
+      }
       this._renderShortcuts();
     },
 
@@ -634,7 +713,17 @@
         const key = String(id);
         if (state.selected.has(key)) state.selected.delete(key);
         else state.selected.add(key);
-        this._renderShortcuts();
+        const card = document.querySelector(`#shortcutsRoot [data-sc-id="${CSS.escape(key)}"]`);
+        if (card) {
+          const on = state.selected.has(key);
+          card.classList.toggle('is-selected', on);
+          const check = card.querySelector('.sc-tile__check');
+          if (check) { check.classList.toggle('is-checked', on); check.textContent = on ? '✓' : ''; }
+        }
+        const countEl = document.querySelector('.sc-select-bar__count');
+        if (countEl) countEl.textContent = `${t('已选择')} ${state.selected.size}`;
+        const delBtn = document.querySelector('.sc-select-bar .is-danger');
+        if (delBtn) delBtn.disabled = state.selected.size === 0;
         return;
       }
       this.openShortcutEditor(id);
