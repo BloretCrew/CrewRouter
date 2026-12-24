@@ -88,6 +88,53 @@ test('configured price sources require an explicit currency', () => {
   assert.equal(normalizeQuote('provider', { id: 'vendor/model', currency: 'ZZZ', input: 1, output: 2 }), null);
 });
 
+test('New API pricing ratios convert to USD per million tokens', () => {
+  const quote = normalizeQuote('p:tokenrouter', {
+    model_name: 'anthropic/claude-sonnet-5-5-max', quota_type: 0, model_ratio: 1,
+    model_price: 0, completion_ratio: 5, cache_ratio: 0.05,
+  });
+  assert.deepEqual(quote, {
+    source: 'p:tokenrouter',
+    model_id: 'anthropic/claude-sonnet-5-5-max',
+    upstream_model_id: 'anthropic/claude-sonnet-5-5-max',
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input: 2,
+    output: 10,
+    cached_input: 0.1,
+    image_input: null,
+  });
+  const unitPriced = normalizeQuote('p:openlux', {
+    model_name: 'gpt-image-2.6-flare', quota_type: 0, model_ratio: 2.5,
+    completion_ratio: 6, cache_ratio: 0.4, billing_unit: '1M_tokens', unit_price: 5,
+  });
+  assert.equal(unitPriced.input, 5);
+  assert.equal(unitPriced.output, 30);
+  assert.equal(unitPriced.cached_input, 2);
+  // 固定按次/按秒/按字符计费、无 model_ratio 的条目不能换算成 token 单价
+  assert.equal(normalizeQuote('p:tokenrouter', { model_name: 'kling-v3', quota_type: 1, model_ratio: 0, model_price: 1.68 }), null);
+  assert.equal(normalizeQuote('p:openlux', { model_name: 'eleven_v3', quota_type: 0, model_ratio: 40, completion_ratio: 1, billing_unit: '10k_chars' }), null);
+  assert.equal(normalizeQuote('p:openlux', { model_name: 'free-less', quota_type: 0, model_ratio: 0, completion_ratio: 1 }), null);
+});
+
+test('OpenCode Go nested cost.text and FreeAI free flags normalize to quotes', () => {
+  const opencode = normalizeQuote('p:opencode-go', {
+    id: 'deepseek-v4.1-flash', type: 'chat',
+    cost: { text: { input: { price: 0.15, cache: { read: 0.003 } }, output: { price: 0.6 } } },
+  });
+  assert.equal(opencode.currency, 'USD');
+  assert.equal(opencode.input, 0.15);
+  assert.equal(opencode.output, 0.6);
+  assert.equal(opencode.cached_input, 0.003);
+  assert.equal(normalizeQuote('p:opencode-go', { id: 'zero-output', cost: { text: { input: { price: 0.1 }, output: { price: 0 } } } }).output, 0);
+  const free = normalizeQuote('p:freeai', { id: 'auto/chat:free', free: true });
+  assert.equal(free.input, 0);
+  assert.equal(free.output, 0);
+  // 明确带 price 的免费模型仍按原价格解析
+  assert.equal(normalizeQuote('p:freeai', { id: 'paid', free: true, pricing: { prompt: '0.000001', completion: '0.000002' } }).input, 1);
+  assert.equal(normalizeQuote('p:freeai', { id: 'no-price' }), null);
+});
+
 test('provider billing price source uses provider credentials and rejects URL secrets', async () => {
   const source = fs.readFileSync(require.resolve('../utils/automatic-billing-rates'), 'utf8');
   const start = source.indexOf('async function fetchSourceQuotes(');
@@ -738,4 +785,28 @@ test('one public quote can serve multiple local models sharing the same upstream
     { id: 'deepseek/deepseek-v4-pro', pricing: { prompt: '0.000001', completion: '0.000002' } },
   ], models);
   assert.deepEqual(quotes.map(quote => quote.model_id).sort(), ['local-a', 'local-b']);
+});
+
+test('provider price catalogs fall back to unique same-name pricing for routing aliases', () => {
+  const models = [
+    { id: 'alias-glm', upstream_model_id: 'auto/glm-5.3' },
+    { id: 'intl-glm', upstream_model_id: 'qwenwork-intl/glm-5.3' },
+    { id: 'alias-dup', upstream_model_id: 'auto/deepseek-flash' },
+  ];
+  const payload = [
+    { id: 'qwenwork/glm-5.3', pricing: { prompt: '0.000001', completion: '0.000002' } },
+    { id: 'auto/deepseek-flash', pricing: { prompt: '0.00000015', completion: '0.0000006' } },
+    { id: 'qwenwork/deepseek-flash', pricing: { prompt: '0.00000015', completion: '0.0000006' } },
+  ];
+  // 默认不做基名兜底（公共价格源）
+  assert.deepEqual(quoteRowsFromPayload('openrouter', payload, models).map(quote => quote.model_id), ['alias-dup']);
+  const providerQuotes = quoteRowsFromPayload('p:magpie', payload, models, { allowBasenameFallback: true });
+  assert.deepEqual(providerQuotes.map(quote => quote.model_id).sort(), ['alias-dup', 'alias-glm', 'intl-glm']);
+
+  // 同名候选价格不一致时视为歧义，跳过
+  const conflicting = quoteRowsFromPayload('p:magpie', [
+    { id: 'qwenwork/glm-5.3', pricing: { prompt: '0.000001', completion: '0.000002' } },
+    { id: 'qwenwork-intl/glm-5.3', pricing: { prompt: '0.000003', completion: '0.000004' } },
+  ], [{ id: 'alias-glm', upstream_model_id: 'auto/glm-5.3' }], { allowBasenameFallback: true });
+  assert.equal(conflicting.length, 0);
 });

@@ -216,8 +216,90 @@ function normalizeUnit(value) {
   return UNIT_ALIASES.get(key) || key;
 }
 
+function normalizeNewApiQuote(source, item) {
+  if (item.model_ratio == null || item.quota_type == null) return null;
+  const modelId = String(item.model_name || '').trim();
+  if (!modelId) return null;
+  const billingUnit = String(item.billing_unit || '').trim().toLowerCase();
+  if (billingUnit && billingUnit !== '1m_tokens') return null;
+  if (Number(item.quota_type) === 1 && !billingUnit) return null;
+  const ratio = nonNegativeNumber(item.model_ratio);
+  if (ratio == null || ratio <= 0) return null;
+  // New API 的 model_ratio 以「1 = 每百万输入 token 2 美元」计价，
+  // completion_ratio / cache_ratio 是相对输入价的倍率。
+  const input = ratio * 2;
+  const completionRatio = nonNegativeNumber(item.completion_ratio);
+  const output = completionRatio == null ? 0 : input * completionRatio;
+  const cacheRatio = nonNegativeNumber(item.cache_ratio);
+  const cachedInput = cacheRatio == null ? null : input * cacheRatio;
+  if (!Number.isFinite(input) || !Number.isFinite(output)) return null;
+  return {
+    source,
+    model_id: modelId,
+    upstream_model_id: modelId,
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input,
+    output,
+    cached_input: cachedInput,
+    image_input: null,
+  };
+}
+
+function normalizeCostTextQuote(source, item) {
+  const text = item.cost && typeof item.cost === 'object' ? item.cost.text : null;
+  if (!text || typeof text !== 'object') return null;
+  const modelId = String(item.model_id || item.id || item.model || '').trim();
+  if (!modelId) return null;
+  const inputEntry = text.input && typeof text.input === 'object' ? text.input : null;
+  const outputEntry = text.output && typeof text.output === 'object' ? text.output : null;
+  const inputRaw = inputEntry ? (inputEntry.price ?? inputEntry.input_price) : text.input;
+  const outputRaw = outputEntry ? (outputEntry.price ?? outputEntry.output_price) : text.output;
+  const cachedRaw = inputEntry ? (inputEntry.cache?.read ?? inputEntry.cache_read ?? inputEntry.cached_input) : null;
+  const input = normalizePerMillion(inputRaw, 'per_million_tokens');
+  const output = normalizePerMillion(outputRaw, 'per_million_tokens');
+  const cachedInput = cachedRaw == null ? null : normalizePerMillion(cachedRaw, 'per_million_tokens');
+  if (input == null || output == null || (cachedRaw != null && cachedInput == null)) return null;
+  return {
+    source,
+    model_id: modelId,
+    upstream_model_id: modelId,
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input,
+    output,
+    cached_input: cachedInput,
+    image_input: null,
+  };
+}
+
+function normalizeFreeModelQuote(source, item) {
+  if (item.free !== true) return null;
+  if (item.pricing != null || item.prices != null || item.model_ratio != null
+    || item.input_price != null || item.input != null || item.prompt != null) return null;
+  const modelId = String(item.model_id || item.id || item.model || '').trim();
+  if (!modelId) return null;
+  return {
+    source,
+    model_id: modelId,
+    upstream_model_id: modelId,
+    currency: 'USD',
+    unit: 'per_million_tokens',
+    input: 0,
+    output: 0,
+    cached_input: null,
+    image_input: null,
+  };
+}
+
 function normalizeQuote(source, item) {
   if (!item || typeof item !== 'object') return null;
+  const newApiQuote = normalizeNewApiQuote(source, item);
+  if (newApiQuote) return newApiQuote;
+  const costTextQuote = normalizeCostTextQuote(source, item);
+  if (costTextQuote) return costTextQuote;
+  const freeQuote = normalizeFreeModelQuote(source, item);
+  if (freeQuote) return freeQuote;
   const modelId = String(item.model_id || item.id || item.model || '').trim();
   const raw = item.prices || item.pricing || item;
   const pricingShape = raw !== item && (raw.prompt != null || raw.completion != null)
@@ -273,19 +355,52 @@ function mapModelsDevModels(models, index, resolveMetadata = resolveModelMetadat
   })).filter(item => item.metadata);
 }
 
-function quoteRowsFromPayload(source, payload, models) {
+function sameQuotePrice(left, right) {
+  return left.currency === right.currency && left.unit === right.unit
+    && left.input === right.input && left.output === right.output
+    && left.cached_input === right.cached_input && left.image_input === right.image_input;
+}
+
+function quoteRowsFromPayload(source, payload, models, { allowBasenameFallback = false } = {}) {
   const entries = parseJsonPayload(payload);
   const vendorsByName = quoteVendorsByName(entries, source);
   const rows = [];
   const matchedIds = new Set();
+  const normalizedQuotes = [];
   for (const entry of entries) {
     const quote = normalizeQuote(source, entry);
     if (!quote) continue;
+    normalizedQuotes.push(quote);
     for (const model of models) {
       if (matchedIds.has(model.id)) continue;
       if (!quoteMatchesModel(quote.model_id, model, vendorsByName)) continue;
       matchedIds.add(model.id);
       rows.push({ ...quote, model_id: model.id });
+    }
+  }
+  if (allowBasenameFallback) {
+    // 供应商自有目录里的路由组别名（如 auto/glm-5.3、qwenwork-intl/glm-5.3）
+    // 往往不在目录中，但与同目录已定价模型同名。只有同名候选价格完全一致时才采用。
+    const quotesByName = new Map();
+    for (const quote of normalizedQuotes) {
+      const parsed = parseModelIdentifier(quote.model_id);
+      if (!parsed || !parsed.name || parsed.isAlias || parsed.variant) continue;
+      const list = quotesByName.get(parsed.name) || [];
+      list.push(quote);
+      quotesByName.set(parsed.name, list);
+    }
+    for (const model of models) {
+      if (matchedIds.has(model.id)) continue;
+      for (const localId of [model.upstream_model_id, model.id].filter(Boolean)) {
+        const local = parseModelIdentifier(localId);
+        if (!local || !local.name || local.isAlias || local.variant) continue;
+        const candidates = quotesByName.get(local.name);
+        if (!candidates || !candidates.length) continue;
+        if (!candidates.every(candidate => sameQuotePrice(candidate, candidates[0]))) continue;
+        matchedIds.add(model.id);
+        rows.push({ ...candidates[0], model_id: model.id });
+        break;
+      }
     }
   }
   return rows;
@@ -446,7 +561,7 @@ async function fetchSourceQuotes(source, settings, models) {
       const quote = normalizeModelsDevQuote(entry.metadata, entry.model.upstream_model_id || entry.model.id);
       if (quote) quotes.push({ ...quote, model_id: entry.model.id });
     }
-  } else quotes.push(...quoteRowsFromPayload(source.id, entries, quoteModels));
+  } else quotes.push(...quoteRowsFromPayload(source.id, entries, quoteModels, { allowBasenameFallback: Boolean(source.provider_id) }));
   return { quotes, status: quotes.length ? 'ok' : 'no_matches', error: quotes.length ? null : '价格源有数据，但没有报价匹配已启用模型 ID' };
 }
 

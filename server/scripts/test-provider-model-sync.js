@@ -130,6 +130,19 @@ test('models.dev 匹配：登记 id 优先、全局唯一兜底、歧义跳过',
   assert.equal(canonical, null, '多个供应商命中视为置信度不足');
 
   assert.equal(realLookup.resolveModelMetadata(index, { models_dev_provider_id: 'acme' }, 'missing-model'), null);
+
+  // 大小写不一致时按唯一匹配兜底，多个大小写变体时仍跳过
+  const caseIndex = {
+    hf: { models: {
+      'mistralai/Mistral-Large-4-1T-A52B': { id: 'mistralai/Mistral-Large-4-1T-A52B', cost: { input: 0.7, output: 2.1 } },
+      'Dup-A': { id: 'Dup-A', cost: { input: 1, output: 1 } },
+      'dup-a': { id: 'dup-a', cost: { input: 2, output: 2 } },
+    } },
+  };
+  const caseMatch = realLookup.resolveModelMetadata(caseIndex, { models_dev_provider_id: 'hf' }, 'mistralai/mistral-large-4-1t-a52b');
+  assert.equal(caseMatch.confidence, 'registered');
+  assert.equal(caseMatch.model.cost.input, 0.7);
+  assert.equal(realLookup.resolveModelMetadata(caseIndex, { models_dev_provider_id: 'hf' }, 'DUP-A'), null, '多个大小写变体视为歧义');
 });
 
 test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回填不覆盖、失败零改动、调度到期筛选', async () => {

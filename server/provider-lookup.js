@@ -149,7 +149,16 @@ function findModelEntry(models, modelId) {
     if (!canonical) continue;
     if (canonical === target || canonical.endsWith(`/${target}`)) return model;
   }
-  return null;
+  // 上游目录的大小写与本地不一致时（如 mistralai/Mistral-Large-4-1T-A52B），
+  // 在本供应商内仅当大小写不敏感匹配唯一时才采用。
+  const lower = target.toLowerCase();
+  const caseInsensitive = [];
+  for (const [key, model] of Object.entries(models)) {
+    if (key.toLowerCase() !== lower) continue;
+    if (!model || typeof model !== 'object') continue;
+    caseInsensitive.push(model);
+  }
+  return caseInsensitive.length === 1 ? caseInsensitive[0] : null;
 }
 
 // 匹配优先级：供应商登记的 models.dev id 精确匹配 → 全局模型 id 唯一匹配。
