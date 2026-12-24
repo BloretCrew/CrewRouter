@@ -1,6 +1,6 @@
 # CrewRouter OAuth 登录与授权体系
 
-> 更新：2026-12-23。全面说明 CrewRouter 的用户登录体系（PassPort、飞书、Team 联邦 OAuth/OIDC、插件商店独立 PassPort）与自有 OAuth 2.0 授权服务（授权码 + PKCE、设备码、RFC 7591 动态注册、RFC 9728 / MCP 发现、GitHub Actions OIDC 及上游供应商 OAuth Token）。
+> 更新：2026-12-24。全面说明 CrewRouter 的用户登录体系（PassPort、飞书、Team 联邦 OAuth/OIDC、插件商店独立 PassPort）与自有 OAuth 2.0 授权服务（授权码 + PKCE、设备码、首次使用自动注册、RFC 7591 动态注册、RFC 9728 / MCP 发现、GitHub Actions OIDC 及上游供应商 OAuth Token）。
 
 仓库内存在多个职责不同的 OAuth / OIDC 体系，按角色区分如下：
 
@@ -10,7 +10,7 @@
 | 2 | 飞书企业登录 | 用户 → CrewRouter | OAuth 客户端 | Team 实例可选（`auth_mode=feishu`）；与密码登录并存 |
 | 3 | Team 联邦 OAuth / OIDC 登录 | 用户 → CrewRouter | OAuth / OIDC 客户端 | 仅 Team 版（非 Desktop Local）可用；支持 GitHub、Claude、Google、Apple、X、ChatGPT、LinuxDo、Discord、Microsoft |
 | 4 | 插件商店 PassPort | 商店访客 → CrewRouter 商店 | OAuth 客户端 | 仅 `demo: true` 时挂载，身份与主站完全隔离 |
-| 5 | CrewRouter OAuth 2.0 授权服务 | Desktop / CLI / Blora Agent / MCP / 第三方应用 → CrewRouter | 授权服务器 | 正式；PKCE + 授权码 + 设备码 + 刷新令牌轮换 + RFC 7591 动态注册 + RFC 9728/8414 发现 |
+| 5 | CrewRouter OAuth 2.0 授权服务 | Desktop / CLI / Blora Agent / MCP / 第三方应用 → CrewRouter | 授权服务器 | 正式；PKCE + 授权码 + 设备码 + 刷新令牌轮换 + 首次使用自动注册 + RFC 7591 动态注册 + RFC 9728/8414 发现 |
 | 6 | GitHub Actions OIDC | CI Workflow → CrewRouter | Token 兑换服务端 | 预览；`POST /oauth/github-actions` 换取 10 分钟短期 `crh_...` 令牌（见 [github-actions-oidc.md](./github-actions-oidc.md)） |
 | — | 旧版 GitHub 登录 | 用户 → CrewRouter | 原 OAuth 客户端 | 已停用，`/auth/github-legacy` 固定返回 410；新版请使用 `/auth/github` |
 | 附 | 上游供应商 OAuth Token | CrewRouter → 上游供应商 | 令牌持有方 | 用于额度查询与上游调用，管理端导入 `auth.json`，不在 CrewRouter 内走登录流程 |
@@ -334,8 +334,16 @@
 
 1. **内置客户端**：代码内定义，始终优先，后台不可编辑；
 2. **`config.oauth.clients`**：部署时声明，只读；
-3. **`oauth_clients` 表（后台创建）**：管理员在后台创建，可编辑、轮换密钥、删除；
+3. **`oauth_clients` 表（后台创建或首次使用时自动注册）**：管理员可在后台创建、编辑、轮换密钥、删除；未登记的公共客户端首次发起授权码或设备码请求时也会自动写入此表；
 4. **RFC 7591 动态注册（`POST /oauth/register`）**：自动写入 `oauth_clients` 表（`client_id` 前缀 `mcp-`），供远程 MCP 等客户端零配置接入。
+
+**首次使用时自动注册**：管理员不再需要预先在后台登记第三方客户端。未知 `client_id` 携合法的授权码请求（含 PKCE 与 `redirect_uri`）或设备码请求首次出现时，服务端自动将其登记为公共客户端：
+
+- 仅自动注册公共客户端（无 `client_secret`）；已登记为机密客户端或已停用的客户端不会被覆盖或重新启用；如需永久阻止某个客户端请使用停用而非删除（删除后该 `client_id` 会在下次请求时重新注册）；
+- 授权码流程要求请求结构合法（`response_type=code`、S256 PKCE、有效回调地址、合法 scope）才会登记，畸形请求不产生记录；
+- 登记的 `redirect_uris` 取首次请求地址，`scopes` 取首次请求的 scope（省略时默认 `gateway:invoke`）；之后按已登记值严格校验，需调整时由管理员在后台编辑；
+- 同意页会显示应用名、回调地址与申请权限，第三方标记与高风险 scope 的 Passkey/TOTP step-up 仍然生效；
+- 每个 IP 10 分钟内最多自动注册 30 次；`config.oauth.autoRegisterClients = false`（或环境变量 `CR_OAUTH_AUTO_REGISTER_CLIENTS=false`）可关闭该行为（关闭后未知客户端仍返回 `invalid_client`）。
 
 内置客户端（共 4 个）：
 
@@ -443,7 +451,7 @@
 ### 6.3 授权码流程
 
 1. `GET /oauth/authorize` 参数校验：
-   - `client_id` 必须能解析到已启用客户端；`response_type=code` 必须显式提供；
+   - `client_id` 必须能解析到已启用客户端；未登记的公共客户端在请求参数合法时自动注册（见 6.1），`response_type=code` 必须显式提供；
    - `redirect_uri` 按该客户端回调策略匹配；
    - `scope` 必须是该客户端白名单子集；为空时取客户端默认全集；
    - PKCE challenge 必须符合 RFC 7636，且 `code_challenge_method=S256` 必须显式提供；未登录 HTML 导航跳 `/?error=login_required`。
@@ -470,7 +478,7 @@
 
 适用于不能方便打开浏览器或接收回调的 CLI、终端代理与远程主机：
 
-1. 客户端 POST 表单到 `/oauth/device/code`，提交 `client_id` 和可选 `scope`（机密客户端按注册要求认证）。
+1. 客户端 POST 表单到 `/oauth/device/code`，提交 `client_id` 和可选 `scope`（机密客户端按注册要求认证）。未登记的公共客户端（且未携带客户端密钥）会在满足 scope 合法时自动注册（见 6.1），随后正常签发设备码。
 2. 成功响应包含 `device_code`、`user_code`、`verification_uri`、`verification_uri_complete`、`expires_in`（600 秒）与 `interval`（5 秒）。数据库只存 `device_code` 的 SHA-256。
 3. 用户登录后打开 `verification_uri`，输入用户码并查看客户端与实际可授予权限。批准高风险 scope 时需完成 Passkey 或 TOTP step-up。
 4. 设备端按 `interval` 轮询 `/oauth/token`（`grant_type=urn:ietf:params:oauth:grant-type:device_code`），处理 `authorization_pending`、`slow_down`（间隔 +5 秒）、`access_denied`、`expired_token`。
@@ -497,7 +505,7 @@
 1. 客户端访问 `/mcp` 未带凭据时，`server/routes/mcp.js` 返回 `401` 并携带响应头：
    `WWW-Authenticate: Bearer realm="CrewRouter MCP", resource_metadata="<origin>/.well-known/oauth-protected-resource"`
 2. 客户端读取 `/.well-known/oauth-protected-resource`（或 `/mcp` 子路径）获取 `authorization_servers` 与 `scopes_supported`，再读取 `/.well-known/oauth-authorization-server` 获取 `registration_endpoint`（`/oauth/register`）、`authorization_endpoint`、`token_endpoint`。
-3. 客户端向 `POST /oauth/register` 提交 `redirect_uris`（必填）、可选 `client_name`、`token_endpoint_auth_method`（`none` | `client_secret_basic` | `client_secret_post`）和 `scope`（默认为 `CLI_SCOPES` 或有效子集），服务端创建 `client_id` 为 `mcp-<hex>` 的客户端（机密客户端返回 `mcs_<hex>` 密钥）。
+3. 客户端向 `POST /oauth/register` 提交 `redirect_uris`（必填）、可选 `client_name`、`token_endpoint_auth_method`（`none` | `client_secret_basic` | `client_secret_post`）和 `scope`（默认为 `CLI_SCOPES` 或有效子集），服务端创建 `client_id` 为 `mcp-<hex>` 的客户端（机密客户端返回 `mcs_<hex>` 密钥）。登记的回调地址按精确策略匹配（回环地址忽略端口），不再使用“任意回环路径”通配；该端点同样受注册频率限制。
 4. 客户端走标准授权码 + PKCE（S256）流程换取 `crh_...`，携带 `Authorization: Bearer crh_...` 调用 `/mcp`。
 
 ### 6.6 令牌校验与使用范围
@@ -547,7 +555,7 @@
 
 - 确认页：`public/pages/oauth-consent.html` + `public/js/oauth-consent.js`，支持展示客户端图标、权限与第三方回调警告，高风险 scope 触发一次性 Passkey / TOTP step-up。
 - 控制台「API 密钥 → 授权应用」可查看已授权应用、设备名称、权限与最近使用并撤销。
-- 管理后台「系统设置 → 登录与认证 → OAuth 应用」可管理数据库客户端（`logo_uri` 仅允许 `/icons/` 或 `/assets/` 同源静态路径）。
+- 管理后台「系统设置 → 登录与认证 → OAuth 应用」可管理数据库客户端（`logo_uri` 仅允许 `/icons/` 或 `/assets/` 同源静态路径）；首次使用时自动注册的客户端同样出现在列表中，可编辑、停用或删除（停用或改为机密客户端后不会被再次自动注册）。
 - **CLI 支持**：`cr login --oauth`（支持 `--oauth-low-scope` 仅申请 `gateway:invoke`）通过设备码流程登录并轮换 refresh token；`cr status` 调用 `GET /oauth/me` 显示账户与有效权限；`cr logout` 调用 `/oauth/revoke` 撤销当前设备。详情见 [cli.md](./cli.md)。
 
 ### 6.10 内部 OAuth 令牌
@@ -563,7 +571,7 @@
 
 **公共客户端（原生 / CLI，授权码 + PKCE）**
 
-1. 在管理后台「OAuth 应用」创建公共客户端，登记回调，例如 `http://127.0.0.1/callback` 或 `myapp://oauth/callback`。
+1. 公共客户端无需预先登记：直接携带 `client_id` 与 PKCE 参数发起授权请求，首次请求会自动登记（也可在管理后台「OAuth 应用」预先创建并登记回调，例如 `http://127.0.0.1/callback` 或 `myapp://oauth/callback`）。
 2. 生成 PKCE：`code_verifier`（43–128 位随机字符串）与 `code_challenge = base64url(SHA-256(code_verifier))`。
 3. 打开授权页：
 
@@ -698,6 +706,7 @@ GitHub Actions 工作流可使用 GitHub OIDC JWT 通过 `POST /oauth/github-act
 | refresh 轮换与重用检测 | 旧 refresh 再次使用或已有子代 refresh → 吊销整条链 |
 | 吊销串行化 | advisory lock + 事务；上限 10,000 行；失败返回 503 |
 | 客户端认证与回调校验 | 内置优先；配置/数据库/动态注册客户端校验启用状态、类型、登记回调与 scope；机密客户端恒时比较 secret 哈希 |
+| 客户端首次使用自动注册 | 仅公共客户端；要求授权参数合法（PKCE/回调/scope）；登记值取首次请求并严格匹配后续请求；不覆盖已停用或机密客户端；每 IP 限流；可用 `config.oauth.autoRegisterClients=false` 关闭 |
 | scope 与 step-up | 网关/事件/MCP/控制台端点按 `oauthBearer` 与 `consoleScope` 校验；高风险 scope 强制 Passkey 或 TOTP step-up |
 | 凭据校验 | 拒绝模板值、空白、控制字符、历史泄露 Secret；商店会话密钥至少 32 字节 |
 | IdP 响应校验 | HTTPS、固定 DNS、禁止重定向、10 秒超时、64 KiB 上限、严格 JSON/UTF-8 |
@@ -709,7 +718,7 @@ GitHub Actions 工作流可使用 GitHub OIDC JWT 通过 `POST /oauth/github-act
 | --- | --- |
 | `server/scripts/test-oauth-bearer-policy.js` | OAuth access token 鉴权、禁用/过期、scope、额度、策略字段、不进入 Key 缓存 |
 | `server/scripts/test-oauth-clients.js` | 客户端注册表、回调 URI 策略、scope 子集、公共/机密客户端认证 |
-| `server/scripts/test-oauth-clients-postgres.js` | 隔离 PostgreSQL：旧表升级、创建/列出/更新/轮换/删除、停用与轮换时吊销令牌 |
+| `server/scripts/test-oauth-clients-postgres.js` | 隔离 PostgreSQL：旧表升级、创建/列出/更新/轮换/删除、首次使用自动注册、RFC 7591 回调匹配、停用与轮换时吊销令牌 |
 | `server/scripts/test-oauth-revocation-security.js` | 吊销链向上/向下遍历、跨用户隔离、环、10,000 行上限、并发轮换、503 语义 |
 | `server/scripts/test-oauth-scope-console.js` | 账户级 OAuth 令牌访问控制台与 `consoleScope` 映射 |
 | `server/scripts/test-oauth-step-up` / `test-oauth-enrollment-switch.js` / `test-oauth-connector-enroll.js` / `test-oauth-connector-integration.js` | Step-up、Blora Agent 连接器自助注册与灰度开关 |

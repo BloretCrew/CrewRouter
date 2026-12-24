@@ -187,13 +187,15 @@ function redirectUriMatches(registered, requested) {
 function matchRedirectUri(client, value) {
   const requested = parseRedirectUri(value);
   if (!requested) return null;
-  if (client.allow_loopback_any_path === true) {
-    if (requested.protocol !== 'http:' || !isLoopbackHostname(requested.hostname)) return null;
-    return requested.toString();
-  }
+  // 登记的精确地址优先；allow_loopback_any_path 只作为额外的回环兜底，
+  // 不能因为设置了它就让已登记的 HTTPS 回调失效。
   for (const raw of client.redirect_uris || []) {
     const registered = parseRedirectUri(raw);
     if (registered && redirectUriMatches(registered, requested)) return requested.toString();
+  }
+  if (client.allow_loopback_any_path === true) {
+    if (requested.protocol !== 'http:' || !isLoopbackHostname(requested.hostname)) return null;
+    return requested.toString();
   }
   return null;
 }
@@ -222,7 +224,9 @@ function normalizeClientRecord(input, { source = 'database', editable = true, bu
   const name = String(input.name || clientId).trim().slice(0, MAX_NAME_LENGTH);
   if (!name) return null;
   const type = CLIENT_TYPES.has(input.type) ? input.type : 'public';
-  const scopes = normalizeScopes(input.scopes);
+  // 数据库/配置文件里的客户端由管理员或动态注册流程写入，允许包含保留 scope；
+  // 可分配的 scope 子集限制只作用于管理后台表单和授权请求。
+  const scopes = normalizeScopes(input.scopes, { allowReserved: true });
   if (!scopes) return null;
   const redirectUris = normalizeRedirectUris(input.redirect_uris || input.redirectUris || []);
   if (!redirectUris.ok) return null;
@@ -439,6 +443,8 @@ function adminClientView(client) {
 
 module.exports = {
   BUILTIN_CLIENTS,
+  CLI_SCOPES,
+  CLIENT_ID_RE,
   SCOPE_DEFINITIONS,
   ASSIGNABLE_SCOPES,
   MAX_REDIRECT_URIS,

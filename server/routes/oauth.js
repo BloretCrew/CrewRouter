@@ -35,6 +35,7 @@ const { ensureCsrfToken, csrfProtection } = require('../middleware/csrf');
 const oauthClients = require('../utils/oauth-clients');
 const stepUp = require('../utils/oauth-step-up');
 const { accountScopes } = require('../utils/oauth-scopes');
+const { consumeRateLimit } = require('../utils/agent-connector-security');
 const { issueSession } = require('../services/account/session');
 const asyncRoute = handler => (req, res, next) => handler(req, res, next).catch(next);
 
@@ -49,6 +50,10 @@ const DEVICE_CODE_INTERVAL_SEC = 5;
 const DEVICE_CODE_MAX_INTERVAL_SEC = 300;
 const OAUTH_TOKEN_PREFIX = 'crh_';
 const MAX_REVOKE_TOKEN_ROWS = 10_000;
+const AUTO_REGISTER_LIMIT = 30;
+const AUTO_REGISTER_WINDOW_MS = 10 * 60_000;
+const AUTO_REGISTER_DESCRIPTION = '首次授权时自动注册的公共客户端';
+const AUTO_REGISTER_DEFAULT_SCOPES = ['gateway:invoke'];
 
 // ---------- 静态页路径（开发 server/ 下 public 在上层；构建后 dist/ 内同级） ----------
 const PUBLIC_DIR = (() => {
@@ -374,9 +379,76 @@ async function createOAuthTables() {
     DELETE FROM oauth_approval_totp WHERE time_step < floor(extract(epoch FROM now()) / 30)::bigint - 2`);
 }
 
+// ---------- 客户端首次使用时自动注册（公共客户端） ----------
+// 管理员不再需要先在后台登记：未知 client_id 携带合法的 PKCE 授权参数或
+// 设备码请求首次出现时，自动登记为公共客户端，回调与 scope 在同意页展示，
+// 后续回调严格按首次登记值匹配。可用 config.oauth.autoRegisterClients=false 关闭。
+function autoClientRegistrationEnabled() {
+  return !(config.oauth && config.oauth.autoRegisterClients === false);
+}
+
+function parseAutoRegisterScopes(scopeValue) {
+  const requested = String(scopeValue || '').trim().split(/[\s+]+/).filter(Boolean);
+  if (requested.length === 0) return [...AUTO_REGISTER_DEFAULT_SCOPES];
+  const scopes = [...new Set(requested)];
+  if (!scopes.every((scope) => Object.prototype.hasOwnProperty.call(oauthClients.SCOPE_DEFINITIONS, scope))) return null;
+  return scopes;
+}
+
+async function autoRegisterClient({ clientId, name, scopes, redirectUris = [], req }) {
+  if (!autoClientRegistrationEnabled()) return null;
+  const id = String(clientId || '').trim();
+  if (!oauthClients.CLIENT_ID_RE.test(id)) return null;
+  if (oauthClients.BUILTIN_CLIENTS.some((client) => client.client_id === id)
+      || oauthClients.configClients(config).some((client) => client.client_id === id)) return null;
+  if (!Array.isArray(scopes) || scopes.length === 0) return null;
+  const limit = consumeRateLimit(`oauth-auto-register:${req?.ip || 'unknown'}`, AUTO_REGISTER_LIMIT, AUTO_REGISTER_WINDOW_MS);
+  if (!limit.allowed) return null;
+  const redirects = oauthClients.normalizeRedirectUris(redirectUris);
+  if (!redirects.ok) return null;
+  const clientName = cleanDeviceText(name, 120) || id;
+  try {
+    const result = await pool.query(
+      `INSERT INTO oauth_clients
+         (client_id, name, first_party, client_type, redirect_uris, scopes,
+          allow_loopback_any_path, secret_hash, secret_hint, description, enabled)
+       VALUES ($1, $2, FALSE, 'public', $3::jsonb, $4::jsonb, FALSE, NULL, NULL, $5, TRUE)
+       ON CONFLICT (client_id) DO NOTHING
+       RETURNING client_id`,
+      [id, clientName, JSON.stringify(redirects.value), JSON.stringify(scopes), AUTO_REGISTER_DESCRIPTION]
+    );
+    if (result.rows.length > 0) {
+      Logger.info(`[OAuth授权] 客户端 ${id} 首次请求时自动注册（scopes=${scopes.join(' ')}）`);
+    }
+  } catch (error) {
+    if (error && error.code === '42P01') return null;
+    throw error;
+  }
+  return oauthClients.resolveClient(pool, config, id);
+}
+
 // ---------- authorize 参数校验（GET 页面 / info / approve 共用） ----------
-async function validateAuthorizeParams(query) {
-  const client = await oauthClients.resolveClient(pool, config, query.client_id);
+async function validateAuthorizeParams(query, req) {
+  let client = await oauthClients.resolveClient(pool, config, query.client_id);
+  if (!client && autoClientRegistrationEnabled()) {
+    // 先校验请求形态，畸形或危险的请求不会产生客户端记录。
+    if (query.response_type && query.response_type !== 'code') return { error: 'unsupported_response_type' };
+    const challenge = String(query.code_challenge || '');
+    if (!isValidPkceChallenge(challenge) || query.code_challenge_method !== 'S256') {
+      return { error: 'invalid_request' };
+    }
+    const redirectRaw = String(query.redirect_uri || '');
+    if (!oauthClients.parseRedirectUri(redirectRaw)) return { error: 'invalid_redirect_uri' };
+    const scopes = parseAutoRegisterScopes(query.scope);
+    if (!scopes) return { error: 'invalid_scope' };
+    client = await autoRegisterClient({
+      clientId: query.client_id,
+      name: query.client_name ?? query.clientName,
+      scopes,
+      redirectUris: [redirectRaw],
+      req,
+    });
+  }
   if (!client || client.enabled === false) return { error: 'invalid_client' };
   if (query.response_type && query.response_type !== 'code') return { error: 'unsupported_response_type' };
   const redirectUri = oauthClients.matchRedirectUri(client, String(query.redirect_uri || ''));
@@ -423,7 +495,7 @@ function renderAuthorizeError(res, desc) {
 // ---------- 授权入口（控制台 session 即 SSO） ----------
 router.get('/oauth/authorize', requireAuthHtml, async (req, res) => {
   await ensureOAuthTables();
-  const v = await validateAuthorizeParams(req.query);
+  const v = await validateAuthorizeParams(req.query, req);
   if (v.error) {
     Logger.warn(`[OAuth授权] 参数校验失败: ${v.error} client=${req.query.client_id}`);
     return renderAuthorizeError(res, '授权链接无效或已过期，请从客户端重新发起。');
@@ -435,7 +507,7 @@ router.get('/oauth/authorize', requireAuthHtml, async (req, res) => {
 // ---------- 确认页数据：应用名、实际授权范围与强化验证方式 ----------
 router.get('/oauth/authorize/info', requireAuth, async (req, res) => {
   await ensureOAuthTables();
-  const v = await validateAuthorizeParams(req.query);
+  const v = await validateAuthorizeParams(req.query, req);
   if (v.error) {
     return res.status(400).json({ ok: false, error: v.error });
   }
@@ -468,7 +540,7 @@ router.post('/oauth/authorize/approve', requireAuth, csrfProtection, asyncRoute(
   const body = req.body || {};
   const decision = body.decision;
   if (!['approve', 'deny'].includes(decision)) return res.status(400).json({ error: 'invalid_request' });
-  const v = await validateAuthorizeParams(body);
+  const v = await validateAuthorizeParams(body, req);
   if (v.error) {
     Logger.warn(`[OAuth授权] approve 参数校验失败: ${v.error} user=${req.session.user.id}`);
     return renderAuthorizeError(res, '授权请求参数无效，请从客户端重新发起。');
@@ -689,7 +761,18 @@ router.post('/oauth/device/code', async (req, res) => {
     const credentials = oauthClients.clientCredentials(req, p);
     if (credentials.basic && p.client_id && p.client_id !== credentials.basic.clientId) return sendClientAuthError(res, null);
     const clientId = String(credentials.clientId || '');
-    const client = await oauthClients.resolveClient(pool, config, clientId);
+    let client = await oauthClients.resolveClient(pool, config, clientId);
+    if (!client && autoClientRegistrationEnabled() && !credentials.basic && !credentials.clientSecret) {
+      const scopes = parseAutoRegisterScopes(p.scope);
+      if (!scopes) return sendTokenError(res, 'invalid_scope');
+      client = await autoRegisterClient({
+        clientId,
+        name: p.client_name ?? p.clientName,
+        scopes,
+        redirectUris: [],
+        req,
+      });
+    }
     if (!client || client.enabled === false || !oauthClients.authenticateClient(client, req, p)) return sendClientAuthError(res, client);
     const scope = oauthClients.normalizeScopeRequest(p.scope, client);
     if (!scope) return sendTokenError(res, 'invalid_scope');
@@ -755,7 +838,7 @@ router.post('/oauth/authorize/passkey', requireAuth, csrfProtection, asyncRoute(
     scope = accountScopes(device.scope, user).join(' ');
     hash = deviceHash(device, scope);
   } else {
-    const v = await validateAuthorizeParams(req.body || {});
+    const v = await validateAuthorizeParams(req.body || {}, req);
     if (v.error) return res.status(400).json({ error: v.error });
     scope = accountScopes(v.scope, user).join(' ');
     hash = approveHash(v, scope);
@@ -1377,6 +1460,11 @@ router.post('/oauth/revoke', async (req, res) => {
 router.post('/oauth/register', async (req, res) => {
   try {
     await ensureOAuthTables();
+    const registerLimit = consumeRateLimit(`oauth-register:${req.ip || 'unknown'}`, AUTO_REGISTER_LIMIT, AUTO_REGISTER_WINDOW_MS);
+    if (!registerLimit.allowed) {
+      res.setHeader('Retry-After', Math.ceil(registerLimit.retryAfterMs / 1000));
+      return res.status(429).json({ error: 'temporarily_unavailable', error_description: '客户端注册过于频繁，请稍后再试' });
+    }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const rawName = String(body.client_name || 'CrewRouter MCP Client').trim().slice(0, 120) || 'CrewRouter MCP Client';
     const rawRedirects = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
@@ -1400,7 +1488,7 @@ router.post('/oauth/register', async (req, res) => {
 
     const requestedScopes = typeof body.scope === 'string' && body.scope.trim()
       ? body.scope.trim().split(/\s+/)
-      : oauthClients.CLI_SCOPES || ['gateway:invoke', 'console:read', 'console:write', 'keys:manage', 'providers:manage', 'admin:manage'];
+      : [...(oauthClients.CLI_SCOPES || [])];
     const validScopes = requestedScopes.filter((s) => Object.prototype.hasOwnProperty.call(oauthClients.SCOPE_DEFINITIONS, s));
     const scopes = validScopes.length ? [...new Set(validScopes)] : ['gateway:invoke', 'console:read'];
 
@@ -1412,7 +1500,7 @@ router.post('/oauth/register', async (req, res) => {
     await pool.query(
       `INSERT INTO oauth_clients
          (client_id, name, first_party, client_type, redirect_uris, scopes, allow_loopback_any_path, secret_hash, secret_hint, description, enabled)
-       VALUES ($1, $2, FALSE, $3, $4::jsonb, $5::jsonb, TRUE, $6, $7, $8, TRUE)`,
+       VALUES ($1, $2, FALSE, $3, $4::jsonb, $5::jsonb, FALSE, $6, $7, $8, TRUE)`,
       [
         clientId,
         rawName,

@@ -200,6 +200,39 @@ test('database clients are normalised and merged into the admin list', async () 
   assert.equal(Object.hasOwn(view, 'secret_hash'), false);
 });
 
+test('dynamic database clients keep reserved scopes and register exact callbacks', async () => {
+  const row = {
+    client_id: 'mcp-dynamic',
+    name: 'Dynamic MCP',
+    first_party: false,
+    client_type: 'public',
+    redirect_uris: ['https://mcp.example.test/callback', 'http://127.0.0.1/callback'],
+    scopes: ['gateway:invoke', 'console:read', 'admin:manage'],
+    allow_loopback_any_path: true,
+    secret_hash: null,
+    secret_hint: null,
+    description: 'dynamic',
+    enabled: true,
+  };
+  const pool = {
+    async query(sql, params) {
+      assert.match(sql, /oauth_clients/);
+      assert.deepEqual(Array.from(params), ['mcp-dynamic']);
+      return { rows: [row] };
+    },
+  };
+  const client = await clients.resolveClient(pool, {}, 'mcp-dynamic');
+  assert.ok(client);
+  assert.equal(client.enabled, true);
+  assert.deepEqual(client.scopes, ['gateway:invoke', 'console:read', 'admin:manage']);
+  // 已登记的 HTTPS 回调必须生效，不能被回环通配吞掉。
+  assert.equal(clients.matchRedirectUri(client, 'https://mcp.example.test/callback'), 'https://mcp.example.test/callback');
+  assert.equal(clients.matchRedirectUri(client, 'https://mcp.example.test/other'), null);
+  // 回环地址仍按登记路径精确匹配，端口忽略。
+  assert.equal(clients.matchRedirectUri(client, 'http://127.0.0.1:45000/callback'), 'http://127.0.0.1:45000/callback');
+  assert.equal(clients.matchRedirectUri(client, 'http://127.0.0.1:45000/other'), 'http://127.0.0.1:45000/other');
+});
+
 test('disabled clients are rejected by callers through the enabled flag', async () => {
   const pool = {
     async query() {

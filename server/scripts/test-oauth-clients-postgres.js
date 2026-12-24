@@ -79,7 +79,7 @@ function createRouter() {
   return { router, routes };
 }
 
-function loadOAuth(pool) {
+function loadOAuth(pool, configOverride = { oauth: { issuer: 'https://router.example.test' } }) {
   const { router, routes } = createRouter();
   const module = { exports: {} };
   const file = path.resolve(__dirname, '../routes/oauth.js');
@@ -87,7 +87,7 @@ function loadOAuth(pool) {
     express: { Router: () => router },
     '../models/database': { pool },
     '../logger': { info() {}, warn() {}, error() {} },
-    '../config-loader': { oauth: { issuer: 'https://router.example.test' } },
+    '../config-loader': configOverride,
     '../middleware/auth': { requireAuth(req, res, next) { if (!req.session?.user) return res.status(401).json({ error: 'login_required' }); next(); } },
     '../middleware/csrf': {
       ensureCsrfToken(req) { req.session.csrfToken ||= 'test-csrf-token'; return req.session.csrfToken; },
@@ -312,6 +312,111 @@ async function main() {
     }
     const builtins = await pool.query("SELECT client_id FROM oauth_clients WHERE first_party = TRUE ORDER BY client_id");
     assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
+
+    // 未登记的公共客户端首次授权时自动注册（无需管理员预先登记）。
+    const autoVerifier = 'auto-verifier-' + 'y'.repeat(50);
+    const autoChallenge = crypto.createHash('sha256').update(autoVerifier, 'ascii').digest('base64url');
+    const autoParams = {
+      client_id: 'detexam',
+      response_type: 'code',
+      redirect_uri: 'http://127.0.0.1:38123/callback',
+      scope: 'gateway:invoke',
+      state: 'auto-state',
+      code_challenge: autoChallenge,
+      code_challenge_method: 'S256',
+      client_name: 'Det Exam',
+    };
+    const autoInfo = await oauthCall('GET', '/oauth/authorize/info', { query: autoParams });
+    assert.equal(autoInfo.statusCode, 200, JSON.stringify(autoInfo.body));
+    assert.equal(autoInfo.body.client.id, 'detexam');
+    assert.equal(autoInfo.body.client.name, 'Det Exam');
+    const autoRow = (await pool.query('SELECT * FROM oauth_clients WHERE client_id = $1', ['detexam'])).rows[0];
+    assert.equal(autoRow.client_type, 'public');
+    assert.deepEqual(autoRow.scopes, ['gateway:invoke']);
+    assert.deepEqual(autoRow.redirect_uris, ['http://127.0.0.1:38123/callback']);
+    assert.equal(autoRow.allow_loopback_any_path, false);
+    // 登记后回调严格匹配首次值（回环忽略端口，路径必须一致）。
+    const autoInfoOtherPort = await oauthCall('GET', '/oauth/authorize/info', {
+      query: { ...autoParams, redirect_uri: 'http://127.0.0.1:49999/callback' },
+    });
+    assert.equal(autoInfoOtherPort.statusCode, 200);
+    const autoBadRedirect = await oauthCall('GET', '/oauth/authorize/info', {
+      query: { ...autoParams, redirect_uri: 'http://127.0.0.1:38123/other' },
+    });
+    assert.equal(autoBadRedirect.statusCode, 400);
+    assert.equal(autoBadRedirect.body.error, 'invalid_redirect_uri');
+    // 完成授权码 + PKCE 换取令牌。
+    const autoApprove = await oauthCall('POST', '/oauth/authorize/approve', {
+      body: { ...autoParams, decision: 'approve' },
+    });
+    assert.equal(autoApprove.statusCode, 302);
+    const autoCode = new URL(autoApprove.location).searchParams.get('code');
+    const autoToken = await oauthCall('POST', '/oauth/token', {
+      body: {
+        grant_type: 'authorization_code', code: autoCode, client_id: 'detexam',
+        redirect_uri: autoParams.redirect_uri, code_verifier: autoVerifier,
+      },
+    });
+    assert.equal(autoToken.statusCode, 200);
+    assert.match(autoToken.body.access_token, /^crh_/);
+
+    // 设备码流程同样支持未知公共客户端首次注册。
+    const autoDevice = await oauthCall('POST', '/oauth/device/code', {
+      body: { client_id: 'detexam-cli', client_name: 'Det Exam CLI', scope: 'gateway:invoke' }, session: {},
+    });
+    assert.equal(autoDevice.statusCode, 200, JSON.stringify(autoDevice.body));
+    const autoDeviceRow = (await pool.query('SELECT * FROM oauth_clients WHERE client_id = $1', ['detexam-cli'])).rows[0];
+    assert.equal(autoDeviceRow.client_type, 'public');
+    assert.deepEqual(autoDeviceRow.scopes, ['gateway:invoke']);
+    assert.equal(autoDeviceRow.allow_loopback_any_path, false);
+    const autoDevicePage = await oauthCall('GET', '/oauth/device', {
+      query: { user_code: autoDevice.body.user_code }, session: { user: { id: 1, username: 'alice' } },
+    });
+    assert.equal(autoDevicePage.statusCode, 200);
+    assert.match(autoDevicePage.body, /Det Exam CLI/);
+
+    // 关闭开关后未知客户端不再自动注册，也不产生客户端记录。
+    await pool.query("UPDATE oauth_clients SET enabled = FALSE WHERE client_id = 'detexam'");
+    const autoDisabled = await oauthCall('GET', '/oauth/authorize/info', { query: autoParams });
+    assert.equal(autoDisabled.statusCode, 400);
+    assert.equal(autoDisabled.body.error, 'invalid_client');
+    await pool.query("UPDATE oauth_clients SET enabled = TRUE WHERE client_id = 'detexam'");
+    const switchedOff = loadOAuth(pool, { oauth: { issuer: 'https://router.example.test', autoRegisterClients: false } });
+    const switchedOffCall = createOAuthCaller(switchedOff.routes);
+    const switchedOffInfo = await switchedOffCall('GET', '/oauth/authorize/info', {
+      query: { ...autoParams, client_id: 'detexam-off' },
+    });
+    assert.equal(switchedOffInfo.statusCode, 400);
+    assert.equal(switchedOffInfo.body.error, 'invalid_client');
+    assert.equal(Number((await pool.query("SELECT count(*) AS count FROM oauth_clients WHERE client_id = 'detexam-off'")).rows[0].count), 0);
+
+    // RFC 7591 动态注册：登记精确回调与保留 scope，并可用于 HTTPS 回调。
+    const register = await oauthCall('POST', '/oauth/register', {
+      body: {
+        client_name: 'MCP HTTPS Client',
+        redirect_uris: ['https://mcp.example.test/callback'],
+        scope: 'gateway:invoke console:read admin:manage',
+        token_endpoint_auth_method: 'none',
+      },
+    });
+    assert.equal(register.statusCode, 201, JSON.stringify(register.body));
+    assert.match(register.body.client_id, /^mcp-[a-f0-9]{24}$/);
+    const registerRow = (await pool.query('SELECT * FROM oauth_clients WHERE client_id = $1', [register.body.client_id])).rows[0];
+    assert.equal(registerRow.allow_loopback_any_path, false);
+    assert.deepEqual(registerRow.redirect_uris, ['https://mcp.example.test/callback']);
+    assert.deepEqual(registerRow.scopes, ['gateway:invoke', 'console:read', 'admin:manage']);
+    const registerInfo = await oauthCall('GET', '/oauth/authorize/info', {
+      query: {
+        client_id: register.body.client_id,
+        response_type: 'code',
+        redirect_uri: 'https://mcp.example.test/callback',
+        scope: 'gateway:invoke',
+        state: 'registered',
+        code_challenge: autoChallenge,
+        code_challenge_method: 'S256',
+      },
+    });
+    assert.equal(registerInfo.statusCode, 200, JSON.stringify(registerInfo.body));
 
     const publicCreate = await admin.call('POST', '/', {
       body: { name: 'Public App', type: 'public', logo_uri: '/icons/oauth-cli.svg', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },

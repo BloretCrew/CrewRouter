@@ -189,6 +189,9 @@ const ENV_MAP = {
   CR_GITHUB_ACTIONS_OIDC_WORKFLOWS: 'githubActionsOidc.workflows',
   CR_GITHUB_ACTIONS_OIDC_SUBJECTS: 'githubActionsOidc.subjects',
 
+  // 自有 OAuth 授权服务
+  CR_OAUTH_AUTO_REGISTER_CLIENTS: 'oauth.autoRegisterClients',
+
   // github oauth
   CR_GITHUB_CLIENT_ID:     'github.clientId',
   CR_GITHUB_CLIENT_SECRET: 'github.clientSecret',
