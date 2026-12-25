@@ -302,36 +302,51 @@
       editor.draft[field] = field === 'enabled' ? !!value : value;
       if (field === 'name') this._scSyncTitleInput(value);
       if (field === 'icon') {
-        const iconEl = document.querySelector('#shortcutsRoot .sc-editor-icon');
+        const iconEl = document.querySelector('#shortcutsRoot .sc-editor-top .sc-editor-icon');
         if (iconEl) iconEl.innerHTML = this._scTileIconHtml(editor.draft);
         this._refreshEditorPanelOnly();
-      } else if (field === 'enabled') {
-        this._renderShortcutEditor();
       }
     },
 
     _scSyncTitleInput(value) {
       const input = document.getElementById('scEditorTitleInput');
       if (input && input.value !== String(value || '')) input.value = String(value || '');
-      if (input) this._scResizeEditorTitle(input);
+      if (!input) return;
+      if (this._scTitleResizePending) return;
+      this._scTitleResizePending = true;
+      const raf = window.requestAnimationFrame || (cb => setTimeout(cb, 16));
+      raf(() => {
+        this._scTitleResizePending = false;
+        const el = document.getElementById('scEditorTitleInput');
+        if (el) this._scResizeEditorTitle(el);
+      });
     },
 
     _scResizeEditorTitle(input) {
       if (!input) return;
-      const cs = getComputedStyle(input);
+      if (!this._scTitleFontCache) this._scTitleFontCache = new WeakMap();
+      let font = this._scTitleFontCache.get(input);
+      if (!font) {
+        const cs = getComputedStyle(input);
+        font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        this._scTitleFontCache.set(input, font);
+      }
       if (!this._scTitleMeasureCtx) this._scTitleMeasureCtx = document.createElement('canvas').getContext('2d');
       const ctx = this._scTitleMeasureCtx;
-      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      ctx.font = font;
       const text = input.value || input.placeholder || '标题';
       const w = ctx.measureText(text).width + 18;
-      input.style.width = `${Math.round(Math.min(520, Math.max(70, w)))}px`;
+      const nextWidth = `${Math.round(Math.min(520, Math.max(70, w)))}px`;
+      if (input.style.width !== nextWidth) input.style.width = nextWidth;
     },
 
     _scSetIcon(icon) {
       const editor = this._scEditorState();
       if (!editor) return;
       editor.draft.icon = icon;
-      this._renderShortcutEditor();
+      const iconEl = document.querySelector('#shortcutsRoot .sc-editor-top .sc-editor-icon');
+      if (iconEl) iconEl.innerHTML = this._scTileIconHtml(editor.draft);
+      this._refreshEditorPanelOnly();
     },
 
     _scSetPreviewText(value) {
@@ -415,6 +430,7 @@
             anim.onfinish = () => { if (existingBody.isConnected) existingBody.remove(); };
           }
         }
+        wrapper._scHtml = null;
         return true;
       }
       if (!existingBody) {
@@ -449,22 +465,40 @@
           anim.onfinish = () => { body.style.overflow = ''; };
         }
       }
+      wrapper._scHtml = null;
       return true;
     },
 
-    _scCanvasCardsHtml() {
-      const editor = this._scEditorState();
-      if (!editor) return '';
-      const draft = editor.draft;
-      const triggersHtml = draft.triggers.map((tr, i) => this._scTriggerEditorHtml(tr, i)).join('');
-      const actionsHtml = draft.config.actions.length
-        ? draft.config.actions.map((a, i) => this._scActionEditorHtml(a, i)).join('')
-        : `<div class="sc-canvas-empty">
+    _scCanvasEmptyHtml() {
+      return `<div class="sc-canvas-empty" data-sc-key="__empty__">
             <div class="sc-canvas-empty__art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 4.5 5 5L8 21l-5-5L14.5 4.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 3v3M3.5 4.5h3M19 14v4M17 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
             <p class="sc-canvas-empty__title">${t('添加第一个操作')}</p>
             <p class="sc-canvas-empty__desc">${t('从操作库选择动作，或点击下方按钮开始搭建动作链。')}</p>
           </div>`;
-      return `${triggersHtml}${actionsHtml}`;
+    },
+
+    _scCanvasItemList() {
+      const editor = this._scEditorState();
+      if (!editor) return [];
+      const draft = editor.draft || {};
+      const triggers = Array.isArray(draft.triggers) ? draft.triggers : [];
+      const actions = Array.isArray(draft.config?.actions) ? draft.config.actions : [];
+      const list = [];
+      triggers.forEach((tr, i) => {
+        list.push({ key: `tr-${tr.id || i}`, kind: 'trigger', html: this._scTriggerEditorHtml(tr, i) });
+      });
+      if (actions.length) {
+        actions.forEach((a, i) => {
+          list.push({ key: `ac-${a.id || i}`, kind: 'action', html: this._scActionEditorHtml(a, i) });
+        });
+      } else {
+        list.push({ key: '__empty__', kind: 'empty', html: this._scCanvasEmptyHtml() });
+      }
+      return list;
+    },
+
+    _scCanvasCardsHtml() {
+      return this._scCanvasItemList().map(item => item.html).join('');
     },
 
     _scSyncEditorChrome() {
@@ -493,25 +527,62 @@
       const canvas = root.querySelector('.sc-editor-canvas');
       if (!host) { this._renderShortcutEditor(); return; }
       const prevScroll = canvas ? canvas.scrollTop : 0;
-      // 记录旧卡片位置用于 FLIP 过渡
+      // 记录旧卡片位置/节点：key 与 HTML 都未变化的卡片直接复用，避免重建 DOM 与图标
       const oldRects = new Map();
-      host.querySelectorAll('[data-sc-key]').forEach(el => oldRects.set(el.dataset.scKey, el.getBoundingClientRect()));
+      const oldNodes = new Map();
+      host.querySelectorAll('[data-sc-key]').forEach(el => {
+        oldRects.set(el.dataset.scKey, el.getBoundingClientRect());
+        oldNodes.set(el.dataset.scKey, el);
+      });
+      const activeBefore = document.activeElement;
+      const selStart = activeBefore && 'selectionStart' in activeBefore ? activeBefore.selectionStart : null;
+      const selEnd = activeBefore && 'selectionEnd' in activeBefore ? activeBefore.selectionEnd : null;
       editor._justAddedAction = options.justAdded ?? null;
-      setHTML(host, this._scCanvasCardsHtml());
+      const items = this._scCanvasItemList();
       editor._justAddedAction = null;
-      window.FluentIcons?.mount?.(host);
-      // 标记触发器与动作的稳定 key 便于 FLIP
-      host.querySelectorAll('.sc-trigger-item').forEach((el, i) => el.setAttribute('data-sc-key', `tr-${editor.draft.triggers[i]?.id || i}`));
-      host.querySelectorAll('.sc-action-item').forEach((el, i) => el.setAttribute('data-sc-key', `ac-${editor.draft.config.actions[i]?.id || i}-${i}`));
+      const tpl = document.createElement('template');
+      const nextNodes = [];
+      const newNodes = [];
+      for (const item of items) {
+        const oldEl = oldNodes.get(item.key);
+        if (oldEl) oldNodes.delete(item.key);
+        let el = oldEl;
+        if (!el || el._scHtml !== item.html) {
+          tpl.innerHTML = item.html;
+          el = tpl.content.firstElementChild;
+          if (!el) continue;
+          el._scHtml = item.html;
+          newNodes.push(el);
+        }
+        nextNodes.push(el);
+      }
+      for (const el of newNodes) window.FluentIcons?.mount?.(el);
+      // 最小化 DOM 变更：只移除多余节点、按需插入/移动节点，尽量复用现有节点并保持焦点
+      const nextSet = new Set(nextNodes);
+      for (const child of Array.from(host.children)) {
+        if (!nextSet.has(child)) child.remove();
+      }
+      let cursor = host.firstChild;
+      for (const el of nextNodes) {
+        if (el === cursor) { cursor = cursor.nextSibling; continue; }
+        host.insertBefore(el, cursor);
+      }
+      if (canvas) canvas.scrollTop = prevScroll;
+      if (activeBefore?.isConnected && document.activeElement !== activeBefore) {
+        try { activeBefore.focus({ preventScroll: true }); } catch (_) {}
+        if (selStart != null && 'setSelectionRange' in activeBefore) {
+          try { activeBefore.setSelectionRange(selStart, selEnd); } catch (_) {}
+        }
+      }
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-      if (!reduceMotion) {
-        host.querySelectorAll('.sc-action-item, .sc-trigger-item').forEach(el => {
+      if (!reduceMotion && oldRects.size) {
+        const newTops = nextNodes.map(el => el.getBoundingClientRect().top);
+        nextNodes.forEach((el, i) => {
+          if (!el.matches?.('.sc-action-item, .sc-trigger-item')) return;
           const old = oldRects.get(el.dataset.scKey);
-          if (old && el.animate) {
-            const now = el.getBoundingClientRect();
-            const dy = old.top - now.top;
-            if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-          }
+          if (!old || !el.animate) return;
+          const dy = old.top - newTops[i];
+          if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
         });
       }
       if (options.justAdded != null && !reduceMotion) {
@@ -523,7 +594,6 @@
           ], { duration: 380, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' });
         }
       }
-      if (canvas) canvas.scrollTop = prevScroll;
       this._scSyncEditorChrome();
       if (options.scrollToAdded && options.justAdded != null) {
         requestAnimationFrame(() => {
@@ -567,8 +637,15 @@
       if (field === 'enabled') tr.enabled = !!value;
       else if (field === 'config') tr.config = value && typeof value === 'object' ? value : tr.config;
       else tr.config[field] = value;
-      if (field === 'type' || field === 'enabled') this._renderShortcutEditor();
-      else this._scRenderTriggerSummaryOnly(index);
+      if (field === 'enabled') {
+        const card = document.querySelector(`.sc-trigger-item[data-sc-trigger-index="${index}"] .sc-action-card`);
+        card?.classList.toggle('is-disabled', !tr.enabled);
+        this._scRenderTriggerSummaryOnly(index);
+      } else if (field === 'type') {
+        this._scRefreshCanvas();
+      } else {
+        this._scRenderTriggerSummaryOnly(index);
+      }
     },
 
     _scRenderTriggerSummaryOnly(index) {
@@ -594,7 +671,7 @@
       else if (value === 'weekly') tr.config = { type: 'weekly', days: ['mon'], time: '09:00', timezone };
       else if (value === 'monthly') tr.config = { type: 'monthly', day_of_month: 1, time: '09:00', timezone };
       else tr.config = { type: 'daily', time: '09:00', timezone };
-      this._renderShortcutEditor();
+      this._scRefreshCanvas();
     },
 
     _scSetTriggerCond(index, field, value) {
@@ -617,7 +694,7 @@
       } else {
         if (value === '' || value == null) delete cond[field]; else cond[field] = value;
       }
-      if (field === 'intent') this._renderShortcutEditor();
+      if (field === 'intent') this._scRefreshCanvas();
       else this._scRenderTriggerSummaryOnly(index);
     },
 
@@ -940,7 +1017,7 @@
       const editor = this._scEditorState();
       const expanded = editor?.expandedTrigger !== null && editor?.expandedTrigger !== undefined && Number(editor.expandedTrigger) === Number(index);
       const visual = this._scTriggerVisual(tr.type);
-      return `<div class="sc-trigger-item sc-dnd-item" data-sc-kind="trigger" data-sc-index="${index}" data-sc-trigger-index="${index}">
+      return `<div class="sc-trigger-item sc-dnd-item" data-sc-key="tr-${esc(tr.id || index)}" data-sc-kind="trigger" data-sc-index="${index}" data-sc-trigger-index="${index}">
         <div class="sc-action-card sc-action-card--trigger${expanded ? ' is-expanded' : ''}${tr.enabled === false ? ' is-disabled' : ''}">
           <div class="sc-action-card__row">
             <button type="button" class="sc-drag-handle" title="${esc(t('按住拖动调整顺序'))}" aria-label="${esc(t('拖动调整顺序'))}" tabindex="-1">${GRIP_SVG}</button>
@@ -1077,7 +1154,7 @@
       const justAdded = editor?._justAddedAction != null && Number(editor._justAddedAction) === Number(index);
       const visual = this._scActionVisual(action.type);
       const count = editor?.draft.config.actions.length || 0;
-      return `<div class="sc-action-item sc-dnd-item${justAdded ? ' is-just-added' : ''}" data-sc-kind="action" data-sc-index="${index}" data-sc-action-index="${index}">
+      return `<div class="sc-action-item sc-dnd-item${justAdded ? ' is-just-added' : ''}" data-sc-key="ac-${esc(action.id || index)}" data-sc-kind="action" data-sc-index="${index}" data-sc-action-index="${index}">
         <div class="sc-action-card${expanded ? ' is-expanded' : ''}">
           <div class="sc-action-card__row">
             <button type="button" class="sc-drag-handle" title="${esc(t('按住拖动调整顺序'))}" aria-label="${esc(t('拖动调整顺序'))}" tabindex="-1">${GRIP_SVG}</button>
@@ -1087,7 +1164,7 @@
             <button type="button" class="sc-action-card__summary sc-action-card__summary--btn" onclick="app._scToggleActionExpand(${index})">${this._scActionSummaryHtml(action)}</button>
             <div class="sc-action-card__controls">
               <button type="button" class="sc-circle-btn sc-circle-btn--chevron${expanded ? ' is-open' : ''}" title="${esc(t('展开配置'))}" aria-label="${esc(t('展开配置'))}" onclick="event.stopPropagation();app._scToggleActionExpand(${index})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="event.stopPropagation();app._scRemoveAction(${index})">'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+              <button type="button" class="sc-circle-btn sc-circle-btn--remove" title="${esc(t('移除'))}" aria-label="${esc(t('移除'))}" onclick="event.stopPropagation();app._scRemoveAction(${index})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
             </div>
           </div>
           ${expanded ? `<div class="sc-action-card__body rg-editor sc-editor-form">
@@ -1154,41 +1231,68 @@
       return items.length ? [{ title: '', items }] : [];
     },
 
+    _scLibraryItemHtml(item) {
+      const action = item.kind === 'action' ? `app._scAddAction('${esc(item.value)}')` : `app._scAddTrigger('${esc(item.value)}')`;
+      const glyph = item.icon === 'play'
+        ? `<span class="sc-glyph sc-glyph--svg" aria-hidden="true">${PLAY_SVG}</span>`
+        : `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(item.icon)}" data-fluent-size="18"></span></span>`;
+      return `<button type="button" class="sc-lib-item" data-sc-lib-kind="${item.kind}" data-sc-lib-type="${esc(item.value)}" title="${esc(item.description || item.label)}（可点击添加或拖入画布）" onclick="${action}">
+          <span class="sc-lib-item__icon" style="background:${item.color}">${glyph}</span>
+          <span class="sc-lib-item__text"><span class="sc-lib-item__name">${esc(item.label)}</span></span>
+          <span class="sc-lib-item__add" aria-hidden="true"><span data-fluent-icon="add-16-regular" data-fluent-size="15"></span></span>
+        </button>`;
+    },
+
+    _scLibraryCachedGroups(category) {
+      const state = this._scState();
+      const version = state._scDataVersion || 0;
+      const key = `${category}|${version}`;
+      if (!this._scLibCatCache) this._scLibCatCache = new Map();
+      let groups = this._scLibCatCache.get(key);
+      if (!groups) {
+        groups = this._scLibraryItemsForCategory(category);
+        for (const group of groups) {
+          for (const item of group.items) {
+            item._search = `${item.label} ${item.description} ${item.value}`.toLowerCase();
+            item._html = this._scLibraryItemHtml(item);
+          }
+        }
+        if (this._scLibCatCache.size > 16) this._scLibCatCache.clear();
+        this._scLibCatCache.set(key, groups);
+      }
+      return groups;
+    },
+
     _scLibraryListHtml() {
       const editor = this._scEditorState();
       if (!editor) return '';
       const query = String(editor.librarySearch || '').trim().toLowerCase();
-      const groups = this._scLibraryItemsForCategory(editor.libraryCategory || 'all')
+      const groups = this._scLibraryCachedGroups(editor.libraryCategory || 'all')
         .map(group => ({
-          ...group,
-          items: group.items.filter(item => !query || `${item.label} ${item.description} ${item.value}`.toLowerCase().includes(query)),
+          title: group.title,
+          items: query ? group.items.filter(item => item._search.includes(query)) : group.items,
         }))
         .filter(group => group.items.length);
       if (!groups.length) {
         return `<div class="sc-lib-empty"><span data-fluent-icon="search-20-regular" data-fluent-size="28" aria-hidden="true"></span><p>${t('没有匹配的操作')}</p></div>`;
       }
-      const itemHtml = (item) => {
-        const action = item.kind === 'action' ? `app._scAddAction('${esc(item.value)}')` : `app._scAddTrigger('${esc(item.value)}')`;
-        const glyph = item.icon === 'play'
-          ? `<span class="sc-glyph sc-glyph--svg" aria-hidden="true">${PLAY_SVG}</span>`
-          : `<span class="sc-glyph" aria-hidden="true"><span data-fluent-icon="${esc(item.icon)}" data-fluent-size="18"></span></span>`;
-        return `<button type="button" class="sc-lib-item" data-sc-lib-kind="${item.kind}" data-sc-lib-type="${esc(item.value)}" title="${esc(item.description || item.label)}（可点击添加或拖入画布）" onclick="${action}">
-          <span class="sc-lib-item__icon" style="background:${item.color}">${glyph}</span>
-          <span class="sc-lib-item__text"><span class="sc-lib-item__name">${esc(item.label)}</span></span>
-          <span class="sc-lib-item__add" aria-hidden="true"><span data-fluent-icon="add-16-regular" data-fluent-size="15"></span></span>
-        </button>`;
-      };
-      return groups.map(group => `${group.title ? `<div class="sc-lib-section">${esc(t(group.title))}</div>` : ''}<div class="sc-lib-list">${group.items.map(itemHtml).join('')}</div>`).join('');
+      return groups.map(group => `${group.title ? `<div class="sc-lib-section">${esc(t(group.title))}</div>` : ''}<div class="sc-lib-list">${group.items.map(item => item._html).join('')}</div>`).join('');
     },
 
     _scFilterLibrary(value) {
       const editor = this._scEditorState();
       if (!editor) return;
       editor.librarySearch = String(value || '');
-      const host = document.getElementById('scLibList');
-      if (!host) return;
-      setHTML(host, this._scLibraryListHtml());
-      window.FluentIcons?.mount?.(host);
+      if (this._scLibFilterRaf) return;
+      const raf = window.requestAnimationFrame || (cb => setTimeout(cb, 16));
+      this._scLibFilterRaf = raf(() => {
+        this._scLibFilterRaf = 0;
+        const ed = this._scEditorState();
+        const host = document.getElementById('scLibList');
+        if (!ed || !host) return;
+        setHTML(host, this._scLibraryListHtml());
+        window.FluentIcons?.mount?.(host);
+      });
     },
 
     _scSetLibraryCategory(category) {
@@ -1222,7 +1326,7 @@
       if (!editor) return;
       editor.tab = tab === 'info' ? 'info' : 'library';
       editor.panelMobileOpen = true;
-      if (isMobileEditor()) {
+      if (document.querySelector('#shortcutsRoot .sc-editor-panel')) {
         this._refreshEditorPanelOnly();
       } else {
         this._renderShortcutEditor();
@@ -1234,7 +1338,7 @@
       if (!editor) return;
       editor.tab = 'library';
       editor.panelMobileOpen = true;
-      if (isMobileEditor() && document.querySelector('#shortcutsRoot .sc-editor-panel')) {
+      if (document.querySelector('#shortcutsRoot .sc-editor-panel')) {
         this._refreshEditorPanelOnly();
       } else {
         this._renderShortcutEditor();
@@ -1253,7 +1357,11 @@
       const editor = this._scEditorState();
       if (!editor) return;
       editor.panelMobileOpen = true;
-      this._renderShortcutEditor();
+      if (document.querySelector('#shortcutsRoot .sc-editor-panel')) {
+        this._refreshEditorPanelOnly();
+      } else {
+        this._renderShortcutEditor();
+      }
     },
 
     _scLibraryPanelHtml() {
@@ -1374,7 +1482,7 @@
               <span class="sc-editor-layers" aria-hidden="true">${icoSvg('layers')}</span>
               <button type="button" class="sc-editor-back" title="${esc(t('返回资料库'))}" aria-label="${esc(t('返回资料库'))}" onclick="app._scCloseEditor()">${BACK_SVG}</button>
               <span class="sc-editor-icon" style="--sc-tile-bg:${gradient}" onclick="app._scToggleEditorInfo()" role="button" tabindex="0" aria-label="${esc(t('快捷指令信息'))}">${this._scTileIconHtml(draft)}</span>
-              <input id="scEditorTitleInput" class="sc-editor-title" type="text" maxlength="255" value="${esc(title)}" placeholder="${esc(t('标题'))}" aria-label="${esc(t('快捷指令名称'))}" oninput="app._scSetMeta('name', this.value);app._scResizeEditorTitle(this)">
+              <input id="scEditorTitleInput" class="sc-editor-title" type="text" maxlength="255" value="${esc(title)}" placeholder="${esc(t('标题'))}" aria-label="${esc(t('快捷指令名称'))}" oninput="app._scSetMeta('name', this.value)">
               <button type="button" class="sc-editor-title-caret" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scToggleEditorInfo()"><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="14"></span></button>
             </div>
             <div class="sc-editor-top__right">
@@ -1435,12 +1543,13 @@
     _scToggleEditorInfo() {
       const editor = this._scEditorState();
       if (!editor) return;
-      if (editor.tab === 'info' && (editor.panelMobileOpen || !isMobileEditor())) {
-        if (isMobileEditor()) { this._scCloseEditorPanel(); return; }
+      if (editor.tab === 'info' && isMobileEditor() && editor.panelMobileOpen) {
+        this._scCloseEditorPanel();
+        return;
       }
       editor.tab = 'info';
       editor.panelMobileOpen = true;
-      if (isMobileEditor()) {
+      if (document.querySelector('#shortcutsRoot .sc-editor-panel')) {
         this._refreshEditorPanelOnly();
       } else {
         this._renderShortcutEditor();
@@ -1463,10 +1572,11 @@
       const html = this._scLibraryPanelHtml();
       const tmp = document.createElement('div');
       setHTML(tmp, html);
-      panel.replaceWith(tmp.firstElementChild);
-      window.FluentIcons?.mount?.(root);
+      const nextPanel = tmp.firstElementChild;
+      panel.replaceWith(nextPanel);
+      if (nextPanel) window.FluentIcons?.mount?.(nextPanel);
       this._scSyncEditorChrome();
-      if (editor.tab !== 'info' && editor.libraryCategory === 'all' && !editor.librarySearch) {
+      if (isMobileEditor() && editor.tab !== 'info' && editor.libraryCategory === 'all' && !editor.librarySearch) {
         setTimeout(() => { if (editor.panelMobileOpen) document.getElementById('scLibSearch')?.focus?.(); }, 260);
       }
     },
@@ -1667,11 +1777,16 @@
         }
         // 已激活拖拽：阻止浏览器滚动/下拉刷新
         if (ev.cancelable) ev.preventDefault();
-        this._scUpdateDrag(st, st.lastX, st.lastY);
+        this._scQueueDragUpdate(st, st.lastX, st.lastY);
       };
 
       const detach = () => {
         clearTimeout(holdTimer);
+        if (st.raf) {
+          if (window.cancelAnimationFrame) window.cancelAnimationFrame(st.raf);
+          clearTimeout?.(st.raf);
+          st.raf = 0;
+        }
         window.removeEventListener('touchmove', onTouchMove);
         window.removeEventListener('touchend', onTouchEnd);
         window.removeEventListener('touchcancel', onTouchCancel);
@@ -1687,7 +1802,7 @@
           st.lastX = t.clientX;
           st.lastY = t.clientY;
           // 用最后触点同步一次放置判定
-          this._scUpdateDrag(st, st.lastX, st.lastY);
+          this._scFlushDragUpdate(st);
           this._scFinishDrag(st);
         } else if (this._scDragState === st) {
           this._scDragState = null;
@@ -1764,14 +1879,18 @@
           return;
         }
         if (ev.cancelable) ev.preventDefault();
-        this._scUpdateDrag(st, ev.clientX, ev.clientY);
+        this._scQueueDragUpdate(st, ev.clientX, ev.clientY);
       };
 
       const onUp = (ev) => {
         if (ev.pointerId !== st.pointerId) return;
         cleanupListeners();
-        if (st.active) this._scFinishDrag(st);
-        else this._scDragState = null;
+        if (st.active) {
+          st.lastX = ev.clientX;
+          st.lastY = ev.clientY;
+          this._scFlushDragUpdate(st);
+          this._scFinishDrag(st);
+        } else this._scDragState = null;
       };
 
       const onCancel = (ev) => {
@@ -1783,6 +1902,11 @@
 
       const cleanupListeners = () => {
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        if (st.raf) {
+          if (window.cancelAnimationFrame) window.cancelAnimationFrame(st.raf);
+          clearTimeout?.(st.raf);
+          st.raf = 0;
+        }
         if (st.scrollTimer) { clearInterval(st.scrollTimer); st.scrollTimer = null; }
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
@@ -1812,6 +1936,18 @@
       st.sheetTopY = (panelNode && panelNode.classList.contains('is-mobile-open')) ? panelNode.getBoundingClientRect().top : null;
       const inner = root.querySelector('.sc-canvas-inner');
       st.cardWidth = inner ? inner.clientWidth : origRect.width;
+      st._root = root;
+      st._panel = panelNode;
+      st._geom = null;
+      st._siblings = null;
+      st._host = null;
+      st._sibRects = null;
+      st._layoutIndex = undefined;
+      st._appliedZone = undefined;
+      st._ghostLeft = origRect.left;
+      st._ghostTop = origRect.top;
+      st._isMobile = isMobileEditor();
+      st._reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
       // 悬浮幽灵卡片
       const clone = cardNode.cloneNode(true);
@@ -1851,6 +1987,19 @@
       document.body.appendChild(trash);
       void trash.offsetHeight; // 触发入场过渡
       requestAnimationFrame(() => trash.classList.add('is-visible'));
+      st._trashEl = trash;
+      // 缓存垃圾桶命中区域（固定底部居中，避免每帧 getBoundingClientRect）
+      const bubbleEl = trash.querySelector('.sc-drag-trash__bubble');
+      const bw = bubbleEl?.offsetWidth || 0;
+      const bh = bubbleEl?.offsetHeight || 0;
+      const bottomCss = parseFloat(getComputedStyle(trash).bottom) || 0;
+      const viewW = document.documentElement.clientWidth || window.innerWidth || 0;
+      const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
+      const trashCx = viewW / 2;
+      const trashCy = viewH - bottomCss - bh / 2;
+      st._trashRect = { left: trashCx - bw / 2, right: trashCx + bw / 2, top: trashCy - bh / 2, bottom: trashCy + bh / 2 };
+      st._onResize = () => { st._geom = null; st._sibRects = null; st._layoutIndex = undefined; };
+      window.addEventListener('resize', st._onResize);
 
       if (st.mode === 'reorder') {
         st.sourceEl.parentNode.insertBefore(placeholder, st.sourceEl);
@@ -1864,28 +2013,42 @@
           if (anchor) ctx.host.insertBefore(placeholder, anchor);
           else ctx.host.appendChild(placeholder);
           st.insertIndex = ctx.list.length;
+          st._siblings = ctx.siblings;
+          st._host = ctx.host;
         }
         // 若右侧有半透明拖出的视觉反馈
         st.sourceEl.classList.add('is-drag-source');
       }
+      if (!st._siblings) {
+        const ctx = this._scDropContext(st);
+        if (ctx) {
+          st._siblings = ctx.siblings;
+          st._host = ctx.host;
+        }
+      }
 
-      this._scSyncDropLayout(st);
+      st._canvas = root.querySelector('.sc-editor-canvas');
       this._scUpdateDrag(st, st.lastX, st.lastY);
 
       // 画布边缘自动滚动
-      const canvas = root.querySelector('.sc-editor-canvas');
+      const canvas = st._canvas;
       if (canvas) {
         st.scrollTimer = setInterval(() => {
           const cur = this._scDragState;
           if (!cur || !cur.active || cur.dropZone !== 'canvas') return;
-          const cRect = canvas.getBoundingClientRect();
+          const cRect = cur._geom?.cRect || canvas.getBoundingClientRect();
           const margin = 76;
           let speed = 0;
           if (cur.lastY < cRect.top + margin) speed = -Math.ceil((cRect.top + margin - cur.lastY) / 3);
           else if (cur.lastY > cRect.bottom - margin) speed = Math.ceil((cur.lastY - (cRect.bottom - margin)) / 3);
           if (speed !== 0) {
-            canvas.scrollTop += speed;
-            this._scSyncDropLayout(cur);
+            const before = canvas.scrollTop;
+            canvas.scrollTop = before + speed;
+            const delta = canvas.scrollTop - before;
+            if (delta && cur._sibRects) {
+              for (const r of cur._sibRects) r.top -= delta;
+              this._scSyncDropLayout(cur);
+            }
           }
         }, 16);
       }
@@ -1915,60 +2078,120 @@
       return { editor, host, list, siblings };
     },
 
-    _scSyncDropLayout(st) {
-      const ctx = this._scDropContext(st);
-      if (!ctx || !st.placeholder) return;
-      const { host, siblings, list } = ctx;
-      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    _scQueueDragUpdate(st, x, y) {
+      st.pendingX = x;
+      st.pendingY = y;
+      if (st.raf) return;
+      const raf = window.requestAnimationFrame || (cb => setTimeout(cb, 16));
+      st.raf = raf(() => {
+        st.raf = 0;
+        if (!st.active || !st.ghost) return;
+        this._scUpdateDrag(st, st.pendingX ?? st.lastX, st.pendingY ?? st.lastY);
+      });
+    },
 
-      // 1. 当前视觉位置（含未结束动画的位移）
-      const oldTops = new Map();
-      siblings.forEach(el => oldTops.set(el, el.getBoundingClientRect().top));
-
-      // 2. 计算目标插入索引
-      const canvas = document.querySelector('#shortcutsRoot .sc-editor-canvas');
-      const cRect = canvas ? canvas.getBoundingClientRect() : null;
-      const inCanvas = st.dropZone === 'canvas' || (cRect && st.lastX >= cRect.left - 30 && st.lastX <= cRect.right + 30 && st.lastY >= cRect.top - 30 && st.lastY <= cRect.bottom + 20);
-
-      if (st.dropZone === 'canvas') {
-        let byY = siblings.length;
-        for (let i = 0; i < siblings.length; i += 1) {
-          const r = siblings[i].getBoundingClientRect();
-          if (st.lastY < r.top + r.height * 0.48) { byY = i; break; }
-        }
-        st.insertIndex = Math.max(0, Math.min(siblings.length, byY));
+    _scFlushDragUpdate(st) {
+      if (st.raf) {
+        if (window.cancelAnimationFrame) window.cancelAnimationFrame(st.raf);
+        clearTimeout?.(st.raf);
+        st.raf = 0;
       }
-      st.insertIndex = Math.max(0, Math.min(siblings.length, st.insertIndex));
+      if (st.active && st.ghost) {
+        this._scUpdateDrag(st, st.pendingX ?? st.lastX, st.pendingY ?? st.lastY);
+      }
+    },
 
-      // 3. 移动占位条并做 FLIP 弹簧动画
-      const clearTransforms = () => {
-        siblings.forEach(el => {
-          el.style.transition = 'none';
-          el.style.transform = '';
-        });
+    _scDragGeometry(st) {
+      if (st._geom) return st._geom;
+      const root = st._root || document.getElementById('shortcutsRoot');
+      const canvas = st._canvas || root?.querySelector('.sc-editor-canvas');
+      const panel = st._panel || root?.querySelector('.sc-editor-panel');
+      const cr = canvas ? canvas.getBoundingClientRect() : null;
+      const pr = panel ? panel.getBoundingClientRect() : null;
+      st._geom = {
+        cRect: cr ? { left: cr.left, right: cr.right, top: cr.top, bottom: cr.bottom } : null,
+        pRect: pr ? { left: pr.left, right: pr.right, top: pr.top, bottom: pr.bottom, width: pr.width } : null,
       };
-      clearTransforms();
-      void host.offsetHeight; // reflow
+      return st._geom;
+    },
 
-      const anchor = this._scAnchorForIndex(siblings, st.kind, st.insertIndex);
+    _scMeasureSibs(st) {
+      const siblings = st._siblings || [];
+      const rects = new Array(siblings.length);
+      for (let i = 0; i < siblings.length; i += 1) {
+        const r = siblings[i].getBoundingClientRect();
+        rects[i] = { top: r.top, height: r.height };
+      }
+      st._sibRects = rects;
+      return rects;
+    },
+
+    _scComputeDropIndex(st) {
+      const rects = st._sibRects || this._scMeasureSibs(st);
+      let idx = rects.length;
+      for (let i = 0; i < rects.length; i += 1) {
+        if (st.lastY < rects[i].top + rects[i].height * 0.48) { idx = i; break; }
+      }
+      return Math.max(0, Math.min(rects.length, idx));
+    },
+
+    _scSyncDropLayout(st) {
+      if (!st._host || !st.placeholder) {
+        const ctx = this._scDropContext(st);
+        if (!ctx) return;
+        st._host = ctx.host;
+        st._siblings = ctx.siblings;
+      }
+      if (!st._sibRects) this._scMeasureSibs(st);
+      const target = this._scComputeDropIndex(st);
+      if (target === st._layoutIndex) {
+        st.insertIndex = target;
+        return;
+      }
+      this._scApplyDropLayout(st, target);
+    },
+
+    _scApplyDropLayout(st, target) {
+      const siblings = st._siblings || [];
+      const host = st._host;
+      if (!host || !st.placeholder) return;
+      const reduceMotion = st._reduceMotion ?? window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      // 取消上一次未结束的 FLIP，读取真实布局位置
+      for (let i = 0; i < siblings.length; i += 1) {
+        const el = siblings[i];
+        const anims = el.getAnimations?.();
+        if (anims && anims.length) {
+          for (const a of anims) {
+            if (!a.effect || a.effect.target === el) a.cancel();
+          }
+        }
+      }
+      const oldTops = new Array(siblings.length);
+      for (let i = 0; i < siblings.length; i += 1) oldTops[i] = siblings[i].getBoundingClientRect().top;
+
+      const anchor = this._scAnchorForIndex(siblings, st.kind, target);
       if (anchor) host.insertBefore(st.placeholder, anchor);
       else host.appendChild(st.placeholder);
 
-      if (reduceMotion || !Element.prototype.animate) {
-        siblings.forEach(el => { el.style.transition = ''; });
-        return;
+      const rects = new Array(siblings.length);
+      for (let i = 0; i < siblings.length; i += 1) {
+        const r = siblings[i].getBoundingClientRect();
+        rects[i] = { top: r.top, height: r.height };
       }
-
-      siblings.forEach(el => {
-        const newTop = el.getBoundingClientRect().top;
-        const dy = oldTops.get(el) - newTop;
-        if (Math.abs(dy) > 1) {
+      st._sibRects = rects;
+      st._layoutIndex = target;
+      st.insertIndex = target;
+      if (reduceMotion || !Element.prototype.animate) return;
+      for (let i = 0; i < siblings.length; i += 1) {
+        const el = siblings[i];
+        const dy = oldTops[i] - rects[i].top;
+        if (Math.abs(dy) > 1 && el.animate) {
           el.animate(
             [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
             { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
           );
         }
-      });
+      }
     },
 
     _scUpdateDrag(st, x, y) {
@@ -1976,64 +2199,85 @@
       st.lastX = x;
       st.lastY = y;
 
-      const root = document.getElementById('shortcutsRoot');
+      const root = st._root || document.getElementById('shortcutsRoot');
       if (!root) return;
-
-      const left = parseFloat(st.ghost.style.left) || 0;
-      const top = parseFloat(st.ghost.style.top) || 0;
+      const geom = this._scDragGeometry(st);
+      const cRect = geom.cRect;
+      const pRect = geom.pRect;
+      const panel = st._panel;
+      const ghost = st.ghost;
       const gx = x - st.grabOffsetX;
       const gy = y - st.grabOffsetY;
-      st.ghost.style.transform = `translate3d(${gx - left}px, ${gy - top}px, 0) rotate(-1.4deg) scale(1.02)`;
-
-      const canvas = root.querySelector('.sc-editor-canvas');
-      const cRect = canvas ? canvas.getBoundingClientRect() : null;
-      const panel = root.querySelector('.sc-editor-panel');
-      const pRect = panel ? panel.getBoundingClientRect() : null;
+      const ghostLeft = st._ghostLeft ?? 0;
+      const ghostTop = st._ghostTop ?? 0;
 
       // 移动端：从底部抽屉向上拖出面板范围时，让抽屉退下露出画布
       let sheetCovering = false;
-      if (isMobileEditor() && st.mode === 'library' && pRect && pRect.width > 0) {
+      let peekJustSet = false;
+      if (st._isMobile && st.mode === 'library' && pRect && pRect.width > 0 && panel) {
         const edgeY = st.sheetPeeked ? (st.sheetTopY ?? 160) : Math.max(pRect.top, st.sheetTopY ?? pRect.top);
         const thresholdY = (st.sheetTopY ?? edgeY) + 36;
         if (!st.sheetPeeked && y < thresholdY) {
           st.sheetPeeked = true;
-          panel.classList.add('is-drag-peek');
-          root.classList.add('sc-sheet-peeked');
-          root.querySelector('.sc-editor-backdrop')?.classList.remove('is-visible');
-          st.insertIndex = Math.max(0, Math.min(st.insertIndex || 0, 0));
+          peekJustSet = true;
+          st._sibRects = null;
+          st._layoutIndex = undefined;
         }
         if (!st.sheetPeeked && pRect.top > 40 && y > pRect.top + 36) sheetCovering = true;
       }
 
       const inCanvas = !sheetCovering && (cRect ? (x >= cRect.left - 20 && x <= cRect.right + 20 && y >= cRect.top - 20 && y <= cRect.bottom + 10) : true);
-      const inTrash = (() => {
-        const bubble = document.querySelector('body > .sc-drag-trash__bubble, #shortcutsRoot .sc-drag-trash__bubble') || document.querySelector('.sc-drag-trash__bubble');
-        if (!bubble) return false;
-        const r = bubble.getBoundingClientRect();
-        return x >= r.left - 28 && x <= r.right + 28 && y >= r.top - 28 && y <= r.bottom + 28;
-      })();
-      const inLibrary = st.mode === 'reorder' && !inTrash && pRect && pRect.width > 30 && !panel.classList.contains('is-drag-peek')
+      let inTrash = false;
+      if (st._trashRect) {
+        const r = st._trashRect;
+        inTrash = x >= r.left - 28 && x <= r.right + 28 && y >= r.top - 28 && y <= r.bottom + 28;
+      }
+      const inLibrary = st.mode === 'reorder' && !inTrash && !st.sheetPeeked && pRect && pRect.width > 30
         && x >= pRect.left && x <= pRect.right && y >= pRect.top && y <= pRect.bottom;
 
-      st.dropZone = (inTrash || inLibrary) ? 'remove' : (inCanvas ? 'canvas' : 'outside');
-      if (sheetCovering) st.dropZone = 'outside';
+      let zone = (inTrash || inLibrary) ? 'remove' : (inCanvas ? 'canvas' : 'outside');
+      if (sheetCovering) zone = 'outside';
+      st.dropZone = zone;
 
-      (document.querySelector('body > .sc-drag-trash') || root.querySelector('.sc-drag-trash'))?.classList.toggle('is-hot', st.dropZone === 'remove');
-      root.classList.toggle('sc-drag-over-canvas', st.dropZone === 'canvas');
-      root.classList.toggle('sc-drag-will-remove', st.dropZone === 'remove');
-      st.ghost.classList.toggle('is-over-remove', st.dropZone === 'remove');
-      st.ghost.classList.toggle('is-over-canvas', st.dropZone === 'canvas');
+      if (peekJustSet && panel) {
+        panel.classList.add('is-drag-peek');
+        root.classList.add('sc-sheet-peeked');
+        root.querySelector('.sc-editor-backdrop')?.classList.remove('is-visible');
+      }
+      if (st._appliedZone !== zone) {
+        st._appliedZone = zone;
+        st._trashEl?.classList.toggle('is-hot', zone === 'remove');
+        root.classList.toggle('sc-drag-over-canvas', zone === 'canvas');
+        root.classList.toggle('sc-drag-will-remove', zone === 'remove');
+        ghost.classList.toggle('is-over-remove', zone === 'remove');
+        ghost.classList.toggle('is-over-canvas', zone === 'canvas');
+        if (st.placeholder) {
+          const hide = zone !== 'canvas';
+          const wasHidden = st.placeholder.classList.contains('is-placeholder-hidden');
+          if (hide !== wasHidden) {
+            st.placeholder.classList.toggle('is-placeholder-hidden', hide);
+            st._sibRects = null;
+            st._layoutIndex = undefined;
+          }
+        }
+      }
 
-      if (st.placeholder) st.placeholder.classList.toggle('is-placeholder-hidden', st.dropZone !== 'canvas');
-      if (st.dropZone === 'canvas') this._scSyncDropLayout(st);
+      ghost.style.transform = `translate3d(${gx - ghostLeft}px, ${gy - ghostTop}px, 0) rotate(-1.4deg) scale(1.02)`;
+      if (zone === 'canvas') this._scSyncDropLayout(st);
     },
 
     _scCleanupDragVisuals(st) {
+      if (st.raf) {
+        if (window.cancelAnimationFrame) window.cancelAnimationFrame(st.raf);
+        clearTimeout?.(st.raf);
+        st.raf = 0;
+      }
       if (st.scrollTimer) { clearInterval(st.scrollTimer); st.scrollTimer = null; }
-      const root = document.getElementById('shortcutsRoot');
+      if (st._onResize) { window.removeEventListener('resize', st._onResize); st._onResize = null; }
+      const root = st._root || document.getElementById('shortcutsRoot');
       root?.classList.remove('sc-is-dragging', 'sc-drag-over-canvas', 'sc-drag-will-remove', 'sc-sheet-peeked');
       document.body.style.userSelect = '';
-      const panel = root?.querySelector('.sc-editor-panel');
+      const panel = st._panel || root?.querySelector('.sc-editor-panel');
       panel?.classList.remove('is-drag-peek');
       if (st.sheetPeeked) { const ed = this._scEditorState(); if (ed) ed.panelMobileOpen = true; }
       this._scSyncEditorChrome?.();
@@ -2047,18 +2291,27 @@
       st.placeholder = null;
       st.ghost?.remove();
       st.ghost = null;
-      root?.querySelectorAll('.sc-dnd-item').forEach(el => {
+      (st._siblings || root?.querySelectorAll('.sc-dnd-item') || []).forEach(el => {
         el.style.transform = '';
         el.style.transition = '';
       });
       document.querySelectorAll('.sc-drag-trash').forEach(el => el.remove());
+      st._geom = null;
+      st._sibRects = null;
+      st._siblings = null;
+      st._host = null;
+      st._trashEl = null;
       if (this._scDragState === st) this._scDragState = null;
-      if (!document.getElementById('shortcutsPage')?.classList.contains('active')) trash?.remove();
     },
 
     _scCancelDrag(animateBack = true) {
       const st = this._scDragState;
       if (!st) return;
+      if (st.raf) {
+        if (window.cancelAnimationFrame) window.cancelAnimationFrame(st.raf);
+        clearTimeout?.(st.raf);
+        st.raf = 0;
+      }
       if (st.cleanup) st.cleanup();
       if (!st.active) { this._scDragState = null; return; }
 

@@ -94,6 +94,9 @@
   const MENU_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
   let tileMenuBound = false;
+  const TILE_GRADIENT_CACHE = new WeakMap();
+  const SEARCH_INDEX_CACHE = new WeakMap();
+  const SHORTCUT_SIG_CACHE = new WeakMap();
 
   parts._SC_ICONS = ICON_SVGS;
 
@@ -108,15 +111,45 @@
   }
 
   function tileGradient(item) {
-    const icon = String(item?.icon || '').toLowerCase();
+    if (!item || typeof item !== 'object') return TILE_GRADIENTS[0];
+    const cached = TILE_GRADIENT_CACHE.get(item);
+    if (cached) return cached;
+    const icon = String(item.icon || '').toLowerCase();
+    let result = null;
     for (const [re, idx] of ICON_GRADIENT_INDEX) {
-      if (re.test(icon)) return TILE_GRADIENTS[idx];
+      if (re.test(icon)) { result = TILE_GRADIENTS[idx]; break; }
     }
-    if (item?.id || item?.name) {
-      const seed = `${item?.name || ''}|${item?.icon || ''}`;
-      return TILE_GRADIENTS[hashString(seed) % TILE_GRADIENTS.length];
+    if (!result) {
+      if (item.id || item.name) {
+        const seed = `${item.name || ''}|${item.icon || ''}`;
+        result = TILE_GRADIENTS[hashString(seed) % TILE_GRADIENTS.length];
+      } else {
+        result = TILE_GRADIENTS[0];
+      }
     }
-    return TILE_GRADIENTS[0];
+    TILE_GRADIENT_CACHE.set(item, result);
+    return result;
+  }
+
+  function searchHaystack(item) {
+    let hay = SEARCH_INDEX_CACHE.get(item);
+    if (hay === undefined) {
+      hay = `${item?.name || ''} ${item?.description || ''} ${item?.id || ''}`.toLowerCase();
+      SEARCH_INDEX_CACHE.set(item, hay);
+    }
+    return hay;
+  }
+
+  function shortcutSignature(item) {
+    if (!item || typeof item !== 'object') return '';
+    const cached = SHORTCUT_SIG_CACHE.get(item);
+    if (cached !== undefined) return cached;
+    const triggers = Array.isArray(item.triggers) ? item.triggers.map(tr => tr.type).join(',') : '';
+    const actions = Array.isArray(item.config?.actions) ? item.config.actions.length : 0;
+    const last = item.last_run?.status || '';
+    const sig = `${item.id ?? ''}|${item.name || ''}|${item.description || ''}|${item.icon || ''}|${item.enabled !== false ? 1 : 0}|${item.virtual_model ? 1 : 0}|${triggers}|${actions}|${last}`;
+    SHORTCUT_SIG_CACHE.set(item, sig);
+    return sig;
   }
 
   function isEmojiIcon(icon) {
@@ -167,10 +200,12 @@
       const page = document.getElementById('shortcutsPage');
       if (!page) return;
       const resolved = this._scResolvedTheme();
-      page.dataset.scTheme = resolved;
-      page.dataset.scThemeMode = this._scThemeMode();
-      page.style.colorScheme = resolved;
       const mode = this._scThemeMode();
+      const colorScheme = page.style.colorScheme;
+      if (page.dataset.scTheme !== resolved) page.dataset.scTheme = resolved;
+      if (page.dataset.scThemeMode !== mode) page.dataset.scThemeMode = mode;
+      if (!colorScheme || colorScheme !== resolved) page.style.colorScheme = resolved;
+      if (document.body && document.body.dataset.scTheme !== resolved) document.body.dataset.scTheme = resolved;
       const iconSvg = mode === 'light' ? ICON_SVGS.sun : (mode === 'dark' ? ICON_SVGS.moon : ICON_SVGS.monitor);
       const label = mode === 'light' ? t('浅色模式') : (mode === 'dark' ? t('深色模式') : t('跟随系统'));
       const tip = `${label}（点击切换）`;
@@ -214,12 +249,21 @@
       return `<button type="button" class="sc-theme-btn ${extraClass}" data-sc-theme-btn data-sc-last-mode="${mode}" title="${esc(label)}（点击切换）" aria-label="${esc(label)}" onclick="event.stopPropagation();app._scCycleTheme()">${iconSvg}</button>`;
     },
 
+    _scScheduleApplyTheme() {
+      if (this._scThemeRaf) return;
+      const raf = window.requestAnimationFrame || (cb => setTimeout(cb, 16));
+      this._scThemeRaf = raf(() => {
+        this._scThemeRaf = 0;
+        this._scApplyTheme();
+      });
+    },
+
     _scBindThemeSync() {
       if (this._scThemeObserver) return;
       const root = document.documentElement;
-      this._scThemeObserver = new MutationObserver(() => this._scApplyTheme());
+      this._scThemeObserver = new MutationObserver(() => this._scScheduleApplyTheme());
       this._scThemeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-blora-color-scheme', 'class'] });
-      window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => this._scApplyTheme());
+      window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => this._scScheduleApplyTheme());
     },
 
     _scState() {
@@ -310,18 +354,55 @@
 
     async loadShortcuts() {
       const state = this._scState();
-      state.loading = true;
+      const hadData = !!state.data;
       state.error = '';
-      this._renderShortcuts();
+      if (!hadData) {
+        state.loading = true;
+        this._renderShortcuts();
+      }
       try {
         state.data = await this._scApi('/api/user/shortcuts');
+        state._scDataVersion = (state._scDataVersion || 0) + 1;
+        state._scViewCache = null;
+        const liveIds = new Set((Array.isArray(state.data?.shortcuts) ? state.data.shortcuts : []).map(item => String(item.id)));
+        const nodeCache = state._scNodeCache;
+        if (nodeCache?.layouts) {
+          for (const layoutKey of ['grid', 'list']) {
+            const map = nodeCache.layouts[layoutKey];
+            if (!map) continue;
+            for (const key of Array.from(map.keys())) {
+              if (!liveIds.has(key)) map.delete(key);
+            }
+          }
+        }
         state.error = '';
       } catch (error) {
         state.error = error.message || t('加载快捷指令失败');
       } finally {
         state.loading = false;
-        this._renderShortcuts();
+        const root = document.getElementById('shortcutsRoot');
+        const canLocalRefresh = hadData && !state.error && !this._shortcutEditor
+          && root?.querySelector('.sc-workbench--library')
+          && !root.querySelector('.sc-inline-error');
+        if (canLocalRefresh) this._scRefreshLibraryData(state.data);
+        else this._renderShortcuts();
       }
+    },
+
+    _scRefreshLibraryData(data) {
+      const root = document.getElementById('shortcutsRoot');
+      if (!root) { this._renderShortcuts(); return; }
+      this._scApplyTheme();
+      const items = Array.isArray(data?.shortcuts) ? data.shortcuts : [];
+      const counts = this._scCounts(items);
+      root.querySelectorAll('[data-sc-count]').forEach(el => {
+        const key = el.dataset.scCount;
+        if (key && Object.prototype.hasOwnProperty.call(counts, key)) el.textContent = String(counts[key]);
+      });
+      const host = document.getElementById('scGridHost');
+      if (!host) { this._renderShortcuts(); return; }
+      host.classList.add('sc-no-entry-anim');
+      this._scRenderContent(host, data || { shortcuts: [], templates: [] }, items);
     },
 
     async loadRoutingGroups() { return this.loadShortcuts(); },
@@ -378,10 +459,25 @@
       return list;
     },
 
+    _scViewItems(items, view) {
+      if (!view || view === 'all' || view === 'center') return items;
+      const state = this._scState();
+      const version = state._scDataVersion || 0;
+      if (!state._scViewCache || state._scViewCache.items !== items || state._scViewCache.version !== version) {
+        state._scViewCache = { items, version, map: new Map() };
+      }
+      let cached = state._scViewCache.map.get(view);
+      if (!cached) {
+        cached = this._scViewFilter(items, view);
+        state._scViewCache.map.set(view, cached);
+      }
+      return cached;
+    },
+
     _scFilterShortcutsBySearch(items, query) {
       const q = String(query || '').trim().toLowerCase();
       if (!q) return items;
-      return items.filter(item => `${item.name || ''} ${item.description || ''} ${item.id || ''}`.toLowerCase().includes(q));
+      return items.filter(item => searchHaystack(item).includes(q));
     },
 
     _scShortcutTileHtml(item, index = 0) {
@@ -537,7 +633,7 @@
         }
         return `${centerHead}<div class="sc-grid sc-grid--templates">${templates.map(tp => this._scTemplateTileHtml(tp)).join('')}</div>`;
       }
-      const filtered = this._scFilterShortcutsBySearch(this._scViewFilter(items, view), query);
+      const filtered = this._scFilterShortcutsBySearch(this._scViewItems(items, view), query);
       if (!filtered.length) {
         const hasAny = items.length > 0;
         const emptyTitle = hasAny ? t('没有匹配的快捷指令') : t('还没有快捷指令');
@@ -571,10 +667,10 @@
       const iconHtml = customIcons[icon]
         ? customIcons[icon]
         : `<span data-fluent-icon="${icon}" data-fluent-size="20"></span>`;
-      return `<button type="button" class="sc-sidebar__item${active ? ' is-active' : ''}" onclick="app._scSetView('${view}')">
+      return `<button type="button" class="sc-sidebar__item${active ? ' is-active' : ''}" data-sc-view="${esc(view)}" onclick="app._scSetView('${view}')">
         <span class="sc-sidebar__icon" aria-hidden="true">${iconHtml}</span>
         <span class="sc-sidebar__label">${esc(label)}</span>
-        ${count != null ? `<span class="sc-sidebar__count ${countClass}">${esc(count)}</span>` : ''}
+        ${count != null ? `<span class="sc-sidebar__count ${countClass}" data-sc-count="${esc(view)}">${esc(count)}</span>` : ''}
       </button>`;
     },
 
@@ -701,40 +797,213 @@
           </main>
         </div>`);
       window.FluentIcons?.mount?.(root);
+      this._scHydrateNodeCache(document.getElementById('scGridHost'), items);
+    },
+
+    _scHydrateNodeCache(host, items) {
+      const state = this._scState();
+      if (!host) return;
+      const view = state.view || 'all';
+      if (view === 'center') { state._scNodeCache = null; return; }
+      const layout = state.layout === 'list' ? 'list' : 'grid';
+      const selector = layout === 'list' ? '.sc-row[data-sc-id]' : '.sc-tile[data-sc-id]';
+      const sigById = new Map();
+      for (const item of (Array.isArray(items) ? items : [])) sigById.set(String(item.id), shortcutSignature(item));
+      const stateSelectMode = !!state.selectMode;
+      let cache = state._scNodeCache;
+      if (!cache || cache.selectMode !== stateSelectMode) {
+        cache = { selectMode: stateSelectMode, layouts: { grid: new Map(), list: new Map() } };
+        state._scNodeCache = cache;
+      }
+      const nodes = cache.layouts[layout] || (cache.layouts[layout] = new Map());
+      let count = 0;
+      host.querySelectorAll(selector).forEach(el => {
+        nodes.set(el.dataset.scId, el);
+        const sig = sigById.get(el.dataset.scId);
+        if (sig !== undefined) el._scSig = sig;
+        count += 1;
+      });
+      if (!count) {
+        cache.layouts[layout] = new Map();
+        if (!cache.layouts[layout === 'list' ? 'grid' : 'list'].size) state._scNodeCache = null;
+      }
+    },
+
+    _scRenderContent(host, data, items) {
+      if (!host) return;
+      const state = this._scState();
+      const view = state.view || 'all';
+      const layout = state.layout === 'list' ? 'list' : 'grid';
+      if (view === 'center') {
+        setHTML(host, this._scContentHtml(data, items));
+        window.FluentIcons?.mount?.(host);
+        state._scNodeCache = null;
+        return;
+      }
+      const filtered = this._scFilterShortcutsBySearch(this._scViewItems(items, view), state.search);
+      if (!filtered.length) {
+        setHTML(host, this._scContentHtml(data, items));
+        window.FluentIcons?.mount?.(host);
+        return;
+      }
+      const selectMode = !!state.selectMode;
+      let cache = state._scNodeCache;
+      if (!cache || cache.selectMode !== selectMode) {
+        cache = { selectMode, layouts: { grid: new Map(), list: new Map() } };
+        state._scNodeCache = cache;
+      }
+      const nodes = cache.layouts[layout] || (cache.layouts[layout] = new Map());
+      const resolved = new Array(filtered.length);
+      const missing = [];
+      for (let i = 0; i < filtered.length; i += 1) {
+        const item = filtered[i];
+        const id = String(item.id);
+        const sig = shortcutSignature(item);
+        const el = nodes.get(id);
+        if (el && el._scSig === sig) {
+          if (selectMode) {
+            const on = !!state.selected?.has(id);
+            if (el.classList.contains('is-selected') !== on) {
+              el.classList.toggle('is-selected', on);
+              const check = el.querySelector('.sc-tile__check');
+              if (check) { check.classList.toggle('is-checked', on); check.textContent = on ? '✓' : ''; }
+            }
+          }
+          resolved[i] = el;
+        } else {
+          missing.push({ index: i, id, sig, item });
+        }
+      }
+      if (missing.length) {
+        // 一次性批量解析缺失卡片，比逐张创建 template 更快
+        const tpl = document.createElement('template');
+        tpl.innerHTML = missing.map(m => (layout === 'list' ? this._scShortcutRowHtml(m.item) : this._scShortcutTileHtml(m.item, 0))).join('');
+        const parsed = Array.from(tpl.content.children);
+        for (let j = 0; j < missing.length; j += 1) {
+          const el = parsed[j];
+          if (!el) continue;
+          el._scSig = missing[j].sig;
+          nodes.set(missing[j].id, el);
+          resolved[missing[j].index] = el;
+        }
+      }
+      // 顺序与现有 DOM 完全一致时跳过重排，避免 loadShortcuts 刷新时无谓移动节点
+      let sameOrder = host.childNodes.length === resolved.length;
+      if (sameOrder) {
+        for (let i = 0; i < resolved.length; i += 1) {
+          if (host.childNodes[i] !== resolved[i]) { sameOrder = false; break; }
+        }
+      }
+      if (!sameOrder) {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < resolved.length; i += 1) {
+          if (resolved[i]) frag.appendChild(resolved[i]);
+        }
+        if (missing.length) window.FluentIcons?.mount?.(frag);
+        host.replaceChildren(frag);
+      } else if (missing.length) {
+        window.FluentIcons?.mount?.(host);
+      }
     },
 
     filterShortcuts(value) {
       const state = this._scState();
       state.search = String(value || '');
+      this._scScheduleFilter();
+    },
+
+    _scScheduleFilter() {
+      if (this._scFilterRaf) return;
+      const raf = window.requestAnimationFrame || (cb => setTimeout(cb, 16));
+      this._scFilterRaf = raf(() => {
+        this._scFilterRaf = 0;
+        this._scApplyFilterNow();
+      });
+    },
+
+    _scFlushFilterNow() {
+      if (this._scFilterRaf) {
+        if (window.cancelAnimationFrame) window.cancelAnimationFrame(this._scFilterRaf);
+        clearTimeout?.(this._scFilterRaf);
+        this._scFilterRaf = 0;
+      }
+      this._scApplyFilterNow();
+    },
+
+    _scApplyFilterNow() {
+      const state = this._scState();
       const host = document.getElementById('scGridHost');
       if (!host) return;
       host.classList.add('sc-no-entry-anim');
       const data = state.data || { shortcuts: [], templates: [] };
       const items = Array.isArray(data.shortcuts) ? data.shortcuts : [];
-      setHTML(host, this._scContentHtml(data, items));
-      window.FluentIcons?.mount?.(host);
+      this._scRenderContent(host, data, items);
     },
 
     filterRoutingGroups(value) { this.filterShortcuts(value); },
 
     _scSetView(view) {
       const state = this._scState();
-      if (state.view === view) {
-        state.sidebarOpen = false;
-        this._renderShortcuts();
-        return;
-      }
       const order = ['center', 'automation', 'all', 'shared', 'quick'];
-      const dir = order.indexOf(view) >= order.indexOf(state.view || 'all') ? 1 : -1;
-      state.view = view;
+      const next = order.includes(view) ? view : 'all';
+      const dir = order.indexOf(next) >= order.indexOf(state.view || 'all') ? 1 : -1;
+      const sameView = state.view === next;
+      const prevSelectMode = state.selectMode;
+      state.view = next;
       state.sidebarOpen = false;
-      state.selectMode = false;
-      state.selected = new Set();
-      this._renderShortcuts();
+      if (!sameView) {
+        state.selectMode = false;
+        state.selected = new Set();
+      }
+      const root = document.getElementById('shortcutsRoot');
       const host = document.getElementById('scGridHost');
       const titleEl = document.getElementById('scToolbarTitle');
-      if (host) host.classList.add(dir > 0 ? 'sc-slide-in-right' : 'sc-slide-in-left');
-      if (titleEl) titleEl.classList.add('sc-title-in');
+      const wb = root?.querySelector('.sc-workbench--library');
+      if (!root || !host || !wb || (prevSelectMode && !sameView) || !this._scState().data) {
+        this._renderShortcuts();
+        const nextHost = document.getElementById('scGridHost');
+        const nextTitle = document.getElementById('scToolbarTitle');
+        if (!sameView) {
+          nextHost?.classList.add(dir > 0 ? 'sc-slide-in-right' : 'sc-slide-in-left');
+          nextTitle?.classList.add('sc-title-in');
+        }
+        return;
+      }
+      wb.querySelectorAll('.sc-sidebar__item').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.scView === next);
+      });
+      wb.querySelector('.sc-sidebar.is-open')?.classList.remove('is-open');
+      wb.querySelector('.sc-sidebar-overlay.is-open')?.classList.remove('is-open');
+      if (!sameView) {
+        const title = this._scViewTitle(next);
+        const mobileTitle = wb.querySelector('.sc-mobile-title h1');
+        if (titleEl) {
+          titleEl.textContent = title;
+          titleEl.classList.remove('sc-title-in');
+          this._scPlayEnterAnim(titleEl, [
+            { opacity: 0, transform: 'translateY(8px)' },
+            { opacity: 1, transform: 'none' },
+          ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        }
+        if (mobileTitle) mobileTitle.textContent = title;
+        host.classList.add('sc-no-entry-anim');
+        host.classList.remove('sc-slide-in-right', 'sc-slide-in-left');
+        const fromX = dir > 0 ? 'translateX(28px)' : 'translateX(-28px)';
+        const data = state.data || { shortcuts: [], templates: [] };
+        const items = Array.isArray(data.shortcuts) ? data.shortcuts : [];
+        this._scRenderContent(host, data, items);
+        this._scPlayEnterAnim(host, [
+          { opacity: 0, transform: fromX },
+          { opacity: 1, transform: 'none' },
+        ], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      }
+    },
+
+    _scPlayEnterAnim(el, keyframes, options) {
+      if (!el?.animate) return;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (reduceMotion) return;
+      try { el.animate(keyframes, options); } catch (_) {}
     },
 
     _scSetLayout(layout) {
@@ -751,11 +1020,12 @@
         const data = state.data || { shortcuts: [], templates: [] };
         const items = Array.isArray(data.shortcuts) ? data.shortcuts : [];
         host.classList.add('sc-no-entry-anim');
-        setHTML(host, this._scContentHtml(data, items));
-        window.FluentIcons?.mount?.(host);
-        host.classList.remove('sc-slide-in-right', 'sc-slide-in-left');
-        host.classList.add('sc-layout-fade');
-        setTimeout(() => host.classList.remove('sc-layout-fade'), 260);
+        host.classList.remove('sc-slide-in-right', 'sc-slide-in-left', 'sc-layout-fade');
+        this._scRenderContent(host, data, items);
+        this._scPlayEnterAnim(host, [
+          { opacity: 0.25, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'none' },
+        ], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
       } else {
         this._renderShortcuts();
       }
@@ -814,7 +1084,7 @@
     _scSelectAllVisible() {
       const state = this._scState();
       const data = state.data || {};
-      const items = this._scFilterShortcutsBySearch(this._scViewFilter(Array.isArray(data.shortcuts) ? data.shortcuts : [], state.view || 'all'), state.search);
+      const items = this._scFilterShortcutsBySearch(this._scViewItems(Array.isArray(data.shortcuts) ? data.shortcuts : [], state.view || 'all'), state.search);
       const next = new Set();
       for (const item of items) next.add(String(item.id));
       state.selected = next;

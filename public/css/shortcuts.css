@@ -843,11 +843,11 @@
   font-size: 14px;
   line-height: 1.45;
   box-sizing: border-box;
-  animation: sc-page-enter 0.26s var(--sc-spring) both;
+  animation: sc-page-enter 0.26s var(--sc-spring) backwards;
 }
 @keyframes sc-page-enter {
   from { opacity: 0; transform: scale(0.985); }
-  to { opacity: 1; transform: scale(1); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes sc-tile-in {
   from { opacity: 0; transform: translateY(10px) scale(0.95); }
@@ -1025,8 +1025,6 @@
   border: 1px solid var(--sc-glass-border); border-radius: 50%;
   background: var(--sc-glass-bg);
   box-shadow: var(--sc-glass-highlight);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
   color: #e5e5ea;
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer;
@@ -1044,8 +1042,6 @@
   border: 1px solid var(--sc-glass-border);
   background: var(--sc-glass-bg);
   box-shadow: var(--sc-glass-highlight);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
 }
 .sc-view-toggle button {
   width: 34px; height: 28px;
@@ -1070,8 +1066,6 @@
   border: 1px solid var(--sc-glass-border);
   background: var(--sc-glass-bg);
   box-shadow: var(--sc-glass-highlight);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
   color: #a1a1a6;
   transition: border-color 0.18s ease, background 0.18s ease;
 }
@@ -1213,9 +1207,7 @@
   width: 32px; height: 32px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.26);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.28);
   color: #fff;
   cursor: pointer;
   opacity: 0;
@@ -1232,9 +1224,7 @@
   width: 32px; height: 32px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.24);
   color: #fff;
   font-size: 16px;
   line-height: 1;
@@ -2351,7 +2341,6 @@ body.blora-page #shortcutsPage .sc-editor-title::placeholder { color: rgba(235, 
   border-radius: 28px;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
   transition: transform 0.32s var(--sc-spring), box-shadow 0.32s var(--sc-spring), filter 0.25s ease;
-  will-change: transform;
 }
 #shortcutsPage .sc-tile:hover {
   transform: translateY(-4px) scale(1.02);
@@ -2398,11 +2387,11 @@ body.blora-page #shortcutsPage .sc-editor-title::placeholder { color: rgba(235, 
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
   transform-origin: top right;
-  animation: sc-menu-pop 0.2s var(--sc-spring) both;
+  animation: sc-menu-pop 0.2s var(--sc-spring) backwards;
 }
 @keyframes sc-menu-pop {
   from { opacity: 0; transform: scale(0.88) translateY(-4px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 #shortcutsPage .sc-tile.is-selected {
   outline: none;
@@ -2712,7 +2701,7 @@ body.blora-page #shortcutsPage .sc-action-card__body .rg-editor__input {
 }
 @keyframes sc-tile-in {
   from { opacity: 0; transform: translateY(22px) scale(0.92); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 1; transform: none; }
 }
 #shortcutsPage .sc-tile { animation: sc-tile-in 0.48s cubic-bezier(0.22, 1.15, 0.36, 1) backwards; animation-delay: calc(var(--sc-stagger, 0) * 40ms); }
 #shortcutsPage .sc-no-entry-anim .sc-tile { animation: none !important; }
@@ -2720,30 +2709,30 @@ body.blora-page #shortcutsPage .sc-action-card__body .rg-editor__input {
 
 @keyframes sc-slide-in-right {
   from { opacity: 0; transform: translateX(28px); }
-  to { opacity: 1; transform: translateX(0); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes sc-slide-in-left {
   from { opacity: 0; transform: translateX(-28px); }
-  to { opacity: 1; transform: translateX(0); }
+  to { opacity: 1; transform: none; }
 }
-#shortcutsPage .sc-slide-in-right { animation: sc-slide-in-right 0.32s var(--sc-spring) both; }
-#shortcutsPage .sc-slide-in-left { animation: sc-slide-in-left 0.32s var(--sc-spring) both; }
+#shortcutsPage .sc-slide-in-right { animation: sc-slide-in-right 0.32s var(--sc-spring) backwards; }
+#shortcutsPage .sc-slide-in-left { animation: sc-slide-in-left 0.32s var(--sc-spring) backwards; }
 
 @keyframes sc-layout-fade {
   from { opacity: 0.25; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
-#shortcutsPage .sc-layout-fade { animation: sc-layout-fade 0.26s var(--sc-spring) both; }
+#shortcutsPage .sc-layout-fade { animation: sc-layout-fade 0.26s var(--sc-spring) backwards; }
 
 @keyframes sc-title-in {
   from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
-#shortcutsPage .sc-title-in { animation: sc-title-in 0.28s var(--sc-spring) both; }
+#shortcutsPage .sc-title-in { animation: sc-title-in 0.28s var(--sc-spring) backwards; }
 
 @keyframes sc-row-in {
   from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 #shortcutsPage .sc-list .sc-row { animation: sc-row-in 0.34s var(--sc-spring) backwards; }
 #shortcutsPage .sc-list .sc-row:nth-child(2) { animation-delay: 25ms; }
@@ -2754,9 +2743,9 @@ body.blora-page #shortcutsPage .sc-action-card__body .rg-editor__input {
 
 @keyframes sc-editor-push-in {
   from { opacity: 0.6; transform: translateX(5%) scale(0.985); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
+  to { opacity: 1; transform: none; }
 }
-#shortcutsPage .sc-editor-push-in { animation: sc-editor-push-in 0.38s var(--sc-spring) both; }
+#shortcutsPage .sc-editor-push-in { animation: sc-editor-push-in 0.38s var(--sc-spring) backwards; }
 
 @keyframes sc-editor-pop-out {
   from { opacity: 1; transform: translateX(0) scale(1); }
@@ -2764,19 +2753,19 @@ body.blora-page #shortcutsPage .sc-action-card__body .rg-editor__input {
 }
 @keyframes sc-library-pop-in {
   from { opacity: 0.4; transform: translateX(-2.5%) scale(0.985); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
+  to { opacity: 1; transform: none; }
 }
-#shortcutsPage .sc-library-pop-in { animation: sc-library-pop-in 0.34s var(--sc-spring) both; }
+#shortcutsPage .sc-library-pop-in { animation: sc-library-pop-in 0.34s var(--sc-spring) backwards; }
 
 @keyframes sc-select-bar-in {
   from { opacity: 0; transform: translate(-50%, 22px) scale(0.94); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
-#shortcutsPage .sc-select-bar { animation: sc-select-bar-in 0.32s var(--sc-spring-bounce) both; }
+#shortcutsPage .sc-select-bar { animation: sc-select-bar-in 0.32s var(--sc-spring-bounce) backwards; }
 
 @keyframes sc-fab-in {
-  from { opacity: 0; transform: scale(0.5); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: var(--sc-fab-from, scale(0.5)); }
+  to { opacity: 1; transform: var(--sc-fab-rest, scale(1)); }
 }
 #shortcutsPage .sc-fab { transition: transform 0.26s var(--sc-spring-bounce), background-color 0.2s ease; }
 #shortcutsPage .sc-fab:hover { transform: scale(1.08); }
@@ -2785,7 +2774,10 @@ body.blora-page #shortcutsPage .sc-action-card__body .rg-editor__input {
   #shortcutsPage .sc-fab:hover { transform: translateX(50%) scale(1.06); }
   #shortcutsPage .sc-fab:active { transform: translateX(50%) scale(0.9); }
 }
-#shortcutsPage .sc-fab { animation: sc-fab-in 0.38s var(--sc-spring-bounce) both; }
+#shortcutsPage .sc-fab { --sc-fab-rest: scale(1); animation: sc-fab-in 0.38s var(--sc-spring-bounce) backwards; }
+@media (max-width: 900px) {
+  #shortcutsPage .sc-fab { --sc-fab-rest: translateX(50%); --sc-fab-from: translateX(50%) scale(0.5); }
+}
 
 /* 8. 移动端（复刻 iPhone 截图：黑色底、2 列大圆角卡片、底部 + 圆钮、编辑器底部浮动工具栏） */
 @media (max-width: 900px) {
@@ -3228,18 +3220,18 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
 #shortcutsPage .sc-drag-over-canvas .sc-canvas-inner { filter: none; }
 
 /* 拖动垃圾桶（桌面在画布底部居中，移动端在底部抽屉上方） */
-#shortcutsPage .sc-drag-trash {
+.sc-drag-trash {
   position: fixed;
-  left: calc(50% - 100px);
+  left: 50%;
   bottom: 28px;
   transform: translateX(-50%);
-  z-index: 1040;
+  z-index: 2990;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.24s ease;
 }
-#shortcutsPage .sc-drag-trash.is-visible { opacity: 1; }
-#shortcutsPage .sc-drag-trash__bubble {
+.sc-drag-trash.is-visible { opacity: 1; }
+.sc-drag-trash__bubble {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -3257,18 +3249,18 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
   transform: translateY(26px) scale(0.85);
   transition: transform 0.32s var(--sc-spring-bounce), background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease;
 }
-#shortcutsPage .sc-drag-trash.is-visible .sc-drag-trash__bubble { transform: translateY(0) scale(1); }
-#shortcutsPage .sc-drag-trash__bubble svg { width: 21px; height: 21px; transition: transform 0.25s var(--sc-spring-bounce); }
-#shortcutsPage .sc-drag-trash.is-hot .sc-drag-trash__bubble {
+.sc-drag-trash.is-visible .sc-drag-trash__bubble { transform: translateY(0) scale(1); }
+.sc-drag-trash__bubble svg { width: 21px; height: 21px; transition: transform 0.25s var(--sc-spring-bounce); }
+.sc-drag-trash.is-hot .sc-drag-trash__bubble {
   background: rgba(255, 69, 58, 0.95);
   color: #fff;
   border-color: rgba(255, 255, 255, 0.28);
   transform: translateY(-4px) scale(1.14);
 }
-#shortcutsPage .sc-drag-trash.is-hot .sc-drag-trash__bubble svg { transform: rotate(-10deg) scale(1.1); }
+.sc-drag-trash.is-hot .sc-drag-trash__bubble svg { transform: rotate(-10deg) scale(1.1); }
 
 @media (max-width: 900px) {
-  #shortcutsPage .sc-drag-trash {
+  .sc-drag-trash {
     left: 50%;
     bottom: 178px;
   }
@@ -3289,10 +3281,6 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
 
 /* 幽灵卡片挂载 body 后直接 fixed 定位；垃圾桶层级高于编辑器画布 */
 .sc-drag-ghost { z-index: 3000 !important; }
-body > .sc-drag-trash { z-index: 2990; left: 50%; transform: translateX(-50%); }
-@media (max-width: 900px) {
-  body > .sc-drag-trash { bottom: 178px; }
-}
 #shortcutsPage .sc-dnd-item .sc-action-card__row { touch-action: pan-y; }
 #shortcutsPage .sc-drag-handle { touch-action: none; }
 /* 拖拽中的卡片与抽屉平滑让位 */
@@ -3666,13 +3654,16 @@ body.blora-page #shortcutsPage[data-sc-theme='light'] .sc-workbench select.rg-ed
   background-clip: padding-box;
 }
 
-/* 浅色拖拽视觉反馈 */
-.sc-drag-ghost { background: #ffffff !important; color: #1d1d1f; border-color: rgba(0, 0, 0, 0.1) !important; box-shadow: 0 26px 56px rgba(0, 0, 0, 0.2), 0 6px 18px rgba(0, 0, 0, 0.1) !important; }
-.sc-drag-ghost.is-over-canvas { background: #ffffff !important; border-color: rgba(0, 122, 255, 0.45) !important; }
-.sc-drag-ghost.is-over-remove { background: #fff0ef !important; color: #d70015; }
-body > .sc-drag-trash__bubble,
-#shortcutsPage .sc-drag-trash__bubble { color: #1d1d1f; }
+/* 浅色拖拽视觉反馈（幽灵卡/垃圾桶挂在 body 下，因此跟随 body[data-sc-theme]） */
+body[data-sc-theme='light'] .sc-drag-ghost,
+#shortcutsPage[data-sc-theme='light'] .sc-drag-ghost { background: #ffffff !important; color: #1d1d1f; border-color: rgba(0, 0, 0, 0.1) !important; box-shadow: 0 26px 56px rgba(0, 0, 0, 0.2), 0 6px 18px rgba(0, 0, 0, 0.1) !important; }
+body[data-sc-theme='light'] .sc-drag-ghost.is-over-canvas,
+#shortcutsPage[data-sc-theme='light'] .sc-drag-ghost.is-over-canvas { background: #ffffff !important; border-color: rgba(0, 122, 255, 0.45) !important; }
+body[data-sc-theme='light'] .sc-drag-ghost.is-over-remove,
+#shortcutsPage[data-sc-theme='light'] .sc-drag-ghost.is-over-remove { background: #fff0ef !important; color: #d70015; }
+body[data-sc-theme='light'] .sc-drag-trash__bubble,
 #shortcutsPage[data-sc-theme='light'] .sc-drag-trash__bubble { background: rgba(255, 255, 255, 0.92); color: #1d1d1f; border-color: rgba(0, 0, 0, 0.1); }
+body[data-sc-theme='light'] .sc-drag-trash.is-hot .sc-drag-trash__bubble,
 #shortcutsPage[data-sc-theme='light'] .sc-drag-trash.is-hot .sc-drag-trash__bubble { background: rgba(255, 59, 48, 0.95); color: #fff; }
 
 /* 浅色移动端（iOS 浅灰底 #F2F2F7 + 白卡 + 毛玻璃白色底部工具栏） */
@@ -3756,4 +3747,9 @@ body > .sc-drag-trash__bubble,
 @media (max-width: 900px) {
   #shortcutsPage .sc-editor-top__right { display: none !important; }
   #shortcutsPage .sc-editor-title-caret { margin-right: 0; }
+}
+
+/* 桌面端侧栏与主区并排，背后为纯色工作台背景，去掉无视觉效果的模糊以节省合成层 */
+@media (min-width: 901px) {
+  #shortcutsPage .sc-sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
