@@ -233,6 +233,14 @@ async function syncProviderModels(providerId) {
     try { invalidateModelKeyCaches(keyIds); }
     catch (error) { Logger.warn('[模型自动同步] 提交后缓存失效失败:', error.message); }
 
+    if (addedIds.length) {
+      try {
+        require('./automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(addedIds, { db: pool });
+      } catch (rateErr) {
+        Logger.warn(`[模型自动同步] 新模型自动倍率调度失败: ${rateErr.message}`);
+      }
+    }
+
     Logger.info(
       `[模型自动同步] ${snapshot.name}(${providerId}) 新增 ${addedIds.length}, 禁用 ${disabledIds.length}, 元数据 ${metadataApplied}`
     );

@@ -196,7 +196,14 @@ router.post('/providers', requireAuth, auditMiddleware(ACTIONS.USER_PROVIDER_CRE
           }
           addedModels.push({ id: modelId, name: model.id, upstream_model_id: upstreamModelId, series: '' });
         }
-        if (addedModels.length) await fillMissingModelSeries(pool, addedModels);
+        if (addedModels.length) {
+          await fillMissingModelSeries(pool, addedModels);
+          try {
+            require('../../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(addedModels.map(m => m.id), { db: pool });
+          } catch (rateErr) {
+            Logger.warn('[用户添加供应商] 新模型自动倍率调度失败: ' + rateErr.message);
+          }
+        }
 
         Logger.info(`[用户添加供应商] 用户 ${req.authUser.username} 添加了供应商 ${providerId}，自动导入了 ${Math.min(models.length, 50)} 个模型`);
       }

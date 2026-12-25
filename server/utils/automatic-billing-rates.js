@@ -974,8 +974,11 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
   return Number.isFinite(target) && target <= 10000 ? target : null;
 }
 
-async function calculateModelTargets(db, settings) {
-  const modelsResult = await db.query("SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.billing_mode,m.model_price,m.fixed_billing_unit,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
+async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
+  const filterByIds = Array.isArray(modelIds);
+  const targetSql = "SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.billing_mode,m.model_price,m.fixed_billing_unit,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE"
+    + (filterByIds ? " AND m.id = ANY($1::varchar[])" : "") + " ORDER BY m.id";
+  const modelsResult = filterByIds ? await db.query(targetSql, [modelIds]) : await db.query(targetSql);
   let seriesIndex = new Map();
   try {
     const seriesResult = await db.query('SELECT name, icon_url FROM series');
@@ -1359,6 +1362,150 @@ async function runScheduledUpdate(db = pool, dependencies = {}) {
   } finally { client.release(); }
 }
 
+async function runNewModelsAutomaticBillingRates(db = pool, modelIds = [], dependencies = {}) {
+  const uniqueIds = [...new Set((Array.isArray(modelIds) ? modelIds : [modelIds]).map(id => String(id || '').trim()).filter(Boolean))];
+  if (!uniqueIds.length) return { updated: 0, skipped: 'no_models' };
+  const settings = await readSettings(db);
+  if (!settings.billing_rates_enabled) return { updated: 0, skipped: 'disabled' };
+
+  const candidateResult = await db.query(
+    `SELECT id, provider FROM models WHERE id = ANY($1::varchar[]) AND enabled=TRUE
+       AND automatic_billing_rates_enabled=FALSE AND automatic_billing_rates_managed=FALSE`,
+    [uniqueIds]
+  );
+  const candidates = candidateResult.rows;
+  if (!candidates.length) return { updated: 0, skipped: 'no_unmanaged_models' };
+  const candidateIds = candidates.map(row => row.id);
+
+  const client = await db.connect();
+  let schedulerLocked = false;
+  let inTransaction = false;
+  try {
+    // 与定时全量更新共用一把会话锁：定时任务持锁时本次跳过，新模型由本轮定时更新覆盖。
+    const lockResult = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [SCHEDULER_LOCK_ID]);
+    schedulerLocked = lockResult.rows[0]?.locked === true;
+    if (!schedulerLocked) return { updated: 0, skipped: 'locked' };
+
+    const providerIds = [...new Set(candidates.map(row => String(row.provider || '')).filter(Boolean))];
+    const providerSourceIds = providerIds.length ? (await db.query(
+      `SELECT id FROM providers WHERE id = ANY($1::varchar[]) AND enabled=TRUE
+         AND (billing_rates_url <> '' OR COALESCE(billing_rates_parser,'') <> '') ORDER BY id`,
+      [providerIds]
+    )).rows.map(row => 'p:' + row.id) : [];
+    // 强制刷新公共报价与这些新模型所属供应商的价格目录，确保刚插入的模型有本地报价；
+    // 其他无关供应商的价格目录不在本次拉取范围内。
+    const sourcesToRefresh = [...new Set([...PRICE_SOURCES.map(source => source.id), ...providerSourceIds])];
+    try {
+      const syncResult = await syncPriceQuotes(db, {
+        ...dependencies,
+        forceSources: sourcesToRefresh,
+        onlySources: sourcesToRefresh,
+      });
+      if (syncResult.skipped) Logger.info(`[自动倍率] 新模型价格同步跳过 (${syncResult.skipped})，按现有报价计算`);
+    } catch (error) {
+      Logger.warn(`[自动倍率] 新模型价格同步失败，按现有报价计算: ${error.message}`);
+    }
+
+    // 只计算新模型目标，避免扫描全库或触碰任何存量模型。
+    const previews = await calculateModelTargets(db, settings, { modelIds: candidateIds });
+
+    await client.query('BEGIN');
+    inTransaction = true;
+    await client.query('SELECT pg_advisory_xact_lock($1)', [APPLY_LOCK_ID]);
+    if (!await isAutomaticBillingRatesEnabled(client)) {
+      await client.query('ROLLBACK');
+      inTransaction = false;
+      return { updated: 0, skipped: 'disabled' };
+    }
+    const lockedRows = await client.query(
+      `SELECT id, COALESCE(model_multiplier,1) AS model_multiplier FROM models
+       WHERE id = ANY($1::varchar[]) AND enabled=TRUE
+         AND automatic_billing_rates_enabled=FALSE AND automatic_billing_rates_managed=FALSE
+       ORDER BY id FOR UPDATE`,
+      [candidateIds]
+    );
+    const lockedCurrent = new Map(lockedRows.rows.map(row => [row.id, Number(row.model_multiplier)]));
+    let appliedCount = 0;
+    const appliedModelIds = [];
+    for (const item of previews) {
+      if (item.status !== 'ready' || !lockedCurrent.has(item.model_id)) continue;
+      const currentMultiplier = lockedCurrent.get(item.model_id);
+      if (item.pricing_mode === 'fixed') {
+        const fixedPriceCny = Number(item.fixed_price_cny);
+        const fixedUnit = String(item.fixed_unit || '');
+        if (!Number.isFinite(fixedPriceCny) || fixedPriceCny < 0 || !FIXED_UNITS.has(fixedUnit)) continue;
+        const changed = await client.query(
+          "UPDATE models SET billing_mode='fixed',model_price=$2,fixed_billing_unit=$3,image_ratio=1,automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND enabled=TRUE AND automatic_billing_rates_enabled=FALSE AND automatic_billing_rates_managed=FALSE AND COALESCE(model_multiplier,1)=$4",
+          [item.model_id, fixedPriceCny, fixedUnit, currentMultiplier]
+        );
+        if (!changed.rowCount) continue;
+        appliedCount += changed.rowCount;
+        appliedModelIds.push(item.model_id);
+        item.applied_fixed_price_cny = fixedPriceCny;
+        item.applied_fixed_unit = fixedUnit;
+        await client.query('INSERT INTO billing_rate_multiplier_history(model_id,old_multiplier,target_multiplier,new_multiplier,source,details,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,NOW())', [item.model_id, item.current_multiplier, item.target_multiplier, item.proposed_multiplier, item.source, JSON.stringify({ ...item, trigger: 'new_model' })]);
+        continue;
+      }
+      const proposedCacheMultiplier = roundCacheMultiplier(item.proposed_cache_multiplier);
+      const changed = await client.query(
+        "UPDATE models SET model_multiplier=$2,cache_multiplier=COALESCE($4,cache_multiplier),image_ratio=1,billing_mode='ratio',fixed_billing_unit='',automatic_billing_rates_enabled=TRUE,automatic_billing_rates_managed=TRUE WHERE id=$1 AND enabled=TRUE AND automatic_billing_rates_enabled=FALSE AND automatic_billing_rates_managed=FALSE AND COALESCE(model_multiplier,1)=$3",
+        [item.model_id, item.proposed_multiplier, currentMultiplier, proposedCacheMultiplier]
+      );
+      if (!changed.rowCount) continue;
+      appliedCount += changed.rowCount;
+      appliedModelIds.push(item.model_id);
+      item.applied_multiplier = Number(item.proposed_multiplier);
+      if (proposedCacheMultiplier != null) item.applied_cache_multiplier = proposedCacheMultiplier;
+      await client.query('INSERT INTO billing_rate_multiplier_history(model_id,old_multiplier,target_multiplier,new_multiplier,source,details,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,NOW())', [item.model_id, item.current_multiplier, item.target_multiplier, item.proposed_multiplier, item.source, JSON.stringify({ ...item, trigger: 'new_model' })]);
+    }
+    // 不更新 billing_rates_last_run_at，也不覆盖人工待审预览：存量模型的 7 天节奏不受影响。
+    await client.query('COMMIT');
+    inTransaction = false;
+    return { updated: appliedCount, model_ids: appliedModelIds };
+  } catch (error) {
+    if (inTransaction) await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    if (schedulerLocked) await client.query('SELECT pg_advisory_unlock($1)', [SCHEDULER_LOCK_ID]).catch(() => {});
+    client.release();
+  }
+}
+
+const newModelQueues = new Map();
+
+function scheduleNewModelsAutomaticBillingRates(modelIds, { db = pool, delayMs = 5000, fetchSource } = {}) {
+  const ids = (Array.isArray(modelIds) ? modelIds : [modelIds]).map(id => String(id || '').trim()).filter(Boolean);
+  if (!ids.length) return;
+  let queue = newModelQueues.get(db);
+  if (!queue) {
+    queue = { ids: new Set(), timer: null, retries: 0 };
+    newModelQueues.set(db, queue);
+  }
+  for (const id of ids) queue.ids.add(id);
+  if (queue.timer) return;
+  const timer = setTimeout(() => {
+    queue.timer = null;
+    const batch = [...queue.ids];
+    queue.ids.clear();
+    runNewModelsAutomaticBillingRates(db, batch, fetchSource ? { fetchSource } : {})
+      .then(result => {
+        if (result.skipped === 'locked' && queue.retries < 3) {
+          queue.retries += 1;
+          scheduleNewModelsAutomaticBillingRates(batch, { db, delayMs: 30_000, fetchSource });
+          return;
+        }
+        queue.retries = 0;
+        Logger.info(`[自动倍率] 新模型自动倍率完成: 更新 ${result.updated || 0} 个${result.skipped ? `，跳过原因 ${result.skipped}` : ''}`);
+      })
+      .catch(error => {
+        queue.retries = 0;
+        Logger.warn(`[自动倍率] 新模型自动倍率失败: ${error.message}`);
+      });
+  }, delayMs);
+  timer.unref?.();
+  queue.timer = timer;
+}
+
 async function schedulerTick() {
   if (running) return;
   running = true;
@@ -1389,6 +1536,13 @@ function startAutomaticBillingRatesScheduler() {
   return timer;
 }
 
-function stopAutomaticBillingRatesScheduler() { if (timer) clearInterval(timer); timer = null; }
+function stopAutomaticBillingRatesScheduler() {
+  if (timer) clearInterval(timer);
+  timer = null;
+  for (const queue of newModelQueues.values()) {
+    if (queue.timer) clearTimeout(queue.timer);
+  }
+  newModelQueues.clear();
+}
 
-module.exports = { PRICE_SOURCES, ALIAS_SOURCE_ID, FIXED_UNITS, readSettings, normalizeQuote, normalizeNewApiQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, buildFixedQuote, fetchAliasQuotes, calculateTargetMultiplier, saveQuotes, clearProviderPriceSource, syncPriceQuotes, refreshConfiguredPriceSources, refreshModelAliases, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
+module.exports = { PRICE_SOURCES, ALIAS_SOURCE_ID, FIXED_UNITS, readSettings, normalizeQuote, normalizeNewApiQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, buildFixedQuote, fetchAliasQuotes, calculateTargetMultiplier, saveQuotes, clearProviderPriceSource, syncPriceQuotes, refreshConfiguredPriceSources, refreshModelAliases, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, runNewModelsAutomaticBillingRates, scheduleNewModelsAutomaticBillingRates, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };

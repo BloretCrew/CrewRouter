@@ -27,6 +27,12 @@ const SyncPath = path.join(ROOT, 'utils/gateway-sync.js');
 const ValidatorPath = require.resolve('../utils/url-validator');
 const StorePath = require.resolve('../utils/provider-private-origins-store');
 
+const scheduledNewModelBatches = [];
+const newModelRatesStub = {
+  ...require('../utils/automatic-billing-rates'),
+  scheduleNewModelsAutomaticBillingRates(ids) { scheduledNewModelBatches.push(Array.from(ids)); },
+};
+
 function loadGatewayRouter({ pool, fetchCatalog, probe }) {
   const realAdapter = require('../utils/gateway-adapters');
   const adapter = {
@@ -73,7 +79,7 @@ function loadGatewayRouter({ pool, fetchCatalog, probe }) {
           return { ...real, parseJsonObject: real.parseJsonObject };
         }
         case './shared': return { purgeModelsCompletely: require('../routes/admin/shared').purgeModelsCompletely };
-        case '../../utils/automatic-billing-rates': return require('../utils/automatic-billing-rates');
+        case '../../utils/automatic-billing-rates': return newModelRatesStub;
         default: return id.startsWith('.') ? require(path.resolve(path.dirname(GatewayRoutes), id)) : require(id);
       }
     },
@@ -108,6 +114,7 @@ function loadSync({ pool, fetchCatalog }) {
         case './model-access-cleanup': return realCleanup;
         case './frontier-auto-add': return require('../utils/frontier-auto-add');
         case './model-series': return require('../utils/model-series');
+        case './automatic-billing-rates': return newModelRatesStub;
         case './secret-crypto': return require('../utils/secret-crypto');
         case './gateway-adapters': {
           const real = require('../utils/gateway-adapters');
@@ -388,6 +395,7 @@ test('网关系统：预览、创建、同步、启停、删除与保护', async
       assert.ok(gatewayId);
       assert.equal(res.body.sync.providers_created, 2);
       assert.equal(res.body.sync.models_added, 4);
+      assert.deepEqual(scheduledNewModelBatches.at(-1)?.length, 4, '创建网关只为新模型触发一次自动倍率');
       assert.equal(res.body.gateway.base_url, realOrigin, '去掉 /v1 后缀');
       const gw = (await pool.query('SELECT * FROM gateways WHERE id=$1', [gatewayId])).rows[0];
       assert.equal(gw.type, 'magpie');
@@ -500,6 +508,8 @@ test('网关系统：预览、创建、同步、启停、删除与保护', async
       assert.equal(result.providers_disabled, 1, '路由组子供应商禁用保留');
       assert.equal(result.providers_updated, 1);
       assert.equal(result.models_updated, 1);
+      const chatCId = (await pool.query("SELECT id FROM models WHERE upstream_model_id='acme/chat-c'")).rows[0].id;
+      assert.deepEqual(scheduledNewModelBatches.at(-1), [chatCId], '网关增量同步只为本次新插入模型触发自动倍率');
 
       // 下架模型禁用保留并清理绑定、Team 授权；chat-a 仅参考价刷新，实际价保留
       const chatBAfter = (await pool.query('SELECT * FROM models WHERE id=$1', [chatB.id])).rows[0];

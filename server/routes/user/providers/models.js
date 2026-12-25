@@ -116,6 +116,13 @@ router.post('/providers/:id/refresh-models', requireAuth, async (req, res) => {
     if (addedModels.length) await fillMissingModelSeries(pool, addedModels);
 
     Logger.info(`[用户刷新模型] 用户 ${req.authUser.username} 刷新了供应商 ${providerId}，新增 ${addedCount} 个模型`);
+    if (addedModels.length > 0) {
+      try {
+        require('../../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(addedModels.map(m => m.id), { db: pool });
+      } catch (rateErr) {
+        Logger.warn('[用户刷新模型] 新模型自动倍率调度失败: ' + rateErr.message);
+      }
+    }
     res.json({ success: true, added: addedCount, total: models.length });
   } catch (error) {
     Logger.error('[用户刷新模型] 错误:', error);

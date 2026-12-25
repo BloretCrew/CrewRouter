@@ -112,6 +112,11 @@ router.post('/import-opencode', requireAuth, requireAdmin, async (req, res) => {
           // 新模型自动挂载到前沿 Team
           if (importedModelIds.length > 0) {
             try {
+              require('../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(importedModelIds, { db: pool });
+            } catch (rateErr) {
+              Logger.warn('[导入配置] 新模型自动倍率调度失败: ' + rateErr.message);
+            }
+            try {
               await addModelsToFrontierTeams(importedModelIds);
             } catch (e) {
               Logger.warn('[导入配置] 自动添加到前沿Team失败:', e.message);

@@ -84,6 +84,13 @@ router.post('/models', requireAuth, async (req, res) => {
     );
 
     Logger.info(`[用户添加模型] 用户 ${req.authUser.username} 添加了模型 ${modelId}`);
+    if (enabled !== false) {
+      try {
+        require('../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates([modelId], { db: pool });
+      } catch (rateErr) {
+        Logger.warn('[用户添加模型] 新模型自动倍率调度失败: ' + rateErr.message);
+      }
+    }
     res.json({ success: true, model_id: modelId });
   } catch (error) {
     Logger.error('[用户添加模型] 错误:', error);

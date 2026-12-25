@@ -334,6 +334,67 @@ async function main() {
       'clearing a provider catalog removes its stale quotes');
     const clearedPreview = (await calculateModelTargets(isolatedDb, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm_gradual');
     assert.notEqual(clearedPreview.source, 'p:p1', 'a cleared provider source cannot drive a multiplier');
+    // 新模型增量自动倍率：只处理指定的新模型，不影响存量倍率、全局周期或待审预览。
+    const { runNewModelsAutomaticBillingRates } = require('../utils/automatic-billing-rates');
+    await pool.query(`
+      UPDATE settings SET value='true'::jsonb WHERE key='billing_rates_enabled';
+      INSERT INTO settings(key,value) VALUES
+        ('billing_rates_last_run_at','"2026-12-01T00:00:00.000Z"'::jsonb),
+        ('billing_rates_pending_preview','{"generated_at":"keep-me","models":[]}'::jsonb)
+      ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value;
+      INSERT INTO providers(id,name,billing_rates_url) VALUES ('p_nm','New Model Provider','https://prices.example/p_nm.json'),('p_other','Other Provider','https://prices.example/other.json');
+      INSERT INTO models(id,name,upstream_model_id,provider,enabled,model_multiplier,automatic_billing_rates_enabled,automatic_billing_rates_managed) VALUES
+        ('nm_ratio','New Ratio','up-nm-ratio','p_nm',TRUE,1,FALSE,FALSE),
+        ('nm_free','New Free','up-nm-free','p_nm',TRUE,1,FALSE,FALSE),
+        ('nm_fixed','New Fixed','up-nm-fixed','p_nm',TRUE,1,FALSE,FALSE),
+        ('nm_missing','New Missing','up-nm-missing','p_nm',TRUE,1,FALSE,FALSE),
+        ('nm_disabled_model','New Disabled','up-nm-disabled','p_nm',FALSE,1,FALSE,FALSE),
+        ('nm_already_managed','Already Managed','up-nm-managed','p_nm',TRUE,4,TRUE,TRUE),
+        ('existing_manual','Existing Manual','up-existing-manual','p_nm',TRUE,1,FALSE,FALSE);
+    `);
+    const newModelFetchCalls = [];
+    const newModelDeps = { fetchSource: async source => {
+      newModelFetchCalls.push(source.id);
+      if (source.id === 'p:p_nm') return { status: 'ok', error: null, quotes: [
+        { model_id: 'nm_ratio', upstream_model_id: 'up-nm-ratio', currency: 'CNY', unit: 'per_million_tokens', input: 2, output: 4, cached_input: null, image_input: null },
+        { model_id: 'nm_free', upstream_model_id: 'up-nm-free', currency: 'CNY', unit: 'per_million_tokens', input: 0, output: 0, cached_input: null, image_input: null },
+        { model_id: 'nm_fixed', upstream_model_id: 'up-nm-fixed', currency: 'CNY', unit: 'per_call', pricing_mode: 'fixed', fixed_unit: 'call', fixed_price: 1.5, input: 0, output: 0, cached_input: null, image_input: null },
+      ] };
+      return { status: 'ok', error: null, quotes: [] };
+    } };
+    const newModelIds = ['nm_ratio', 'nm_free', 'nm_fixed', 'nm_missing', 'nm_disabled_model', 'nm_already_managed'];
+    const newRun = await runNewModelsAutomaticBillingRates(pool, newModelIds, newModelDeps);
+    assert.equal(newRun.updated, 3, 'only the three ready enabled new models are updated');
+    assert.deepEqual([...new Set(newModelFetchCalls)].sort(), ['models_dev', 'openrouter', 'p:p_nm'], 'refreshes public sources and only the new models provider catalog');
+    const newState = async id => (await pool.query('SELECT model_multiplier,billing_mode,model_price,fixed_billing_unit,automatic_billing_rates_enabled,automatic_billing_rates_managed FROM models WHERE id=$1', [id])).rows[0];
+    const ratioState = await newState('nm_ratio');
+    assert.equal(Number(ratioState.model_multiplier), 3);
+    assert.equal(ratioState.automatic_billing_rates_enabled, true);
+    assert.equal(ratioState.automatic_billing_rates_managed, true);
+    const freeState = await newState('nm_free');
+    assert.equal(Number(freeState.model_multiplier), 0);
+    assert.equal(freeState.automatic_billing_rates_enabled, true);
+    const fixedState = await newState('nm_fixed');
+    assert.equal(fixedState.billing_mode, 'fixed');
+    assert.equal(Number(fixedState.model_price), 1.5);
+    assert.equal(fixedState.fixed_billing_unit, 'call');
+    assert.equal(fixedState.automatic_billing_rates_enabled, true);
+    assert.equal(Number(fixedState.model_multiplier), 1, 'fixed pricing keeps model_multiplier untouched');
+    for (const untouched of ['nm_missing', 'nm_disabled_model', 'nm_already_managed', 'existing_manual']) {
+      const state = await newState(untouched);
+      assert.equal(state.automatic_billing_rates_managed, untouched === 'nm_already_managed', `${untouched} must not gain new auto management`);
+    }
+    assert.equal(Number((await newState('nm_already_managed')).model_multiplier), 4, 'already managed model is not re-initialized');
+    assert.equal(Number((await newState('existing_manual')).model_multiplier), 1, 'existing unmanaged model outside batch is untouched');
+    assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_multiplier_history WHERE model_id='nm_ratio' AND details->>'trigger'='new_model'")).rows[0].count, 1, 'new model adjustment writes history marker');
+    assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'")).rows[0].value, '2026-12-01T00:00:00.000Z', 'global 7-day schedule timestamp is unchanged');
+    assert.equal((await pool.query("SELECT value FROM settings WHERE key='billing_rates_pending_preview'")).rows[0].value.generated_at, 'keep-me', 'pending manual preview is not overwritten');
+
+    await pool.query("UPDATE settings SET value='false'::jsonb WHERE key='billing_rates_enabled'");
+    const disabledNewRun = await runNewModelsAutomaticBillingRates(pool, ['nm_missing'], newModelDeps);
+    assert.equal(disabledNewRun.skipped, 'disabled', 'respects global automatic rates switch');
+    assert.equal((await newState('nm_missing')).automatic_billing_rates_enabled, false);
+
     console.log('AUTOMATIC_BILLING_RATES_POSTGRES_OK');
   } finally {
     await pool.end();

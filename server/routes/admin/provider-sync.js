@@ -419,6 +419,13 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
     // other processes without relying on this process's cache eviction.
     try { invalidateModelKeyCaches(keyIds); }
     catch (error) { Logger.warn('[同步模型] 提交后缓存失效失败:', error.message); }
+    if (addedModels.length) {
+      try {
+        require('../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(addedModels.map(m => m.id), { db: pool });
+      } catch (rateErr) {
+        Logger.warn('[同步模型] 新模型自动倍率调度失败: ' + rateErr.message);
+      }
+    }
     const selectedModels = selectedIds.map(upstreamId => ({
       id: existingByUpstream.get(upstreamId).systemId,
       model_id: existingByUpstream.get(upstreamId).systemId,

@@ -19,11 +19,14 @@ const realCleanup = require('../utils/model-access-cleanup');
 function loadSyncModule(pool, { fetch, index = {} }) {
   const source = fs.readFileSync(WORKER_PATH, 'utf8');
   const module = { exports: {} };
+  const scheduledIds = [];
+  module.scheduledNewModelIds = scheduledIds;
   vm.runInNewContext(source, {
     module,
     exports: module.exports,
     require(id) {
       switch (id) {
+        case './automatic-billing-rates': return { scheduleNewModelsAutomaticBillingRates(ids) { scheduledIds.push(...ids); } };
         case 'crypto': return require('node:crypto');
         case '../logger': return { info() {}, warn() {}, error() {} };
         case '../models/database': return { pool };
@@ -38,7 +41,7 @@ function loadSyncModule(pool, { fetch, index = {} }) {
     Object, JSON, Map, Set, Date, Math, Error, Number, String, Array, parseInt, AbortSignal,
     setInterval, clearInterval, setTimeout, clearTimeout,
   }, { filename: WORKER_PATH });
-  return module.exports;
+  return { ...module.exports, scheduledNewModelIds: module.scheduledNewModelIds };
 }
 
 function loadMigration(pool) {
@@ -209,6 +212,7 @@ test('自动同步：新增启用挂前沿、下架禁用清绑定、价格回�
     const rows = (await pool.query('SELECT * FROM models WHERE provider=$1 ORDER BY id', ['p1'])).rows;
     const byUpstream = Object.fromEntries(rows.map(r => [r.upstream_model_id, r]));
     const newModel = byUpstream['claude-new'];
+    assert.deepEqual(sync.scheduledNewModelIds, [newModel.id], '供应商自动同步只对新增模型触发自动倍率，不含下架或存量模型');
     assert.equal(rows.length, 4, '下架模型保留记录');
     assert.equal(byUpstream.old.enabled, false, '下架模型被禁用');
     assert.equal(byUpstream.keepoff.enabled, false, '本地已禁用保持');

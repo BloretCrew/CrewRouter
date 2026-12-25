@@ -101,7 +101,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
       client = await pool.connect();
       await client.query('BEGIN');
     }
-    await (client || pool).query(`
+    const savedModel = await (client || pool).query(`
       INSERT INTO models (id, name, provider, series, description, enabled, input_price_per_1k_tokens, output_price_per_1k_tokens, cached_output_price_per_1k_tokens, reference_input_price_per_1k_tokens, reference_output_price_per_1k_tokens, reference_cached_output_price_per_1k_tokens, rate_limit_rpm, rate_limit_tpm, icon_url, alias,
         completion_ratio, image_ratio, audio_ratio, model_price, billing_mode, fixed_billing_unit, thinking_model_id, non_thinking_model_id,
         model_multiplier, completion_multiplier, cache_multiplier, upstream_model_id, forward_reasoning_effort, benchmark_rankings)
@@ -154,6 +154,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         upstream_model_id = EXCLUDED.upstream_model_id,
         forward_reasoning_effort = EXCLUDED.forward_reasoning_effort,
         benchmark_rankings = EXCLUDED.benchmark_rankings
+      RETURNING (xmax = 0) AS is_insert
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', fixed_billing_unit || '', thinking_model_id || '', non_thinking_model_id || '',
       normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true, JSON.stringify(normalizeExternalRankings(benchmark_rankings)), hasSeriesField]);
@@ -192,6 +193,13 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
       }
     }
 
+    if (enabled !== false && savedModel.rows?.[0]?.is_insert) {
+      try {
+        require('../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates([modelId], { db: pool });
+      } catch (rateErr) {
+        Logger.warn('[创建模型] 新模型自动倍率调度失败: ' + rateErr.message);
+      }
+    }
     res.json({ success: true, id: modelId });
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});
@@ -322,6 +330,13 @@ router.post('/models/batch-add', requireAuth, requireProviderManager, async (req
       }
     }
     Logger.info(`[模型] 批量添加了 ${added} 个模型`);
+    if (newModelUuids.length > 0) {
+      try {
+        require('../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(newModelUuids, { db: pool });
+      } catch (rateErr) {
+        Logger.warn('[批量添加模型] 新模型自动倍率调度失败: ' + rateErr.message);
+      }
+    }
     res.json({ success: true, added });
   } catch (error) {
     Logger.error('[批量添加模型] 错误:', error);

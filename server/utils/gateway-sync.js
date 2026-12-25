@@ -318,7 +318,7 @@ async function applyCatalog(client, gateway, entries, options = {}) {
     disabled_provider_keys: [...disabledProviderKeys],
     disabled_model_keys: [...disabledModelKeys],
   };
-  return { stats: result, keyIds, invalidateIds: keyIds };
+  return { stats: result, keyIds, invalidateIds: keyIds, addedModelIds };
 }
 
 async function recordGatewaySyncFailure(db, gatewayId, message) {
@@ -401,6 +401,13 @@ async function syncGateway(gatewayId, options = {}) {
     );
     await client.query('COMMIT');
     try { invalidateModelKeyCaches(keyIds); } catch (error) { Logger.warn('[网关同步] 提交后缓存失效失败: ' + error.message); }
+    if (applied.addedModelIds?.length) {
+      try {
+        require('./automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(applied.addedModelIds, { db });
+      } catch (rateErr) {
+        Logger.warn(`[网关同步] 新模型自动倍率调度失败: ${rateErr.message}`);
+      }
+    }
     Logger.info(`[网关同步] ${snapshot.name}(${gatewayId}) 模型 +${result.models_added}/-${result.models_disabled}/启用 ${result.models_enabled}, 子供应商 +${result.providers_created}`);
     return { ok: true, ...result };
   } catch (error) {

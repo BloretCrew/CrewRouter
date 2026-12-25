@@ -214,6 +214,13 @@ router.post('/gateways', requireAuth, requireProviderManager, auditMiddleware(AC
         [gatewayId, JSON.stringify(applied.stats)]
       );
       await client.query('COMMIT');
+      if (applied.addedModelIds?.length) {
+        try {
+          require('../../utils/automatic-billing-rates').scheduleNewModelsAutomaticBillingRates(applied.addedModelIds, { db: pool });
+        } catch (rateErr) {
+          Logger.warn('[创建网关] 新模型自动倍率调度失败: ' + rateErr.message);
+        }
+      }
     } catch (error) {
       try { await client.query('ROLLBACK'); } catch (_) {}
       throw error;
