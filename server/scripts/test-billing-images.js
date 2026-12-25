@@ -564,6 +564,11 @@ test('no-usage seed uses price-scaled peer usage median and cache-aware fallback
   assert.equal(byId['unused-fallback'].seed_peer_count, 0);
   assert.equal(byId['unused-free'].estimate, 'free_quote_initial');
   assert.equal(byId['unused-free'].proposed_multiplier, 0);
+
+  const filtered = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 }, { modelIds: ['unused-same'] });
+  assert.equal(filtered.length, 1, 'modelIds filters returned previews');
+  assert.equal(filtered[0].estimate, 'peer_usage_initial', 'peer context is still collected from models outside modelIds filter');
+  assert.equal(filtered[0].target_multiplier, 2);
 });
 
 test('price preview marks incomplete or unconvertible quotes as ineligible', async () => {

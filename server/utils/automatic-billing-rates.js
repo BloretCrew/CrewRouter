@@ -1048,9 +1048,9 @@ function medianNumber(values) {
 
 async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
   const filterByIds = Array.isArray(modelIds);
-  const targetSql = "SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.billing_mode,m.model_price,m.fixed_billing_unit,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE"
-    + (filterByIds ? " AND m.id = ANY($1::varchar[])" : "") + " ORDER BY m.id";
-  const modelsResult = filterByIds ? await db.query(targetSql, [modelIds]) : await db.query(targetSql);
+  const wantedIds = filterByIds ? new Set(modelIds.map(String)) : null;
+  // 同类用量样本需要覆盖全部启用模型，modelIds 仅在最后过滤输出目标，避免排除有量的同类参照模型。
+  const modelsResult = await db.query("SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.billing_mode,m.model_price,m.fixed_billing_unit,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE ORDER BY m.id");
   let seriesIndex = new Map();
   try {
     const seriesResult = await db.query('SELECT name, icon_url FROM series');
@@ -1280,7 +1280,7 @@ async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
     seed.item.change_percent = seed.current === 0 ? null : (applied / seed.current - 1) * 100;
     seed.item.seed_peer_count = peerCount;
   }
-  return previews;
+  return wantedIds ? previews.filter(item => wantedIds.has(String(item.model_id))) : previews;
 }
 
 async function calculateStableModelTargets(db, settings) {
@@ -1520,7 +1520,7 @@ async function runNewModelsAutomaticBillingRates(db = pool, modelIds = [], depen
       Logger.warn(`[自动倍率] 新模型价格同步失败，按现有报价计算: ${error.message}`);
     }
 
-    // 只计算新模型目标，避免扫描全库或触碰任何存量模型。
+    // 返回值只包含新模型目标（内部同类样本收集覆盖全量启用模型，后续写入仍只针对 candidateIds）。
     const previews = await calculateModelTargets(db, settings, { modelIds: candidateIds });
 
     await client.query('BEGIN');
