@@ -466,8 +466,12 @@
       if (!page) return;
       const id = String(host.dataset.providerId || '');
       const content = summaryHtml(grouped.get(id) || []);
-      host.innerHTML = content;
-      host.hidden = !content;
+      if (host._quotaSummaryHtml !== content) {
+        if (content || host.childNodes.length || host.innerHTML) host.innerHTML = content;
+        host._quotaSummaryHtml = content;
+      }
+      const nextHidden = !content;
+      if (host.hidden !== nextHidden) host.hidden = nextHidden;
     });
   }
   function providerSummaryRows(providers) {

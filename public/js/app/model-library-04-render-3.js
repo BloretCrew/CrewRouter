@@ -32,7 +32,43 @@ _renderModelUptimeSlot(modelId, modelName) {
       return { variant: '', danger: true };
     },
 
-    // 控制台模型库：细进度条 + 右侧数值
+    _uptimeSummaryCacheKey(summary) {
+      if (!summary) return '';
+      const spark = Array.isArray(summary.spark) ? summary.spark : [];
+      return `${this._uptimeDays}|${summary.uptime_pct ?? ''}|${summary.label || ''}|${spark.join('')}`;
+    },
+
+    _uptimeSegmentTemplateCache(slotCount, group) {
+      const slotMs = 15 * 60 * 1000;
+      const end = Math.floor(Date.now() / slotMs) * slotMs;
+      const span = slotMs * group;
+      const lang = document.documentElement?.lang || '';
+      const key = `${end}:${group}:${lang}:${slotCount}`;
+      const cached = this._mlUptimeSegCache;
+      if (cached && cached.key === key) return cached.cells;
+
+      const label = { ok: t('正常'), degraded: t('降级'), outage: t('故障'), none: t('无数据') };
+      const pad = value => String(value).padStart(2, '0');
+      const rangeText = startMs => {
+        const d1 = new Date(startMs);
+        const d2 = new Date(startMs + span);
+        return `${pad(d1.getHours())}:${pad(d1.getMinutes())}–${pad(d2.getHours())}:${pad(d2.getMinutes())}`;
+      };
+      const cells = [];
+      for (let i = 0; i < slotCount; i++) {
+        const from = rangeText(end + slotMs - (slotCount - i) * span);
+        cells.push([
+          `<span class="ml-uptime-seg" data-status="ok" title="${escapeHtml(from)} · ${escapeHtml(label.ok)}"></span>`,
+          `<span class="ml-uptime-seg" data-status="degraded" title="${escapeHtml(from)} · ${escapeHtml(label.degraded)}"></span>`,
+          `<span class="ml-uptime-seg" data-status="outage" title="${escapeHtml(from)} · ${escapeHtml(label.outage)}"></span>`,
+          `<span class="ml-uptime-seg" data-status="none" title="${escapeHtml(from)} · ${escapeHtml(label.none)}"></span>`
+        ]);
+      }
+      this._mlUptimeSegCache = { key, cells };
+      return cells;
+    },
+
+    // 控制台模型库：24h 时间线（扁平分段节点，避免每格三层 tooltip 包装节点）
 
     _renderLibraryUptime(modelId, modelName, summary, opts = {}) {
       // page2-step2b：在线率是 24h 时间线（每 15 分钟一格），不是单条进度条
@@ -44,36 +80,34 @@ _renderModelUptimeSlot(modelId, modelName) {
       // 模型卡宽度有限：每 4 格（1 小时）合并成一格，取最差状态
       const group = opts.compact ? 4 : 1;
       if (group > 1) {
-        const rank = { none: 0, ok: 1, degraded: 2, outage: 3 };
         const merged = [];
         for (let i = 0; i < slots.length; i += group) {
-          const chunk = slots.slice(i, i + group);
-          const real = chunk.filter(x => x && x !== 'none');
-          merged.push(real.length ? real.reduce((a, b) => ((rank[b] || 0) > (rank[a] || 0) ? b : a)) : 'none');
+          let best = 0; // none:0 ok:1 degraded:2 outage:3
+          for (let j = i; j < i + group && j < slots.length; j++) {
+            const st = slots[j];
+            const r = st === 'outage' ? 3 : st === 'degraded' ? 2 : st === 'ok' ? 1 : 0;
+            if (r > best) best = r;
+          }
+          merged.push(best === 3 ? 'outage' : best === 2 ? 'degraded' : best === 1 ? 'ok' : 'none');
         }
         slots = merged;
       }
-      const allowed = new Set(['ok', 'degraded', 'outage', 'none']);
-      const slotMs = 15 * 60 * 1000;
-      const end = Math.floor(Date.now() / slotMs) * slotMs;
-      const label = { ok: t('正常'), degraded: t('降级'), outage: t('故障'), none: t('无数据') };
-      const hhmm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      const segs = slots.map((st, i) => {
-        const k = allowed.has(st) ? st : 'none';
-        const span = slotMs * group;
-        const from = new Date(end + slotMs - (slots.length - i) * span);
-        const to = new Date(from.getTime() + span);
-        return `<span class="blora-tooltip ml-uptime-seg-wrap" tabindex="-1"><span class="ml-uptime-seg" data-status="${k}"></span><span class="blora-tooltip__bubble" role="tooltip">${hhmm(from)}–${hhmm(to)} · ${escapeHtml(label[k])}</span></span>`;
-      }).join('');
+      const cells = this._uptimeSegmentTemplateCache(slots.length, group);
+      let segs = '';
+      for (let i = 0; i < slots.length; i++) {
+        const st = slots[i];
+        segs += cells[i][st === 'ok' ? 0 : st === 'degraded' ? 1 : st === 'outage' ? 2 : 3];
+      }
       const { danger } = this._libraryUptimeFillState(summary);
+      const cacheKey = this._uptimeSummaryCacheKey(summary);
       if (opts.card) {
         const label = escapeHtml(t('近 24 小时可用率'));
-        return `<div class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}">
+        return `<div class="ml-model-uptime ml-card-uptime${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}"${cacheKey ? ` data-uptime-cache-key="${escapeHtml(cacheKey)}"` : ''}>
           <button type="button" class="ml-card-uptime-head" aria-label="${label} ${escapeHtml(pct)}" title="${label}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this.parentElement)"><span>${label}</span><strong class="ml-model-uptime-pct">${escapeHtml(pct)}</strong></button>
           <span class="ml-uptime-track" aria-hidden="true">${segs}</span>
         </div>`;
       }
-      return `<div class="ml-model-uptime ml-uptime-timeline${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
+      return `<div class="ml-model-uptime ml-uptime-timeline${danger ? ' is-danger' : ''}" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}"${cacheKey ? ` data-uptime-cache-key="${escapeHtml(cacheKey)}"` : ''} title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" onclick="event.stopPropagation();app.showModelUptimeDetailFromEl(this)">
         <div class="ml-uptime-track" role="img" aria-label="${escapeHtml(t('近 24 小时调用状态'))} ${escapeHtml(pct)}">${segs}</div>
         <div class="ml-uptime-axis"><span>${escapeHtml(t('24 小时前'))}</span><span class="ml-uptime-axis-end">${!opts.compact && this._libraryIsDemo ? `<span class="blora-tag ml-demo-tag" data-variant="neutral">${t('示例数据')}</span>` : ''}<span>${escapeHtml(t('现在'))}</span></span></div>
         <span class="ml-uptime-meta"><span class="ml-model-uptime-pct">${escapeHtml(pct)}</span></span>

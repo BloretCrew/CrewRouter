@@ -236,6 +236,7 @@
         });
       }
       this._libraryData.starred_models = next;
+      this._libraryStarredGeneration = (this._libraryStarredGeneration || 0) + 1;
       this._invalidateLibraryModelInfoLookup?.();
     },
 
@@ -273,7 +274,7 @@
       });
 
       this._librarySavingStar = true;
-      this.filterAndRenderModelLibrary();
+      this._renderLibraryStarChangeDom();
       try {
         const res = await fetch('/api/user/model-library/star', {
           method: 'PUT',
@@ -286,11 +287,24 @@
         this.showToast(wantStar ? `${t('已星标「')}${name}」` : `${t('已取消星标「')}${name}」`, 'success');
       } catch (e) {
         this._applyLibraryStarState(teamId, providerId, modelId, !wantStar, snapshot);
-        this.filterAndRenderModelLibrary();
+        this._renderLibraryStarChangeDom();
         this.showToast(e.message || t('操作失败'), 'error');
       } finally {
         this._librarySavingStar = false;
       }
+    },
+
+    _renderLibraryStarChangeDom() {
+      if (this._shouldUseLibraryGlobalSearch?.() && !this.libraryStarredOnly && this._libraryGlobalSearchResults) {
+        this._renderLibraryGlobalSearchResults(this._libraryGlobalSearchResults);
+        return;
+      }
+      if (this._shouldUseLibraryGlobalSearch?.() && this.libraryStarredOnly && this._libraryGlobalSearchResults?.models) {
+        const models = this._libraryGlobalSearchResults.models.filter(m => m.is_starred);
+        this._renderLibraryGlobalSearchResults({ ...this._libraryGlobalSearchResults, models });
+        return;
+      }
+      this.filterAndRenderModelLibrary();
     },
 
     _renderStarredModelsSection(starredModels, currentModel) {

@@ -11,7 +11,19 @@
     // ==================== CrewRouter 模型库 ====================
 
     async loadModelLibrary() {
-      const hasExistingData = Boolean(this._libraryData);
+      if (this._libraryLoadInFlight) return this._libraryLoadInFlight;
+      const task = this._loadModelLibraryInner();
+      this._libraryLoadInFlight = task;
+      try {
+        return await task;
+      } finally {
+        if (this._libraryLoadInFlight === task) this._libraryLoadInFlight = null;
+      }
+    },
+
+    async _loadModelLibraryInner() {
+      const prevData = this._libraryData;
+      const hasExistingData = Boolean(prevData);
       if (!hasExistingData) {
         setBloraState('modelLibraryContent', 'loading');
       }
@@ -35,8 +47,29 @@
           }
         }
 
+        // 保留本地已加载的供应商模型列表，避免后台刷新丢失明细缓存并触发全量重载
+        if (prevData?.teams) {
+          const prevProviders = new Map();
+          for (const team of prevData.teams) {
+            for (const p of team.providers || []) prevProviders.set(`${team.team_id}::${p.provider_id}`, p);
+          }
+          for (const team of libraryData.teams || []) {
+            for (const p of team.providers || []) {
+              const prev = prevProviders.get(`${team.team_id}::${p.provider_id}`);
+              if (!prev || !prev.models_loaded || !Array.isArray(prev.models)) continue;
+              if (prev.models_query_key !== this._getProviderModelsQueryKey(team, p)) continue;
+              p.models = prev.models;
+              p.models_loaded = true;
+              p.models_page = prev.models_page;
+              p.models_query_key = prev.models_query_key;
+              p.pagination = prev.pagination;
+            }
+          }
+        }
+
         // 存储原始数据用于筛选
         this._libraryData = libraryData;
+        this._libraryDataGeneration = (this._libraryDataGeneration || 0) + 1;
         this._libraryCurrentModel = currentModel;
         this._invalidateLibraryModelInfoLookup?.();
 
@@ -64,14 +97,18 @@
         window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
         this._initLibraryStickyBar();
         this._syncLibraryStickyControlsFromState();
-        // 渲染供应商额度（失败不影响模型库主体）：先展示缓存，后台刷新最新
-        await this.loadProviderQuota();
-        this._startQuotaBackgroundRefresh();
-        await this.refreshModelTestResults?.();
+        // 额度与测试结果后台并行加载，不阻塞模型库首屏与交互
+        this.loadProviderQuota()
+          .catch(() => {})
+          .then(() => this._startQuotaBackgroundRefresh?.())
+          .catch(() => {});
+        this.refreshModelTestResults?.();
       } catch (error) {
         console.error(t('加载模型库失败:'), error);
-        setBloraState('modelLibraryContent', 'error');
-        setHTML(document.getElementById('modelLibraryContent'), `<blora-empty class="model-library-empty" title="${escapeHtml(t('加载失败，请刷新重试'))}"></blora-empty>`);
+        if (!hasExistingData) {
+          setBloraState('modelLibraryContent', 'error');
+          setHTML(document.getElementById('modelLibraryContent'), `<blora-empty class="model-library-empty" title="${escapeHtml(t('加载失败，请刷新重试'))}"></blora-empty>`);
+        }
         this._updateLibraryBindingBar();
         this._syncLibraryStickyVisibility(false);
       }

@@ -82,21 +82,32 @@
 
     _restoreLibraryExpandedState(state) {
       if (!state) return;
-      document.querySelectorAll('.model-library-team').forEach(el => {
-        if (state.collapsedTeams?.has(String(el.getAttribute('data-team-id')))) this._collapseLibrarySection(el, 'team');
+      const root = document.getElementById('modelLibraryContent') || document;
+      const collapsedTeams = state.collapsedTeams || new Set();
+      const expandedProviders = state.expandedProviders || new Set();
+      const settleCollapsed = (el, listSelector) => {
+        if (el.classList.contains('collapsed') && !el.classList.contains('collapsing')) return;
+        if (el._libraryCollapseTimer) clearTimeout(el._libraryCollapseTimer);
+        el._libraryCollapseTimer = null;
+        el.classList.remove('collapsing');
+        el.classList.add('collapsed');
+        el.querySelector(listSelector)?.setAttribute('aria-hidden', 'true');
+      };
+      root.querySelectorAll('.model-library-team:not(.model-library-starred):not(.model-search-team)').forEach(el => {
+        if (collapsedTeams.has(String(el.getAttribute('data-team-id')))) settleCollapsed(el, '.model-library-team-content');
       });
-      document.querySelectorAll('.model-library-provider').forEach(el => {
+      const teamMap = new Map();
+      for (const t of this._libraryData?.teams || []) teamMap.set(String(t.team_id), t);
+      root.querySelectorAll('.model-library-provider').forEach(el => {
         const key = `${el.getAttribute('data-team-id')}::${el.getAttribute('data-provider-id')}`;
-        if (!state.expandedProviders?.has(key)) {
-          this._collapseLibrarySection(el, 'provider');
+        if (!expandedProviders.has(key)) {
+          settleCollapsed(el, '.model-library-list');
           return;
         }
         this._expandLibrarySection(el, 'provider');
-        const team = (this._libraryData?.teams || []).find(t => String(t.team_id) === String(el.getAttribute('data-team-id')));
+        const team = teamMap.get(String(el.getAttribute('data-team-id')));
         const provider = team?.providers?.find(p => String(p.provider_id) === String(el.getAttribute('data-provider-id')));
-        // 未加载（或加载中/上次失败）也要走渲染函数：它会对未加载供应商触发按需加载，
-        // 否则重建后卡片停留在「点击展开以加载模型」，必须折叠再展开才能出内容
-        if (team && provider && provider.models_loaded) this._renderProviderModelsInto(el, provider, team);
+        if (team && provider) this._renderProviderModelsInto(el, provider, team);
       });
     },
 

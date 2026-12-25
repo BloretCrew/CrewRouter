@@ -4,7 +4,7 @@ const router = express.Router();
 const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, validateProviderOrder, validateModelOrder, replaceLibraryOrder, validateLibraryProviderAccess, validateLibraryModelAccess, mergeBillingRateQuotes } = require('./shared');
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 const { normalizeExternalRankings, attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
-const { attachModelSeriesIcons } = require('../../../utils/model-series');
+const { attachModelSeriesIcons, attachModelSeriesIconsInMemory } = require('../../../utils/model-series');
 const { listVirtualModels, virtualModelIdFromRef, findVirtualModel, VIRTUAL_PROVIDER_ID, VIRTUAL_PROVIDER_NAME, VIRTUAL_SERIES } = require('../../../utils/virtual-models');
 
 function virtualModelToLibraryModel(vm, team) {
@@ -79,216 +79,18 @@ function matchesVirtualFilters(vm, { search, series, provider, providerId, teamI
 router.get('/model-library', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
-    // 获取用户所在的所有 Team
-    const userTeamsResult = await pool.query(
-      `SELECT t.id, t.name, t.description, t.is_personal, t.is_default,
+    // 并行拉取 Team 列表、系列聚合、星标列表与系列图标目录，避免按 Team 串行往返
+    const userTeamsSql = `
+        SELECT t.id, t.name, t.description, t.is_personal, t.is_default,
               uto.sort_order AS custom_sort_order
        FROM teams t
        JOIN user_teams ut ON t.id = ut.team_id
        LEFT JOIN user_model_library_team_orders uto
          ON uto.user_id = $1 AND uto.team_id = t.id
        WHERE ut.user_id = $1
-       ORDER BY (uto.sort_order IS NULL) ASC, uto.sort_order ASC, t.is_personal DESC, t.name ASC`,
-      [userId]
-    );
-    const teams = userTeamsResult.rows;
+       ORDER BY (uto.sort_order IS NULL) ASC, uto.sort_order ASC, t.is_personal DESC, t.name ASC`;
 
-    if (teams.length === 0) {
-      return res.json({ teams: [], starred_models: [] });
-    }
-
-    // 获取每个 Team 的供应商列表（不含模型明细，模型在展开供应商时按需加载）
-    const teamsWithModels = [];
-    for (const team of teams) {
-      const providersResult = await pool.query(`
-        SELECT p.id AS provider_id, p.name AS provider_name, p.notes AS provider_notes,
-               p.enabled AS provider_enabled,
-               COUNT(tm.model_id) AS model_count,
-               COUNT(tm.model_id) FILTER (WHERE umh.model_id IS NULL) AS visible_model_count,
-               COUNT(tm.model_id) FILTER (WHERE umh.model_id IS NOT NULL) AS hidden_model_count,
-               COUNT(DISTINCT LOWER(TRIM(m.series)))
-                 FILTER (WHERE m.series IS NOT NULL AND TRIM(m.series) <> '') AS series_count,
-               COUNT(mtr.model_id) AS test_tested_count,
-               COUNT(mtr.model_id) FILTER (WHERE mtr.ok IS TRUE) AS test_success_count,
-               COUNT(mtr.model_id) FILTER (WHERE mtr.ok IS FALSE) AS test_failed_count,
-               ROUND(AVG(mtr.latency_ms) FILTER (WHERE mtr.ok IS TRUE AND mtr.latency_ms IS NOT NULL)) AS test_avg_latency_ms,
-               ROUND(AVG(mtr.tokens_per_second) FILTER (WHERE mtr.ok IS TRUE AND mtr.tokens_per_second IS NOT NULL), 1) AS test_avg_tokens_per_second,
-               MAX(mtr.tested_at) AS test_latest_tested_at,
-               upo.sort_order AS custom_sort_order,
-               (uhp.provider_id IS NOT NULL) AS is_hidden
-        FROM team_models tm
-        JOIN models m ON tm.model_id = m.id
-        JOIN providers p ON m.provider = p.id
-        LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
-        LEFT JOIN user_model_library_provider_orders upo
-          ON upo.user_id = $2 AND upo.team_id = $1 AND upo.provider_id = p.id
-        LEFT JOIN user_model_library_hidden_providers uhp
-          ON uhp.user_id = $2 AND uhp.team_id = $1 AND uhp.provider_id = p.id
-        LEFT JOIN user_model_library_hidden_models umh
-          ON umh.user_id = $2 AND umh.team_id = $1 AND umh.provider_id = p.id AND umh.model_id = m.id
-        WHERE tm.team_id = $1 AND tm.enabled = TRUE AND m.enabled = TRUE
-        GROUP BY p.id, p.name, p.notes, p.enabled, upo.sort_order, uhp.provider_id
-        ORDER BY (upo.sort_order IS NULL) ASC, upo.sort_order ASC, p.name ASC
-      `, [team.id, userId]);
-
-      const teamProviders = providersResult.rows.map(row => {
-          const total = parseInt(row.model_count, 10) || 0;
-          const visibleTotal = parseInt(row.visible_model_count, 10) || 0;
-          const hiddenTotal = parseInt(row.hidden_model_count, 10) || 0;
-          const tested = parseInt(row.test_tested_count, 10) || 0;
-          const success = parseInt(row.test_success_count, 10) || 0;
-          const failed = parseInt(row.test_failed_count, 10) || 0;
-          return {
-            provider_id: row.provider_id,
-            provider_name: row.provider_name,
-            provider_notes: row.provider_notes || '',
-            provider_enabled: row.provider_enabled,
-            is_hidden: !!row.is_hidden,
-            model_count: total,
-            visible_model_count: visibleTotal,
-            hidden_model_count: hiddenTotal,
-            series_count: parseInt(row.series_count, 10) || 0,
-            custom_order: row.custom_sort_order != null,
-            test_summary: {
-              total,
-              tested,
-              success,
-              failed,
-              untested: Math.max(total - tested, 0),
-              avg_latency_ms: row.test_avg_latency_ms != null ? parseInt(row.test_avg_latency_ms, 10) : null,
-              avg_tokens_per_second: row.test_avg_tokens_per_second != null ? parseFloat(row.test_avg_tokens_per_second) : null,
-              latest_tested_at: row.test_latest_tested_at || null
-            },
-            models: [],
-            models_loaded: false
-          };
-        });
-      if (team.is_personal) {
-        const virtualModels = await listVirtualModels(pool, userId);
-        if (virtualModels.length > 0) {
-          teamProviders.push({
-            provider_id: VIRTUAL_PROVIDER_ID,
-            provider_name: VIRTUAL_PROVIDER_NAME,
-            provider_notes: '由你的快捷指令发布的虚拟模型，仅你本人可见',
-            provider_enabled: true,
-            is_hidden: false,
-            is_virtual_provider: true,
-            model_count: virtualModels.length,
-            visible_model_count: virtualModels.length,
-            hidden_model_count: 0,
-            series_count: 1,
-            custom_order: false,
-            test_summary: { total: virtualModels.length, tested: 0, success: 0, failed: 0, untested: virtualModels.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
-            models: virtualModels.map(vm => virtualModelToLibraryModel(vm, team)),
-            models_loaded: true
-          });
-        }
-      }
-      teamsWithModels.push({
-        team_id: team.id,
-        team_name: team.name,
-        team_description: team.description,
-        is_personal: team.is_personal || false,
-        is_default: team.is_default || false,
-        custom_order: team.custom_sort_order != null,
-        providers: teamProviders
-      });
-    }
-
-    // 批量查询供应商标签并附加到 provider 对象
-    try {
-      const allProviderIds = teamsWithModels.flatMap(t => t.providers.map(p => p.provider_id));
-      if (allProviderIds.length > 0) {
-        const tagsResult = await pool.query(`
-          SELECT pta.provider_id, pt.id, pt.name, pt.color
-          FROM provider_tag_assignments pta
-          JOIN provider_tags pt ON pta.tag_id = pt.id
-          WHERE pta.provider_id = ANY($1)
-        `, [allProviderIds]);
-        const tagMap = {};
-        for (const row of tagsResult.rows) {
-          if (!tagMap[row.provider_id]) tagMap[row.provider_id] = [];
-          tagMap[row.provider_id].push({ id: row.id, name: row.name, color: row.color });
-        }
-        for (const team of teamsWithModels) {
-          for (const provider of team.providers) {
-            provider.tags = tagMap[provider.provider_id] || [];
-          }
-        }
-      }
-    } catch (_) { /* 供应商标签表可能尚未创建 */ }
-
-    // 聚合可用系列（供筛选下拉，无需展开供应商）
-    let availableSeries = [];
-    let availableSeriesOptions = [];
-    let totalModels = 0;
-    try {
-      const metaResult = await pool.query(`
-        SELECT
-          COUNT(*)::int AS total_models,
-          ARRAY_REMOVE(ARRAY_AGG(DISTINCT COALESCE(s.name, TRIM(m.series))), NULL) AS series_list,
-          ARRAY_REMOVE(ARRAY_AGG(DISTINCT jsonb_build_object(
-            'name', COALESCE(s.name, TRIM(m.series)),
-            'icon_url', s.icon_url
-          )) FILTER (WHERE COALESCE(s.name, TRIM(m.series)) IS NOT NULL), NULL) AS series_options
-        FROM team_models tm
-        JOIN models m ON tm.model_id = m.id
-        JOIN user_teams ut ON ut.team_id = tm.team_id
-        LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
-        WHERE ut.user_id = $1 AND tm.enabled = TRUE AND m.enabled = TRUE
-          AND m.series IS NOT NULL AND TRIM(m.series) <> ''
-      `, [userId]);
-      const countOnly = await pool.query(`
-        SELECT COUNT(*)::int AS total_models
-        FROM team_models tm
-        JOIN models m ON tm.model_id = m.id
-        JOIN user_teams ut ON ut.team_id = tm.team_id
-        WHERE ut.user_id = $1 AND tm.enabled = TRUE AND m.enabled = TRUE
-      `, [userId]);
-      totalModels = countOnly.rows[0]?.total_models || 0;
-      const personalTeam = teams.find(team => team.is_personal);
-      const personalVirtual = personalTeam ? await listVirtualModels(pool, userId) : [];
-      totalModels += personalVirtual.length;
-      const seriesRaw = metaResult.rows[0]?.series_list || [];
-      availableSeries = (Array.isArray(seriesRaw) ? seriesRaw : [])
-        .filter(s => s && String(s).trim())
-        .map(s => String(s))
-        .sort((a, b) => a.localeCompare(b));
-      if (Array.isArray(metaResult.rows[0]?.series_options)) {
-        const byName = new Map();
-        for (const rawOption of metaResult.rows[0].series_options) {
-          if (!rawOption || typeof rawOption !== 'object') continue;
-          const name = String(rawOption.name ?? '').trim();
-          if (!name) continue;
-          const iconUrl = String(rawOption.icon_url ?? '').trim();
-          if (!byName.has(name) || (!byName.get(name) && iconUrl)) byName.set(name, iconUrl);
-        }
-        availableSeriesOptions = [...availableSeries].map(name => ({
-          value: name,
-          label: name,
-          name,
-          series: name,
-          model_series: name,
-          series_icon_url: byName.get(name) || '',
-          icon_url: byName.get(name) || ''
-        }));
-      } else {
-        availableSeriesOptions = availableSeries.map(name => ({
-          value: name,
-          label: name,
-          name,
-          series: name,
-          model_series: name,
-          series_icon_url: '',
-          icon_url: ''
-        }));
-      }
-      if (availableSeriesOptions.length) await attachModelSeriesIcons(pool, availableSeriesOptions);
-    } catch (_) { /* 聚合失败不影响主体 */ }
-
-    let starredModels = [];
-    try {
-      const starredResult = await pool.query(`
+    const starredSql = `
         SELECT m.id AS model_id, m.name, m.alias, m.provider, m.series, m.description,
                m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.cached_output_price_per_1k_tokens,
                m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
@@ -296,8 +98,8 @@ router.get('/model-library', requireAuth, async (req, res) => {
                m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
                m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier, m.image_ratio,
                (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved,
-               brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
                COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
+               brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
                m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
                p.name AS provider_name, p.base_url AS provider_base_url, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
                s.icon_url AS series_icon_url,
@@ -323,66 +125,269 @@ router.get('/model-library', requireAuth, async (req, res) => {
           ON umh.user_id = ums.user_id AND umh.team_id = ums.team_id
          AND umh.provider_id = ums.provider_id AND umh.model_id = ums.model_id
         WHERE ums.user_id = $1
-        ORDER BY ums.created_at DESC, m.name ASC
-      `, [userId]);
-      starredModels = starredResult.rows.map(row => ({
-        model_id: row.model_id,
-        name: row.name,
-        alias: row.alias,
-        series: row.series,
-        description: row.description,
-        input_price_per_1k_tokens: row.input_price_per_1k_tokens,
-        output_price_per_1k_tokens: row.output_price_per_1k_tokens,
-        cached_output_price_per_1k_tokens: row.cached_output_price_per_1k_tokens,
-        reference_input_price_per_1k_tokens: row.reference_input_price_per_1k_tokens,
-        reference_output_price_per_1k_tokens: row.reference_output_price_per_1k_tokens,
-        reference_cached_output_price_per_1k_tokens: row.reference_cached_output_price_per_1k_tokens,
-        rate_limit_rpm: row.rate_limit_rpm,
-        rate_limit_tpm: row.rate_limit_tpm,
-        icon_url: row.icon_url,
-        series_icon_url: row.series_icon_url,
-        created_by: row.created_by,
-        enabled: row.enabled,
-        billing_mode: row.billing_mode,
-        model_multiplier: row.model_multiplier,
-        completion_multiplier: row.completion_multiplier,
-        cache_multiplier: row.cache_multiplier,
-        image_ratio: row.image_ratio,
-        billing_rate_zero_preserved: row.billing_rate_zero_preserved,
-        billing_rate_source: row.billing_rate_source || null,
-        billing_rate_target: row.billing_rate_target ?? null,
-        billing_rate_updated_at: row.billing_rate_updated_at || null,
-        billing_rate_details: mergeBillingRateQuotes(row.billing_rate_details, row.billing_rate_quotes),
-        thinking_model_id: row.thinking_model_id,
-        non_thinking_model_id: row.non_thinking_model_id,
-        upstream_model_id: row.upstream_model_id,
-        provider_id: row.provider,
-        provider_name: row.provider_name,
-        provider_base_url: row.provider_base_url || '',
-        provider_icon_url: row.series_icon_url,
-        provider_notes: row.provider_notes || '',
-        provider_enabled: row.provider_enabled,
-        team_id: row.team_id,
-        team_name: row.team_name,
-        is_personal: row.is_personal || false,
-        is_default: row.is_default || false,
-        is_hidden: !!row.is_hidden,
-        is_starred: true,
-        starred_at: row.starred_at,
-        test_ok: row.test_ok,
-        test_latency_ms: row.test_latency_ms,
-        test_tokens_per_second: row.test_tokens_per_second,
-        test_total_tokens: row.test_total_tokens,
-        test_error: row.test_error,
-        test_tested_at: row.test_tested_at,
-        benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
-      }));
-      await attachExpectedMultiplier(pool, starredModels);
-      await attachBenchmarkRankings(pool, starredModels);
-      await attachModelSeriesIcons(pool, starredModels);
-    } catch (e) {
-      Logger.warn(`[获取模型库星标] 跳过: ${e.message}`);
+        ORDER BY ums.created_at DESC, m.name ASC`;
+
+    const metaSql = `
+        SELECT
+          COUNT(DISTINCT (tm.team_id, m.id))::int AS total_models,
+          ARRAY_REMOVE(ARRAY_AGG(DISTINCT COALESCE(s.name, TRIM(m.series))) FILTER (WHERE m.series IS NOT NULL AND TRIM(m.series) <> ''), NULL) AS series_list,
+          ARRAY_REMOVE(ARRAY_AGG(DISTINCT jsonb_build_object(
+            'name', COALESCE(s.name, TRIM(m.series)),
+            'icon_url', s.icon_url
+          )) FILTER (WHERE m.series IS NOT NULL AND TRIM(m.series) <> '' AND COALESCE(s.name, TRIM(m.series)) IS NOT NULL), NULL) AS series_options
+        FROM team_models tm
+        JOIN models m ON tm.model_id = m.id
+        JOIN user_teams ut ON ut.team_id = tm.team_id
+        LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
+        WHERE ut.user_id = $1 AND tm.enabled = TRUE AND m.enabled = TRUE`;
+
+    const [userTeamsResult, metaResult, starredResult, seriesIconRows] = await Promise.all([
+      pool.query(userTeamsSql, [userId]),
+      pool.query(metaSql, [userId]).catch(() => ({ rows: [] })),
+      pool.query(starredSql, [userId]).catch(e => {
+        Logger.warn(`[获取模型库星标] 跳过: ${e.message}`);
+        return { rows: [] };
+      }),
+      pool.query('SELECT name, icon_url FROM series').then(r => r.rows || []).catch(() => null)
+    ]);
+
+    const teams = userTeamsResult.rows;
+    if (teams.length === 0) {
+      return res.json({ teams: [], starred_models: [] });
     }
+
+    const teamIds = teams.map(t => t.id);
+    const personalTeam = teams.find(team => team.is_personal);
+
+    // 单次批量查询所有 Team 的供应商聚合（替代逐 Team 循环查询）
+    const providersSql = `
+        SELECT tm.team_id AS team_id, p.id AS provider_id, p.name AS provider_name, p.notes AS provider_notes,
+               p.enabled AS provider_enabled,
+               COUNT(tm.model_id) AS model_count,
+               COUNT(tm.model_id) FILTER (WHERE umh.model_id IS NULL) AS visible_model_count,
+               COUNT(tm.model_id) FILTER (WHERE umh.model_id IS NOT NULL) AS hidden_model_count,
+               COUNT(DISTINCT LOWER(TRIM(m.series)))
+                 FILTER (WHERE m.series IS NOT NULL AND TRIM(m.series) <> '') AS series_count,
+               COUNT(mtr.model_id) AS test_tested_count,
+               COUNT(mtr.model_id) FILTER (WHERE mtr.ok IS TRUE) AS test_success_count,
+               COUNT(mtr.model_id) FILTER (WHERE mtr.ok IS FALSE) AS test_failed_count,
+               ROUND(AVG(mtr.latency_ms) FILTER (WHERE mtr.ok IS TRUE AND mtr.latency_ms IS NOT NULL)) AS test_avg_latency_ms,
+               ROUND(AVG(mtr.tokens_per_second) FILTER (WHERE mtr.ok IS TRUE AND mtr.tokens_per_second IS NOT NULL), 1) AS test_avg_tokens_per_second,
+               MAX(mtr.tested_at) AS test_latest_tested_at,
+               upo.sort_order AS custom_sort_order,
+               (uhp.provider_id IS NOT NULL) AS is_hidden
+        FROM team_models tm
+        JOIN models m ON tm.model_id = m.id
+        JOIN providers p ON m.provider = p.id
+        LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
+        LEFT JOIN user_model_library_provider_orders upo
+          ON upo.user_id = $2 AND upo.team_id = tm.team_id AND upo.provider_id = p.id
+        LEFT JOIN user_model_library_hidden_providers uhp
+          ON uhp.user_id = $2 AND uhp.team_id = tm.team_id AND uhp.provider_id = p.id
+        LEFT JOIN user_model_library_hidden_models umh
+          ON umh.user_id = $2 AND umh.team_id = tm.team_id AND umh.provider_id = p.id AND umh.model_id = m.id
+        WHERE tm.team_id = ANY($1::int[]) AND tm.enabled = TRUE AND m.enabled = TRUE
+        GROUP BY tm.team_id, p.id, p.name, p.notes, p.enabled, upo.sort_order, uhp.provider_id
+        ORDER BY tm.team_id, (upo.sort_order IS NULL) ASC, upo.sort_order ASC, p.name ASC`;
+
+    // 标签按用户全部可见供应商子查询拉取，与供应商聚合、虚拟模型并行执行
+    const tagsSql = `
+          SELECT pta.provider_id, pt.id, pt.name, pt.color
+          FROM provider_tag_assignments pta
+          JOIN provider_tags pt ON pta.tag_id = pt.id
+          WHERE pta.provider_id IN (
+            SELECT DISTINCT m.provider
+            FROM team_models tm
+            JOIN models m ON tm.model_id = m.id
+            WHERE tm.team_id = ANY($1::int[]) AND tm.enabled = TRUE AND m.enabled = TRUE
+          )`;
+
+    const [providersResult, tagsResult, personalVirtual] = await Promise.all([
+      pool.query(providersSql, [teamIds, userId]),
+      pool.query(tagsSql, [teamIds]).catch(() => ({ rows: [] })),
+      personalTeam ? listVirtualModels(pool, userId).catch(() => []) : Promise.resolve([])
+    ]);
+
+    const tagMap = new Map();
+    for (const row of tagsResult.rows || []) {
+      let arr = tagMap.get(row.provider_id);
+      if (!arr) { arr = []; tagMap.set(row.provider_id, arr); }
+      arr.push({ id: row.id, name: row.name, color: row.color });
+    }
+
+    const providerRowsByTeam = new Map();
+    for (const row of providersResult.rows) {
+      const key = String(row.team_id);
+      let list = providerRowsByTeam.get(key);
+      if (!list) { list = []; providerRowsByTeam.set(key, list); }
+      list.push(row);
+    }
+
+    const teamsWithModels = teams.map(team => {
+      const teamProviders = (providerRowsByTeam.get(String(team.id)) || []).map(row => {
+        const total = parseInt(row.model_count, 10) || 0;
+        const visibleTotal = parseInt(row.visible_model_count, 10) || 0;
+        const hiddenTotal = parseInt(row.hidden_model_count, 10) || 0;
+        const tested = parseInt(row.test_tested_count, 10) || 0;
+        const success = parseInt(row.test_success_count, 10) || 0;
+        const failed = parseInt(row.test_failed_count, 10) || 0;
+        return {
+          provider_id: row.provider_id,
+          provider_name: row.provider_name,
+          provider_notes: row.provider_notes || '',
+          provider_enabled: row.provider_enabled,
+          is_hidden: !!row.is_hidden,
+          model_count: total,
+          visible_model_count: visibleTotal,
+          hidden_model_count: hiddenTotal,
+          series_count: parseInt(row.series_count, 10) || 0,
+          custom_order: row.custom_sort_order != null,
+          test_summary: {
+            total,
+            tested,
+            success,
+            failed,
+            untested: Math.max(total - tested, 0),
+            avg_latency_ms: row.test_avg_latency_ms != null ? parseInt(row.test_avg_latency_ms, 10) : null,
+            avg_tokens_per_second: row.test_avg_tokens_per_second != null ? parseFloat(row.test_avg_tokens_per_second) : null,
+            latest_tested_at: row.test_latest_tested_at || null
+          },
+          tags: tagMap.get(row.provider_id) || [],
+          models: [],
+          models_loaded: false
+        };
+      });
+      if (team.is_personal && personalVirtual.length > 0) {
+        teamProviders.push({
+          provider_id: VIRTUAL_PROVIDER_ID,
+          provider_name: VIRTUAL_PROVIDER_NAME,
+          provider_notes: '由你的快捷指令发布的虚拟模型，仅你本人可见',
+          provider_enabled: true,
+          is_hidden: false,
+          is_virtual_provider: true,
+          model_count: personalVirtual.length,
+          visible_model_count: personalVirtual.length,
+          hidden_model_count: 0,
+          series_count: 1,
+          custom_order: false,
+          test_summary: { total: personalVirtual.length, tested: 0, success: 0, failed: 0, untested: personalVirtual.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
+          tags: [],
+          models: personalVirtual.map(vm => virtualModelToLibraryModel(vm, team)),
+          models_loaded: true
+        });
+      }
+      return {
+        team_id: team.id,
+        team_name: team.name,
+        team_description: team.description,
+        is_personal: team.is_personal || false,
+        is_default: team.is_default || false,
+        custom_order: team.custom_sort_order != null,
+        providers: teamProviders
+      };
+    });
+
+    // 聚合可用系列（供筛选下拉，无需展开供应商）——复用单条 meta 查询的总数
+    let availableSeries = [];
+    let availableSeriesOptions = [];
+    const metaRow = metaResult.rows[0] || {};
+    const seriesRaw = metaRow.series_list || [];
+    availableSeries = (Array.isArray(seriesRaw) ? seriesRaw : [])
+      .filter(s => s && String(s).trim())
+      .map(s => String(s))
+      .sort((a, b) => a.localeCompare(b));
+    if (Array.isArray(metaRow.series_options)) {
+      const byName = new Map();
+      for (const rawOption of metaRow.series_options) {
+        if (!rawOption || typeof rawOption !== 'object') continue;
+        const name = String(rawOption.name ?? '').trim();
+        if (!name) continue;
+        const iconUrl = String(rawOption.icon_url ?? '').trim();
+        if (!byName.has(name) || (!byName.get(name) && iconUrl)) byName.set(name, iconUrl);
+      }
+      availableSeriesOptions = availableSeries.map(name => ({
+        value: name,
+        label: name,
+        name,
+        series: name,
+        model_series: name,
+        series_icon_url: byName.get(name) || '',
+        icon_url: byName.get(name) || ''
+      }));
+    } else {
+      availableSeriesOptions = availableSeries.map(name => ({
+        value: name,
+        label: name,
+        name,
+        series: name,
+        model_series: name,
+        series_icon_url: '',
+        icon_url: ''
+      }));
+    }
+
+    const seriesOpts = seriesIconRows ? { seriesRows: seriesIconRows } : {};
+    attachModelSeriesIconsInMemory(availableSeriesOptions, seriesOpts);
+
+    const starredModels = starredResult.rows.map(row => ({
+      model_id: row.model_id,
+      name: row.name,
+      alias: row.alias,
+      series: row.series,
+      description: row.description,
+      input_price_per_1k_tokens: row.input_price_per_1k_tokens,
+      output_price_per_1k_tokens: row.output_price_per_1k_tokens,
+      cached_output_price_per_1k_tokens: row.cached_output_price_per_1k_tokens,
+      reference_input_price_per_1k_tokens: row.reference_input_price_per_1k_tokens,
+      reference_output_price_per_1k_tokens: row.reference_output_price_per_1k_tokens,
+      reference_cached_output_price_per_1k_tokens: row.reference_cached_output_price_per_1k_tokens,
+      rate_limit_rpm: row.rate_limit_rpm,
+      rate_limit_tpm: row.rate_limit_tpm,
+      icon_url: row.icon_url,
+      series_icon_url: row.series_icon_url,
+      created_by: row.created_by,
+      enabled: row.enabled,
+      billing_mode: row.billing_mode,
+      model_multiplier: row.model_multiplier,
+      completion_multiplier: row.completion_multiplier,
+      cache_multiplier: row.cache_multiplier,
+      image_ratio: row.image_ratio,
+      billing_rate_zero_preserved: row.billing_rate_zero_preserved,
+      billing_rate_source: row.billing_rate_source || null,
+      billing_rate_target: row.billing_rate_target ?? null,
+      billing_rate_updated_at: row.billing_rate_updated_at || null,
+      billing_rate_details: mergeBillingRateQuotes(row.billing_rate_details, row.billing_rate_quotes),
+      thinking_model_id: row.thinking_model_id,
+      non_thinking_model_id: row.non_thinking_model_id,
+      upstream_model_id: row.upstream_model_id,
+      provider_id: row.provider,
+      provider_name: row.provider_name,
+      provider_base_url: row.provider_base_url || '',
+      provider_icon_url: row.series_icon_url,
+      provider_notes: row.provider_notes || '',
+      provider_enabled: row.provider_enabled,
+      team_id: row.team_id,
+      team_name: row.team_name,
+      is_personal: row.is_personal || false,
+      is_default: row.is_default || false,
+      is_hidden: !!row.is_hidden,
+      is_starred: true,
+      starred_at: row.starred_at,
+      test_ok: row.test_ok,
+      test_latency_ms: row.test_latency_ms,
+      test_tokens_per_second: row.test_tokens_per_second,
+      test_total_tokens: row.test_total_tokens,
+      test_error: row.test_error,
+      test_tested_at: row.test_tested_at,
+      benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
+    }));
+    await Promise.all([
+      attachExpectedMultiplier(pool, starredModels),
+      attachBenchmarkRankings(pool, starredModels)
+    ]);
+    attachModelSeriesIconsInMemory(starredModels, seriesOpts);
+
+    const totalModels = (Number(metaRow.total_models) || 0) + personalVirtual.length;
 
     res.json({
       teams: teamsWithModels,
@@ -519,7 +524,16 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     const orderBy = orderByMap[sort] || orderByMap.default;
     const whereSql = whereClauses.join(' AND ');
 
-    const countResult = await pool.query(`
+    const dataParams = [...queryParams, limit, offset];
+    const limitParam = queryParams.length + 1;
+    const offsetParam = queryParams.length + 2;
+    const personalTeamPromise = pool.query(
+      'SELECT t.id, t.name, t.is_personal, t.is_default FROM teams t JOIN user_teams ut ON ut.team_id = t.id WHERE ut.user_id = $1 AND t.is_personal = TRUE LIMIT 1',
+      [userId]
+    ).then(r => r.rows[0]).catch(() => null);
+
+    const [countResult, modelsResult, personalTeam] = await Promise.all([
+      pool.query(`
       SELECT COUNT(*) AS total
       FROM team_models tm
       JOIN models m ON tm.model_id = m.id
@@ -528,14 +542,8 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       JOIN user_teams ut ON ut.team_id = t.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       WHERE ${whereSql}
-    `, queryParams);
-
-    const total = parseInt(countResult.rows[0]?.total, 10) || 0;
-    const dataParams = [...queryParams, limit, offset];
-    const limitParam = queryParams.length + 1;
-    const offsetParam = queryParams.length + 2;
-
-    const modelsResult = await pool.query(`
+    `, queryParams),
+      pool.query(`
       SELECT m.id AS model_id, m.name, m.alias, m.provider, m.series, m.description,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.cached_output_price_per_1k_tokens,
              m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
@@ -543,8 +551,8 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier, m.image_ratio,
              (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved,
-             brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
+             brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
              p.name AS provider_name, p.base_url AS provider_base_url, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
@@ -578,7 +586,10 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       WHERE ${whereSql}
       ORDER BY ${orderBy}
       LIMIT $${limitParam} OFFSET $${offsetParam}
-    `, dataParams);
+    `, dataParams),
+      personalTeamPromise
+    ]);
+    const total = parseInt(countResult.rows[0]?.total, 10) || 0;
 
     const models = modelsResult.rows.map(row => ({
       model_id: row.model_id,
@@ -632,15 +643,13 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
     }));
 
-    await attachExpectedMultiplier(pool, models);
-    await attachBenchmarkRankings(pool, models);
-    await attachModelSeriesIcons(pool, models);
+    await Promise.all([
+      attachExpectedMultiplier(pool, models),
+      attachBenchmarkRankings(pool, models),
+      attachModelSeriesIcons(pool, models)
+    ]);
 
     let mergedTotal = total;
-    const personalTeam = await pool.query(
-      'SELECT t.id, t.name, t.is_personal, t.is_default FROM teams t JOIN user_teams ut ON ut.team_id = t.id WHERE ut.user_id = $1 AND t.is_personal = TRUE LIMIT 1',
-      [userId]
-    ).then(r => r.rows[0]).catch(() => null);
     if (personalTeam && (!teamId || teamId === 'all' || String(personalTeam.id) === String(teamId))) {
       const virtualModels = (await listVirtualModels(pool, userId))
         .filter(vm => matchesVirtualFilters(vm, { search, series, provider, providerId, teamId, starredOnly, freeOnly, testFilter, tagFilter }));
@@ -777,20 +786,18 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
     const orderBy = orderByMap[sort] || orderByMap.default;
     const whereSql = whereClauses.join(' AND ');
 
-    const countResult = await pool.query(`
+    const dataParams = [...queryParams, limit, offset];
+    const limitParam = queryParams.length + 1;
+    const offsetParam = queryParams.length + 2;
+    const [countResult, modelsResult] = await Promise.all([
+      pool.query(`
       SELECT COUNT(*) AS total
       FROM team_models tm
       JOIN models m ON tm.model_id = m.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       WHERE ${whereSql}
-    `, queryParams);
-
-    const total = parseInt(countResult.rows[0]?.total, 10) || 0;
-
-    const dataParams = [...queryParams, limit, offset];
-    const limitParam = queryParams.length + 1;
-    const offsetParam = queryParams.length + 2;
-    const modelsResult = await pool.query(`
+    `, queryParams),
+      pool.query(`
       SELECT m.id AS model_id, m.name, m.alias, m.provider, m.series, m.description,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.cached_output_price_per_1k_tokens,
              m.reference_input_price_per_1k_tokens, m.reference_output_price_per_1k_tokens,
@@ -798,8 +805,8 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier, m.cache_multiplier, m.image_ratio,
              (m.automatic_billing_rates_managed AND COALESCE(m.model_multiplier, 1) = 0) AS billing_rate_zero_preserved,
-             brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              COALESCE(brq.quotes, '[]'::jsonb) AS billing_rate_quotes,
+             brh.source AS billing_rate_source, brh.target_multiplier AS billing_rate_target, brh.created_at AS billing_rate_updated_at, brh.details AS billing_rate_details,
              m.thinking_model_id, m.non_thinking_model_id, m.benchmark_rankings,
              p.name AS provider_name, p.base_url AS provider_base_url, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
@@ -836,7 +843,9 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       WHERE ${whereSql}
       ORDER BY ${orderBy}
       LIMIT $${limitParam} OFFSET $${offsetParam}
-    `, dataParams);
+    `, dataParams)
+    ]);
+    const total = parseInt(countResult.rows[0]?.total, 10) || 0;
 
     const models = modelsResult.rows.map(row => ({
       model_id: row.model_id,
@@ -884,9 +893,11 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
     }));
 
-    await attachExpectedMultiplier(pool, models);
-    await attachBenchmarkRankings(pool, models);
-    await attachModelSeriesIcons(pool, models);
+    await Promise.all([
+      attachExpectedMultiplier(pool, models),
+      attachBenchmarkRankings(pool, models),
+      attachModelSeriesIcons(pool, models)
+    ]);
 
     res.json({
       team_id: teamId,

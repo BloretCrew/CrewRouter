@@ -9,27 +9,29 @@
       const cssEscape = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
         ? CSS.escape.bind(CSS)
         : value => String(value).replace(/["\\]/g, '\\$&');
+      const wrap = document.createElement('div');
       const updateNode = (el, id) => {
         const summary = this._uptimeCache[id];
         if (!summary) return;
         let cacheKey = cacheKeys.get(id);
         if (!cacheKey) {
-          cacheKey = `${this._uptimeDays}:${JSON.stringify(summary)}`;
+          cacheKey = this._uptimeSummaryCacheKey
+            ? this._uptimeSummaryCacheKey(summary)
+            : `${this._uptimeDays}:${JSON.stringify(summary)}`;
           cacheKeys.set(id, cacheKey);
         }
         if (el.dataset && el.dataset.uptimeCacheKey === cacheKey) return;
-          const name = el.getAttribute('data-uptime-name') || id;
-          const wrap = document.createElement('div');
-          const html = el.closest('#modelLibraryPage')
-            ? this._renderLibraryUptime(id, name, summary, { compact: !el.closest('.binding-uptime'), card: el.matches('.ml-card-uptime') })
-            : this._renderModelUptimeCompact(id, name, summary);
-          setHTML(wrap, html);
-          const next = wrap.firstElementChild;
-          if (!next) return;
-          next.dataset.uptimeCacheKey = cacheKey;
-          const focused = document.activeElement === el;
-          el.replaceWith(next);
-          if (focused) next.focus({ preventScroll: true });
+        const name = el.getAttribute('data-uptime-name') || id;
+        const html = el.closest('#modelLibraryPage')
+          ? this._renderLibraryUptime(id, name, summary, { compact: !el.closest('.binding-uptime'), card: el.matches('.ml-card-uptime') })
+          : this._renderModelUptimeCompact(id, name, summary);
+        wrap.innerHTML = html;
+        const next = wrap.firstElementChild;
+        if (!next) return;
+        next.dataset.uptimeCacheKey = cacheKey;
+        const focused = document.activeElement === el;
+        el.replaceWith(next);
+        if (focused) next.focus({ preventScroll: true });
       };
 
       if (requestedIds && requestedIds.size <= 4) {
@@ -176,6 +178,135 @@
         </blora-dropdown>`;
     },
 
+    // 卡片/供应商/Team 级「更多」触发器：只渲染普通按钮，菜单在点击时才挂载单个 blora-dropdown。
+    _renderLibraryMoreMenuTrigger(options = {}) {
+      const kind = options.kind || 'model';
+      const triggerLabel = options.label || t('更多操作');
+      return `<button type="button" class="blora-button ml-library-more-trigger" data-variant="${options.variant || 'secondary'}" data-size="sm" data-ml-more-kind="${escapeHtml(kind)}" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(triggerLabel)}" title="${escapeHtml(triggerLabel)}" onclick="event.stopPropagation();app.toggleLibraryLazyMoreMenu(this, event)"><span>${escapeHtml(triggerLabel)}</span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-more-ellipsis" data-fluent-icon="more-horizontal-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`;
+    },
+
+    _libraryItemsForLazyMenu(button) {
+      const kind = button.getAttribute('data-ml-more-kind') || 'model';
+      if (kind === 'provider') {
+        const providerEl = button.closest('.model-library-provider');
+        const teamId = providerEl?.getAttribute('data-team-id') || '';
+        const providerId = providerEl?.getAttribute('data-provider-id') || '';
+        const { provider } = this._findLibraryTeamProvider(teamId, providerId);
+        const isHidden = provider ? !!provider.is_hidden : false;
+        return [
+          { label: t('测试'), icon: 'test', onClick: `app.testProviderModels('${this._jsString(teamId)}', '${this._jsString(providerId)}')` },
+          { label: isHidden ? t('取消隐藏') : t('隐藏此供应商'), icon: isHidden ? 'eye' : 'eye-off', onClick: `app.hideLibraryProvider('${this._jsString(teamId)}', '${this._jsString(providerId)}', ${isHidden ? 'false' : 'true'})` }
+        ];
+      }
+      if (kind === 'team') {
+        const teamId = button.closest('.model-library-team')?.getAttribute('data-team-id') || '';
+        return [{ label: t('测试全部'), icon: 'test', onClick: `app.testTeamModels('${this._jsString(teamId)}')` }];
+      }
+      const card = button.closest('.model-library-item');
+      const modelId = card?.getAttribute('data-model-id') || '';
+      const providerId = card?.getAttribute('data-provider-id') || '';
+      const teamId = card?.getAttribute('data-team-id') || '';
+      const team = (this._libraryData?.teams || []).find(tm => String(tm.team_id) === String(teamId));
+      const provider = team?.providers?.find(pr => String(pr.provider_id) === String(providerId));
+      let model = provider?.models?.find(m => String(m.model_id || m.id) === String(modelId)) || null;
+      if (!model) {
+        model = this._libraryGlobalSearchResults?.models?.find(m => String(m.model_id || m.id) === String(modelId) && String(m.team_id || teamId) === String(teamId)) || null;
+      }
+      if (!model) {
+        model = (this._libraryData?.starred_models || []).find(m => String(m.model_id || m.id) === String(modelId) && String(m.team_id || teamId) === String(teamId)) || null;
+      }
+      if (!model) model = this._getLibraryModelInfoLookup?.()?.get(String(modelId || ''))?.model || null;
+      if (!model && modelId) {
+        model = {
+          model_id: modelId, id: modelId,
+          name: card?.querySelector('.model-library-item-name')?.textContent?.trim() || modelId,
+          provider_id: providerId || card?.getAttribute('data-provider-id') || '',
+          team_id: teamId, is_starred: card?.classList.contains('model-starred') || false
+        };
+      }
+      if (!model) return [];
+      const teamMeta = team || { team_id: teamId, team_name: model.team_name, is_personal: model.is_personal };
+      const currentModel = this._libraryCurrentModel;
+      const isCurrent = !!(currentModel && String(currentModel.id) === String(modelId));
+      const isProviderDisabled = provider ? provider.provider_enabled === false : model.provider_enabled === false;
+      return this._libraryModelMoreItems(model, teamMeta, isProviderDisabled, isCurrent);
+    },
+
+    toggleLibraryLazyMoreMenu(button, event) {
+      event?.stopPropagation?.();
+      if (!button || !button.parentNode) return;
+      if (this._mlLazyMenuState?.button === button && this._mlLazyMenuState?.dd?.isConnected) {
+        this._closeLibraryLazyMoreMenu();
+        return;
+      }
+      this._closeLibraryLazyMoreMenu();
+      const items = this._libraryItemsForLazyMenu(button);
+      if (!items.length) return;
+
+      button.insertAdjacentHTML('afterend', this._renderLibraryMoreMenu(items, { label: t('更多操作') }));
+      const dd = button.nextElementSibling;
+      if (!dd || dd.tagName !== 'BLORA-DROPDOWN') return;
+      button.style.display = 'none';
+      button.setAttribute('aria-expanded', 'true');
+
+      const onPointerDown = (e) => {
+        if (!this._mlLazyMenuState || this._mlLazyMenuState.dd !== dd) return;
+        if (dd.contains(e.target)) return;
+        this._closeLibraryLazyMoreMenu();
+      };
+      const onKeydown = (e) => {
+        if (e.key !== 'Escape' || !this._mlLazyMenuState || this._mlLazyMenuState.dd !== dd) return;
+        e.stopPropagation();
+        const restoreBtn = button;
+        this._closeLibraryLazyMoreMenu();
+        restoreBtn.focus?.({ preventScroll: true });
+      };
+      let closeCheckTimer = 0;
+      const onDropdownState = (e) => {
+        if (e.type !== 'blora-close' && e.detail?.open !== false) return;
+        if (this._mlLazyMenuState?.dd !== dd) return;
+        clearTimeout(closeCheckTimer);
+        closeCheckTimer = setTimeout(() => {
+          closeCheckTimer = 0;
+          if (this._mlLazyMenuState?.dd !== dd) return;
+          const menu = dd.querySelector('.blora-dropdown__menu');
+          let popOpen = false;
+          try { popOpen = !!menu?.matches(':popover-open'); } catch (_) {}
+          const openNow = dd.hasAttribute('open') || dd.hasAttribute('data-open') || !!dd.querySelector('.blora-dropdown[data-open]') || popOpen || menu?.getAttribute('aria-hidden') === 'false';
+          if (!openNow) this._closeLibraryLazyMoreMenu();
+        }, 0);
+      };
+      dd.addEventListener('blora-close', onDropdownState);
+      dd.addEventListener('crewrouter:dropdown-state', onDropdownState);
+      document.addEventListener('pointerdown', onPointerDown, true);
+      document.addEventListener('keydown', onKeydown, true);
+      this._mlLazyMenuState = { button, dd, onPointerDown, onKeydown, closeCheckTimerRef: () => closeCheckTimer };
+      window.FluentIcons?.mount?.(dd);
+      dd.open?.();
+    },
+
+    _closeLibraryLazyMoreMenu() {
+      const state = this._mlLazyMenuState;
+      if (!state) return;
+      this._mlLazyMenuState = null;
+      const pendingTimer = state.closeCheckTimerRef?.();
+      if (pendingTimer) clearTimeout(pendingTimer);
+      document.removeEventListener('pointerdown', state.onPointerDown, true);
+      document.removeEventListener('keydown', state.onKeydown, true);
+      try { state.dd.close?.(); } catch (_) {}
+      state.dd.remove?.();
+      if (state.button?.isConnected) {
+        state.button.style.display = '';
+        state.button.setAttribute('aria-expanded', 'false');
+      }
+    },
+
+    _syncLibraryLazyMenuRestore() {
+      if (this._mlLazyMenuState && !this._mlLazyMenuState.button?.isConnected) {
+        this._closeLibraryLazyMoreMenu();
+      }
+    },
+
     // 顶部操作栏「更多」菜单：标签随显示已隐藏 / 排序模式 / 连通性检测状态整体重绘
 
     _renderLibraryHeaderMoreMenu() {
@@ -228,6 +359,7 @@
       const value = event.detail?.value;
       if (!value || !String(value).startsWith('library-action:')) return;
       const action = decodeURIComponent(String(value).slice('library-action:'.length));
+      this._closeLibraryLazyMoreMenu?.();
       if (!/^app\.[A-Za-z_$][\w$]*\(.*\)$/.test(action)) return;
       try {
         Function(`"use strict"; ${action}`).call(window);
@@ -237,6 +369,7 @@
     },
 
     closeLibraryMoreMenus() {
+      this._closeLibraryLazyMoreMenu?.();
       document.querySelectorAll('.ml-library-more-menu').forEach(menu => {
         menu.close?.();
       });
@@ -249,13 +382,14 @@
 
     _expandLibrarySection(element, type) {
       if (!element) return;
-      clearTimeout(element._libraryCollapseTimer);
+      const wasCollapsed = element.classList.contains('collapsed') || element.classList.contains('collapsing');
+      if (element._libraryCollapseTimer) clearTimeout(element._libraryCollapseTimer);
       element._libraryCollapseTimer = null;
       element.classList.remove('collapsed', 'collapsing');
       const list = type === 'team' ? element.querySelector('.model-library-team-content') : element.querySelector('.model-library-list');
       if (list) {
-        list.removeAttribute('aria-hidden');
-        void list.offsetHeight;
+        if (typeof list.getAttribute !== 'function' || list.getAttribute('aria-hidden') != null) list.removeAttribute('aria-hidden');
+        if (wasCollapsed) void list.offsetHeight;
       }
     },
 
@@ -401,7 +535,11 @@
       const loadingEl = this._findProviderEl(team.team_id, provider.provider_id, providerEl);
       if (loadingEl) {
         const list = loadingEl.querySelector('.model-library-list');
-        if (list) setHTML(list, `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">${inlineLoadingHtml(t('正在加载模型...'), 'sm')}</div>`);
+        if (list) {
+          setHTML(list, `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">${inlineLoadingHtml(t('正在加载模型...'), 'sm')}</div>`);
+          list._mlListSig = '';
+          list._mlPlaceholderHtml = '';
+        }
       }
 
       try {
@@ -524,29 +662,11 @@
       const currentModel = this._libraryCurrentModel;
       const queryKey = this._getProviderModelsQueryKey(team, provider);
 
-      // 取消之前的渐进渲染任务
-      if (this._pendingProviderRenderRaf) {
-        cancelAnimationFrame(this._pendingProviderRenderRaf);
-        this._pendingProviderRenderRaf = null;
-      }
-
       if (!provider.models_loaded || provider.models_query_key !== queryKey) {
         this._loadProviderModels(team, provider, providerEl, { page: 1, force: true });
         return;
       }
 
-      if (!provider.models || provider.models.length === 0) {
-        const hasActiveFilter = this.librarySearch || this.librarySeriesFilter !== 'all' || this.libraryTestFilter !== 'all';
-        setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text">${hasActiveFilter ? t('没有符合筛选条件的模型') : t('该供应商下暂无模型')}</span></div>`);
-        return;
-      }
-
-      const _buildItem = (m) => this._renderModelLibraryItem(m, team, currentModel, isProviderDisabled, { showProvider: false });
-      setHTML(listEl, provider.models.map(m => _buildItem(m)).join('') + this._renderProviderPagination(team, provider));
-      this._loadModelUptimeForIds(provider.models.map(m => m.model_id || m.id));
-      this.refreshModelTestResults?.();
-
-      // 更新计数显示
       const countEl = providerEl.querySelector('.ml-provider-model-count');
       if (countEl) {
         const displayCount = this.libraryShowHidden
@@ -554,8 +674,51 @@
           : (provider.visible_model_count != null
             ? provider.visible_model_count
             : (provider.pagination?.total ?? provider.models.length));
-        countEl.textContent = `${displayCount}${t('个模型')}`;
+        const text = `${displayCount} ${t('个模型')}`;
+        if (countEl.textContent !== text) countEl.textContent = text;
       }
+
+      if (!provider.models || provider.models.length === 0) {
+        const hasActiveFilter = this.librarySearch || this.librarySeriesFilter !== 'all' || this.libraryTestFilter !== 'all';
+        const html = `<div class="model-library-placeholder"><span class="placeholder-text">${hasActiveFilter ? t('没有符合筛选条件的模型') : t('该供应商下暂无模型')}</span></div>`;
+        if (listEl._mlPlaceholderHtml !== html || !listEl.querySelector('.model-library-placeholder')) {
+          setHTML(listEl, html);
+          listEl._mlPlaceholderHtml = html;
+        }
+        listEl._mlListSig = '';
+        return;
+      }
+
+      const opts = { showProvider: false };
+      let listSig = `${queryKey}|${provider.models_page || 1}|${provider.models.length}|`;
+      const sigs = new Array(provider.models.length);
+      for (let i = 0; i < provider.models.length; i++) {
+        const sig = this._mlCardSig ? this._mlCardSig(provider.models[i], team, currentModel, isProviderDisabled, opts) : JSON.stringify(provider.models[i]);
+        sigs[i] = sig;
+        listSig += sig + ';';
+      }
+      const pagerHtml = this._renderProviderPagination(team, provider);
+      listSig += '|P:' + pagerHtml;
+      if (listEl._mlListSig === listSig && listEl.querySelector('.model-library-item')) {
+        return;
+      }
+
+      listEl._mlPlaceholderHtml = '';
+      if (typeof this._mlReconcileList === 'function') {
+        const specs = provider.models.map((m, i) => ({
+          key: `m:${m.model_id || m.id}`,
+          sig: sigs[i],
+          html: () => this._renderModelLibraryItem(m, team, currentModel, isProviderDisabled, opts)
+        }));
+        if (pagerHtml) specs.push({ key: '__pager__', sig: pagerHtml, html: pagerHtml });
+        this._mlReconcileList(listEl, specs);
+        listEl._mlListSig = listSig;
+      } else {
+        setHTML(listEl, provider.models.map(m => this._renderModelLibraryItem(m, team, currentModel, isProviderDisabled, opts)).join('') + pagerHtml);
+      }
+      this._scheduleIdleMultiplierBubbles?.();
+      this._loadModelUptimeForIds(provider.models.map(m => m.model_id || m.id));
+      this.refreshModelTestResults?.();
     },
 
     _renderProviderPagination(team, provider) {

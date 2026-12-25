@@ -232,6 +232,247 @@
       window.CrewRouterQuotaStats?.refresh('user');
     },
 
+    _mlCreateFromHtml(markup) {
+      if (!this._mlTemplate) this._mlTemplate = document.createElement('template');
+      this._mlTemplate.innerHTML = markup;
+      return this._mlTemplate.content.firstElementChild;
+    },
+
+    // Keyed 子节点协调：签名未变的节点原样保留，避免 innerHTML 整树重建、回流与图标重复挂载
+    _mlBatchCreateNodes(markups) {
+      if (!this._mlTemplate) this._mlTemplate = document.createElement('template');
+      this._mlTemplate.innerHTML = markups.join('');
+      return Array.from(this._mlTemplate.content.children);
+    },
+
+    _mlReconcileList(parent, specs) {
+      if (!parent || typeof parent.insertBefore !== 'function') return [];
+      const oldChildren = Array.from(parent.children || []);
+      const pools = new Map();
+      for (let i = 0; i < oldChildren.length; i++) {
+        const el = oldChildren[i];
+        const key = el._mlKey || `__other:${i}`;
+        let list = pools.get(key);
+        if (!list) { list = []; pools.set(key, list); }
+        list.push(el);
+      }
+
+      const resolved = new Array(specs.length);
+      const kept = new Set();
+      const pending = [];
+      for (let i = 0; i < specs.length; i++) {
+        const spec = specs[i];
+        if (!spec) { resolved[i] = null; continue; }
+        const pool = pools.get(spec.key);
+        let node = pool && pool.length ? pool.shift() : null;
+        if (node && node._mlSig !== spec.sig) node = null;
+        if (!node) {
+          pending.push(i);
+          continue;
+        }
+        kept.add(node);
+        resolved[i] = node;
+      }
+
+      if (pending.length) {
+        const markups = pending.map(i => {
+          const h = specs[i].html;
+          return typeof h === 'function' ? h() : h;
+        });
+        const created = this._mlBatchCreateNodes(markups);
+        for (let k = 0; k < pending.length; k++) {
+          const i = pending[k];
+          const node = created[k];
+          if (!node) continue;
+          node._mlKey = specs[i].key;
+          node._mlSig = specs[i].sig;
+          kept.add(node);
+          resolved[i] = node;
+        }
+      }
+
+      for (const el of oldChildren) {
+        if (!kept.has(el) && el.parentNode === parent) el.remove();
+      }
+      let nextNode = null;
+      for (let i = resolved.length - 1; i >= 0; i--) {
+        const node = resolved[i];
+        if (!node) continue;
+        if (node.parentNode !== parent || node.nextSibling !== nextNode) {
+          parent.insertBefore(node, nextNode);
+        }
+        nextNode = node;
+      }
+      if (pending.length && window.FluentIcons?.mount) window.FluentIcons.mount(parent);
+      return resolved;
+    },
+
+    _renderLibraryProviderTitleHtml(provider, isProviderDisabled, isProviderHidden, team) {
+      return `
+                    <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+                    ${this._mlClass(renderProviderNameTag(provider.provider_name, { tag: false }))}
+                    ${this._renderLibraryTestSummaryTag(provider)}
+                    ${(provider.tags || []).map(tg =>
+                      `<span class="blora-tag" data-variant="info">${escapeHtml(tg.name)}</span>`
+                    ).join('')}
+                    ${this._renderLibraryMoveControls('provider', team.team_id, provider.provider_id)}
+                    ${isProviderDisabled ? '<span class="blora-tag" data-variant="danger">' + t('已禁用') + '</span>' : ''}
+                    ${isProviderHidden ? '<span class="blora-tag" data-variant="neutral">' + t('已隐藏') + '</span>' : ''}
+                `;
+    },
+
+    _renderLibraryProviderBlockHtml(team, provider, teamIndex, providerIndex) {
+      const isProviderDisabled = provider.provider_enabled === false;
+      const isProviderHidden = !!provider.is_hidden;
+      const providerKey = `${team.team_id}::${provider.provider_id}`;
+      const hasModels = provider.models_loaded && provider.models && provider.models.length > 0;
+      const displayCount = this.libraryShowHidden
+        ? (provider.model_count != null ? provider.model_count : (provider.models ? provider.models.length : 0))
+        : (provider.visible_model_count != null ? provider.visible_model_count
+          : (provider.model_count != null
+            ? Math.max((provider.model_count || 0) - (provider.hidden_model_count || 0), 0)
+            : (provider.models ? provider.models.length : 0)));
+      return `
+              <div class="model-library-provider collapsed ${isProviderDisabled ? 'provider-disabled' : ''} ${isProviderHidden ? 'provider-hidden' : ''}" data-provider-index="${teamIndex}-${providerIndex}" data-team-id="${escapeHtml(String(team.team_id))}" data-provider-id="${escapeHtml(String(provider.provider_id))}" style="${isProviderDisabled ? 'position:relative;' : ''}">
+                ${isProviderDisabled ? '<div class="provider-disabled-overlay"></div>' : ''}
+                <div class="model-library-provider-header" onclick="app.toggleProvider(${teamIndex}, ${providerIndex})">
+                  <div class="model-library-provider-title">
+                    ${this._renderLibraryProviderTitleHtml(provider, isProviderDisabled, isProviderHidden, team)}
+                  </div>
+                  <div class="model-library-provider-actions">
+                    <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
+                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
+                    ${this._renderLibraryMoreMenuTrigger({ kind: 'provider' })}
+                    <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
+                  </div>
+                </div>
+                <div class="ml-provider-quota-summary" data-provider-quota-summary data-provider-id="${escapeHtml(String(provider.provider_id))}" hidden></div>
+                <div class="model-library-list" aria-hidden="true">
+                    <div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
+                        <span class="placeholder-text">${hasModels ? `${provider.models.length} ${t('个模型')}` : (provider.models_loaded ? t('该供应商下暂无模型') : t('加载中…'))}</span>
+                    </div>
+                </div>
+              </div>`;
+    },
+
+    _syncProviderHeaderDom(providerEl, team, provider, teamIndex, providerIndex) {
+      const providerIndexText = `${teamIndex}-${providerIndex}`;
+      if (providerEl.dataset.providerIndex !== providerIndexText) providerEl.dataset.providerIndex = providerIndexText;
+      const header = providerEl.querySelector(':scope > .model-library-provider-header');
+      const onclickText = `app.toggleProvider(${teamIndex}, ${providerIndex})`;
+      if (header && header.getAttribute('onclick') !== onclickText) header.setAttribute('onclick', onclickText);
+
+      const isProviderDisabled = provider.provider_enabled === false;
+      const isProviderHidden = !!provider.is_hidden;
+      const displayCount = this.libraryShowHidden
+        ? (provider.model_count != null ? provider.model_count : (provider.models ? provider.models.length : 0))
+        : (provider.visible_model_count != null ? provider.visible_model_count
+          : (provider.model_count != null
+            ? Math.max((provider.model_count || 0) - (provider.hidden_model_count || 0), 0)
+            : (provider.models ? provider.models.length : 0)));
+      const summary = provider.test_summary || {};
+      const headerSig = [
+        provider.provider_name, isProviderDisabled ? 1 : 0, isProviderHidden ? 1 : 0,
+        displayCount, this.libraryReorderMode ? 1 : 0, this.libraryShowHidden ? 1 : 0,
+        (provider.tags || []).map(tg => `${tg.id}:${tg.name}`).join(','),
+        summary.tested, summary.success, summary.failed, summary.untested, summary.total,
+        summary.avg_latency_ms, summary.avg_tokens_per_second, summary.latest_tested_at
+      ].join('|');
+      if (providerEl._mlHeaderSig !== headerSig) {
+        const title = providerEl.querySelector('.model-library-provider-title');
+        if (title) {
+          setHTML(title, this._renderLibraryProviderTitleHtml(provider, isProviderDisabled, isProviderHidden, team));
+          if (window.FluentIcons?.mount) window.FluentIcons.mount(title);
+        }
+        providerEl.classList.toggle('provider-disabled', isProviderDisabled);
+        providerEl.classList.toggle('provider-hidden', isProviderHidden);
+        if (isProviderDisabled) {
+          if (!providerEl.querySelector(':scope > .provider-disabled-overlay')) {
+            providerEl.insertAdjacentHTML('afterbegin', '<div class="provider-disabled-overlay"></div>');
+          }
+        } else {
+          providerEl.querySelector(':scope > .provider-disabled-overlay')?.remove();
+        }
+        providerEl._mlHeaderSig = headerSig;
+      }
+
+      const countEl = providerEl.querySelector('.ml-provider-model-count');
+      if (countEl) {
+        const text = `${displayCount} ${t('个模型')}`;
+        if (countEl.textContent !== text) countEl.textContent = text;
+      }
+    },
+
+    _mlProviderCount(provider) {
+      return this.libraryShowHidden
+        ? (provider.model_count != null ? provider.model_count : (provider.models ? provider.models.length : 0))
+        : (provider.visible_model_count != null ? provider.visible_model_count
+          : (provider.model_count != null
+            ? Math.max((provider.model_count || 0) - (provider.hidden_model_count || 0), 0)
+            : (provider.models ? provider.models.length : 0)));
+    },
+
+    _mlRenderProviderListPlaceholder(pEl, provider, teamId, providerId) {
+      const listEl = pEl.querySelector('.model-library-list');
+      if (!listEl) return;
+      const text = provider.models_loaded
+        ? (this.librarySearch || this.librarySeriesFilter !== 'all' || this.libraryTestFilter !== 'all' ? t('没有符合筛选条件的模型') : t('该供应商下暂无模型'))
+        : t('加载中…');
+      const html = `<div class="model-library-placeholder" data-placeholder="${escapeHtml(`${teamId}::${providerId}`)}"><span class="placeholder-text">${escapeHtml(text)}</span></div>`;
+      if (listEl._mlPlaceholderHtml === html && listEl.querySelector('.model-library-placeholder')) return;
+      setHTML(listEl, html);
+      listEl._mlPlaceholderHtml = html;
+      listEl._mlListSig = '';
+    },
+
+    _mlSyncProviderContent(pEl, filteredTeam, filteredProvider, teamIndex, providerIndex) {
+      const teamId = filteredTeam.team_id;
+      const providerId = filteredProvider.provider_id;
+      this._syncProviderHeaderDom(pEl, filteredTeam, filteredProvider, teamIndex, providerIndex);
+      const orig = this._findLibraryTeamProvider ? this._findLibraryTeamProvider(teamId, providerId) : null;
+      const srcTeam = orig?.team || filteredTeam;
+      const srcProvider = orig?.provider || filteredProvider;
+      if (filteredProvider.models_loaded && srcProvider.models_loaded) {
+        this._renderProviderModelsInto(pEl, { ...srcProvider, models: filteredProvider.models }, srcTeam);
+      } else if (!srcProvider.models_loaded) {
+        this._mlRenderProviderListPlaceholder(pEl, filteredProvider, teamId, providerId);
+      } else {
+        this._renderProviderModelsInto(pEl, filteredProvider, srcTeam);
+      }
+    },
+
+    _mlStarredCardSpecs(starredModels, currentModel) {
+      return (starredModels || []).map(model => {
+        const team = {
+          team_id: model.team_id,
+          team_name: model.team_name,
+          is_personal: model.is_personal
+        };
+        const isDisabled = model.provider_enabled === false;
+        const subtitle = model.team_name ? `<span>${escapeHtml(model.team_name)}</span>` : '';
+        const sig = this._mlCardSig(model, team, currentModel, isDisabled, { subtitle });
+        return {
+          key: `m:${model.team_id}::${model.model_id || model.id}`,
+          sig,
+          html: () => this._renderModelLibraryItem(model, team, currentModel, isDisabled, { subtitle })
+        };
+      });
+    },
+
+    _mlSyncStarredSection(sectionEl, starredModels, currentModel) {
+      if (!sectionEl) return;
+      sectionEl._mlKey = '__starred__';
+      sectionEl._mlSig = '__starred__';
+      const specs = this._mlStarredCardSpecs(starredModels, currentModel);
+      const listEl = sectionEl.querySelector('.model-library-list');
+      if (listEl) this._mlReconcileList(listEl, specs);
+      const badge = sectionEl.querySelector('.blora-badge');
+      if (badge && badge.textContent !== String(starredModels.length)) badge.textContent = String(starredModels.length);
+      const countEl = sectionEl.querySelector('.ml-provider-model-count');
+      const countText = `${starredModels.length} ${t('个模型')}`;
+      if (countEl && countEl.textContent !== countText) countEl.textContent = countText;
+    },
+
     renderModelLibrary(libraryData, currentModel) {
       const container = document.getElementById('modelLibraryContent');
 
@@ -243,7 +484,6 @@
         : '';
 
       const starredModels = libraryData.starred_models || [];
-      const starredHtml = this._renderStarredModelsSection(starredModels, currentModel);
 
       // 检查是否有 Team
       if ((!libraryData.teams || libraryData.teams.length === 0) && !starredModels.length) {
@@ -257,6 +497,7 @@
             </div>
           </div>
         `);
+        this._syncLibraryLazyMenuRestore?.();
         return;
       }
 
@@ -272,17 +513,15 @@
             </div>
           </div>
         `);
+        this._syncLibraryLazyMenuRestore?.();
         return;
       }
 
-      // 渲染 Team/Provider/Model 层级结构
-      // 默认折叠所有供应商，模型明细在展开供应商时按需加载
-      setHTML(container, starredHtml + (libraryData.teams || []).map((team, teamIndex) => {
-        if (!team.providers || team.providers.length === 0) {
-          return '';
-        }
-
-        return `
+      // 无真实 DOM 环境（单元测试桩）时走原有字符串整体写入
+      if (!container || typeof container.insertBefore !== 'function' || typeof document?.createElement !== 'function' || typeof this._mlReconcileList !== 'function') {
+        setHTML(container, (starredModels.length ? this._renderStarredModelsSection(starredModels, currentModel) : '') + (libraryData.teams || []).map((team, teamIndex) => {
+          if (!team.providers || team.providers.length === 0) return '';
+          return `
           <div class="model-library-team" data-team-index="${teamIndex}" data-team-id="${escapeHtml(String(team.team_id))}">
             <div class="model-library-team-header" onclick="app.toggleTeam(${teamIndex})">
               <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
@@ -291,81 +530,95 @@
               ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
               ${this._renderLibraryMoveControls('team', team.team_id)}
               <span class="ml-header-spacer"></span>
-              ${this._renderLibraryMoreMenu([
-                {
-                  label: t('测试全部'),
-                  icon: 'test',
-                  onClick: `app.testTeamModels('${this._jsString(team.team_id)}')`
-                }
-              ], { variant: 'secondary' })}
+              ${this._renderLibraryMoreMenu([{ label: t('测试全部'), icon: 'test', onClick: `app.testTeamModels('${this._jsString(team.team_id)}')` }], { variant: 'secondary' })}
             </div>
-
             <div class="model-library-team-content">
-            ${team.providers.map((provider, providerIndex) => {
-              const isProviderDisabled = provider.provider_enabled === false;
-              const isProviderHidden = !!provider.is_hidden;
-              const providerKey = `${team.team_id}::${provider.provider_id}`;
-              const hasModels = provider.models_loaded && provider.models && provider.models.length > 0;
-              const displayCount = this.libraryShowHidden
-                ? (provider.model_count != null ? provider.model_count : (provider.models ? provider.models.length : 0))
-                : (provider.visible_model_count != null ? provider.visible_model_count
-                  : (provider.model_count != null
-                    ? Math.max((provider.model_count || 0) - (provider.hidden_model_count || 0), 0)
-                    : (provider.models ? provider.models.length : 0)));
-              const providerMoreItems = [
-                {
-                  label: t('测试'),
-                  icon: 'test',
-                  onClick: `app.testProviderModels('${this._jsString(team.team_id)}', '${this._jsString(provider.provider_id)}')`
-                },
-                {
-                  label: isProviderHidden ? t('取消隐藏') : t('隐藏此供应商'),
-                  icon: isProviderHidden ? 'eye' : 'eye-off',
-                  onClick: `app.hideLibraryProvider('${this._jsString(team.team_id)}', '${this._jsString(provider.provider_id)}', ${isProviderHidden ? 'false' : 'true'})`
-                }
-              ];
-              return `
-              <div class="model-library-provider collapsed ${isProviderDisabled ? 'provider-disabled' : ''} ${isProviderHidden ? 'provider-hidden' : ''}" data-provider-index="${teamIndex}-${providerIndex}" data-team-id="${escapeHtml(String(team.team_id))}" data-provider-id="${escapeHtml(String(provider.provider_id))}" style="${isProviderDisabled ? 'position:relative;' : ''}">
-                ${isProviderDisabled ? '<div class="provider-disabled-overlay"></div>' : ''}
-                <div class="model-library-provider-header" onclick="app.toggleProvider(${teamIndex}, ${providerIndex})">
-                  <div class="model-library-provider-title">
-                    <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-                    ${this._mlClass(renderProviderNameTag(provider.provider_name, { tag: false }))}
-                    ${this._renderLibraryTestSummaryTag(provider)}
-                    ${(provider.tags || []).map(t =>
-                      `<span class="blora-tag" data-variant="info">${escapeHtml(t.name)}</span>`
-                    ).join('')}
-                    ${this._renderLibraryMoveControls('provider', team.team_id, provider.provider_id)}
-                    ${isProviderDisabled ? '<span class="blora-tag" data-variant="danger">' + t('已禁用') + '</span>' : ''}
-                    ${isProviderHidden ? '<span class="blora-tag" data-variant="neutral">' + t('已隐藏') + '</span>' : ''}
-                  </div>
-                  <div class="model-library-provider-actions">
-                    <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
-                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
-                    ${this._renderLibraryMoreMenu(providerMoreItems)}
-                    <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
-                  </div>
-                </div>
-                <div class="ml-provider-quota-summary" data-provider-quota-summary data-provider-id="${escapeHtml(String(provider.provider_id))}" hidden></div>
-                <div class="model-library-list" aria-hidden="true">
-                    ${hasModels
-                      ? `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
-                          <span class="placeholder-text">${provider.models.length} ${t('个模型')}</span>
-                        </div>`
-                      : `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
-                          <span class="placeholder-text">${provider.models_loaded ? t('该供应商下暂无模型') : t('加载中…')}</span>
-                        </div>`}
-                </div>
-              </div>
-            `;}).join('')}
+              ${team.providers.map((provider, providerIndex) => this._renderLibraryProviderBlockHtml(team, provider, teamIndex, providerIndex)).join('')}
             </div>
-          </div>
-        `;
-      }).join(''));
-      // 动态渲染后补齐 Fluent 图标
-      window.FluentIcons?.mount(container);
+          </div>`;
+        }).join(''));
+        window.FluentIcons?.mount(container);
+        window.CrewRouterQuotaStats?.syncSummaries?.('user');
+        this.refreshModelTestResults?.();
+        return;
+      }
+
+      // 增量结构协调：按 key 复用 Team / 供应商外框，折叠态与已渲染列表自然保留
+      const teams = (libraryData.teams || []).filter(team => team.providers && team.providers.length > 0);
+      const sectionSpecs = [];
+      if (starredModels.length) {
+        sectionSpecs.push({
+          key: '__starred__',
+          sig: '__starred__',
+          html: () => this._renderStarredModelsSection(starredModels, currentModel)
+        });
+      }
+      teams.forEach((team, teamIndex) => {
+        const teamHeaderInner = () => `
+              <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+              <h3>${escapeHtml(team.team_name)}</h3>
+              ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
+              ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
+              ${this._renderLibraryMoveControls('team', team.team_id)}
+              <span class="ml-header-spacer"></span>
+              ${this._renderLibraryMoreMenuTrigger({ kind: 'team' })}
+          `;
+        sectionSpecs.push({
+          key: `team:${team.team_id}`,
+          sig: '__team_outer__',
+          team,
+          teamIndex,
+          teamHeaderInner,
+          html: () => `
+          <div class="model-library-team" data-team-index="${teamIndex}" data-team-id="${escapeHtml(String(team.team_id))}">
+            <div class="model-library-team-header" onclick="app.toggleTeam(${teamIndex})">${teamHeaderInner()}</div>
+            <div class="model-library-team-content"></div>
+          </div>`
+        });
+      });
+
+      const resolvedSections = this._mlReconcileList(container, sectionSpecs);
+      let starredEl = null;
+      for (let i = 0; i < resolvedSections.length; i++) {
+        const sectionEl = resolvedSections[i];
+        const spec = sectionSpecs[i];
+        if (spec.key === '__starred__') {
+          starredEl = sectionEl;
+          this._mlSyncStarredSection(sectionEl, starredModels, currentModel);
+          continue;
+        }
+        const { team, teamIndex } = spec;
+        if (sectionEl.dataset.teamIndex !== String(teamIndex)) sectionEl.dataset.teamIndex = String(teamIndex);
+        const header = sectionEl.querySelector(':scope > .model-library-team-header');
+        if (header) {
+          const onclickText = `app.toggleTeam(${teamIndex})`;
+          if (header.getAttribute('onclick') !== onclickText) header.setAttribute('onclick', onclickText);
+          const teamHeaderSig = `${team.team_name}|${team.is_personal ? 1 : 0}|${team.is_default ? 1 : 0}|${this.libraryReorderMode ? 1 : 0}`;
+          if (sectionEl._mlTeamHeaderSig !== teamHeaderSig) {
+            setHTML(header, spec.teamHeaderInner());
+            window.FluentIcons?.mount?.(header);
+            sectionEl._mlTeamHeaderSig = teamHeaderSig;
+          }
+        }
+        const content = sectionEl.querySelector(':scope > .model-library-team-content');
+        if (content) {
+          const providerSpecs = team.providers.map((provider, providerIndex) => ({
+            key: `${team.team_id}::${provider.provider_id}`,
+            sig: '__provider_outer__',
+            provider,
+            providerIndex,
+            html: () => this._renderLibraryProviderBlockHtml(team, provider, teamIndex, providerIndex)
+          }));
+          const resolvedProviders = this._mlReconcileList(content, providerSpecs);
+          for (let j = 0; j < resolvedProviders.length; j++) {
+            this._mlSyncProviderContent(resolvedProviders[j], team, providerSpecs[j].provider, teamIndex, providerSpecs[j].providerIndex);
+          }
+        }
+      }
+      this._mlStarredEl = starredEl;
+      this._syncLibraryLazyMenuRestore?.();
+      this._scheduleIdleMultiplierBubbles?.();
       window.CrewRouterQuotaStats?.syncSummaries?.('user');
-      // 供应商默认折叠；模型明细仅在用户展开时加载。
       this.refreshModelTestResults?.();
     }
   });

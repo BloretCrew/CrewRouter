@@ -67,41 +67,6 @@ async _expandLibraryProvidersInitial(container) {
         testBadgeHtml = `<span class="blora-badge model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(testTestedAt || '')}">${t('失败')}</span>`;
       }
 
-      const modelMoreItems = isKeyPicker ? [] : [
-        { label: t('模型归因'), icon: 'test', onClick: `app.openModelTrace('${this._jsString(modelId)}')` },
-        {
-          label: t('测试'),
-          icon: 'test',
-          onClick: `app.testModel('${this._jsString(modelId)}')`
-        },
-        {
-          label: isStarred ? t('取消星标') : t('星标此模型'),
-          icon: isStarred ? 'star' : 'star-off',
-          onClick: `app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})`
-        },
-        {
-          label: isModelHidden ? t('取消隐藏') : t('隐藏此模型'),
-          icon: isModelHidden ? 'eye' : 'eye-off',
-          onClick: `app.hideLibraryModel('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isModelHidden ? 'false' : 'true'})`
-        },
-        ...(isOwner ? [
-          { type: 'divider' },
-          {
-            label: t('编辑'),
-            onClick: `app.showEditModelModal('${this._jsString(modelId)}')`
-          },
-          {
-            label: t('发布'),
-            onClick: `app.publishModel('${this._jsString(modelId)}')`
-          },
-          {
-            label: t('删除'),
-            className: 'danger',
-            onClick: `app.deleteUserModel('${this._jsString(modelId)}')`
-          }
-        ] : [])
-      ];
-
       return `
       <div class="model-library-item ${isCurrent ? 'selected' : ''} ${isProviderDisabled ? 'model-disabled' : ''} ${isModelHidden ? 'model-hidden' : ''} ${isStarred ? 'model-starred' : ''}" data-variant="hover" data-model-id="${escapeHtml(modelId)}" data-team-id="${escapeHtml(teamId)}" data-provider-id="${escapeHtml(providerId)}" ${isProviderDisabled ? '' : `onclick="${onClick}"`}>
         <div class="model-library-item-info">
@@ -130,7 +95,7 @@ async _expandLibraryProvidersInitial(container) {
           ${this._renderModelUptimeSlot(modelId, model.name)}
         </div>
         <div class="model-library-item-actions">
-          ${isKeyPicker ? '' : this._renderLibraryMoveControls('model', team.team_id, providerId)}
+          ${this._renderLibraryMoveControls('model', team.team_id, providerId)}
           ${isProviderDisabled
             ? '<button type="button" class="blora-button model-action-disabled" data-variant="secondary" data-size="sm" disabled>' + t('供应商已禁用') + '</button>'
             : isKeyPicker
@@ -144,40 +109,20 @@ async _expandLibraryProvidersInitial(container) {
                   ? '<button type="button" class="blora-button model-action-bound" data-variant="secondary" data-size="sm" disabled>' + t('已绑定') + '</button>'
                   : '<button type="button" class="blora-button model-action-primary" data-variant="primary" data-size="sm">' + t('绑定') + '</button>'}
             `}
-          ${isKeyPicker ? '' : this._renderLibraryMoreMenu(modelMoreItems)}
         </div>
       </div>
       `;
     },
 
-    _renderModelLibraryItem(model, team, currentModel, isProviderDisabled, options = {}) {
-      if (options.mode === 'keyPicker') return this._renderKeyPickerModelItem(model, team, currentModel, isProviderDisabled, options);
-      if (!model) return '';
-      const isOwner = !!(team?.is_personal && this.user && model.created_by === this.user.id);
+    _libraryModelMoreItems(model, team, isProviderDisabled, isCurrent) {
       const modelId = model.model_id || model.id;
-      if (modelId == null || modelId === '') return '';
-      const isCurrent = currentModel && String(currentModel.id) === String(modelId);
+      const isOwner = !!(team?.is_personal && this.user && model.created_by === this.user.id);
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
       const providerId = model.provider_id || model.provider || '';
       const teamId = team?.team_id || model.team_id || '';
-      const onClick = options.onClick || `app.selectModel('${this._jsString(modelId)}')`;
-      const providerTagHtml = options.showProvider === false
-        ? ''
-        : this._mlClass(renderProviderNameTag(model.provider_name || model.provider, { tag: true }));
-      const subtitleHtml = options.subtitle || '';
-      const series = model.series && model.series !== (model.provider_name || model.provider) ? model.series : '';
-      const testBadgeHtml = model.test_ok === false
-        ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(model.test_tested_at || '')}">${escapeHtml(t('测试失败'))}</span>` : '';
-      const metric = (label, value, unit) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
-      const hasTestMetric = value => model.test_ok === true && value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
-      const hasLatency = hasTestMetric(model.test_latency_ms);
-      const latency = hasLatency ? Number(model.test_latency_ms) : null;
-      const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
-      const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
-      const modelName = escapeHtml(model.name || model.id || '');
-
-      const modelMoreItems = [
+      const onClick = `app.selectModel('${this._jsString(modelId)}')`;
+      return [
         ...(isProviderDisabled ? [] : [isCurrent ? { label: t('已绑定'), disabled: true } : { label: t('绑定到当前 Key'), onClick }]),
         { label: t('模型归因'), icon: 'test', onClick: `app.openModelTrace('${this._jsString(modelId)}')` },
         {
@@ -212,6 +157,63 @@ async _expandLibraryProvidersInitial(container) {
           }
         ] : [])
       ];
+    },
+
+    _mlCardSig(model, team, currentModel, isProviderDisabled, options = {}) {
+      if (!model) return '';
+      const modelId = model.model_id || model.id;
+      const bm = model.benchmark_rankings;
+      const bmSig = Array.isArray(bm) && bm.length ? JSON.stringify(bm) : '';
+      const details = model.billing_rate_details;
+      return [
+        modelId, team?.team_id || model.team_id || '', model.provider_id || model.provider || '',
+        model.is_hidden ? 1 : 0, model.is_starred ? 1 : 0,
+        currentModel && String(currentModel.id) === String(modelId) ? 1 : 0,
+        isProviderDisabled ? 1 : 0,
+        model.created_by ?? '', this.user?.id ?? '', team?.is_personal ? 1 : 0,
+        model.name || '', model.alias || '', model.series || '', model.description || '',
+        model.icon_url || '', model.series_icon_url || '', model.upstream_model_id || '', model.provider_base_url || '',
+        model.provider_name || '', model.provider || '',
+        model.test_ok === true ? 1 : model.test_ok === false ? 0 : '', model.test_latency_ms ?? '', model.test_tokens_per_second ?? '', model.test_tested_at || '',
+        model.expected_multiplier ?? '', model.model_multiplier ?? '', model.cache_multiplier ?? '', model.image_ratio ?? '',
+        model.automatic_billing_rates_enabled ? 1 : 0, model.billing_rate_source || '', model.billing_rate_updated_at || '',
+        model.billing_rate_zero_preserved ? 1 : 0, model.cache_hit_rate ?? '',
+        model.reference_input_price_per_1k_tokens ?? '', model.reference_output_price_per_1k_tokens ?? '', model.reference_cached_output_price_per_1k_tokens ?? '',
+        details?.estimate || '',
+        bmSig,
+        options.showProvider === false ? 0 : 1, options.subtitle || '', options.onClick || '',
+        options.mode || '', options.queueIndex ?? '',
+        this.libraryReorderMode ? 1 : 0,
+        document.documentElement?.lang || ''
+      ].join('|');
+    },
+
+    _renderModelLibraryItem(model, team, currentModel, isProviderDisabled, options = {}) {
+      if (options.mode === 'keyPicker') return this._renderKeyPickerModelItem(model, team, currentModel, isProviderDisabled, options);
+      if (!model) return '';
+      const isOwner = !!(team?.is_personal && this.user && model.created_by === this.user.id);
+      const modelId = model.model_id || model.id;
+      if (modelId == null || modelId === '') return '';
+      const isCurrent = currentModel && String(currentModel.id) === String(modelId);
+      const isModelHidden = !!model.is_hidden;
+      const isStarred = !!model.is_starred;
+      const providerId = model.provider_id || model.provider || '';
+      const teamId = team?.team_id || model.team_id || '';
+      const onClick = options.onClick || `app.selectModel('${this._jsString(modelId)}')`;
+      const providerTagHtml = options.showProvider === false
+        ? ''
+        : this._mlClass(renderProviderNameTag(model.provider_name || model.provider, { tag: true }));
+      const subtitleHtml = options.subtitle || '';
+      const series = model.series && model.series !== (model.provider_name || model.provider) ? model.series : '';
+      const testBadgeHtml = model.test_ok === false
+        ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(model.test_tested_at || '')}">${escapeHtml(t('测试失败'))}</span>` : '';
+      const metric = (label, value, unit) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
+      const hasTestMetric = value => model.test_ok === true && value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
+      const hasLatency = hasTestMetric(model.test_latency_ms);
+      const latency = hasLatency ? Number(model.test_latency_ms) : null;
+      const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
+      const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
+      const modelName = escapeHtml(model.name || model.id || '');
 
       return `
       <div class="model-library-item ml-model-detail-card ${isCurrent ? 'selected' : ''} ${isProviderDisabled ? 'model-disabled' : ''} ${isModelHidden ? 'model-hidden' : ''} ${isStarred ? 'model-starred' : ''}" data-model-id="${escapeHtml(modelId)}" data-team-id="${escapeHtml(teamId)}" data-provider-id="${escapeHtml(providerId)}" data-variant="hover" ${isProviderDisabled ? '' : `onclick="${onClick}"`}>
@@ -243,7 +245,7 @@ async _expandLibraryProvidersInitial(container) {
           </dl>
           <div class="model-library-item-actions">
             ${this._renderLibraryMoveControls('model', teamId, providerId)}
-            ${this._renderLibraryMoreMenu(modelMoreItems)}
+            ${this._renderLibraryMoreMenuTrigger({ kind: 'model' })}
           </div>
         </div>
       </div>
@@ -256,15 +258,20 @@ async _expandLibraryProvidersInitial(container) {
         : '';
     },
 
-    // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，悬停展开核心计费信息。
-    _renderModelMultiplierTip(model, { showPrices = false } = {}) {
-      const text = window.ModelMultiplier.format(
-        window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
-      const rate = window.ModelMultiplier.number(model.model_multiplier);
-      const baseText = window.ModelMultiplier.format(model.model_multiplier);
-      const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
-        ? 1
-        : window.ModelMultiplier.number(model.cache_multiplier);
+    // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，气泡 DOM 在首次悬停/聚焦时才挂载。
+    _mlNumberFormatter(maximumSignificantDigits) {
+      const locale = document.documentElement?.lang || '';
+      if (!this._mlNumberFormatters) this._mlNumberFormatters = new Map();
+      const key = `${locale}:${maximumSignificantDigits}`;
+      let fmt = this._mlNumberFormatters.get(key);
+      if (!fmt) {
+        fmt = new Intl.NumberFormat(locale || undefined, { maximumSignificantDigits });
+        this._mlNumberFormatters.set(key, fmt);
+      }
+      return fmt;
+    },
+
+    _renderMultiplierBubbleHtml(model, text, baseText, rate, cacheMultiplier, showPrices) {
       const row = (label, value) => `<span class="ml-mult-tip-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`;
       const rows = [];
       if (text !== baseText) rows.push(row('预期倍率', text));
@@ -283,7 +290,7 @@ async _expandLibraryProvidersInitial(container) {
         const inputImageRatio = model.automatic_billing_rates_enabled === true
           ? 1
           : (Number(model.image_ratio) > 0 ? Number(model.image_ratio) : 1);
-        const price = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 8 });
+        const price = this._mlNumberFormatter(8);
         rows.push(`<span class="ml-card-pricing">${escapeHtml(t('积分 / 百万 Token'))}</span>`,
           row('普通输入', price.format(rate)), row('输出', price.format(rate)),
           row('缓存读取', price.format(rate * cacheMultiplier)));
@@ -305,10 +312,82 @@ async _expandLibraryProvidersInitial(container) {
       else if (details.estimate === 'cache_mix_initial' || details.estimate === '50_50_initial') notes.push(t('新模型按含缓存的默认输入输出配比估算初始倍率'));
       else if (details.estimate === 'free_quote_initial') notes.push(t('报价免费，初始倍率设为 0'));
       if (notes.length) rows.push(`<span class="ml-mult-tip-note">${escapeHtml(notes.join(' · '))}</span>`);
-      return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>
+      return `<span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span>`;
+    },
+
+    _renderModelMultiplierTip(model, { showPrices = false } = {}) {
+      const rateValue = value => window.ModelMultiplier.number(value);
+      const text = window.ModelMultiplier.format(
+        window.ModelMultiplier.expected(model.expected_multiplier, model.model_multiplier));
+      const rate = rateValue(model.model_multiplier);
+      const baseText = window.ModelMultiplier.format(model.model_multiplier);
+      const cacheMultiplier = model.cache_multiplier == null || model.cache_multiplier === ''
+        ? 1
+        : rateValue(model.cache_multiplier);
+      if (!this._mlMultBubbles) {
+        this._mlMultBubbles = new Map();
+        this._mlMultBubbleSeq = 0;
+      }
+      if (this._mlMultBubbles.size >= 4000) {
+        this._mlMultBubbles.clear();
+      }
+      const bubbleKey = String(++this._mlMultBubbleSeq);
+      this._mlMultBubbles.set(bubbleKey, this._renderMultiplierBubbleHtml(model, text, baseText, rate, cacheMultiplier, showPrices));
+      this._scheduleIdleMultiplierBubbles?.();
+      return `<span class="blora-tooltip ml-mult-wrap" data-ml-mult-bubble="${bubbleKey}" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>
         ${showPrices ? `<button type="button" class="ml-mult-value">${escapeHtml(text)}</button>` : `<span class="ml-mult-value">${escapeHtml(text)}</span>`}
-        <span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span>
       </span>`;
+    },
+
+    _mountLibraryMultiplierBubble(wrap) {
+      if (!wrap) return false;
+      if (wrap.querySelector?.('.ml-mult-tip')) {
+        wrap.removeAttribute?.('data-ml-mult-bubble');
+        return true;
+      }
+      const key = wrap.getAttribute('data-ml-mult-bubble');
+      const html = key && this._mlMultBubbles?.get(key);
+      if (!html) return false;
+      wrap.insertAdjacentHTML('beforeend', html);
+      wrap.removeAttribute('data-ml-mult-bubble');
+      this._mlMultBubbles?.delete(key);
+      return true;
+    },
+
+    // 卡片 HTML 首屏只内联轻量占位，气泡在浏览器空闲时分批补齐；未等空闲就悬停/聚焦时由事件路径立即挂载。
+    _scheduleIdleMultiplierBubbles() {
+      if (this._mlBubbleIdlePending) return;
+      this._mlBubbleIdlePending = true;
+      const runSlice = deadline => {
+        this._mlBubbleIdleHandle = null;
+        const nodes = document.querySelectorAll ? document.querySelectorAll('.ml-mult-wrap[data-ml-mult-bubble]') : [];
+        let done = 0;
+        for (let i = 0; i < nodes.length; i++) {
+          const wrap = nodes[i];
+          if (!wrap?.isConnected || !wrap.getAttribute?.('data-ml-mult-bubble')) continue;
+          this._mountLibraryMultiplierBubble(wrap);
+          done++;
+          const outOfTime = deadline && typeof deadline.timeRemaining === 'function'
+            ? (done >= 24 && deadline.timeRemaining() < 6)
+            : done >= 24;
+          if (outOfTime) break;
+        }
+        this._mlBubbleIdlePending = false;
+        if (done > 0 && nodes.length > done) this._scheduleIdleMultiplierBubbles();
+      };
+      // rAF + setTimeout(0) 在首帧绘制之后执行，不像 requestIdleCallback 在持续繁忙页面会被推迟。
+      const scheduleSlice = () => {
+        const startSlice = () => {
+          const t0 = performance.now();
+          runSlice({ timeRemaining: () => Math.max(0, 12 - (performance.now() - t0)) });
+        };
+        this._mlBubbleIdleHandle = setTimeout(startSlice, 0);
+      };
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        this._mlBubbleIdleHandle = window.requestAnimationFrame(() => scheduleSlice());
+      } else {
+        scheduleSlice();
+      }
     },
 
     _formatReferencePrices(model) {
@@ -320,7 +399,7 @@ async _expandLibraryProvidersInitial(container) {
       const output = perMillion(model.reference_output_price_per_1k_tokens);
       const cached = perMillion(model.reference_cached_output_price_per_1k_tokens);
       if (input == null && output == null && cached == null) return '—';
-      const formatter = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumSignificantDigits: 4 });
+      const formatter = this._mlNumberFormatter(4);
       const parts = [];
       if (input != null) parts.push(`${t('输入')} ${formatter.format(input)}`);
       if (output != null) parts.push(`${t('输出')} ${formatter.format(output)}`);

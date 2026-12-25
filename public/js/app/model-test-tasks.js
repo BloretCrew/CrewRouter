@@ -28,6 +28,9 @@
   let selectedJob = '';
   let resultDialog = null;
   let syncApp = null;
+  let jobsVersion = 0;
+  let latestCacheVersion = -1;
+  let latestCacheMap = null;
 
   function jobStatus(job) {
     return {
@@ -117,10 +120,12 @@
     const previous = jobs.get(job.id);
     if (previous && !active(previous) && active(job)) return;
     jobs.set(job.id, job);
+    jobsVersion++;
     if (previous) announceCompletion(job, previous);
   }
 
   function latestJobResults() {
+    if (latestCacheVersion === jobsVersion && latestCacheMap) return latestCacheMap;
     const latestByModel = new Map();
     for (const job of jobs.values()) {
       for (const result of job.results || []) {
@@ -133,6 +138,8 @@
         latestByModel.set(key, { result, testedAtMs: testedAt });
       }
     }
+    latestCacheVersion = jobsVersion;
+    latestCacheMap = latestByModel;
     return latestByModel;
   }
 
@@ -197,7 +204,7 @@
   let resultRefreshResolvers = [];
 
   function applyLibraryResults() {
-    if (!syncApp?._libraryData) return;
+    if (!syncApp?._libraryData || jobs.size === 0) return;
     const latestByModel = latestJobResults();
     const cardsByModel = new Map();
     for (const card of document.querySelectorAll('#modelLibraryContent .ml-model-detail-card[data-model-id]')) {
@@ -228,8 +235,9 @@
     }
 
     for (const { team, provider } of affectedProviders.values()) {
-      provider.test_summary = syncApp._computeProviderTestSummary(provider);
-      syncApp._refreshProviderTestSummary(team, provider);
+      const summary = provider.test_summary || syncApp._computeProviderTestSummary(provider);
+      provider.test_summary = summary;
+      syncApp._refreshProviderTestSummary(team, provider, summary);
     }
 
     for (const [modelId, cards] of cardsByModel) {

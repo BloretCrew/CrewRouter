@@ -469,8 +469,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team,
-:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred { animation: ml-content-enter 180ms ease both; }
-:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider:not(.collapsed) .model-library-list .model-library-item { animation: ml-content-enter 180ms ease both; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred { animation: ml-content-enter 180ms ease backwards; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsing .model-library-list,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred.collapsing > .model-library-list { display: grid; opacity: 0; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team.collapsing .model-library-team-content { display: flex; opacity: 0; }
@@ -526,6 +525,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 
 /* 「更多操作」等次要菜单按钮：小号灰色胶囊 */
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-more-trigger { display: inline-flex; align-items: center; gap: 4px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) [data-ml-more-kind] { flex: none; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header .ml-library-more-trigger,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions .ml-library-more-trigger,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions .ml-library-more-trigger {
@@ -536,8 +536,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 }
 
 /* 菜单打开时提升所在层，避免被后面的卡片或分组盖住 */
-:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-team, .model-library-provider, .model-library-item):has(.blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
-:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):has(:focus-within, .blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
+:is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):focus-within { z-index: var(--blora-z-dropdown, 1000); }
 
 /* ---------- 5. 模型卡：HTML-Clock .font-card 的玻璃卡片 ---------- */
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item {
@@ -664,8 +663,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card { gap: 12px; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-trace-latest:empty { display: none; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-wrap { flex: none; white-space: nowrap; }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card:has(.ml-mult-wrap:is(:hover, :focus-within)) { z-index: 2; }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card:has(.ml-benchmark-rank-wrap:is(:hover, :focus-within)) { z-index: 3; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card:is(:hover, :focus-within) { z-index: 2; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-tip {
   inset-inline: auto 0;
   transform: none;
@@ -869,7 +867,8 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="degraded"] { background: var(--lg-orange); }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="outage"] { background: var(--lg-red); }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg[data-status="none"] { background: var(--lg-chip-hover); }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .ml-uptime-seg { filter: brightness(1.12) saturate(1.1); transform: scaleY(1.22); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .ml-uptime-seg,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-track > .ml-uptime-seg:hover { filter: brightness(1.12) saturate(1.1); transform: scaleY(1.22); }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-axis {
   display: flex;
   grid-column: 1;
@@ -1197,7 +1196,8 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar { animation: none; }
   :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:hover,
   :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: none; }
-  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .ml-uptime-seg { transform: none; }
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-seg-wrap:hover > .ml-uptime-seg,
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-uptime-track > .ml-uptime-seg:hover { transform: none; }
 }
 
 @media (max-width: 640px) {

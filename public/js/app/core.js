@@ -338,7 +338,14 @@
         this._handleLibraryMoreMenuSelect(e);
       });
       this._renderLibraryHeaderMoreMenu();
+      const multBubbleHandler = (e) => {
+        const wrap = e.target?.closest?.('.ml-mult-wrap[data-ml-mult-bubble]');
+        if (wrap) this._mountLibraryMultiplierBubble?.(wrap);
+      };
+      document.getElementById('modelLibraryContent')?.addEventListener('focusin', multBubbleHandler);
       document.getElementById('modelLibraryContent')?.addEventListener('mouseover', (e) => {
+        const multWrap = e.target?.closest?.('.ml-mult-wrap[data-ml-mult-bubble]');
+        if (multWrap) this._mountLibraryMultiplierBubble?.(multWrap);
         const badge = e.target.closest('.ml-model-test-badge');
         if (!badge) return;
         const testedAt = badge.getAttribute('data-tested-at');

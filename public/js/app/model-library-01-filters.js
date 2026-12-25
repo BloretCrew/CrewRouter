@@ -229,11 +229,19 @@
       const seq = ++this._libraryGlobalSearchSeq;
       const container = document.getElementById('modelLibraryContent');
       const countEl = document.getElementById('modelLibraryCount');
-      if (container && page === 1) {
-        setHTML(container, '<div class="empty-state" style="padding:40px 20px;text-align:center;"><p style="color:var(--muted-foreground);margin:0;">' + t('搜索中...') + '</p></div>');
+      this._libraryGlobalSearchAbort?.abort?.();
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      this._libraryGlobalSearchAbort = controller;
+      if (container) {
+        container.setAttribute('aria-busy', 'true');
+        container.classList.add('ml-search-pending');
+        const hasExisting = !!container.querySelector?.('.model-library-team');
+        if (page === 1 && !hasExisting) {
+          setHTML(container, '<div class="empty-state" style="padding:40px 20px;text-align:center;"><p style="color:var(--muted-foreground);margin:0;">' + t('搜索中...') + '</p></div>');
+        }
       }
       try {
-        const res = await fetch(`/api/user/model-library/search?${this._buildLibraryGlobalSearchParams(page).toString()}`);
+        const res = await fetch(`/api/user/model-library/search?${this._buildLibraryGlobalSearchParams(page).toString()}`, controller ? { signal: controller.signal } : undefined);
         if (!res.ok) throw new Error(t('搜索失败'));
         const data = await res.json();
         if (seq !== this._libraryGlobalSearchSeq) return;
@@ -243,19 +251,23 @@
         this._libraryGlobalSearchResults = data;
         this._invalidateLibraryModelInfoLookup?.();
         this._renderLibraryGlobalSearchResults(data);
-        await this.refreshModelTestResults?.();
         const total = data.pagination?.total ?? (data.models || []).length;
         const summary = `${t('找到')} ${total} ${t('个模型')}`;
         this._libraryFilterBar?.setResultCount(summary);
         if (countEl) {
           countEl.hidden = false;
-          countEl.textContent = summary;
+          if (countEl.textContent !== summary) countEl.textContent = summary;
         }
       } catch (e) {
-        if (seq !== this._libraryGlobalSearchSeq) return;
+        if (seq !== this._libraryGlobalSearchSeq || e?.name === 'AbortError') return;
         console.warn(t('[模型库] 全局搜索失败:'), e);
-        if (container) {
+        if (container && !container.querySelector?.('.model-library-team')) {
           setHTML(container, '<div class="empty-state" style="padding:40px 20px;text-align:center;"><p style="color:var(--destructive);margin:0;">' + t('搜索失败，请重试') + '</p></div>');
+        }
+      } finally {
+        if (seq === this._libraryGlobalSearchSeq && container) {
+          container.removeAttribute('aria-busy');
+          container.classList.remove('ml-search-pending');
         }
       }
     },
@@ -301,7 +313,7 @@
           });
         }).join('');
         return `
-          <div class="model-library-team model-search-team">
+          <div class="model-library-team model-search-team" data-search-team-id="${escapeHtml(String(team.team_id))}">
             <div class="model-library-team-header ml-starred-header">
               <h3>${escapeHtml(team.team_name)}</h3>
               ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
@@ -317,7 +329,7 @@
       if (pagination.total_pages > 1) {
         const page = pagination.page || 1;
         paginationHtml = `
-          <div class="model-library-pagination" style="margin-top:12px;">
+          <div class="model-library-pagination" style="margin-top:12px;" data-search-pagination="1">
             <button class="model-library-page-btn" ${pagination.has_prev ? '' : 'disabled'}
               onclick="app.loadLibraryGlobalSearchPage(${page - 1})">${t('上一页')}</button>
             <span class="model-library-page-summary">${t('第')} ${page} / ${pagination.total_pages} ${t('页 · 共')} ${pagination.total} ${t('个')}</span>
@@ -326,7 +338,68 @@
           </div>`;
       }
 
-      setHTML(container, groupsHtml + paginationHtml);
+      if (typeof container.insertBefore !== 'function' || typeof this._mlReconcileList !== 'function') {
+        setHTML(container, groupsHtml + paginationHtml);
+        this.refreshModelTestResults?.();
+        return;
+      }
+
+      // 增量协调分组和卡片，保留未变化的搜索结果节点，避免输入时全列表闪烁重排
+      const groups = [...teamMap.values()];
+      const specs = groups.map(team => {
+        const teamSig = `${team.team_name}|${team.is_personal ? 1 : 0}|${team.is_default ? 1 : 0}|${team.models.length}`;
+        return {
+          key: `search-team:${team.team_id}`,
+          sig: '__search_team_outer__',
+          teamSig,
+          team,
+          html: () => `
+          <div class="model-library-team model-search-team" data-search-team-id="${escapeHtml(String(team.team_id))}">
+            <div class="model-library-team-header ml-starred-header">
+              <h3>${escapeHtml(team.team_name)}</h3>
+              ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
+              ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
+              <div style="flex:1;"></div>
+              <span class="ml-provider-model-count">${team.models.length} ${t('个结果')}</span>
+            </div>
+            <div class="model-library-list ml-model-search-list"></div>
+          </div>`
+        };
+      });
+      if (paginationHtml) specs.push({ key: '__search_pager__', sig: paginationHtml, html: paginationHtml });
+
+      const resolved = this._mlReconcileList(container, specs);
+      for (let i = 0; i < groups.length; i++) {
+        const groupEl = resolved[i];
+        const team = groups[i];
+        if (!groupEl || !groupEl.classList?.contains('model-search-team')) continue;
+        if (groupEl._mlTeamHeaderSig !== specs[i].teamSig) {
+          const header = groupEl.querySelector('.model-library-team-header');
+          if (header) {
+            setHTML(header, `<h3>${escapeHtml(team.team_name)}</h3>
+              ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
+              ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
+              <div style="flex:1;"></div>
+              <span class="ml-provider-model-count">${team.models.length} ${t('个结果')}</span>`);
+            groupEl._mlTeamHeaderSig = specs[i].teamSig;
+          }
+        }
+        const listEl = groupEl.querySelector('.model-library-list');
+        if (listEl) {
+          const cardSpecs = team.models.map(model => {
+            const isDisabled = model.provider_enabled === false;
+            const subtitle = model.provider_name ? `${t('供应商')}: ${model.provider_name}` : '';
+            return {
+              key: `m:${model.model_id || model.id}`,
+              sig: this._mlCardSig(model, team, currentModel, isDisabled, { subtitle }),
+              html: () => this._renderModelLibraryItem(model, team, currentModel, isDisabled, { subtitle })
+            };
+          });
+          this._mlReconcileList(listEl, cardSpecs);
+        }
+      }
+      this._scheduleIdleMultiplierBubbles?.();
+      this._loadModelUptimeForIds?.(models.map(m => m.model_id || m.id));
       this.refreshModelTestResults?.();
     },
 
@@ -344,10 +417,19 @@
 
       // 只要有搜索、模型级筛选或非默认排序，统一走服务端全局搜索，保证跨供应商排序与分页准确
       if (this._shouldUseLibraryGlobalSearch()) {
+        if (!this._libraryGlobalSearchMode && !this._preSearchExpandedState) {
+          const container = document.getElementById('modelLibraryContent');
+          if (container?.querySelector?.('.model-library-team:not(.model-search-team)')) {
+            this._preSearchExpandedState = this._captureLibraryExpandedState?.() || null;
+          }
+        }
         this._runLibraryGlobalSearch(1);
         return;
       }
 
+      const wasGlobalSearch = this._libraryGlobalSearchMode;
+      this._libraryGlobalSearchAbort?.abort?.();
+      this._libraryGlobalSearchSeq = (this._libraryGlobalSearchSeq || 0) + 1;
       this._libraryGlobalSearchMode = false;
       this._libraryGlobalSearchResults = null;
       this._invalidateLibraryModelInfoLookup?.();
@@ -419,12 +501,15 @@
         if (countEl) countEl.hidden = true;
       }
 
-      const expandedState = this._captureLibraryExpandedState();
+      const expandedState = (wasGlobalSearch && this._preSearchExpandedState)
+        ? this._preSearchExpandedState
+        : this._captureLibraryExpandedState();
+      this._preSearchExpandedState = null;
       const nextModelIds = new Set([
         ...(filtered.starred_models || []).map(model => `${model.team_id}::${model.provider_id || model.provider || ''}::${model.model_id || model.id || ''}`),
         ...(filtered.teams || []).flatMap(team => (team.providers || []).flatMap(provider => (provider.models || []).map(model => `${team.team_id}::${provider.provider_id}::${model.model_id || model.id || ''}`)))
       ]);
-      const removingCards = [...document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]')]
+      const removingCards = wasGlobalSearch ? [] : [...document.querySelectorAll('#modelLibraryContent .model-library-item[data-model-id]')]
         .filter(card => !nextModelIds.has(`${card.dataset.teamId}::${card.dataset.providerId}::${card.dataset.modelId}`));
       if (removingCards.length && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         const renderSeq = this._libraryRenderSeq = (this._libraryRenderSeq || 0) + 1;

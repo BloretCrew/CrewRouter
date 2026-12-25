@@ -108,21 +108,36 @@
 
       if (provider.models_loaded && Array.isArray(provider.models)) {
         const models = provider.models;
-        const testedModels = models.filter(m => m.test_ok === true || m.test_ok === false);
-        const successModels = testedModels.filter(m => m.test_ok === true);
-        const failedModels = testedModels.filter(m => m.test_ok === false);
-        const latestTestedAt = testedModels
-          .map(m => m.test_tested_at)
-          .filter(Boolean)
-          .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] || null;
-        const avgLatency = this._averageMetric(successModels.map(m => m.test_latency_ms));
-        const avgTps = this._averageMetric(successModels.map(m => m.test_tokens_per_second));
+        const total = models.length;
+        let tested = 0, success = 0, failed = 0;
+        let latSum = 0, latCount = 0, tpsSum = 0, tpsCount = 0;
+        let latestMs = -Infinity, latestTestedAt = null;
+        for (let i = 0; i < total; i++) {
+          const m = models[i];
+          if (!m) continue;
+          if (m.test_ok === true || m.test_ok === false) {
+            tested++;
+            if (m.test_ok === true) success++; else failed++;
+          }
+          if (m.test_ok === true) {
+            const lat = Number(m.test_latency_ms);
+            if (Number.isFinite(lat)) { latSum += lat; latCount++; }
+            const tps = Number(m.test_tokens_per_second);
+            if (Number.isFinite(tps)) { tpsSum += tps; tpsCount++; }
+          }
+          if (m.test_tested_at) {
+            const ts = Date.parse(m.test_tested_at);
+            if (Number.isFinite(ts) && ts > latestMs) { latestMs = ts; latestTestedAt = m.test_tested_at; }
+          }
+        }
+        const avgLatency = latCount ? latSum / latCount : null;
+        const avgTps = tpsCount ? tpsSum / tpsCount : null;
         const summary = {
-          total: models.length,
-          tested: testedModels.length,
-          success: successModels.length,
-          failed: failedModels.length,
-          untested: Math.max(models.length - testedModels.length, 0),
+          total,
+          tested,
+          success,
+          failed,
+          untested: Math.max(total - tested, 0),
           avg_latency_ms: avgLatency == null ? null : Math.round(avgLatency),
           avg_tokens_per_second: avgTps == null ? null : Math.round(avgTps * 10) / 10,
           latest_tested_at: latestTestedAt
@@ -233,9 +248,9 @@
       target.test_tested_at = testedAt;
     },
 
-    _refreshProviderTestSummary(team, provider) {
+    _refreshProviderTestSummary(team, provider, precomputedSummary = null) {
       if (!team || !provider) return;
-      const summary = this._computeProviderTestSummary(provider);
+      const summary = precomputedSummary || this._computeProviderTestSummary(provider);
       const formatted = this._formatProviderTestSummary(summary);
       const escape = value => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
         ? CSS.escape(String(value))

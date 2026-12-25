@@ -87,6 +87,7 @@
       this.view = config.view || 'providers';
       this.resultText = '';
       this._searchTimer = null;
+      this._stickyRaf = 0;
       this._searchDebounceMs = Math.max(0, Number(config.searchDebounceMs ?? 260) || 0);
       this._observer = null;
       this._sentinel = null;
@@ -102,7 +103,7 @@
         if (this._measureStickyTop() !== prev) this._initStickyObserver();
         else this.recheckSticky();
       };
-      this._onScroll = this.recheckSticky.bind(this);
+      this._onScroll = () => this._scheduleStickyCheck();
     }
 
     mount() {
@@ -117,6 +118,10 @@
 
     destroy() {
       clearTimeout(this._searchTimer);
+      if (this._stickyRaf) {
+        (global.cancelAnimationFrame || clearTimeout)(this._stickyRaf);
+        this._stickyRaf = 0;
+      }
       this._observer?.disconnect?.();
       this._observer = null;
       this._sentinel?.remove?.();
@@ -155,26 +160,31 @@
       const field = (this.config.advancedFields || []).find(f => f.key === key);
       const allLabel = field?.allLabel ? this.t(field.allLabel) : this.t('全部');
       const allValue = this.defaults[key] ?? '';
-      const opts = [
-        `<blora-option value="${esc(allValue)}">${esc(allLabel)}</blora-option>`,
-        ...this.optionsMap[key].map(item => {
-          const val = typeof item === 'string' ? item : String(item.value ?? '');
-          const lbl = typeof item === 'string' ? item : String(item.label ?? val);
-          return `<blora-option value="${esc(val)}"${optionIconAttr(item, { fallback: key === 'model_id' || key === 'series' })}>${esc(lbl)}</blora-option>`;
-        })
-      ];
-      // 保留当前选中值（即使暂不在列表内也不丢失）
       const cur = String(this.state[key] ?? '');
+      let currentLabel = '';
+      const parts = [`<blora-option value="${esc(allValue)}">${esc(allLabel)}</blora-option>`];
+      for (const item of this.optionsMap[key]) {
+        const val = typeof item === 'string' ? item : String(item.value ?? '');
+        const lbl = typeof item === 'string' ? item : String(item.label ?? val);
+        if (val === cur) currentLabel = lbl;
+        parts.push(`<blora-option value="${esc(val)}"${optionIconAttr(item, { fallback: key === 'model_id' || key === 'series' })}>${esc(lbl)}</blora-option>`);
+      }
+      // 保留当前选中值（即使暂不在列表内也不丢失）
       if (cur && cur !== String(allValue) && !this.optionsMap[key].some(i => String(typeof i === 'string' ? i : i.value) === cur)) {
         const fallbackIcon = key === 'model_id' || key === 'series'
           ? ` data-icon="${safeIcon(global.ModelIcon?.GENERIC_MODEL_ICON) || '/icons/series/generic-model.svg'}"`
           : '';
-        opts.push(`<blora-option value="${esc(cur)}"${fallbackIcon}>${esc(cur)}</blora-option>`);
+        parts.push(`<blora-option value="${esc(cur)}"${fallbackIcon}>${esc(cur)}</blora-option>`);
+        currentLabel = cur;
       }
-      select.innerHTML = opts.join('');
+      const optsHtml = parts.join('');
+      const placeholder = currentLabel || allLabel;
+      const prev = select._mlOptionsCache;
+      if (prev && prev.html === optsHtml && prev.cur === cur) return;
+      select._mlOptionsCache = { html: optsHtml, cur, placeholder };
+      select.innerHTML = optsHtml;
       global.BloraSelectIcons?.setOptions?.(select, this.optionsMap[key]);
-      const currentOption = [...select.querySelectorAll('blora-option')].find(opt => opt.getAttribute('value') === cur);
-      select.setAttribute('placeholder', currentOption?.textContent.trim() || allLabel);
+      select.setAttribute('placeholder', placeholder);
       select.value = cur;
       this.renderActiveBar();
     }
@@ -337,6 +347,7 @@
           </div>
         </div>
       `;
+      this._anchorEl = this.container.querySelector('.ml-filter-anchor');
       if (this.config.sticky !== false) {
         this.container.classList?.add?.('ml-filter-host--sticky');
         this._ensureStickySentinel();
@@ -369,22 +380,26 @@
         const key = btn.dataset.mlChipKey;
         const val = btn.dataset.mlChipVal;
         const active = String(this.state[key] ?? '') === String(val);
-        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-        btn.classList.toggle('is-active', active);
+        const nextPressed = active ? 'true' : 'false';
+        if (btn.getAttribute('aria-pressed') !== nextPressed) btn.setAttribute('aria-pressed', nextPressed);
+        if (btn.classList.contains('is-active') !== active) btn.classList.toggle('is-active', active);
       });
       const advCount = this.countAdvancedActive();
       const moreBtn = this.container.querySelector('[data-ml-action="toggle-more"]');
       const badge = this.container.querySelector('.ml-filter-more-badge');
       if (moreBtn) {
-        moreBtn.setAttribute('aria-expanded', String(this.advancedOpen));
-        moreBtn.setAttribute('aria-pressed', String(this.advancedOpen || advCount > 0));
+        const expanded = String(this.advancedOpen);
+        const pressed = String(this.advancedOpen || advCount > 0);
+        if (moreBtn.getAttribute('aria-expanded') !== expanded) moreBtn.setAttribute('aria-expanded', expanded);
+        if (moreBtn.getAttribute('aria-pressed') !== pressed) moreBtn.setAttribute('aria-pressed', pressed);
       }
       if (badge) {
-        badge.textContent = String(advCount);
-        badge.hidden = advCount === 0;
+        const text = String(advCount);
+        if (badge.textContent !== text) badge.textContent = text;
+        if (badge.hidden !== (advCount === 0)) badge.hidden = advCount === 0;
       }
       const advPanel = this.container.querySelector('.ml-filter-advanced');
-      if (advPanel) advPanel.hidden = !this.advancedOpen;
+      if (advPanel && advPanel.hidden !== !this.advancedOpen) advPanel.hidden = !this.advancedOpen;
       this.renderActiveBar();
     }
 
@@ -394,8 +409,11 @@
       const bar = this.container?.querySelector('.ml-filter-result-bar');
       if (!bar) return;
       const active = this.hasActiveFilters();
-      // Count-only toolbars have no unfiltered state tied to a reset action.
-      bar.hidden = this.config.showReset === false ? !this.resultText : !active;
+      const barHidden = this.config.showReset === false ? !this.resultText : !active;
+      const stateKey = `${barHidden}|${this.resultText}|${active}`;
+      if (bar._mlActiveStateKey === stateKey) return;
+      bar._mlActiveStateKey = stateKey;
+      bar.hidden = barHidden;
       const count = bar.querySelector('.ml-filter-result-count');
       if (count) { count.hidden = !this.resultText; count.textContent = this.resultText || ''; }
       const clearBtn = bar.querySelector('[data-ml-action="reset"]');
@@ -539,19 +557,30 @@
     }
 
     _isVisibleForSticky() {
-      const anchor = this.container?.querySelector('.ml-filter-anchor');
+      const anchor = this._anchorEl?.isConnected ? this._anchorEl : this.container?.querySelector('.ml-filter-anchor');
+      this._anchorEl = anchor || null;
       if (!anchor || anchor.offsetParent === null) return false;
       const rect = anchor.getBoundingClientRect();
       return rect.width > 0;
     }
 
+    _scheduleStickyCheck() {
+      if (this._stickyRaf) return;
+      const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame.bind(window) : (fn => setTimeout(fn, 16));
+      this._stickyRaf = raf(() => {
+        this._stickyRaf = 0;
+        this.recheckSticky();
+      });
+    }
+
     recheckSticky() {
       if (this.config.sticky === false) {
-        this._setSticky(false);
+        this._applySticky(false);
         return;
       }
-      if (!this._isVisibleForSticky()) {
-        this._setSticky(false);
+      const visible = this._isVisibleForSticky();
+      if (!visible) {
+        this._applySticky(false);
         return;
       }
       const sentinel = this._ensureStickySentinel();
@@ -559,7 +588,7 @@
       const top = this._stickyTop ?? this._measureStickyTop();
       const sRect = sentinel.getBoundingClientRect();
       const hostRect = this.container.getBoundingClientRect();
-      this._setSticky(sRect.bottom <= top + 0.5 && hostRect.bottom > top + 4);
+      this._applySticky(sRect.bottom <= top + 0.5 && hostRect.bottom > top + 4);
     }
 
     _initStickyObserver() {
@@ -578,7 +607,10 @@
     }
 
     _setSticky(flag) {
-      const next = !!flag && this._isVisibleForSticky();
+      this._applySticky(!!flag && this._isVisibleForSticky());
+    }
+
+    _applySticky(next) {
       if (next === this.sticky) return;
       this.sticky = next;
       const shell = this.container?.querySelector('.ml-filter-shell');

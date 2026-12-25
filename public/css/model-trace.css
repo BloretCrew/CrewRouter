@@ -11,8 +11,8 @@ blora-select.trace-select { width: 100%; }
 .trace-task small, .trace-latest { color: var(--muted-foreground); font-size: 12px; }
 .trace-latest:empty { display: none; }
 /* Blora cards establish containment; lift the open menu above following cards. */
-.blora-model-library .model-library-item:has(.blora-dropdown[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
-.blora-model-library .model-library-provider:has(.blora-dropdown[data-open]) { position: relative; z-index: var(--blora-z-dropdown, 1000); }
+.blora-model-library .model-library-item[data-blora-dropdown-layer="open"] { z-index: var(--blora-z-dropdown, 1000); }
+.blora-model-library .model-library-provider[data-blora-dropdown-layer="open"] { position: relative; z-index: var(--blora-z-dropdown, 1000); }
 .trace-error { color: var(--destructive); margin: 12px 0; overflow-wrap: anywhere; }
 .trace-dialog { max-height: 70dvh; overflow-y: auto; padding: 4px; line-height: 1.6; }
 .trace-dialog label, .trace-challenge label { display: grid; gap: 8px; margin: 12px 0; }
