@@ -409,7 +409,7 @@ async function main() {
     assert.deepEqual([...new Set(newModelFetchCalls)].sort(), ['litellm', 'models_dev', 'openrouter', 'p:p_nm', 'vercel'], 'refreshes public sources and only the new models provider catalog');
     const newState = async id => (await pool.query('SELECT model_multiplier,billing_mode,model_price,fixed_billing_unit,automatic_billing_rates_enabled,automatic_billing_rates_managed FROM models WHERE id=$1', [id])).rows[0];
     const ratioState = await newState('nm_ratio');
-    assert.equal(Number(ratioState.model_multiplier), 3);
+    assert.equal(Number(ratioState.model_multiplier), 2.2, '无缓存报价按 0.5 输入 + 0.4 缓存(回退输入价) + 0.1 输出配比估算');
     assert.equal(ratioState.automatic_billing_rates_enabled, true);
     assert.equal(ratioState.automatic_billing_rates_managed, true);
     const freeState = await newState('nm_free');

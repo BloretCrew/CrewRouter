@@ -1034,6 +1034,18 @@ function calculateTargetMultiplier(upstreamCostCny, weightedTokens) {
   return Number.isFinite(target) && target <= 10000 ? target : null;
 }
 
+function modelSeedBasename(model) {
+  return parseModelIdentifier(model.upstream_model_id || model.name || model.id)?.name
+    || canonicalModelName(model.name || model.id);
+}
+
+function medianNumber(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
   const filterByIds = Array.isArray(modelIds);
   const targetSql = "SELECT m.id,m.name,m.alias,m.series,m.icon_url,m.provider AS provider_id,p.name AS provider_name,p.base_url AS provider_base_url,m.upstream_model_id,m.model_multiplier,m.cache_multiplier,m.image_ratio,m.billing_mode,m.model_price,m.fixed_billing_unit,m.automatic_billing_rates_enabled,m.automatic_billing_rates_managed FROM models m LEFT JOIN providers p ON p.id=m.provider WHERE m.enabled=TRUE"
@@ -1047,6 +1059,8 @@ async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
   const sourceStatusResult = await db.query('SELECT source,status,error,last_checked_at FROM billing_rate_source_status');
   const sourceStatuses = new Map(sourceStatusResult.rows.map(row => [row.source, row.status]));
   const previews = [];
+  const usagePeers = [];
+  const seedItems = [];
   for (const model of modelsResult.rows) {
     const currentMultiplier = model.model_multiplier == null ? 1 : Number(model.model_multiplier);
     const currentCacheMultiplier = normalizeCacheMultiplier(model.cache_multiplier);
@@ -1175,22 +1189,26 @@ async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
       previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null });
       continue;
     }
-    let target = null;
-    let estimate = 'usage';
-    if (weightedTokens > 0) target = targetFromUsage;
-    else {
-      target = inputPriceCny / 2 + outputPriceCny / 2;
-      estimate = '50_50_initial';
-    }
-    if (target == null || !Number.isFinite(target) || target < 0 || target > 10000) { previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null }); continue; }
     const current = currentMultiplier;
     const isInitial = model.automatic_billing_rates_managed !== true;
     const proposedCacheMultiplier = calculateCacheMultiplier(quote);
     const maxChange = settings.billing_rates_max_change_percent / 100;
-    const applied = isInitial ? target : current === 0 ? 0 : (target > current
-      ? Math.min(target, current * (1 + maxChange))
-      : Math.max(target, current * (1 - maxChange)));
-    previews.push({
+    const applyChangeCap = value => isInitial ? value : current === 0 ? 0 : (value > current
+      ? Math.min(value, current * (1 + maxChange))
+      : Math.max(value, current * (1 - maxChange)));
+    let target = null;
+    let estimate = 'usage';
+    if (weightedTokens > 0) {
+      target = targetFromUsage;
+      if (target != null && inputPriceCny + outputPriceCny > 0) {
+        usagePeers.push({ model_id: model.id, basename: modelSeedBasename(model), target, basis: inputPriceCny + outputPriceCny });
+      }
+    } else {
+      estimate = 'seed_pending';
+    }
+    if (weightedTokens > 0 && (target == null || !Number.isFinite(target) || target < 0 || target > 10000)) { previews.push({ model_id: model.id, name: model.name, ...modelIdentity, series_icon_url: seriesIconUrl, status: 'missing_usage', reason: '窗口内没有可用加权用量', current_multiplier: currentMultiplier, current_cache_multiplier: currentCacheMultiplier, proposed_cache_multiplier: null }); continue; }
+    const applied = weightedTokens > 0 ? applyChangeCap(target) : current;
+    const item = {
       model_id: model.id,
       name: model.name,
       ...modelIdentity,
@@ -1224,7 +1242,43 @@ async function calculateModelTargets(db, settings, { modelIds = null } = {}) {
       proposed_cache_multiplier: proposedCacheMultiplier,
       change_percent: current === 0 ? null : (applied / current - 1) * 100,
       zero_multiplier_requires_confirmation: current === 0,
-    });
+      seed_peer_count: 0,
+    };
+    previews.push(item);
+    if (weightedTokens <= 0) {
+      seedItems.push({ item, basename: modelSeedBasename(model), basis: inputPriceCny + outputPriceCny, inputPriceCny, cachedPriceCny, outputPriceCny, current, applyChangeCap });
+    }
+  }
+  // 无用量种子优先参考同型号有量模型的用量拟合目标（中位数抗离群，按报价水平缩放）；
+  // 无同类样本时退回体现缓存折价的默认配比，不再按 50% 全价输出估算。
+  for (const seed of seedItems) {
+    let target;
+    let estimate;
+    let peerCount = 0;
+    if (seed.basis === 0) {
+      target = 0;
+      estimate = 'free_quote_initial';
+    } else {
+      const scaledPeers = usagePeers
+        .filter(peer => peer.basename === seed.basename && peer.target > 0)
+        .map(peer => peer.target * (seed.basis / peer.basis))
+        .filter(value => Number.isFinite(value) && value >= 0);
+      const peerMedian = medianNumber(scaledPeers);
+      if (peerMedian != null) {
+        target = peerMedian;
+        estimate = 'peer_usage_initial';
+        peerCount = scaledPeers.length;
+      } else {
+        target = 0.5 * seed.inputPriceCny + 0.4 * seed.cachedPriceCny + 0.1 * seed.outputPriceCny;
+        estimate = 'cache_mix_initial';
+      }
+    }
+    const applied = seed.applyChangeCap(target);
+    seed.item.estimate = estimate;
+    seed.item.target_multiplier = target;
+    seed.item.proposed_multiplier = applied;
+    seed.item.change_percent = seed.current === 0 ? null : (applied / seed.current - 1) * 100;
+    seed.item.seed_peer_count = peerCount;
   }
   return previews;
 }

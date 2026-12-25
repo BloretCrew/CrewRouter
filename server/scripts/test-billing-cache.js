@@ -79,25 +79,25 @@ test('normalizeCacheMultiplier clamps and defaults', () => {
   assert.equal(normalizeCacheMultiplier(-1), 1);
 });
 
-test('expected multiplier follows 倍率 × (1 − hitRate × (1 − cache))', () => {
+test('expected multiplier equals billing multiplier without double cache discount', () => {
   const noData = computeExpectedMultiplier(1.5, 0.1, undefined);
   assert.equal(noData.expected, 1.5);
 
-  // 默认缓存倍率 1（标准倍率）：预期倍率恒等于计费倍率
   const defaultCache = computeExpectedMultiplier(1.5, undefined, 0.6);
   assert.equal(defaultCache.cache, 1);
   assert.equal(defaultCache.expected, 1.5);
 
   const halfHits = computeExpectedMultiplier(1, 0.1, 0.5);
-  assert.ok(Math.abs(halfHits.expected - 0.55) < 1e-12);
+  assert.equal(halfHits.expected, 1);
+  assert.equal(halfHits.rate, 0.5, '命中率仍作为参考信息保留');
 
   const freeCache = computeExpectedMultiplier(2, 0, 0.5);
-  assert.equal(freeCache.expected, 1);
+  assert.equal(freeCache.expected, 2, '不再对计费倍率二次乘缓存折扣');
 
   const unlimited = computeExpectedMultiplier(0, 0.1, 0.8);
   assert.equal(unlimited.expected, 0);
 
   const clamped = computeExpectedMultiplier(1, 0.1, 1.7);
   assert.equal(clamped.rate, 1);
-  assert.ok(Math.abs(clamped.expected - 0.1) < 1e-12);
+  assert.equal(clamped.expected, 1);
 });

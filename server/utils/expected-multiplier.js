@@ -3,7 +3,10 @@
 /**
  * 预期倍率（展示专用）。
  *
- * 预期倍率 = 计费倍率 × (1 − 缓存命中率 × (1 − 缓存命中倍率))
+ * 计费公式 weighted_tokens = (未缓存输入 + 缓存输入 × 缓存命中倍率 + 输出) × 计费倍率
+ * 已经在加权 Token 内应用了缓存折扣，且自动倍率的计费倍率也是按含缓存权重的加权 Token 拟合的；
+ * 展示层再乘一次 (1 − 命中率 × (1 − 缓存倍率)) 会造成重复折扣，把高缓存命中模型压到接近 0。
+ * 因此预期倍率与计费倍率保持一致，缓存命中率仅作为参考信息在提示中展示。
  *
  * 缓存命中率取最近 30 天 usage_records 的 token 加权平均：
  *   hitRate = Σ cached_tokens / Σ prompt_tokens
@@ -48,15 +51,14 @@ async function getModelCacheHitRates(db) {
 }
 
 /**
- * 由计费倍率、缓存命中倍率与命中率算出预期倍率。
- * 倍率为 0（无限制）时预期倍率也为 0；命中率缺失视为 0（预期 = 计费倍率）。
+ * 展示用预期倍率与计费倍率一致（缓存折扣已在计费公式内生效一次，不重复折算）。
+ * 仍返回归一化后的缓存倍率与命中率供提示框参考。
  */
 function computeExpectedMultiplier(modelMultiplier, cacheMultiplier, hitRate) {
   const base = normalizeModelMultiplier(modelMultiplier);
   const cache = normalizeCacheMultiplier(cacheMultiplier);
   const rate = Number.isFinite(hitRate) ? Math.min(Math.max(hitRate, 0), 1) : 0;
-  const expected = base === 0 ? 0 : base * (1 - rate * (1 - cache));
-  return { base, cache, rate, expected };
+  return { base, cache, rate, expected: base };
 }
 
 /**

@@ -515,6 +515,57 @@ test('automatic target calculation keeps fresh quotes from every source in the p
   assert.deepEqual(preview.quotes.map(quote => quote.eligible_for_fit), [true, true]);
 });
 
+test('no-usage seed uses price-scaled peer usage median and cache-aware fallback', async () => {
+  const rates = require('../utils/automatic-billing-rates');
+  const modelRows = [
+    { id: 'peer-a', name: 'peer-a', upstream_model_id: 'vendor-a/deepseek-flash', provider_id: 'p1', model_multiplier: 0.5, automatic_billing_rates_managed: true },
+    { id: 'peer-b', name: 'peer-b', upstream_model_id: 'vendor-b/deepseek-flash', provider_id: 'p2', model_multiplier: 1, automatic_billing_rates_managed: true },
+    { id: 'peer-c', name: 'peer-c', upstream_model_id: 'vendor-c/deepseek-flash', provider_id: 'p3', model_multiplier: 2, automatic_billing_rates_managed: true },
+    { id: 'unused-same', name: 'unused-same', upstream_model_id: 'deepseek-flash', provider_id: 'p4', model_multiplier: 1, automatic_billing_rates_managed: false },
+    { id: 'unused-fallback', name: 'unused-fallback', upstream_model_id: 'unique-no-peer', provider_id: 'p5', model_multiplier: 1, automatic_billing_rates_managed: false },
+    { id: 'unused-free', name: 'unused-free', upstream_model_id: 'free-model-x', provider_id: 'p6', model_multiplier: 1, automatic_billing_rates_managed: false },
+  ];
+  const quotesByModel = {
+    'peer-a': { source: 'p:p1', provider_id: 'p1', currency: 'CNY', input_price: 2, output_price: 4 },
+    'peer-b': { source: 'p:p2', provider_id: 'p2', currency: 'CNY', input_price: 4, output_price: 8 },
+    'peer-c': { source: 'p:p3', provider_id: 'p3', currency: 'CNY', input_price: 2, output_price: 4 },
+    'unused-same': { source: 'p:p4', provider_id: 'p4', currency: 'CNY', input_price: 2, output_price: 4, cached_input_price: 0.1 },
+    'unused-fallback': { source: 'p:p5', provider_id: 'p5', currency: 'CNY', input_price: 1, output_price: 4, cached_input_price: 0.2 },
+    'unused-free': { source: 'p:p6', provider_id: 'p6', currency: 'CNY', input_price: 0, output_price: 0 },
+  };
+  const usageByModel = {
+    'peer-a': { prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }, // target 2, basis 6 -> scaled 2
+    'peer-b': { prompt_tokens: 1000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }, // cost 4 -> target 4, basis 12 -> scaled 2
+    'peer-c': { prompt_tokens: 5000000, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 1000000 }, // cost 10 -> target 10 outlier
+    'unused-same': { prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 },
+    'unused-fallback': { prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 },
+    'unused-free': { prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, image_tokens: 0, weighted_tokens: 0 },
+  };
+  const db = {
+    async query(sql, params) {
+      if (sql.includes('SELECT m.id,m.name')) return { rows: modelRows };
+      if (sql.includes('FROM billing_rate_quotes')) {
+        const q = quotesByModel[params[0]];
+        return { rows: [{ ...q, fetched_at: new Date().toISOString() }] };
+      }
+      if (sql.includes('FROM billing_rate_exchange_rates')) return { rows: [] };
+      if (sql.includes('FROM usage_records')) return { rows: [usageByModel[params[0]]] };
+      return { rows: [] };
+    },
+  };
+  const previews = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
+  const byId = Object.fromEntries(previews.map(item => [item.model_id, item]));
+  assert.equal(byId['unused-same'].estimate, 'peer_usage_initial');
+  assert.equal(byId['unused-same'].target_multiplier, 2, 'peer targets normalize to quote price and median rejects outlier 10');
+  assert.equal(byId['unused-same'].proposed_multiplier, 2, 'initial unmanaged seed applies full target without 10% cap');
+  assert.equal(byId['unused-same'].seed_peer_count, 3);
+  assert.equal(byId['unused-fallback'].estimate, 'cache_mix_initial');
+  assert.ok(Math.abs(byId['unused-fallback'].target_multiplier - 0.98) < 1e-12, '0.5*1 + 0.4*0.2 + 0.1*4 = 0.98');
+  assert.equal(byId['unused-fallback'].seed_peer_count, 0);
+  assert.equal(byId['unused-free'].estimate, 'free_quote_initial');
+  assert.equal(byId['unused-free'].proposed_multiplier, 0);
+});
+
 test('price preview marks incomplete or unconvertible quotes as ineligible', async () => {
   const rates = require('../utils/automatic-billing-rates');
   const db = {
@@ -558,7 +609,7 @@ test('initial preview proposes and applies the target when current multiplier is
           if (sql.includes("SELECT value FROM settings WHERE key='billing_rates_pending_preview'")) return { rows: [{ value: storedPreview }] };
           if (sql.includes('SELECT id,COALESCE(model_multiplier,1)')) return { rows: [{ id: 'zero-model', model_multiplier: 0, automatic_billing_rates_enabled: false }] };
           if (sql.includes('UPDATE models SET model_multiplier=')) {
-            assert.equal(params[1], 3);
+            assert.equal(params[1], 2.2, '无缓存报价时缓存价回退输入价：0.5*2 + 0.4*2 + 0.1*4 = 2.2');
             assert.equal(params[3], null, 'without a cache price the existing cache multiplier is preserved');
             return { rowCount: 1 };
           }
@@ -570,7 +621,7 @@ test('initial preview proposes and applies the target when current multiplier is
     },
   };
   const models = await rates.calculateModelTargets(db, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 });
-  assert.equal(models[0].proposed_multiplier, 3);
+  assert.equal(models[0].proposed_multiplier, 2.2, '当前倍率为 0 的初次预览仍直接采用完整种子目标，不受 10% 上限限制');
   const preview = { generated_at: 'preview-zero', models };
   storedPreview = preview;
   await rates.applyPreview(db, preview, true);

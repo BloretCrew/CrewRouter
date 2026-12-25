@@ -122,7 +122,7 @@ async _expandLibraryProvidersInitial(container) {
           ${this._renderModelBenchmarkRankings(model)}
           <div class="model-library-item-price">
             <span class="model-price-item">
-              <span class="model-price-label">${t('预期倍率')}</span>
+              <span class="model-price-label">${t('计费倍率')}</span>
               ${this._renderModelMultiplierTip(model)}
             </span>
           </div>
@@ -301,7 +301,9 @@ async _expandLibraryProvidersInitial(container) {
           if (!Number.isNaN(date.getTime())) notes.push(t('上次调整') + ' ' + date.toLocaleString());
         }
       }
-      if (details.estimate === '50_50_initial') notes.push(t('新模型按输入/输出均价估算初始倍率'));
+      if (details.estimate === 'peer_usage_initial') notes.push(t('新模型参考同型号其他模型的用量拟合倍率估算初始值'));
+      else if (details.estimate === 'cache_mix_initial' || details.estimate === '50_50_initial') notes.push(t('新模型按含缓存的默认输入输出配比估算初始倍率'));
+      else if (details.estimate === 'free_quote_initial') notes.push(t('报价免费，初始倍率设为 0'));
       if (notes.length) rows.push(`<span class="ml-mult-tip-note">${escapeHtml(notes.join(' · '))}</span>`);
       return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>
         ${showPrices ? `<button type="button" class="ml-mult-value">${escapeHtml(text)}</button>` : `<span class="ml-mult-value">${escapeHtml(text)}</span>`}
