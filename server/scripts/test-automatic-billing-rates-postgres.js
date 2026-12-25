@@ -58,7 +58,7 @@ async function main() {
       quotes: source.id === 'p:p1' ? [{ model_id: 'm_disabled', upstream_model_id: 'upstream-disabled', currency: 'CNY', unit: 'per_million_tokens', input: 3, output: 5 }] : [],
       status: 'ok', error: null,
     }) });
-    assert.deepEqual(disabledSync.updatedSources, ['p:p1', 'openrouter', 'models_dev', 'alias']);
+    assert.deepEqual(disabledSync.updatedSources, ['p:p1', 'openrouter', 'models_dev', 'litellm', 'vercel', 'alias']);
     assert.equal((await pool.query("SELECT input_price FROM billing_rate_quotes WHERE model_id='m_disabled' AND source='p:p1'")).rows[0].input_price, '3.0000000000', 'prices continue syncing while automatic multiplier updates are disabled');
     assert.equal((await pool.query("SELECT model_multiplier FROM models WHERE id='m_disabled'")).rows[0].model_multiplier, multiplierBeforeDisabledSync, 'disabled price sync does not change model multipliers');
     assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_multiplier_history WHERE model_id='m_disabled'")).rows[0].count, 0);
@@ -329,11 +329,52 @@ async function main() {
     await pool.query("UPDATE providers SET billing_rates_url='' WHERE id='p1'");
     await pool.query('UPDATE billing_rate_quotes SET input_price=999 WHERE model_id=\'m_gradual\' AND source=\'p:p1\'');
     await pool.query("UPDATE billing_rate_source_status SET status='ok',last_checked_at=NOW(),last_attempt_at=NOW() WHERE source='p:p1'");
-    await syncPriceQuotes(isolatedDb, { fetchSource: async () => { throw new Error('cleared providers must not be fetched'); } });
+    await syncPriceQuotes(isolatedDb, { fetchSource: async source => {
+      if (source.provider_id) throw new Error('cleared providers must not be fetched');
+      return { quotes: [], status: 'ok', error: null };
+    } });
     assert.equal((await pool.query("SELECT COUNT(*)::int AS count FROM billing_rate_quotes WHERE source='p:p1'")).rows[0].count, 0,
       'clearing a provider catalog removes its stale quotes');
     const clearedPreview = (await calculateModelTargets(isolatedDb, { billing_rates_window_days: 30, billing_rates_max_change_percent: 10 })).find(item => item.model_id === 'm_gradual');
     assert.notEqual(clearedPreview.source, 'p:p1', 'a cleared provider source cannot drive a multiplier');
+    // LiteLLM 与 Vercel AI Gateway 兜底报价源的格式转换、型号匹配与优先级。
+    const { normalizeLitellmPayload, normalizeVercelGatewayPayload, quoteRowsFromPayload, selectQuote } = require('../utils/automatic-billing-rates');
+    const litellmEntries = normalizeLitellmPayload({
+      sample_spec: { input_cost_per_token: 'not-a-number' },
+      'azure/gpt-image-2.6-flare': { input_cost_per_token: 0.000009, output_cost_per_image_token: 0.00005 },
+      'gpt-image-2.6-flare': { input_cost_per_token: 0.000005, output_cost_per_image_token: 0.00003, cache_read_input_token_cost: 0.00000125 },
+      'opencode_go/kimi-k3.2-flash': { input_cost_per_token: 0.0000003, output_cost_per_token: 0.0000012, cache_read_input_token_cost: 0.000000006 },
+    });
+    const fallbackModels = [
+      { id: 'fallback-flare', upstream_model_id: 'gpt-image-2.6-flare' },
+      { id: 'fallback-kimi', upstream_model_id: 'kimi-k3.2-flash' },
+    ];
+    const litellmRows = quoteRowsFromPayload('litellm', litellmEntries, fallbackModels);
+    assert.equal(litellmRows.length, 2);
+    const litellmFlare = litellmRows.find(row => row.model_id === 'fallback-flare');
+    assert.equal(litellmFlare.input, 5);
+    assert.equal(litellmFlare.output, 30, 'bare LiteLLM image quote beats prefixed azure duplicate via unprefixed-first order');
+    assert.equal(litellmFlare.cached_input, 1.25);
+    const litellmKimi = litellmRows.find(row => row.model_id === 'fallback-kimi');
+    assert.equal(litellmKimi.input, 0.3);
+    assert.equal(litellmKimi.output, 1.2);
+    assert.ok(Math.abs(litellmKimi.cached_input - 0.006) < 1e-12);
+    const vercelRows = quoteRowsFromPayload('vercel', normalizeVercelGatewayPayload({ data: [
+      { id: 'openai/gpt-image-2.6-flare', pricing: { input: '0.000005', output: '0.00003', input_cache_read: '0.00000125' } },
+      { id: 'vendor/no-price', pricing: {} },
+    ] }), fallbackModels);
+    assert.equal(vercelRows.length, 1);
+    assert.equal(vercelRows[0].input, 5);
+    assert.equal(vercelRows[0].output, 30);
+    assert.equal(vercelRows[0].cached_input, 1.25);
+    const prioNow = new Date().toISOString();
+    const mkQuote = (source, price) => ({ source, provider_id: null, currency: 'USD', unit: 'per_million_tokens', input_price: price, output_price: price, cached_input_price: null, image_input_price: null, fetched_at: prioNow });
+    const fx = new Map([['USD', { rate: 7 }]]);
+    assert.equal(selectQuote([mkQuote('vercel', 1), mkQuote('litellm', 2), mkQuote('models_dev', 3), mkQuote('openrouter', 4)], fx, new Map()).quote.input_price, 4, 'openrouter preferred over fallback sources');
+    assert.equal(selectQuote([mkQuote('vercel', 1), mkQuote('litellm', 2), mkQuote('models_dev', 3)], fx, new Map()).quote.input_price, 3, 'models_dev preferred before litellm/vercel');
+    assert.equal(selectQuote([mkQuote('vercel', 1), mkQuote('litellm', 2)], fx, new Map()).quote.input_price, 2, 'litellm preferred before vercel');
+    assert.equal(selectQuote([mkQuote('vercel', 1)], fx, new Map()).quote.input_price, 1, 'vercel used as last-resort quote');
+
     // 新模型增量自动倍率：只处理指定的新模型，不影响存量倍率、全局周期或待审预览。
     const { runNewModelsAutomaticBillingRates } = require('../utils/automatic-billing-rates');
     await pool.query(`
@@ -365,7 +406,7 @@ async function main() {
     const newModelIds = ['nm_ratio', 'nm_free', 'nm_fixed', 'nm_missing', 'nm_disabled_model', 'nm_already_managed'];
     const newRun = await runNewModelsAutomaticBillingRates(pool, newModelIds, newModelDeps);
     assert.equal(newRun.updated, 3, 'only the three ready enabled new models are updated');
-    assert.deepEqual([...new Set(newModelFetchCalls)].sort(), ['models_dev', 'openrouter', 'p:p_nm'], 'refreshes public sources and only the new models provider catalog');
+    assert.deepEqual([...new Set(newModelFetchCalls)].sort(), ['litellm', 'models_dev', 'openrouter', 'p:p_nm', 'vercel'], 'refreshes public sources and only the new models provider catalog');
     const newState = async id => (await pool.query('SELECT model_multiplier,billing_mode,model_price,fixed_billing_unit,automatic_billing_rates_enabled,automatic_billing_rates_managed FROM models WHERE id=$1', [id])).rows[0];
     const ratioState = await newState('nm_ratio');
     assert.equal(Number(ratioState.model_multiplier), 3);

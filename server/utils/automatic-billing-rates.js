@@ -12,10 +12,16 @@ const { buildSeriesIndex, resolveModelSeriesIcon } = require('./model-series');
 const CURRENCY_CODES = new Set('AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD GBP GEL GHS GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'.split(' '));
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+const LITELLM_PRICING_URL = 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
+const VERCEL_GATEWAY_MODELS_URL = 'https://ai-gateway.vercel.sh/v1/models';
+// 报价优先级即数组顺序（selectQuote 在供应商自有目录之后按此顺序选源）：
+// OpenRouter / models_dev 在前，LiteLLM / Vercel AI Gateway 作为后续兜底。
 const PRICE_SOURCES = [
   { id: 'alias', label: '价格映射' },
   { id: 'openrouter', label: 'OpenRouter' },
   { id: 'models_dev', label: 'models.dev' },
+  { id: 'litellm', label: 'LiteLLM' },
+  { id: 'vercel', label: 'Vercel AI Gateway' },
 ];
 const ALIAS_SOURCE = PRICE_SOURCES[0];
 const ALIAS_SOURCE_ID = 'alias';
@@ -420,6 +426,54 @@ function normalizeModelsDevQuote(metadata, modelId) {
   };
 }
 
+function usdPerTokenToPerMillion(value) {
+  const amount = nonNegativeNumber(value);
+  if (amount == null) return null;
+  const scaled = amount * 1_000_000;
+  return Number.isFinite(scaled) ? Number(scaled.toFixed(10)) : null;
+}
+
+// 输出可直接交给 quoteRowsFromPayload 的标准化条目数组（单位：USD / 百万 Token）。
+function normalizeLitellmPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return [];
+  // 顶层裸键（如 gpt-image-2.6-flare）排在 azure/xxx 等供应商前缀键之前；
+  // 同名跨厂商价格有分歧时 quoteMatchesModel 会拒绝兜底匹配。
+  const keys = Object.keys(payload).sort((a, b) => (Number(a.includes('/')) - Number(b.includes('/'))) || a.localeCompare(b));
+  const entries = [];
+  for (const key of keys) {
+    if (key === 'sample_spec') continue;
+    const item = payload[key];
+    if (!item || typeof item !== 'object') continue;
+    const input = usdPerTokenToPerMillion(item.input_cost_per_token);
+    // 图像生成模型常只有 output_cost_per_image_token（每图像 Token 成本），同样按百万 Token 折算。
+    const output = usdPerTokenToPerMillion(item.output_cost_per_token ?? item.output_cost_per_image_token);
+    if (input == null || output == null) continue;
+    const cachedInput = item.cache_read_input_token_cost == null ? undefined : usdPerTokenToPerMillion(item.cache_read_input_token_cost);
+    if (cachedInput === null) continue;
+    entries.push({ id: key, currency: 'USD', unit: 'per_million_tokens', input, output, cached_input: cachedInput });
+  }
+  return entries;
+}
+
+function normalizeVercelGatewayPayload(payload) {
+  const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : null);
+  if (!list) return [];
+  const entries = [];
+  for (const item of list) {
+    const id = String(item?.id || '').trim();
+    const pricing = item?.pricing;
+    if (!id || !pricing || typeof pricing !== 'object') continue;
+    const input = usdPerTokenToPerMillion(pricing.input);
+    const output = usdPerTokenToPerMillion(pricing.output);
+    if (input == null || output == null) continue;
+    const cachedRaw = pricing.input_cache_read ?? pricing.cache_read ?? pricing.cached_input;
+    const cachedInput = cachedRaw == null ? undefined : usdPerTokenToPerMillion(cachedRaw);
+    if (cachedInput === null) continue;
+    entries.push({ id, currency: 'USD', unit: 'per_million_tokens', input, output, cached_input: cachedInput });
+  }
+  return entries;
+}
+
 function mapModelsDevModels(models, index, resolveMetadata = resolveModelMetadata) {
   return models.map(model => ({
     model,
@@ -778,6 +832,12 @@ async function fetchSourceQuotes(source, settings, models) {
     } else if (source.id === 'openrouter') {
       entries = parseJsonPayload(await fetchJson(OPENROUTER_MODELS_URL));
       if (!entries.length) throw new Error('OpenRouter 未返回模型列表');
+    } else if (source.id === 'litellm') {
+      entries = normalizeLitellmPayload(await fetchJson(LITELLM_PRICING_URL));
+      if (!entries.length) throw new Error('LiteLLM 未返回可识别的模型价格');
+    } else if (source.id === 'vercel') {
+      entries = normalizeVercelGatewayPayload(await fetchJson(VERCEL_GATEWAY_MODELS_URL));
+      if (!entries.length) throw new Error('Vercel AI Gateway 未返回可识别的模型价格');
     } else {
       const index = await fetchProvidersIndex();
       entries = mapModelsDevModels(models, index);
@@ -1545,4 +1605,4 @@ function stopAutomaticBillingRatesScheduler() {
   newModelQueues.clear();
 }
 
-module.exports = { PRICE_SOURCES, ALIAS_SOURCE_ID, FIXED_UNITS, readSettings, normalizeQuote, normalizeNewApiQuote, normalizePerMillion, normalizeModelsDevQuote, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, buildFixedQuote, fetchAliasQuotes, calculateTargetMultiplier, saveQuotes, clearProviderPriceSource, syncPriceQuotes, refreshConfiguredPriceSources, refreshModelAliases, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, runNewModelsAutomaticBillingRates, scheduleNewModelsAutomaticBillingRates, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };
+module.exports = { PRICE_SOURCES, ALIAS_SOURCE_ID, FIXED_UNITS, readSettings, normalizeQuote, normalizeNewApiQuote, normalizePerMillion, normalizeModelsDevQuote, normalizeLitellmPayload, normalizeVercelGatewayPayload, mapModelsDevModels, quoteRowsFromPayload, removeStaleQuoteRows, shouldRetryPriceSource, requiredCurrenciesFromQuotes, selectQuote, buildFixedQuote, fetchAliasQuotes, calculateTargetMultiplier, saveQuotes, clearProviderPriceSource, syncPriceQuotes, refreshConfiguredPriceSources, refreshModelAliases, calculateModelTargets, getPreviewInputFingerprint, buildPreview, applyPreview, runScheduledUpdate, runNewModelsAutomaticBillingRates, scheduleNewModelsAutomaticBillingRates, startAutomaticBillingRatesScheduler, stopAutomaticBillingRatesScheduler, schedulerTick };

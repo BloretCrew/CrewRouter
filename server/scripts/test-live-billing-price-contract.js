@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const proxyPool = require('../proxy-pool');
 const { fetchProvidersIndex, resolveModelMetadata } = require('../provider-lookup');
-const { normalizeModelsDevQuote, normalizeQuote } = require('../utils/automatic-billing-rates');
+const { normalizeModelsDevQuote, normalizeQuote, normalizeLitellmPayload, normalizeVercelGatewayPayload, quoteRowsFromPayload } = require('../utils/automatic-billing-rates');
 
 async function fetchJson(url) {
   const response = await proxyPool.pinnedFetch(url, {
@@ -48,6 +48,23 @@ async function main() {
   if (openRouterModel.pricing.input_cache_read != null) {
     assert.ok(openRouterQuote.cached_input > 0);
   }
+
+  const litellmPayload = await fetchJson('https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json');
+  const litellmRows = quoteRowsFromPayload('litellm', normalizeLitellmPayload(litellmPayload), [
+    { id: 'contract-litellm-image', upstream_model_id: 'gpt-image-2.6-flare' },
+    { id: 'contract-litellm-kimi', upstream_model_id: 'kimi-k3.2-flash' },
+  ]);
+  for (const modelId of ['contract-litellm-image', 'contract-litellm-kimi']) {
+    const row = litellmRows.find(item => item.model_id === modelId);
+    assert.ok(row && row.currency === 'USD' && row.input > 0 && row.output > 0, `LiteLLM must expose ${modelId} per-million USD quote`);
+  }
+
+  const vercelPayload = await fetchJson('https://ai-gateway.vercel.sh/v1/models');
+  const vercelRows = quoteRowsFromPayload('vercel', normalizeVercelGatewayPayload(vercelPayload), [
+    { id: 'contract-vercel-image', upstream_model_id: 'gpt-image-2.6-flare' },
+  ]);
+  assert.equal(vercelRows.length, 1, 'Vercel AI Gateway must expose gpt-image-2.6-flare quote');
+  assert.ok(vercelRows[0].input > 0 && vercelRows[0].output > 0);
 
   const exchangeData = await fetchJson('https://open.er-api.com/v6/latest/CNY');
   assert.equal(exchangeData.result, 'success');
