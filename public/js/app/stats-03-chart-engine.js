@@ -54,21 +54,27 @@
         || (window.innerWidth === 0 && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 640px)').matches);
     },
 
-    _applyStatsData(data) {
+    _applyStatsData(data, signature) {
       this._statsData = data;
-      this._statsDataSignature = JSON.stringify(data);
+      this._statsDataSignature = signature || JSON.stringify(data);
+      this._chartColorsCache = null;
+      this._statsStyleCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+      const tabRenderers = this._statsTabRenderers || {};
+      this._statsTabDirty = new Set(Object.keys(tabRenderers));
+      // 首屏只渲染可见的概览；其余 tab（图表较重）在首次切换到该 tab 时再渲染。
       this._renderStatsOverview();
       this._renderOverviewInsights();
-      this._renderDailyCharts();
-      this._renderHourlyChart();
-      this._renderModelCharts();
-      this._renderApiKeyChart();
-      this._renderSourceCharts();
-      this._renderDailyTable();
-      this._renderModelTable();
-      this._renderApiKeyTable();
-      this._renderSourceTable();
-      this._renderSourceModelTable();
+      this._statsTabDirty.delete('overview');
+      const activeTab = this._visibleStatsTab ? this._visibleStatsTab() : 'overview';
+      if (activeTab !== 'overview' && tabRenderers[activeTab]) {
+        if (typeof Chart !== 'undefined' || !this._statsChartPromise) {
+          this._renderStatsTabGroup(activeTab);
+        } else {
+          this._runWhenStatsChartReady(() => {
+            if (this._statsData === data) this._ensureStatsTabRendered(activeTab);
+          });
+        }
+      }
       if (this._mHealthMetric && this._mHealthMetric !== 'all') {
         this._renderMobileHealthDetail(this._mHealthMetric);
       }
@@ -102,7 +108,7 @@
           }
           return;
         }
-        this._applyStatsData(data);
+        this._applyStatsData(data, signature);
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
@@ -326,7 +332,8 @@
     _renderMobileHealthDetail(metricKey) {
       const host = document.getElementById('mHealthDetailPage');
       const d = this._statsData;
-      if (!host || !this._isMobileStatsViewport()) return;
+      // 移动端推入动画期间视口宽度可能瞬时变宽，详情容器已展开时按可见状态继续渲染。
+      if (!host || (host.hidden && !this._isMobileStatsViewport())) return;
       if (!d) {
         setHTML(host, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载数据...'))}</span></div>`);
         return;
@@ -857,11 +864,23 @@
     },
 
     _getChartColors() {
+      if (this._chartColorsCache) return this._chartColorsCache;
       const style = getComputedStyle(document.documentElement);
-      return {
+      this._chartColorsCache = {
         text: style.getPropertyValue('--muted-foreground').trim() || readCssVar('--text-muted-soft', '#94a3b8'),
         border: style.getPropertyValue('--border').trim() || 'rgba(148,163,184,0.1)'
       };
+      return this._chartColorsCache;
+    },
+
+    _statsStyleFor(scope) {
+      if (!this._statsStyleCache || typeof WeakMap !== 'function') return getComputedStyle(scope);
+      let style = this._statsStyleCache.get(scope);
+      if (!style) {
+        style = getComputedStyle(scope);
+        this._statsStyleCache.set(scope, style);
+      }
+      return style;
     },
 
     _destroyChart(name) {
@@ -872,7 +891,7 @@
       if (!canvasEl || typeof Chart === 'undefined') return null;
       // canvas 不认识 var(--x)，先按图表所在页面解析颜色；Liquid Glass 页再套玻璃图表外观
       const scope = canvasEl.closest?.('.page') || document.documentElement;
-      const style = getComputedStyle(scope);
+      const style = this._statsStyleFor(scope);
       const glass = !!scope.classList?.contains('lg-page');
       data = {
         ...data,

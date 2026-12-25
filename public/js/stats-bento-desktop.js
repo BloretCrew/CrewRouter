@@ -36,23 +36,26 @@
     return Math.max(min, Math.min(100, n));
   }
 
+  let _shDateFmt = null;
+  let _shHourFmt = null;
   function shanghaiDateStr(offsetDays) {
     const d = new Date(Date.now() + (offsetDays || 0) * 86400000);
-    return new Intl.DateTimeFormat('en-CA', {
+    _shDateFmt ||= new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Shanghai',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit'
-    }).format(d);
+    });
+    return _shDateFmt.format(d);
   }
 
   function shanghaiHourNow() {
-    const h = new Intl.DateTimeFormat('en-US', {
+    _shHourFmt ||= new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Shanghai',
       hour: '2-digit',
       hour12: false
-    }).format(new Date());
-    return parseInt(h, 10) % 24;
+    });
+    return parseInt(_shHourFmt.format(new Date()), 10) % 24;
   }
 
   function formatDayLabel(dateStr, todayStr, yesterdayStr) {
@@ -304,7 +307,7 @@
 
       if (typeof global.setHTML === 'function') global.setHTML(overlay, html);
       else overlay.innerHTML = html;
-      document.dispatchEvent(new Event('crewrouter:glass-content'));
+      document.dispatchEvent(new CustomEvent('crewrouter:glass-content', { detail: { roots: [overlay] } }));
 
       overlay.querySelectorAll('[data-move]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -433,6 +436,8 @@
       btn.setAttribute('aria-expanded', String(isOpen));
       const badge = activeCount > 0 ? `<span class="cr-filter-badge">${activeCount}</span>` : '';
       const labelHtml = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5l-4.2-5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>${esc(tr('筛选条件'))}</span>${badge}`;
+      if (btn._crLabelHtml === labelHtml) return;
+      btn._crLabelHtml = labelHtml;
       if (typeof global.setHTML === 'function') {
         global.setHTML(btn, labelHtml);
       } else {
@@ -904,6 +909,7 @@
     return typeof global.matchMedia === 'function' && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  const numberFormatCache = new Map();
   function animateNumberText(el) {
     if (!el || el.dataset.crCounting === '1') return;
     const finalText = el.textContent || '';
@@ -931,12 +937,13 @@
     const ease = (t) => 1 - Math.pow(1 - t, 3);
     const format = (value, token) => {
       const fixed = value.toFixed(token.decimals);
-      let out = fixed;
-      if (token.grouped) out = Number(fixed).toLocaleString('en-US', {
-        minimumFractionDigits: token.decimals,
-        maximumFractionDigits: token.decimals
-      });
-      return out;
+      if (!token.grouped) return fixed;
+      let nf = numberFormatCache.get(token.decimals);
+      if (!nf) {
+        nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: token.decimals, maximumFractionDigits: token.decimals });
+        numberFormatCache.set(token.decimals, nf);
+      }
+      return nf.format(Number(fixed));
     };
     let lastText = finalText;
     const tick = (now) => {
@@ -973,6 +980,13 @@
     const initial = options.initial == null ? 0 : options.initial;
     const max = options.max == null ? 1000 : options.max;
     const prop = options.prop || '--cr-delay';
+    if (options.domOrder) {
+      // 刚插入的子树尚未布局：按 DOM 文档顺序分配延迟，避免 getBoundingClientRect 强制同步布局。
+      nodes.forEach((el, order) => {
+        el.style.setProperty(prop, `${Math.min(max, initial + order * step)}ms`);
+      });
+      return;
+    }
     const metrics = nodes.map((el, index) => {
       const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { top: 0, left: 0 };
       return { el, index, top: rect.top, left: rect.left };
@@ -1054,11 +1068,12 @@
       applyTopDownReveal(
         el,
         '.cr-health-pill, .cr-health-section-head, .cr-health-side-head, .cr-health-glow-stack > .cr-health-card, .cr-health-secondary > *',
-        { step: 68, max: 920 }
+        { step: 68, max: 920, domOrder: true }
       );
-      el.classList.remove('cr-bento-enter');
+      const replayEnter = el.classList.contains('cr-bento-enter');
+      if (replayEnter) el.classList.remove('cr-bento-enter');
       // force reflow so staggered entrance animations replay on every fresh render
-      void el.offsetWidth;
+      if (replayEnter) void el.offsetWidth;
       el.classList.add('cr-bento-enter');
       if (el._crEnterTimer) global.clearTimeout(el._crEnterTimer);
       el._crEnterTimer = global.setTimeout(() => el.classList.remove('cr-bento-enter'), 1600);
@@ -1067,7 +1082,7 @@
     } else if (options.animate === false) {
       el.classList.remove('cr-bento-enter');
     }
-    if (el.querySelector('.cr-health-pills')) document.dispatchEvent(new Event('crewrouter:glass-content'));
+    if (el.querySelector('.cr-health-pills')) document.dispatchEvent(new CustomEvent('crewrouter:glass-content', { detail: { roots: [el] } }));
   }
 
   function showLoading(kind) {

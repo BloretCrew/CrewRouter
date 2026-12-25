@@ -19,7 +19,7 @@ const { usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { usageSourceFilterSql } = require('../../utils/usage-request-source-sql');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
-const { attachModelSeriesIcons } = require('../../utils/model-series');
+const { attachModelSeriesIcons, attachModelSeriesIconsInMemory } = require('../../utils/model-series');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -90,8 +90,11 @@ router.get('/stats/latency', requireAuth, async (req, res) => {
     const { cachedStatsQuery } = require('../../utils/stats-cache');
     const { queryLatencyStats } = require('../../utils/latency-stats');
     const cacheKey = `user:${req.authUser.id}:latency:${req.query.days || ''}:${req.query.start || ''}:${req.query.end || ''}:${req.query.model_id || ''}:${req.query.provider_id || ''}:${req.query.request_source || ''}`;
-    const payload = await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'user', req.authUser.id));
-    await attachModelSeriesIcons(pool, payload.byModel || []);
+    const payload = await cachedStatsQuery(cacheKey, async () => {
+      const data = await queryLatencyStats(pool, req.query, 'user', req.authUser.id);
+      await attachModelSeriesIcons(pool, data.byModel || []);
+      return data;
+    });
     res.json(payload);
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ error: error.message });
@@ -176,8 +179,11 @@ router.get('/stats', requireAuth, async (req, res) => {
 
       const byModel = mergeUserModelUsage(overview.byModel, archive.byModel);
       const bySourceModel = mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel);
-      await attachModelSeriesIcons(pool, byModel);
-      await attachModelSeriesIcons(pool, bySourceModel);
+      // 系列图标目录一次读取后在内存中复用（替代两次串行查询）
+      const seriesRows = await pool.query('SELECT name, icon_url FROM series').then(r => r.rows || []).catch(() => null);
+      const seriesOpts = seriesRows ? { seriesRows } : {};
+      attachModelSeriesIconsInMemory(byModel, seriesOpts);
+      attachModelSeriesIconsInMemory(bySourceModel, seriesOpts);
       return {
         daily,
         byModel,

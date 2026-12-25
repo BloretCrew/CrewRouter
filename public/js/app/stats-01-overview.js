@@ -3,7 +3,7 @@
   'use strict';
   Object.assign(parts, {
     async loadStats() {
-      const chartReady = window.CrewRouterConsoleBoot?.loadChart();
+      // 概览 tab 不依赖 Chart.js：图表库延迟到首次切换到图表 tab 时再加载并渲染。
       this._ensureStatsFilterBar?.();
 
       // 并发加载筛选选项（不阻塞主统计请求）
@@ -21,17 +21,16 @@
       ].filter(Boolean).join('&');
 
       if (range === 'custom' && (!st.start || !st.end)) return;
-      await chartReady;
       if (range === 'custom') {
         await this._fetchStats(`start=${st.start}&end=${st.end}${filterParams ? '&' + filterParams : ''}`);
       } else {
         await this._fetchStats(`days=${range}${filterParams ? '&' + filterParams : ''}`);
       }
       if (document.getElementById('statsTabMulti')?.style.display === 'block') {
-        window.CrewRouterMultiDimension?.load('user');
+        this._runWhenStatsChartReady(() => window.CrewRouterMultiDimension?.load('user'));
       }
       if (document.getElementById('statsTabLatency')?.style.display === 'block') {
-        this.loadLatencyStats();
+        this._runWhenStatsChartReady(() => this.loadLatencyStats());
       }
     },
 

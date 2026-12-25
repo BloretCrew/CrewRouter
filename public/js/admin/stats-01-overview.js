@@ -163,7 +163,7 @@
       if (tabContent) {
         tabContent.style.display = 'block';
       }
-      window.CrewRouterLiquid?.scan?.();
+      window.CrewRouterLiquid?.scan?.(tabContent || undefined);
 
       if (tab === 'multi') {
         this.loadMultiStats();
@@ -221,7 +221,6 @@
       if (this.currentPage !== 'adminStats') return;
       this.closeMobileStatsDetail?.();
       this.switchStatsTab(tab);
-      window.CrewRouterLiquid?.scan?.();
       window.scrollTo({ top: 0 });
     },
 
@@ -409,7 +408,7 @@
     _renderMobileHealthDetail(metricKey) {
       const host = document.getElementById('mAdminHealthDetailPage');
       const m = this._mHealthData;
-      if (!host || !this._isMobileStatsViewport?.()) return;
+      if (!host || (host.hidden && !this._isMobileStatsViewport?.())) return;
       if (!m) {
         setHTML(host, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载数据...'))}</span></div>`);
         return;

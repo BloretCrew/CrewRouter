@@ -466,7 +466,10 @@
     if (!el.isConnected || !box.isConnected || profileDisabled(el, profile)) { unregister(el); return; }
     const skipVisibility = options === true || !!options?.skipVisibility;
     if (profile !== 'rim' && !skipVisibility && !isVisibleGlass(el)) { unregister(el); return; }
-    const w = box.offsetWidth, h = box.offsetHeight;
+    const optW = options && typeof options === 'object' ? options.width : 0;
+    const optH = options && typeof options === 'object' ? options.height : 0;
+    const w = optW > 0 ? optW : box.offsetWidth;
+    const h = optH > 0 ? optH : box.offsetHeight;
     if (!w || !h) return;
     const radius = getComputedStyle(box).borderTopLeftRadius;
     const r = Math.min(parseFloat(radius) * (radius.endsWith('%') ? Math.min(w, h) / 100 : 1) || 0, w / 2, h / 2);
@@ -553,8 +556,17 @@
     if (scanQueue.size) scope?.frame(pumpScan);
     else scanning = false;
   }
-  function flushScan() {
+  function flushScan(roots = null) {
     if (!scope || compactSuspended) return;
+    const list = roots instanceof Element ? [roots]
+      : Array.isArray(roots) ? roots.filter(root => root instanceof Element && root.isConnected) : null;
+    if (list && list.length) {
+      scanLenses(list);
+      for (const [el, profile] of scanQueue) { scanQueue.delete(el); registerQueued(el, profile); }
+      scanDroplets(list);
+      updateIndicators(list);
+      return;
+    }
     scanLenses();
     for (const [el, profile] of scanQueue) { scanQueue.delete(el); registerQueued(el, profile); }
     scanDroplets();
@@ -655,6 +667,9 @@
           if (lens.key && !lens.key.endsWith(expectedTail)) updateLens(el);
         }
       }
+    } else {
+      // Scoped rescans only touch the new subtree; still release lenses whose host was detached.
+      for (const [el] of lenses) if (!el.isConnected) unregister(el);
     }
     if (lensesDisabled()) return;
     const queue = (el, profile) => {
@@ -892,7 +907,14 @@
       }
       return [...found];
     };
-    for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
+    if (!scoped) {
+      for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
+    } else {
+      for (const [box, item] of readyBoxes) {
+        if (!box.isConnected) disposeBox(box, item);
+        else if (scoped.some(root => root === box || root.contains(box)) && !box.offsetWidth) disposeBox(box, item);
+      }
+    }
     query('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
     query('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle, .stats-tab-bar').forEach(el => mountBox(el, false));
     query('.settings-nav-list').forEach(el => mountBox(el, true));
@@ -1828,7 +1850,7 @@
     Object.assign(appearance, loadAppearance());
     const rootValues = [...LENS_DATA, 'data-wallpaper', 'data-wall-product'].map(key => [key, ROOT.getAttribute(key)]);
     const rootStyles = LENS_STYLE.map(key => [key, ROOT.style.getPropertyValue(key)]);
-    const pendingResize = new Set();
+    const pendingResize = new Map();
     let resizeFrame = 0;
     const isWatchPageActive = () => watch.matches && !!document.querySelector('#bloraAgentPage.active');
     // The watch UI renders opaque surfaces throughout, including dialogs and
@@ -1908,16 +1930,24 @@
       if (compactSuspended) return;
       for (const entry of entries) {
         const owner = boxOwners.get(entry.target);
-        if (owner) pendingResize.add(owner);
+        if (!owner) continue;
+        const bs = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
+        const size = bs && (bs.inlineSize || bs.blockSize)
+          ? { width: bs.inlineSize, height: bs.blockSize }
+          : entry.contentRect?.width || entry.contentRect?.height
+            ? { width: entry.contentRect.width, height: entry.contentRect.height }
+            : null;
+        const prev = pendingResize.get(owner);
+        pendingResize.set(owner, size || prev || null);
       }
       if (!pendingResize.size || resizeFrame || !scope) return;
       resizeFrame = scope.frame(() => {
         resizeFrame = 0;
         const batch = [...pendingResize];
         pendingResize.clear();
-        // ResizeObserver already proves the element is laid out; avoid a
-        // forced style/layout flush for every resized lens in the batch.
-        for (const el of batch) updateLens(el, { skipVisibility: true });
+        // ResizeObserver already proves the element is laid out; reuse its
+        // border-box size instead of forcing a synchronous layout flush.
+        for (const [el, size] of batch) updateLens(el, { skipVisibility: true, width: size?.width, height: size?.height });
       });
     });
     indicatorResize = new ResizeObserver(entries => {
@@ -2049,9 +2079,13 @@
       if (compactSuspended) return;
       scheduleWallpaperRaster(); watchContentHosts(); requestScan();
     });
-    scope.listen(document, 'crewrouter:glass-content', () => {
+    scope.listen(document, 'crewrouter:glass-content', (event) => {
       if (compactSuspended) return;
-      watchContentHosts(); requestScan();
+      watchContentHosts();
+      const detail = event?.detail || {};
+      const roots = detail.roots || (detail.root ? [detail.root] : null);
+      const scopedRoots = Array.isArray(roots) ? roots.filter(root => root instanceof Element && root.isConnected) : null;
+      requestScan(scopedRoots && scopedRoots.length ? scopedRoots : null);
     });
     let resizeWallTimer = 0;
     scope.listen(window, 'resize', () => {

@@ -39,6 +39,18 @@
     return zone.label || zone.key;
   }
 
+  const dateTimeFormatCache = new Map();
+  function getDateTimeFormat(locale, options) {
+    const key = `${locale}|${JSON.stringify(options)}`;
+    let format = dateTimeFormatCache.get(key);
+    if (!format) {
+      if (dateTimeFormatCache.size >= 32) dateTimeFormatCache.clear();
+      format = new Intl.DateTimeFormat(locale, options);
+      dateTimeFormatCache.set(key, format);
+    }
+    return format;
+  }
+
   function formatValue(value, options = {}) {
     const date = toDate(value);
     if (!date) return options.fallback ?? '-';
@@ -47,15 +59,15 @@
     const withSeconds = options.seconds !== false;
     const base = { locale: options.locale || locale(), timeZone: options.timeZone && options.timeZone !== 'local' ? options.timeZone : undefined };
     if (mode === 'date') {
-      return new Intl.DateTimeFormat(base.locale, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: base.timeZone }).format(date);
+      return getDateTimeFormat(base.locale, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: base.timeZone }).format(date);
     }
     if (mode === 'time') {
-      return new Intl.DateTimeFormat(base.locale, {
+      return getDateTimeFormat(base.locale, {
         hour: '2-digit', minute: '2-digit', ...(withSeconds ? { second: '2-digit' } : {}),
         hour12: false, timeZone: base.timeZone,
       }).format(date);
     }
-    return new Intl.DateTimeFormat(base.locale, {
+    return getDateTimeFormat(base.locale, {
       year: 'numeric', month: '2-digit', day: '2-digit',
       hour: '2-digit', minute: '2-digit', ...(withSeconds ? { second: '2-digit' } : {}),
       hour12: false, timeZone: base.timeZone,

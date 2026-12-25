@@ -2,6 +2,54 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    _statsTabRenderers: {
+      daily: ['_renderDailyCharts', '_renderDailyTable'],
+      hourly: ['_renderHourlyChart'],
+      model: ['_renderModelCharts', '_renderModelTable'],
+      apikey: ['_renderApiKeyChart', '_renderApiKeyTable'],
+      source: ['_renderSourceCharts', '_renderSourceTable', '_renderSourceModelTable']
+    },
+
+    _visibleStatsTab() {
+      const ids = ['statsTabOverview', 'statsTabDaily', 'statsTabHourly', 'statsTabModel', 'statsTabApikey', 'statsTabSource', 'statsTabMulti', 'statsTabLatency', 'statsTabMessages', 'statsTabLogs'];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.style.display !== 'none') return id.slice(8).charAt(0).toLowerCase() + id.slice(9);
+      }
+      return 'overview';
+    },
+
+    _renderStatsTabGroup(tab) {
+      if (!this._statsData) return false;
+      if (tab === 'overview') {
+        this._renderStatsOverview();
+        this._renderOverviewInsights();
+        return true;
+      }
+      const fns = this._statsTabRenderers?.[tab];
+      if (!fns) return false;
+      this._statsTabDirty?.delete(tab);
+      for (const fn of fns) this[fn]?.();
+      return true;
+    },
+
+    _ensureStatsTabRendered(tab) {
+      if (!this._statsData || !this._statsTabRenderers?.[tab]) return false;
+      if (this._statsTabDirty && !this._statsTabDirty.has(tab)) return false;
+      return this._renderStatsTabGroup(tab);
+    },
+
+    _runWhenStatsChartReady(fn) {
+      if (typeof Chart !== 'undefined') { fn(); return; }
+      let pending = this._statsChartPromise;
+      if (!pending) {
+        pending = window.CrewRouterConsoleBoot?.loadChart?.() || null;
+        this._statsChartPromise = pending;
+      }
+      if (pending && typeof pending.then === 'function') pending.then(fn, fn);
+      else fn();
+    },
+
     _glassChartOptions(options, type, style) {
       const token = (name, fallback) => () => style.getPropertyValue(name).trim() || fallback;
       const family = style.getPropertyValue('--lg-font').trim() || undefined;
@@ -57,6 +105,8 @@
 
     _restyleGlassCharts() {
       if (typeof Chart === 'undefined') return;
+      this._chartColorsCache = null;
+      this._statsStyleCache = typeof WeakMap === 'function' ? new WeakMap() : null;
       Object.values(Chart.instances || {}).forEach((chart) => {
         const scope = chart.canvas?.closest?.('.lg-page');
         if (!scope) return;
@@ -205,6 +255,7 @@
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);">${Math.round(parseFloat(r.avg_latency || 0))}ms</td>
         </tr>`;
       }).join(''));
+      this._initTableSort();
     },
 
     _renderModelTable() {
@@ -226,6 +277,7 @@
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);">${Math.round(parseFloat(m.avg_latency || 0))}ms</td>
         </tr>`;
       }).join(''));
+      this._initTableSort();
     },
 
     _renderApiKeyTable() {
@@ -303,19 +355,23 @@
       if (dailyCanvas) {
         const series = d.dailyBySource || [];
         const dates = [...new Set(series.map((r) => r.date))].sort();
-        const sourceIds = [...new Set(series.map((r) => r.request_source || 'unknown'))];
+        const bySource = new Map();
+        for (const r of series) {
+          const sid = r.request_source || 'unknown';
+          let byDate = bySource.get(sid);
+          if (!byDate) { byDate = new Map(); bySource.set(sid, byDate); }
+          byDate.set(r.date, parseInt(r.requests || 0, 10));
+        }
+        const sourceIds = [...bySource.keys()];
         if (dates.length === 0 || sourceIds.length === 0) {
           this._destroyChart('_userSourceDailyChart');
         } else {
           const datasets = sourceIds.map((sid) => {
             const meta = this._usageRequestSourceMeta(sid);
-            const byDate = {};
-            series.filter((r) => (r.request_source || 'unknown') === sid).forEach((r) => {
-              byDate[r.date] = parseInt(r.requests || 0, 10);
-            });
+            const byDate = bySource.get(sid);
             return {
               label: meta.label,
-              data: dates.map((dt) => byDate[dt] || 0),
+              data: dates.map((dt) => byDate.get(dt) || 0),
               backgroundColor: meta.color,
               borderColor: meta.color,
               fill: true,
@@ -389,10 +445,17 @@
         setHTML(tbody, '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted-foreground);">' + t('暂无交叉数据') + '</td></tr>');
         return;
       }
+      const badgeCache = new Map();
       setHTML(tbody, rows.map((r) => {
         const modelLabel = r.model_name || r.model_id || t('(未知)');
+        const sourceKey = String(r.request_source || 'unknown');
+        let badge = badgeCache.get(sourceKey);
+        if (badge === undefined) {
+          badge = this._usageRequestSourceBadge(r.request_source);
+          badgeCache.set(sourceKey, badge);
+        }
         return `<tr>
-          <td style="padding:8px;border-bottom:1px solid var(--border);">${this._usageRequestSourceBadge(r.request_source)}</td>
+          <td style="padding:8px;border-bottom:1px solid var(--border);">${badge}</td>
           <td style="padding:8px;border-bottom:1px solid var(--border);">${window.ModelIcon?.modelDisplayHtml?.(r, String(modelLabel), { className: 'model-inline-icon', escape: escapeHtml }) || escapeHtml(String(modelLabel))}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;">${parseInt(r.requests || 0, 10).toLocaleString()}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;" title="${parseInt(r.tokens || 0, 10).toLocaleString()}">${this._formatBigNumber(parseInt(r.tokens || 0, 10))}</td>
@@ -403,6 +466,8 @@
 
     _initTableSort() {
       document.querySelectorAll('.stats-table .sortable').forEach(th => {
+        if (th.dataset.mlSortBound === '1') return;
+        th.dataset.mlSortBound = '1';
         th.onclick = () => {
           const table = th.closest('table');
           const tbody = table.querySelector('tbody');
@@ -455,18 +520,29 @@
       const tabContent = document.getElementById('statsTab' + tab.charAt(0).toUpperCase() + tab.slice(1));
       if (tabContent) tabContent.style.display = 'block';
 
+      // 数据 tab 懒渲染：首次切到该 tab 时再构建图表/表格（需要图表库时等其加载完成）。
+      if (this._statsTabRenderers?.[tab] && this._statsData) {
+        this._runWhenStatsChartReady(() => {
+          if (this._visibleStatsTab?.() === tab || document.getElementById('statsTab' + tab.charAt(0).toUpperCase() + tab.slice(1))?.style.display === 'block') {
+            this._ensureStatsTabRendered(tab);
+          }
+        });
+      }
+
       if (tab === 'multi') {
-        window.CrewRouterMultiDimension?.load('user');
+        this._runWhenStatsChartReady(() => window.CrewRouterMultiDimension?.load('user'));
       }
       if (tab === 'messages') {
         this.loadMessageStats();
       }
       if (tab === 'latency') {
-        if (window.CrewFeatures) {
-          CrewFeatures.mountForPage('statsTabLatency', 'app', 'statsTabLatency', { scope: 'personal', hostTag: 'app' });
-        } else {
-          this.loadLatencyStats();
-        }
+        this._runWhenStatsChartReady(() => {
+          if (window.CrewFeatures) {
+            CrewFeatures.mountForPage('statsTabLatency', 'app', 'statsTabLatency', { scope: 'personal', hostTag: 'app' });
+          } else {
+            this.loadLatencyStats();
+          }
+        });
       }
       if (tab === 'logs') {
         if (window.CrewFeatures) {

@@ -1112,6 +1112,7 @@
     return typeof global.matchMedia === 'function' && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  const numberFormatCache = new Map();
   function animateNumberText(el) {
     if (!el || el.dataset.crCounting === '1') return;
     const finalText = el.textContent || '';
@@ -1138,10 +1139,12 @@
     const format = (value, token) => {
       const fixed = value.toFixed(token.decimals);
       if (!token.grouped) return fixed;
-      return Number(fixed).toLocaleString('en-US', {
-        minimumFractionDigits: token.decimals,
-        maximumFractionDigits: token.decimals
-      });
+      let nf = numberFormatCache.get(token.decimals);
+      if (!nf) {
+        nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: token.decimals, maximumFractionDigits: token.decimals });
+        numberFormatCache.set(token.decimals, nf);
+      }
+      return nf.format(Number(fixed));
     };
     const tick = (now) => {
       if (!el.isConnected) return;
@@ -1188,6 +1191,12 @@
     const step = options.step == null ? 45 : options.step;
     const max = options.max == null ? 800 : options.max;
     const prop = options.prop || '--m-delay';
+    if (options.domOrder) {
+      nodes.forEach((el, order) => {
+        el.style.setProperty(prop, `${Math.min(max, order * step)}ms`);
+      });
+      return;
+    }
     const metrics = nodes.map((el, index) => {
       const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { top: 0, left: 0 };
       return { el, index, top: rect.top, left: rect.left };
@@ -1251,14 +1260,15 @@
       applyTopDownReveal(
         host,
         '.m-ios27-shell > *, .m-ios27-pill, .m-ios27-card, .m-health-card, .m-ios27-stat-link, .m-ios27-article-row, .m-ios27-factor-row',
-        { step: 48, max: 820 }
+        { step: 48, max: 820, domOrder: true }
       );
     }
 
     if (shouldAnimate) {
-      host.classList.remove('m-ios27-animate');
+      const replayAnimate = host.classList.contains('m-ios27-animate');
+      if (replayAnimate) host.classList.remove('m-ios27-animate');
       if (!prefersReducedMotion()) {
-        void host.offsetWidth;
+        if (replayAnimate) void host.offsetWidth;
         host.classList.add('m-ios27-animate');
         if (host._crMobileAnimTimer) global.clearTimeout(host._crMobileAnimTimer);
         host._crMobileAnimTimer = global.setTimeout(() => host.classList.remove('m-ios27-animate'), 1600);
