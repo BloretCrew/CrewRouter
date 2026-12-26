@@ -79,87 +79,104 @@ async createKeyTag() {
     },
 
     _fitAllApiKeyTags() {
-      document.querySelectorAll('.api-key-inline-tags').forEach(wrap => this._fitApiKeyTags(wrap));
+      this._fitApiKeyTagWraps([...document.querySelectorAll('.api-key-inline-tags')]);
     },
 
     _fitApiKeyTags(wrap) {
-      if (!wrap) return;
-      const track = wrap.querySelector('.api-key-inline-tags-track');
-      const moreBtn = wrap.querySelector('.api-key-tags-more');
-      const addBtn = wrap.querySelector('.key-tag-add-tag-btn');
-      if (!track || !moreBtn || !addBtn) return;
+      this._fitApiKeyTagWraps(wrap ? [wrap] : []);
+    },
 
-      const chips = [...track.querySelectorAll('.key-tag-chip-sm[data-tag-id]')];
-      chips.forEach(c => { c.hidden = false; c.style.display = ''; });
-      moreBtn.style.display = 'none';
-      moreBtn.textContent = '…';
-      delete moreBtn.dataset.hiddenCount;
-
-      if (!chips.length) return;
-
-      // 先全部显示测量
-      const wrapStyle = getComputedStyle(wrap);
-      const gap = parseFloat(wrapStyle.columnGap || wrapStyle.gap) || 4;
-      const addW = addBtn.offsetWidth;
-      const wrapW = wrap.clientWidth;
-      if (wrapW <= 0) return;
-
-      // 测量 more 按钮宽度（临时显示）
-      moreBtn.style.display = 'inline-flex';
-      moreBtn.textContent = `+${chips.length}`;
-      const moreW = moreBtn.offsetWidth || 28;
-      moreBtn.style.display = 'none';
-      moreBtn.textContent = '…';
-
-      // 不需要 more 时的可用宽度
-      let avail = wrapW - addW - gap;
-      let used = 0;
-      let overflowFrom = chips.length;
-      for (let i = 0; i < chips.length; i++) {
-        const w = chips[i].offsetWidth + (i > 0 ? gap : 0);
-        if (used + w <= avail + 0.5) {
-          used += w;
-        } else {
-          overflowFrom = i;
-          break;
+    _fitApiKeyTagWraps(wraps) {
+      if (!wraps.length) return;
+      const items = [];
+      // 阶段 1：仅重置已收敛过的卡片状态，不读取布局
+      for (const wrap of wraps) {
+        if (!wrap) continue;
+        const track = wrap.querySelector('.api-key-inline-tags-track');
+        const moreBtn = wrap.querySelector('.api-key-tags-more');
+        const addBtn = wrap.querySelector('.key-tag-add-tag-btn');
+        if (!track || !moreBtn || !addBtn) continue;
+        const chips = [...track.querySelectorAll('.key-tag-chip-sm[data-tag-id]')];
+        if (!chips.length) continue;
+        const needsReset = chips.some(c => c.hidden || c.style.display === 'none')
+          || moreBtn.style.display !== 'none'
+          || moreBtn.textContent !== '…'
+          || Object.prototype.hasOwnProperty.call(moreBtn.dataset, 'hiddenCount');
+        if (needsReset) {
+          chips.forEach(c => { c.hidden = false; c.style.display = ''; });
+          moreBtn.style.display = 'none';
+          moreBtn.textContent = '…';
+          delete moreBtn.dataset.hiddenCount;
         }
+        items.push({ wrap, track, moreBtn, addBtn, chips });
       }
+      if (!items.length) return;
 
-      if (overflowFrom >= chips.length) {
-        // 全部放得下
-        chips.forEach(c => { c.hidden = false; });
-        moreBtn.style.display = 'none';
-        return;
-      }
-
-      // 需要 more：预留 more 按钮空间重新计算
-      avail = wrapW - addW - moreW - gap * 2;
-      used = 0;
-      overflowFrom = chips.length;
-      for (let i = 0; i < chips.length; i++) {
-        const w = chips[i].offsetWidth + (i > 0 ? gap : 0);
-        if (used + w <= avail + 0.5) {
-          used += w;
-        } else {
-          overflowFrom = i;
-          break;
+      // 阶段 2：统一读取；more 按钮宽度用画布按同字体测量，避免再触发一次布局
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const moreWidths = new Map();
+      const measureMoreWidth = (btn, count) => {
+        if (!ctx) return 28;
+        const cs = getComputedStyle(btn);
+        const font = cs.font || `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
+          + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+        const minW = parseFloat(cs.minWidth) || 0;
+        const cacheKey = `${font}|${pad}|${minW}|${count}`;
+        if (moreWidths.has(cacheKey)) return moreWidths.get(cacheKey);
+        ctx.font = font;
+        const w = Math.round(Math.max(minW, ctx.measureText(`+${count}`).width + pad)) || 28;
+        moreWidths.set(cacheKey, w);
+        return w;
+      };
+      for (const it of items) {
+        const wrapStyle = getComputedStyle(it.wrap);
+        it.gap = parseFloat(wrapStyle.columnGap || wrapStyle.gap) || 4;
+        it.addW = it.addBtn.offsetWidth;
+        it.wrapW = it.wrap.clientWidth;
+        if (it.wrapW <= 0) { it.skip = true; continue; }
+        it.chipW = it.chips.map(c => c.offsetWidth);
+        it.moreW = measureMoreWidth(it.moreBtn, it.chips.length);
+        let avail = it.wrapW - it.addW - it.gap;
+        let used = 0;
+        let overflowFrom = it.chips.length;
+        for (let i = 0; i < it.chips.length; i++) {
+          const w = it.chipW[i] + (i > 0 ? it.gap : 0);
+          if (used + w <= avail + 0.5) used += w;
+          else { overflowFrom = i; break; }
         }
-      }
-      // 至少一个 more 可见时，确保至少显示 0 个 tag 也能露出 more
-      if (overflowFrom === 0 && chips.length > 0) {
-        // 若连 1 个都放不下，仍隐藏全部，只显示 more
-        overflowFrom = 0;
+        it.overflowFrom = overflowFrom;
       }
 
-      chips.forEach((c, i) => {
-        c.hidden = i >= overflowFrom;
-        c.style.display = i >= overflowFrom ? 'none' : '';
-      });
-      const hiddenCount = chips.length - overflowFrom;
-      moreBtn.style.display = 'inline-flex';
-      moreBtn.textContent = hiddenCount > 0 ? `+${hiddenCount}` : '…';
-      moreBtn.dataset.hiddenCount = String(hiddenCount);
-      moreBtn.title = `${t('还有')}${hiddenCount}${t('个标签，点击或悬停查看')}`;
+      // 阶段 3：统一写入最终展示状态
+      for (const it of items) {
+        if (it.skip) continue;
+        const chips = it.chips;
+        if (it.overflowFrom >= chips.length) {
+          chips.forEach(c => { c.hidden = false; c.style.display = ''; });
+          it.moreBtn.style.display = 'none';
+          continue;
+        }
+        const avail = it.wrapW - it.addW - it.moreW - it.gap * 2;
+        let used = 0;
+        let overflowFrom = chips.length;
+        for (let i = 0; i < chips.length; i++) {
+          const w = it.chipW[i] + (i > 0 ? it.gap : 0);
+          if (used + w <= avail + 0.5) used += w;
+          else { overflowFrom = i; break; }
+        }
+        chips.forEach((c, i) => {
+          const hide = i >= overflowFrom;
+          c.hidden = hide;
+          c.style.display = hide ? 'none' : '';
+        });
+        const hiddenCount = chips.length - overflowFrom;
+        it.moreBtn.style.display = 'inline-flex';
+        it.moreBtn.textContent = hiddenCount > 0 ? `+${hiddenCount}` : '…';
+        it.moreBtn.dataset.hiddenCount = String(hiddenCount);
+        it.moreBtn.title = `${t('还有')}${hiddenCount}${t('个标签，点击或悬停查看')}`;
+      }
     },
 
     _closeApiKeyTagsOverflow() {

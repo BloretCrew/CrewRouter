@@ -1,6 +1,7 @@
 // public/js/admin/stats-01-overview.js — extracted statistics methods.
 (function (parts) {
   'use strict';
+  let adminShDayFmt = null;
   Object.assign(parts, {
     renderStatsOverview(options = {}) {
       if (!this.stats) return;
@@ -58,9 +59,10 @@
 
       const now = new Date();
       // 与后端一致：按 Asia/Shanghai 日历日匹配「今日/昨日」
-      const shDay = (date) => new Intl.DateTimeFormat('en-CA', {
+      adminShDayFmt ||= new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
-      }).format(date);
+      });
+      const shDay = (date) => adminShDayFmt.format(date);
       const today = shDay(now);
       const yesterday = shDay(new Date(now.getTime() - 86400000));
       const todayData = daily.find(d => d.date === today);
@@ -146,6 +148,125 @@
       }
     },
 
+    _adminStatsTabRenderers: {
+      overview: ['renderCharts'],
+      daily: ['renderDailyBarCharts', 'renderAdminDailyTable'],
+      models: ['renderModelCharts', 'renderModelStatsTable'],
+      providers: ['renderProviderCharts', 'renderProviderStatsTable'],
+      clients: ['renderSourceCharts', 'renderSourceStatsTable', 'renderSourceModelStatsTable'],
+      members: ['renderMemberStatsCharts', 'renderMemberStatsTables']
+    },
+
+    _visibleAdminStatsTab() {
+      const tabs = ['overview', 'latency', 'traffic', 'multi', 'daily', 'models', 'providers', 'clients', 'members', 'messages', 'billing', 'database', 'logs'];
+      for (const tab of tabs) {
+        const el = document.getElementById('statsTab' + tab.charAt(0).toUpperCase() + tab.slice(1));
+        if (el && el.style.display !== 'none') return tab;
+      }
+      return 'overview';
+    },
+
+    _ensureAdminStatsChart() {
+      if (typeof Chart !== 'undefined') return Promise.resolve(Chart);
+      if (!this._adminStatsChartPromise) {
+        const promise = window.CrewRouterConsoleBoot?.loadChart?.();
+        this._adminStatsChartPromise = promise && typeof promise.then === 'function' ? promise : null;
+      }
+      return this._adminStatsChartPromise || Promise.resolve();
+    },
+
+    _runWhenAdminStatsChartReady(fn) {
+      if (typeof Chart !== 'undefined') { fn(); return; }
+      const pending = this._ensureAdminStatsChart();
+      if (pending && typeof pending.then === 'function') pending.then(() => { if (typeof Chart !== 'undefined') fn(); }, () => {});
+      else fn();
+    },
+
+    _adminStatsTabNeedsChart(tab) {
+      const renderers = this._adminStatsTabRenderers?.[tab];
+      return Array.isArray(renderers) && renderers.some(name => /Charts$/.test(name));
+    },
+
+    _renderAdminStatsTabGroup(tab, data) {
+      const renderers = this._adminStatsTabRenderers?.[tab];
+      if (!Array.isArray(renderers)) return;
+      const run = () => {
+        if (this._adminStatsData !== data) return;
+        for (const name of renderers) {
+          if (typeof this[name] === 'function') this[name]();
+        }
+        this._adminStatsTabDirty?.delete(tab);
+      };
+      if (this._adminStatsTabNeedsChart(tab)) this._runWhenAdminStatsChartReady(run);
+      else run();
+    },
+
+    _ensureAdminStatsTabRendered(tab) {
+      if (!this._adminStatsTabDirty?.has(tab)) return false;
+      const data = this._adminStatsData || this.stats;
+      if (!data) return false;
+      this._renderAdminStatsTabGroup(tab, data);
+      return true;
+    },
+
+    renderAdminDailyTable() {
+      if (!this.stats) return;
+      const container = document.getElementById('detailedStats');
+      if (!container) return;
+      if (!this.stats.daily || this.stats.daily.length === 0) {
+        if (this._statsDailyTableSig !== 'empty') {
+          setHTML(container, '<p style="text-align: center; color: var(--muted-foreground); padding: 20px;">' + t('暂无使用数据') + '</p>');
+          this._statsDailyTableSig = 'empty';
+        }
+        return;
+      }
+      // 表格内容未变时不重写 DOM，避免滚动位置跳动
+      const tableSig = JSON.stringify(this.stats.daily.map(u => [
+        u.date, u.requests, u.tokens, u.cached_tokens, u.cost
+      ]));
+      if (tableSig === this._statsDailyTableSig) return;
+      this._statsDailyTableSig = tableSig;
+      setHTML(container, `
+        <div style="background:var(--muted);border-radius:12px;padding:20px;">
+          <h3 style="margin:0 0 16px 0;font-size:14px;">${t('每日详细统计')}</h3>
+          <div style="overflow-x:auto;overflow-y:hidden;">
+            <table>
+              <thead>
+                <tr>
+                  <th>${t('日期')}</th>
+                  <th>${t('请求数')}</th>
+                  <th>${t('Token使用量')}</th>
+                  <th>${t('缓存命中')}</th>
+                  <th>${t('积分')}</th>
+                  <th>${t('平均Token/请求')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${this.stats.daily.map(usage => {
+                  const avgTokens = usage.requests > 0 ? Math.round(usage.tokens / usage.requests) : 0;
+                  const cachedTokens = parseInt(usage.cached_tokens || 0);
+                  const totalTokens = parseInt(usage.tokens || 0);
+                  const cacheRate = totalTokens > 0 ? (cachedTokens / totalTokens * 100).toFixed(1) : '0.0';
+                  const cacheDisplay = cachedTokens > 0
+                    ? `<span style="color:var(--success);" title="${cachedTokens.toLocaleString()}">${this._formatBigNumber(cachedTokens)}</span> <span style="font-size:11px;color:var(--muted-foreground);">(${cacheRate}%)</span>`
+                    : '<span style="color:var(--muted-foreground);">-</span>';
+                  return `
+                  <tr>
+                    <td>${CRTime.formatDate(usage.date)}</td>
+                    <td>${(usage.requests || 0).toLocaleString()}</td>
+                    <td title="${Number(usage.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(usage.tokens || 0))}</td>
+                    <td>${cacheDisplay}</td>
+                    <td>¥${parseFloat(usage.cost || 0).toFixed(4)}</td>
+                    <td title="${avgTokens.toLocaleString()}">${this._formatBigNumber(avgTokens)}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `);
+    },
+
     switchStatsTab(tab) {
       document.querySelectorAll('.stats-tab-bar button, .stats-tab').forEach(btn => {
         btn.classList.remove('active');
@@ -199,20 +320,13 @@
         }
       }
 
-      // 切换到供应商或组织分析 tab 时重新渲染图表（Chart.js 需要 canvas 可见才能正确计算尺寸）
-      if (tab === 'members' && this.stats) {
-        setTimeout(() => {
-          this.renderMemberStatsCharts();
-          this.renderMemberStatsTables();
-        }, 50);
-      }
-
-      // 切换到供应商分析 tab 时重新渲染图表（Chart.js 需要 canvas 可见才能正确计算尺寸）
-      if (tab === 'providers' && this.stats) {
-        setTimeout(() => {
-          this.renderProviderCharts();
-          this.renderProviderStatsTable();
-        }, 50);
+      // 数据 tab 懒渲染：首次切到该 tab 时再创建图表与表格（图表库按需加载）。
+      if (this._adminStatsTabRenderers?.[tab] && this._adminStatsData) {
+        this._runWhenAdminStatsChartReady(() => {
+          if (this._visibleAdminStatsTab?.() === tab || document.getElementById('statsTab' + tab.charAt(0).toUpperCase() + tab.slice(1))?.style.display === 'block') {
+            this._ensureAdminStatsTabRendered(tab);
+          }
+        });
       }
     },
 

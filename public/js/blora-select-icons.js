@@ -368,6 +368,8 @@
 
   function enhanceSelect(host) {
     if (!host || !host.shadowRoot) return;
+    // 非激活页面中的下拉框暂不解析与渲染图标，页面激活时再统一增强。
+    if (host.closest?.('.main-content > .page:not(.active)')) return;
     ensureStyle(host);
     const records = syncOptionIcons(host);
     const rendered = Array.from(host.shadowRoot.querySelectorAll('.blora-select__option'));
@@ -476,10 +478,18 @@
     });
   }
 
+  function activePageRoot() {
+    return document.querySelector('.main-content > .page.active') || document;
+  }
+
   function start() {
     patchPrototype();
-    scan(document);
+    scan(activePageRoot());
     observe();
+    window.addEventListener('crewrouter:page', () => {
+      const root = activePageRoot();
+      if (root !== document) scan(root);
+    });
   }
 
   window.BloraSelectIcons = {

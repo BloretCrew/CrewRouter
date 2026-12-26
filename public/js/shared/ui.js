@@ -59,8 +59,12 @@
   }
 
   function setHtml(el, html) {
-    if (el) el.innerHTML = html;
-    if (global.CrewRouterLiquid?.scan) {
+    if (!el) return;
+    el.innerHTML = html;
+    // 延迟到下一帧并合并同批渲染产生的多个根节点，避免每次渲染都同步强制布局。
+    if (global.CrewRouterLiquid?.requestScan) {
+      try { global.CrewRouterLiquid.requestScan(el); } catch (_) { /* ignore */ }
+    } else if (global.CrewRouterLiquid?.scan) {
       try { global.CrewRouterLiquid.scan(el); } catch (_) { /* ignore */ }
     }
   }

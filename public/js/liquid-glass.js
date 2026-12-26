@@ -471,7 +471,9 @@
     const w = optW > 0 ? optW : box.offsetWidth;
     const h = optH > 0 ? optH : box.offsetHeight;
     if (!w || !h) return;
-    const radius = getComputedStyle(box).borderTopLeftRadius;
+    const reuseRadius = options && typeof options === 'object' && options.reuseRadius === true;
+    const radius = reuseRadius && lens.radius != null ? lens.radius : getComputedStyle(box).borderTopLeftRadius;
+    lens.radius = radius;
     const r = Math.min(parseFloat(radius) * (radius.endsWith('%') ? Math.min(w, h) / 100 : 1) || 0, w / 2, h / 2);
     const surface = surfaceKind(el, profile);
     const activeProfile = effectiveProfile(el, profile);
@@ -1947,7 +1949,7 @@
         pendingResize.clear();
         // ResizeObserver already proves the element is laid out; reuse its
         // border-box size instead of forcing a synchronous layout flush.
-        for (const [el, size] of batch) updateLens(el, { skipVisibility: true, width: size?.width, height: size?.height });
+        for (const [el, size] of batch) updateLens(el, { skipVisibility: true, width: size?.width, height: size?.height, reuseRadius: true });
       });
     });
     indicatorResize = new ResizeObserver(entries => {
@@ -2067,17 +2069,24 @@
       mountPickers(); watchContentHosts(); scheduleScan();
     }, ms));
     const syncPage = () => { syncCompactWatch(); };
+    const activePageRoot = () => document.querySelector('.main-content > .page.active');
     scope.listen(window, 'hashchange', () => {
       syncPage();
       if (compactSuspended) return;
-      scheduleScan(); mountPickers();
+      const page = activePageRoot();
+      if (page) scheduleScan(page); else scheduleScan();
+      mountPickers();
     });
     scope.listen(window, 'popstate', syncPage);
     scope.listen(window, 'pageshow', syncPage);
     scope.listen(window, 'crewrouter:page', () => {
       syncCompactWatch();
       if (compactSuspended) return;
-      scheduleWallpaperRaster(); watchContentHosts(); requestScan();
+      watchContentHosts();
+      // 页面切换只扫描当前激活页面子树；侧边栏/顶栏/弹窗保持不变，
+      // 壁纸尺寸也不随页面变化，无需重新栅格化。
+      const page = activePageRoot();
+      if (page) requestScan(page); else requestScan();
     });
     scope.listen(document, 'crewrouter:glass-content', (event) => {
       if (compactSuspended) return;

@@ -600,7 +600,9 @@
       }
 
       window.CrewRouterConsoleBoot?.ready();
-      window.dispatchEvent(new Event('crewrouter:page'));
+      if (!(window.CrewShell && window.CrewShell.controller === this && window.CrewShell._suppressHashHandling)) {
+        window.dispatchEvent(new Event('crewrouter:page'));
+      }
       await this.loadPage(page, options);
     },
 

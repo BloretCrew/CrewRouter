@@ -244,7 +244,14 @@
           document.dispatchEvent(new CustomEvent('i18n:ready'));
           window.I18N?.applyDom?.();
           window.FluentIcons?.mount?.(document);
-          window.CrewRouterLiquid?.scan?.(document);
+          const scanRoots = [
+            document.querySelector('.main-content > .page.active'),
+            document.querySelector('.sidebar'),
+            document.getElementById('crScopeModals'),
+            document.querySelector('.mobile-topbar'),
+            document.querySelector('.mobile-bottom-tabbar'),
+          ].filter(Boolean);
+          window.CrewRouterLiquid?.scan?.(scanRoots.length ? scanRoots : document);
         } finally {
           setTimeout(() => {
             this._suppressHashHandling = false;
@@ -418,9 +425,9 @@
 
   async function ensureScriptsForScope(scope) {
     const list = scope === 'team' ? TPL.teamScripts : TPL.personalScripts;
-    for (const src of list) {
-      await loadOneScript(src);
-    }
+    // 动态插入的 async=false 脚本会按插入顺序执行，但可以并行下载；
+    // 一次性全部插入并等待，避免逐个等待网络往返拖慢首次跨作用域切换。
+    await Promise.all(list.map(loadOneScript));
   }
 
   function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }

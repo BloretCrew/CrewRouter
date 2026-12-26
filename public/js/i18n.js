@@ -7,6 +7,7 @@
   'use strict';
 
   var LANG_KEY = 'cr_lang';
+  var I18N_ATTRS = ['placeholder', 'title', 'aria-label', 'label', 'alt'];
 
   var I18N = {
     lang: 'zh',
@@ -35,16 +36,20 @@
         // <title> 的内容只能为纯文本，不能包裹子标签，否则标签串会被当作字面标题；
         // 因此对 <title> 直接设置 document.title，其余元素沿用 textContent。
         if (el.tagName === 'TITLE') {
-          document.title = this.t(key);
+          var title = this.t(key);
+          if (document.title !== title) document.title = title;
         } else {
-          el.textContent = this.t(key);
+          var text = this.t(key);
+          if (el.textContent !== text) el.textContent = text;
         }
       }
-      var self = this;
-      ['placeholder', 'title', 'aria-label', 'label', 'alt'].forEach(function (attr) {
+      for (var i = 0; i < I18N_ATTRS.length; i++) {
+        var attr = I18N_ATTRS[i];
         var value = el.getAttribute('data-i18n-' + attr);
-        if (value != null && value !== '') el.setAttribute(attr, self.t(value));
-      });
+        if (value == null || value === '') continue;
+        var translated = this.t(value);
+        if (el.getAttribute(attr) !== translated) el.setAttribute(attr, translated);
+      }
     },
 
     /** Apply translations to DOM: [data-i18n] textContent, [data-i18n-*] attributes. */
@@ -112,13 +117,16 @@
       lang = lang || this.current();
       try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* ignore */ }
       var finish = function () {
-        self.setLang(lang);
+        self.lang = lang;
+        try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* ignore */ }
+        document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-CN' : lang);
         if (document.readyState === 'loading') {
           document.addEventListener('DOMContentLoaded', function () {
             self.applyDom();
             document.dispatchEvent(new CustomEvent('i18n:ready', { detail: { lang: lang } }));
           }, { once: true });
         } else {
+          self.applyDom();
           document.dispatchEvent(new CustomEvent('i18n:ready', { detail: { lang: lang } }));
         }
         return lang;

@@ -269,7 +269,6 @@
     },
 
     async loadStats() {
-      const chartReady = window.CrewRouterConsoleBoot?.loadChart();
       // 防止 3s 轮询与手动切换叠加时的乱序覆盖
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
       const days = document.getElementById('adminStatsDays')?.value || '30';
@@ -283,7 +282,7 @@
         if (!hasExistingData) setHTML(details, pageLoadingHtml(t('加载统计数据...'), { compact: true }));
       }
       try {
-        const [response] = await Promise.all([fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`), chartReady]);
+        const response = await fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`);
         if (document.getElementById('statsTabMulti')?.style.display === 'block') {
           window.CrewRouterMultiDimension?.load('admin');
         }
@@ -305,86 +304,31 @@
         }
         this._statsDataSignature = signature;
         this.stats = data;
+        this._adminStatsData = data;
+        const tabRenderers = this._adminStatsTabRenderers || {};
+        this._adminStatsTabDirty = new Set(Object.keys(tabRenderers));
 
         this.renderStatsOverview({ animate: !hasExistingData });
-        this.renderCharts();
-        this.renderDailyBarCharts();
-        this.renderModelCharts();
-        this.renderProviderCharts();
-        this.renderSourceCharts();
-        this.renderMemberStatsCharts();
-        this.renderMemberStatsTables();
+        this._adminStatsTabDirty.delete('overview');
+        const activeTab = this._visibleAdminStatsTab ? this._visibleAdminStatsTab() : 'overview';
+        if (activeTab === 'overview') {
+          if (typeof Chart !== 'undefined') {
+            this.renderCharts();
+          } else if (this.stats.daily?.length) {
+            this._adminStatsTabDirty.add('overview');
+            this._runWhenAdminStatsChartReady(() => {
+              if (this._adminStatsData !== data || !this.stats?.daily?.length) return;
+              if (this._visibleAdminStatsTab() !== 'overview') return;
+              this.renderCharts();
+              this._adminStatsTabDirty?.delete('overview');
+            });
+          }
+        } else if (tabRenderers[activeTab]) {
+          this._renderAdminStatsTabGroup(activeTab, data);
+        }
         if (document.getElementById('statsTabLatency')?.style.display === 'block') {
           this.loadLatencyStats();
         }
-
-        const container = document.getElementById('detailedStats');
-        if (!container) return;
-        if (!this.stats.daily || this.stats.daily.length === 0) {
-          if (this._statsDailyTableSig !== 'empty') {
-            setHTML(container, '<p style="text-align: center; color: var(--muted-foreground); padding: 20px;">' + t('暂无使用数据') + '</p>');
-            this._statsDailyTableSig = 'empty';
-          }
-          this.renderModelStatsTable();
-          this.renderProviderStatsTable();
-          this.renderSourceStatsTable();
-          this.renderSourceModelStatsTable();
-          this.renderMemberStatsCharts();
-          this.renderMemberStatsTables();
-          return;
-        }
-
-        // 表格内容未变时不重写 DOM，避免滚动位置跳动
-        const tableSig = JSON.stringify(this.stats.daily.map(u => [
-          u.date, u.requests, u.tokens, u.cached_tokens, u.cost
-        ]));
-        if (tableSig !== this._statsDailyTableSig) {
-          this._statsDailyTableSig = tableSig;
-          setHTML(container, `
-            <div style="background:var(--muted);border-radius:12px;padding:20px;">
-              <h3 style="margin:0 0 16px 0;font-size:14px;">${t('每日详细统计')}</h3>
-              <div style="overflow-x:auto;overflow-y:hidden;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>${t('日期')}</th>
-                      <th>${t('请求数')}</th>
-                      <th>${t('Token使用量')}</th>
-                      <th>${t('缓存命中')}</th>
-                      <th>${t('积分')}</th>
-                      <th>${t('平均Token/请求')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${this.stats.daily.map(usage => {
-                      const avgTokens = usage.requests > 0 ? Math.round(usage.tokens / usage.requests) : 0;
-                      const cachedTokens = parseInt(usage.cached_tokens || 0);
-                      const totalTokens = parseInt(usage.tokens || 0);
-                      const cacheRate = totalTokens > 0 ? (cachedTokens / totalTokens * 100).toFixed(1) : '0.0';
-                      const cacheDisplay = cachedTokens > 0
-                        ? `<span style="color:var(--success);" title="${cachedTokens.toLocaleString()}">${this._formatBigNumber(cachedTokens)}</span> <span style="font-size:11px;color:var(--muted-foreground);">(${cacheRate}%)</span>`
-                        : '<span style="color:var(--muted-foreground);">-</span>';
-                      return `
-                      <tr>
-                        <td>${CRTime.formatDate(usage.date)}</td>
-                        <td>${(usage.requests || 0).toLocaleString()}</td>
-                        <td title="${Number(usage.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(usage.tokens || 0))}</td>
-                        <td>${cacheDisplay}</td>
-                        <td>¥${parseFloat(usage.cost || 0).toFixed(4)}</td>
-                        <td title="${avgTokens.toLocaleString()}">${this._formatBigNumber(avgTokens)}</td>
-                      </tr>`;
-                    }).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          `);
-        }
-
-        this.renderModelStatsTable();
-        this.renderProviderStatsTable();
-        this.renderSourceStatsTable();
-        this.renderSourceModelStatsTable();
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);

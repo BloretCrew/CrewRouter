@@ -84,7 +84,8 @@
       }
       this.renderSelection();
       window.FluentIcons?.mount(this.container);
-      window.CrewRouterLiquid?.scan?.();
+      if (this.container) window.CrewRouterLiquid?.scan?.(this.container);
+      else window.CrewRouterLiquid?.scan?.();
       window.CrewRouterQuotaStats?.syncSummaries?.('admin');
     }
 
@@ -167,7 +168,7 @@
       this.loadQuotaOverview();
       this.loadTeams();
       window.FluentIcons?.mount(container);
-      window.CrewRouterLiquid?.scan?.();
+      window.CrewRouterLiquid?.scan?.(container);
       return this;
     }
 

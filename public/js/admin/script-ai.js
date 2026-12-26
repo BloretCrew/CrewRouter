@@ -114,7 +114,7 @@
         </div>
       `;
       document.body.appendChild(overlay);
-      window.CrewRouterLiquid?.scan?.();
+      window.CrewRouterLiquid?.scan?.(overlay);
 
       const close = () => overlay.remove();
       overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });

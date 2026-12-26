@@ -123,7 +123,8 @@ router.get('/catalog', async (req, res) => {
   try {
     const { catalog, source } = await getCatalog(locale);
     res.set('X-I18N-Source', source);
-    res.set('Cache-Control', 'no-store');
+    // 与服务端 5 分钟缓存 TTL 对齐，避免每次打开页面都重复传输整份词条 JSON。
+    res.set('Cache-Control', 'private, max-age=300');
     res.json(catalog);
   } catch (err) {
     console.error('[i18n] catalog error:', err.message);

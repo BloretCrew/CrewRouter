@@ -578,6 +578,10 @@
         this._applySticky(false);
         return;
       }
+      if (this.container?.closest?.('.page:not(.active)')) {
+        this._applySticky(false);
+        return;
+      }
       const visible = this._isVisibleForSticky();
       if (!visible) {
         this._applySticky(false);
@@ -620,7 +624,7 @@
       if (stickyRight) stickyRight.hidden = !next;
       if (global.CrewRouterLiquid?.updateLens) {
         global.CrewRouterLiquid.updateLens(shell);
-        if (next) global.CrewRouterLiquid.scan?.();
+        if (next) global.CrewRouterLiquid.scan?.(shell);
       }
       if (typeof Event === 'function' && typeof shell.dispatchEvent === 'function') {
         shell.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));

@@ -453,10 +453,12 @@
         queueMicrotask(() => { this._ignoreHashChange = false; });
       }
 
-      this._libraryFilterBar?.recheckSticky?.();
-      this._apiKeysFilterBar?.recheckSticky?.();
+      if (targetPage === 'modelLibrary') this._libraryFilterBar?.recheckSticky?.();
+      if (targetPage === 'apiKeys') this._apiKeysFilterBar?.recheckSticky?.();
       window.CrewRouterConsoleBoot?.ready();
-      window.dispatchEvent(new Event('crewrouter:page'));
+      if (!(window.CrewShell && window.CrewShell.controller === this && window.CrewShell._suppressHashHandling)) {
+        window.dispatchEvent(new Event('crewrouter:page'));
+      }
       await this.loadPage(targetPage);
     },
 

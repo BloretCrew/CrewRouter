@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs]
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'stats-perf-20261226a'
+V = 'pages-perf-20261226a'
 
 
 def with_v(u, keep_vendor=True):
