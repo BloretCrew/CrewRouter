@@ -278,3 +278,8 @@ CrewFeatures.define('prompts', {
   - 移动端：供应商块宽 `366px`、供应商标题字号 `17px`、卡片 `366×189`、页脚高 `49px`、更多按钮 `32px` 圆钮两端完全一致，卡片页脚不再折成两行，移动端卡片仍保留紧凑启用开关。
   - 保留的角色差异仅是有意的职责边界：批量勾选框（替代星标）、系统/TEAM 授权开关、TEAM 范围选择卡（对应用户端 Key 绑定卡位置）、角色化顶部 KPI 指标文案。
 - **测试更新与通过**：同步更新 `test-admin-model-library-ui.js`（15/15）、`test-admin-library-console-view-browser.js`（1440/390）、`test-shared-model-library-shell-browser.js`（断言筛选主区无常驻快捷 chips，且模型开关切换恢复与跨作用域复用全部通过），并更新 `test-admin-model-library-browser.js` 的过期选择器以覆盖当前共享筛选栏与菜单动作。
+
+补充（管理端初始展开状态对齐）：
+- 管理端模型库首屏原先所有供应商默认折叠（只见几行灰条），而个人端初始自动加载并展开供应商模型卡；现改为初始把当前页供应商加入 `expanded`（记录到 `_autoExpandedIds`，手动折叠后或重新加载时不强制重开），复用 `load()` 既有 `Promise.all(expanded → loadProvider)` 流程拉取卡片。
+- 外层分组面板补 `.model-library-team-header` 标题栏（chevron + 当前范围名称 + 右侧供应商数 + 点击折叠分组），与个人端团队分组卡 DOM 一致。
+- 版本号统一升至 `ml-align-20261226d` 并重建 `app.html` / `templates.js`。

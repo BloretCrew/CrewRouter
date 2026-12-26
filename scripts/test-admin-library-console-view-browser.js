@@ -35,7 +35,7 @@ async function main() {
         library.mount('#adminModelLibraryPage');
         await library.load();
         const expand = document.querySelector('[data-action=expand]');
-        await library.onClick({ target: expand });
+        if (expand.getAttribute('aria-expanded') !== 'true') await library.onClick({ target: expand });
         await new Promise(resolve => setTimeout(resolve, 150));
         check(document.querySelector('.model-library-item-info .model-library-item-name'), 'console model structure missing');
         check(document.querySelector('.model-library-provider-header'), 'console provider structure missing');

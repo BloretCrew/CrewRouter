@@ -410,6 +410,7 @@
           this.teamId = next;
           this.selected.clear();
           this.expanded.clear();
+          this._autoExpandedIds?.clear();
           this.filters.teamEnabled = '';
           this.stats = {};
           this.page = 1;
@@ -531,6 +532,15 @@
         this.refreshVisibleUptime();
         return;
       }
+      if (!this._autoExpandedIds) this._autoExpandedIds = new Set();
+      const autoExpand = [];
+      for (const item of this.providers) {
+        const pid = providerId(item);
+        if (this._autoExpandedIds.has(pid) || this.expanded.has(pid)) continue;
+        this._autoExpandedIds.add(pid);
+        autoExpand.push(pid);
+      }
+      for (const pid of autoExpand) this.expanded.add(pid);
       const gatewayById = new Map((this.gateways || []).map(gw => [String(gw.id), gw]));
       const renderedGateways = new Set();
       const chunks = [];
@@ -551,7 +561,10 @@
         if (gatewayId) continue;
         chunks.push(window.AdminLibraryConsoleView.provider(this, provider));
       }
-      directory.innerHTML = `<div class="model-library-team aml-directory-providers">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div>`;
+      const scopeTeam = this.teams.find(t => String(t.id ?? t.team_id) === String(this.teamId));
+      const groupTitle = this.teamId ? (scopeTeam?.name ?? scopeTeam?.team_name ?? `TEAM ${this.teamId}`) : tr('全部模型');
+      const providerTotal = this.stats?.provider_count ?? this.providers.length;
+      directory.innerHTML = `<div class="model-library-team aml-directory-group"><div class="model-library-team-header aml-directory-group-header" data-action="toggle-directory-group" role="button" tabindex="0" aria-expanded="true"><span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span><h3>${esc(groupTitle)}</h3><span class="ml-header-spacer"></span><span class="ml-provider-model-count">${html('{count} 个供应商', { count: providerTotal })}</span></div><div class="model-library-team-content aml-directory-providers">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div></div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
       window.FluentIcons?.mount(directory);
       window.CrewRouterQuotaStats?.syncSummaries?.('admin');
@@ -895,6 +908,12 @@
             this.page = 1;
             this.syncControls();
             await this.load();
+          }
+        } else if (action === 'toggle-directory-group') {
+          const groupEl = control.closest('.model-library-team');
+          if (groupEl) {
+            groupEl.classList.toggle('collapsed');
+            control.setAttribute('aria-expanded', String(!groupEl.classList.contains('collapsed')));
           }
         } else if (action === 'expand') {
           const element = this.providerElement(id);
