@@ -1,26 +1,26 @@
 /* Model library rules moved out of main.css; admin only. */
 
-.model-library-header {
+.model-library-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
 }
 
-.model-library-header-left {
+.model-library-header-left:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.model-library-header-hint {
+.model-library-header-hint:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   font-size: 12px;
   color: var(--muted-foreground);
   font-weight: 400;
 }
 
-.model-library-header-actions {
+.model-library-header-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   gap: 8px;
   align-items: center;
@@ -462,40 +462,40 @@
   flex-wrap: wrap;
 }
 
-.model-search-team > .model-library-team-header {
+.model-search-team > .model-library-team-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   margin-bottom: 4px;
 }
 
-.model-library-provider.provider-hidden {
+.model-library-provider.provider-hidden:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   opacity: 0.72;
 }
 
-.model-library-provider.provider-hidden > .model-library-provider-header {
+.model-library-provider.provider-hidden > .model-library-provider-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   background: rgba(148, 163, 184, 0.08);
 }
 
-.model-library-item.model-hidden {
+.model-library-item.model-hidden:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   opacity: 0.65;
   background: rgba(148, 163, 184, 0.06);
 }
 
-.model-library-team.library-dragging,
-.model-library-provider.library-dragging,
-.model-library-item.library-dragging {
+.model-library-team.library-dragging:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-library-provider.library-dragging:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-library-item.library-dragging:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   opacity: 0.4;
 }
 
-.model-library-team.library-drag-over > .model-library-team-header,
-.model-library-provider.library-drag-over,
-.model-library-item.library-drag-over {
+.model-library-team.library-drag-over > .model-library-team-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-library-provider.library-drag-over:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-library-item.library-drag-over:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   border-top: 2px solid var(--primary) !important;
 }
 
-.model-library-team.library-drag-over {
+.model-library-team.library-drag-over:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   border-top: 2px solid var(--primary);
 }
 
-.model-library-provider.library-drag-over {
+.model-library-provider.library-drag-over:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   border-top: 2px solid var(--primary);
 }
 .model-library-key-selector {
@@ -738,27 +738,27 @@
   height: 12px;
   border-radius: 2px;
 }
-.model-library-grid {
+.model-library-grid:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: grid;
   gap: 24px;
 }
 
-.model-library-team {
+.model-library-team:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
 }
 
-.model-library-starred {
+.model-library-starred:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   border-color: color-mix(in srgb, #f5a524 45%, var(--border));
 }
 
-.model-library-starred > .model-library-team-header {
+.model-library-starred > .model-library-team-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   background: color-mix(in srgb, #f5a524 10%, var(--muted));
 }
 
-.model-library-team-header {
+.model-library-team-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   align-items: center;
   gap: 10px;
@@ -770,25 +770,25 @@
   transition: background 0.15s;
 }
 
-.model-library-team-header:hover {
+.model-library-team-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)):hover{
   background: var(--muted-hover, rgba(0,0,0,0.06));
 }
 
-.model-library-team-header h3 {
+.model-library-team-header h3:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   font-size: 15px;
   font-weight: 600;
   margin: 0;
 }
-.model-library-team.collapsed .collapse-icon,
-.model-library-provider.collapsed .collapse-icon {
+.model-library-team.collapsed .collapse-icon:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-library-provider.collapsed .collapse-icon:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   transform: rotate(-90deg);
 }
 
-.model-library-team.collapsed .model-library-team-content {
+.model-library-team.collapsed .model-library-team-content:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: none;
 }
 
-.model-library-provider.collapsed .model-library-list {
+.model-library-provider.collapsed .model-library-list:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: none;
 }
 .model-library-placeholder {
@@ -806,15 +806,15 @@
   color: var(--primary);
   cursor: pointer;
 }
-.model-library-provider {
+.model-library-provider:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   border-bottom: 1px solid var(--border);
 }
 
-.model-library-provider:last-child {
+.model-library-provider:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)):last-child{
   border-bottom: none;
 }
 
-.model-library-provider-header {
+.model-library-provider-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -828,7 +828,7 @@
   transition: background 0.15s;
 }
 
-.model-library-provider-title {
+.model-library-provider-title:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   align-items: center;
   gap: 8px;
@@ -837,24 +837,24 @@
   flex-wrap: wrap;
 }
 
-.model-library-provider-title .provider-name {
+.model-library-provider-title .provider-name:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.model-library-provider-actions {
+.model-library-provider-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
 }
 
-.model-library-provider-header:hover {
+.model-library-provider-header:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)):hover{
   background: rgba(0, 0, 0, 0.04);
 }
-.model-library-list {
+.model-library-list:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px;
@@ -862,7 +862,7 @@
   overflow: visible;
 }
 
-.model-library-item {
+.model-library-item:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   appearance: none;
   -webkit-appearance: none;
   font: inherit;
@@ -882,21 +882,21 @@
   overflow: visible;
 }
 
-.model-library-item .library-more-menu.open {
+.model-library-item .library-more-menu.open:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   z-index: 20;
 }
 
-.model-library-item:hover {
+.model-library-item:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)):hover{
   border-color: var(--primary);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
-.model-library-item.selected {
+.model-library-item.selected:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   background: rgba(59, 130, 246, 0.1);
   border-color: var(--primary);
 }
 
-.model-library-item-info {
+.model-library-item-info:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -904,7 +904,7 @@
   min-width: 0;
 }
 
-.model-library-item-name {
+.model-library-item-name:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   font-weight: 600;
   font-size: 14px;
   display: flex;
@@ -913,14 +913,14 @@
   flex-wrap: wrap;
 }
 
-.model-library-item-name img {
+.model-library-item-name img:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   width: 16px;
   height: 16px;
   object-fit: contain;
   border-radius: 3px;
 }
 
-.model-library-item-desc {
+.model-library-item-desc:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   font-size: 12px;
   color: var(--muted-foreground);
   line-height: 1.4;
@@ -930,7 +930,7 @@
   overflow: hidden;
 }
 
-.model-library-item-price {
+.model-library-item-price:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   font-size: 12px;
   color: var(--muted-foreground);
   display: flex;
@@ -940,7 +940,7 @@
   border-top: 1px solid var(--border);
 }
 
-.model-library-item-actions {
+.model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   display: flex;
   align-items: center;
   gap: 8px;
@@ -949,17 +949,17 @@
   z-index: 1;
 }
 
-.model-library-item:hover .model-library-item-actions,
-.model-library-item .library-more-menu.open {
+.model-library-item:hover .model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-library-item .library-more-menu.open:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   z-index: 5;
 }
 
-.model-library-item-actions .btn {
+.model-library-item-actions .btn:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   font-size: 12px;
   padding: 6px 14px;
 }
 
-.model-library-item-actions .library-more-btn {
+.model-library-item-actions .library-more-btn:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   padding: 0 !important;
 }
 
@@ -1010,13 +1010,13 @@
 .model-library-page-summary {
   margin-left: 4px;
 }
-.admin-team-model-item.is-disabled .model-library-item-actions,
-.admin-models-library-item.is-disabled .model-library-item-actions {
+.admin-team-model-item.is-disabled .model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.admin-models-library-item.is-disabled .model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   pointer-events: auto;
 }
 
-.key-model-picker .model-library-team,
-.model-picker .model-library-team {
+.key-model-picker .model-library-team:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-picker .model-library-team:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   border-radius: 10px;
   flex: 0 0 auto;
   width: 100%;
@@ -1025,14 +1025,14 @@
   max-height: none;
 }
 
-.key-model-picker .model-library-item-actions,
-.model-picker .model-library-item-actions {
+.key-model-picker .model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)),
+.model-picker .model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
   margin-left: 0;
   margin-top: 12px;
 }
 @media (max-width: 768px) {
 
-  .model-library-item {
+  .model-library-item:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
@@ -1040,7 +1040,7 @@
 }
 @media (max-width: 768px) {
 
-  .model-library-item-actions {
+  .model-library-item-actions:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *)){
     margin-left: 0;
     width: 100%;
     justify-content: flex-end;

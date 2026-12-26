@@ -69,23 +69,22 @@ test('cards escape content and reuse console detail-card structure with admin ac
   const html = lib.card({ model_id: 'm', name: '<unsafe>', system_enabled: false, team_enabled: true, test_ok: true, test_latency_ms: 120, test_tokens_per_second: 50 });
   assert.match(html, /&lt;unsafe&gt;/);
   assert.match(html, /data-system-locked="false"/);
-  assert.match(html, /data-action="system-enable"/);
+  assert.match(html, /edit-model/);
+  assert.match(html, /system-enable/);
   assert.match(html, /trace-model/);
   assert.match(html, /uptime-model/);
-  assert.match(html, /测试成功/);
-  assert.match(html, /ml-model-test-badge pass/);
+  // 与控制台一致：仅测试失败显示测试徽章，成功模型不显示「测试成功」标签
+  assert.doesNotMatch(html, /测试成功/);
+  assert.doesNotMatch(html, /ml-model-test-badge pass/);
+  assert.match(lib.card({ model_id: 'm', test_ok: false }), /ml-model-test-badge fail/);
   assert.match(html, /ml-card-test-metrics/);
   assert.match(html, /ml-card-uptime/);
   assert.match(html, /ml-mult-wrap/);
+  assert.match(html, /积分 \/ 百万 Token/);
   assert.match(html, /data-action="toggle-model"/);
-  assert.match(html, /data-action="edit-model"/);
   assert.match(lib.card({ model_id: 'm', model_multiplier: 0 }), /无限制/);
   assert.match(lib.card({ model_id: 'm', system_enabled: true, team_enabled: false }), /TEAM 未授权/);
-  const priced = lib.card({ model_id: 'm', input_price_per_1k_tokens: 0, output_price_per_1k_tokens: 1.5 });
-  assert.match(priced, /输入价\/百万Token ¥0/);
-  assert.match(priced, /输出价\/百万Token ¥1\.5/);
-  assert.match(lib.card({ model_id: 'm' }), /价格未设置/);
-  for (const className of ['model-library-item ml-model-detail-card', 'model-library-item-info', 'model-library-item-name', 'model-item-badges', 'model-library-item-price', 'model-library-item-actions', 'ml-card-footer']) assert.ok(html.includes(className), `missing ${className}`);
+  for (const className of ['model-library-item ml-model-detail-card', 'model-library-item-info', 'model-library-item-name', 'ml-model-item-badges', 'model-library-item-actions', 'ml-card-footer']) assert.ok(html.includes(className), `missing ${className}`);
   assert.doesNotMatch(html, /app\.selectModel|toggleLibraryStar|hideLibraryModel|bind-model/);
 });
 
@@ -224,9 +223,10 @@ test('AdminLibraryText translates buttons, parameterized cards and preserves cal
   f.lib.mount(f.container);
   assert.match(f.container.innerHTML, /Create TEAM/);
   assert.match(f.container.innerHTML, /Search TEAM names/);
-  const card = f.lib.card({ model_id: 'm', name: '测试成功', system_enabled: true, test_ok: true, model_multiplier: 2, input_price_per_1k_tokens: 0 });
-  assert.match(card, />测试成功</);
-  assert.match(card, /Test passed/);
+  const card = f.lib.card({ model_id: 'm', name: 'Sample Model', system_enabled: true, test_ok: true, model_multiplier: 2, input_price_per_1k_tokens: 0 });
+  assert.match(card, />Sample Model</);
+  assert.doesNotMatch(card, /Test passed/);
+  assert.match(f.lib.card({ model_id: 'm', test_ok: false }), /ml-model-test-badge fail/);
   assert.match(card, /×2\.00/);
   assert.match(card, /Credits \/ 1M tokens|积分 \/ 百万 Token/);
   assert.match(f.lib.pagination(2, 10, 30, 'model-page'), /Page 2 \/ 3, 30 total/);

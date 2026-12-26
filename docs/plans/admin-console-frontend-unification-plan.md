@@ -263,3 +263,18 @@ CrewFeatures.define('prompts', {
 
 补充修复（单壳 hash 归一化）：
 - `public/js/shell/app.js` 的 `_onHashChange` 在单壳内处理已移除/别名路由（如 `#docs`、`#home`）时，原先直接以 `skipHash: true` 调用控制器，导致地址栏停留在失效 hash；现已按别名所属作用域与 `normalizePageForScope` 归一化目标页面，并在同作用域时用 `_writeHashFor` 回写规范 hash。`test-console-removed-pages-browser.js` 1440px 恢复通过（390px `#sidebarToggle` 隐藏为基线既有问题）。
+
+补充完成（第六次提交 · 模型库在当前最新个人端渲染上的二次对齐）：
+
+- **用户反馈根因排查**：上一轮统一后，个人端又经历性能优化重构（卡片减少 `测试成功` 徽章与冗余节点、菜单触发器形态更新、倍率气泡结构更新、外层 `.model-library-team` 分组面板）；同时单壳把 CSS 按 `shared → personal → team` 分组排序，使原本在个人端共享样式之前加载的 `admin-model-library-base.css`（大量未加作用域的旧全局 `.model-library-*` 规则）排到后面压过了共享样式。叠加管理端自己的头部/筛选栏/页脚覆盖，导致两端首屏与卡片再次明显分叉。
+- **根因级 CSS 隔离**：为 `admin-model-library-base.css` 中 57 个涉及 `.model-library-provider/list/item/team/header/grid` 的旧选择器统一追加零特异性后缀 `:where(:not(#adminModelLibraryPage, #adminModelLibraryPage *))`——不改任何声明值、不影响 `#adminModelsPage` / `#adminTeamsPage` 弹窗 / 模型选择器等原使用方，彻底隔离旧样式对统一模型库页的干扰。
+- **视图 DOM 与控制台逐层对齐**（`public/js/admin-library-console-view.js`）：
+  - 供应商块改为 `div.model-library-provider.aml-provider`，标题行使用与个人端一致的 `.ml-collapse-icon` + `renderProviderNameTag`（`.model-provider-name`，不再用 `<strong>` 900 字重）+ `.ml-provider-test-summary` 测试摘要胶囊（加载模型后由 `providerTestSummary` 计算更新）+ 网关/标签；右侧动作顺序对齐个人端（开关、连通性图标按钮、`更多操作`、`N 个模型` 末位）。
+  - 卡片采用 `div.model-library-item.ml-model-detail-card.aml-card`：批量勾选框 `.aml-check` 放在星标按钮同一 28×28 槽位；徽章区只保留失败徽章（`测试失败`）与不可用状态/系列标签，移除成功模型「测试成功」徽章与单独的上游 ID 行、参考价格行（价格信息保留在倍率气泡）；`近 24 小时可用率` 时间线 + 单行页脚（左延迟/吞吐指标，右系统/TEAM 开关 + 更多操作），「编辑」「前往系统启用」收进「更多操作」菜单（菜单动作仍经 `blora-select` → `onSelect` → `onClick` 分发，逻辑不变）。菜单触发器统一为 `blora-button ml-library-more-trigger`（chevron 16px + `.ml-more-ellipsis`），与控制台 `_renderLibraryMoreMenu` 同形。
+  - 页头对齐控制台结构：左侧隐藏标题 + 简短说明（去掉原先隐藏左侧导致的大片空白玻璃槽），右侧为 `供应商管理`（带 box 图标，对应控制台「我的上游」位）+ `添加供应商`（primary）+ `.model-library-header-more` 圆形 `⋯` 图标菜单（收纳添加网关/添加模型/模型管理/TEAM 入口/刷新）。
+- **筛选栏与目录对齐**（`public/js/admin-model-library.js`）：筛选栏改为与个人端相同的单行主结构（搜索 + 排序 + 更多筛选 + 粘性右侧入口），去掉常驻 `quickChips` 行、`分组/平铺` 切换按钮与主行批量下拉（价格筛选并入高级面板 `free` 字段；批量范围菜单移入勾选后才出现的 `.aml-selection` 工具条）。目录外层包一层 `.model-library-team.aml-directory-providers`，桌面端呈现与控制台一致的玻璃分组面板与内边距（移动端 `.model-library-team` 本身为透明无内边距，仍保持纵向列表行）。
+- **实测一致性**（主仓库最新 `public/` + Portal demo API 预览，1440px / 390px）：
+  - 桌面：供应商块宽 `1041px`、网格列 `330.938px × 3`、卡片 `331×221`、标题行高 `28px`、描述 `13px`、页脚高 `49px`、菜单按钮宽 `92px` 两端完全一致。
+  - 移动端：供应商块宽 `366px`、供应商标题字号 `17px`、卡片 `366×189`、页脚高 `49px`、更多按钮 `32px` 圆钮两端完全一致，卡片页脚不再折成两行，移动端卡片仍保留紧凑启用开关。
+  - 保留的角色差异仅是有意的职责边界：批量勾选框（替代星标）、系统/TEAM 授权开关、TEAM 范围选择卡（对应用户端 Key 绑定卡位置）、角色化顶部 KPI 指标文案。
+- **测试更新与通过**：同步更新 `test-admin-model-library-ui.js`（15/15）、`test-admin-library-console-view-browser.js`（1440/390）、`test-shared-model-library-shell-browser.js`（断言筛选主区无常驻快捷 chips，且模型开关切换恢复与跨作用域复用全部通过），并更新 `test-admin-model-library-browser.js` 的过期选择器以覆盖当前共享筛选栏与菜单动作。
