@@ -96,7 +96,7 @@
             item('apiKeys', 'key-20-regular', 'API Key 与用量'),
             item('stats', 'data-bar-vertical-20-regular', '统计信息'),
             item('projectWork', 'folder-20-regular', '项目工作', { capability: 'projects' }),
-            item('leaderboard', 'money-20-regular', '排行榜', { icon: 'ribbon-20-regular' }),
+            item('leaderboard', 'ribbon-20-regular', '排行榜'),
             item('balance', 'money-20-regular', '积分')
           ]
         },
