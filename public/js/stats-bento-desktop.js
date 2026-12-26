@@ -219,9 +219,46 @@
     overlay.id = 'crDesktopCustomizeModal';
     overlay.className = 'cr-custom-backdrop';
 
+    // 外壳只创建一次：内部重排/切换仅重绘 body，避免重播入场动画并保留对话框上的玻璃装饰节点。
+    const shellHtml = `
+      <div class="cr-custom-dialog lg-scope" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
+        <div class="cr-custom-head">
+          <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-reset="1">${esc(tr('恢复默认'))}</button>
+          <h3>${esc(tr(schema.title))}</h3>
+          <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-save="1">${esc(tr('完成'))}</button>
+        </div>
+        <div class="cr-custom-body"></div>
+      </div>`;
+    if (typeof global.setHTML === 'function') global.setHTML(overlay, shellHtml);
+    else overlay.innerHTML = shellHtml;
+
+    const dialogEl = overlay.querySelector('.cr-custom-dialog');
+    const bodyEl = overlay.querySelector('.cr-custom-body');
+
+    let closing = false;
     const close = () => {
-      overlay.remove();
+      if (closing) return;
+      closing = true;
       document.removeEventListener('keydown', onKey);
+      const reduced = prefersReducedMotion() || document.documentElement.dataset.reduceMotion === 'true';
+      if (reduced) {
+        overlay.remove();
+        return;
+      }
+      overlay.classList.add('is-closing');
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        overlay.removeEventListener('transitionend', onTransitionEnd);
+        overlay.remove();
+      };
+      const onTransitionEnd = (e) => {
+        if (e.target === dialogEl && e.propertyName === 'opacity') finish();
+      };
+      const timer = setTimeout(finish, 260);
+      overlay.addEventListener('transitionend', onTransitionEnd);
     };
     const onKey = (e) => {
       if (e.key === 'Escape') close();
@@ -288,28 +325,19 @@
           </div>
         </div>` : '';
 
-      const html = `
-        <div class="cr-custom-dialog lg-scope" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
-          <div class="cr-custom-head">
-            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-reset="1">${esc(tr('恢复默认'))}</button>
-            <h3>${esc(tr(schema.title))}</h3>
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-save="1">${esc(tr('完成'))}</button>
-          </div>
-          <div class="cr-custom-body">
-            <div class="cr-custom-section">
-              <h4>${esc(tr('顶部徽章显示与排序'))}</h4>
-              <div class="cr-custom-group">${pillsHtml}</div>
-            </div>
-            ${cardsHtml}
-            ${goalsHtml}
-          </div>
-        </div>`;
+      const bodyHtml = `
+        <div class="cr-custom-section">
+          <h4>${esc(tr('顶部徽章显示与排序'))}</h4>
+          <div class="cr-custom-group">${pillsHtml}</div>
+        </div>
+        ${cardsHtml}
+        ${goalsHtml}`;
 
-      if (typeof global.setHTML === 'function') global.setHTML(overlay, html);
-      else overlay.innerHTML = html;
-      document.dispatchEvent(new CustomEvent('crewrouter:glass-content', { detail: { roots: [overlay] } }));
+      if (typeof global.setHTML === 'function') global.setHTML(bodyEl, bodyHtml);
+      else bodyEl.innerHTML = bodyHtml;
+      document.dispatchEvent(new CustomEvent('crewrouter:glass-content', { detail: { roots: [bodyEl] } }));
 
-      overlay.querySelectorAll('[data-move]').forEach((btn) => {
+      bodyEl.querySelectorAll('[data-move]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.getAttribute('data-idx'));
           const target = btn.getAttribute('data-move') === 'up' ? idx - 1 : idx + 1;
@@ -322,11 +350,11 @@
       });
 
       const syncPillAvailability = () => {
-        const controls = [...overlay.querySelectorAll('[data-toggle-pill]')];
+        const controls = [...bodyEl.querySelectorAll('[data-toggle-pill]')];
         const visible = controls.filter(control => control.hasAttribute('checked')).length;
         for (const control of controls) control.toggleAttribute('disabled', visible <= 1 && control.hasAttribute('checked'));
       };
-      overlay.querySelectorAll('[data-toggle-pill], [data-toggle-card]').forEach(control => {
+      bodyEl.querySelectorAll('[data-toggle-pill], [data-toggle-card]').forEach(control => {
         const input = control.querySelector('input');
         if (input) {
           input.setAttribute('role', 'switch');
@@ -343,31 +371,31 @@
         });
       });
 
-      overlay.querySelectorAll('[data-goal-mode]').forEach((btn) => {
+      bodyEl.querySelectorAll('[data-goal-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
           draft.goalMode = btn.getAttribute('data-goal-mode') === 'custom' ? 'custom' : 'auto';
           paint();
         });
       });
 
-      overlay.querySelector('#crCustomReqGoal')?.addEventListener('input', (e) => {
+      bodyEl.querySelector('#crCustomReqGoal')?.addEventListener('input', (e) => {
         draft.dailyReqGoal = Math.max(1, parseInt(e.target.value || 1000, 10));
       });
-      overlay.querySelector('#crCustomTokGoal')?.addEventListener('input', (e) => {
+      bodyEl.querySelector('#crCustomTokGoal')?.addEventListener('input', (e) => {
         draft.dailyTokGoalK = Math.max(1, parseInt(e.target.value || 500, 10));
       });
-
-      overlay.querySelector('[data-reset]')?.addEventListener('click', () => {
-        draft = defaultDesktopPrefs(key);
-        paint();
-      });
-
-      overlay.querySelector('[data-save]')?.addEventListener('click', () => {
-        saveDesktopPrefs(key, draft);
-        close();
-        applyDesktopCustomize(key);
-      });
     };
+
+    overlay.querySelector('[data-reset]')?.addEventListener('click', () => {
+      draft = defaultDesktopPrefs(key);
+      paint();
+    });
+
+    overlay.querySelector('[data-save]')?.addEventListener('click', () => {
+      saveDesktopPrefs(key, draft);
+      applyDesktopCustomize(key);
+      close();
+    });
 
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
