@@ -129,7 +129,7 @@
   // Wait for active head stylesheets so the shell never animates before CSS resolves.
   function waitForStyles() {
     const links = Array.from(document.head.querySelectorAll('link[rel="stylesheet"]'))
-      .filter(link => link.media !== 'not all');
+      .filter(link => !link.disabled && link.media !== 'not all');
     const pending = links.filter(link => {
       try { return !link.sheet; } catch { return false; }
     });

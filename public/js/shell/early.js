@@ -122,6 +122,19 @@
   }
 
   function applyCssScope(scope) {
+    // 首屏仅写入当前作用域的分组 CSS；跨作用域切换时按需创建目标分组的 <link>（避免首屏下载另一套 CSS）。
+    const groupUrls = TEMPLATES.cssGroupLinks?.[scope] || [];
+    if (groupUrls.length) {
+      const existing = new Set([...document.querySelectorAll(`link[data-cr-css-group="${scope}"]`)].map(l => l.getAttribute('href')));
+      for (const href of groupUrls) {
+        if (existing.has(href)) continue;
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        link.setAttribute('data-cr-css-group', scope);
+        document.head.appendChild(link);
+      }
+    }
     document.querySelectorAll('link[data-cr-css-group]').forEach(link => {
       const group = link.getAttribute('data-cr-css-group');
       link.disabled = group !== 'shared' && group !== scope;
@@ -139,9 +152,8 @@
   const initialScope = resolveInitialScope();
   mountStaticScopeDom(initialScope);
 
-  // 在 defer 阶段前按原始顺序注入当前作用域的全部脚本（defer 属性保证按插入顺序在 DOMContentLoaded 前执行）。
-  // 这样首屏脚本集合与原始 console.html / admin.html 完全一致，不加载另一作用域的特有副作用脚本。
-  // 从已加载的 templates.js 标签 URL 推导当前版本号，保证首屏与后续延迟加载 URL 完全一致（命中 immutable 缓存且不重复加载）
+  // 首屏脚本以 defer 方式并行下载、按序执行（不阻塞 HTML 解析，统一在 DOMContentLoaded 前运行）。
+  // 仅注入共享 headDefer + 当前作用域核心脚本 + 当前初始路由页面包；其余页面与弹窗方法在导航或首次调用时按需加载。
   const tplTag = document.querySelector('script[src*="/js/shell/templates.js"]');
   const V = (tplTag && new URL(tplTag.src).searchParams.get('v')) || 'dev';
   const normalizeUrl = u => {
@@ -149,15 +161,48 @@
     if (base.startsWith('/vendor/')) return u;
     return `${base}?v=${V}`;
   };
+  const bundles = window.__CR_SHELL_BUNDLES__;
+  const initialPage = (function resolveBootPage() {
+    const params = new URLSearchParams(location.search);
+    if (initialScope === 'team' && params.has('adminSettings')) return 'adminSettings';
+    if (params.has('settings')) return 'settings';
+    const raw = String(location.hash || '').replace(/^#/, '').split('/')[0];
+    const aliases = {
+      home: 'modelLibrary', dashboard: 'modelLibrary', modelTrace: 'modelLibrary', docs: 'modelLibrary',
+      myProviders: 'myUpstream', myTeamModels: 'myUpstream', adminDashboard: 'adminStats',
+      adminUserGroups: 'adminTeams', settingsPage: 'settings',
+    };
+    const mapped = aliases[raw] || raw;
+    if (initialScope === 'team') return (!mapped || PERSONAL_PAGES.has(mapped) && !TEAM_PAGES.has(mapped)) ? 'adminStats' : mapped;
+    return (!mapped || TEAM_PAGES.has(mapped)) ? 'modelLibrary' : mapped;
+  }());
+
   const headList = (TEMPLATES.headDeferScripts || []).map(normalizeUrl);
-  const bodyList = (initialScope === 'team' ? TEMPLATES.teamScripts : TEMPLATES.personalScripts).map(normalizeUrl);
+  const coreUrls = (bundles?.core?.[initialScope] || (initialScope === 'team' ? TEMPLATES.teamScripts : TEMPLATES.personalScripts)).map(u => u.split('?')[0]);
+  const pageUrls = (bundles?.pages?.[initialScope]?.[initialPage] || []).map(u => u.split('?')[0]);
+  if (initialScope === 'team' && pageUrls.length === 0) {
+    pageUrls.push(...((bundles?.pages?.team?.adminStats || []).map(u => u.split('?')[0])));
+  }
+  const wantedBody = new Set([...coreUrls, ...pageUrls]);
+  const bodyList = (initialScope === 'team' ? TEMPLATES.teamScripts : TEMPLATES.personalScripts)
+    .map(u => u.split('?')[0])
+    .filter(u => wantedBody.has(u))
+    .map(normalizeUrl);
   const shellScripts = [
     `/js/shell/navigation.js?v=${V}`,
     `/js/shell/app.js?v=${V}`,
     `/js/shell/boot.js?v=${V}`,
   ];
-  const allScripts = [...headList, ...bodyList, ...shellScripts];
+  // 按 pathname 去重，修复 headDefer 与 body 重复引用 i18n.js / model-multiplier.js 导致重复下载执行的问题
+  const allScripts = [];
+  const seenPath = new Set();
+  for (const u of [...headList, ...bodyList, ...shellScripts]) {
+    const pathname = u.split('?')[0];
+    if (seenPath.has(pathname)) continue;
+    seenPath.add(pathname);
+    allScripts.push(u);
+  }
   window.__CR_SHELL_V__ = V;
-  window.__CR_LOADED_SCRIPTS__ = new Set(allScripts.map(u => u.split('?')[0]));
-  document.write(allScripts.map(u => `<script src="${u}"><\/script>`).join('\n'));
+  window.__CR_LOADED_SCRIPTS__ = new Set(seenPath);
+  document.write(allScripts.map(u => `<script src="${u}" defer><\/script>`).join('\n'));
 })();

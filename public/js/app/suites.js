@@ -359,4 +359,4 @@
       });
     },
   });
-})(window.CONSOLE_PARTS = window.CONSOLE_PARTS || {});
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

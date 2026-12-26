@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs]
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'balance-note-20261226a'
+V = 'shell-perf-20261227a'
 
 
 def with_v(u, keep_vendor=True):
@@ -150,6 +150,10 @@ templates = {'personal': extract_scope(c), 'team': extract_scope(a)}
 templates['cssPersonal'] = [u.split('?')[0] for u in css_personal]
 templates['cssTeam'] = [u.split('?')[0] for u in css_team]
 templates['cssShared'] = [u.split('?')[0] for u in css_shared]
+templates['cssGroupLinks'] = {
+    'personal': [f'/css/shell-personal.min.css?v={V}'],
+    'team': [f'/css/shell-team.min.css?v={V}'],
+}
 templates['headDeferScripts'] = [with_v(u) for u in head_defer]
 templates['personalScripts'] = [with_v(p) for p in personal_all]
 templates['teamScripts'] = [with_v(p) for p in team_all]
@@ -175,13 +179,12 @@ def render_css_tag(u, group):
     extra = ''.join(f' {k}="{v}"' for k, v in attrs.items())
     return f'  <link rel="stylesheet"{extra} data-cr-css-group="{group}" href="{with_v(u)}">'
 
-css_links = []
-for u in css_shared:
-    css_links.append(render_css_tag(u, 'shared'))
-for u in css_personal:
-    css_links.append(render_css_tag(u, 'personal'))
-for u in css_team:
-    css_links.append(render_css_tag(u, 'team'))
+css_shared_skin = [u for u in css_shared if 'data-crewrouter-skin' in link_by_path.get(u.split('?')[0], {})]
+css_shared_plain = [u for u in css_shared if u not in css_shared_skin]
+css_links = [f'  <link rel="stylesheet" data-cr-css-group="shared" href="/css/shell-shared.min.css?v={V}">']
+css_links += [render_css_tag(u, 'shared') for u in css_shared_skin]
+personal_css_tags = [f'  <link rel="stylesheet" data-cr-css-group="personal" href="/css/shell-personal.min.css?v={V}">']
+team_css_tags = [f'  <link rel="stylesheet" data-cr-css-group="team" href="/css/shell-team.min.css?v={V}">']
 
 head_defer_html = '\n'.join(f'  <script src="{with_v(u)}" defer></script>' for u in head_defer)
 body_scripts_html = ''
@@ -198,18 +201,40 @@ console_startup_tag = next((f'  <script src="{u}"></script>' for u in head_scrip
 # head_inlines 中第一段是主题 color-scheme 内联，第二段是 theme class 内联（原在 liquid-glass 等 defer 脚本之后，defer 前）
 # 放在 critical_style 前即可
 
+import json as _json
+css_scope_script = '''  <script>
+    (function () {
+      var scope = 'personal';
+      try {
+        var p = location.pathname || '', q = new URLSearchParams(location.search), h = location.hash || '';
+        if (q.has('adminSettings')) scope = 'team';
+        else if (q.has('settings')) scope = 'personal';
+        else {
+          var raw = h.replace(/^#/, '').split('/')[0];
+          var teamPages = /^(adminDashboard|adminStats|adminModelLibrary|adminUsers|adminPolicies|adminModels|adminProviders|adminSettings|adminTeams|adminUserGroups|adminErrorLogs|adminAuditLogs|adminPrompts|adminPlugins)$/;
+          if (raw && teamPages.test(raw)) scope = 'team';
+          else if (!raw && p.indexOf('/admin') === 0) scope = 'team';
+        }
+      } catch (e) {}
+      window.__CR_INITIAL_SCOPE__ = scope;
+      var groupCss = { personal: %s, team: %s };
+      document.write((groupCss[scope] || []).join(''));
+    }());
+  </script>''' % (_json.dumps(personal_css_tags, ensure_ascii=False).replace('</script', '<\\/script'),
+                  _json.dumps(team_css_tags, ensure_ascii=False).replace('</script', '<\\/script'))
+
 doc = f'''<!DOCTYPE html>
 <html lang="zh-CN" data-console-boot="loading">
 <head>
   {chr(10).join('  ' + s for s in head_meta_links)}
   <title data-i18n="控制台 - CrewRouter">控制台 - CrewRouter</title>
 {liquid_boot_tag}
-  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
 {chr(10).join('  ' + s for s in head_inlines)}
   {critical_style}
 {console_startup_tag}
   <script src="/js/shell/templates.js?v={V}"></script>
 {chr(10).join(css_links)}
+{css_scope_script}
   {chr(10).join(admin_extra_styles)}
 </head>
 <body class="blora-page">
@@ -223,7 +248,9 @@ doc = f'''<!DOCTYPE html>
   </blora-drawer>
   {str(app_container)}
   <div id="crScopeModals"></div>
+  <script src="/js/shell/bundles.js?v={V}"></script>
   <script src="/js/shell/early.js?v={V}"></script>
+  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script>
     (function () {{
       function apply() {{ if (window.I18N) I18N.applyDom(); }}
@@ -248,3 +275,12 @@ print(
     f'Generated app.html ({len(doc)//1024} KB): scripts personal={len(personal_all)} team={len(team_all)}, '
     f'css shared={len(css_shared)} personal={len(css_personal)} team={len(css_team)}'
 )
+
+import subprocess
+css_env = dict(os.environ)
+css_env['CR_CSS_GROUPS'] = json.dumps({
+    'shared': [u.split('?')[0] for u in css_shared_plain],
+    'personal': [u.split('?')[0] for u in css_personal],
+    'team': [u.split('?')[0] for u in css_team],
+})
+subprocess.run(['node', os.path.join(ROOT, 'scripts/build-shell-bundles.js')], check=True, env=css_env)

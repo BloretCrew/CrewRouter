@@ -80,10 +80,10 @@
       }
       document.querySelector('.sidebar')?.classList.remove('open');
       document.querySelector('.sidebar-overlay')?.classList.remove('active');
-      this._syncAdminModelsStickyVisibility(false);
-      this._syncAdminProvidersStickyVisibility(false);
-      this._syncAdminTeamsStickyVisibility(false);
-      this._syncAdminTeamModelsStickyVisibility(false);
+      this._syncAdminModelsStickyVisibility?.(false);
+      this._syncAdminProvidersStickyVisibility?.(false);
+      this._syncAdminTeamsStickyVisibility?.(false);
+      this._syncAdminTeamModelsStickyVisibility?.(false);
       if (!options.skipHash) this._writeAdminHash(page, { teamId: options.teamId });
       window.CrewRouterConsoleBoot?.ready();
       if (!(window.CrewShell && window.CrewShell.controller === this && window.CrewShell._suppressHashHandling)) {

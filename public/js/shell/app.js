@@ -171,10 +171,12 @@
             inst = window.__CR_createConsoleApp();
             this.controllers.personal = inst;
             window.app = inst;
+            if (protoStates.personal) flushBindHooks('personal', protoStates.personal);
           } else {
             inst = window.__CR_createAdminApp();
             this.controllers.team = inst;
             window.adminApp = inst;
+            if (protoStates.team) flushBindHooks('team', protoStates.team);
           }
         } finally {
           this._adopting = false;
@@ -405,29 +407,203 @@
 
   const loadedScripts = window.__CR_LOADED_SCRIPTS__ || (window.__CR_LOADED_SCRIPTS__ = new Set());
   const scriptPromises = new Map();
+  const pagePromises = new Map();
+  const protoStates = { personal: null, team: null };
+  const BUNDLES = window.__CR_SHELL_BUNDLES__ || null;
+
+  function resolveScriptUrl(src) {
+    const base = String(src).split('?')[0];
+    if (base.startsWith('/vendor/')) return String(src);
+    return `${base}?v=${window.__CR_SHELL_V__ || 'dev'}`;
+  }
 
   function loadOneScript(src) {
-    const pathname = src.split('?')[0];
+    const pathname = String(src).split('?')[0];
     if (loadedScripts.has(pathname)) return Promise.resolve();
     if (scriptPromises.has(pathname)) return scriptPromises.get(pathname);
     const p = new Promise((resolve, reject) => {
       const el = document.createElement('script');
-      const base = src.split('?')[0];
-      el.src = base.startsWith('/vendor/') ? src : `${base}?v=${window.__CR_SHELL_V__ || 'dev'}`;
-      el.async = false; // 保持插入顺序
-      el.onload = () => { loadedScripts.add(pathname); resolve(); };
-      el.onerror = () => reject(new Error('Failed to load script: ' + src));
+      el.src = resolveScriptUrl(pathname);
+      el.async = false; // 保持插入顺序执行，同时并行下载
+      el.onload = () => { loadedScripts.add(pathname); scriptPromises.set(pathname, Promise.resolve()); resolve(); };
+      el.onerror = () => { scriptPromises.delete(pathname); el.remove(); reject(new Error('Failed to load script: ' + pathname)); };
       document.head.appendChild(el);
     });
     scriptPromises.set(pathname, p);
     return p;
   }
 
+  function loadScriptList(list) {
+    const urls = [...new Set((list || []).map(u => String(u).split('?')[0]))];
+    return Promise.all(urls.map(loadOneScript));
+  }
+
+  function getScopeParts(scope) {
+    return scope === 'team' ? (window.__CR_ADMIN_PARTS || {}) : (window.__CR_CONSOLE_PARTS || {});
+  }
+
+  function getScopeProto(scope) {
+    const Cls = scope === 'team'
+      ? (typeof AdminApp !== 'undefined' ? AdminApp : null)
+      : (typeof ConsoleApp !== 'undefined' ? ConsoleApp : null);
+    return Cls?.prototype || null;
+  }
+
+  function bridgedMethodNames() {
+    const out = new Set(['init', 'navigateTo', 'loadPage']);
+    if (window.CrewFeatures?.list) {
+      for (const m of window.CrewFeatures.list()) for (const b of (m.bridge || [])) out.add(b);
+    }
+    return out;
+  }
+
+  function installBridges(proto, scope) {
+    if (!window.CrewFeatures || !proto) return;
+    if (scope === 'team') {
+      CrewFeatures.installBridge(proto, 'adminPrompts', 'team', 'admin');
+      CrewFeatures.installBridge(proto, 'adminAuditLogs', 'team', 'admin');
+      CrewFeatures.installBridge(proto, 'statsTabLogs', 'team', 'admin');
+      CrewFeatures.installBridge(proto, 'statsTabLatency', 'team', 'admin');
+    } else {
+      CrewFeatures.installBridge(proto, 'prompts', 'personal', 'app');
+      CrewFeatures.installBridge(proto, 'auditLogs', 'personal', 'app');
+      CrewFeatures.installBridge(proto, 'statsTabLogs', 'personal', 'app');
+      CrewFeatures.installBridge(proto, 'statsTabLatency', 'personal', 'app');
+    }
+  }
+
+  function installLazyStubs(scope, state) {
+    const lazyMethods = BUNDLES?.lazyMethods?.[scope];
+    const files = BUNDLES?.lazyFiles || [];
+    if (!lazyMethods || !state?.proto) return;
+    for (const [name, indices] of Object.entries(lazyMethods)) {
+      if (typeof state.proto[name] === 'function' && !state.proto[name].__crLazyStub) continue;
+      const existing = state.stubs[name];
+      if (existing && state.proto[name] === existing) continue;
+      const urls = indices.map(i => files[i]).filter(Boolean);
+      const stub = async function (...args) {
+        await loadScriptList(urls);
+        mergeScopeParts(scope);
+        const real = this[name];
+        if (typeof real === 'function' && !real.__crLazyStub) return real.apply(this, args);
+        throw new Error(`[CrewShell] Lazy method unavailable after loading bundle: ${name}`);
+      };
+      stub.__crLazyStub = true;
+      state.stubs[name] = stub;
+      state.proto[name] = stub;
+    }
+  }
+
+  function flushBindHooks(scope) {
+    const hooks = BUNDLES?.bindHooks?.[scope] || [];
+    if (!hooks.length) return;
+    const inst = Shell.controllers[scope] || (scope === 'team' ? window.adminApp : window.app);
+    if (!inst) return;
+    for (const m of hooks) {
+      if (typeof inst[m] === 'function' && !inst[m].__crLazyStub) {
+        try { inst[m](); } catch (err) { console.warn('[CrewShell] bind hook failed:', m, err); }
+      }
+    }
+  }
+
+  function mergeScopeParts(scope) {
+    const state = protoStates[scope];
+    const proto = state?.proto || getScopeProto(scope);
+    if (!proto) return;
+    if (!state) {
+      prepareScopePrototype(scope);
+      return;
+    }
+    const parts = getScopeParts(scope);
+    const skip = bridgedMethodNames();
+    for (const [k, v] of Object.entries(parts)) {
+      if (skip.has(k)) continue;
+      const current = proto[k];
+      // 只覆盖初始 parts 原样写入的方法或懒方法桩，保留外部（如 admin-library-integration）的包装器
+      if (current === undefined || current === state.lastSeen[k] || current === state.stubs[k] || current?.__crLazyStub) {
+        proto[k] = v;
+        state.lastSeen[k] = v;
+      }
+    }
+    installBridges(proto, scope);
+    for (const k of Object.keys(protoStates[scope].lastSeen)) {
+      if (!skip.has(k) && !state.stubs[k]) {
+        // 仅同步未受外部包装影响的记录
+        if (proto[k] === parts[k]) state.lastSeen[k] = parts[k];
+      }
+    }
+    installLazyStubs(scope, state);
+    flushBindHooks(scope, state);
+  }
+
+  const PAGE_ALIASES_FOR_BUNDLE = {
+    personal: {
+      home: 'modelLibrary', dashboard: 'modelLibrary', modelTrace: 'modelLibrary', docs: 'modelLibrary',
+      myProviders: 'myUpstream', myTeamModels: 'myUpstream', settingsPage: 'settings',
+    },
+    team: { adminDashboard: 'adminStats', adminUserGroups: 'adminTeams' },
+  };
+
+  function resolveBundlePage(scope, page) {
+    const p = String(page || '').replace(/^#/, '').split('/')[0];
+    if (!p) return '';
+    return PAGE_ALIASES_FOR_BUNDLE[scope]?.[p] || p;
+  }
+
+  function ensurePageBundle(scope, page) {
+    const target = resolveBundlePage(scope, page);
+    const list = BUNDLES?.pages?.[scope]?.[target];
+    if (!target || !list || !list.length) return Promise.resolve();
+    const key = `${scope}:${target}`;
+    if (pagePromises.has(key)) return pagePromises.get(key);
+    const p = loadScriptList(list)
+      .then(() => { mergeScopeParts(scope); })
+      .catch(err => { pagePromises.delete(key); console.error(`[CrewShell] Failed to load page bundle ${target}:`, err); });
+    pagePromises.set(key, p);
+    return p;
+  }
+
+  Shell.ensurePageAssets = (scope, page) => ensurePageBundle(scope === 'team' ? 'team' : 'personal', page);
+
+  function prepareScopePrototype(scope) {
+    const proto = getScopeProto(scope);
+    if (!proto) return;
+    if (protoStates[scope]) { mergeScopeParts(scope); return; }
+    const state = { proto, lastSeen: Object.create(null), stubs: Object.create(null), ranBindHooks: new Set() };
+    for (const k of Object.keys(getScopeParts(scope))) state.lastSeen[k] = getScopeParts(scope)[k];
+    protoStates[scope] = state;
+
+    if (typeof proto.navigateTo === 'function' && !proto.navigateTo.__crLazyNav) {
+      const origNavigate = proto.navigateTo;
+      const wrappedNavigate = async function (page, options) {
+        await ensurePageBundle(scope, resolveBundlePage(scope, page));
+        const result = await origNavigate.call(this, page, options);
+        flushBindHooks(scope);
+        return result;
+      };
+      wrappedNavigate.__crLazyNav = true;
+      proto.navigateTo = wrappedNavigate;
+    }
+    if (typeof proto.loadPage === 'function' && !proto.loadPage.__crLazyNav) {
+      const origLoadPage = proto.loadPage;
+      const wrappedLoadPage = async function (page, options) {
+        await ensurePageBundle(scope, resolveBundlePage(scope, page));
+        const result = await origLoadPage.call(this, page, options);
+        flushBindHooks(scope);
+        return result;
+      };
+      wrappedLoadPage.__crLazyNav = true;
+      proto.loadPage = wrappedLoadPage;
+    }
+    installLazyStubs(scope, state);
+  }
+
   async function ensureScriptsForScope(scope) {
-    const list = scope === 'team' ? TPL.teamScripts : TPL.personalScripts;
-    // 动态插入的 async=false 脚本会按插入顺序执行，但可以并行下载；
-    // 一次性全部插入并等待，避免逐个等待网络往返拖慢首次跨作用域切换。
-    await Promise.all(list.map(loadOneScript));
+    const list = BUNDLES?.core?.[scope] || (scope === 'team' ? TPL.teamScripts : TPL.personalScripts);
+    // 只加载当前作用域的核心包；其余领域方法在导航或首次调用时按需加载。
+    // async=false 的动态脚本可并行下载、按插入顺序执行。
+    await loadScriptList(list);
+    prepareScopePrototype(scope);
   }
 
   function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
