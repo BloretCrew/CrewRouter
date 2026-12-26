@@ -86,14 +86,14 @@
   <link rel="stylesheet" href="/css/stats-blora.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
-  <link rel="stylesheet" href="/css/project-work.css?v=restore-0930-20261003">
-  <link rel="stylesheet" href="/css/project-work-blora.css?v=lg-7">
+  <link rel="stylesheet" href="/css/project-work.css?v=balance-note-20261226a">
+  <link rel="stylesheet" href="/css/project-work-blora.css?v=balance-note-20261226a">
   <link rel="stylesheet" href="/css/leaderboard-blora.css?v=lg-8">
-  <link rel="stylesheet" href="/css/balance-blora.css?v=lg-9">
+  <link rel="stylesheet" href="/css/balance-blora.css?v=balance-note-20261226a">
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
   <link rel="stylesheet" href="/css/shortcuts.css?v=shortcuts-apple-20261224q">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
-  <link rel="stylesheet" href="/css/settings.css?v=notify-ui-20261226a">
+  <link rel="stylesheet" href="/css/settings.css?v=balance-note-20261226a">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
@@ -1363,7 +1363,7 @@
             </div>
           </div>
           <div class="project-work-heading">
-            <div><div class="project-work-kicker">WORKSPACE ACTIVITY</div><h3><span data-i18n="项目工作台">项目工作台</span></h3><p><span data-i18n="系统会根据已保存的工作区信息，整理你的项目活动。">系统会根据已保存的工作区信息，整理你的项目活动。</span></p></div>
+            <div><h3><span data-i18n="项目工作台">项目工作台</span></h3><p><span data-i18n="系统会根据已保存的工作区信息，整理你的项目活动。">系统会根据已保存的工作区信息，整理你的项目活动。</span></p></div>
             <div id="projectWorkStatus" class="project-work-status"><span data-i18n="正在同步活动...">正在同步活动...</span></div>
           </div>
           <div id="projectWorkFilterHost" class="project-work-filter-host"></div>
@@ -1406,7 +1406,11 @@
                 <span class="amount" id="balanceDisplay">0</span>
               </div>
             </div>
-    </div>
+          </div>
+          <p class="cr-balance-note">
+            <span aria-hidden="true" data-fluent-icon="info-20-regular" data-fluent-size="16"></span>
+            <span data-i18n="1 积分可兑换 1 M Token 的 x1 倍率模型的用量。">1 积分可兑换 1 M Token 的 x1 倍率模型的用量。</span>
+          </p>
         </div>
 
         <!-- 用户组信息 -->
@@ -1416,7 +1420,11 @@
         <div class="content-section" id="personalLimitsSection" style="display:none;">
           <h2><span data-i18n="Team 与限额">Team 与限额</span><span id="balanceTeamName" style="margin-left:12px;font-size:14px;"></span></h2>
           <div class="limits-grid" id="personalLimits"></div>
-    </div>
+          <p class="cr-balance-note">
+            <span aria-hidden="true" data-fluent-icon="info-20-regular" data-fluent-size="16"></span>
+            <span data-i18n="指的是使用 x1 倍率模型可以使用的用量，当使用其他倍率模型请求时，按其倍率折算。">指的是使用 x1 倍率模型可以使用的用量，当使用其他倍率模型请求时，按其倍率折算。</span>
+          </p>
+        </div>
       </div>
 
       <!-- 快捷指令页面 -->

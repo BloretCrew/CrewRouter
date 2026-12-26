@@ -17,12 +17,6 @@
   border-radius: 20px;
   background: var(--lg-group-bg);
 }
-#projectWorkPage .project-work-kicker {
-  color: var(--lg-accent-ink);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
 #projectWorkPage .project-work-heading h3 {
   margin: 5px 0 6px;
   color: var(--lg-fg);

@@ -1,7 +1,6 @@
 /* 面向普通用户的项目工作统计 */
 .project-work-section { margin: 8px 0 24px; padding: 28px; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 24px; background: linear-gradient(135deg, color-mix(in srgb, var(--card) 94%, #0f766e 6%), var(--card)); box-shadow: 0 18px 55px rgba(15, 118, 110, .08); }
 .project-work-heading { display:flex; justify-content:space-between; gap:20px; align-items:flex-start; margin-bottom:24px; }
-.project-work-kicker { color:#0f766e; font-size:11px; letter-spacing:.16em; font-weight:800; }
 .project-work-heading h3 { margin:5px 0 6px; font-size:25px; letter-spacing:-.03em; }
 .project-work-heading p { margin:0; color:var(--muted-foreground); font-size:13px; }
 .project-work-status { color:var(--muted-foreground); font-size:12px; padding:7px 11px; border-radius:999px; background:var(--muted); white-space:nowrap; }

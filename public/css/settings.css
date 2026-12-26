@@ -184,6 +184,9 @@
 .settings-panel[hidden] {
   display: none !important;
 }
+.settings-nav-item[hidden] {
+  display: none !important;
+}
 .settings-panel-header {
   margin: 0 0 22px;
 }
