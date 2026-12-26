@@ -6186,5 +6186,16 @@
   "输入后自动测试": "Auto-test while typing",
   "还原返回": "Restore response",
   "选择要自动识别并保护的内容类别；关闭某类后，该类内容会原样发送给上游。": "Choose which content categories to detect and protect. Turning a category off sends that content upstream as-is.",
-  "默认全部脱敏": "Mask everything by default"
+  "默认全部脱敏": "Mask everything by default",
+  "Bark 手机推送": "Bark mobile push",
+  "额度不足、请求异常时推送 Bark 到手机，并保存站内通知。": "Push low-quota and request-error alerts to your phone via Bark and keep in-app notifications.",
+  "Bark 是 iOS 推送工具，请填写下方 Server Key。": "Bark is an iOS push tool. Enter your Server Key below.",
+  "推送触发条件": "Push triggers",
+  "账户额度或余额不足时提醒": "Alert when account quota or balance runs low",
+  "请求失败、上游报错或异常中断时提醒": "Alert on failed requests, upstream errors or interruptions",
+  "推送已暂停": "Push paused",
+  "推送中": "Pushing",
+  "安静 60 秒": "After 60s quiet",
+  "合并为一条摘要": "Merged into one summary",
+  "按客户端类型与事件类型筛选推送范围": "Filter pushes by client type and event type"
 }

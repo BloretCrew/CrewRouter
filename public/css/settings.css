@@ -411,3 +411,474 @@
     animation: none !important;
   }
 }
+
+
+/* =========================================================================
+   通知设置可视化卡片（Bark / 事件推送 / Harness Hook）与 Blora 开关防护
+   ========================================================================= */
+/* 防止 .form-group label 全局块级规则把 Blora light DOM 生成的内部 label 压塌，
+   导致轨道退回 inline 0×0、滑块绝对定位飞出（其他设置页同样受益）。 */
+.form-group label:is(.blora-switch, .blora-checkbox),
+blora-switch > label.blora-switch,
+blora-checkbox > label.blora-checkbox {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  font-weight: normal;
+}
+blora-switch,
+blora-checkbox { flex: none; }
+label.blora-switch > .blora-switch__track,
+blora-switch > label > .blora-switch__track { display: block; position: relative; }
+
+.settings-panel .content-section.cr-notify-card {
+  background: var(--card, var(--sheet, #ffffff));
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color .18s ease;
+}
+.settings-panel .content-section.cr-notify-card:hover {
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.cr-notify-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.cr-notify-card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.cr-notify-card-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--foreground);
+  letter-spacing: -0.01em;
+}
+.cr-notify-card-title p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.cr-notify-icon-badge {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cr-notify-icon-badge.is-blue { color: #0284c7; background: color-mix(in srgb, currentColor 13%, transparent); }
+.cr-notify-icon-badge.is-violet { color: #7c3aed; background: color-mix(in srgb, currentColor 13%, transparent); }
+.cr-notify-icon-badge.is-teal { color: #0d9488; background: color-mix(in srgb, currentColor 13%, transparent); }
+
+.cr-notify-head-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cr-notify-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.cr-notify-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }
+.cr-notify-pill.is-on {
+  display: none;
+  color: #16a34a;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.cr-notify-pill.is-off {
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.cr-notify-bark:has(#barkEnabled:checked) .cr-notify-pill.is-on,
+.cr-notify-hook:has(#hookNotifyPushEnabled:checked) .cr-notify-pill.is-on { display: inline-flex; }
+.cr-notify-bark:has(#barkEnabled:checked) .cr-notify-pill.is-off,
+.cr-notify-hook:has(#hookNotifyPushEnabled:checked) .cr-notify-pill.is-off { display: none; }
+
+/* 自绘开关：原生 input 覆盖全区域负责交互与无障碍，视觉画在独立 track 上 */
+.cr-notify-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  vertical-align: middle;
+}
+.cr-notify-switch > input[type="checkbox"] {
+  position: absolute !important;
+  inset: 0 !important;
+  inline-size: 100% !important;
+  block-size: 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  cursor: pointer;
+  z-index: 2;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+.cr-notify-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 15%, transparent);
+  transition: background-color .2s var(--ease-out, ease);
+  pointer-events: none;
+}
+.cr-notify-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .22), 0 0 0 0.5px rgba(0, 0, 0, .06);
+  transition: transform .22s cubic-bezier(.25, 1.2, .5, 1);
+}
+.cr-notify-switch > input:checked + .cr-notify-switch-track {
+  background: var(--lg-accent, var(--accent, #0a84ff));
+}
+.cr-notify-switch > input:checked + .cr-notify-switch-track::after {
+  transform: translateX(20px);
+}
+.cr-notify-switch > input:focus-visible + .cr-notify-switch-track {
+  outline: 2px solid var(--lg-accent, var(--accent, #0a84ff));
+  outline-offset: 2px;
+}
+.cr-notify-switch > input:disabled { cursor: not-allowed; }
+.cr-notify-switch:has(input:disabled) { opacity: .5; }
+
+.cr-notify-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+.cr-notify-master-row {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+}
+.cr-notify-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cr-notify-row-text strong { font-size: 13.5px; font-weight: 600; color: var(--foreground); }
+.cr-notify-row-text small { font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.cr-notify-row-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cr-notify-row-icon.is-violet { color: #7c3aed; background: color-mix(in srgb, currentColor 12%, transparent); }
+.cr-notify-row-icon.is-cyan { color: #0891b2; background: color-mix(in srgb, currentColor 12%, transparent); }
+
+.cr-notify-group-label {
+  margin: 18px 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.cr-notify-option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cr-notify-option-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.cr-notify-option-card:hover {
+  border-color: color-mix(in srgb, var(--lg-accent, #0a84ff) 40%, var(--border));
+}
+.settings-panel .cr-notify-option-card > input[type="checkbox"] {
+  position: absolute !important;
+  inline-size: 20px !important;
+  block-size: 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.cr-notify-option-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cr-notify-option-card.is-amber .cr-notify-option-icon { color: #d97706; background: color-mix(in srgb, currentColor 12%, transparent); }
+.cr-notify-option-card.is-red .cr-notify-option-icon { color: #ef4444; background: color-mix(in srgb, currentColor 12%, transparent); }
+.cr-notify-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cr-notify-option-text strong { font-size: 13px; font-weight: 600; color: var(--foreground); }
+.cr-notify-option-text small { font-size: 11.5px; line-height: 1.45; color: var(--muted-foreground); }
+.cr-notify-option-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.cr-notify-option-card:has(> input:checked) {
+  border-color: color-mix(in srgb, var(--lg-accent, #0a84ff) 62%, var(--border));
+  background: color-mix(in srgb, var(--lg-accent, #0a84ff) 8%, transparent);
+}
+.cr-notify-option-card:has(> input:checked) .cr-notify-option-check {
+  background: var(--lg-accent, var(--accent, #0a84ff));
+  border-color: var(--lg-accent, var(--accent, #0a84ff));
+  color: #ffffff;
+}
+.cr-notify-option-card:has(> input:focus-visible) {
+  outline: 2px solid var(--lg-accent, #0a84ff);
+  outline-offset: 2px;
+}
+
+.cr-notify-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.cr-notify-field > label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.cr-notify-field .blora-input { width: 100%; box-sizing: border-box; }
+.cr-notify-field-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.cr-notify-field-hint code {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.cr-notify-hint-icon { flex: none; margin-top: 1px; opacity: .8; }
+.cr-notify-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.cr-notify-actions .blora-button,
+.cr-notify-head-side .blora-button,
+.cr-hook-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cr-notify-status-msg { font-size: 13px; }
+.cr-notify-actions-note { font-size: 12px; color: var(--muted-foreground); }
+
+.cr-notify-setting-list { display: flex; flex-direction: column; gap: 10px; }
+.cr-notify-setting-list > .cr-notify-row {
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: transparent;
+}
+.cr-notify-setting-list > label.cr-notify-row:hover { background: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
+.cr-notify-digest-row { cursor: default; }
+.cr-notify-digest-info { flex: 1 1 auto; min-width: 0; }
+.cr-notify-digest-title-row { display: flex; align-items: center; gap: 11px; }
+.cr-notify-digest-title-row strong { font-size: 13.5px; font-weight: 600; color: var(--foreground); }
+.cr-notify-digest-desc { margin: 8px 0 0; font-size: 12px; line-height: 1.55; color: var(--muted-foreground); }
+.cr-notify-digest-diagram {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  transition: opacity .2s ease;
+}
+.cr-notify-digest-row:not(:has(#hookNotifyDigestEnabled:checked)) .cr-notify-digest-diagram { opacity: .42; }
+.cr-dg-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #7c3aed 13%, transparent);
+}
+.cr-dg-dots i { width: 7px; height: 7px; border-radius: 50%; background: #7c3aed; display: block; }
+.cr-dg-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.cr-dg-arrow::after { content: "→"; font-size: 13px; color: var(--muted-foreground); }
+.cr-dg-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0891b2;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Harness Hook 客户端图形行（此前 .harness-hook-* 没有任何 CSS 样式） */
+.harness-hook-list { display: flex; flex-direction: column; gap: 9px; }
+.harness-hook-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+}
+.cr-hook-logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  user-select: none;
+}
+.cr-hook-logo.is-claude { background: #d97757; }
+.cr-hook-logo.is-codex { background: #10a37f; }
+.cr-hook-logo.is-qwen { background: #7c3aed; }
+.cr-hook-logo.is-grok { background: #1e293b; }
+.cr-hook-logo.is-opencode { background: #0ea5e9; }
+.harness-hook-main { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.harness-hook-main strong { font-size: 13px; font-weight: 600; color: var(--foreground); }
+.harness-hook-main code {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  width: fit-content;
+}
+.harness-hook-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.harness-hook-last::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.harness-hook-last.is-active {
+  color: #16a34a;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.cr-hook-copy-btn { flex: none; }
+.cr-hook-footer { margin-top: 14px; }
+.cr-hook-refresh-status { font-size: 12.5px; color: var(--muted-foreground); }
+.cr-hook-note { margin-top: 10px; }
+
+@media (max-width: 640px) {
+  .settings-panel .content-section.cr-notify-card { padding: 16px; border-radius: 16px; }
+  .cr-notify-card-head { margin-bottom: 14px; }
+  .cr-notify-option-grid,
+  .cr-notify-fields-grid { grid-template-columns: minmax(0, 1fr); }
+  .harness-hook-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .harness-hook-main { flex: 1 1 calc(100% - 50px); }
+  .harness-hook-last { margin-inline-start: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-notify-switch-track,
+  .cr-notify-switch-track::after,
+  .cr-notify-option-card,
+  .cr-notify-option-check,
+  .cr-notify-digest-diagram { transition: none !important; }
+}

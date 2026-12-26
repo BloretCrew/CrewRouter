@@ -93,7 +93,7 @@
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
   <link rel="stylesheet" href="/css/shortcuts.css?v=shortcuts-apple-20261224q">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
-  <link rel="stylesheet" href="/css/settings.css?v=settings-sidebar-20261217">
+  <link rel="stylesheet" href="/css/settings.css?v=notify-ui-20261226a">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=settings-sidebar-20261217">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
@@ -1755,97 +1755,184 @@
                       </div>
             </section>
             <section class="settings-panel settings-category-notifications" data-settings-panel="notifications" aria-labelledby="settings-heading-notifications" tabindex="-1">
-              <header class="settings-panel-header"><h2 id="settings-heading-notifications"><span data-i18n="通知">通知</span></h2></header>
-                      <!-- 通知设置 -->
-                      <form id="notificationSettingsForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
-                      <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-                        <div class="section-header">
-                          <div>
-                            <h2><span data-i18n="通知设置">通知设置</span></h2>
-                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。">额度不足、请求异常时保存站内通知，并可通过 Bark 推送到手机。</span></p>
-                          </div>
-                          <button type="button" class="blora-button" onclick="app.openNotificationsModal()" data-variant="secondary"><span data-i18n="查看通知记录">查看通知记录</span></button>
-                        </div>
-                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-                            <div><label style="margin:0;"><span data-i18n="启用 Bark 通知">启用 Bark 通知</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="Bark 是 iOS 推送工具，请填写 Server Key。">Bark 是 iOS 推送工具，请填写 Server Key。</span></small></div>
-                            <blora-switch id="barkEnabled" aria-label="启用 Bark 通知" data-i18n-aria-label="启用 Bark 通知"></blora-switch>
-                          </div>
-                          <div class="form-group"><label for="barkServerKey">Bark Server Key</label><input id="barkServerKey" class="blora-input input" type="password" placeholder="请输入 Bark Server Key" data-i18n-placeholder="请输入 Bark Server Key" autocomplete="off" form="notificationSettingsForm"></div>
-                          <div class="form-group"><label for="barkEndpoint"><span data-i18n="Bark 服务地址">Bark 服务地址</span></label><input id="barkEndpoint" class="blora-input input" value="https://api.day.app" placeholder="https://api.day.app"><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过">公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过</span> <code>CR_BARK_PRIVATE_ORIGINS</code> <span data-i18n="精确允许协议、主机和端口。">精确允许协议、主机和端口。</span></small></div>
-                          <div style="display:flex;gap:20px;flex-wrap:wrap;margin:12px 0 16px;">
-                            <label style="display:flex;align-items:center;gap:8px;"><blora-checkbox id="notifyQuota" aria-label="额度不足通知" data-i18n-aria-label="额度不足通知"></blora-checkbox><span data-i18n="额度不足通知">额度不足通知</span></label>
-                            <label style="display:flex;align-items:center;gap:8px;"><blora-checkbox id="notifyErrors" aria-label="请求异常通知" data-i18n-aria-label="请求异常通知"></blora-checkbox><span data-i18n="请求异常通知">请求异常通知</span></label>
-                          </div>
-                          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><button type="button" class="blora-button" onclick="app.saveNotificationSettings()" data-variant="primary"><span data-i18n="保存通知设置">保存通知设置</span></button><button type="button" class="blora-button" onclick="app.testBarkNotification()" data-variant="secondary"><span data-i18n="发送测试通知">发送测试通知</span></button><span id="notificationSettingsStatus" style="font-size:13px;"></span></div>
-                        </div>
-                      </div>
+  <header class="settings-panel-header"><h2 id="settings-heading-notifications"><span data-i18n="通知">通知</span></h2></header>
+  <!-- 通知设置 -->
+  <form id="notificationSettingsForm" onsubmit="return false;"><input aria-hidden="true" autocomplete="username" name="username" style="display:none;" tabindex="-1" type="text"></form>
 
-                      <!-- 事件通知（hook 上报事件推送开关） -->
-                      <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-                        <div class="section-header">
-                          <div>
-                            <h2><span data-i18n="事件通知">事件通知</span></h2>
-                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。">客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。</span></p>
-                          </div>
-                        </div>
-                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
-                            <div><label style="margin:0;"><span data-i18n="启用事件推送">启用事件推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。">总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。</span></small></div>
-                            <blora-switch id="hookNotifyPushEnabled" aria-label="启用事件推送" data-i18n-aria-label="启用事件推送"></blora-switch>
-                          </div>
-                          <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 0;">
-                            <div><label style="margin:0;"><span data-i18n="合并推送">合并推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。">开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。</span></small></div>
-                            <blora-switch id="hookNotifyDigestEnabled" aria-label="合并推送" data-i18n-aria-label="合并推送"></blora-switch>
-                          </div>
-                          <button type="button" class="blora-button" style="margin-top:12px;" onclick="app.showHookNotifySelection()" data-variant="secondary"><span data-i18n="选择要推送的事件">选择要推送的事件</span></button>
-                        </div>
-                      </div>
+  <!-- Bark 手机推送 -->
+  <div class="content-section settings-section settings-category-notifications cr-notify-card cr-notify-bark" style="margin-top:0;">
+    <div class="cr-notify-card-head">
+      <div class="cr-notify-card-title">
+        <span class="cr-notify-icon-badge is-blue" aria-hidden="true"><span data-fluent-icon="send-20-regular" data-fluent-size="22"></span></span>
+        <div>
+          <h3 data-i18n="Bark 手机推送">Bark 手机推送</h3>
+          <p data-i18n="额度不足、请求异常时推送 Bark 到手机，并保存站内通知。">额度不足、请求异常时推送 Bark 到手机，并保存站内通知。</p>
+        </div>
+      </div>
+      <div class="cr-notify-head-side">
+        <span class="cr-notify-pill is-off"><i aria-hidden="true"></i><span data-i18n="未启用">未启用</span></span>
+        <span class="cr-notify-pill is-on"><i aria-hidden="true"></i><span data-i18n="已启用">已启用</span></span>
+        <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.openNotificationsModal()"><span data-fluent-icon="list-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="查看通知记录">查看通知记录</span></button>
+      </div>
+    </div>
 
-                      <!-- Harness Hook 上报 -->
-                      <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
-                        <div class="section-header">
-                          <div>
-                            <h2><span data-i18n="Harness Hook 上报">Harness Hook 上报</span></h2>
-                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。">在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。</span></p>
-                          </div>
-                        </div>
-                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-                          <div class="harness-hook-list">
-                            <div class="harness-hook-row" data-hook-row="claude_code">
-                              <div class="harness-hook-main"><strong>Claude Code</strong><code>cr hooks install claude-code --yes</code></div>
-                              <span class="harness-hook-last" data-hook-last="claude_code"><span data-i18n="尚未检查">尚未检查</span></span>
-                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('claude-code')"><span data-i18n="复制命令">复制命令</span></button>
-                            </div>
-                            <div class="harness-hook-row" data-hook-row="codex">
-                              <div class="harness-hook-main"><strong>Codex</strong><code>cr hooks install codex --yes</code></div>
-                              <span class="harness-hook-last" data-hook-last="codex"><span data-i18n="尚未检查">尚未检查</span></span>
-                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('codex')"><span data-i18n="复制命令">复制命令</span></button>
-                            </div>
-                            <div class="harness-hook-row" data-hook-row="qwen_code">
-                              <div class="harness-hook-main"><strong>Qwen Code</strong><code>cr hooks install qwen-code --yes</code></div>
-                              <span class="harness-hook-last" data-hook-last="qwen_code"><span data-i18n="尚未检查">尚未检查</span></span>
-                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('qwen-code')"><span data-i18n="复制命令">复制命令</span></button>
-                            </div>
-                            <div class="harness-hook-row" data-hook-row="grok">
-                              <div class="harness-hook-main"><strong>Grok</strong><code>cr hooks install grok --yes</code></div>
-                              <span class="harness-hook-last" data-hook-last="grok"><span data-i18n="尚未检查">尚未检查</span></span>
-                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('grok')"><span data-i18n="复制命令">复制命令</span></button>
-                            </div>
-                            <div class="harness-hook-row" data-hook-row="opencode">
-                              <div class="harness-hook-main"><strong>OpenCode</strong><code>cr hooks install opencode --yes</code></div>
-                              <span class="harness-hook-last" data-hook-last="opencode"><span data-i18n="尚未检查">尚未检查</span></span>
-                              <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('opencode')"><span data-i18n="复制命令">复制命令</span></button>
-                            </div>
-                          </div>
-                          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;">
-                            <button type="button" class="blora-button" onclick="app.refreshHarnessHookStatus()" data-variant="secondary"><span data-i18n="刷新最近上报">刷新最近上报</span></button>
-                            <span id="harnessHookStatus" style="font-size:13px;color:var(--muted-foreground);"></span>
-                          </div>
-                          <p class="ak-dialog-note" style="margin-top:12px;"><span data-i18n="安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用">安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用</span> <code>cr hooks uninstall &lt;ID&gt; --yes</code></p>
-                        </div>
-                      </div>
-            </section>
+    <label class="cr-notify-row cr-notify-master-row">
+      <span class="cr-notify-row-text">
+        <strong data-i18n="启用 Bark 通知">启用 Bark 通知</strong>
+        <small data-i18n="Bark 是 iOS 推送工具，请填写下方 Server Key。">Bark 是 iOS 推送工具，请填写下方 Server Key。</small>
+      </span>
+      <span class="cr-notify-switch">
+        <input type="checkbox" id="barkEnabled" role="switch" aria-label="启用 Bark 通知" data-i18n-aria-label="启用 Bark 通知">
+        <span class="cr-notify-switch-track" aria-hidden="true"></span>
+      </span>
+    </label>
+
+    <div class="cr-notify-group-label" data-i18n="推送触发条件">推送触发条件</div>
+    <div class="cr-notify-option-grid">
+      <label class="cr-notify-option-card is-amber">
+        <input type="checkbox" id="notifyQuota" aria-label="额度不足通知" data-i18n-aria-label="额度不足通知">
+        <span class="cr-notify-option-icon" aria-hidden="true"><span data-fluent-icon="money-20-regular" data-fluent-size="20"></span></span>
+        <span class="cr-notify-option-text">
+          <strong data-i18n="额度不足通知">额度不足通知</strong>
+          <small data-i18n="账户额度或余额不足时提醒">账户额度或余额不足时提醒</small>
+        </span>
+        <span class="cr-notify-option-check" aria-hidden="true"><span data-fluent-icon="checkmark-20-regular" data-fluent-size="14"></span></span>
+      </label>
+      <label class="cr-notify-option-card is-red">
+        <input type="checkbox" id="notifyErrors" aria-label="请求异常通知" data-i18n-aria-label="请求异常通知">
+        <span class="cr-notify-option-icon" aria-hidden="true"><span data-fluent-icon="warning-20-regular" data-fluent-size="20"></span></span>
+        <span class="cr-notify-option-text">
+          <strong data-i18n="请求异常通知">请求异常通知</strong>
+          <small data-i18n="请求失败、上游报错或异常中断时提醒">请求失败、上游报错或异常中断时提醒</small>
+        </span>
+        <span class="cr-notify-option-check" aria-hidden="true"><span data-fluent-icon="checkmark-20-regular" data-fluent-size="14"></span></span>
+      </label>
+    </div>
+
+    <div class="cr-notify-fields-grid">
+      <div class="cr-notify-field">
+        <label for="barkServerKey">Bark Server Key</label>
+        <input id="barkServerKey" class="blora-input input" type="password" placeholder="请输入 Bark Server Key" data-i18n-placeholder="请输入 Bark Server Key" autocomplete="off" form="notificationSettingsForm">
+      </div>
+      <div class="cr-notify-field">
+        <label for="barkEndpoint"><span data-i18n="Bark 服务地址">Bark 服务地址</span></label>
+        <input id="barkEndpoint" class="blora-input input" value="https://api.day.app" placeholder="https://api.day.app">
+      </div>
+    </div>
+    <p class="cr-notify-field-hint"><span class="cr-notify-hint-icon" aria-hidden="true"><span data-fluent-icon="info-20-regular" data-fluent-size="15"></span></span><span><span data-i18n="公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过">公网地址须使用 HTTPS；本机或内网地址需管理员在服务端通过</span> <code>CR_BARK_PRIVATE_ORIGINS</code> <span data-i18n="精确允许协议、主机和端口。">精确允许协议、主机和端口。</span></span></p>
+
+    <div class="cr-notify-actions">
+      <button type="button" class="blora-button" data-variant="primary" onclick="app.saveNotificationSettings()"><span data-fluent-icon="checkmark-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="保存通知设置">保存通知设置</span></button>
+      <button type="button" class="blora-button" data-variant="secondary" onclick="app.testBarkNotification()"><span data-fluent-icon="send-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="发送测试通知">发送测试通知</span></button>
+      <span id="notificationSettingsStatus" class="cr-notify-status-msg" role="status"></span>
+    </div>
+  </div>
+
+  <!-- 事件通知（hook 上报事件推送开关） -->
+  <div class="content-section settings-section settings-category-notifications cr-notify-card cr-notify-hook" style="margin-top:20px;">
+    <div class="cr-notify-card-head">
+      <div class="cr-notify-card-title">
+        <span class="cr-notify-icon-badge is-violet" aria-hidden="true"><span data-fluent-icon="pulse-20-regular" data-fluent-size="22"></span></span>
+        <div>
+          <h3 data-i18n="事件通知">事件通知</h3>
+          <p data-i18n="客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。">客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。</p>
+        </div>
+      </div>
+      <div class="cr-notify-head-side">
+        <span class="cr-notify-pill is-off"><i aria-hidden="true"></i><span data-i18n="推送已暂停">推送已暂停</span></span>
+        <span class="cr-notify-pill is-on"><i aria-hidden="true"></i><span data-i18n="推送中">推送中</span></span>
+      </div>
+    </div>
+
+    <div class="cr-notify-setting-list">
+      <label class="cr-notify-row">
+        <span class="cr-notify-row-icon is-violet" aria-hidden="true"><span data-fluent-icon="flash-20-regular" data-fluent-size="18"></span></span>
+        <span class="cr-notify-row-text">
+          <strong data-i18n="启用事件推送">启用事件推送</strong>
+          <small data-i18n="总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。">总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。</small>
+        </span>
+        <span class="cr-notify-switch">
+          <input type="checkbox" id="hookNotifyPushEnabled" role="switch" aria-label="启用事件推送" data-i18n-aria-label="启用事件推送">
+          <span class="cr-notify-switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <div class="cr-notify-row cr-notify-digest-row">
+        <div class="cr-notify-digest-info">
+          <div class="cr-notify-digest-title-row">
+            <span class="cr-notify-row-icon is-cyan" aria-hidden="true"><span data-fluent-icon="clock-20-regular" data-fluent-size="18"></span></span>
+            <strong data-i18n="合并推送">合并推送</strong>
+          </div>
+          <p class="cr-notify-digest-desc" data-i18n="开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。">开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。</p>
+          <div class="cr-notify-digest-diagram" aria-hidden="true">
+            <span class="cr-dg-dots"><i></i><i></i><i></i></span>
+            <span class="cr-dg-arrow" data-i18n="安静 60 秒">安静 60 秒</span>
+            <span class="cr-dg-summary"><span data-fluent-icon="list-20-regular" data-fluent-size="14"></span><span data-i18n="合并为一条摘要">合并为一条摘要</span></span>
+          </div>
+        </div>
+        <span class="cr-notify-switch">
+          <input type="checkbox" id="hookNotifyDigestEnabled" role="switch" aria-label="合并推送" data-i18n-aria-label="合并推送">
+          <span class="cr-notify-switch-track" aria-hidden="true"></span>
+        </span>
+      </div>
+    </div>
+
+    <div class="cr-notify-actions">
+      <button type="button" class="blora-button" data-variant="secondary" onclick="app.showHookNotifySelection()"><span data-fluent-icon="options-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="选择要推送的事件">选择要推送的事件</span></button>
+      <span class="cr-notify-actions-note" data-i18n="按客户端类型与事件类型筛选推送范围">按客户端类型与事件类型筛选推送范围</span>
+    </div>
+  </div>
+
+  <!-- Harness Hook 上报 -->
+  <div class="content-section settings-section settings-category-notifications cr-notify-card cr-notify-harness" style="margin-top:20px;">
+    <div class="cr-notify-card-head">
+      <div class="cr-notify-card-title">
+        <span class="cr-notify-icon-badge is-teal" aria-hidden="true"><span data-fluent-icon="code-20-regular" data-fluent-size="22"></span></span>
+        <div>
+          <h3 data-i18n="Harness Hook 上报">Harness Hook 上报</h3>
+          <p data-i18n="在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。">在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。</p>
+        </div>
+      </div>
+    </div>
+    <div class="harness-hook-list">
+      <div class="harness-hook-row" data-hook-row="claude_code">
+        <span class="cr-hook-logo is-claude" aria-hidden="true">C</span>
+        <div class="harness-hook-main"><strong>Claude Code</strong><code>cr hooks install claude-code --yes</code></div>
+        <span class="harness-hook-last" data-hook-last="claude_code"><span data-i18n="尚未检查">尚未检查</span></span>
+        <button type="button" class="blora-button cr-hook-copy-btn" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('claude-code')" aria-label="复制 Claude Code 命令"><span data-fluent-icon="copy-20-regular" data-fluent-size="15" aria-hidden="true"></span><span data-i18n="复制命令">复制命令</span></button>
+      </div>
+      <div class="harness-hook-row" data-hook-row="codex">
+        <span class="cr-hook-logo is-codex" aria-hidden="true">X</span>
+        <div class="harness-hook-main"><strong>Codex</strong><code>cr hooks install codex --yes</code></div>
+        <span class="harness-hook-last" data-hook-last="codex"><span data-i18n="尚未检查">尚未检查</span></span>
+        <button type="button" class="blora-button cr-hook-copy-btn" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('codex')" aria-label="复制 Codex 命令"><span data-fluent-icon="copy-20-regular" data-fluent-size="15" aria-hidden="true"></span><span data-i18n="复制命令">复制命令</span></button>
+      </div>
+      <div class="harness-hook-row" data-hook-row="qwen_code">
+        <span class="cr-hook-logo is-qwen" aria-hidden="true">Q</span>
+        <div class="harness-hook-main"><strong>Qwen Code</strong><code>cr hooks install qwen-code --yes</code></div>
+        <span class="harness-hook-last" data-hook-last="qwen_code"><span data-i18n="尚未检查">尚未检查</span></span>
+        <button type="button" class="blora-button cr-hook-copy-btn" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('qwen-code')" aria-label="复制 Qwen Code 命令"><span data-fluent-icon="copy-20-regular" data-fluent-size="15" aria-hidden="true"></span><span data-i18n="复制命令">复制命令</span></button>
+      </div>
+      <div class="harness-hook-row" data-hook-row="grok">
+        <span class="cr-hook-logo is-grok" aria-hidden="true">G</span>
+        <div class="harness-hook-main"><strong>Grok</strong><code>cr hooks install grok --yes</code></div>
+        <span class="harness-hook-last" data-hook-last="grok"><span data-i18n="尚未检查">尚未检查</span></span>
+        <button type="button" class="blora-button cr-hook-copy-btn" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('grok')" aria-label="复制 Grok 命令"><span data-fluent-icon="copy-20-regular" data-fluent-size="15" aria-hidden="true"></span><span data-i18n="复制命令">复制命令</span></button>
+      </div>
+      <div class="harness-hook-row" data-hook-row="opencode">
+        <span class="cr-hook-logo is-opencode" aria-hidden="true">O</span>
+        <div class="harness-hook-main"><strong>OpenCode</strong><code>cr hooks install opencode --yes</code></div>
+        <span class="harness-hook-last" data-hook-last="opencode"><span data-i18n="尚未检查">尚未检查</span></span>
+        <button type="button" class="blora-button cr-hook-copy-btn" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('opencode')" aria-label="复制 OpenCode 命令"><span data-fluent-icon="copy-20-regular" data-fluent-size="15" aria-hidden="true"></span><span data-i18n="复制命令">复制命令</span></button>
+      </div>
+    </div>
+    <div class="cr-notify-actions cr-hook-footer">
+      <button type="button" class="blora-button" data-variant="secondary" onclick="app.refreshHarnessHookStatus()"><span data-fluent-icon="arrow-clockwise-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="刷新最近上报">刷新最近上报</span></button>
+      <span id="harnessHookStatus" class="cr-hook-refresh-status" role="status"></span>
+    </div>
+    <p class="cr-notify-field-hint cr-hook-note"><span data-i18n="安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用">安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用</span> <code>cr hooks uninstall &lt;ID&gt; --yes</code></p>
+  </div>
+</section>
             <section class="settings-panel settings-category-signature" data-settings-panel="signature" aria-labelledby="settings-heading-signature" tabindex="-1">
               <header class="settings-panel-header"><h2 id="settings-heading-signature"><span data-i18n="API 签名">API 签名</span></h2></header>
                       <!-- API 签名设置 -->
