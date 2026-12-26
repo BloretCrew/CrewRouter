@@ -26,7 +26,8 @@
 @media (max-width: 640px) {
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-left:has(#libraryQuickAddSystemProvider:not([hidden])) {
     display: block;
-    padding-inline: 16px;
+    width: 100%;
+    padding-inline: 0;
   }
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-header-hint { color: var(--lg-fg-secondary); font-size: 13.5px; line-height: 1.5; }

@@ -592,8 +592,8 @@
 :root[data-skin="liquid"] #quotaHistoryDialog :is(.quota-controls, .quota-history-chart-card) { background: var(--hover); border: 0; box-shadow: none; }
 @media (max-width: 640px) {
   :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] { border-radius: 22px; }
-  :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: wrap; }
-  :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 14px 16px; }
+  :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: nowrap; }
+  :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 12px 14px 14px; }
 }
 
 /* Allow mouse scrubbing without starting the browser's draggable URL badge.

@@ -327,7 +327,7 @@
             ${item(t('Harness'), `<span class="blora-tag binding-harness-tag" data-variant="neutral">${this._harnessIconHtml(bindTarget, 12)}${escapeHtml(harnessMeta.label)}</span>`)}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('模型'), boundName
-              ? `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(harnessBinding)}${escapeHtml(boundName)}</span></span>`
+              ? `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(harnessBinding)}<span class="binding-model-name-text">${escapeHtml(boundName)}</span></span></span>`
               : `<span class="binding-model-unset">${defaultIconHtml}<span>${t('跟随默认 · 点击下方模型单独绑定')}</span></span>`)}
           </div>
           <div class="binding-hint">${t('点击列表中的模型，仅影响')} ${escapeHtml(harnessMeta.label)}${t('；请求名映射可在当前 Key 菜单中管理。')}</div>
@@ -384,7 +384,7 @@
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
             ${item(t('供应商'), providerName ? renderProviderNameTag(providerName) : '')}
             <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
-            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(modelSeriesIconModel)}${escapeHtml(modelName)}</span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${this._renderBindingSpeedMeta(key)}</span>`)}
+            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${this._renderLibrarySeriesIcon(modelSeriesIconModel)}<span class="binding-model-name-text">${escapeHtml(modelName)}</span></span>${routeParameterSummary ? `<span class="ml-route-parameter-summary">${escapeHtml(routeParameterSummary)}</span>` : ''}${this._renderBindingSpeedMeta(key)}</span>`)}
           </div>
           ${requestModelSummary}
           ${uptimeHtml}
@@ -446,7 +446,7 @@
       const modelNameEl = modelLine.querySelector('.binding-model-name');
       if (modelNameEl) {
         const iconHtml = this._renderLibrarySeriesIcon(modelSeriesIconModel);
-        const nextHtml = `${iconHtml}${escapeHtml(modelName || '')}`;
+        const nextHtml = `${iconHtml}<span class="binding-model-name-text">${escapeHtml(modelName || '')}</span>`;
         if (modelNameEl._crModelNameHtml !== nextHtml) {
           setHTML(modelNameEl, nextHtml);
           modelNameEl._crModelNameHtml = nextHtml;
