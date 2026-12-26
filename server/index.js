@@ -29,7 +29,7 @@ const { createTrafficResponseRecorder } = require('./utils/traffic-response-reco
 
 const { encryptSecret, assertEncryptionKeyConfigured } = require('./utils/secret-crypto');
 const { resolveEdition, initializeEdition, inspectLegacyData } = require('./utils/instance-edition');
-const { preferLatestSessionCookie, applyEmbeddedSessionCookie } = require('./middleware/session-cookie');
+const { preferLatestSessionCookie, applyEmbeddedSessionCookie, clearSessionCookies } = require('./middleware/session-cookie');
 
 if (process.env.NODE_ENV === 'production' || process.env.CR_ENV === 'production') {
   assertEncryptionKeyConfigured();
@@ -501,7 +501,42 @@ function sendLoginPage(res, file) {
   return res.sendFile(file);
 }
 
-app.get('/', (req, res) => {
+// 会话指向已删除的用户时销毁服务端会话并清 Cookie，避免 / 与 /console 之间来回重定向。
+function destroyStaleSession(req, res) {
+  return new Promise(resolve => {
+    const done = () => {
+      clearSessionCookies(res);
+      resolve();
+    };
+    if (typeof req.session?.destroy === 'function') req.session.destroy(done);
+    else done();
+  });
+}
+
+async function hasLiveSessionUser(req, res) {
+  if (!sessionEnabled || !req.session?.user?.id) return false;
+  try {
+    const result = await pool.query('SELECT 1 FROM users WHERE id = $1 LIMIT 1', [req.session.user.id]);
+    if (result.rows.length > 0) return true;
+    await destroyStaleSession(req, res);
+  } catch (error) {
+    Logger.warn(`[auth] 首页会话校验失败，回退登录页: ${error.message}`);
+  }
+  return false;
+}
+
+app.get('/', async (req, res) => {
+  try {
+    // iframe 嵌入登录与携带 error/success/invite 参数的链接仍需展示登录页本身。
+    const isIframe = String(req.get('sec-fetch-dest') || '').toLowerCase() === 'iframe';
+    const keepLoginPage = isIframe || Boolean(req.query?.error || req.query?.success || req.query?.invite);
+    if (!keepLoginPage && await hasLiveSessionUser(req, res)) {
+      res.set('Cache-Control', 'no-store');
+      return res.redirect(302, '/console');
+    }
+  } catch (error) {
+    Logger.warn(`[auth] 首页分流异常: ${error.message}`);
+  }
   return sendLoginPage(res, path.join(PUBLIC_DIR, 'pages/index.html'));
 });
 
@@ -510,7 +545,11 @@ app.get('/plain-login', (req, res) => {
 });
 
 app.get('/console', (req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, 'pages/app.html'));
+  if (sessionEnabled && !req.session?.user?.id) {
+    res.set('Cache-Control', 'no-store');
+    return res.redirect(302, '/');
+  }
+  return res.sendFile(path.join(PUBLIC_DIR, 'pages/app.html'));
 });
 
 app.get('/usage', (req, res) => {
