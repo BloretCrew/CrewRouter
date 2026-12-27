@@ -27,6 +27,7 @@ async function ensureReplayTable() {
 }
 const JWT_MAX = 16_384;
 const EXCHANGE_RATE_LIMIT = 20;
+const IP_EXCHANGE_RATE_LIMIT = 120;
 const MAX_RATE_BUCKETS = 10_000;
 const exchangeAttempts = new Map();
 
@@ -45,10 +46,15 @@ function startMaintenanceTimers() {
 }
 startMaintenanceTimers();
 
-function allowExchange(key) {
+function repoExchangeLimit(trust) {
+  const parsed = Number(trust?.rateLimit);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 10_000 ? parsed : EXCHANGE_RATE_LIMIT;
+}
+
+function allowExchange(key, limit = EXCHANGE_RATE_LIMIT) {
   const cutoff = Date.now() - 60_000;
   const recent = (exchangeAttempts.get(key) || []).filter(timestamp => timestamp > cutoff);
-  if (recent.length >= EXCHANGE_RATE_LIMIT) return false;
+  if (recent.length >= limit) return false;
   if (!exchangeAttempts.has(key) && exchangeAttempts.size >= MAX_RATE_BUCKETS) return false;
   recent.push(Date.now());
   exchangeAttempts.set(key, recent);
@@ -64,12 +70,17 @@ router.post('/oauth/github-actions', async (req, res) => {
   if (!trust) return res.status(404).json({ error: 'not_found' });
   const assertion = req.body?.assertion;
   if (typeof assertion !== 'string' || assertion.length > JWT_MAX) return res.status(400).json({ error: 'invalid_request' });
-  if (!allowExchange(String(req.ip || req.socket?.remoteAddress || 'unknown'))) return res.status(429).json({ error: 'slow_down' });
+  const ipLimit = Math.max(IP_EXCHANGE_RATE_LIMIT, repoExchangeLimit(trust) * 4);
+  if (!allowExchange(`ip:${String(req.ip || req.socket?.remoteAddress || 'unknown')}`, ipLimit)) return res.status(429).json({ error: 'slow_down' });
   try {
     const verified = await githubOidc.verifyGitHubActionsToken(assertion, trust);
     if (verified.error) {
       Logger.warn(`[GitHub OIDC] assertion rejected: ${verified.error}`);
       return res.status(401).json({ error: 'invalid_grant' });
+    }
+    if (!allowExchange(`repo:${verified.claims.repository}`, repoExchangeLimit(trust))) {
+      res.set('Retry-After', '60');
+      return res.status(429).json({ error: 'slow_down' });
     }
     await ensureOAuthTables();
     await ensureReplayTable();

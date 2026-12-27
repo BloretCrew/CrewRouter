@@ -14,7 +14,7 @@ const config = { app: { publicOrigin: 'https://router.example.com' }, githubActi
 function response() {
   return { headers: {}, set(name, value) { this.headers[name.toLowerCase()] = value; return this; }, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
 }
-function make({ assertion = 'assertion', verified = { claims: { repository: 'acme/service', ref: 'refs/heads/main', workflow_ref: config.githubActionsOidc.workflows[0], jti: 'run-id-1' } }, keyRows = [{ id: 42 }], insertError } = {}) {
+function make({ assertion = 'assertion', verified = { claims: { repository: 'acme/service', ref: 'refs/heads/main', workflow_ref: config.githubActionsOidc.workflows[0], jti: 'run-id-1' } }, keyRows = [{ id: 42 }], insertError, onVerify } = {}) {
   const state = { queries: [], response: null };
   const pool = { async query(sql, params) {
     state.queries.push({ sql, params });
@@ -30,7 +30,7 @@ function make({ assertion = 'assertion', verified = { claims: { repository: 'acm
     throw new Error('unexpected SQL: ' + sql);
   } };
   const githubOidc = { getTrustPolicy: value => value.githubActionsOidc.enabled ? (value.githubActionsOidc.audience === `${value.app.publicOrigin}/oauth/github-actions` ? { ...value.githubActionsOidc, allowedRepositories: value.githubActionsOidc.repositories, allowedRefs: value.githubActionsOidc.refs, allowedWorkflows: value.githubActionsOidc.workflows, allowedSubjects: value.githubActionsOidc.subjects, eventName: value.githubActionsOidc.eventName } : null) : null,
-    verifyGitHubActionsToken: async token => { state.assertion = token; return verified; } };
+    verifyGitHubActionsToken: async token => { state.assertion = token; return onVerify ? onVerify(token) : verified; } };
   const module = { exports: {} };
   vm.runInNewContext(routeSource, {
     require(name) {
@@ -92,4 +92,28 @@ test('no eligible gateway key denies token exchange', async () => {
   await f.run();
   assert.equal(f.res.statusCode, 403);
   assert.equal(f.state.queries.some(item => item.sql.includes('INSERT INTO oauth_tokens')), false);
+});
+
+test('rate limit is counted per verified repository and invalid assertions do not drain the repo quota', async () => {
+  let valid = true;
+  const f = make({
+    onVerify: () => {
+      if (valid) return { claims: { repository: 'acme/service', jti: `jti-${Math.random()}` } };
+      return { error: 'invalid_token' };
+    },
+  });
+  for (let i = 0; i < 25; i++) {
+    valid = false;
+    await f.run();
+    assert.equal(f.res.statusCode, 401);
+  }
+  valid = true;
+  for (let i = 0; i < 20; i++) {
+    await f.run();
+    assert.equal(f.res.body.token_type, 'Bearer');
+  }
+  await f.run();
+  assert.equal(f.res.statusCode, 429);
+  assert.equal(f.res.headers['retry-after'], '60');
+  assert.equal(f.res.body.error, 'slow_down');
 });

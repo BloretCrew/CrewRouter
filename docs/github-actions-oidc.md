@@ -23,9 +23,9 @@
 }
 ```
 
-要求使用 HTTPS 公网 origin；运行时要求服务实例的 `app.publicOrigin` 已配置且此 audience 必须严格等于 `${app.publicOrigin}/oauth/github-actions`。拒绝 `*`、通配符和宽泛匹配。`eventName` 必须显式设为 `push`、`workflow_dispatch` 或 `schedule`，且运行时 claim 必须完全一致。`userId` 是 CrewRouter 中固定 API Key 所有者：该用户必须有一个启用、未过期且含 `gateway.chat` 权限的 API Key。token 使用该 Key 的既有模型访问、额度、速率限制和策略；该 Key 必须已允许 GitHub Job 请求的模型。
+要求使用 HTTPS 公网 origin；运行时要求服务实例的 `app.publicOrigin` 已配置且此 audience 必须严格等于 `${app.publicOrigin}/oauth/github-actions`。拒绝 `*`、通配符和宽泛匹配。`eventName` 必须显式设为 `push`、`workflow_dispatch`、`schedule` 或 `issue_comment`，且运行时 `event_name` claim 必须与之完全一致；如需同时允许多种事件，可改用 `eventNames: ["push", "issue_comment"]`（或用 `CR_GITHUB_ACTIONS_OIDC_EVENT_NAMES=push,issue_comment` 环境变量）。`userId` 是 CrewRouter 中固定 API Key 所有者：该用户必须有一个启用、未过期且含 `gateway.chat` 权限的 API Key。token 使用该 Key 的既有模型访问、额度、速率限制和策略；该 Key 必须已允许 GitHub Job 请求的模型。
 
-可配置 `CR_GITHUB_ACTIONS_OIDC_ENABLED=true`、`CR_GITHUB_ACTIONS_OIDC_USER_ID=7`、`CR_GITHUB_ACTIONS_OIDC_EVENT_NAME=push`、`CR_GITHUB_ACTIONS_OIDC_AUDIENCE=...`；仓库/ref/workflow/subject 列表可在 `config.json` 的对应数组中配置，也可通过 `CR_GITHUB_ACTIONS_OIDC_REPOSITORIES`、`CR_GITHUB_ACTIONS_OIDC_REFS`、`CR_GITHUB_ACTIONS_OIDC_WORKFLOWS`、`CR_GITHUB_ACTIONS_OIDC_SUBJECTS` 环境变量配置。若 OIDC 没有显式启用、缺 HTTPS public origin/audience 或任一信任列表（repository/ref/workflow/subject）为空，认证端点返回 404（关闭）。
+可配置 `CR_GITHUB_ACTIONS_OIDC_ENABLED=true`、`CR_GITHUB_ACTIONS_OIDC_USER_ID=7`、`CR_GITHUB_ACTIONS_OIDC_EVENT_NAME=push`、`CR_GITHUB_ACTIONS_OIDC_EVENT_NAMES=...`、`CR_GITHUB_ACTIONS_OIDC_RATE_LIMIT=20`、`CR_GITHUB_ACTIONS_OIDC_AUDIENCE=...`；仓库/ref/workflow/subject 列表可在 `config.json` 的对应数组中配置，也可通过 `CR_GITHUB_ACTIONS_OIDC_REPOSITORIES`、`CR_GITHUB_ACTIONS_OIDC_REFS`、`CR_GITHUB_ACTIONS_OIDC_WORKFLOWS`、`CR_GITHUB_ACTIONS_OIDC_SUBJECTS` 环境变量配置。若 OIDC 没有显式启用、缺 HTTPS public origin/audience 或任一信任列表（repository/ref/workflow/subject）为空，认证端点返回 404（关闭）。
 
 ## GitHub Actions workflow
 
@@ -82,13 +82,41 @@ jobs:
 
 真实 workflow 中优先使用 `actions/github-script`/小型运行器代码获取 token，并通过 runner masking API 隐藏换取的 CrewRouter token；禁止 `set -x`，不要打印 assertion 或响应 JSON。上面仅作协议示意。
 
+## 评论机器人场景（Blora / `issue_comment`）
+
+Blora Agent 的评论触发工作流由 `issue_comment` 事件驱动。配置示例（需把 `userId` 换成真实用户 ID）：
+
+```json
+{
+  "githubActionsOidc": {
+    "enabled": true,
+    "userId": 7,
+    "eventNames": ["issue_comment"],
+    "audience": "https://router.example.com/oauth/github-actions",
+    "repositories": ["BloretCrew/Blora-Agent"],
+    "refs": ["refs/heads/main"],
+    "workflows": ["BloretCrew/Blora-Agent/.github/workflows/blora.yml@refs/heads/main"],
+    "subjects": ["repo:BloretCrew/Blora-Agent:ref:refs/heads/main"]
+  }
+}
+```
+
+`issue_comment` 事件的 OIDC claim 特点（与白名单一一对应）：
+
+- `event_name` 固定为 `issue_comment`（即使评论写在 Pull Request 的 Conversation 页下，只要走 Issue 评论区就是 `issue_comment`）。
+- `ref` 是**默认分支**引用（如 `refs/heads/main`），不是 PR 分支。
+- `sub` 形如 `repo:<owner>/<repo>:ref:<默认分支>`。
+- `workflow_ref` 必须带完整后缀 `@refs/heads/main`。
+
+客户端（如新版 Blora）拿到 token 后会在接近过期或收到 401 时自动重新用 GitHub OIDC 换 token，因此 10 分钟有效期不影响长时间任务。若只用一次性 shell 脚本调用，请注意 10 分钟过期后需重新换取。`pull_request` / `pull_request_target` 与 `pull_request_review_comment` 始终拒绝（后者的 `ref` 随 PR 编号变化，不适合精确白名单）。为安全起见，Blora 只在确认评论者拥有仓库 `write`/`admin` 权限后才会触发首次换 token；PR 的 Files 行内评论（`pull_request_review_comment`）不在本配置支持范围内，请在 Conversation 评论区使用触发词。
+
 ## Token 与安全边界
 
 - Endpoint: `POST /oauth/github-actions`, JSON `{ "assertion": "<GitHub OIDC JWT>" }`。
 - audience: 必须精确等于 `${app.publicOrigin}/oauth/github-actions`；token issuer 固定为 `https://token.actions.githubusercontent.com`，签名使用 GitHub JWKS 的 RS256 公钥验证。
 - 校验 `iss/aud/iat/exp/sub`，要求 assertion 总寿命不超过 10 分钟；再精确匹配 `repository`、`ref`、`workflow_ref`、`sub` 四个 allow-list，并拒绝 pull_request/pull_request_target 事件。
 - 成功返回一次性可见的 `crh_...` Bearer token，有效 10 分钟；数据库只保存 SHA-256 token hash，授权绑定到配置的用户和已有 API Key。token scope 是 `gateway:invoke`。
-- token 不能刷新；过期后 workflow 必须再次向 GitHub 请求新的 OIDC assertion 换取。短期 token 不记录 assertion 的 claims/仓库名在 oauth_tokens 中；首次签发回落用户现有 API Key lifecycle、停用/过期、额度、速率、模型与策略校验。
-- 兑换接口按客户端 IP 限制为每分钟最多 20 次；这只是实例级内存限速，生产仍应配合反向代理/WAF 的分布式限速。请求错误/信任不匹配时不降级到静态 Key。
+- token 不能刷新；过期后 workflow 必须再次向 GitHub 请求新的 OIDC assertion 换取（客户端自动重换取也是重新签发新 token）。短期 token 不记录 assertion 的 claims/仓库名在 oauth_tokens 中；首次签发回落用户现有 API Key lifecycle、停用/过期、额度、速率、模型与策略校验。
+- 兑换接口按验证通过的仓库维度限流（默认每分钟 20 次，可用 `githubActionsOidc.rateLimit` 或 `CR_GITHUB_ACTIONS_OIDC_RATE_LIMIT` 调整，超限返回 429 与 `Retry-After: 60`），另有一层按客户端 IP 的宽松防洪水限流（默认每分钟 120 次）；这只是实例级内存限速，生产仍应配合反向代理/WAF 的分布式限速。请求错误/信任不匹配时不降级到静态 Key。
 - 当前只支持 GitHub Actions Job 内运行的 CrewRouter 客户端。部署在 Job 外的常驻 CrewRouter 服务没有该 Job OIDC 身份，不能使用此机制。
 - 每个 OIDC access token 消耗现有 OAuth `oauth_tokens` 表；应配置既有 token 过期清理任务/数据库保留策略。不要将 endpoint 暴露给非 HTTPS 公网流量。
