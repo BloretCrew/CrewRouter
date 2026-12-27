@@ -367,17 +367,23 @@ async function main() {
     toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 4,
       event: { sequence: 4, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'ls' }, call_id: 'call_1' } } } });
     toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 5,
-      event: { sequence: 5, type: 'tool.output', payload: { text: 'file.txt', call_id: 'call_1' } } } });
+      event: { sequence: 5, type: 'tool.output', payload: { text: 'file.txt', call_id: 'call_1', attachments: [
+        { id: 'att_img1', kind: 'image', mime: 'image/png', name: 'shot.png', path: `.blora/attachments/ses_hub/${'a'.repeat(64)}.png`, bytes: 12 },
+        { id: 'att_bad', kind: 'image', mime: 'image/png', path: '../escape.png', bytes: 5 },
+      ] } } } });
     toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 6,
       event: { sequence: 6, type: 'tool.completed', payload: { tool: 'bash', ok: true, call_id: 'call_1' } } } });
     toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 7,
       event: { sequence: 7, type: 'assistant.reasoning', payload: { text: 'checked the directory' } } } });
     await waitFor(() => pool.query("SELECT tool_calls FROM agent_messages WHERE thread_id=1 AND role='tool' AND tool_call_id='call_1'")
       .then(r => r.rows[0]?.tool_calls?.status === 'succeeded'));
-    const toolRow = (await pool.query("SELECT tool_name, content, tool_calls FROM agent_messages WHERE thread_id=1 AND role='tool' AND tool_call_id='call_1'")).rows[0];
+    const toolRow = (await pool.query("SELECT tool_name, content, tool_calls, attachments FROM agent_messages WHERE thread_id=1 AND role='tool' AND tool_call_id='call_1'")).rows[0];
     assert.equal(toolRow.tool_name, 'bash');
     assert.equal(toolRow.content, 'file.txt');
     assert.deepEqual(toolRow.tool_calls.arguments, { command: 'ls' });
+    assert.equal(toolRow.attachments[0].path, `.blora/attachments/ses_hub/${'a'.repeat(64)}.png`);
+    assert.equal(toolRow.attachments[0].filename, 'shot.png');
+    assert.equal(toolRow.attachments.some(entry => entry.path && entry.path.includes('..')), false);
     await waitFor(() => pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='reasoning' ORDER BY id DESC LIMIT 1")
       .then(r => r.rows[0]?.content === 'checked the directory'));
     // Retried model turns can repeat tool.requested for the same call id; the

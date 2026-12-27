@@ -9,7 +9,7 @@ const { requireAuth } = require('../middleware/auth');
 const { requireSudo } = require('../middleware/sudo');
 const { logAction, ACTIONS } = require('../utils/audit-log');
 const { hub } = require('../utils/agent-connector-hub');
-const { isSafeId } = require('../utils/agent-connector-protocol');
+const { isSafeId, isSafeImagePath } = require('../utils/agent-connector-protocol');
 const {
   consumeRateLimit,
   pairingCode,
@@ -682,6 +682,60 @@ function threadRelay(method, capability) {
     } catch (error) { return connectorErrorResponse(res, error); }
   };
 }
+
+// Stream image bytes from the remote workspace through the connector RPC so
+// browser clients never have to reach the daemon's loopback HTTP server.
+router.get('/threads/:threadId/files/image', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  const thread = await ownedThread(userId, req.params.threadId);
+  if (!thread || thread.mode !== 'local' || !isSafeId(thread.daemon_session_id)) {
+    return fail(res, 404, 'thread_not_found', '会话不存在');
+  }
+  const connector = await ownedConnector(userId, thread.connector_id);
+  if (connector?.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  if (!hub.isOnline(connector.id)) return fail(res, 409, 'connector_offline', '连接器当前离线');
+  if (!hub.supportsCapability(connector.id, 'files.binary')) {
+    return fail(res, 409, 'unsupported_capability', '连接器版本过旧，请升级 Blora 后重试');
+  }
+  const imagePath = req.query.path;
+  if (!isSafeImagePath(imagePath)) return fail(res, 400, 'invalid_path', '图片路径无效');
+  try {
+    const chunks = [];
+    let mime = 'image/png';
+    let expected = null;
+    let offset = 0;
+    for (let step = 0; step < 64; step++) {
+      const part = await hub.request(connector.id, 'files.read_binary', {
+        sessionId: thread.daemon_session_id,
+        path: imagePath,
+        offset,
+      }, { timeoutMs: 20000 });
+      if (part.offset !== offset || typeof part.data !== 'string') {
+        return fail(res, 502, 'invalid_response', '读取远端图片失败');
+      }
+      const bytes = Buffer.from(part.data, 'base64');
+      if (!bytes.length) return fail(res, 502, 'invalid_response', '读取远端图片失败');
+      chunks.push(bytes);
+      expected = Number(part.bytes);
+      if (part.mime) mime = String(part.mime);
+      offset += bytes.length;
+      if (part.eof || offset >= expected) break;
+      if (offset > 20 * 1024 * 1024) return fail(res, 413, 'image_too_large', '图片过大');
+    }
+    const body = Buffer.concat(chunks);
+    if (!body.length || (expected !== null && body.length !== expected)) {
+      return fail(res, 502, 'incomplete_image', '图片内容不完整');
+    }
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (typeof res.send === 'function') return res.send(body);
+    res.payload = body;
+    return res;
+  } catch (error) {
+    return connectorErrorResponse(res, error);
+  }
+});
 
 router.get('/threads/:threadId/files', requireAuth, threadRelay('files.list', 'files.read'));
 router.get('/threads/:threadId/files/content', requireAuth, threadRelay('files.read', 'files.read'));

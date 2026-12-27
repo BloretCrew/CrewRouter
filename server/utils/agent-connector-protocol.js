@@ -38,6 +38,7 @@ const CONNECTOR_RELAY_METHODS = Object.freeze([
   'daemon.status',
   'files.list',
   'files.read',
+  'files.read_binary',
   'files.write',
   'processes.list',
   'processes.output',
@@ -86,7 +87,15 @@ function hasCapabilities(capabilities, required = CONNECTOR_CAPABILITIES) {
   return required.every(item => values.has(item));
 }
 
+// Relative workspace image paths only: no traversal, absolute prefix, or backslash.
+function isSafeImagePath(value) {
+  if (typeof value !== 'string' || !value || value.length > 4096 || value.includes('\0') || value.includes('\\')) return false;
+  if (value.startsWith('/') || value.split('/').some(segment => !segment || segment === '.' || segment === '..')) return false;
+  return /\.(?:png|jpe?g|webp|gif)$/i.test(value);
+}
+
 module.exports = {
+  isSafeImagePath,
   MAX_CONNECTOR_FRAME_BYTES: 2 * 1024 * 1024,
   SAFE_ID_RE,
   CONNECTOR_TOKEN_PREFIX,
