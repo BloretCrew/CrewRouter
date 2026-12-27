@@ -65,6 +65,8 @@ Tauri 无 Chromium `webRequest.onBeforeSendHeaders` 钩子，无法给页面所�
 - 开发运行：`npm install && npm start`（先同步 Blora 与晶液资源，再 `tauri dev`，直接以 `frontendDist` 静态目录提供，不需要前端 dev server）。
 - 默认测试：`npm test`（Node 桥/静态契约与打包契约测试）+ `npm run syntax` + `cargo test --manifest-path src-tauri/Cargo.toml --workspace`。
 - 真机冒烟（Linux）：`CREWROUTER_DESKTOP_SMOKE=1 xvfb-run -a cargo run --manifest-path src-tauri/Cargo.toml --release`，页面加载并确认桥接存在后打印 `CR_TAURI_SMOKE_OK` 并退出。
+- Local 真机链路验证（可选，不进默认测试）：先用 `npm run pack:tauri:prepare`（或 `CREWROUTER_RELEASE_ROOT=<release 目录> node scripts/stage-server.js`）准备 staged server 与 PG 二进制，再运行 `CREWROUTER_E2E_SERVER_ROOT=<staging/server> CREWROUTER_E2E_PG_NATIVE_DIR=<PG native 目录> cargo test --manifest-path src-tauri/Cargo.toml -p crewrouter-local-runtime --test e2e_local_stack -- --ignored --nocapture`。覆盖原生 PG initdb/启停、Node sidecar 就绪、`issue_session_ticket` 签票与兑换、Cookie 会话访问 `/auth/passport/redirect-uri` 与干净停止。
+- GitHub Actions 全量验证：`build-desktop.yml` 支持 `workflow_dispatch`，可在功能分支通过 `gh workflow run build-desktop.yml --ref <branch>` 手动触发；`test` job 在 xvfb 下跑真实 WebKitGTK 冒烟，`package` job 在 Linux/Windows/macOS(arm64/x64) 打 AppImage/NSIS/DMG。Rust 测试需保持 `-- --test-threads=1`（`client-config` 按原 JS 设计为进程级单写锁）。
 - 完整打包（含 Local sidecar 与 PG）：
   - `npm run pack:linux`（AppImage）、`npm run pack:win`（NSIS）、`npm run pack:mac`（DMG），或 `npm run pack`（当前平台默认目标）；
   - 打包前自动执行 `stage:server` + `validate:server-bundle` + `prepare:tauri:local`：后者按目标 Rust triple 准备 Node 22 sidecar（跨架构下载官方发行包并校验 `SHASUMS256.txt`），并把当前平台 `@embedded-postgres/<os>-<arch>/native` 与 `staging/server` 写入 gitignored 的 `src-tauri/tauri.local.conf.json` 的 `resources` / `externalBin`；
