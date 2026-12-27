@@ -65,3 +65,12 @@ test('local bundle generator refuses to run without staged server', () => {
   if (fs.existsSync(stagingServer)) return;
   assert.throws(() => execFileSync(process.execPath, [path.join(root, 'scripts', 'prepare-tauri-local-bundle.js')], { stdio: 'pipe' }));
 });
+
+test('Tauri local bundle maps every CI target triple to the matching embedded-postgres package', () => {
+  const { platformAndArchForTriple } = require('../scripts/prepare-tauri-local-bundle');
+  assert.deepEqual(platformAndArchForTriple('aarch64-apple-darwin'), { platformKey: 'darwin', archKey: 'arm64' });
+  assert.deepEqual(platformAndArchForTriple('x86_64-apple-darwin'), { platformKey: 'darwin', archKey: 'x64' });
+  assert.deepEqual(platformAndArchForTriple('x86_64-pc-windows-msvc'), { platformKey: 'windows', archKey: 'x64' });
+  assert.deepEqual(platformAndArchForTriple('x86_64-unknown-linux-gnu'), { platformKey: 'linux', archKey: 'x64' });
+  assert.deepEqual(platformAndArchForTriple('aarch64-unknown-linux-gnu'), { platformKey: 'linux', archKey: 'arm64' });
+});
