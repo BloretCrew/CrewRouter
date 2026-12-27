@@ -15,6 +15,7 @@ const PERMISSION_ID_RE = /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/;
 
 function catalogPath() {
   const candidates = [
+    path.join(__dirname, 'public/js/api-key-permissions.json'),
     path.join(__dirname, '../../public/js/api-key-permissions.json'),
     path.join(__dirname, '../public/js/api-key-permissions.json'),
     path.join(process.cwd(), 'public/js/api-key-permissions.json'),
