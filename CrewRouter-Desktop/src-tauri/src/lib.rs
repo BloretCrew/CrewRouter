@@ -371,6 +371,7 @@ pub fn run() {
 
             // 冒烟测试模式：15 秒总超时兜底。
             if is_smoke_mode() {
+                let smoke_kick_window = main_window.clone();
                 let smoke_fallback_window = main_window.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(4)).await;
@@ -381,7 +382,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(15)).await;
                     if !SMOKE_FINISHED.load(Ordering::SeqCst) {
-                        run_smoke_eval(&smoke_fallback_window);
+                        run_smoke_eval(&smoke_kick_window);
                     }
                 });
             }
