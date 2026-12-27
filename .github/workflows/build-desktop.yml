@@ -172,7 +172,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev patchelf && (sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2)
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
@@ -192,6 +192,8 @@ jobs:
       - name: Prepare Tauri Local sidecar and PostgreSQL resources
         run: npm run prepare:tauri:local
       - name: Build package
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: ${{ matrix.command }}
       - name: Upload ${{ matrix.platform }} artifact
         uses: actions/upload-artifact@v4
