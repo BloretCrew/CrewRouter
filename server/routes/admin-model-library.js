@@ -128,12 +128,37 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
       CASE WHEN $1::int IS NULL THEN NULL ELSE COUNT(*) FILTER (WHERE team_enabled)::int END AS team_enabled_count,
       COUNT(*) FILTER (WHERE system_enabled AND provider_enabled AND ($1::int IS NULL OR team_enabled))::int AS available_count FROM filtered_models`, params);
     const modelSort = { name: 'provider_name, name, model_id', name_desc: 'provider_name DESC, name DESC, model_id', newest: 'created_at DESC NULLS LAST, model_id', test_latency: 'CASE WHEN test_ok IS TRUE THEN 0 ELSE 1 END ASC, test_latency_ms ASC NULLS LAST, model_id', test_speed: 'CASE WHEN test_ok IS TRUE THEN 0 ELSE 1 END ASC, test_tokens_per_second DESC NULLS LAST, model_id', price_asc: 'input_price_per_1k_tokens ASC NULLS LAST, output_price_per_1k_tokens ASC NULLS LAST, model_id', price_desc: 'input_price_per_1k_tokens DESC NULLS LAST, output_price_per_1k_tokens DESC NULLS LAST, model_id' };
-    const providerSort = { name: 'name, id', name_desc: 'name DESC, id', newest: 'created_at DESC NULLS LAST, id', test_latency: 'name, id', test_speed: 'name, id', price_asc: 'name, id', price_desc: 'name, id' };
-    const source = options.view === 'models' ? 'filtered_models' : 'provider_stats';
-    const order = options.view === 'models' ? modelSort[options.sort] : providerSort[options.sort];
-    const items = await pool.query(`${cte} SELECT * FROM ${source} ORDER BY ${order} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
-    if (options.view === 'models') await attachBenchmarkRankings(pool, items.rows);
-    if (options.view === 'models') await attachModelSeriesIcons(pool, items.rows);
+    let items;
+    let total;
+    if (options.view === 'models') {
+      items = await pool.query(`${cte} SELECT * FROM filtered_models ORDER BY ${modelSort[options.sort]} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
+      await attachBenchmarkRankings(pool, items.rows);
+      await attachModelSeriesIcons(pool, items.rows);
+    } else {
+      // 同一网关的子供应商必须在同一页返回，前端按网关分组时才不会只显示当前页切到的几个
+      const unitKeySql = `COALESCE(gateway_id::text, 'provider:' || id::text)`;
+      const unitsCte = `${cte}, directory_units AS (
+        SELECT ${unitKeySql} AS unit_key, MIN(COALESCE(gateway_name, name)) AS unit_name, MAX(created_at) AS unit_created_at
+        FROM provider_stats GROUP BY ${unitKeySql}
+      )`;
+      const unitOrder = { name: 'unit_name, unit_key', name_desc: 'unit_name DESC, unit_key', newest: 'unit_created_at DESC NULLS LAST, unit_key' }[options.sort] || 'unit_name, unit_key';
+      const unitCount = await pool.query(`${unitsCte} SELECT COUNT(*)::int AS total_units FROM directory_units`, params);
+      total = Number(unitCount.rows[0]?.total_units || 0);
+      const unitPage = total > 0
+        ? await pool.query(
+            `${unitsCte} SELECT unit_key FROM directory_units ORDER BY ${unitOrder} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+            [...params, options.limit, (options.page - 1) * options.limit]
+          )
+        : { rows: [] };
+      const unitKeys = unitPage.rows.map(row => row.unit_key);
+      items = unitKeys.length
+        ? await pool.query(
+            `${cte} SELECT * FROM provider_stats WHERE ${unitKeySql} = ANY($${params.length + 1}::text[])
+             ORDER BY array_position($${params.length + 1}::text[], ${unitKeySql}), name, id`,
+            [...params, unitKeys]
+          )
+        : { rows: [] };
+    }
     const seriesQuery = buildLibraryQuery({ ...options, series: '' });
     const series = await pool.query(`${seriesQuery.cte} SELECT DISTINCT series, series_icon_url FROM filtered_models WHERE COALESCE(series, '') <> '' ORDER BY series`, seriesQuery.params);
     const optionsQuery = buildLibraryQuery({
@@ -169,7 +194,7 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
       items: options.view === 'models' ? items.rows.map(row => ({
         ...row,
         benchmark_rankings: normalizeExternalRankings(row.benchmark_rankings)
-      })) : items.rows, total: options.view === 'models' ? stats.model_count : stats.provider_count,
+      })) : items.rows, total: options.view === 'models' ? stats.model_count : total,
       page: options.page, limit: options.limit, stats, providers: providers.rows, gateways,
       provider_options: providerOptions.rows,
       series: series.rows.map(row => row.series),

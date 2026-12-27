@@ -8,22 +8,36 @@ const read = file => require('./test-support/router-source').read(file);
 const logger = { error() {}, warn() {}, info() {} };
 const response = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, json(data) { this.data = data; return this; } });
 
-function library({ personal = false, admin = true, edition = 'team', missingTeam = false, fail = false } = {}) {
+function library({ personal = false, admin = true, edition = 'team', missingTeam = false, fail = false, customProviders = null } = {}) {
   const calls = [];
   const routes = [];
-  const providerRows = [
+  const providerRows = customProviders || [
     { id: 'empty', name: 'Empty', provider_enabled: true, model_count: 0, system_enabled_count: 0, team_enabled_count: null, available_count: 0 },
     { id: 'system', name: 'System', provider_enabled: false, model_count: 2, system_enabled_count: 1, team_enabled_count: 1, available_count: 0 },
   ];
+  const unitKey = row => String(row.gateway_id || `provider:${row.id}`);
   const modelRows = [{ model_id: 'disabled', provider_id: 'system', system_enabled: false, provider_enabled: false, team_enabled: true }];
   const pool = { async query(sql, params) {
     calls.push({ sql, params });
     if (fail) throw new Error('offline');
     if (sql.startsWith('SELECT id, name FROM teams')) return { rows: missingTeam ? [] : [{ id: 1, name: 'Team' }] };
     if (sql.includes('SELECT DISTINCT series')) return { rows: [{ series: 'Claude' }] };
+    if (sql.includes('SELECT COUNT(*)::int AS total_units')) {
+      const keys = [...new Set(providerRows.map(unitKey))];
+      return { rows: [{ total_units: keys.length }] };
+    }
+    if (sql.includes('SELECT unit_key FROM directory_units')) {
+      const keys = [...new Set(providerRows.map(unitKey))];
+      const [limit, offset] = params.slice(-2);
+      return { rows: keys.slice(offset, offset + limit).map(unit_key => ({ unit_key })) };
+    }
+    if (sql.includes('SELECT * FROM provider_stats WHERE')) {
+      const keys = params.at(-1);
+      return { rows: providerRows.filter(row => keys.includes(unitKey(row))) };
+    }
     if (sql.includes('SELECT COUNT(*)::int AS model_count')) return { rows: [{ model_count: 2, system_enabled_count: 1, team_enabled_count: 1, available_count: 0 }] };
     if (sql.includes('FROM visible_providers ORDER BY name, id')) return { rows: providerRows };
-    if (sql.includes('SELECT * FROM provider_stats')) return { rows: sql.includes('LIMIT') ? providerRows.slice(0, 1) : providerRows };
+    if (sql.includes('SELECT * FROM provider_stats')) return { rows: providerRows };
     if (sql.includes('SELECT * FROM filtered_models')) return { rows: modelRows };
     throw new Error(sql);
   } };
@@ -153,6 +167,24 @@ test('默认供应商分页保留零模型供应商且不暴露密钥', async ()
   assert(!fixture.calls[0].sql.includes('p.created_by IS NULL'));
   assert(!/p\.\*|m\.\*|oauth|key_script|api_key/.test(fixture.calls[0].sql));
   assert.match(fixture.calls[0].sql, /p\.base_url AS provider_base_url/);
+});
+
+test('供应商视图按网关整体分页，同一网关的子供应商不会被切到不同页', async () => {
+  const customProviders = [
+    { id: 'gw-1', name: 'A child', gateway_id: 'gw', gateway_name: 'B gateway', provider_enabled: true, model_count: 1 },
+    { id: 'solo-1', name: 'C solo', provider_enabled: true, model_count: 1 },
+    { id: 'gw-2', name: 'D child', gateway_id: 'gw', gateway_name: 'B gateway', provider_enabled: true, model_count: 1 },
+    { id: 'solo-2', name: 'E solo', provider_enabled: true, model_count: 1 },
+  ];
+  const fixture = library({ customProviders });
+  const page1 = await fixture.request({ view: 'providers', limit: '2', page: '1' });
+  assert.equal(page1.statusCode, 200);
+  assert.equal(page1.data.total, 3);
+  assert.deepEqual(page1.data.items.map(row => row.id).sort(), ['gw-1', 'gw-2', 'solo-1']);
+
+  const outOfRange = await fixture.request({ view: 'providers', limit: '2', page: '9' });
+  assert.equal(outOfRange.data.total, 3);
+  assert.equal(outOfRange.data.items.length, 0);
 });
 
 test('模型分页明确区分三层状态和数据库模型 ID', async () => {
