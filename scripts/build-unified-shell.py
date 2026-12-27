@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs]
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'claude-attribution-20261227'
+V = 'quick-add-dialog-fix-20261227'
 
 
 def with_v(u, keep_vendor=True):

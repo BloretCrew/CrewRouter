@@ -86,12 +86,13 @@ assert.match(prompt, /sk-secretvalue123/);
 assert.strictEqual(publicErrorMessage('失败 sk-supersecretvalue123 请重试'), '失败 [已隐藏] 请重试');
 assert.doesNotMatch(publicErrorMessage('无法从内容中识别供应商 API 地址 https://secret.example/v1'), /secret\.example/);
 
-const adminRoute = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
+const adminRoute = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin', 'providers.js'), 'utf8');
 const quickAdd = fs.readFileSync(path.join(__dirname, '..', 'utils', 'quick-add-provider.js'), 'utf8');
 const adminPage = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'pages', 'admin.html'), 'utf8');
 const adminJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'admin.js'), 'utf8');
 const consolePage = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'pages', 'console.html'), 'utf8');
-const consoleJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app.js'), 'utf8');
+const consoleCoreJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app', 'core.js'), 'utf8');
+const consoleQuickAddJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app', 'my-team-models.js'), 'utf8');
 
 assert.match(adminRoute, /router\.post\('\/providers\/quick-add', requireAuth, requireProviderManager/);
 assert.match(adminRoute, /quickAddSystemProvider\(\{/);
@@ -102,10 +103,19 @@ assert.doesNotMatch(adminPage, /quickAddSystemProvider/);
 assert.doesNotMatch(adminJs, /showQuickAddSystemProviderDialog/);
 assert.match(consolePage, /id="libraryQuickAddSystemProvider"[^>]*hidden/);
 assert.match(consolePage, /app\.showQuickAddSystemProviderDialog\(\)/);
-assert.match(consoleJs, /quickAdd\.hidden = this\.user\?\.isAdmin !== true/);
-assert.match(consoleJs, /\/api\/admin\/providers\/quick-add/);
-assert.match(consoleJs, /showQuickAddedProviderModels\(data\.id, data\.name\)/);
-assert.match(consoleJs, /navigator\.clipboard\?\.readText/);
-assert.match(consoleJs, /\/sync-models/);
+assert.match(consoleCoreJs, /quickAdd\.hidden = !\(this\.user\?\.isAdmin/);
+assert.match(consoleQuickAddJs, /\/api\/admin\/providers\/quick-add/);
+assert.match(consoleQuickAddJs, /showQuickAddedProviderModels\(data\.id, data\.name\)/);
+assert.match(consoleQuickAddJs, /navigator\.clipboard\?\.readText/);
+const pickerJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'provider-model-picker.js'), 'utf8');
+assert.match(pickerJs, /'sync-models'/);
+assert.match(consoleQuickAddJs, /blora-before-close/);
+assert.match(consoleQuickAddJs, /new AbortController\(\)/);
+assert.match(consoleQuickAddJs, /_csrfHeaders\(\{ 'Content-Type': 'application\/json' \}\)/);
+
+// 提取多个 JSON 时优先选择带地址字段的对象，避免误取提示词示例中的 {"error":...}
+const fromReasoning = extractProviderPayload('说明里提到 {"error":"无法从内容中识别供应商 API 地址"}，最终答案是 {"name":"OpenAI","base_url":"https://api.openai.com/v1"}');
+assert.strictEqual(fromReasoning.name, 'OpenAI');
+assert.strictEqual(fromReasoning.base_url, 'https://api.openai.com/v1');
 
 console.log('PASS quick add system provider');

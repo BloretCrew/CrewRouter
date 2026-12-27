@@ -20,7 +20,7 @@ const ProviderModelPicker = (() => {
   };
   let active = null;
 
-  async function open({ providerId, providerName = '', addOnly = false, onAddedModels, onChanged, showToast }) {
+  async function open({ providerId, providerName = '', addOnly = false, onAddedModels, onChanged, showToast, getHeaders }) {
     await customElements.whenDefined('blora-dialog');
     if (active && !active.close()) return;
     const modal = Dialog.showModal({
@@ -97,7 +97,18 @@ const ProviderModelPicker = (() => {
       updateSelection();
     }
     async function request(suffix, options = {}) {
-      const response = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}/${suffix}`, { credentials: 'same-origin', signal: controller.signal, ...options });
+      const method = String(options.method || 'GET').toUpperCase();
+      let headers = options.headers;
+      if (method !== 'GET' && method !== 'HEAD') {
+        if (typeof getHeaders === 'function') headers = await getHeaders({ ...(options.headers || {}) });
+        else if (typeof window.app?._csrfHeaders === 'function') headers = await window.app._csrfHeaders({ ...(options.headers || {}) });
+        else {
+          const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+          headers = { ...(options.headers || {}) };
+          if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
+        }
+      }
+      const response = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}/${suffix}`, { credentials: 'same-origin', ...options, headers, signal: options.signal || controller.signal });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const attempts = data.debug?.attempts;

@@ -67,10 +67,10 @@
     @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after { animation: none; } }
   </style>
   <script src="/js/console-startup.js?v=console-perf-20261227a"></script>
-  <script src="/js/shell/templates.js?v=claude-attribution-20261227"></script>
-  <link rel="stylesheet" data-cr-css-group="shared" href="/css/shell-shared.min.css?v=claude-attribution-20261227">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-glass.css?v=claude-attribution-20261227">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-material.css?v=claude-attribution-20261227">
+  <script src="/js/shell/templates.js?v=quick-add-dialog-fix-20261227"></script>
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/shell-shared.min.css?v=quick-add-dialog-fix-20261227">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-glass.css?v=quick-add-dialog-fix-20261227">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-material.css?v=quick-add-dialog-fix-20261227">
   <script>
     (function () {
       var scope = 'personal';
@@ -86,7 +86,7 @@
         }
       } catch (e) {}
       window.__CR_INITIAL_SCOPE__ = scope;
-      var groupCss = { personal: ["  <link rel=\"stylesheet\" data-cr-css-group=\"personal\" href=\"/css/shell-personal.min.css?v=claude-attribution-20261227\">"], team: ["  <link rel=\"stylesheet\" data-cr-css-group=\"team\" href=\"/css/shell-team.min.css?v=claude-attribution-20261227\">"] };
+      var groupCss = { personal: ["  <link rel=\"stylesheet\" data-cr-css-group=\"personal\" href=\"/css/shell-personal.min.css?v=quick-add-dialog-fix-20261227\">"], team: ["  <link rel=\"stylesheet\" data-cr-css-group=\"team\" href=\"/css/shell-team.min.css?v=quick-add-dialog-fix-20261227\">"] };
       document.write((groupCss[scope] || []).join(''));
     }());
   </script>
@@ -227,8 +227,8 @@
 </nav>
 </div>
   <div id="crScopeModals"></div>
-  <script src="/js/shell/bundles.js?v=claude-attribution-20261227"></script>
-  <script src="/js/shell/early.js?v=claude-attribution-20261227"></script>
+  <script src="/js/shell/bundles.js?v=quick-add-dialog-fix-20261227"></script>
+  <script src="/js/shell/early.js?v=quick-add-dialog-fix-20261227"></script>
   <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script>
     (function () {
