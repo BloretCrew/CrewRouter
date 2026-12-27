@@ -59,6 +59,10 @@ jobs:
             CrewRouter-Desktop/server-staging/package-lock.json
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: CrewRouter-Desktop/src-tauri
       - name: Install Tauri Linux system dependencies
         run: |
           sudo apt-get update
