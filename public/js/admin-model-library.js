@@ -404,9 +404,11 @@
     }
 
     async load(options = {}) {
+      let teamChanged = false;
       if (Object.prototype.hasOwnProperty.call(options, 'teamId')) {
         const next = this.canManageTeams() ? String(options.teamId ?? '') : '';
         if (next !== this.teamId) {
+          teamChanged = true;
           this.teamId = next;
           this.selected.clear();
           this.expanded.clear();
@@ -419,16 +421,28 @@
       if (!this.canManageTeams()) { this.teamId = ''; this.filters.teamEnabled = ''; }
       if (!this.container) return;
       clearTimeout(this.inputTimer);
-      this.viewMode = this.shouldUseModelsView() ? 'models' : 'providers';
+      const nextViewMode = this.shouldUseModelsView() ? 'models' : 'providers';
+      const directory = this.container.querySelector('.aml-directory');
+      // 操作后的刷新保留当前列表与已加载模型，不闪骨架屏、不清空展开状态
+      const keepRendered = options.silent === true && !teamChanged && nextViewMode === this.viewMode
+        && Boolean(directory.querySelector?.('.aml-provider, .aml-card'));
+      const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
+      const focusKey = keepRendered && activeElement && directory.contains(activeElement)
+        ? { action: activeElement.dataset?.action, id: activeElement.dataset?.id } : null;
+      const scrollY = keepRendered && typeof window.scrollY === 'number' ? window.scrollY : null;
+      this.viewMode = nextViewMode;
       const generation = ++this.generation;
-      this.groups.clear();
-      this.flatItems = [];
+      if (!keepRendered) {
+        this.groups.clear();
+        this.flatItems = [];
+      }
       this.renderTeams();
       this.syncControls();
-      const directory = this.container.querySelector('.aml-directory');
       directory.setAttribute('aria-busy', 'true');
-      directory.innerHTML = this.skeleton();
-      this.container.querySelector('.aml-directory-pages').innerHTML = '';
+      if (!keepRendered) {
+        directory.innerHTML = this.skeleton();
+        this.container.querySelector('.aml-directory-pages').innerHTML = '';
+      }
       try {
         const reqLimit = this.viewMode === 'models' ? this.modelLimit : this.limit;
         const data = await this.request(this.query(this.viewMode, { limit: String(reqLimit) }));
@@ -450,11 +464,31 @@
         this.renderListSummary(providerCount, modelCount);
         this.renderDirectory();
         window.CrewRouterStatsBento?.renderAdminModelLibraryPills(this);
+        if (focusKey?.action) {
+          const match = [...directory.querySelectorAll('[data-action]')].find(el => el.dataset.action === focusKey.action && String(el.dataset.id || '') === String(focusKey.id || ''));
+          match?.focus?.({ preventScroll: true });
+        }
+        if (scrollY !== null && typeof window.scrollTo === 'function') window.scrollTo(0, scrollY);
         if (this.viewMode === 'providers') {
-          await Promise.all(this.providers.filter(provider => this.expanded.has(providerId(provider))).map(provider => this.loadProvider(providerId(provider))));
+          const expandedItems = this.providers.filter(provider => this.expanded.has(providerId(provider)));
+          if (keepRendered) {
+            for (const provider of expandedItems) {
+              const pid = providerId(provider);
+              if (this.groups.has(pid)) this.renderProvider(pid);
+            }
+          }
+          await Promise.all(expandedItems.map(provider => {
+            const pid = providerId(provider);
+            const cachedPage = this.groups.get(pid)?.page || 1;
+            return this.loadProvider(pid, cachedPage, { silent: keepRendered });
+          }));
         }
       } catch (error) {
         if (generation !== this.generation || error.name === 'AbortError' || !this.container) return;
+        if (keepRendered) {
+          this.notice(error.message || tr('加载失败'), true);
+          return;
+        }
         directory.innerHTML = `<div class="aml-empty"><strong>${html(tr('供应商目录加载失败'))}</strong><p>${esc(error.message)}</p>${button('refresh', tr('重试'))}${button('manage-providers', tr('进入供应商管理'))}</div>`;
       } finally {
         if (generation === this.generation && this.container) directory.setAttribute('aria-busy', 'false');
@@ -581,22 +615,30 @@
       return `<div class="aml-pagination">${button(action, tr('上一页'), `data-page="${page - 1}" data-id="${esc(id)}" ${page <= 1 ? 'disabled' : ''}`)}<span>${html(tr('第 {page} / {pages} 页，共 {total} 个'), { page, pages, total })}</span>${button(action, tr('下一页'), `data-page="${page + 1}" data-id="${esc(id)}" ${page >= pages ? 'disabled' : ''}`)}</div>`;
     }
 
-    async loadProvider(id, page = 1) {
+    async loadProvider(id, page = 1, options = {}) {
       const generation = this.generation;
       const token = {};
       const previous = this.groups.get(id);
       this.groups.set(id, { ...previous, token, loading: true });
       const element = this.providerElement(id);
       if (!element) return;
-      element.querySelector('.aml-model-grid').innerHTML = `<div class="aml-skeleton-grid" role="status" aria-label="${html(tr('正在加载模型…'))}">${'<div class="aml-skeleton"></div>'.repeat(3)}</div>`;
-      element.querySelector('.aml-model-pages').innerHTML = '';
+      const grid = element.querySelector('.aml-model-grid');
+      const showSkeleton = !options.silent || !grid?.querySelector?.('.aml-card');
+      if (showSkeleton) {
+        grid.innerHTML = `<div class="aml-skeleton-grid" role="status" aria-label="${html(tr('正在加载模型…'))}">${'<div class="aml-skeleton"></div>'.repeat(3)}</div>`;
+        element.querySelector('.aml-model-pages').innerHTML = '';
+      }
       try {
         const data = await this.request(this.query('models', { provider: id, page: String(page), limit: String(this.modelLimit) }));
         if (generation !== this.generation || this.groups.get(id)?.token !== token || !this.container) return;
         this.groups.set(id, { items: data.items || [], page: Number(data.page || page), limit: Number(data.limit || this.modelLimit), total: Number(data.total ?? data.items?.length ?? 0), token });
-        this.renderProvider(id);
+        this.renderProvider(id, { animate: !options.silent });
       } catch (error) {
         if (generation !== this.generation || this.groups.get(id)?.token !== token || error.name === 'AbortError') return;
+        if (options.silent && previous?.items?.length) {
+          this.groups.set(id, { ...previous, loading: false });
+          return;
+        }
         this.groups.set(id, { token, items: [], error: error.message });
         const current = this.providerElement(id);
         if (current) current.querySelector('.aml-model-grid').innerHTML = `<div class="aml-empty"><p>${html(tr('模型加载失败：{error}'), { error: error.message })}</p>${button('retry-provider', tr('重试'), `data-id="${esc(id)}"`)}</div>`;
@@ -718,16 +760,49 @@
       return null;
     }
 
+    setSwitchState(el, checked) {
+      if (!el) return;
+      el.toggleAttribute('checked', checked);
+      el.setAttribute('aria-checked', String(checked));
+      if (el.dataset) el.dataset.enabled = String(!checked);
+      const input = el.querySelector?.('input[type="checkbox"]');
+      if (input) input.checked = checked;
+    }
+
+    syncModelSwitches() {
+      if (!this.container?.querySelectorAll) return;
+      this.container.querySelectorAll('blora-switch[data-action="toggle-model"][data-id]').forEach(sw => {
+        const model = this.findModel(sw.dataset.id);
+        if (!model) return;
+        const enabled = this.teamId ? bool(model.team_enabled) : bool(model.system_enabled ?? model.enabled);
+        this.setSwitchState(sw, enabled);
+      });
+    }
+
+    applyModelEnabled(ids, enabled) {
+      const wanted = new Set(ids.map(String));
+      const seen = new Set();
+      const apply = model => {
+        if (!model || !wanted.has(modelId(model)) || seen.has(model)) return;
+        seen.add(model);
+        if (this.teamId) model.team_enabled = enabled;
+        else { model.system_enabled = enabled; model.enabled = enabled; }
+        model.effective_available = enabled && model.provider_enabled !== false && (!this.teamId || bool(model.system_enabled));
+      };
+      (this.flatItems || []).forEach(apply);
+      for (const group of this.groups.values()) (group.items || []).forEach(apply);
+    }
+
     async setEnabled(ids, enabled, single = false, range = tr('选中模型')) {
-      if (!ids.length || this.busy) return;
+      if (!ids.length || this.busy) { this.syncModelSwitches(); return; }
       ids = [...new Set(ids)];
       const generation = this.generation;
       const teamId = this.canManageTeams() ? this.teamId : '';
-      if (teamId && enabled && single && !bool(this.findModel(ids[0])?.system_enabled ?? this.findModel(ids[0])?.enabled)) { this.notice(tr('系统模型已关闭，请先前往系统启用。'), true); return; }
+      if (teamId && enabled && single && !bool(this.findModel(ids[0])?.system_enabled ?? this.findModel(ids[0])?.enabled)) { this.syncModelSwitches(); this.notice(tr('系统模型已关闭，请先前往系统启用。'), true); return; }
       const team = this.teams.find(item => String(item.id ?? item.team_id) === teamId);
       const scope = teamId ? tr('TEAM「{name}」模型授权', { name: team?.name ?? team?.team_name ?? teamId }) : tr('系统模型状态（影响所有 TEAM）');
-      if ((!enabled || !single) && !await window.confirm(tr('{action}{scope}？\n范围：{range}；数量：{count} 个模型。{warning}', { action: tr(enabled ? '启用' : '关闭'), scope, range, count: ids.length, warning: !enabled ? tr('\n关闭后相关 API Key 模型绑定将被清理。') : '' }))) return;
-      if (generation !== this.generation || teamId !== (this.canManageTeams() ? this.teamId : '')) { this.notice(tr('范围已变更，请重新执行操作。'), true); return; }
+      if ((!enabled || !single) && !await window.confirm(tr('{action}{scope}？\n范围：{range}；数量：{count} 个模型。{warning}', { action: tr(enabled ? '启用' : '关闭'), scope, range, count: ids.length, warning: !enabled ? tr('\n关闭后相关 API Key 模型绑定将被清理。') : '' }))) { this.syncModelSwitches(); return; }
+      if (generation !== this.generation || teamId !== (this.canManageTeams() ? this.teamId : '')) { this.syncModelSwitches(); this.notice(tr('范围已变更，请重新执行操作。'), true); return; }
       this.busy = true;
       this.mutating = true;
       this.renderSelection();
@@ -742,6 +817,7 @@
           body = single ? { enabled } : { modelIds: ids, enabled };
         }
         result = await this.request(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        this.applyModelEnabled(ids, enabled);
         this.app._invalidateAdminProviderModelsCache?.();
         this.app._notifyModelsCatalogChanged?.();
         this.container?.dispatchEvent(new CustomEvent('admin-model-library:changed', { bubbles: true, detail: { teamId: teamId || null, modelIds: ids, enabled, result } }));
@@ -750,10 +826,11 @@
       } finally {
         this.busy = false;
         this.mutating = false;
+        this.syncModelSwitches();
         this.renderSelection();
       }
       if (result) {
-        await this.load();
+        await this.load({ silent: true });
         this.notice(tr(result.cleared_keys ? '已{action} {count} 个模型，清理 {keys} 个 Key 绑定。' : '已{action} {count} 个模型。', { action: tr(enabled ? '启用' : '关闭'), count: result.updated ?? ids.length, keys: result.cleared_keys }));
       }
     }
@@ -801,7 +878,7 @@
     async refreshCatalog(options) {
       if (options.teams) await this.loadTeams();
       if (options.clearSelection) this.selected.clear();
-      await this.load();
+      await this.load({ silent: true });
       this.loadQuotaOverview();
     }
 
@@ -883,21 +960,21 @@
         else if (action === 'sync-gateway') {
           this.mutating = true;
           try { await this.app.syncGateway?.(id); } finally { this.mutating = false; }
-          await this.load();
+          await this.load({ silent: true });
         }
         else if (action === 'toggle-gateway') {
-          if (this._toggleLock) return;
+          if (this._toggleLock) { this.setSwitchState(control, control.dataset.enabled !== 'true'); return; }
           this._toggleLock = true;
           try {
             const enabled = control.dataset.enabled === 'true';
-            if (!enabled && !await window.confirm(tr('关闭此网关？将禁用其全部子供应商，影响所有 TEAM 的调用。'))) return;
+            if (!enabled && !await window.confirm(tr('关闭此网关？将禁用其全部子供应商，影响所有 TEAM 的调用。'))) { this.setSwitchState(control, !enabled); return; }
             await this.app.toggleGateway?.(id, enabled);
-            await this.load();
+            await this.load({ silent: true });
           } finally { this._toggleLock = false; }
         }
         else if (action === 'delete-gateway') {
           const deleted = await this.app.deleteGateway?.(id);
-          if (deleted) await this.load();
+          if (deleted) await this.load({ silent: true });
         }
         else if (action === 'add-model') { this.app.showAddModelModal(); }
         else if (action === 'create-team') { if (!this.canManageTeams()) return; await this.openManager('teams'); this.app.showCreateTeamModal(); }
@@ -909,14 +986,14 @@
         else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
         else if (action === 'refresh-quotas') window.CrewRouterQuotaStats?.refresh('admin');
         else if (action === 'toggle-provider') {
-          if (this._toggleLock) return;
+          if (this._toggleLock) { this.setSwitchState(control, control.dataset.enabled !== 'true'); return; }
           this._toggleLock = true;
           try {
             const enabled = control.dataset.enabled === 'true';
-            if (!enabled && !await window.confirm(tr('关闭此供应商？将影响所有 TEAM 的调用。'))) return;
+            if (!enabled && !await window.confirm(tr('关闭此供应商？将影响所有 TEAM 的调用。'))) { this.setSwitchState(control, !enabled); return; }
             this.mutating = true;
             try { await this.app.toggleProviderEnabled(id, enabled); } finally { this.mutating = false; }
-            await this.load();
+            await this.load({ silent: true });
           } finally { this._toggleLock = false; }
         } else if (['enable-provider', 'disable-provider', 'enable-filtered', 'disable-filtered'].includes(action)) {
           await this.batchRange(action.startsWith('enable'), action.endsWith('provider') ? id : null);
@@ -985,13 +1062,13 @@
           if (!model) throw new Error(tr('模型不存在，请刷新后重试'));
           this.app.editModel(model);
         } else if (action === 'test-model') {
-          await this.app.testModel(id, control);
-          await this.load();
+          await this.app.testModel(id, null);
+          await this.load({ silent: true });
         } else if (action === 'test-selected') {
           const ids = [...this.selected];
           if (!ids.length || !await window.confirm(tr('测试选中的 {count} 个模型？测试会发送真实请求并正常扣除积分。', { count: ids.length }))) return;
           await this.app._runBatchTest(ids, tr('正在测试选中的模型…'));
-          await this.load();
+          await this.load({ silent: true });
         }
       } catch (error) {
         if (error.name !== 'AbortError') this.notice(error.message || tr('操作失败，请重试。'), true);

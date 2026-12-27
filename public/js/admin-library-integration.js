@@ -105,7 +105,7 @@
       this.modelLibrary = new window.AdminModelLibrary(this);
       this.modelLibrary.mount(document.getElementById('adminModelLibraryPage'));
     }
-    await this.modelLibrary.load({ teamId: options.teamId ?? null });
+    await this.modelLibrary.load({ teamId: options.teamId ?? null, silent: true });
   };
 
   proto.openLibraryManager = async function (kind, id) {
