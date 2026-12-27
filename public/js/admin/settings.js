@@ -596,6 +596,7 @@
             this.loadGithubLoginSettings?.(),
             this.loadDiscordLoginSettings?.(),
             this.loadMicrosoftLoginSettings?.(),
+            this.loadGithubActionsOidcSettings?.(),
             this.loadOAuthClients?.(),
           ]);
         } else if (category === 'agent') {
@@ -1810,6 +1811,113 @@
           btn.disabled = false;
           clearButtonLoading(btn, t('保存飞书配置'));
         }
+      }
+    },
+
+    _applyGithubActionsOidcView(data) {
+      const setVal = (id, value) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; };
+      const enabledEl = document.getElementById('crGhOidcEnabled');
+      if (enabledEl) enabledEl.checked = data.enabled === true;
+      setVal('crGhOidcUserId', data.userId);
+      const events = Array.isArray(data.eventNames) ? data.eventNames : [];
+      document.querySelectorAll('input[name="crGhOidcEvent"]').forEach(el => {
+        el.checked = events.includes(el.value);
+      });
+      const joinLines = value => (Array.isArray(value) ? value : []).join('\n');
+      setVal('crGhOidcRepositories', joinLines(data.repositories));
+      setVal('crGhOidcRefs', joinLines(data.refs));
+      setVal('crGhOidcWorkflows', joinLines(data.workflows));
+      setVal('crGhOidcSubjects', joinLines(data.subjects));
+      setVal('crGhOidcRateLimit', data.rateLimit || '');
+
+      const sourceEl = document.getElementById('crGhOidcSource');
+      if (sourceEl) {
+        sourceEl.textContent = data.source === 'settings'
+          ? t('当前配置来源：数据库设置（后台已保存，优先于 config.json）')
+          : t('当前配置来源：config.json / 环境变量（后台尚未保存覆盖）');
+      }
+      const statusEl = document.getElementById('crGhOidcStatus');
+      if (statusEl) {
+        statusEl.textContent = data.active
+          ? t('状态：策略有效，换 token 接口（/oauth/github-actions）已开放')
+          : t('状态：策略未生效（未启用，或白名单/publicOrigin 不完整）。未生效时兑换接口返回 404。');
+        statusEl.style.color = data.active ? 'var(--success, #16a34a)' : 'var(--muted-foreground)';
+      }
+      const originEl = document.getElementById('crGhOidcOriginInfo');
+      if (originEl) {
+        originEl.textContent = data.publicOrigin
+          ? `publicOrigin: ${data.publicOrigin}\naudience: ${data.audience}\nendpoint: POST ${data.publicOrigin}/oauth/github-actions`
+          : t('未配置 app.publicOrigin（或 CR_APP_PUBLIC_ORIGIN）。启用前请先配置 HTTPS 公网地址。');
+        originEl.style.whiteSpace = 'pre-line';
+      }
+    },
+
+    async loadGithubActionsOidcSettings() {
+      try {
+        const response = await fetch('/api/admin/github-actions-oidc', { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) return;
+        this._applyGithubActionsOidcView(await response.json());
+      } catch (_) {
+        // OIDC settings are optional; keep the settings page usable on failure.
+      }
+    },
+
+    async saveGithubActionsOidcSettings() {
+      const button = document.getElementById('crGhOidcSaveBtn');
+      if (button?.disabled) return;
+      if (button) button.disabled = true;
+      try {
+        const valueOf = id => document.getElementById(id)?.value || '';
+        const linesOf = id => valueOf(id).split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+        const eventNames = Array.from(document.querySelectorAll('input[name="crGhOidcEvent"]:checked')).map(el => el.value);
+        const body = {
+          enabled: document.getElementById('crGhOidcEnabled')?.checked === true,
+          userId: valueOf('crGhOidcUserId').trim(),
+          eventNames,
+          repositories: linesOf('crGhOidcRepositories'),
+          refs: linesOf('crGhOidcRefs'),
+          workflows: linesOf('crGhOidcWorkflows'),
+          subjects: linesOf('crGhOidcSubjects'),
+          rateLimit: valueOf('crGhOidcRateLimit').trim(),
+        };
+        const response = await fetch('/api/admin/github-actions-oidc', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          alert(data.error || t('保存失败'));
+          return;
+        }
+        this._applyGithubActionsOidcView(data);
+        alert(t('设置已保存，立即生效'));
+      } catch (err) {
+        console.error(t('保存 GitHub Actions OIDC 配置失败:'), err);
+        alert(t('保存失败'));
+      } finally {
+        if (button) button.disabled = false;
+      }
+    },
+
+    async resetGithubActionsOidcSettings() {
+      if (!confirm(t('确定清除后台保存的 OIDC 配置，恢复使用 config.json / 环境变量配置吗？'))) return;
+      try {
+        const response = await fetch('/api/admin/github-actions-oidc', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          alert(data.error || t('操作失败'));
+          return;
+        }
+        this._applyGithubActionsOidcView(data);
+        alert(t('已恢复使用 config.json / 环境变量配置'));
+      } catch (err) {
+        console.error(t('恢复 GitHub Actions OIDC 配置失败:'), err);
+        alert(t('操作失败'));
       }
     },
 

@@ -1661,6 +1661,13 @@
             },
             {
               "methods": [
+                "PUT",
+                "DELETE"
+              ],
+              "path": "/api/admin/github-actions-oidc"
+            },
+            {
+              "methods": [
                 "PUT"
               ],
               "path": "/api/admin/request-quota-config"
@@ -1774,6 +1781,12 @@
                 "GET"
               ],
               "path": "/api/admin/settings"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/github-actions-oidc"
             },
             {
               "methods": [

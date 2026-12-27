@@ -114,3 +114,80 @@ test('pull_request events are never accepted even when configured', () => {
     assert.equal(trust, null);
   }
 });
+
+test('cleanList accepts comma/newline separated strings for env-configured lists', () => {
+  const trust = oidc.getTrustPolicy({
+    app: { publicOrigin: 'https://router.example.com' },
+    githubActionsOidc: {
+      enabled: true, userId: 1, eventNames: 'push, issue_comment',
+      audience: 'https://router.example.com/oauth/github-actions',
+      repositories: 'acme/service', refs: 'refs/heads/main',
+      workflows: 'acme/service/.github/workflows/ci.yml@refs/heads/main',
+      subjects: 'repo:acme/service:ref:refs/heads/main',
+    },
+  });
+  assert.ok(trust);
+  assert.deepEqual(trust.allowedRepositories, ['acme/service']);
+  assert.deepEqual(trust.allowedEventNames, ['push', 'issue_comment']);
+});
+
+test('buildValidatedPolicyConfig validates admin form input and derives audience from publicOrigin', () => {
+  const good = oidc.buildValidatedPolicyConfig({
+    enabled: true, userId: '7', eventNames: ['issue_comment', 'push'],
+    repositories: ['BloretCrew/Blora-Agent', 'BloretCrew/Blora-Agent'], refs: ['refs/heads/main'],
+    workflows: ['BloretCrew/Blora-Agent/.github/workflows/blora.yml@refs/heads/main'],
+    subjects: ['repo:BloretCrew/Blora-Agent:ref:refs/heads/main'], rateLimit: '40',
+  }, 'https://router.example.com/');
+  assert.equal(good.error, undefined);
+  assert.equal(good.value.userId, 7);
+  assert.equal(good.value.audience, 'https://router.example.com/oauth/github-actions');
+  assert.equal(good.value.eventName, 'issue_comment');
+  assert.deepEqual(good.value.repositories, ['BloretCrew/Blora-Agent']);
+  assert.equal(good.value.rateLimit, 40);
+  assert.ok(oidc.getTrustPolicy({ app: { publicOrigin: 'https://router.example.com' }, githubActionsOidc: good.value }));
+  assert.deepEqual(good.value, JSON.parse(JSON.stringify(good.value)));
+
+  // Disabled config can omit userId and allow-lists, and must not produce a live policy.
+  const off = oidc.buildValidatedPolicyConfig({ enabled: false }, 'http://localhost:8080');
+  assert.equal(off.error, undefined);
+  assert.equal(off.value.enabled, false);
+  assert.equal(oidc.getTrustPolicy({ app: { publicOrigin: 'https://router.example.com' }, githubActionsOidc: off.value }), null);
+
+  const cases = [
+    [{ enabled: true, userId: 7, eventNames: ['issue_comment'], repositories: ['a/b'], refs: ['refs/heads/main'], workflows: ['a/b/.github/workflows/x.yml@refs/heads/main'], subjects: ['s'] }, 'http://router.example.com', 'publicOrigin'],
+    [{ enabled: true, userId: 0, eventNames: ['issue_comment'] }, 'https://router.example.com', '用户 ID'],
+    [{ enabled: true, userId: 1, eventNames: ['pull_request'] }, 'https://router.example.com', '不支持的事件'],
+    [{ enabled: true, userId: 1, eventNames: ['issue_comment'], repositories: ['a/*'], refs: ['refs/heads/main'], workflows: ['a/b/.github/workflows/x.yml@refs/heads/main'], subjects: ['s'] }, 'https://router.example.com', '*'],
+    [{ enabled: true, userId: 1, eventNames: ['issue_comment'], repositories: ['a/b'], refs: ['refs/heads/main'], workflows: ['a/b/.github/workflows/x.yml'], subjects: ['s'] }, 'https://router.example.com', '@ref'],
+    [{ enabled: true, userId: 1, eventNames: ['issue_comment'], repositories: ['a/b'], refs: ['refs/heads/main'], workflows: ['a/b/.github/workflows/x.yml@refs/heads/main'], subjects: ['s'], rateLimit: 0 }, 'https://router.example.com', 'rateLimit'],
+    [{ enabled: true, userId: 1, eventNames: ['issue_comment'], repositories: ['a/b'], refs: ['refs/heads/main'], workflows: ['a/b/.github/workflows/x.yml@refs/heads/main'], subjects: ['s'], audience: 'https://other.example/oauth/github-actions' }, 'https://router.example.com', 'audience'],
+  ];
+  for (const [body, origin, keyword] of cases) {
+    const result = oidc.buildValidatedPolicyConfig(body, origin);
+    assert.ok(result.error && result.error.includes(keyword), `expected ${keyword} error, got: ${JSON.stringify(result)}`);
+  }
+});
+
+test('getEffectiveTrustPolicy prefers stored override on every call and falls back on null/error', async () => {
+  const config = {
+    app: { publicOrigin: 'https://router.example.com' },
+    githubActionsOidc: {
+      enabled: true, userId: 1, eventName: 'push', audience: 'https://router.example.com/oauth/github-actions',
+      repositories: ['file/repo'], refs: ['refs/heads/main'], workflows: ['file/repo/.github/workflows/a.yml@refs/heads/main'],
+      subjects: ['repo:file/repo:ref:refs/heads/main'],
+    },
+  };
+  let override = null;
+  const readOverride = async () => override;
+  assert.equal((await oidc.getEffectiveTrustPolicy(config, readOverride)).userId, 1);
+
+  override = { ...config.githubActionsOidc, userId: 99, eventName: undefined, eventNames: ['issue_comment'] };
+  assert.equal((await oidc.getEffectiveTrustPolicy(config, readOverride)).userId, 99);
+
+  // Changing override takes effect without cache delay; null reverts to file config.
+  override = { ...override, userId: 100 };
+  assert.equal((await oidc.getEffectiveTrustPolicy(config, readOverride)).userId, 100);
+  override = null;
+  assert.equal((await oidc.getEffectiveTrustPolicy(config, readOverride)).userId, 1);
+  assert.equal((await oidc.getEffectiveTrustPolicy(config, async () => { throw new Error('db down'); })).userId, 1);
+});

@@ -4,6 +4,23 @@
 
 **它只认证到 CrewRouter。** 它不会为 OpenCode Console 签发 OpenCode 凭证，也不会绕过 CrewRouter 上游 Provider 已配置的 OpenCode Console API Key。Console 上游认证仍按现有 provider 的静态 Key 配置。
 
+## 网页「系统设置」在线配置（推荐）
+
+管理员登录后台 → **系统设置 → 账户与认证 → GitHub Actions OIDC（CI 免密调用）**，可直接在网页中填写：
+- 启用开关、绑定的用户 ID（`userId`）和允许的事件多选（`issue_comment`、`push`、`workflow_dispatch`、`schedule`）
+- 按行填写的 `repositories` / `refs` / `workflows` / `subjects` 精确白名单（禁止 `*` 通配符）与每仓库限流
+
+行为说明：
+- 保存后写入数据库 `settings` 表的 `github_actions_oidc` 键，**立即生效、无需重启服务**（兑换请求本身有限流，策略每次实时读取，多实例同步生效）。
+- 后台配置优先级**高于** `config.json` / 环境变量；点击「恢复 config.json 配置」会删除数据库覆盖并回退到文件/环境变量。
+- 后台页面展示的 `publicOrigin` 和 `audience` 取自服务端 `app.publicOrigin`（或 `CR_APP_PUBLIC_ORIGIN`）。`audience` 由后端自动计算为 `<publicOrigin>/oauth/github-actions`，无需手工填写；`app.publicOrigin` 未配置为 HTTPS 公网源站时无法保存启用状态。
+- 也可通过管理接口操作（需管理员会话或具备 `admin.settings.read` / `admin.settings.write` 权限的 API Key）：
+  - `GET /api/admin/github-actions-oidc`：返回当前生效表单视图、`source`（`settings` 或 `config`）与 `active`（策略是否完整可签发）。
+  - `PUT /api/admin/github-actions-oidc`：校验并保存配置，返回最新视图。
+  - `DELETE /api/admin/github-actions-oidc`：删除数据库覆盖，恢复 `config.json` / 环境变量。
+
+以下为文件/环境变量方式的配置说明（作为未在后台保存时的默认来源）：
+
 ## 管理端配置
 
 在 `config.json` 启用并精确配置：

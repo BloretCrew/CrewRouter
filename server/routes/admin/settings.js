@@ -11,6 +11,7 @@ const AUTOMATIC_BILLING_RATES_APPLY_LOCK_ID = 721046321;
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
+const config = require('../../config-loader');
 const { normalizeModelSyncInterval } = require('../../utils/provider-model-sync');
 const { attachModelSeriesIcons } = require('../../utils/model-series');
 
@@ -250,6 +251,50 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
     res.json({ success: true });
   } catch (error) {
     Logger.error('[更新系统设置] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// GitHub Actions OIDC 策略配置（后台系统设置页在线编辑，保存即生效）
+router.get('/github-actions-oidc', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const view = await require('../../utils/github-actions-oidc-config').getAdminView();
+    res.json(view);
+  } catch (error) {
+    Logger.error('[GitHub Actions OIDC] 读取失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.put('/github-actions-oidc', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_SETTINGS, {
+  resourceType: 'system',
+  descriptionFrom: (req) => '更新 GitHub Actions OIDC 配置',
+}), async (req, res) => {
+  try {
+    const oidc = require('../../utils/github-oidc');
+    const store = require('../../utils/github-actions-oidc-config');
+    const { value, error } = oidc.buildValidatedPolicyConfig(req.body, config.app?.publicOrigin);
+    if (error) return res.status(400).json({ error });
+    await store.saveStoredPolicy(value);
+    Logger.info(`[GitHub Actions OIDC] 管理员 ${req.authUser?.username} 保存配置: enabled=${value.enabled}, userId=${value.userId}, events=${value.eventNames.join(',')}, repos=${value.repositories.length}`);
+    res.json({ success: true, ...await store.getAdminView() });
+  } catch (error) {
+    Logger.error('[GitHub Actions OIDC] 保存失败:', error);
+    res.status(500).json({ error: '保存失败' });
+  }
+});
+
+router.delete('/github-actions-oidc', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_SETTINGS, {
+  resourceType: 'system',
+  descriptionFrom: (req) => '恢复 GitHub Actions OIDC 配置文件设置',
+}), async (req, res) => {
+  try {
+    const store = require('../../utils/github-actions-oidc-config');
+    await store.deleteStoredPolicy();
+    Logger.info(`[GitHub Actions OIDC] 管理员 ${req.authUser?.username} 清除数据库覆盖，恢复 config.json / 环境变量`);
+    res.json({ success: true, ...await store.getAdminView() });
+  } catch (error) {
+    Logger.error('[GitHub Actions OIDC] 恢复配置失败:', error);
     res.status(500).json({ error: '服务器错误' });
   }
 });

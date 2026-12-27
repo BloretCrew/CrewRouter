@@ -40,6 +40,15 @@ function make({ assertion = 'assertion', verified = { claims: { repository: 'acm
       if (name === '../config-loader') return config;
       if (name === '../logger') return { warn() {}, error() {} };
       if (name === '../utils/github-oidc') return githubOidc;
+      if (name === '../utils/github-actions-oidc-config') {
+        return {
+          getEffectiveTrustPolicy: async () => githubOidc.getTrustPolicy(
+            state.policyOverride !== undefined
+              ? { ...config, githubActionsOidc: state.policyOverride }
+              : config
+          ),
+        };
+      }
       if (name === './oauth') return { ensureOAuthTables: async () => {} };
       throw new Error('unexpected require: ' + name);
     },
@@ -116,4 +125,21 @@ test('rate limit is counted per verified repository and invalid assertions do no
   assert.equal(f.res.statusCode, 429);
   assert.equal(f.res.headers['retry-after'], '60');
   assert.equal(f.res.body.error, 'slow_down');
+});
+
+test('stored settings policy overrides config.json policy without restart', async () => {
+  const f = make();
+  await f.run();
+  assert.equal(f.res.body.token_type, 'Bearer');
+
+  // Disable via stored settings while config.json keeps enabled=true.
+  f.state.policyOverride = { ...config.githubActionsOidc, enabled: false };
+  await f.run();
+  assert.equal(f.res.statusCode, 404);
+
+  // Change bound userId in stored settings -> immediately applied on next request.
+  f.state.policyOverride = { ...config.githubActionsOidc, userId: 9 };
+  await f.run();
+  const insert = f.state.queries.filter(item => item.sql.includes('INSERT INTO oauth_tokens')).pop();
+  assert.equal(insert.params[1], 9);
 });

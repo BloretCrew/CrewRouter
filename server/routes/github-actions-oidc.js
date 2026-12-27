@@ -6,6 +6,7 @@ const { pool } = require('../models/database');
 const config = require('../config-loader');
 const Logger = require('../logger');
 const githubOidc = require('../utils/github-oidc');
+const oidcConfigStore = require('../utils/github-actions-oidc-config');
 const { ensureOAuthTables } = require('./oauth');
 
 const router = express.Router();
@@ -66,7 +67,7 @@ function sha256Hex(value) {
 }
 
 router.post('/oauth/github-actions', async (req, res) => {
-  const trust = githubOidc.getTrustPolicy(config);
+  const trust = await oidcConfigStore.getEffectiveTrustPolicy();
   if (!trust) return res.status(404).json({ error: 'not_found' });
   const assertion = req.body?.assertion;
   if (typeof assertion !== 'string' || assertion.length > JWT_MAX) return res.status(400).json({ error: 'invalid_request' });

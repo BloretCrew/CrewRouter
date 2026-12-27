@@ -2105,6 +2105,63 @@
                                 </form>
                               </div>
                               </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth" id="githubActionsOidcSection">
+                                <h2><span data-i18n="GitHub Actions OIDC（CI 免密调用）">GitHub Actions OIDC（CI 免密调用）</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="允许受信任的 GitHub Actions 工作流用短期 OIDC 身份换取 CrewRouter 模型 token，无需把 API Key 存进 GitHub Secrets。保存后立即生效，无需重启服务。">允许受信任的 GitHub Actions 工作流用短期 OIDC 身份换取 CrewRouter 模型 token，无需把 API Key 存进 GitHub Secrets。保存后立即生效，无需重启服务。</span></p>
+                                <form id="githubActionsOidcForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group">
+                                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                      <input type="checkbox" id="crGhOidcEnabled" style="width:18px;height:18px;flex:0 0 auto;">
+                                      <span data-i18n="启用 GitHub Actions OIDC">启用 GitHub Actions OIDC</span>
+                                    </label>
+                                  </div>
+                                  <div class="form-group" style="font-size:12px;color:var(--muted-foreground);">
+                                    <div id="crGhOidcSource"></div>
+                                    <div id="crGhOidcStatus" style="margin-top:4px;"></div>
+                                    <div id="crGhOidcOriginInfo" style="margin-top:6px;word-break:break-all;font-family:monospace;"></div>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="crGhOidcUserId"><span data-i18n="绑定用户 ID（userId）">绑定用户 ID（userId）</span></label>
+                                    <input type="number" min="1" id="crGhOidcUserId" class="input" placeholder="例如：7" autocomplete="off">
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="该用户名下启用且含 gateway.chat 权限的 API Key 将提供模型访问、队列与额度。">该用户名下启用且含 gateway.chat 权限的 API Key 将提供模型访问、队列与额度。</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label><span data-i18n="允许的事件（eventNames）">允许的事件（eventNames）</span></label>
+                                    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;">
+                                      <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crGhOidcEvent" value="issue_comment">issue_comment</label>
+                                      <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crGhOidcEvent" value="push">push</label>
+                                      <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crGhOidcEvent" value="workflow_dispatch">workflow_dispatch</label>
+                                      <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crGhOidcEvent" value="schedule">schedule</label>
+                                    </div>
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="评论触发机器人请选择 issue_comment；pull_request 与 PR 行内评论始终拒绝。">评论触发机器人请选择 issue_comment；pull_request 与 PR 行内评论始终拒绝。</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="crGhOidcRepositories"><span data-i18n="仓库白名单（repositories，每行一个）">仓库白名单（repositories，每行一个）</span></label>
+                                    <textarea id="crGhOidcRepositories" class="input" rows="2" style="font-family:monospace;" placeholder="BloretCrew/Blora-Agent"></textarea>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="crGhOidcRefs"><span data-i18n="分支引用白名单（refs，每行一个）">分支引用白名单（refs，每行一个）</span></label>
+                                    <textarea id="crGhOidcRefs" class="input" rows="2" style="font-family:monospace;" placeholder="refs/heads/main"></textarea>
+                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="issue_comment 事件的 ref 是默认分支引用（如 refs/heads/main），不是 PR 分支。">issue_comment 事件的 ref 是默认分支引用（如 refs/heads/main），不是 PR 分支。</span></small>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="crGhOidcWorkflows"><span data-i18n="工作流白名单（workflows，每行一个，含 @ref 后缀）">工作流白名单（workflows，每行一个，含 @ref 后缀）</span></label>
+                                    <textarea id="crGhOidcWorkflows" class="input" rows="2" style="font-family:monospace;" placeholder="owner/repo/.github/workflows/blora.yml@refs/heads/main"></textarea>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="crGhOidcSubjects"><span data-i18n="Subject 白名单（subjects，每行一个，禁止通配符）">Subject 白名单（subjects，每行一个，禁止通配符）</span></label>
+                                    <textarea id="crGhOidcSubjects" class="input" rows="2" style="font-family:monospace;" placeholder="repo:owner/repo:ref:refs/heads/main"></textarea>
+                                  </div>
+                                  <div class="form-group">
+                                    <label for="crGhOidcRateLimit"><span data-i18n="每仓库限流（次/分钟，留空默认 20）">每仓库限流（次/分钟，留空默认 20）</span></label>
+                                    <input type="number" min="1" max="10000" id="crGhOidcRateLimit" class="input" placeholder="20" autocomplete="off">
+                                  </div>
+                                  <div class="form-actions" style="display:flex;gap:10px;flex-wrap:wrap;">
+                                    <button type="button" class="blora-button" data-variant="primary" id="crGhOidcSaveBtn" onclick="adminApp.saveGithubActionsOidcSettings()"><span data-i18n="保存 OIDC 配置">保存 OIDC 配置</span></button>
+                                    <button type="button" class="blora-button" data-variant="outline" onclick="adminApp.resetGithubActionsOidcSettings()"><span data-i18n="恢复 config.json 配置">恢复 config.json 配置</span></button>
+                                  </div>
+                                </form>
+                              </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
                                 <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
                                 <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
@@ -3892,7 +3949,7 @@
   <script src="/js/admin/logs-00-error-logs.js?v=conversation-reports-20261220" defer></script>
   <script src="/js/shared/harness-icons.js" defer></script>
   <script src="/js/admin/billing-data.js?v=automatic-billing-simple-20261220" defer></script>
-  <script src="/js/admin/settings.js?v=unify-20261224t" defer></script>
+  <script src="/js/admin/settings.js?v=github-oidc-20261227" defer></script>
   <script src="/js/admin/cloud-agent-host.js?v=cloud-agent-wizard-1" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=unify-shell-20261225a" defer></script>
   <script src="/js/masking-config.js?v=masking-ui-20261224a" defer></script>
