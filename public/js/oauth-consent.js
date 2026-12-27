@@ -17,14 +17,15 @@
 
   // scope 标识 → i18n key（catalog 以中文原文为键，en.json 提供真翻译）
   var SCOPE_I18N_KEYS = {
-    'events:report': t('仅向 CrewRouter 上报客户端使用事件'),
-    'gateway:invoke': t('通过网关调用模型接口'),
-    'console:read': t('读取控制台数据'),
-    'console:write': t('修改控制台设置'),
-    'keys:manage': t('管理 API Key 并读取密钥'),
-    'providers:manage': t('管理供应商和模型并读取供应商凭据'),
-    'authorizations:manage': t('查看和撤销账户的应用授权'),
-    'admin:manage': t('执行管理员操作')
+    'events:report': t('客户端事件上报'),
+    'gateway:invoke': t('模型网关调用'),
+    'console:read': t('控制台只读'),
+    'console:write': t('控制台修改'),
+    'keys:manage': t('管理 API Key'),
+    'providers:manage': t('管理供应商与模型'),
+    'authorizations:manage': t('管理应用授权'),
+    'admin:manage': t('管理员操作'),
+    'connector:manage': t('本机远程连接')
   };
 
   function t(key) {
@@ -57,19 +58,20 @@
   }
 
   function scopeCheckIcon() {
-    return window.FluentIcons ? FluentIcons.sf('checkmark', 16) : '';
+    return window.FluentIcons ? FluentIcons.svg('checkmark-16-regular', 13) : '';
   }
 
   function renderScopes(scopes) {
     var html = '';
     (scopes || []).forEach(function (s) {
-      var descKey = SCOPE_I18N_KEYS[s];
-      html += '<li class="blora-list__item">'
-        + '<span class="oc-scope-check" aria-hidden="true">' + scopeCheckIcon() + '</span>'
-        + '<span class="blora-list__meta">' + esc(t(descKey || s)) + ' <code>' + esc(s) + '</code></span>'
+      var labelKey = SCOPE_I18N_KEYS[s];
+      html += '<li class="oc-scope-item">'
+        + '<span class="oc-scope-item__icon" aria-hidden="true">' + scopeCheckIcon() + '</span>'
+        + '<span class="oc-scope-item__title">' + esc(t(labelKey || s)) + '</span>'
+        + '<code class="oc-scope-item__code">' + esc(s) + '</code>'
         + '</li>';
     });
-    scopeListEl.innerHTML = html || '<li class="blora-list__item">-</li>';
+    scopeListEl.innerHTML = html || '<li class="oc-scope-item">-</li>';
   }
 
   function init() {
@@ -90,9 +92,7 @@
         appNameEl.textContent = info.client && info.client.name ? info.client.name : (info.client && info.client.id) || '-';
         if (thirdPartyNoticeEl && info.client && info.client.first_party !== true) {
           thirdPartyNoticeEl.hidden = false;
-          if (info.redirectUri) {
-            thirdPartyNoticeEl.textContent = t('这是第三方应用，授权后将跳转到') + ' ' + info.redirectUri + '。' + t('请确认你信任该应用后再授权。');
-          }
+          thirdPartyNoticeEl.textContent = t('这是第三方应用。请确认你信任该应用及其回调地址后再授权。');
         }
         renderScopes(info.scopes);
         fillHiddenFields(info.csrfToken);

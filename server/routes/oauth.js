@@ -850,8 +850,41 @@ router.post('/oauth/authorize/passkey', requireAuth, csrfProtection, asyncRoute(
   return options ? res.json(options) : res.status(403).json({ error: 'passkey_unavailable' });
 }));
 
-function renderDeviceShell(body, subtitle = '设备授权') {
-  const safeSub = String(subtitle || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LOCAL_LOGO_URI_RE = /^\/(?:icons|assets)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:svg|png|webp|gif|jpe?g|ico)$/i;
+function localClientLogo(value) {
+  return typeof value === 'string' && LOCAL_LOGO_URI_RE.test(value) ? value : '/icons/oauth-app.svg';
+}
+
+const DEVICE_SCOPE_TITLES = {
+  'gateway:invoke': '模型网关调用',
+  'events:report': '客户端事件上报',
+  'console:read': '控制台只读',
+  'console:write': '控制台修改',
+  'keys:manage': '管理 API Key',
+  'connector:manage': '本机远程连接',
+  'providers:manage': '管理供应商与模型',
+  'authorizations:manage': '管理应用授权',
+  'admin:manage': '管理员操作',
+  'shortcuts:manage': '管理快捷指令',
+};
+
+function renderScopeItems(scopes, esc) {
+  return scopes.map(s => {
+    const title = DEVICE_SCOPE_TITLES[s] || oauthClients.SCOPE_DEFINITIONS[s]?.description || s;
+    return `<li class="oc-scope-item">
+      <span class="oc-scope-item__icon" aria-hidden="true"><span data-fluent-icon="checkmark-16-regular" data-fluent-size="13"></span></span>
+      <span class="oc-scope-item__title">${esc(title)}</span>
+      <code class="oc-scope-item__code">${esc(s)}</code>
+    </li>`;
+  }).join('');
+}
+
+function renderDeviceShell(body, title = '设备授权', options = {}) {
+  const esc = value => String(value || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeTitle = esc(title || '设备授权');
+  const heading = options.hideTitle
+    ? ''
+    : `<h1 class="oc-shell__title" id="auth-title">${safeTitle}</h1>`;
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -867,53 +900,72 @@ function renderDeviceShell(body, subtitle = '设备授权') {
       document.documentElement.setAttribute('data-blora-color-scheme', dark ? 'dark' : 'light');
     }());
   </script>
-  <title>设备授权 - CrewRouter</title>
+  <title>${safeTitle} - CrewRouter</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
   <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.flat.min.css?v=flat-20261227a">
   <link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css?v=restore-0930-20261003">
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
-  <link rel="stylesheet" href="/css/auth-shell.css?v=lg-6">
+  <link rel="stylesheet" href="/css/auth-shell.css?v=claude-login-20261217">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-28">
-  <script src="/js/theme-runtime.js?v=cr-liquid-27" defer></script>
-  <script src="/js/liquid-optics.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-switch.js?v=cr-liquid-28" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-28" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-27">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
+  <script src="/js/theme-runtime.js?v=cr-liquid-52" defer></script>
+  <script src="/js/liquid-optics.js?v=cr-liquid-52" defer></script>
+  <script src="/js/liquid-switch.js?v=cr-liquid-52" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-55" defer></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-52">
   <script src="/js/oauth-client-icon.js"></script>
-  <style>
-    .od-code-badge { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; font-family: var(--blora-font-mono, ui-monospace, monospace); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.1em; background: color-mix(in oklab, var(--blora-color-accent, #6366f1) 14%, transparent); color: var(--blora-color-text-primary); border: 1px solid color-mix(in oklab, var(--blora-color-accent, #6366f1) 28%, transparent); }
-    .od-code-input { width: 100%; box-sizing: border-box; text-align: center; font-family: var(--blora-font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; padding: 10px 14px; }
-    .od-select { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: var(--blora-radius-md, 10px); }
-    .od-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-    .od-device { margin: -6px 0 12px; color: var(--lg-fg-secondary); font-size: 12px; }
-    .od-device code { padding: 1px 6px; border-radius: 6px; background: var(--lg-chip-bg); font-family: var(--lg-font-mono); }
-  </style>
-  <link rel="stylesheet" href="/css/fluent-icons.css">
-  <script src="/js/vendor/fluent-icons.js"></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-28">
+  <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
+  <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219"></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-52">
+  <link rel="stylesheet" href="/css/oauth-flow.css?v=oauth-flow-20261227">
 </head>
-<body class="blora-page lg-scope">
-  <main class="auth-page login-container">
-    <section class="blora-card auth-card login-card oc-card" aria-labelledby="auth-title">
-      <header class="auth-card__header">
-        <span class="auth-card__logo" aria-hidden="true"><img src="https://img.bloret.net/img/1778334791692/7cf47c179900187457dc3abba0eaf918" alt=""></span>
-        <h1 id="auth-title">CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></h1>
-        <p>${safeSub}</p>
+<body class="blora-page lg-scope oc-flow-page">
+  <main class="oc-flow-main">
+    <section class="blora-card oc-shell" aria-labelledby="auth-title">
+      <header class="oc-topbar">
+        <span class="oc-brand">
+          <span class="oc-brand__logo"><img src="/icon-192.png" width="28" height="28" alt=""></span>
+          <span class="oc-brand__name">CrewRouter</span>
+          <span class="brand-edition-badge" data-edition-badge hidden></span>
+        </span>
+        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="16" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span></button>
       </header>
+      ${heading}
       ${body}
-      <footer class="auth-card__footer">
-        <a class="blora-button" data-variant="ghost" data-size="sm" href="/console">控制台</a>
-        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
-      </footer>
     </section>
   </main>
   <script src="/js/theme.js?v=oauth-theme-1"></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
+  <script src="/js/oauth-approval.js?v=oauth-flow-20261227" defer></script>
+  <script src="/js/oauth-device-page.js?v=oauth-flow-20261227" defer></script>
 </body>
 </html>`;
+}
+
+function renderDeviceResult({ approved }) {
+  const icon = approved ? 'checkmark-circle-20-regular' : 'dismiss-circle-20-regular';
+  const heading = approved ? '已批准设备授权' : '已拒绝设备授权';
+  return renderDeviceShell(`
+    <div class="oc-result">
+      <span class="oc-result__badge oc-result__badge--${approved ? 'success' : 'denied'}" aria-hidden="true"><span data-fluent-icon="${icon}" data-fluent-size="36"></span></span>
+      <h1 class="oc-result__title" id="auth-title">${heading}</h1>
+      <div class="oc-actions oc-actions--stack">
+        <a class="blora-button" data-variant="primary" href="/console">返回控制台</a>
+      </div>
+    </div>
+  `, '设备授权结果', { hideTitle: true });
+}
+
+function renderDeviceInvalidPage(message, title = '无法授权') {
+  const esc = value => String(value || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return renderDeviceShell(`
+    <p class="oc-error-text">${esc(message)}</p>
+    <div class="oc-actions oc-actions--stack">
+      <a class="blora-button" data-variant="primary" href="/oauth/device">重新输入</a>
+    </div>
+  `, title);
 }
 
 router.get('/oauth/device', async (req, res) => {
@@ -922,37 +974,38 @@ router.get('/oauth/device', async (req, res) => {
   const userCode = String(req.query.user_code || '').toUpperCase();
   const csrfToken = ensureCsrfToken(req) || '';
   const esc = value => String(value || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const page = (body, subtitle = '设备授权') => res.set('Cache-Control', 'no-store').send(renderDeviceShell(body, subtitle));
-  if (req.query.approved === '1') return page('<p role="status">已批准设备授权，请返回设备继续。</p>', '设备授权结果');
+  const send = html => res.set('Cache-Control', 'no-store').send(html);
+  if (req.query.approved === '1') return send(renderDeviceResult({ approved: true }));
   if (!userCode) {
-    return page(`
-      <form method="get" action="/oauth/device">
-        <div class="blora-field">
-          <label class="oc-section-label" for="odUserCode">输入设备显示的用户码</label>
-          <input id="odUserCode" class="blora-input od-code-input" name="user_code" required maxlength="9" autocomplete="one-time-code" placeholder="XXXX-XXXX">
+    return send(renderDeviceShell(`
+      <form class="oc-entry-form" method="get" action="/oauth/device">
+        <div class="oc-field">
+          <label class="sr-only" for="odUserCode">用户码</label>
+          <input id="odUserCode" class="blora-input oc-code-input" name="user_code" required minlength="9" maxlength="9" pattern="[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}" aria-label="用户码" title="格式如 ABCD-2345" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" placeholder="XXXX-XXXX">
         </div>
-        <div class="auth-actions">
+        <div class="oc-actions">
           <button type="submit" class="blora-button" data-variant="primary">继续</button>
         </div>
       </form>
-    `, '输入设备验证码');
+    `, '输入用户码'));
   }
-  if (!/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(userCode)) {
-    return page(`<div class="blora-message" data-variant="danger" role="alert">用户码无效或已过期。</div><div class="auth-actions"><a class="blora-button" data-variant="outline" href="/oauth/device">重新输入设备码</a></div>`);
-  }
+  const notFoundPage = () => send(renderDeviceInvalidPage('用户码无效、已过期或已被使用', '用户码无效'));
+  if (!/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(userCode)) return notFoundPage();
   const found = await pool.query(
     `SELECT d.user_code, d.client_id, d.scope, d.device_name, d.device_id FROM oauth_device_codes d
       WHERE d.user_code = $1 AND d.status = 'pending' AND d.expires_at > now()`, [userCode]
   );
   const row = found.rows[0];
-  if (!row) {
-    return page(`<div class="blora-message" data-variant="danger" role="alert">用户码无效、已过期或已使用。</div><div class="auth-actions"><a class="blora-button" data-variant="outline" href="/oauth/device">重新输入设备码</a></div>`);
-  }
+  if (!row) return notFoundPage();
   const client = await oauthClients.resolveClient(pool, config, row.client_id);
   const user = await authorizationUser(pool, req.session.user.id);
-  if (!client?.enabled || !user || !oauthClients.normalizeScopeRequest(row.scope, client)) return page('授权请求已失效。');
+  if (!client?.enabled || !user || !oauthClients.normalizeScopeRequest(row.scope, client)) {
+    return send(renderDeviceInvalidPage('授权请求已失效'));
+  }
   const scopes = accountScopes(row.scope, user);
-  if (!scopes.length) return page('<p role="alert">当前账户无法授予该请求的权限。</p>');
+  if (!scopes.length) {
+    return send(renderDeviceInvalidPage('当前账户无法授予该请求的权限'));
+  }
   const verification = stepUp.methods(user, scopes.join(' '));
   const deviceName = deviceLabel(row);
   // 绑定 Key 用于模型路由：只列出本人启用中的 Key。账户没有 Key 时允许不绑定，
@@ -966,32 +1019,26 @@ router.get('/oauth/device', async (req, res) => {
     return `<option value="${key.id}">${esc(label)}</option>`;
   }).join('');
   const keyField = apiKeys.rows.length
-    ? `<div class="blora-field">
-        <label class="oc-section-label" for="odApiKey">绑定本人 API Key（用于模型路由）</label>
-        <select id="odApiKey" name="api_key_id" class="od-select" required>${keyOptions}</select>
-        <div class="oc-hint" style="margin:4px 0 0;">模型调用与“切换模型”会使用该 Key 的服务端模型队列。</div>
+    ? `<div class="oc-field">
+        <label class="oc-field__label" for="odApiKey">API Key</label>
+        <select id="odApiKey" name="api_key_id" class="blora-input oc-select" required>${keyOptions}</select>
       </div>`
-    : `<div class="blora-message" data-variant="info" role="note">当前账户没有启用的 API Key，本次授权不绑定模型路由。</div>`;
-  const scopeDescMap = {
-    'gateway:invoke': { title: '模型网关调用权限', desc: '允许通过 CrewRouter 网关调用模型接口（不涉及修改账号设置或管理后台数据）' },
-    'events:report': { title: '客户端事件上报', desc: '仅向 CrewRouter 上报客户端使用事件' },
-    'console:read': { title: '控制台只读权限', desc: '读取控制台基础数据' },
-    'keys:manage': { title: '管理本人 API Key', desc: '读取密钥，并与绑定 Key 的模型路由队列同步' },
-    'connector:manage': { title: '允许本机远程连接', desc: '允许此电脑被 CrewRouter 远程驱动，接受运行会话与工具调用审批' },
-  };
-  const scopeList = scopes.map(s => {
-    const info = scopeDescMap[s] || { title: s, desc: oauthClients.SCOPE_DEFINITIONS[s]?.description || s };
-    if (!info) return `<li><code>${esc(s)}</code></li>`;
-    return `<li><div><strong>${esc(info.title)}</strong> <code>${esc(s)}</code></div><div class="oc-hint" style="margin:4px 0 0;">${esc(info.desc)}</div></li>`;
-  }).join('');
-  return page(`
-    <div class="od-meta">
-      <p class="oc-sub" style="margin:0;"><img data-oauth-icon src="${esc(client.logo_uri || '/icons/oauth-app.svg')}" width="32" height="32" alt=""> <strong>${esc(client.name || row.client_id)}</strong> <span>正在请求授权</span></p>
-      <span class="od-code-badge">${esc(row.user_code)}</span>
+    : '';
+  return send(renderDeviceShell(`
+    <div class="oc-client">
+      <div class="oc-client__main">
+        <span class="oc-client__icon"><img data-oauth-icon src="${esc(localClientLogo(client.logo_uri))}" width="28" height="28" alt=""></span>
+        <div class="oc-client__meta">
+          <span class="oc-client__name">${esc(client.name || row.client_id)}</span>
+          <span class="oc-client__desc">${esc(deviceName)}</span>
+        </div>
+      </div>
+      <span class="oc-client__code">
+        <span class="oc-client__code-value">${esc(row.user_code)}</span>
+        <button type="button" class="blora-button oc-copy-btn" data-copy-code="${esc(row.user_code)}" aria-label="复制用户码" title="复制用户码"><span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+      </span>
     </div>
-    <div class="od-device">${esc(deviceName)}${row.device_id ? ` · <code>${esc(row.device_id)}</code>` : ''}</div>
-    <div class="oc-section-label">申请的权限</div>
-    <ul class="blora-list oc-scopes">${scopeList}</ul>
+    <ul class="oc-scopes">${renderScopeItems(scopes, esc)}</ul>
     <form method="post" action="/oauth/device/authorize" data-oauth-approval
       data-required="${stepUp.requiresStepUp(scopes.join(' '))}" data-methods="${verification.join(' ')}">
       ${keyField}
@@ -999,12 +1046,11 @@ router.get('/oauth/device', async (req, res) => {
       <input type="hidden" name="_csrf" value="${esc(csrfToken)}">
       <input type="hidden" name="user_code" value="${esc(row.user_code)}">
       <div class="oc-actions">
-        <button type="submit" name="decision" value="approve" class="blora-button" data-variant="primary">同意授权</button>
-        <button type="submit" name="decision" value="deny" class="blora-button" data-variant="outline">拒绝</button>
+        <button type="submit" name="decision" value="approve" id="ocApproveBtn" class="blora-button oc-btn-approve" data-variant="primary">同意授权</button>
+        <button type="submit" name="decision" value="deny" class="blora-button oc-btn-deny" data-variant="outline">拒绝</button>
       </div>
     </form>
-    <script src="/js/oauth-approval.js" defer></script>
-  `, '设备授权请求');
+  `, '设备授权'));
 });
 
 router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(async (req, res) => {
@@ -1062,10 +1108,7 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
   if (!result.rowCount) return res.status(400).send('用户码无效、已过期或已使用');
   const approved = decision === 'approve';
   if (req.headers.accept === 'application/json') return res.json({ approved });
-  return res.set('Cache-Control', 'no-store').send(renderDeviceShell(
-    `<div class="blora-message" data-variant="${approved ? 'success' : 'warning'}" role="status">${approved ? '已批准设备授权，请返回设备继续。' : '已拒绝设备授权。'}</div><div class="auth-actions"><a class="blora-button" data-variant="primary" href="/console">返回控制台</a></div>`,
-    '设备授权结果'
-  ));
+  return res.set('Cache-Control', 'no-store').send(renderDeviceResult({ approved }));
 }));
 
 router.post('/oauth/token', async (req, res) => {
