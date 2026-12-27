@@ -43,6 +43,7 @@
         ['add-model', '添加模型'],
         ['manage-models', '模型管理'],
         ...(library.canManageTeams() ? [['create-team', '创建 TEAM'], ['manage-teams', 'TEAM 管理']] : []),
+        ['run-auto-multiplier', '手动激活一次自动倍率'],
         ['refresh', '刷新']
       ];
       header.innerHTML = `<div class="model-library-header-left"><h2 class="ml-visually-hidden">${html('模型库')}</h2><span class="model-library-header-hint">${html('管理供应商模型与系统启用状态。')}</span></div><div class="model-library-header-actions">${button('manage-providers', '供应商管理')}${button('add-provider', '添加供应商')}<div class="model-library-header-more">${menu(moreItems, '更多', { iconOnly: true, className: 'library-header-more' })}</div></div>`;

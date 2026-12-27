@@ -556,6 +556,28 @@ router.post('/billing-rates/disable', requireAuth, requireAdmin, async (req, res
   }
 });
 
+// 立即手动执行一次自动倍率（跳过周期间隔，保留启用与锁校验）
+router.post('/billing-rates/run-now', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await require('../../utils/automatic-billing-rates').runScheduledUpdate(pool, { force: true });
+    if (result.skipped === 'disabled') {
+      return res.status(409).json({ error: '自动倍率尚未启用，请先在系统设置中生成预览并确认启用后再手动执行', skipped: 'disabled' });
+    }
+    const skippedMessages = {
+      locked: '自动倍率任务正在运行中，请稍后再试',
+      price_sync_locked: '价格来源同步正在运行中，请稍后再试'
+    };
+    if (result.skipped) {
+      return res.status(409).json({ error: skippedMessages[result.skipped] || '本次自动倍率调整未执行，请稍后再试', skipped: result.skipped });
+    }
+    Logger.info(`[自动倍率] 管理员手动执行一次自动倍率，更新 ${result.updated || 0} 个模型`);
+    res.json({ success: true, updated: result.updated || 0 });
+  } catch (error) {
+    Logger.error('[自动倍率] 手动执行失败:', error.message || error);
+    res.status(400).json({ error: error.message || '自动倍率执行失败' });
+  }
+});
+
 router.get('/billing-rates/aliases', requireAuth, requireAdmin, async (req, res) => {
   try {
     await require('../../db/migrations/billing-rates').ensureBillingRatesSchema(pool);

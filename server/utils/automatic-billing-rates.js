@@ -1457,7 +1457,7 @@ async function runScheduledUpdate(db = pool, dependencies = {}) {
   if (!settings.billing_rates_enabled) return { skipped:'disabled' };
   const last = await db.query("SELECT value FROM settings WHERE key='billing_rates_last_run_at'");
   const lastAt = last.rows[0] ? new Date(jsonValue(last.rows[0].value)).getTime() : 0;
-  if (Number.isFinite(lastAt) && Date.now()-lastAt < settings.billing_rates_interval_days*86400000) return { skipped:'not_due' };
+  if (!dependencies.force && Number.isFinite(lastAt) && Date.now()-lastAt < settings.billing_rates_interval_days*86400000) return { skipped:'not_due' };
   const client = await db.connect();
   try {
     const got = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [SCHEDULER_LOCK_ID]);

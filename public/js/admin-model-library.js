@@ -1036,6 +1036,39 @@
       }
     }
 
+    async runAutoMultiplierOnce() {
+      if (this._autoMultiplierRunning) return;
+      const prompt = tr('确定立即手动激活一次自动倍率？将同步公开报价并更新符合规则的模型倍率。');
+      if (!await window.confirm(prompt)) return;
+      this._autoMultiplierRunning = true;
+      const toast = (message, type = 'info') => {
+        if (typeof this.app?.showToast === 'function') this.app.showToast(message, type);
+        else this.notice(message, type === 'error');
+      };
+      toast(tr('正在执行一次自动倍率，同步报价可能需要几十秒，请稍候…'), 'info');
+      try {
+        const result = await this.request('/api/admin/billing-rates/run-now', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        toast(tr('已手动完成一次自动倍率调整，更新 {count} 个模型', { count: result.updated ?? 0 }), 'success');
+        await this.load({ silent: true });
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          toast(error.message || tr('自动倍率执行失败'), 'error');
+          if (/尚未启用/.test(error.message || '') && await window.confirm(tr('自动倍率当前未启用，是否前往「系统设置 → 计费与倍率」开启？'))) {
+            try {
+              await this.app.navigateTo('adminSettings');
+              this.app.showAdminSettingsCategory?.('billing');
+            } catch (_) { /* 导航失败保持原页面 */ }
+          }
+        }
+      } finally {
+        this._autoMultiplierRunning = false;
+      }
+    }
+
     async batchRange(enabled, provider) {
       if (this.busy || this.collecting || (provider && (!this.teamId || !this.canManageTeams()))) return;
       this.collecting = true;
@@ -1187,7 +1220,8 @@
           } finally { this._toggleLock = false; }
         } else if (['enable-provider', 'disable-provider', 'enable-filtered', 'disable-filtered'].includes(action)) {
           await this.batchRange(action.startsWith('enable'), action.endsWith('provider') ? id : null);
-        } else if (action === 'refresh') await this.load();
+        } else if (action === 'run-auto-multiplier') await this.runAutoMultiplierOnce();
+        else if (action === 'refresh') await this.load();
         else if (action === 'retry-teams') await this.loadTeams();
         else if (action === 'reset' || action === 'clear-filters') {
           Object.keys(this.filters).forEach(key => { this.filters[key] = key === 'sort' ? 'name' : ''; });
