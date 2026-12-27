@@ -15,7 +15,7 @@ const liquidCss = fs.readFileSync(path.join(rendererDir, 'desktop-liquid.css'), 
 const js = fs.readFileSync(path.join(rendererDir, 'launcher.js'), 'utf8');
 const chromeSource = fs.readFileSync(path.join(rendererDir, 'liquid-chrome.js'), 'utf8');
 const i18nSource = fs.readFileSync(path.join(rendererDir, 'i18n.js'), 'utf8');
-const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
+const bridgeSource = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'bridge_init.js'), 'utf8');
 
 function loadI18n() {
   const sandbox = { window: {}, document: { documentElement: {}, querySelectorAll: () => [] } };
@@ -105,14 +105,12 @@ test('launcher script renders from status snapshots and never writes HTML string
   assert.match(js, /api\.onStatus\(render\)/);
   for (const method of ['startLocal', 'connectCustomRemote', 'openOfficialLogin', 'reopenOfficialLogin', 'cancelPending', 'clearError', 'retry', 'openLogs', 'listProfiles', 'switchProfile', 'renameProfile', 'deleteProfile', 'getDesktopSettings', 'saveDesktopSettings', 'restartLocal', 'stopLocal', 'getDiagnostics', 'restartApp', 'quit']) {
     assert.match(js, new RegExp(`api\\.${method}\\(`), `launcher 未使用 ${method}`);
-    assert.match(preload, new RegExp(`\\b${method}:`), `preload 未暴露 ${method}`);
+    assert.match(bridgeSource, new RegExp(`\\b${method}:`), `Tauri bridge 未暴露 ${method}`);
   }
-  // Native Tauri confirm bridge is optional at runtime (falls back to blora-dialog); the legacy
-  // Electron preload does not declare it, so verify the guarded call contract directly here.
-  assert.doesNotMatch(preload, /\bconfirmAction\s*:/, '旧 Electron preload 不承担 confirmAction，避免与 Tauri 原生确认混淆');
+  assert.match(bridgeSource, /\bconfirmAction\s*:/, 'Tauri 原生桥应提供 confirmAction');
   assert.match(js, /typeof api\.confirmAction === 'function'/);
   assert.match(js, /api\.confirmAction\(\{\s*title:/);
-  assert.doesNotMatch(preload, /chooseMode|connectRemote|openSettings|setupLocalProfile|openOfficialDemo/);
+  assert.doesNotMatch(bridgeSource, /chooseMode|connectRemote|openSettings|setupLocalProfile|openOfficialDemo/);
   assert.match(js, /awaiting-official-login/);
   assert.match(js, /status\.prefill\?\.serverUrl/);
   assert.match(js, /Error invoking remote method/);
