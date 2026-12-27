@@ -1,0 +1,62 @@
+name: Temp Linux AppImage Debug
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-appimage-debug
+  cancel-in-progress: true
+
+jobs:
+  linux-appimage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CrewRouter-Desktop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: |
+            CrewRouter-Desktop/package-lock.json
+            CrewRouter-Desktop/server-staging/package-lock.json
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: CrewRouter-Desktop/src-tauri
+          cache-on-failure: true
+      - name: Install desktop dependencies
+        run: npm ci
+      - name: Download current CrewRouter kernel
+        uses: actions/download-artifact@v4
+        with:
+          name: crewrouter-desktop-kernel-5e86d203cc5e1bfba7e4a9c508b10c140f9ca1b7
+          path: dist
+          run-id: 52066895263
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upgrade embedded CrewRouter kernel
+        run: npm run stage:server
+      - name: Validate upgraded kernel and platform database
+        run: npm run validate:server-bundle
+      - name: Prepare Tauri Local sidecar and PostgreSQL resources
+        run: npm run prepare:tauri:local
+      - name: Build package verbose
+        timeout-minutes: 30
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          RUST_BACKTRACE: '1'
+        run: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles appimage --verbose
