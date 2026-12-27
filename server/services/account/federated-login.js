@@ -12,7 +12,7 @@ const Logger = require('../../logger');
 
 const LABELS = {
   google: 'Google', apple: 'Apple', x: 'X', openai: 'ChatGPT', linuxdo: 'LinuxDo',
-  discord: 'Discord', microsoft: 'Microsoft', github: 'GitHub',
+  discord: 'Discord', microsoft: 'Microsoft', github: 'GitHub', qq: 'QQ', wechat: '微信', dingtalk: '钉钉',
 };
 const SHARED_CALLBACK_ERRORS = new Set(['oauth_request_failed', 'oauth_jwks_invalid']);
 const CALLBACK_ERRORS = {
@@ -56,6 +56,24 @@ const CALLBACK_ERRORS = {
     'microsoft_link_required', 'microsoft_invite_required', 'microsoft_invite_exhausted',
     'microsoft_closed', 'microsoft_account_disabled', 'microsoft_identity_conflict',
     'microsoft_provider_already_bound', 'microsoft_username_unavailable',
+  ]),
+  qq: new Set([
+    'qq_token_failed', 'qq_openid_failed', 'qq_userinfo_failed', 'qq_email_unverified',
+    'qq_link_required', 'qq_invite_required', 'qq_invite_exhausted',
+    'qq_closed', 'qq_account_disabled', 'qq_identity_conflict',
+    'qq_provider_already_bound', 'qq_username_unavailable',
+  ]),
+  wechat: new Set([
+    'wechat_token_failed', 'wechat_userinfo_failed', 'wechat_email_unverified',
+    'wechat_link_required', 'wechat_invite_required', 'wechat_invite_exhausted',
+    'wechat_closed', 'wechat_account_disabled', 'wechat_identity_conflict',
+    'wechat_provider_already_bound', 'wechat_username_unavailable',
+  ]),
+  dingtalk: new Set([
+    'dingtalk_token_failed', 'dingtalk_userinfo_failed', 'dingtalk_email_unverified',
+    'dingtalk_link_required', 'dingtalk_invite_required', 'dingtalk_invite_exhausted',
+    'dingtalk_closed', 'dingtalk_account_disabled', 'dingtalk_identity_conflict',
+    'dingtalk_provider_already_bound', 'dingtalk_username_unavailable',
   ]),
 };
 const BIND_CALLBACK_ERRORS = new Set([
@@ -116,7 +134,10 @@ function safeUsername(provider, name, subject) {
         : provider === 'linuxdo' ? 'ld'
           : provider === 'discord' ? 'dc'
             : provider === 'microsoft' ? 'ms'
-              : provider === 'github' ? 'gh' : 'oa';
+              : provider === 'qq' ? 'qq'
+                : provider === 'wechat' ? 'wx'
+                  : provider === 'dingtalk' ? 'dt'
+                    : provider === 'github' ? 'gh' : 'oa';
   const fallback = `${prefix}_${String(subject).replace(/[^A-Za-z0-9]/g, '').slice(0, 16) || 'user'}`;
   return base.length >= 3 ? base : fallback.slice(0, 50);
 }
@@ -129,7 +150,10 @@ async function allocateUsername(client, provider, name, subject) {
         : provider === 'linuxdo' ? 'ld'
           : provider === 'discord' ? 'dc'
             : provider === 'microsoft' ? 'ms'
-              : provider === 'github' ? 'gh' : 'oa';
+              : provider === 'qq' ? 'qq'
+                : provider === 'wechat' ? 'wx'
+                  : provider === 'dingtalk' ? 'dt'
+                    : provider === 'github' ? 'gh' : 'oa';
   for (let suffix = 0; suffix < 1000; suffix++) {
     const candidate = suffix ? `${base.slice(0, 47)}_${suffixTag}${suffix}` : base;
     const found = await client.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [candidate]);

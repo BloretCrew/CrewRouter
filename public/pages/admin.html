@@ -1954,7 +1954,7 @@
                                 <div id="authMethodsEmpty" class="auth-methods-empty" hidden>
                                   <span data-fluent-icon="shield-lock-20-regular" data-fluent-size="28" aria-hidden="true"></span>
                                   <strong data-i18n="尚未添加登录方式">尚未添加登录方式</strong>
-                                  <p data-i18n="点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、GitHub、Discord、Microsoft、飞书或 Claude。">点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、GitHub、Discord、Microsoft、飞书或 Claude。</p>
+                                  <p data-i18n="点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、GitHub、Discord、Microsoft、QQ、微信、钉钉、飞书或 Claude。">点击“添加登录方式”为登录页启用 Google、Apple、X、ChatGPT、LinuxDo、GitHub、Discord、Microsoft、QQ、微信、钉钉、飞书或 Claude。</p>
                                   <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.openLoginMethodPicker()"><span data-fluent-icon="add-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="添加登录方式">添加登录方式</span></button>
                                 </div>
                               </div>
@@ -2104,6 +2104,33 @@
                                   <div class="form-actions"><button type="button" class="blora-button" id="microsoftSaveBtn" data-auth-save onclick="adminApp.saveMicrosoftLoginSettings()" data-variant="primary"><span data-i18n="保存 Microsoft 配置">保存 Microsoft 配置</span></button></div>
                                 </form>
                               </div>
+                            <div class="auth-login-form-host" data-auth-method="qq">
+                                <form id="qqLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="qqEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 QQ 登录">启用 QQ 登录</span></label></div>
+                                  <div class="form-group"><label for="qqClientId">App ID</label><input type="text" id="qqClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="qqClientSecret">App Key</label><input type="password" id="qqClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="qqSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="qqRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="qqRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="qqSaveBtn" data-auth-save onclick="adminApp.saveQQLoginSettings()" data-variant="primary"><span data-i18n="保存 QQ 配置">保存 QQ 配置</span></button></div>
+                                </form>
+                            </div>
+                            <div class="auth-login-form-host" data-auth-method="wechat">
+                                <form id="wechatLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="wechatEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 微信 登录">启用 微信 登录</span></label></div>
+                                  <div class="form-group"><label for="wechatClientId">AppID</label><input type="text" id="wechatClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="wechatClientSecret">AppSecret</label><input type="password" id="wechatClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="wechatSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="wechatRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="wechatRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="wechatSaveBtn" data-auth-save onclick="adminApp.saveWeChatLoginSettings()" data-variant="primary"><span data-i18n="保存 微信 配置">保存 微信 配置</span></button></div>
+                                </form>
+                            </div>
+                            <div class="auth-login-form-host" data-auth-method="dingtalk">
+                                <form id="dingtalkLoginForm" class="settings-form" onsubmit="return false;">
+                                  <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="dingtalkEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 钉钉 登录">启用 钉钉 登录</span></label></div>
+                                  <div class="form-group"><label for="dingtalkClientId">Client ID</label><input type="text" id="dingtalkClientId" class="input" autocomplete="off"></div>
+                                  <div class="form-group"><label for="dingtalkClientSecret">Client Secret</label><input type="password" id="dingtalkClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="dingtalkSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="dingtalkRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="dingtalkRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-actions"><button type="button" class="blora-button" id="dingtalkSaveBtn" data-auth-save onclick="adminApp.saveDingTalkLoginSettings()" data-variant="primary"><span data-i18n="保存 钉钉 配置">保存 钉钉 配置</span></button></div>
+                                </form>
+                            </div>
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="githubActionsOidcSection">
                                 <h2><span data-i18n="GitHub Actions OIDC（CI 免密调用）">GitHub Actions OIDC（CI 免密调用）</span></h2>

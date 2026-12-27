@@ -410,6 +410,9 @@
         microsoft_identity_conflict: t('该 Microsoft 账号已绑定其他账号'),
         microsoft_provider_already_bound: t('当前账号已绑定其他 Microsoft 账号'),
         microsoft_bind_failed: t('Microsoft 绑定失败，请稍后重试'),
+        qq_bound: t('QQ 账号已绑定'), qq_method_disabled: t('当前实例不支持 QQ 登录'), qq_disabled: t('QQ 登录已关闭'), qq_not_configured: t('QQ 登录尚未配置'), qq_state_invalid: t('QQ 授权已过期，请重新发起绑定'), qq_authorization_failed: t('QQ 授权未完成，请重新发起绑定'), qq_bind_session_expired: t('登录会话已失效，请重新发起绑定'), qq_account_disabled: t('当前账号不可用'), qq_identity_conflict: t('该 QQ 账号已绑定其他账号'), qq_provider_already_bound: t('当前账号已绑定其他 QQ 账号'), qq_bind_failed: t('QQ 绑定失败，请稍后重试'),
+        wechat_bound: t('微信账号已绑定'), wechat_method_disabled: t('当前实例不支持微信登录'), wechat_disabled: t('微信登录已关闭'), wechat_not_configured: t('微信登录尚未配置'), wechat_state_invalid: t('微信授权已过期，请重新发起绑定'), wechat_authorization_failed: t('微信授权未完成，请重新发起绑定'), wechat_bind_session_expired: t('登录会话已失效，请重新发起绑定'), wechat_account_disabled: t('当前账号不可用'), wechat_identity_conflict: t('该微信账号已绑定其他账号'), wechat_provider_already_bound: t('当前账号已绑定其他微信账号'), wechat_bind_failed: t('微信绑定失败，请稍后重试'),
+        dingtalk_bound: t('钉钉账号已绑定'), dingtalk_method_disabled: t('当前实例不支持钉钉登录'), dingtalk_disabled: t('钉钉登录已关闭'), dingtalk_not_configured: t('钉钉登录尚未配置'), dingtalk_state_invalid: t('钉钉授权已过期，请重新发起绑定'), dingtalk_authorization_failed: t('钉钉授权未完成，请重新发起绑定'), dingtalk_bind_session_expired: t('登录会话已失效，请重新发起绑定'), dingtalk_account_disabled: t('当前账号不可用'), dingtalk_identity_conflict: t('该钉钉账号已绑定其他账号'), dingtalk_provider_already_bound: t('当前账号已绑定其他钉钉账号'), dingtalk_bind_failed: t('钉钉绑定失败，请稍后重试'),
         oauth_request_failed: t('登录服务请求失败，请稍后重试'),
         oauth_jwks_invalid: t('登录服务密钥配置无效，请稍后重试'),
         feishu_disabled: t('当前实例不支持飞书登录'),
@@ -435,7 +438,7 @@
       };
       const success = code === 'github_bound' || code === 'claude_bound' || code === 'google_bound'
         || code === 'apple_bound' || code === 'x_bound' || code === 'openai_bound'
-        || code === 'linuxdo_bound' || code === 'discord_bound' || code === 'microsoft_bound'
+        || code === 'linuxdo_bound' || code === 'discord_bound' || code === 'microsoft_bound' || code === 'qq_bound' || code === 'wechat_bound' || code === 'dingtalk_bound'
         || code === 'feishu_bound' || code === 'passport_bound';
       status.textContent = messages[code] || t('绑定失败（{code}）', { code });
       status.style.color = success ? 'var(--success)' : 'var(--destructive)';

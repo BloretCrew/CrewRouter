@@ -1767,6 +1767,24 @@
                 "POST"
               ],
               "path": "/api/admin/agent-web/test"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/qq-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/wechat-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/dingtalk-login"
             }
           ]
         },
@@ -1883,6 +1901,24 @@
                 "GET"
               ],
               "path": "/api/admin/benchmark-rankings"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/qq-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/wechat-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/dingtalk-login"
             }
           ]
         },

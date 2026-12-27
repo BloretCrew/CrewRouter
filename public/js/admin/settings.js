@@ -68,6 +68,21 @@
       get description() { return t('使用 Microsoft 账号登录'); },
       iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F25022" d="M2 2h10v10H2z"/><path fill="#7FBA00" d="M14 2h8v10h-8z"/><path fill="#00A4EF" d="M2 14h10v8H2z"/><path fill="#FFB900" d="M14 14h8v8h-8z"/></svg>',
     },
+    qq: {
+      get label() { return t('QQ 登录'); },
+      get description() { return t('使用 QQ 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#12B7F5"/><ellipse cx="12" cy="14.5" rx="4.2" ry="5.2" fill="#fff"/><circle cx="12" cy="8.6" r="3.3" fill="#fff"/><circle cx="10.9" cy="8.4" r="0.55" fill="#1c1c1c"/><circle cx="13.1" cy="8.4" r="0.55" fill="#1c1c1c"/><ellipse cx="12" cy="9.6" rx="1.1" ry="0.65" fill="#F5A623"/></svg>',
+    },
+    wechat: {
+      get label() { return t('微信 登录'); },
+      get description() { return t('使用 微信 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9.5" r="6.5" fill="#07C160"/><circle cx="15.5" cy="14.5" r="5.5" fill="#06AD56"/><circle cx="6.8" cy="8.6" r="0.9" fill="#fff"/><circle cx="11.2" cy="8.6" r="0.9" fill="#fff"/><circle cx="13.8" cy="13.7" r="0.8" fill="#fff"/><circle cx="17.2" cy="13.7" r="0.8" fill="#fff"/></svg>',
+    },
+    dingtalk: {
+      get label() { return t('钉钉 登录'); },
+      get description() { return t('使用 钉钉 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"/><path d="M17.5 7.2c-.4-.3-4.6 1-6.9 2.1l-2.8-1.2c-.4-.2-.8.1-.7.5l.5 2.3 1.5.6-1.4 2.2c-.2.3.1.7.4.5l3-1.3.7.5-1.5 2.8c-.2.4.2.8.5.5l7.2-6.2c.4-.4.1-1.1-.5-1z" fill="#fff"/></svg>',
+    },
   };
 
   function authLoginMethodIcon(provider) {
@@ -89,6 +104,9 @@
     github: 'loadGithubLoginSettings',
     discord: 'loadDiscordLoginSettings',
     microsoft: 'loadMicrosoftLoginSettings',
+    qq: 'loadQQLoginSettings',
+    wechat: 'loadWeChatLoginSettings',
+    dingtalk: 'loadDingTalkLoginSettings',
   };
 
   document.addEventListener('i18n:ready', () => {
@@ -596,6 +614,9 @@
             this.loadGithubLoginSettings?.(),
             this.loadDiscordLoginSettings?.(),
             this.loadMicrosoftLoginSettings?.(),
+            this.loadQQLoginSettings?.(),
+            this.loadWeChatLoginSettings?.(),
+            this.loadDingTalkLoginSettings?.(),
             this.loadGithubActionsOidcSettings?.(),
             this.loadOAuthClients?.(),
           ]);
@@ -1396,6 +1417,9 @@
     loadGithubLoginSettings() { return this._loadFederatedLoginSettings('github', 'github'); },
     loadDiscordLoginSettings() { return this._loadFederatedLoginSettings('discord', 'discord'); },
     loadMicrosoftLoginSettings() { return this._loadFederatedLoginSettings('microsoft', 'microsoft'); },
+    loadQQLoginSettings() { return this._loadFederatedLoginSettings('qq', 'qq'); },
+    loadWeChatLoginSettings() { return this._loadFederatedLoginSettings('wechat', 'wechat'); },
+    loadDingTalkLoginSettings() { return this._loadFederatedLoginSettings('dingtalk', 'dingtalk'); },
 
     _authLoginMethodSnapshot(provider) {
       this._authLoginMethodData = this._authLoginMethodData || {};
@@ -1585,6 +1609,9 @@
           github: () => this.saveGithubLoginSettings(),
           discord: () => this.saveDiscordLoginSettings(),
           microsoft: () => this.saveMicrosoftLoginSettings(),
+          qq: () => this.saveQQLoginSettings(),
+          wechat: () => this.saveWeChatLoginSettings(),
+          dingtalk: () => this.saveDingTalkLoginSettings(),
         };
         saveButton.disabled = true;
         setButtonLoading(saveButton, t('保存中…'));
@@ -1649,7 +1676,7 @@
         alert(t('启用 LinuxDo 登录时必须填写 Client Secret'));
         return;
       }
-      for (const secretProvider of ['discord', 'microsoft']) {
+      for (const secretProvider of ['discord', 'microsoft', 'qq', 'wechat', 'dingtalk']) {
         if (payload.enabled && provider === secretProvider && !payload.clientSecret && !this[`_${secretProvider}HasSecret`]) {
           alert(t('启用登录时必须填写 Client Secret'));
           return;
@@ -1738,6 +1765,15 @@
     },
     saveMicrosoftLoginSettings() {
       return this._saveFederatedLoginSettings('microsoft', 'microsoft', [{ id: 'microsoftClientId', key: 'clientId' }, { id: 'microsoftClientSecret', key: 'clientSecret' }]);
+    },
+    saveQQLoginSettings() {
+      return this._saveFederatedLoginSettings('qq', 'qq', [{ id: 'qqClientId', key: 'clientId' }, { id: 'qqClientSecret', key: 'clientSecret' }]);
+    },
+    saveWeChatLoginSettings() {
+      return this._saveFederatedLoginSettings('wechat', 'wechat', [{ id: 'wechatClientId', key: 'clientId' }, { id: 'wechatClientSecret', key: 'clientSecret' }]);
+    },
+    saveDingTalkLoginSettings() {
+      return this._saveFederatedLoginSettings('dingtalk', 'dingtalk', [{ id: 'dingtalkClientId', key: 'clientId' }, { id: 'dingtalkClientSecret', key: 'clientSecret' }]);
     },
 
     // 渲染可用模型列表标签
