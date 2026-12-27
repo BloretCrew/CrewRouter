@@ -133,22 +133,22 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles appimage
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles appimage --verbose
             artifact: crewrouter-desktop-linux
             path: CrewRouter-Desktop/src-tauri/target/release/bundle/appimage/*.AppImage
           - os: windows-latest
             platform: windows
-            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles nsis
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles nsis --verbose
             artifact: crewrouter-desktop-windows
             path: CrewRouter-Desktop/src-tauri/target/release/bundle/nsis/*.exe
           - os: macos-15
             platform: macos-arm64
-            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg --verbose
             artifact: crewrouter-desktop-macos-arm64
             path: CrewRouter-Desktop/src-tauri/target/release/bundle/dmg/*.dmg
           - os: macos-15-intel
             platform: macos-x64
-            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg --verbose
             artifact: crewrouter-desktop-macos-x64
             path: CrewRouter-Desktop/src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
