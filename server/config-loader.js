@@ -182,6 +182,8 @@ const ENV_MAP = {
   // GitHub Actions OIDC federation
   CR_GITHUB_ACTIONS_OIDC_ENABLED: 'githubActionsOidc.enabled',
   CR_GITHUB_ACTIONS_OIDC_EVENT_NAME: 'githubActionsOidc.eventName',
+  CR_GITHUB_ACTIONS_OIDC_EVENT_NAMES: 'githubActionsOidc.eventNames',
+  CR_GITHUB_ACTIONS_OIDC_RATE_LIMIT: 'githubActionsOidc.rateLimit',
   CR_GITHUB_ACTIONS_OIDC_USER_ID: 'githubActionsOidc.userId',
   CR_GITHUB_ACTIONS_OIDC_AUDIENCE: 'githubActionsOidc.audience',
   CR_GITHUB_ACTIONS_OIDC_REPOSITORIES: 'githubActionsOidc.repositories',

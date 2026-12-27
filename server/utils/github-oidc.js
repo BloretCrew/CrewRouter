@@ -9,6 +9,8 @@ const MAX_TOKEN_LENGTH = 16_384;
 const MAX_JWKS_AGE_MS = 60 * 60 * 1000;
 const CLOCK_SKEW_SEC = 60;
 const MAX_TOKEN_TTL_SEC = 10 * 60;
+const SUPPORTED_EVENT_NAMES = new Set(['push', 'workflow_dispatch', 'schedule', 'issue_comment']);
+const FORBIDDEN_EVENT_NAMES = new Set(['pull_request', 'pull_request_target']);
 
 let jwksCache;
 
@@ -51,7 +53,10 @@ function verifyJwt(token, jwks, options = {}) {
   const allowedWorkflows = options.allowedWorkflows || [];
   const allowedSubjects = options.allowedSubjects || [];
   if (!allowedRepositories.includes(repository) || !allowedRefs.includes(ref) || !allowedWorkflows.includes(workflow) || !allowedSubjects.includes(claims.sub)) return { error: 'trust_policy_denied' };
-  if (claims.event_name !== options.eventName || claims.event_name === 'pull_request' || claims.event_name === 'pull_request_target') return { error: 'untrusted_event' };
+  const allowedEvents = Array.isArray(options.allowedEventNames) && options.allowedEventNames.length
+    ? options.allowedEventNames
+    : (typeof options.eventName === 'string' && options.eventName ? [options.eventName] : []);
+  if (!allowedEvents.includes(claims.event_name) || FORBIDDEN_EVENT_NAMES.has(claims.event_name)) return { error: 'untrusted_event' };
   return { claims };
 }
 
@@ -104,9 +109,13 @@ function getTrustPolicy(config) {
   const allowedRefs = cleanList(auth.refs);
   const allowedWorkflows = cleanList(auth.workflows);
   const allowedSubjects = cleanList(auth.subjects);
-  const eventName = typeof auth.eventName === 'string' ? auth.eventName : '';
+  const eventSource = auth.eventNames !== undefined ? auth.eventNames : auth.eventName;
+  const rawEvents = Array.isArray(eventSource)
+    ? eventSource
+    : (typeof eventSource === 'string' ? eventSource.split(',') : []);
+  const eventNames = [...new Set(rawEvents.filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean))];
   if (!Number.isSafeInteger(Number(auth.userId)) || Number(auth.userId) < 1) return null;
-  if (!['push', 'workflow_dispatch', 'schedule'].includes(eventName)) return null;
+  if (!eventNames.length || !eventNames.every(name => SUPPORTED_EVENT_NAMES.has(name))) return null;
   if (!allowedRepositories.length || !allowedRefs.length || !allowedWorkflows.length || !allowedSubjects.length) return null;
   if (allowedRepositories.some(value => !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value))) return null;
   if (allowedSubjects.some(value => value.includes('*'))) return null;
@@ -116,7 +125,7 @@ function getTrustPolicy(config) {
   try { publicOrigin = new URL(config.app?.publicOrigin || ''); } catch { return null; }
   if (publicOrigin.protocol !== 'https:' || publicOrigin.username || publicOrigin.password || publicOrigin.pathname !== '/' || publicOrigin.search || publicOrigin.hash) return null;
   if (configuredAudience !== `${publicOrigin.origin}/oauth/github-actions`) return null;
-  return { ...auth, userId: Number(auth.userId), eventName, allowedRepositories, allowedRefs, allowedWorkflows, allowedSubjects, audience: configuredAudience };
+  return { ...auth, userId: Number(auth.userId), eventName: eventNames[0], eventNames, allowedEventNames: eventNames, allowedRepositories, allowedRefs, allowedWorkflows, allowedSubjects, audience: configuredAudience };
 }
 
 function cleanList(value) {
@@ -130,6 +139,7 @@ function resetCacheForTests() {
 module.exports = {
   ISSUER,
   MAX_TOKEN_TTL_SEC,
+  SUPPORTED_EVENT_NAMES,
   getTrustPolicy,
   verifyJwt,
   verifyGitHubActionsToken,

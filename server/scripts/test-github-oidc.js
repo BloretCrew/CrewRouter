@@ -68,3 +68,49 @@ test('OIDC trust is disabled or incomplete unless explicit user and repository/r
   assert.equal(oidc.getTrustPolicy({ app: { publicOrigin: 'https://router.example' }, githubActionsOidc: { enabled: true, userId: 1, eventName: 'push', audience: 'https://router.example/oauth/github-actions', repositories: ['acme/service'], refs: ['refs/heads/main'], workflows: ['acme/service/.github/workflows/ci.yml@refs/heads/main'], subjects: ['repo:acme/service:ref:refs/heads/main'] } }).audience, 'https://router.example/oauth/github-actions');
   assert.equal(oidc.getTrustPolicy({ app: { publicOrigin: 'http://router.example' }, githubActionsOidc: { enabled: true, userId: 1, audience: 'http://router.example/oauth/github-actions', repositories: ['acme/service'], refs: ['refs/heads/main'], workflows: ['acme/service/.github/workflows/ci.yml@refs/heads/main'], subjects: ['repo:acme/service:ref:refs/heads/main'] } }), null);
 });
+
+test('issue_comment is supported explicitly and multiple event names can be combined', () => {
+  const base = {
+    app: { publicOrigin: 'https://router.example' },
+    githubActionsOidc: {
+      enabled: true, userId: 1, audience: 'https://router.example/oauth/github-actions',
+      repositories: ['acme/service'], refs: ['refs/heads/main'],
+      workflows: ['acme/service/.github/workflows/ci.yml@refs/heads/main'],
+      subjects: ['repo:acme/service:ref:refs/heads/main'],
+    },
+  };
+  assert.equal(oidc.getTrustPolicy(base), null, 'missing eventName must not default silently');
+
+  const single = { ...base, githubActionsOidc: { ...base.githubActionsOidc, eventName: 'issue_comment' } };
+  const singleTrust = oidc.getTrustPolicy(single);
+  assert.equal(singleTrust.eventName, 'issue_comment');
+  const commentToken = fixture({ changes: { event_name: 'issue_comment' } });
+  const plainToken = fixture();
+  assert.ok(oidc.verifyJwt(commentToken.token, commentToken.jwks, singleTrust).claims);
+  assert.equal(oidc.verifyJwt(plainToken.token, plainToken.jwks, singleTrust).error, 'untrusted_event');
+
+  const multi = oidc.getTrustPolicy({ ...base, githubActionsOidc: { ...base.githubActionsOidc, eventNames: ['push', 'issue_comment'] } });
+  assert.deepEqual(Array.from(multi.allowedEventNames), ['push', 'issue_comment']);
+  assert.ok(oidc.verifyJwt(plainToken.token, plainToken.jwks, multi).claims);
+  assert.ok(oidc.verifyJwt(commentToken.token, commentToken.jwks, multi).claims);
+  const prToken = fixture({ changes: { event_name: 'pull_request' } });
+  assert.equal(oidc.verifyJwt(prToken.token, prToken.jwks, multi).error, 'untrusted_event');
+
+  const csv = oidc.getTrustPolicy({ ...base, githubActionsOidc: { ...base.githubActionsOidc, eventNames: 'push, issue_comment' } });
+  assert.deepEqual(Array.from(csv.allowedEventNames), ['push', 'issue_comment']);
+});
+
+test('pull_request events are never accepted even when configured', () => {
+  for (const name of ['pull_request', 'pull_request_target', 'pull_request_review_comment']) {
+    const trust = oidc.getTrustPolicy({
+      app: { publicOrigin: 'https://router.example' },
+      githubActionsOidc: {
+        enabled: true, userId: 1, eventName: name, audience: 'https://router.example/oauth/github-actions',
+        repositories: ['acme/service'], refs: ['refs/heads/main'],
+        workflows: ['acme/service/.github/workflows/ci.yml@refs/heads/main'],
+        subjects: ['repo:acme/service:ref:refs/heads/main'],
+      },
+    });
+    assert.equal(trust, null);
+  }
+});
