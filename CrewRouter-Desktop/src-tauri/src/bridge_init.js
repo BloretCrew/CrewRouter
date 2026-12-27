@@ -187,7 +187,7 @@
   }
 
   // 1) 当前初始化世界直接执行（若本就在主 world 则立即生效）。
-  try { createBridge(); } catch (_e) {}
+  try { createBridge(); } catch (e) { try { window.__crBridgeInitError = String((e && (e.stack || e.message)) || e); } catch (_e2) {} }
 
   // 2) 页面主 world 通过 script 标签执行（覆盖 isolated world 情况）。
   if (!injectIntoPageWorld() && typeof document !== 'undefined' && document.addEventListener) {

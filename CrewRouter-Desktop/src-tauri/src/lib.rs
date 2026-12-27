@@ -22,6 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 static SMOKE_FINISHED: AtomicBool = AtomicBool::new(false);
+static SMOKE_DEADLINE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 const CONSOLE_DESKTOP_FIX_JS: &str = "(() => { document.getElementById('desktop-settings')?.remove(); const card = document.getElementById('desktopSettingsCard'); if (card) card.hidden = false; })()";
 
@@ -29,26 +30,40 @@ fn is_smoke_mode() -> bool {
     std::env::var("CREWROUTER_DESKTOP_SMOKE").map(|v| v == "1").unwrap_or(false)
 }
 
+fn smoke_deadline() -> std::time::Instant {
+    *SMOKE_DEADLINE.get_or_init(|| std::time::Instant::now() + Duration::from_secs(25))
+}
+
 fn run_smoke_eval(window: &WebviewWindow) {
-    let w = window.clone();
-    let script = "(function(){ try { return !!(window.crewrouterDesktop && document.getElementById('launcher')); } catch (e) { return false; } })()";
-    let _ = window.eval_with_callback(script, move |result| {
-        let ok = {
-            let t = result.trim();
-            t == "true" || t == "\"true\""
-        };
-        if ok {
-            SMOKE_FINISHED.store(true, Ordering::SeqCst);
-            println!("CR_TAURI_SMOKE_OK");
-            let _ = std::io::stdout().flush();
-            std::process::exit(0);
-        } else {
-            eprintln!("CR_TAURI_SMOKE_FAIL");
+    if SMOKE_FINISHED.load(Ordering::SeqCst) {
+        return;
+    }
+    if std::time::Instant::now() > smoke_deadline() {
+        if !SMOKE_FINISHED.swap(true, Ordering::SeqCst) {
+            eprintln!("CR_TAURI_SMOKE_FAIL (deadline exceeded)");
             let _ = std::io::stderr().flush();
             std::process::exit(2);
         }
+        return;
+    }
+    let w = window.clone();
+    let script = r#"(function(){ try { return JSON.stringify({ href: location.href, ready: document.readyState, bridge: typeof window.crewrouterDesktop, launcher: !!document.getElementById('launcher'), err: window.__crBridgeInitError || null }); } catch (e) { return 'eval-ex:' + e; } })()"#;
+    let _ = window.eval_with_callback(script, move |result| {
+        eprintln!("[smoke] eval result: {}", result.chars().take(600).collect::<String>());
+        if result.contains(""bridge":"object"") && result.contains(""launcher":true") {
+            if !SMOKE_FINISHED.swap(true, Ordering::SeqCst) {
+                println!("CR_TAURI_SMOKE_OK");
+                let _ = std::io::stdout().flush();
+                std::process::exit(0);
+            }
+            return;
+        }
+        let retry_w = w.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            run_smoke_eval(&retry_w);
+        });
     });
-    let _ = w;
 }
 
 #[tauri::command]
@@ -365,9 +380,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(15)).await;
                     if !SMOKE_FINISHED.load(Ordering::SeqCst) {
-                        eprintln!("CR_TAURI_SMOKE_FAIL");
-                        let _ = std::io::stderr().flush();
-                        std::process::exit(2);
+                        run_smoke_eval(&smoke_fallback_window);
                     }
                 });
             }
