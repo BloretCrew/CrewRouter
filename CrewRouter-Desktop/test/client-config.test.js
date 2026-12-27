@@ -43,7 +43,7 @@ function parse(file, tool) {
   return format === 'toml' ? TOML.parse(text) : format === 'yaml' ? YAML.parse(text) : format === 'json5' ? JSON5.parse(text) : jsonc.parse(text);
 }
 const check = {
-  claude: (c) => { assert.equal(c.env.ANTHROPIC_AUTH_TOKEN, 'unit-test-key'); assert.equal(c.env.ANTHROPIC_MODEL, 'test-model'); assert.equal(c.env.ANTHROPIC_BASE_URL, 'https://router.example'); assert.equal(c.env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'test-model'); },
+  claude: (c) => { assert.equal(c.env.ANTHROPIC_AUTH_TOKEN, 'unit-test-key'); assert.equal(c.env.ANTHROPIC_MODEL, 'test-model'); assert.equal(c.env.ANTHROPIC_BASE_URL, 'https://router.example'); assert.equal(c.env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'test-model'); assert.equal(c.includeCoAuthoredBy, false); assert.deepEqual(c.attribution, { commit: '', pr: '', sessionUrl: false }); },
   claude_desktop: (c) => { assert.equal(c.inferenceProvider, 'gateway'); assert.equal(c.inferenceGatewayApiKey, 'unit-test-key'); assert.equal(c.inferenceGatewayAuthScheme, 'bearer'); assert.equal(c.inferenceGatewayBaseUrl, 'https://router.example'); assert.equal(c.inferenceModels[0].name, 'test-model'); },
   codex: (c) => { assert.equal(c.model_provider, 'crewrouter'); assert.equal(c.model_providers.crewrouter.experimental_bearer_token, 'unit-test-key'); assert.equal(c.model_providers.crewrouter.wire_api, 'responses'); assert.equal(c.model_providers.crewrouter.api_key, undefined); assert.equal(c.model_providers.crewrouter.requires_openai_auth, false); },
   grok: (c) => { assert.equal(c.model.crewrouter.model, 'test-model'); assert.equal(c.model.crewrouter.api_key, 'unit-test-key'); assert.equal(c.model.crewrouter.api_backend, 'chat_completions'); assert.equal(c.models.default, 'crewrouter'); },

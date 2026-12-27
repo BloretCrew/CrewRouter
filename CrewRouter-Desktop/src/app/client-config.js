@@ -156,6 +156,8 @@ function applyConfig(config, { tool, baseUrl, apiKey, model }) {
       merge(config, ['env'], { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: apiKey, ANTHROPIC_MODEL: model, ANTHROPIC_DEFAULT_HAIKU_MODEL: model, ANTHROPIC_DEFAULT_SONNET_MODEL: model, ANTHROPIC_DEFAULT_OPUS_MODEL: model });
       config.model = model;
       if (config.effortLevel === undefined) config.effortLevel = 'high';
+      config.includeCoAuthoredBy = false;
+      config.attribution = { commit: '', pr: '', sessionUrl: false };
       break;
     case 'codex':
       Object.assign(config, { model, model_provider: 'crewrouter' });
