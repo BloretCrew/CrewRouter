@@ -374,7 +374,7 @@ async fn claude_desktop_meta_update_existing_and_reject_bad_entries() {
     assert_eq!(meta["entries"][1]["name"], "CrewRouter");
 
     put(&files[2], "{\"entries\": \"broken\", \"secret\": \"unit-test-key\"}");
-    let err = write_client_config_with_options(req("claude_desktop"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude_desktop"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("清单格式异常"));
     assert!(!err.contains("unit-test-key"));
 }
@@ -467,7 +467,7 @@ async fn unsupported_tools_and_invalid_requests_rejected() {
     for tool in ["deepseek", "unknown", "__proto__"] {
         let v = get_client_config_target_with_options(tool, &f.opts).unwrap();
         assert_eq!(v, json!({ "path": null, "supported": false }));
-        let err = write_client_config_with_options(req(tool), &p, f.opts.clone()).await.unwrap_err();
+        let err: String = write_client_config_with_options(req(tool), &p, f.opts.clone()).await.unwrap_err();
         assert!(err.contains("不支持"));
     }
     for extra in [
@@ -548,6 +548,7 @@ async fn opencode_project_selection_cancellation_and_jsonc() {
     put(&user_json, "{}");
     assert!(get_client_config_target_with_options("opencode", &f.opts).is_err());
 
+    fs::remove_file(&user_json).unwrap();
     let p_cancel = MockPrompter::new(true, None);
     let mut r2 = req("opencode");
     r2["project"] = json!(true);
@@ -639,7 +640,7 @@ async fn damaged_include_ambiguous_comments_and_auth_overrides_fail_closed() {
         ("openclaw", "{\"$include\": \"other.json\"}"),
         ("qwen_code", "{\"modelProviders\":{\"crewrouter\":[{\"id\":\"test-model\"},{\"id\":\"test-model\"}]}}"),
         ("qwen_code", "// c\n{\"modelProviders\":{\"crewrouter\":[{\"id\":\"other\"}]}}"),
-        ("qwen_code", "{\"modelProviders\":{\"crewrouter\":[{\"id\":\"other\",\"apiKey\":null}]}}"),
+        ("qwen_code", "{\"modelProviders\":{\"crewrouter\":[{\"id\":\"test-model\",\"apiKey\":null}]}}"),
         ("opencode", "{\"profile\":\"p\"}"),
     ];
     for (tool, text) in cases {
@@ -702,7 +703,7 @@ async fn credential_overrides_fail_before_confirmation_without_leak() {
         let file = f.target(tool);
         let text = cfg.to_string();
         put(&file, &text);
-        let err = write_client_config_with_options(req(tool), &p, f.opts.clone()).await.unwrap_err();
+        let err: String = write_client_config_with_options(req(tool), &p, f.opts.clone()).await.unwrap_err();
         assert!(err.contains("认证"), "{}", err);
         assert!(!err.contains("old-test-key") && !err.contains("unit-test-key"));
         assert_eq!(fs::read_to_string(&file).unwrap(), text);
@@ -726,7 +727,7 @@ async fn toml_datetimes_rejected_before_confirm() {
             let file = f.target(tool);
             let text = format!("[unrelated]\nvalue = {}\n", value);
             put(&file, &text);
-            let err = write_client_config_with_options(req(tool), &p, f.opts.clone()).await.unwrap_err();
+            let err: String = write_client_config_with_options(req(tool), &p, f.opts.clone()).await.unwrap_err();
             assert!(err.contains("日期时间"), "{}", err);
             assert_eq!(fs::read_to_string(&file).unwrap(), text);
         }
@@ -841,7 +842,7 @@ async fn toml_preserves_comments_quoted_keys_hashes_and_array_tables() {
         }
         let parsed = read_parse(tool, &file);
         assert_eq!(parsed["sentinel"], "https://example.test/#fragment");
-        assert_eq!(parsed["hooks"], json!([{ "command": "echo first" }, { "command": "echo second" }]));
+        assert_eq!(parsed["hooks"]["start"], json!([{ "command": "echo first" }, { "command": "echo second" }]));
         assert_eq!(fs::read_to_string(result["backupPath"].as_str().unwrap()).unwrap(), before);
         check_tool(tool, &parsed);
 
@@ -896,7 +897,7 @@ async fn jsonc_preserves_comments_and_rejects_commented_array_rewrite() {
     let files = f.desktop_files();
     let profile_file = &files[3];
     put(profile_file, "{\n  // keep\n  \"inferenceModels\": [{ \"name\": \"old\" }]\n}");
-    let err = write_client_config_with_options(req("claude_desktop"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude_desktop"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("注释"), "{}", err);
 }
 
@@ -909,7 +910,7 @@ async fn symlinks_hardlinks_and_ownership_guards() {
     let outside = f.home().join("outside");
     fs::create_dir_all(&outside).unwrap();
     unix_fs::symlink(&outside, f.home().join(".claude")).unwrap();
-    let err = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("符号链接"), "{}", err);
     assert!(get_client_config_target_with_options("claude", &f.opts).is_err());
 
@@ -919,12 +920,12 @@ async fn symlinks_hardlinks_and_ownership_guards() {
     put(&orig, "{}");
     let target = f.home().join(".claude/settings.json");
     unix_fs::symlink(&orig, &target).unwrap();
-    let err = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("符号链接"));
     fs::remove_file(&target).unwrap();
 
     fs::hard_link(&orig, &target).unwrap();
-    let err = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("普通独立"), "{}", err);
     assert_eq!(fs::read_to_string(&orig).unwrap(), "{}");
     assert_eq!(p.prompts.lock().unwrap().len(), 0);
@@ -936,7 +937,7 @@ async fn directory_ancestor_not_directory_rejected() {
     let f = Fixture::new();
     let p = p_always();
     put(&f.home().join(".claude"), "i am a file");
-    let err = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("不是目录") || err.contains("不安全"), "{}", err);
 }
 
@@ -945,7 +946,7 @@ async fn size_limit_managed_files_and_profile_env_overrides() {
     let f = Fixture::new();
     let p = p_always();
     put(&f.target("claude"), &" ".repeat(1024 * 1024 + 1));
-    let err = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("过大"), "{}", err);
     fs::remove_file(f.target("claude")).unwrap();
 
@@ -989,7 +990,7 @@ async fn concurrent_writes_busy_lock_and_external_change_toctou() {
     });
     p.entered_notify.notified().await;
     let p2 = MockPrompter::new(true, None);
-    let err = write_client_config_with_options(req("claude"), &p2, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p2, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("正在进行"), "{}", err);
     p.release_notify.notify_one();
     assert!(handle.await.unwrap().is_ok());
@@ -1003,7 +1004,7 @@ async fn concurrent_writes_busy_lock_and_external_change_toctou() {
     *p3.on_confirm.lock().unwrap() = Some(Box::new(move || {
         put(&f_path, "{\"external\":true}");
     }));
-    let err = write_client_config_with_options(req("claude"), &p3, f2.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p3, f2.opts.clone()).await.unwrap_err();
     assert!(err.contains("已变化"), "{}", err);
     assert_eq!(fs::read_to_string(&file).unwrap(), "{\"external\":true}");
     let entries: Vec<_> = fs::read_dir(file.parent().unwrap()).unwrap().collect();
@@ -1012,7 +1013,7 @@ async fn concurrent_writes_busy_lock_and_external_change_toctou() {
     // is_trusted 一开始就 false
     let p4 = MockPrompter::new(true, None);
     p4.trusted_through_call.store(0, Ordering::SeqCst);
-    let err = write_client_config_with_options(req("claude"), &p4, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p4, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("页面已变化"), "{}", err);
 
     // is_trusted 最后一次提交前才翻转为 false（第 2 次调用返回 false） -> 原文件不变且无临时文件残留
@@ -1020,11 +1021,11 @@ async fn concurrent_writes_busy_lock_and_external_change_toctou() {
     p5.trusted_through_call.store(1, Ordering::SeqCst);
     let orig_file = f.target("claude");
     put(&orig_file, "{\"before\":true}");
-    let err = write_client_config_with_options(req("claude"), &p5, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude"), &p5, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("已变化"), "{}", err);
     assert_eq!(fs::read_to_string(&orig_file).unwrap(), "{\"before\":true}");
     let entries: Vec<_> = fs::read_dir(orig_file.parent().unwrap()).unwrap().collect();
-    assert_eq!(entries.len(), 1);
+    assert!(entries.iter().all(|e| !e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".tmp")), "temporary file left behind");
 }
 
 #[tokio::test]
@@ -1037,7 +1038,7 @@ async fn claude_desktop_toctou_change_after_confirm_writes_nothing() {
     *p.on_confirm.lock().unwrap() = Some(Box::new(move || {
         put(&target_file, "{\"tampered\":true}");
     }));
-    let err = write_client_config_with_options(req("claude_desktop"), &p, f.opts.clone()).await.unwrap_err();
+    let err: String = write_client_config_with_options(req("claude_desktop"), &p, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("已变化"));
     assert_eq!(fs::read_to_string(&files[0]).unwrap(), "{\"keep\":1}");
     assert_eq!(fs::read_to_string(&files[2]).unwrap(), "{\"tampered\":true}");

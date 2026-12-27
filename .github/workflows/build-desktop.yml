@@ -76,8 +76,10 @@ jobs:
       - name: Check syntax
         run: npm run syntax
       - name: Run Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+        timeout-minutes: 30
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --no-fail-fast
       - name: Run Tauri WebKitGTK smoke check
+        timeout-minutes: 25
         run: |
           cargo build --manifest-path src-tauri/Cargo.toml --bin crewrouter-desktop
           CREWROUTER_DESKTOP_SMOKE=1 xvfb-run -a ./src-tauri/target/debug/crewrouter-desktop | tee /tmp/tauri-smoke.log
