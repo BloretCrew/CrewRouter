@@ -31,6 +31,48 @@ function platformAndArchForTriple(triple) {
   return { platformKey, archKey };
 }
 
+function pruneUnusedExtensions(nativeDir) {
+  const extDir = path.join(nativeDir, 'lib', 'postgresql');
+  if (!fs.existsSync(extDir)) return [];
+  const removed = [];
+  for (const entry of fs.readdirSync(extDir)) {
+    // PL/Perl and PL/Python pull system libperl/libpython versions that linuxdeploy cannot resolve.
+    if (/plperl|plpython|pltcl/i.test(entry)) {
+      fs.rmSync(path.join(extDir, entry), { force: true });
+      removed.push(entry);
+    }
+  }
+  return removed;
+}
+
+function verifyLinuxSharedLibs(nativeDir) {
+  const missing = {};
+  const env = { ...process.env, LD_LIBRARY_PATH: path.join(nativeDir, 'lib') };
+  for (const dir of ['bin', 'lib']) {
+    const rootDir = path.join(nativeDir, dir);
+    if (!fs.existsSync(rootDir)) continue;
+    const walk = (current) => {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        const full = path.join(current, entry.name);
+        if (entry.isDirectory()) { walk(full); continue; }
+        if (!entry.isFile()) continue;
+        const fd = fs.openSync(full, 'r');
+        const magic = Buffer.alloc(4);
+        fs.readSync(fd, magic, 0, 4, 0);
+        fs.closeSync(fd);
+        if (magic.toString('latin1') !== '\x7fELF') continue;
+        const out = execFileSync('ldd', [full], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] });
+        const notFound = out.split('\n').filter((l) => l.includes('not found')).map((l) => l.trim().split(' ')[0]);
+        if (notFound.length) missing[path.relative(nativeDir, full)] = notFound;
+      }
+    };
+    walk(rootDir);
+  }
+  if (Object.keys(missing).length) {
+    throw new Error(`PostgreSQL native libraries have unresolved dependencies: ${JSON.stringify(missing)}`);
+  }
+}
+
 function main() {
   const triple = argValue('--target') || process.env.TAURI_ENV_TARGET || rustcHostTriple();
   const { platformKey, archKey } = platformAndArchForTriple(triple);
@@ -49,22 +91,30 @@ function main() {
   const stagedServer = path.join(root, 'staging', 'server');
   if (!fs.existsSync(path.join(stagedServer, 'server.js'))) throw new Error(`Staged server missing at ${stagedServer}; run npm run stage:server first`);
 
+  // Stage a pruned copy so AppImage linuxdeploy does not scan optional PL extensions with
+  // unresolved system libperl/libpython dependencies, without mutating node_modules.
+  const pgBundleDir = path.join(tauriDir, 'resources', 'postgres');
+  fs.rmSync(pgBundleDir, { recursive: true, force: true });
+  fs.cpSync(pgNative, pgBundleDir, { recursive: true, verbatimSymlinks: true });
+  const removed = pruneUnusedExtensions(pgBundleDir);
+  if (platformKey === 'linux') verifyLinuxSharedLibs(pgBundleDir);
+
   // Absolute paths for cross-runner robustness; Tauri resource maps accept absolute source paths.
   const override = {
     bundle: {
       externalBin: ['binaries/node'],
       resources: {
         [stagedServer]: 'server',
-        [pgNative]: 'postgres',
+        [pgBundleDir]: 'postgres',
       },
     },
   };
   fs.writeFileSync(path.join(tauriDir, 'tauri.local.conf.json'), `${JSON.stringify(override, null, 2)}\n`);
-  console.log(JSON.stringify({ triple, pgPackage, stagedServer, sidecar: `binaries/node-${triple}` }));
+  console.log(JSON.stringify({ triple, pgPackage, stagedServer, pgBundleDir, prunedExtensions: removed, sidecar: `binaries/node-${triple}` }));
 }
 
 if (require.main === module) {
   main();
 }
 
-module.exports = { platformAndArchForTriple };
+module.exports = { platformAndArchForTriple, pruneUnusedExtensions };

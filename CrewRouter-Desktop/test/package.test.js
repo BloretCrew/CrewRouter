@@ -80,3 +80,23 @@ test('tauri.conf.json bundle category is a valid Tauri application category', ()
   const valid = ['Business','DeveloperTool','Education','Entertainment','Finance','Game','GraphicsAndDesign','Productivity','SocialNetworking','Utility'];
   assert.ok(valid.includes(conf.bundle.category), `invalid category: ${conf.bundle.category}`);
 });
+
+test('prepare-tauri-local-bundle prunes PL extensions with system interpreter deps', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { pruneUnusedExtensions } = require('../scripts/prepare-tauri-local-bundle');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-pg-prune-'));
+  try {
+    const ext = path.join(tmp, 'lib', 'postgresql');
+    fs.mkdirSync(ext, { recursive: true });
+    for (const name of ['plperl.so', 'plpython3.so', 'bool_plperl.so', 'pltcl.so', 'pgcrypto.so', 'uuid-ossp.so']) {
+      fs.writeFileSync(path.join(ext, name), 'not-an-elf');
+    }
+    const removed = pruneUnusedExtensions(tmp);
+    assert.equal(removed.length, 4);
+    assert.deepEqual(fs.readdirSync(ext).sort(), ['pgcrypto.so', 'uuid-ossp.so']);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
