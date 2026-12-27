@@ -16,6 +16,8 @@ start-ds2api.sh
 start-ds2api.bat
 deploy-ds2api-linux.sh
 frontend/
+!plugins/*/frontend/
+!plugins/*/frontend/**
 temp/
 log/
 config.json.save

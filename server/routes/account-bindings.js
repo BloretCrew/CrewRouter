@@ -29,6 +29,12 @@ const { getDiscordLoginConfig } = require('../utils/discord-login-config');
 const discordOauth = require('../services/account/discord-oauth');
 const { getMicrosoftLoginConfig } = require('../utils/microsoft-login-config');
 const microsoftOauth = require('../services/account/microsoft-oauth');
+const { getQQLoginConfig } = require('../utils/qq-login-config');
+const qqOauth = require('../services/account/qq-oauth');
+const { getWeChatLoginConfig } = require('../utils/wechat-login-config');
+const wechatOauth = require('../services/account/wechat-oauth');
+const { getDingTalkLoginConfig } = require('../utils/dingtalk-login-config');
+const dingtalkOauth = require('../services/account/dingtalk-oauth');
 const { getFeishuConfig } = require('../utils/feishu-config');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { LEGACY_COLUMNS, listByUser } = require('../services/account/identity');
@@ -44,6 +50,9 @@ const PROVIDERS = [
   { provider: 'linuxdo', label: 'LinuxDo' },
   { provider: 'discord', label: 'Discord' },
   { provider: 'microsoft', label: 'Microsoft' },
+  { provider: 'qq', label: 'QQ' },
+  { provider: 'wechat', label: '微信' },
+  { provider: 'dingtalk', label: '钉钉' },
   { provider: 'feishu', label: '飞书' },
   { provider: 'passport', label: 'PassPort' },
 ];
@@ -58,6 +67,9 @@ const UNBIND_ACTIONS = {
   linuxdo: ACTIONS.AUTH_UNBIND_LINUXDO,
   discord: ACTIONS.AUTH_UNBIND_DISCORD,
   microsoft: ACTIONS.AUTH_UNBIND_MICROSOFT,
+  qq: ACTIONS.AUTH_UNBIND_QQ,
+  wechat: ACTIONS.AUTH_UNBIND_WECHAT,
+  dingtalk: ACTIONS.AUTH_UNBIND_DINGTALK,
   feishu: ACTIONS.AUTH_UNBIND_FEISHU,
   passport: ACTIONS.AUTH_UNBIND_PASSPORT,
 };
@@ -127,6 +139,18 @@ async function providerAvailability(db) {
   const microsoftConfig = microsoftOauth.microsoftConfig({ microsoft: await getMicrosoftLoginConfig(db) });
   const microsoft = providerAvailable('microsoft', { edition, runtime, authMode })
     && microsoftPolicy.enabled && microsoftOauth.configured(microsoftConfig);
+  const qqPolicy = resolveSignupPolicy(providers, 'qq');
+  const qqConfig = qqOauth.qqConfig({ qq: await getQQLoginConfig(db) });
+  const qq = providerAvailable('qq', { edition, runtime, authMode })
+    && qqPolicy.enabled && qqOauth.configured(qqConfig);
+  const wechatPolicy = resolveSignupPolicy(providers, 'wechat');
+  const wechatConfig = wechatOauth.wechatConfig({ wechat: await getWeChatLoginConfig(db) });
+  const wechat = providerAvailable('wechat', { edition, runtime, authMode })
+    && wechatPolicy.enabled && wechatOauth.configured(wechatConfig);
+  const dingtalkPolicy = resolveSignupPolicy(providers, 'dingtalk');
+  const dingtalkConfig = dingtalkOauth.dingtalkConfig({ dingtalk: await getDingTalkLoginConfig(db) });
+  const dingtalk = providerAvailable('dingtalk', { edition, runtime, authMode })
+    && dingtalkPolicy.enabled && dingtalkOauth.configured(dingtalkConfig);
 
   const feishuConfig = await getFeishuConfig();
   const feishu = providerAvailable('feishu', { edition, runtime, authMode })
@@ -140,8 +164,8 @@ async function providerAvailability(db) {
 
   return {
     runtime,
-    available: { github, claude, google, apple, x, openai, linuxdo, discord, microsoft, feishu, passport },
-    canBind: { github, claude, google, apple, x, openai, linuxdo, discord, microsoft, feishu, passport: passport && runtime !== 'desktop-local' },
+    available: { github, claude, google, apple, x, openai, linuxdo, discord, microsoft, qq, wechat, dingtalk, feishu, passport },
+    canBind: { github, claude, google, apple, x, openai, linuxdo, discord, microsoft, qq, wechat, dingtalk, feishu, passport: passport && runtime !== 'desktop-local' },
   };
 }
 

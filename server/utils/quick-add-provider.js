@@ -9,6 +9,7 @@ const { encryptSecret } = require('./secret-crypto');
 const { normalizeKeysInput, toStorageFields } = require('./provider-keys');
 
 const MAX_INPUT_CHARS = 20000;
+const PARSE_TIMEOUT_MS = 90000;
 const FORMATS = new Set(['openai', 'anthropic', 'responses', 'gemini']);
 const ENDPOINT_SUFFIX = /\/(?:chat\/completions|completions|messages|responses|models)$/i;
 
@@ -76,30 +77,66 @@ function firstBalanced(text, open, close) {
   return null;
 }
 
+function allBalancedObjects(text) {
+  const out = [];
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        out.push(text.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+  return out;
+}
+
 function extractProviderPayload(modelText) {
   let raw = String(modelText || '').trim();
   const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) raw = fence[1].trim();
   const objectAt = raw.indexOf('{');
   const arrayAt = raw.indexOf('[');
-  const jsonText = arrayAt >= 0 && (objectAt < 0 || arrayAt < objectAt)
-    ? firstBalanced(raw, '[', ']')
-    : firstBalanced(raw, '{', '}');
-  if (!jsonText) throw new QuickAddError('模型没有返回可解析的供应商信息', 502);
-  let parsed;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch (_) {
-    throw new QuickAddError('模型没有返回可解析的供应商信息', 502);
+  if (arrayAt >= 0 && (objectAt < 0 || arrayAt < objectAt)) {
+    const jsonText = firstBalanced(raw, '[', ']');
+    let arr = null;
+    try { arr = JSON.parse(jsonText || ''); } catch (_) { /* fall through to error */ }
+    if (!Array.isArray(arr)) throw new QuickAddError('模型没有返回可解析的供应商信息', 502);
+    if (arr.length !== 1) throw new QuickAddError('请一次只粘贴一个供应商');
+    const item = arr[0];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new QuickAddError('模型没有返回可解析的供应商信息', 502);
+    }
+    return item;
   }
-  if (Array.isArray(parsed)) {
-    if (parsed.length !== 1) throw new QuickAddError('请一次只粘贴一个供应商');
-    parsed = parsed[0];
+  // 思维链/说明文字里可能引用提示词的 {"error":...} 示例，优先挑带接入地址字段的对象
+  const candidates = [];
+  for (const snippet of allBalancedObjects(raw)) {
+    try {
+      const value = JSON.parse(snippet);
+      if (value && typeof value === 'object' && !Array.isArray(value)) candidates.push(value);
+    } catch (_) { /* skip non-JSON braces */ }
   }
-  if (!parsed || typeof parsed !== 'object') {
-    throw new QuickAddError('模型没有返回可解析的供应商信息', 502);
-  }
-  return parsed;
+  if (!candidates.length) throw new QuickAddError('模型没有返回可解析的供应商信息', 502);
+  const hasUrl = (obj) => pickField(obj, ['base_url', 'baseUrl', 'api_base', 'apiBase', 'url', 'api']);
+  return candidates.find(obj => hasUrl(obj))
+    || candidates.find(obj => typeof obj.error === 'string' && obj.error.trim())
+    || candidates[0];
 }
 
 function normalizeHttpUrl(raw, stripEndpoints) {
@@ -244,8 +281,9 @@ function formatParseFailure(body, status) {
   );
 }
 
-async function completeWithCrewRouterKey(userId, promptText) {
+async function completeWithCrewRouterKey(userId, promptText, signal) {
   const target = await resolveCrewRouterKeyTarget(userId);
+  if (signal?.aborted) throw new QuickAddError('解析已取消', 400);
   let accessToken;
   try {
     accessToken = await getInternalAccessToken(userId, target.apiKeyId);
@@ -253,6 +291,10 @@ async function completeWithCrewRouterKey(userId, promptText) {
     throw new QuickAddError(publicErrorMessage(error.message || '无法使用 CrewRouter Key'), 502);
   }
   const port = Number(config.app?.port) || 20003;
+  const timeoutSignal = AbortSignal.timeout(PARSE_TIMEOUT_MS);
+  const combinedSignal = signal && typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([signal, timeoutSignal])
+    : timeoutSignal;
   let response;
   try {
     response = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
@@ -269,10 +311,12 @@ async function completeWithCrewRouterKey(userId, promptText) {
         temperature: 0,
         max_tokens: 4000,
       }),
-      signal: AbortSignal.timeout(120000),
+      signal: combinedSignal,
     });
   } catch (error) {
-    throw new QuickAddError(error.name === 'TimeoutError' ? '解析超时，请稍后重试' : '调用 CrewRouter Key 的模型失败', 502);
+    if (timeoutSignal.aborted || error.name === 'TimeoutError') throw new QuickAddError('解析超时，请稍后重试', 502);
+    if (signal?.aborted) throw new QuickAddError('解析已取消', 400);
+    throw new QuickAddError('调用 CrewRouter Key 的模型失败', 502);
   }
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new QuickAddError(formatParseFailure(body, response.status), 502);
@@ -312,13 +356,13 @@ async function insertSystemProvider(draft) {
   return providerId;
 }
 
-async function quickAddSystemProvider({ userId, text }) {
+async function quickAddSystemProvider({ userId, text, signal }) {
   const input = String(text || '').replace(/\u0000/g, '').trim();
   if (!input) throw new QuickAddError('请粘贴供应商信息');
   if (input.length > MAX_INPUT_CHARS) {
     throw new QuickAddError('内容过长，请只保留一个供应商的接入信息');
   }
-  const content = await completeWithCrewRouterKey(userId, buildQuickAddPrompt(input));
+  const content = await completeWithCrewRouterKey(userId, buildQuickAddPrompt(input), signal);
   const draft = normalizeProviderDraft(extractProviderPayload(content));
   const id = await insertSystemProvider(draft);
   return {
@@ -332,6 +376,7 @@ async function quickAddSystemProvider({ userId, text }) {
 
 module.exports = {
   MAX_INPUT_CHARS,
+  PARSE_TIMEOUT_MS,
   QuickAddError,
   publicErrorMessage,
   buildQuickAddPrompt,

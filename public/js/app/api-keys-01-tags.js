@@ -49,7 +49,8 @@
         maskChipLabel ? this._renderApiKeyChip(maskChipLabel, maskMode === 'on' ? 'ok' : 'muted') : '',
         quotaWarningOn ? this._renderApiKeyChip(t('额度预警'), 'warn') : '',
         crewrouterOn ? this._renderApiKeyChip('@CrewRouter', 'ok') : '',
-        hasSchedule ? this._renderApiKeyChip(t('定时'), 'info') : ''
+        hasSchedule ? this._renderApiKeyChip(t('定时'), 'info') : '',
+        key.github_oidc_enabled === true ? this._renderApiKeyChip('GitHub OIDC', 'info') : ''
       ].filter(Boolean).join('');
 
       const displayName = key.name || 'API Key';

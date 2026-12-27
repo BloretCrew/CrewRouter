@@ -447,17 +447,43 @@
       modal.promise.finally(() => {
         if (this._quickAddSystemProviderDialog === modal) this._quickAddSystemProviderDialog = null;
       });
-      const input = document.getElementById('quickAddProviderText');
-      const errorEl = document.getElementById('quickAddProviderError');
-      const cancelBtn = document.getElementById('quickAddProviderCancel');
-      const continueBtn = document.getElementById('quickAddProviderContinue');
+      const root = modal.element;
+      const input = root.querySelector('#quickAddProviderText');
+      const errorEl = root.querySelector('#quickAddProviderError');
+      const cancelBtn = root.querySelector('#quickAddProviderCancel');
+      const continueBtn = root.querySelector('#quickAddProviderContinue');
+      let busy = false;
+      let activeController = null;
+      root.addEventListener('blora-before-close', (event) => {
+        if (busy) event.preventDefault();
+      });
+      const setModalLock = (locked) => {
+        root.setAttribute('close-on-outside-click', locked ? 'false' : 'true');
+        root.setAttribute('close-on-escape', locked ? 'false' : 'true');
+      };
       const showError = (message) => {
+        if (!errorEl.isConnected) {
+          if (message) this.showToast(message, 'error');
+          return;
+        }
         errorEl.textContent = message || '';
         errorEl.style.display = message ? 'block' : 'none';
       };
-      cancelBtn.addEventListener('click', () => modal.close());
+      // 先聚焦输入框，再异步回填剪贴板内容（Safari 剪贴板授权提示会挂起 readText Promise）
+      input.focus();
+      clipboardPromise.then((pasted) => {
+        if (input.isConnected && !input.value && typeof pasted === 'string' && pasted) input.value = pasted;
+      });
+      cancelBtn.addEventListener('click', () => {
+        if (busy && activeController) {
+          activeController.abort('cancelled');
+          busy = false;
+          setModalLock(false);
+        }
+        modal.close();
+      });
       continueBtn.addEventListener('click', async () => {
-        if (continueBtn.disabled) return;
+        if (busy || continueBtn.disabled) return;
         const text = input.value.trim();
         if (!text) {
           showError(t('请粘贴供应商信息'));
@@ -465,28 +491,47 @@
           return;
         }
         showError('');
+        busy = true;
+        setModalLock(true);
         setButtonLoading(continueBtn, t('解析并添加中...'));
-        cancelBtn.disabled = true;
         input.disabled = true;
+        cancelBtn.textContent = t('取消并关闭');
+        const controller = new AbortController();
+        activeController = controller;
+        let timedOut = false;
+        const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 100000);
         try {
+          const headers = typeof this._csrfHeaders === 'function'
+            ? await this._csrfHeaders({ 'Content-Type': 'application/json' })
+            : { 'Content-Type': 'application/json' };
           const response = await fetch('/api/admin/providers/quick-add', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text })
+            headers,
+            body: JSON.stringify({ text }),
+            signal: controller.signal
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || t('添加失败'));
+          if (!response.ok) throw new Error(data.error || `${t('添加失败')}（HTTP ${response.status}）`);
           if (!data.id) throw new Error(t('添加失败'));
+          busy = false;
+          setModalLock(false);
           modal.close();
           this.showToast(`${data.name || t('供应商')}${t('已添加到系统')}`, 'success');
           this.showQuickAddedProviderModels(data.id, data.name);
         } catch (error) {
-          showError(error.message || t('添加失败'));
+          if (controller.signal.aborted && !timedOut) return;
+          showError(timedOut ? t('解析超时，请稍后重试') : (error.message || t('添加失败')));
         } finally {
-          clearButtonLoading(continueBtn);
-          cancelBtn.disabled = false;
-          input.disabled = false;
+          clearTimeout(timeoutId);
+          if (activeController === controller) activeController = null;
+          if (busy) busy = false;
+          setModalLock(false);
+          if (continueBtn.isConnected) {
+            clearButtonLoading(continueBtn);
+            cancelBtn.textContent = t('取消');
+            input.disabled = false;
+          }
         }
       });
       input.addEventListener('keydown', (event) => {
@@ -495,25 +540,23 @@
           continueBtn.click();
         }
       });
-      const pasted = await clipboardPromise;
-      if (input.isConnected && !input.value && typeof pasted === 'string') input.value = pasted;
-      if (input.isConnected) input.focus();
     },
 
     showQuickAddedProviderModels(providerId, providerName) {
-      if (!this.user?.isAdmin) return;
+      if (!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local')) return;
       return ProviderModelPicker.open({
         providerId,
         providerName,
         addOnly: true,
         showToast: (message, type) => this.showToast(message, type),
+        getHeaders: (extra) => typeof this._csrfHeaders === 'function' ? this._csrfHeaders(extra) : Promise.resolve(extra),
         onChanged: () => this.loadModelLibrary(),
         onAddedModels: models => this.showQuickAddedModelsTeams(models)
       });
     },
 
     async showQuickAddedModelsTeams(addedModels) {
-      if (!this.user?.isAdmin || this.instance?.edition !== 'team' || this.instance?.capabilities?.teamAdmin === false) return;
+      if (!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') || this.instance?.edition !== 'team' || this.instance?.capabilities?.teamAdmin === false) return;
       const modelIds = [...new Set(addedModels.map(model => String(model.id)))];
       const modal = Dialog.showModal({
         title: t('添加到 Team'),
@@ -571,7 +614,7 @@
           const result = checkbox.parentElement.querySelector('[data-team-result]'); result.textContent = t('添加中...');
           try {
             const res = await fetch(`/api/admin/teams/${encodeURIComponent(checkbox.getAttribute('value'))}/models/batch`, {
-              method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+              method: 'POST', credentials: 'same-origin', headers: await this._csrfHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify({ enabled: true, modelIds })
             });
             const data = await res.json();

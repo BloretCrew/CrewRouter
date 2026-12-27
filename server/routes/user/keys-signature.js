@@ -343,7 +343,9 @@ router.get('/api-keys/:id/config', requireAuth, async (req, res) => {
         ANTHROPIC_DEFAULT_OPUS_MODEL: modelName
       },
       model: modelName,
-      effortLevel: 'high'
+      effortLevel: 'high',
+      includeCoAuthoredBy: false,
+      attribution: { commit: '', pr: '', sessionUrl: false }
     };
 
     res.json(claudeConfig);

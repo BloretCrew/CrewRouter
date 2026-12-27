@@ -14,6 +14,9 @@ const PROVIDER_LABELS = {
   linuxdo: 'LinuxDo',
   discord: 'Discord',
   microsoft: 'Microsoft',
+  qq: 'QQ',
+  wechat: '微信',
+  dingtalk: '钉钉',
 };
 
 function providerLabel(provider) {

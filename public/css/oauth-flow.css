@@ -1,0 +1,542 @@
+/* OAuth 授权 / 设备授权极简壳层（加载在 liquid-material.css 之后）。仅作用于 body.oc-flow-page。 */
+
+body.oc-flow-page.blora-page.lg-scope {
+  background: var(--wp-bg);
+}
+
+body.oc-flow-page .oc-flow-main {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px max(32px, env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+
+body.oc-flow-page .oc-shell.blora-card {
+  width: min(100%, 25rem);
+  max-width: 25rem;
+  margin: 0;
+  padding: 22px 24px 22px;
+  box-sizing: border-box;
+  border: 1px solid var(--lg-divider, var(--blora-color-border-subtle));
+  border-radius: 22px;
+  background: var(--lg-surface, var(--blora-color-surface-default));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 20px 48px -24px oklch(0.25 0.04 220 / 0.3), 0 1px 4px oklch(0.25 0.04 220 / 0.05);
+  color: var(--lg-fg);
+  font-family: var(--lg-font, var(--blora-font-sans));
+  line-height: 1.5;
+  isolation: isolate;
+}
+
+/* 顶栏 */
+body.oc-flow-page .oc-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+body.oc-flow-page .oc-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+body.oc-flow-page .oc-brand__logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  overflow: hidden;
+}
+body.oc-flow-page .oc-brand__logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+body.oc-flow-page .oc-brand__name {
+  color: var(--lg-fg);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+body.oc-flow-page .oc-topbar #themeToggle.blora-button {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-block-size: 30px;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--lg-fg-secondary);
+}
+body.oc-flow-page .oc-topbar #themeToggle.blora-button > [data-fluent-icon] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+body.oc-flow-page .oc-topbar #themeToggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+body.oc-flow-page .oc-shell__title {
+  margin: 0 0 18px;
+  color: var(--lg-fg);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+/* 应用 + 用户码一行（纯留白分区，不用灰底盒子） */
+body.oc-flow-page .oc-client {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+body.oc-flow-page .oc-client__main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+body.oc-flow-page .oc-client__icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px oklch(0.3 0.03 220 / 0.1);
+  overflow: hidden;
+}
+body.oc-flow-page .oc-client__icon img {
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
+}
+body.oc-flow-page .oc-client__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+body.oc-flow-page .oc-client__name {
+  color: var(--lg-fg);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+body.oc-flow-page .oc-client__desc {
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+body.oc-flow-page .oc-client__code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+body.oc-flow-page .oc-client__code-value {
+  font-family: var(--lg-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--lg-fg);
+  font-variant-numeric: tabular-nums;
+}
+body.oc-flow-page .oc-copy-btn.blora-button {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  min-block-size: 28px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--lg-fg-tertiary);
+  background: transparent;
+}
+body.oc-flow-page .oc-copy-btn.blora-button:hover,
+body.oc-flow-page .oc-copy-btn.blora-button.is-copied {
+  background: var(--lg-chip-bg);
+  color: var(--lg-accent-ink);
+}
+body.oc-flow-page .oc-copy-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 权限：单列表格感、纯细线分隔、无背景框 */
+body.oc-flow-page ul.oc-scopes,
+body.oc-flow-page .oc-shell ul.oc-scopes {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  border: 0;
+  border-top: 1px solid var(--lg-divider);
+  border-bottom: 1px solid var(--lg-divider);
+  border-radius: 0;
+  background: transparent;
+}
+body.oc-flow-page .oc-scopes > li.oc-scope-item {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--lg-fg) 6%, transparent);
+  background: transparent;
+  font-size: 13.5px;
+  line-height: 1.45;
+  list-style: none;
+}
+body.oc-flow-page .oc-scopes > li.oc-scope-item:last-child {
+  border-bottom: 0;
+}
+body.oc-flow-page .oc-scope-item__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--lg-green-ink);
+}
+body.oc-flow-page .oc-scope-item__icon svg {
+  width: 13px;
+  height: 13px;
+}
+body.oc-flow-page .oc-scope-item__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+body.oc-flow-page .oc-shell code.oc-scope-item__code {
+  flex: none;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  margin-left: auto;
+  color: var(--lg-fg-tertiary);
+  font-family: var(--lg-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+/* 字段 */
+body.oc-flow-page .oc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 0 18px;
+  min-width: 0;
+}
+body.oc-flow-page .oc-field__label {
+  display: block;
+  margin: 0;
+  padding: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+body.oc-flow-page .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+body.oc-flow-page .oc-shell select.oc-select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding-block: 6px !important;
+  padding-inline: 12px 34px !important;
+  border-radius: 10px !important;
+  background-color: var(--field) !important;
+  background-position: right 12px center !important;
+  box-shadow: none !important;
+  color: var(--lg-fg) !important;
+  font-family: var(--lg-font) !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  line-height: 24px !important;
+  text-overflow: ellipsis;
+}
+body.oc-flow-page .oc-shell input.oc-code-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 14px !important;
+  border-radius: 12px !important;
+  background: var(--field) !important;
+  font-family: var(--lg-font-mono, ui-monospace, monospace);
+  font-size: 20px !important;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--lg-fg);
+}
+body.oc-flow-page .oc-shell input.oc-code-input:focus {
+  background: var(--sheet) !important;
+  box-shadow: inset 0 0 0 1.5px var(--lg-accent), 0 0 0 3px color-mix(in oklab, var(--lg-accent) 18%, transparent) !important;
+}
+
+/* 二次验证：无面板盒子，只保留必要切换与输入框 */
+body.oc-flow-page [data-oauth-verification] {
+  display: block;
+}
+body.oc-flow-page .oc-verify-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--field, var(--lg-chip-bg));
+}
+body.oc-flow-page .oc-verify-switch .oc-verify__tab.blora-button {
+  width: auto;
+  min-width: 0;
+  min-block-size: 28px;
+  margin: 0;
+  padding: 3px 12px;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+body.oc-flow-page .oc-verify-switch .oc-verify__tab.blora-button:hover {
+  color: var(--lg-fg);
+}
+body.oc-flow-page .oc-verify-switch .oc-verify__tab.blora-button[aria-pressed="true"] {
+  background: var(--sheet, #fff) !important;
+  color: var(--lg-fg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px oklch(0.3 0.03 220 / 0.12) !important;
+}
+body.oc-flow-page .oc-totp-field {
+  margin: 0 0 14px;
+}
+body.oc-flow-page .oc-totp-field[hidden] {
+  display: none !important;
+}
+body.oc-flow-page .oc-shell input.oc-totp-input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 14px !important;
+  border-radius: 10px !important;
+  background: var(--field) !important;
+  font-family: var(--lg-font-mono, ui-monospace, monospace);
+  font-size: 19px !important;
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  text-align: center;
+  color: var(--lg-fg);
+}
+body.oc-flow-page .oc-shell input.oc-totp-input:focus {
+  background: var(--sheet) !important;
+  box-shadow: inset 0 0 0 1.5px var(--lg-accent), 0 0 0 3px color-mix(in oklab, var(--lg-accent) 18%, transparent) !important;
+}
+body.oc-flow-page .oc-shell input.oc-totp-input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--lg-red) !important;
+}
+body.oc-flow-page .oc-verify__status {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--lg-red-ink);
+}
+body.oc-flow-page .oc-verify__status:empty {
+  display: none;
+  margin-top: 0;
+}
+
+/* 第三方提示（仅第三方应用显示，纯文字行） */
+body.oc-flow-page .oc-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: -4px 0 14px;
+  color: var(--lg-orange-ink, var(--lg-fg-secondary));
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+body.oc-flow-page .oc-notice[hidden] {
+  display: none !important;
+}
+
+/* 按钮 */
+body.oc-flow-page .oc-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+body.oc-flow-page .oc-entry-form .oc-field { margin-bottom: 0; }
+body.oc-flow-page .oc-entry-form .oc-actions { margin-top: 18px; }
+body.oc-flow-page .oc-actions .blora-button {
+  min-height: 40px;
+  min-block-size: 40px !important;
+  padding-block: 8px !important;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+body.oc-flow-page .oc-actions .oc-btn-approve.blora-button,
+body.oc-flow-page .oc-actions .blora-button[data-variant="primary"] {
+  flex: 1 1 auto;
+}
+body.oc-flow-page .oc-actions .oc-btn-deny.blora-button {
+  flex: 0 0 auto;
+  min-inline-size: 88px;
+  padding-inline: 18px !important;
+}
+body.oc-flow-page .oc-actions--stack {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 22px;
+}
+body.oc-flow-page .oc-actions--stack .blora-button {
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* 结果页 */
+body.oc-flow-page .oc-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+body.oc-flow-page .oc-result__badge {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 14px;
+}
+body.oc-flow-page .oc-result__badge svg {
+  width: 36px;
+  height: 36px;
+}
+body.oc-flow-page .oc-result__badge--success {
+  color: var(--lg-green-ink);
+}
+body.oc-flow-page .oc-result__badge--denied {
+  color: var(--lg-fg-secondary);
+}
+body.oc-flow-page .oc-result__title {
+  margin: 0;
+  color: var(--lg-fg);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+body.oc-flow-page .oc-result .oc-actions {
+  align-self: stretch;
+}
+
+/* 底部（仅保留语言切换等必要控件） */
+body.oc-flow-page .oc-shell__footer {
+  display: flex;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lg-divider);
+}
+body.oc-flow-page .oc-shell__footer .blora-button {
+  min-block-size: 28px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--lg-fg-tertiary);
+  font-size: 12px;
+}
+body.oc-flow-page .auth-lang {
+  display: inline-block;
+}
+
+/* 错误与加载 */
+body.oc-flow-page .oc-error-text {
+  margin: -4px 0 0;
+  color: var(--lg-red-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+body.oc-flow-page .oc-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 0;
+  color: var(--lg-fg-secondary);
+  font-size: 13px;
+}
+body.oc-flow-page .oc-loading[hidden],
+body.oc-flow-page #ocForm[hidden],
+body.oc-flow-page .auth-error:not(.show) {
+  display: none !important;
+}
+body.oc-flow-page .oc-shell .auth-error {
+  margin-bottom: 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 480px) {
+  body.oc-flow-page .oc-flow-main {
+    align-items: flex-start;
+    padding: 12px 10px max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  body.oc-flow-page .oc-shell.blora-card {
+    padding: 18px 18px 18px;
+    border-radius: 18px;
+  }
+  body.oc-flow-page .oc-client__code-value {
+    font-size: 16px;
+  }
+}
+@media (max-width: 360px) {
+  body.oc-flow-page .oc-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  body.oc-flow-page .oc-actions .oc-btn-deny.blora-button {
+    width: 100%;
+  }
+}

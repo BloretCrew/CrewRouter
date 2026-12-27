@@ -75,6 +75,7 @@ export function renderForm(container, helpers) {
 - `window.CrewPluginRuntime` 提供 `toast`、`confirm`、`modal`、`api(pluginId, path)`、`registerCommand`、`registerI18n`、`permissionLabel`、`refreshSlots`。
 - 现有命名插槽：后台统计/模型/供应商/用量/插件页，控制台统计/模型/设置页等（见 README）。
 - 插件页面与插槽脚本加载失败只影响自身，页面切换时执行 `onCleanup`。
+- `helpers.registerModelPill(def)` 与 `window.CrewPluginRuntime.registerModelPill(pluginId, def)` 用于向模型库顶部徽章栏注册插件自定义徽章，也可以在 `plugin.json` 中用 `slots` 声明 `{ "page": "modelLibrary"（或 adminModelLibrary）, "position": "pill", "render", "entry"? }`，由 render 函数直接返回徽章描述对象（支持异步 `load` 数据源、`onClick` 回调、`fluentIcon` 等）。插件徽章会自动出现在「自定义模型库徽章」对话框中供用户开关与排序。完整字段与示例见 [`docs/plugin-model-pills.md`](../../docs/plugin-model-pills.md)。
 
 ## 插件自有路由
 

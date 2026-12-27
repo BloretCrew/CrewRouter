@@ -1566,6 +1566,43 @@
   object-fit: cover;
 }
 
+.lg-page.blora-agent-page .ba-remote-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-start: 10px;
+}
+
+.lg-page.blora-agent-page .ba-remote-image {
+  display: flex;
+  flex-direction: column;
+  max-inline-size: 320px;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--lg-card-bg);
+  text-decoration: none;
+}
+
+.lg-page.blora-agent-page .ba-remote-image__img {
+  display: block;
+  max-inline-size: 320px;
+  max-block-size: 240px;
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.lg-page.blora-agent-page .ba-remote-image__img--failed { display: none; }
+
+.lg-page.blora-agent-page .ba-remote-image__label {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--lg-text-secondary, inherit);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lg-page.blora-agent-page .ba-approval { max-inline-size: 100%; }
 
 .lg-page.blora-agent-page .ba-approval__summary {

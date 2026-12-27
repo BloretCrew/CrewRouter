@@ -119,7 +119,13 @@
         { id: 'providerTeam', label: t('供应商 · Team'), desc: t('已接入供应商与 Team 数量') },
         { id: 'binding', label: t('当前绑定'), desc: t('当前选中密钥绑定的模型') },
         { id: 'starred', label: t('星标模型'), desc: t('已收藏星标模型数量') },
-        { id: 'apiKeys', label: 'API Key', desc: t('当前账号 API Key 数量') }
+        { id: 'apiKeys', label: 'API Key', desc: t('当前账号 API Key 数量') },
+        { id: 'series', label: t('模型系列'), desc: t('当前可用模型覆盖的系列数量') },
+        { id: 'health', label: t('星标测试通过率'), desc: t('已测星标模型中的通过占比') },
+        { id: 'providers', label: t('供应商数量'), desc: t('单独展示供应商数量（不与 Team 合并）'), defaultHidden: true },
+        { id: 'teams', label: t('Team 数量'), desc: t('当前账号加入的 Team 数量'), defaultHidden: true },
+        { id: 'filters', label: t('当前筛选状态'), desc: t('当前模型库筛选条件生效数量'), defaultHidden: true },
+        { id: 'bindingKey', label: t('当前密钥'), desc: t('当前在模型库中选中的 API Key'), defaultHidden: true }
       ],
       cards: [],
       hasGoals: false
@@ -132,18 +138,74 @@
         { id: 'sysProviders', label: t('系统启用 · 供应商'), desc: t('系统启用模型与供应商数量') },
         { id: 'scope', label: t('当前作用域'), desc: t('系统全局或指定 Team 作用域') },
         { id: 'filters', label: t('筛选状态 / 系列'), desc: t('当前生效筛选项或模型系列数') },
-        { id: 'teams', label: t('TEAM 数量 / 授权'), desc: t('Team 授权模型或 Team 总数') }
+        { id: 'teams', label: t('TEAM 数量 / 授权'), desc: t('Team 授权模型或 Team 总数') },
+        { id: 'series', label: t('模型系列'), desc: t('当前可见模型覆盖的系列总数') },
+        { id: 'enabledRate', label: t('系统启用率'), desc: t('系统已启用模型占总模型比例') },
+        { id: 'unavailable', label: t('未启用模型'), desc: t('系统启用未开启的模型数量'), defaultHidden: true },
+        { id: 'gateways', label: t('上游网关'), desc: t('已接入网关总数与启用网关数'), defaultHidden: true },
+        { id: 'viewMode', label: t('当前浏览视图'), desc: t('供应商目录或模型列表视图'), defaultHidden: true },
+        { id: 'searchQuery', label: t('当前搜索词'), desc: t('模型库搜索框当前关键词'), defaultHidden: true }
       ],
       cards: [],
       hasGoals: false
     }
   };
 
+  /* ---------- 插件自定义模型库徽章注册表 ---------- */
+  const MODEL_PILL_TARGETS = ['userModelPills', 'adminModelPills'];
+  const _pluginPills = new Map();
+  let _pluginPillSeq = 0;
+  let _modelPillsNotifyTimer = null;
+  let _activeModelCustomize = null;
+
+  function normalizeModelPillTarget(value) {
+    const raw = String(value || '').trim().toLowerCase();
+    if (!raw) return '';
+    if (raw === 'both' || raw === 'all') return 'both';
+    if (['usermodelpills', 'user', 'personal', 'console', 'modellibrary', 'modelpills', 'userpills', 'models'].includes(raw)) return 'userModelPills';
+    if (['adminmodelpills', 'admin', 'team', 'adminmodellibrary', 'adminmodel', 'adminpills', 'adminmodels'].includes(raw)) return 'adminModelPills';
+    return null;
+  }
+
+  function resolveModelPillTargets(value) {
+    const norm = normalizeModelPillTarget(value);
+    if (norm === 'both') return [...MODEL_PILL_TARGETS];
+    if (norm) return [norm];
+    return [];
+  }
+
+  function defaultHiddenPillIds(schema) {
+    return (schema?.pills || []).filter((p) => p.defaultHidden === true).map((p) => p.id);
+  }
+
+  function getCustomizeSchema(key) {
+    const base = DESKTOP_SCHEMAS[key];
+    if (!base) return null;
+    if (key !== 'userModelPills' && key !== 'adminModelPills') return base;
+    const pluginItems = [..._pluginPills.values()]
+      .filter((rec) => rec.target === key)
+      .sort((a, b) => (a.priority - b.priority) || (a.seq - b.seq));
+    if (!pluginItems.length) return base;
+    return {
+      ...base,
+      pills: [
+        ...base.pills,
+        ...pluginItems.map((rec) => ({
+          id: rec.id,
+          label: rec.label || rec.localId,
+          desc: rec.desc || tr('插件扩展徽章'),
+          defaultHidden: rec.defaultHidden === true,
+          pluginId: rec.pluginId
+        }))
+      ]
+    };
+  }
+
   function defaultDesktopPrefs(key) {
-    const schema = DESKTOP_SCHEMAS[key];
+    const schema = getCustomizeSchema(key) || { pills: [] };
     return {
       pillOrder: schema.pills.map((p) => p.id),
-      hiddenPills: [],
+      hiddenPills: defaultHiddenPillIds(schema),
       hiddenCards: [],
       goalMode: 'auto',
       dailyReqGoal: 1000,
@@ -152,7 +214,7 @@
   }
 
   function loadDesktopPrefs(key) {
-    const schema = DESKTOP_SCHEMAS[key];
+    const schema = getCustomizeSchema(key);
     const base = defaultDesktopPrefs(key);
     if (!schema) return base;
     try {
@@ -160,16 +222,24 @@
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       const validPills = schema.pills.map((p) => p.id);
-      const pillOrder = Array.isArray(parsed.pillOrder)
-        ? parsed.pillOrder.filter((id) => validPills.includes(id))
-        : [];
+      const savedOrder = Array.isArray(parsed.pillOrder) ? parsed.pillOrder : [];
+      const pillOrder = savedOrder.filter((id) => validPills.includes(id));
       validPills.forEach((id) => {
         if (!pillOrder.includes(id)) pillOrder.push(id);
       });
       const hiddenPills = Array.isArray(parsed.hiddenPills)
         ? parsed.hiddenPills.filter((id) => validPills.includes(id))
         : [];
-      if (hiddenPills.length >= pillOrder.length) hiddenPills.pop();
+      // 默认隐藏的新增项（或新注册的默认隐藏插件徽章）不强行塞进已保存偏好的可见列表
+      for (const dh of defaultHiddenPillIds(schema)) {
+        if (!savedOrder.includes(dh) && !hiddenPills.includes(dh)) hiddenPills.push(dh);
+      }
+      if (hiddenPills.length >= pillOrder.length) {
+        for (let i = pillOrder.length - 1; i >= 0 && hiddenPills.length >= pillOrder.length; i--) {
+          const idx = hiddenPills.indexOf(pillOrder[i]);
+          if (idx >= 0) hiddenPills.splice(idx, 1);
+        }
+      }
 
       const validCards = schema.cards.map((c) => c.id);
       const hiddenCards = Array.isArray(parsed.hiddenCards)
@@ -187,6 +257,192 @@
     } catch (_) {
       return base;
     }
+  }
+
+  function fluentPillIcon(name, size = 18) {
+    return global.FluentIcons?.svg?.(name, size)
+      || '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="4"/></svg>';
+  }
+
+  function scheduleModelPillsRefresh() {
+    if (_modelPillsNotifyTimer) return;
+    _modelPillsNotifyTimer = setTimeout(() => {
+      _modelPillsNotifyTimer = null;
+      applyDesktopCustomize('userModelPills');
+      applyDesktopCustomize('adminModelPills');
+      document.dispatchEvent(new CustomEvent('crewrouter:model-pills-updated'));
+      if (_activeModelCustomize && _activeModelCustomize.overlay.isConnected !== false) {
+        _activeModelCustomize.refresh();
+      }
+    }, 16);
+  }
+
+  function triggerPluginPillLoad(rec) {
+    if (!rec || typeof rec.load !== 'function') return;
+    if (rec._loadState.status !== 'idle') return;
+    rec._loadState.status = 'loading';
+    Promise.resolve()
+      .then(() => rec.load({ pluginId: rec.pluginId, target: rec.target, t: tr }))
+      .then((res) => {
+        if (res && typeof res === 'object') {
+          const patch = { ...res };
+          if (patch.val === undefined && patch.value !== undefined) patch.val = patch.value;
+          rec._runtimeData = { ...(rec._runtimeData || {}), ...patch };
+        }
+        rec._loadState.status = 'done';
+        scheduleModelPillsRefresh();
+      })
+      .catch((err) => {
+        rec._loadState.status = 'done';
+        if (global.console?.warn) global.console.warn(`[model-pills] 插件徽章数据加载失败 ${rec.pluginId}/${rec.localId}:`, err);
+      });
+  }
+
+  function getPluginPillRenderItems(target) {
+    return [..._pluginPills.values()]
+      .filter((rec) => rec.target === target)
+      .sort((a, b) => (a.priority - b.priority) || (a.seq - b.seq))
+      .map((rec) => {
+        if (typeof rec.load === 'function') triggerPluginPillLoad(rec);
+        const data = rec._runtimeData || {};
+        const label = String(data.label || rec.label || rec.localId);
+        const iconOnly = Boolean(data.iconOnly !== undefined ? data.iconOnly : rec.iconOnly);
+        const item = {
+          id: rec.id,
+          icon: data.icon || rec.icon || fluentPillIcon(data.fluentIcon || rec.fluentIcon || 'puzzle-piece-20-regular'),
+          label,
+          val: String(data.val ?? data.value ?? rec.val ?? rec.value ?? '…'),
+          title: String(data.title || rec.title || (iconOnly ? label : '')),
+          iconOnly,
+          _pluginItem: true
+        };
+        if (typeof rec.onClick === 'function') item.pluginOnClick = rec.onClick;
+        else if (rec.href) item.pluginHref = String(rec.href);
+        else if (typeof rec.onClick === 'string' && rec.onClick.trim()) item.onClick = rec.onClick;
+        return item;
+      });
+  }
+
+  function ensureModelPillHost(host) {
+    if (!host || host._crModelPillDelegated) return;
+    host._crModelPillDelegated = true;
+    host.addEventListener('click', (event) => {
+      const btn = event.target.closest?.('.cr-health-pill[data-pill-id]');
+      if (!btn || !host.contains(btn)) return;
+      const item = host._crModelPillItems?.get(btn.dataset.pillId);
+      if (!item) return;
+      if (typeof item.pluginOnClick === 'function') {
+        event.preventDefault();
+        try { item.pluginOnClick(event); } catch (err) { global.console?.warn?.('[model-pills] 插件徽章点击回调失败', err); }
+      } else if (item.pluginHref) {
+        event.preventDefault();
+        const href = item.pluginHref;
+        if (/^https?:\/\//i.test(href) && href.indexOf(global.location?.origin || ' ') !== 0) global.open(href, '_blank', 'noopener');
+        else global.location.href = href;
+      }
+    });
+  }
+
+  function registerModelPill(pluginId, def) {
+    if (pluginId && typeof pluginId === 'object' && def === undefined) {
+      def = pluginId;
+      pluginId = def.pluginId;
+    }
+    if (!def || typeof def !== 'object') return () => {};
+    const pid = String(pluginId || '').trim();
+    const rawTarget = def.target || def.surface || def.page || (normalizeModelPillTarget(def.key) ? def.key : '');
+    const targets = resolveModelPillTargets(rawTarget || 'userModelPills');
+    const localId = String(def.id || (!normalizeModelPillTarget(def.key) ? def.key : '') || '').trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(pid) || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(localId) || !targets.length) {
+      global.console?.warn?.('[model-pills] 插件徽章注册参数无效', { pluginId, def });
+      return () => {};
+    }
+    const fullId = `plugin:${pid}:${localId}`;
+    const entries = [];
+    for (const target of targets) {
+      const storeKey = `${target}::${fullId}`;
+      const prev = _pluginPills.get(storeKey);
+      const priority = Number(def.priority !== undefined ? def.priority : def.order);
+      const rec = {
+        id: fullId,
+        localId,
+        pluginId: pid,
+        target,
+        label: def.label || localId,
+        desc: def.desc || def.description || '',
+        icon: typeof def.icon === 'string' ? def.icon : '',
+        fluentIcon: def.fluentIcon || def.iconName || '',
+        val: def.val !== undefined ? def.val : def.value,
+        title: def.title || '',
+        iconOnly: Boolean(def.iconOnly),
+        defaultHidden: def.defaultHidden === true,
+        priority: Number.isFinite(priority) ? priority : 0,
+        onClick: def.onClick || def.onclick,
+        href: def.href,
+        load: typeof def.load === 'function' ? def.load : null,
+        seq: prev ? prev.seq : ++_pluginPillSeq,
+        _runtimeData: prev && prev.load === def.load ? prev._runtimeData : (def.runtimeData || {}),
+        _loadState: prev && prev.load === def.load ? prev._loadState : { status: 'idle' }
+      };
+      _pluginPills.set(storeKey, rec);
+      entries.push(storeKey);
+    }
+    scheduleModelPillsRefresh();
+    return () => {
+      for (const storeKey of entries) {
+        if (_pluginPills.get(storeKey)?.id === fullId) _pluginPills.delete(storeKey);
+      }
+      scheduleModelPillsRefresh();
+    };
+  }
+
+  function unregisterModelPill(pluginId, localId, target) {
+    const pid = String(pluginId || '').trim();
+    const fullId = localId ? `plugin:${pid}:${localId}` : '';
+    const prefix = fullId || `plugin:${pid}:`;
+    const targets = target ? resolveModelPillTargets(target) : MODEL_PILL_TARGETS;
+    let removed = false;
+    for (const t of targets) {
+      for (const key of [..._pluginPills.keys()]) {
+        if (!key.startsWith(`${t}::`)) continue;
+        const rec = _pluginPills.get(key);
+        if (!rec) continue;
+        if ((fullId && rec.id === fullId) || (!fullId && rec.id.startsWith(prefix))) {
+          _pluginPills.delete(key);
+          removed = true;
+        }
+      }
+    }
+    if (removed) scheduleModelPillsRefresh();
+  }
+
+  function refreshModelPills(target, pluginId) {
+    const targets = target ? resolveModelPillTargets(target) : MODEL_PILL_TARGETS;
+    for (const rec of _pluginPills.values()) {
+      if (!targets.includes(rec.target)) continue;
+      if (pluginId && rec.pluginId !== pluginId) continue;
+      if (typeof rec.load === 'function') rec._loadState.status = 'idle';
+    }
+    scheduleModelPillsRefresh();
+  }
+
+  global.CrewRouterModelPills = {
+    register: registerModelPill,
+    unregister: unregisterModelPill,
+    refresh: refreshModelPills,
+    list(target) {
+      const targets = target ? resolveModelPillTargets(target) : MODEL_PILL_TARGETS;
+      return [..._pluginPills.values()]
+        .filter((rec) => targets.includes(rec.target))
+        .map((rec) => ({ id: rec.id, target: rec.target, pluginId: rec.pluginId, label: rec.label }));
+    }
+  };
+
+  // 兼容在徽章模块就绪前通过 plugin-runtime 排队的注册请求
+  const _queuedModelPills = Array.isArray(global.__CR_MODEL_PILL_QUEUE__) ? global.__CR_MODEL_PILL_QUEUE__ : [];
+  global.__CR_MODEL_PILL_QUEUE__ = [];
+  for (const entry of _queuedModelPills) {
+    try { registerModelPill(entry.pluginId, entry.def); } catch (_) {}
   }
 
   function saveDesktopPrefs(key, prefs) {
@@ -207,21 +463,58 @@
   }
 
   function openCustomize(key) {
-    const schema = DESKTOP_SCHEMAS[key];
+    let schema = getCustomizeSchema(key);
     if (!schema) return;
     const existing = document.getElementById('crDesktopCustomizeModal');
     if (existing) existing.remove();
 
     let draft = loadDesktopPrefs(key);
-    const pillMap = Object.fromEntries(schema.pills.map((p) => [p.id, p]));
 
     const overlay = document.createElement('div');
     overlay.id = 'crDesktopCustomizeModal';
     overlay.className = 'cr-custom-backdrop';
 
+    // 外壳只创建一次：内部重排/切换仅重绘 body，避免重播入场动画并保留对话框上的玻璃装饰节点。
+    const shellHtml = `
+      <div class="cr-custom-dialog lg-scope" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
+        <div class="cr-custom-head">
+          <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-reset="1">${esc(tr('恢复默认'))}</button>
+          <h3>${esc(tr(schema.title))}</h3>
+          <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-save="1">${esc(tr('完成'))}</button>
+        </div>
+        <div class="cr-custom-body"></div>
+      </div>`;
+    if (typeof global.setHTML === 'function') global.setHTML(overlay, shellHtml);
+    else overlay.innerHTML = shellHtml;
+
+    const dialogEl = overlay.querySelector('.cr-custom-dialog');
+    const bodyEl = overlay.querySelector('.cr-custom-body');
+
+    let closing = false;
     const close = () => {
-      overlay.remove();
+      if (closing) return;
+      closing = true;
+      if (_activeModelCustomize?.overlay === overlay) _activeModelCustomize = null;
       document.removeEventListener('keydown', onKey);
+      const reduced = prefersReducedMotion() || document.documentElement.dataset.reduceMotion === 'true';
+      if (reduced) {
+        overlay.remove();
+        return;
+      }
+      overlay.classList.add('is-closing');
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        overlay.removeEventListener('transitionend', onTransitionEnd);
+        overlay.remove();
+      };
+      const onTransitionEnd = (e) => {
+        if (e.target === dialogEl && e.propertyName === 'opacity') finish();
+      };
+      const timer = setTimeout(finish, 260);
+      overlay.addEventListener('transitionend', onTransitionEnd);
     };
     const onKey = (e) => {
       if (e.key === 'Escape') close();
@@ -229,15 +522,29 @@
     document.addEventListener('keydown', onKey);
 
     const paint = () => {
+      schema = getCustomizeSchema(key) || schema;
+      const pillMap = Object.fromEntries(schema.pills.map((p) => [p.id, p]));
+      const validIds = new Set(schema.pills.map((p) => p.id));
+      // 对话框打开期间插件徽章可能动态注册/卸载：同步进草稿，不打乱用户已调整的顺序与勾选
+      for (const id of [...draft.pillOrder]) {
+        if (!validIds.has(id)) draft.pillOrder = draft.pillOrder.filter((x) => x !== id);
+      }
+      for (const id of schema.pills.map((p) => p.id)) {
+        if (!draft.pillOrder.includes(id)) draft.pillOrder.push(id);
+      }
+      draft.hiddenPills = draft.hiddenPills.filter((id) => validIds.has(id));
       const visibleCount = draft.pillOrder.filter((id) => !draft.hiddenPills.includes(id)).length;
       const pillsHtml = draft.pillOrder.map((id, idx) => {
         const meta = pillMap[id];
         if (!meta) return '';
         const checked = !draft.hiddenPills.includes(id);
+        const pluginTag = meta.pluginId
+          ? `<span class="cr-custom-plugin-tag" title="${esc(meta.pluginId)}">${esc(tr('插件'))}</span>`
+          : '';
         return `
           <div class="cr-custom-row">
             <div class="cr-custom-row-info">
-              <strong>${esc(tr(meta.label))}</strong>
+              <strong>${esc(tr(meta.label))}${pluginTag}</strong>
               <span>${esc(tr(meta.desc))}</span>
             </div>
             <div class="cr-custom-row-ctrl">
@@ -288,28 +595,19 @@
           </div>
         </div>` : '';
 
-      const html = `
-        <div class="cr-custom-dialog lg-scope" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
-          <div class="cr-custom-head">
-            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-reset="1">${esc(tr('恢复默认'))}</button>
-            <h3>${esc(tr(schema.title))}</h3>
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-save="1">${esc(tr('完成'))}</button>
-          </div>
-          <div class="cr-custom-body">
-            <div class="cr-custom-section">
-              <h4>${esc(tr('顶部徽章显示与排序'))}</h4>
-              <div class="cr-custom-group">${pillsHtml}</div>
-            </div>
-            ${cardsHtml}
-            ${goalsHtml}
-          </div>
-        </div>`;
+      const bodyHtml = `
+        <div class="cr-custom-section">
+          <h4>${esc(tr('顶部徽章显示与排序'))}</h4>
+          <div class="cr-custom-group">${pillsHtml}</div>
+        </div>
+        ${cardsHtml}
+        ${goalsHtml}`;
 
-      if (typeof global.setHTML === 'function') global.setHTML(overlay, html);
-      else overlay.innerHTML = html;
-      document.dispatchEvent(new CustomEvent('crewrouter:glass-content', { detail: { roots: [overlay] } }));
+      if (typeof global.setHTML === 'function') global.setHTML(bodyEl, bodyHtml);
+      else bodyEl.innerHTML = bodyHtml;
+      document.dispatchEvent(new CustomEvent('crewrouter:glass-content', { detail: { roots: [bodyEl] } }));
 
-      overlay.querySelectorAll('[data-move]').forEach((btn) => {
+      bodyEl.querySelectorAll('[data-move]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.getAttribute('data-idx'));
           const target = btn.getAttribute('data-move') === 'up' ? idx - 1 : idx + 1;
@@ -322,11 +620,11 @@
       });
 
       const syncPillAvailability = () => {
-        const controls = [...overlay.querySelectorAll('[data-toggle-pill]')];
+        const controls = [...bodyEl.querySelectorAll('[data-toggle-pill]')];
         const visible = controls.filter(control => control.hasAttribute('checked')).length;
         for (const control of controls) control.toggleAttribute('disabled', visible <= 1 && control.hasAttribute('checked'));
       };
-      overlay.querySelectorAll('[data-toggle-pill], [data-toggle-card]').forEach(control => {
+      bodyEl.querySelectorAll('[data-toggle-pill], [data-toggle-card]').forEach(control => {
         const input = control.querySelector('input');
         if (input) {
           input.setAttribute('role', 'switch');
@@ -343,35 +641,36 @@
         });
       });
 
-      overlay.querySelectorAll('[data-goal-mode]').forEach((btn) => {
+      bodyEl.querySelectorAll('[data-goal-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
           draft.goalMode = btn.getAttribute('data-goal-mode') === 'custom' ? 'custom' : 'auto';
           paint();
         });
       });
 
-      overlay.querySelector('#crCustomReqGoal')?.addEventListener('input', (e) => {
+      bodyEl.querySelector('#crCustomReqGoal')?.addEventListener('input', (e) => {
         draft.dailyReqGoal = Math.max(1, parseInt(e.target.value || 1000, 10));
       });
-      overlay.querySelector('#crCustomTokGoal')?.addEventListener('input', (e) => {
+      bodyEl.querySelector('#crCustomTokGoal')?.addEventListener('input', (e) => {
         draft.dailyTokGoalK = Math.max(1, parseInt(e.target.value || 500, 10));
       });
-
-      overlay.querySelector('[data-reset]')?.addEventListener('click', () => {
-        draft = defaultDesktopPrefs(key);
-        paint();
-      });
-
-      overlay.querySelector('[data-save]')?.addEventListener('click', () => {
-        saveDesktopPrefs(key, draft);
-        close();
-        applyDesktopCustomize(key);
-      });
     };
+
+    overlay.querySelector('[data-reset]')?.addEventListener('click', () => {
+      draft = defaultDesktopPrefs(key);
+      paint();
+    });
+
+    overlay.querySelector('[data-save]')?.addEventListener('click', () => {
+      saveDesktopPrefs(key, draft);
+      applyDesktopCustomize(key);
+      close();
+    });
 
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
     });
+    _activeModelCustomize = { key, overlay, refresh: () => paint() };
     document.body.appendChild(overlay);
     paint();
   }
@@ -1626,12 +1925,12 @@
         ${list.map((it, idx) => {
           if (it.iconOnly) {
             return `
-              <button type="button" class="cr-health-pill is-icon-only" style="--cr-i:${idx}" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+              <button type="button" class="cr-health-pill is-icon-only" style="--cr-i:${idx}" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${esc(it.onClick)}"` : ''} title="${esc(it.title || '')}">
                 <span class="cr-health-pill-icon">${it.icon}</span>
               </button>`;
           }
           return `
-            <button type="button" class="cr-health-pill" style="--cr-i:${idx}" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+            <button type="button" class="cr-health-pill" style="--cr-i:${idx}" ${it.id ? `data-pill-id="${esc(it.id)}"` : ''} ${it.onClick ? `onclick="${esc(it.onClick)}"` : ''} title="${esc(it.title || '')}">
               <span class="cr-health-pill-icon">${it.icon}</span>
               <span class="cr-health-pill-meta">
                 <span class="cr-health-pill-label">${esc(it.label)}</span>
@@ -1646,6 +1945,7 @@
   function renderUserModelLibraryPills(appCtx) {
     const host = document.getElementById('userModelLibraryPills');
     if (!host || !appCtx) return;
+    ensureModelPillHost(host);
     _lastRenderCtx.userModelPills = { appCtx };
     const libData = appCtx._libraryData || {};
     const teams = Array.isArray(libData.teams) ? libData.teams : [];
@@ -1679,6 +1979,15 @@
     const starredPassPct = testedStarred.length > 0
       ? Math.round((passedStarred.length / testedStarred.length) * 100)
       : (totalModels > 0 ? Math.min(100, Math.round((seriesList.length / Math.max(seriesList.length, 1)) * 100)) : 0);
+
+    const keyLabel = activeKey
+      ? String(activeKey.name || activeKey.label || activeKey.key_name || `#${activeKey.id || ''}`)
+      : tr('未选择');
+    const shortKeyLabel = keyLabel.length > 12 ? `${keyLabel.slice(0, 11)}…` : keyLabel;
+    const isFilterActive = (v) => v !== undefined && v !== null && v !== '' && v !== 'all';
+    const userActiveFilters = (isFilterActive(appCtx.librarySearch) ? 1 : 0)
+      + ['libraryProviderFilter', 'librarySeriesFilter', 'libraryTestFilter', 'libraryProviderTagFilter', 'libraryTeamFilter']
+        .filter((k) => isFilterActive(appCtx[k])).length;
 
     const pillItems = [
       {
@@ -1727,14 +2036,66 @@
         val: `${keys.length} ${tr('个')}`,
         title: tr('管理 API Key'),
         onClick: "app.navigateTo('apiKeys')"
+      },
+      {
+        id: 'series',
+        icon: fluentPillIcon('grid-20-regular'),
+        label: tr('模型系列'),
+        val: `${seriesList.length} ${tr('个')}`,
+        title: tr('当前可用模型覆盖的系列数量'),
+        onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'health',
+        icon: miniScoreRingSvg(starredPassPct, '#10b981'),
+        label: tr('星标通过率'),
+        val: `${starredPassPct}%`,
+        title: `${tr('已测星标')} ${testedStarred.length} ${tr('个，通过')} ${passedStarred.length} ${tr('个')}`,
+        onClick: "document.getElementById('modelLibraryContent')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'providers',
+        icon: fluentPillIcon('server-20-regular'),
+        label: tr('供应商'),
+        val: `${providerIds.size} ${tr('家')}`,
+        title: tr('模型库可见供应商数量'),
+        onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'teams',
+        icon: fluentPillIcon('people-team-20-regular'),
+        label: 'Team',
+        val: `${teams.length} ${tr('个')}`,
+        title: tr('当前账号加入的 Team 数量'),
+        onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'filters',
+        icon: fluentPillIcon('options-20-regular'),
+        label: tr('筛选条件'),
+        val: userActiveFilters > 0 ? `${userActiveFilters} ${tr('项生效')}` : tr('全部模型'),
+        title: tr('当前模型库筛选条件生效数量'),
+        onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'bindingKey',
+        icon: fluentPillIcon('key-20-regular'),
+        label: tr('当前密钥'),
+        val: shortKeyLabel,
+        title: `${tr('当前选中的 API Key')}：${keyLabel}`,
+        onClick: "document.getElementById('modelLibraryBindingBar')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       }
     ];
-    const pillsHtml = renderPillsHtml(tr('模型库概览'), pillItems, 'userModelPills');
+    const pluginItems = getPluginPillRenderItems('userModelPills');
+    const allItems = [...pillItems, ...pluginItems];
+    const pillsHtml = renderPillsHtml(tr('模型库概览'), allItems, 'userModelPills');
+    const itemMap = new Map(allItems.map((item) => [item.id, item]));
+    host._crModelPillItems = itemMap;
     if (host._crModelLibraryPillsHtml === pillsHtml) return;
     const prefs = loadDesktopPrefs('userModelPills');
     const visibleItems = prefs.pillOrder
       .filter((id) => !prefs.hiddenPills.includes(id))
-      .map((id) => pillItems.find((item) => item.id === id))
+      .map((id) => itemMap.get(id))
       .filter(Boolean);
     const nav = host.firstElementChild;
     const buttons = nav ? [...nav.children].filter((child) => child.matches('.cr-health-pill[data-pill-id]')) : [];
@@ -1745,17 +2106,20 @@
         if (button.title !== (item.title || '')) button.title = item.title || '';
         if (item.onClick && button.getAttribute('onclick') !== item.onClick) {
           button.setAttribute('onclick', item.onClick);
+        } else if (!item.onClick && button.hasAttribute('onclick')) {
+          button.removeAttribute('onclick');
+        }
+        const icon = button.querySelector('.cr-health-pill-icon');
+        if (icon && icon.dataset.crPillIcon !== item.icon) {
+          icon.dataset.crPillIcon = item.icon;
+          if (typeof global.setHTML === 'function') global.setHTML(icon, item.icon);
+          else icon.innerHTML = item.icon;
         }
         if (item.iconOnly) return;
         const label = button.querySelector('.cr-health-pill-label');
         const val = button.querySelector('.cr-health-pill-val');
         if (label && label.textContent !== item.label) label.textContent = item.label;
         if (val && val.textContent !== item.val) val.textContent = item.val;
-        const icon = button.querySelector('.cr-health-pill-icon');
-        if (icon && icon.dataset.crPillIcon !== item.icon) {
-          icon.dataset.crPillIcon = item.icon;
-          setHTML(icon, item.icon);
-        }
       });
       host._crModelLibraryPillsHtml = pillsHtml;
       return;
@@ -1767,6 +2131,7 @@
   function renderAdminModelLibraryPills(libCtx) {
     const host = document.getElementById('adminModelLibraryPills');
     if (!host || !libCtx) return;
+    ensureModelPillHost(host);
     _lastRenderCtx.adminModelPills = { libCtx };
     const stats = libCtx.stats || {};
     const totalModels = Number(stats.model_count ?? stats.total_models ?? stats.models ?? 0) || 0;
@@ -1775,7 +2140,11 @@
     const teamEnabled = stats.team_enabled_count != null ? Number(stats.team_enabled_count) : null;
     const totalProviders = Number(stats.provider_count ?? libCtx.total ?? (libCtx.providers || []).length) || 0;
     const teams = Array.isArray(libCtx.teams) ? libCtx.teams : [];
-    const seriesCount = Array.isArray(libCtx.optionData?.series) ? libCtx.optionData.series.length : 0;
+    const seriesCount = Array.isArray(libCtx.optionData?.series) && libCtx.optionData.series.length
+      ? libCtx.optionData.series.length
+      : (Array.isArray(libCtx.optionData?.series_options) ? libCtx.optionData.series_options.length : 0);
+    const gateways = Array.isArray(libCtx.gateways) ? libCtx.gateways : [];
+    const enabledGateways = gateways.filter((g) => g && g.enabled !== false).length;
 
     const activeTeam = libCtx.teamId
       ? (teams.find((tm) => String(tm.id) === String(libCtx.teamId))?.name || `TEAM #${libCtx.teamId}`)
@@ -1785,12 +2154,14 @@
     const filters = libCtx.filters || {};
     const activeFilterCount = ['q', 'provider', 'series', 'tag', 'test', 'systemEnabled', 'teamEnabled']
       .filter((k) => Boolean(filters[k])).length;
+    const searchText = String(filters.q || '');
+    const shortSearch = searchText.length > 10 ? `${searchText.slice(0, 9)}…` : searchText;
 
     const availPct = totalModels > 0 ? Math.round((availableCount / totalModels) * 100) : 0;
     const sysPct = totalModels > 0 ? Math.round((systemEnabled / totalModels) * 100) : 0;
     const teamPct = teamEnabled != null && totalModels > 0 ? Math.round((teamEnabled / totalModels) * 100) : availPct;
 
-    setContainerHtml('adminModelLibraryPills', renderPillsHtml(tr('管理模型库概览'), [
+    const adminItems = [
       {
         id: 'refresh',
         iconOnly: true,
@@ -1837,8 +2208,61 @@
         val: teamEnabled != null ? `${teamEnabled.toLocaleString()} ${tr('个')}` : `${teams.length} ${tr('个')}`,
         title: tr('管理 TEAM'),
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-teams\"]')?.click()"
+      },
+      {
+        id: 'series',
+        icon: fluentPillIcon('grid-20-regular'),
+        label: tr('模型系列'),
+        val: `${seriesCount} ${tr('个')}`,
+        title: tr('当前可见模型覆盖的系列总数'),
+        onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'enabledRate',
+        icon: miniScoreRingSvg(sysPct, '#10b981'),
+        label: tr('系统启用率'),
+        val: `${sysPct}%`,
+        title: `${systemEnabled.toLocaleString()} / ${totalModels.toLocaleString()} ${tr('已系统启用')}`,
+        onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-models\"]')?.click()"
+      },
+      {
+        id: 'unavailable',
+        icon: fluentPillIcon('warning-20-regular'),
+        label: tr('未启用模型'),
+        val: `${Math.max(0, totalModels - systemEnabled).toLocaleString()} ${tr('个')}`,
+        title: tr('未开启系统启用的模型数量'),
+        onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'gateways',
+        icon: fluentPillIcon('globe-20-regular'),
+        label: tr('上游网关'),
+        val: `${enabledGateways} / ${gateways.length}`,
+        title: `${tr('启用网关')} ${enabledGateways} · ${tr('全部网关')} ${gateways.length}`,
+        onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'viewMode',
+        icon: fluentPillIcon('eye-20-regular'),
+        label: tr('当前视图'),
+        val: libCtx.viewMode === 'models' ? tr('模型列表') : tr('供应商'),
+        title: libCtx.viewMode === 'models' ? tr('当前为模型列表视图') : tr('当前为供应商目录视图'),
+        onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        id: 'searchQuery',
+        icon: fluentPillIcon('search-20-regular'),
+        label: tr('搜索词'),
+        val: shortSearch || tr('无'),
+        title: searchText ? `${tr('当前搜索词')}：${searchText}` : tr('当前未设置搜索关键词'),
+        onClick: "document.querySelector('#adminModelLibraryFilters input[type=search], #adminModelLibraryFilters input')?.focus()"
       }
-    ], 'adminModelPills'));
+    ];
+    const allItems = [...adminItems, ...getPluginPillRenderItems('adminModelPills')];
+    const itemMap = new Map(allItems.map((item) => [item.id, item]));
+    host._crModelPillItems = itemMap;
+    host._crModelLibraryPillsHtml = renderPillsHtml(tr('管理模型库概览'), allItems, 'adminModelPills');
+    setContainerHtml('adminModelLibraryPills', host._crModelLibraryPillsHtml);
   }
 
   global.CrewRouterStatsBento = {

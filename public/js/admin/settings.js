@@ -68,6 +68,21 @@
       get description() { return t('使用 Microsoft 账号登录'); },
       iconMarkup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F25022" d="M2 2h10v10H2z"/><path fill="#7FBA00" d="M14 2h8v10h-8z"/><path fill="#00A4EF" d="M2 14h10v8H2z"/><path fill="#FFB900" d="M14 14h8v8h-8z"/></svg>',
     },
+    qq: {
+      get label() { return t('QQ 登录'); },
+      get description() { return t('使用 QQ 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#12B7F5"/><ellipse cx="12" cy="14.5" rx="4.2" ry="5.2" fill="#fff"/><circle cx="12" cy="8.6" r="3.3" fill="#fff"/><circle cx="10.9" cy="8.4" r="0.55" fill="#1c1c1c"/><circle cx="13.1" cy="8.4" r="0.55" fill="#1c1c1c"/><ellipse cx="12" cy="9.6" rx="1.1" ry="0.65" fill="#F5A623"/></svg>',
+    },
+    wechat: {
+      get label() { return t('微信 登录'); },
+      get description() { return t('使用 微信 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9.5" r="6.5" fill="#07C160"/><circle cx="15.5" cy="14.5" r="5.5" fill="#06AD56"/><circle cx="6.8" cy="8.6" r="0.9" fill="#fff"/><circle cx="11.2" cy="8.6" r="0.9" fill="#fff"/><circle cx="13.8" cy="13.7" r="0.8" fill="#fff"/><circle cx="17.2" cy="13.7" r="0.8" fill="#fff"/></svg>',
+    },
+    dingtalk: {
+      get label() { return t('钉钉 登录'); },
+      get description() { return t('使用 钉钉 账号登录'); },
+      iconMarkup: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"/><path d="M17.5 7.2c-.4-.3-4.6 1-6.9 2.1l-2.8-1.2c-.4-.2-.8.1-.7.5l.5 2.3 1.5.6-1.4 2.2c-.2.3.1.7.4.5l3-1.3.7.5-1.5 2.8c-.2.4.2.8.5.5l7.2-6.2c.4-.4.1-1.1-.5-1z" fill="#fff"/></svg>',
+    },
   };
 
   function authLoginMethodIcon(provider) {
@@ -89,6 +104,9 @@
     github: 'loadGithubLoginSettings',
     discord: 'loadDiscordLoginSettings',
     microsoft: 'loadMicrosoftLoginSettings',
+    qq: 'loadQQLoginSettings',
+    wechat: 'loadWeChatLoginSettings',
+    dingtalk: 'loadDingTalkLoginSettings',
   };
 
   document.addEventListener('i18n:ready', () => {
@@ -596,6 +614,10 @@
             this.loadGithubLoginSettings?.(),
             this.loadDiscordLoginSettings?.(),
             this.loadMicrosoftLoginSettings?.(),
+            this.loadQQLoginSettings?.(),
+            this.loadWeChatLoginSettings?.(),
+            this.loadDingTalkLoginSettings?.(),
+            this.loadGithubActionsOidcSettings?.(),
             this.loadOAuthClients?.(),
           ]);
         } else if (category === 'agent') {
@@ -1395,6 +1417,9 @@
     loadGithubLoginSettings() { return this._loadFederatedLoginSettings('github', 'github'); },
     loadDiscordLoginSettings() { return this._loadFederatedLoginSettings('discord', 'discord'); },
     loadMicrosoftLoginSettings() { return this._loadFederatedLoginSettings('microsoft', 'microsoft'); },
+    loadQQLoginSettings() { return this._loadFederatedLoginSettings('qq', 'qq'); },
+    loadWeChatLoginSettings() { return this._loadFederatedLoginSettings('wechat', 'wechat'); },
+    loadDingTalkLoginSettings() { return this._loadFederatedLoginSettings('dingtalk', 'dingtalk'); },
 
     _authLoginMethodSnapshot(provider) {
       this._authLoginMethodData = this._authLoginMethodData || {};
@@ -1584,6 +1609,9 @@
           github: () => this.saveGithubLoginSettings(),
           discord: () => this.saveDiscordLoginSettings(),
           microsoft: () => this.saveMicrosoftLoginSettings(),
+          qq: () => this.saveQQLoginSettings(),
+          wechat: () => this.saveWeChatLoginSettings(),
+          dingtalk: () => this.saveDingTalkLoginSettings(),
         };
         saveButton.disabled = true;
         setButtonLoading(saveButton, t('保存中…'));
@@ -1648,7 +1676,7 @@
         alert(t('启用 LinuxDo 登录时必须填写 Client Secret'));
         return;
       }
-      for (const secretProvider of ['discord', 'microsoft']) {
+      for (const secretProvider of ['discord', 'microsoft', 'qq', 'wechat', 'dingtalk']) {
         if (payload.enabled && provider === secretProvider && !payload.clientSecret && !this[`_${secretProvider}HasSecret`]) {
           alert(t('启用登录时必须填写 Client Secret'));
           return;
@@ -1738,6 +1766,15 @@
     saveMicrosoftLoginSettings() {
       return this._saveFederatedLoginSettings('microsoft', 'microsoft', [{ id: 'microsoftClientId', key: 'clientId' }, { id: 'microsoftClientSecret', key: 'clientSecret' }]);
     },
+    saveQQLoginSettings() {
+      return this._saveFederatedLoginSettings('qq', 'qq', [{ id: 'qqClientId', key: 'clientId' }, { id: 'qqClientSecret', key: 'clientSecret' }]);
+    },
+    saveWeChatLoginSettings() {
+      return this._saveFederatedLoginSettings('wechat', 'wechat', [{ id: 'wechatClientId', key: 'clientId' }, { id: 'wechatClientSecret', key: 'clientSecret' }]);
+    },
+    saveDingTalkLoginSettings() {
+      return this._saveFederatedLoginSettings('dingtalk', 'dingtalk', [{ id: 'dingtalkClientId', key: 'clientId' }, { id: 'dingtalkClientSecret', key: 'clientSecret' }]);
+    },
 
     // 渲染可用模型列表标签
     renderModelList() {
@@ -1810,6 +1847,113 @@
           btn.disabled = false;
           clearButtonLoading(btn, t('保存飞书配置'));
         }
+      }
+    },
+
+    _applyGithubActionsOidcView(data) {
+      const setVal = (id, value) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; };
+      const enabledEl = document.getElementById('crGhOidcEnabled');
+      if (enabledEl) enabledEl.checked = data.enabled === true;
+      setVal('crGhOidcUserId', data.userId);
+      const events = Array.isArray(data.eventNames) ? data.eventNames : [];
+      document.querySelectorAll('input[name="crGhOidcEvent"]').forEach(el => {
+        el.checked = events.includes(el.value);
+      });
+      const joinLines = value => (Array.isArray(value) ? value : []).join('\n');
+      setVal('crGhOidcRepositories', joinLines(data.repositories));
+      setVal('crGhOidcRefs', joinLines(data.refs));
+      setVal('crGhOidcWorkflows', joinLines(data.workflows));
+      setVal('crGhOidcSubjects', joinLines(data.subjects));
+      setVal('crGhOidcRateLimit', data.rateLimit || '');
+
+      const sourceEl = document.getElementById('crGhOidcSource');
+      if (sourceEl) {
+        sourceEl.textContent = data.source === 'settings'
+          ? t('当前配置来源：数据库设置（后台已保存，优先于 config.json）')
+          : t('当前配置来源：config.json / 环境变量（后台尚未保存覆盖）');
+      }
+      const statusEl = document.getElementById('crGhOidcStatus');
+      if (statusEl) {
+        statusEl.textContent = data.active
+          ? t('状态：策略有效，换 token 接口（/oauth/github-actions）已开放')
+          : t('状态：策略未生效（未启用，或白名单/publicOrigin 不完整）。未生效时兑换接口返回 404。');
+        statusEl.style.color = data.active ? 'var(--success, #16a34a)' : 'var(--muted-foreground)';
+      }
+      const originEl = document.getElementById('crGhOidcOriginInfo');
+      if (originEl) {
+        originEl.textContent = data.publicOrigin
+          ? `publicOrigin: ${data.publicOrigin}\naudience: ${data.audience}\nendpoint: POST ${data.publicOrigin}/oauth/github-actions`
+          : t('未配置 app.publicOrigin（或 CR_APP_PUBLIC_ORIGIN）。启用前请先配置 HTTPS 公网地址。');
+        originEl.style.whiteSpace = 'pre-line';
+      }
+    },
+
+    async loadGithubActionsOidcSettings() {
+      try {
+        const response = await fetch('/api/admin/github-actions-oidc', { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) return;
+        this._applyGithubActionsOidcView(await response.json());
+      } catch (_) {
+        // OIDC settings are optional; keep the settings page usable on failure.
+      }
+    },
+
+    async saveGithubActionsOidcSettings() {
+      const button = document.getElementById('crGhOidcSaveBtn');
+      if (button?.disabled) return;
+      if (button) button.disabled = true;
+      try {
+        const valueOf = id => document.getElementById(id)?.value || '';
+        const linesOf = id => valueOf(id).split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+        const eventNames = Array.from(document.querySelectorAll('input[name="crGhOidcEvent"]:checked')).map(el => el.value);
+        const body = {
+          enabled: document.getElementById('crGhOidcEnabled')?.checked === true,
+          userId: valueOf('crGhOidcUserId').trim(),
+          eventNames,
+          repositories: linesOf('crGhOidcRepositories'),
+          refs: linesOf('crGhOidcRefs'),
+          workflows: linesOf('crGhOidcWorkflows'),
+          subjects: linesOf('crGhOidcSubjects'),
+          rateLimit: valueOf('crGhOidcRateLimit').trim(),
+        };
+        const response = await fetch('/api/admin/github-actions-oidc', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          alert(data.error || t('保存失败'));
+          return;
+        }
+        this._applyGithubActionsOidcView(data);
+        alert(t('设置已保存，立即生效'));
+      } catch (err) {
+        console.error(t('保存 GitHub Actions OIDC 配置失败:'), err);
+        alert(t('保存失败'));
+      } finally {
+        if (button) button.disabled = false;
+      }
+    },
+
+    async resetGithubActionsOidcSettings() {
+      if (!confirm(t('确定清除后台保存的 OIDC 配置，恢复使用 config.json / 环境变量配置吗？'))) return;
+      try {
+        const response = await fetch('/api/admin/github-actions-oidc', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          alert(data.error || t('操作失败'));
+          return;
+        }
+        this._applyGithubActionsOidcView(data);
+        alert(t('已恢复使用 config.json / 环境变量配置'));
+      } catch (err) {
+        console.error(t('恢复 GitHub Actions OIDC 配置失败:'), err);
+        alert(t('操作失败'));
       }
     },
 

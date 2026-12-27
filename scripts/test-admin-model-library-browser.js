@@ -331,14 +331,14 @@ async function main() {
       state.reset();
       await check(`${p} 页面、零模型供应商与布局`, async () => {
         await navigate(width); await expect("document.querySelectorAll('.aml-provider').length === 2", '应显示包括零模型在内的两个供应商');
-        await expect("!!document.querySelector('.model-library-header') && !!document.querySelector('.ml-model-filter-bar') && !!document.querySelector('.model-library-binding-bar') && !!document.querySelector('.model-library-provider-header')", '后台应使用控制台模型库区块与供应商结构');
+        await expect("!!document.querySelector('.model-library-header') && !!document.querySelector('.ml-filter-shell') && !!document.querySelector('.model-library-binding-bar') && !!document.querySelector('.model-library-provider-header')", '后台应使用控制台模型库区块与供应商结构');
         await expand('fixture-empty'); await expect("document.querySelector('[data-provider=" + JSON.stringify('fixture-empty') + "] .aml-model-grid').textContent.includes('暂无')", '零模型供应商不应被渲染为模型');
         await expect('document.documentElement.scrollWidth <= innerWidth + 1', '页面横向溢出');
       });
       await check(`${p} TEAM A/B 单开关、选择与授权隔离`, async () => {
         await navigate(width); await cdp.click('[data-action="team"][data-team="1"]'); await loaded(); await expand();
         await expect(`!!document.querySelector('${switchModel}')`, '模型展开未返回真实 model_id（检查 view/mode 契约）');
-        await expect("!!document.querySelector('.model-library-item .model-library-item-info .model-library-item-name') && !!document.querySelector('.model-library-item-price') && !document.querySelector('[data-action=bind-model]')", '控制台模型条目应适配为后台操作，不提供 Key 绑定');
+        await expect("!!document.querySelector('.model-library-item .model-library-item-info .model-library-item-name') && !!document.querySelector('.model-library-item-price, .ml-mult-value') && !document.querySelector('[data-action=bind-model]')", '控制台模型条目应适配为后台操作，不提供 Key 绑定');
         await expect(`document.querySelector('${switchModel}').getAttribute('aria-checked') === 'false'`, 'A 未授权应关闭');
         const before = state.writes.length; await cdp.click('[data-select="fixture-model"]'); assert.equal(state.writes.length, before, '勾选不能授权');
         await cdp.click(switchModel); await cdp.wait("document.querySelector('.aml-notice')?.textContent.includes('已启用')"); assert.equal(state.grants[1], true); assert.equal(state.grants[2], true);
@@ -358,16 +358,17 @@ async function main() {
         assert.equal(state.grants[2], false); assert.equal(state.grants[1], false, '关闭 B 不应修改 A'); assert.equal(state.writes.at(-1).result.cleared_keys, 1);
       });
       await check(`${p} 搜索与供应商筛选请求`, async () => {
-        await navigate(width); const before = state.requests.length; await cdp.fill('[data-filter="q"]', 'missing-model');
+        await navigate(width); const before = state.requests.length; await cdp.fill('blora-search[data-ml-filter="q"]', 'missing-model');
         await cdp.wait("document.querySelector('.aml-directory').getAttribute('aria-busy') === 'false' && adminApp.modelLibrary.filters.q === 'missing-model'"); await sleep(350);
         assert.ok(state.requests.slice(before).some(r => r.url.includes('q=missing-model')));
-        await cdp.click('.aml-more-filters > summary'); await cdp.click('[data-action="reset"]'); await loaded();
-        await select('[data-filter="provider"]', 'fixture-empty'); await loaded(); await expect("document.querySelectorAll('.aml-provider').length === 1 && !!document.querySelector('[data-provider=" + JSON.stringify('fixture-empty') + "]')", '供应商筛选应限制目录');
+        await cdp.click('button[data-ml-action="reset"]'); await loaded();
+        await cdp.click('button[data-ml-action="toggle-more"]'); await sleep(250);
+        await select('blora-select[data-ml-filter="provider"]', 'fixture-empty'); await loaded(); await expect("document.querySelectorAll('.aml-provider').length === 1 && !!document.querySelector('[data-provider=" + JSON.stringify('fixture-empty') + "]')", '供应商筛选应限制目录');
       });
       await check(`${p} 测试筛选与排序符合后端契约`, async () => {
-        await navigate(width); await cdp.click('.aml-more-filters > summary'); await select('[data-filter="test"]', 'pass');
+        await navigate(width); await cdp.click('button[data-ml-action="toggle-more"]'); await sleep(250); await select('blora-select[data-ml-filter="test"]', 'pass');
         await expect("!document.querySelector('.aml-directory').textContent.includes('加载失败')", '测试成功筛选传值必须是 pass（不是 ok）');
-        await cdp.click('[data-action="reset"]'); await select('[data-filter="sort"]', 'price_asc');
+        await cdp.click('button[data-ml-action="reset"]'); await loaded(); await select('blora-select[data-ml-filter="sort"]', 'price_asc');
         await expect("!document.querySelector('.aml-directory').textContent.includes('加载失败')", '排序值必须在后端允许列表内');
       });
       await check(`${p} 全部模型系统开关`, async () => {
@@ -376,13 +377,13 @@ async function main() {
         assert.equal(state.writes.at(-1).url, '/api/admin/models/batch-update');
       });
       await check(`${p} 模型编辑保存`, async () => {
-        await navigate(width); await expand(); await cdp.click('[data-action="edit-model"][data-id="fixture-model"]');
+        await navigate(width); await expand(); await cdp.click('.aml-card-actions .ml-library-more-trigger'); await sleep(250); await cdp.click('.aml-card-actions .blora-dropdown__item[data-value*="edit-model"]');
         await cdp.wait("document.getElementById('addModelModal').hasAttribute('open')"); await cdp.fill('#modelAlias', `Edited ${width}`); await cdp.click('#saveModelBtn');
         await cdp.wait("!document.getElementById('addModelModal').hasAttribute('open')"); assert.equal(state.models[0].alias, `Edited ${width}`);
         await cdp.wait(`document.querySelector('[data-model="fixture-model"]')?.textContent.includes('Edited ${width}')`);
       });
       await check(`${p} 新建 TEAM`, async () => {
-        await navigate(width); await cdp.click('.aml-header .library-more-trigger'); await sleep(250);
+        await navigate(width); await cdp.click('.aml-header .ml-library-more-trigger'); await sleep(250);
         await cdp.click('.aml-header .blora-dropdown__item[data-value*="manage-teams"]');
         await cdp.wait("!document.getElementById('adminLibraryManager').hidden");
         await cdp.click('#createTeamBtn'); await cdp.wait("!!document.getElementById('teamNameInput')"); await cdp.fill('#teamNameInput', `Created ${width}`); await cdp.fill('#teamDescInput', 'Memory only'); await cdp.click('#confirmCreateTeam');
@@ -413,12 +414,13 @@ async function main() {
       await check(`${width} 批量当前筛选与供应商授权`, async () => {
         await navigate(width); await cdp.click('[data-team="1"]'); await loaded();
         await cdp.fill('[data-filter="q"]', 'Alpha'); await sleep(450); await loaded();
-        await cdp.click('.aml-batch-entry .library-more-trigger'); await sleep(250);
+        await cdp.click('[data-select="fixture-model"]'); await sleep(150);
+        await cdp.click('.aml-batch-entry .ml-library-more-trigger'); await sleep(250);
         await cdp.click('.aml-batch-entry .blora-dropdown__item[data-value*="enable-filtered"]');
         await confirm(true);
         await cdp.wait("document.querySelector('.aml-notice')?.textContent.includes('已启用')");
         assert.equal(state.grants[1], true); assert.equal(state.writes.at(-1).url, '/api/admin/teams/1/models/batch');
-        const providerMenu = '.aml-provider[data-provider="fixture-provider"] .library-more-trigger';
+        const providerMenu = '.aml-provider[data-provider="fixture-provider"] .ml-library-more-trigger';
         await cdp.click(providerMenu); await sleep(250);
         await cdp.click('.aml-provider[data-provider="fixture-provider"] .blora-dropdown__item[data-value*="disable-provider"]');
         await confirm(true);
@@ -445,7 +447,7 @@ async function main() {
     }
     await check('目录与模型加载失败真实重试', async () => {
       await navigate(1440); state.failView = 'providers';
-      await cdp.click('.aml-header .library-more-trigger'); await sleep(250);
+      await cdp.click('.aml-header .ml-library-more-trigger'); await sleep(250);
       await cdp.click('.aml-header .blora-dropdown__item[data-value*="refresh"]');
       await cdp.wait("document.querySelector('.aml-directory').textContent.includes('Intentional library failure')");
       await cdp.click('.aml-directory [data-action="refresh"]'); await loaded();
@@ -497,7 +499,7 @@ async function main() {
       await loaded(); await expect("document.querySelector('[data-provider=fixture-provider]').textContent.includes('供应商已关闭')", '关闭状态可见');
       await cdp.click('[data-action="toggle-provider"][data-id="fixture-provider"]');
       await cdp.wait("document.querySelector('[data-action=\"toggle-provider\"][data-id=\"fixture-provider\"]')?.getAttribute('aria-checked') === 'true'"); assert.equal(state.providerEnabled, true);
-      const providerMenu = '.aml-provider[data-provider="fixture-provider"] .library-more-trigger';
+      const providerMenu = '.aml-provider[data-provider="fixture-provider"] .ml-library-more-trigger';
       const beforePing = state.requests.length;
       await cdp.click(providerMenu); await sleep(250);
       await cdp.click('.aml-provider[data-provider="fixture-provider"] .blora-dropdown__item[data-value*="test-provider"]'); await sleep(500);

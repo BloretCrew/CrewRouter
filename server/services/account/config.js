@@ -84,6 +84,27 @@ const DEFAULT_AUTH_PROVIDERS = Object.freeze({
     email_collision: 'require_proof',
     force_password_setup: true,
   },
+  qq: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: false,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
+  wechat: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: false,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
+  dingtalk: {
+    enabled: false,
+    signup: 'invite',
+    require_verified_email: false,
+    email_collision: 'require_proof',
+    force_password_setup: true,
+  },
 });
 
 const DEFAULT_ACCOUNT_ONBOARDING = Object.freeze({

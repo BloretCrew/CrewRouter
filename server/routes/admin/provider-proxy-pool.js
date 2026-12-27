@@ -228,7 +228,7 @@ router.get('/settings', requireAuth, requireAdmin, async (req, res) => {
         hasClientSecret: !!settings.linuxdo_login.clientSecret,
       };
     }
-    for (const provider of ['github', 'discord', 'microsoft']) {
+    for (const provider of ['github', 'discord', 'microsoft', 'qq', 'wechat', 'dingtalk']) {
       const key = `${provider}_login`;
       if (settings[key] && typeof settings[key] === 'object') {
         settings[key] = {

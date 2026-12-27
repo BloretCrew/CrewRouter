@@ -245,11 +245,24 @@
     editor();
     return true;
   }
+  let imagePreview = null;
   function editor() {
     $('Editor').hidden = !file;
+    const isImage = Boolean(file?.imageUrl);
+    if (!imagePreview) {
+      imagePreview = document.createElement('img');
+      imagePreview.id = 'baRpImagePreview';
+      imagePreview.alt = '';
+      imagePreview.hidden = true;
+      $('Editor').append(imagePreview);
+    }
+    imagePreview.hidden = !isImage;
+    imagePreview.src = isImage ? file.imageUrl : '';
+    if (isImage) imagePreview.onerror = () => hint(t('图片加载失败，请确认连接器在线且版本已升级。'));
+    $('Contents').hidden = isImage;
     $('Contents').value = file?.text || '';
     $('Contents').readOnly = !supports('files.write');
-    $('Save').hidden = $('Contents').readOnly;
+    $('Save').hidden = isImage || $('Contents').readOnly;
     editorStatus();
   }
   function editorStatus() {
@@ -331,6 +344,12 @@
     if (active !== 'files' || panel.hidden) await open('files');
     if (origin !== session || active !== 'files' || !view || !discard()) return;
     return task(async v => {
+      const isRasterImage = /\.(?:png|jpe?g|webp|gif)$/i.test(path);
+      if (isRasterImage && supports('files.binary')) {
+        file = { path, imageUrl: `/api/connectors${v.base}/files/image?path=${enc(path)}`, text: '', original: '' };
+        editor();
+        return;
+      }
       const before = file?.text;
       const { contents, revision } = await api(v, `${v.base}/files/content?path=${enc(path)}`);
       if (before !== file?.text && !discard()) return;

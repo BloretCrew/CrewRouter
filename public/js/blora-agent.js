@@ -245,6 +245,25 @@
       clearTimeout(timer);
     }
   }
+  function isSafeWorkspaceImagePath(value) {
+    return typeof value === 'string' && value.length > 0 && value.length <= 1024
+      && !value.includes('\\') && !value.includes('\0') && !value.startsWith('/')
+      && value.split('/').every(segment => segment && segment !== '.' && segment !== '..')
+      && /\.(?:png|jpe?g|webp|gif)$/i.test(value);
+  }
+
+  function extractWorkspaceImagePaths(text) {
+    const found = String(text || '').match(/\.blora\/(?:images|attachments)\/[A-Za-z0-9_-]+\/[0-9a-f]{16,64}\.(?:png|jpe?g|webp|gif)/gi) || [];
+    return [...new Set(found)].slice(0, 12);
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('error', event => {
+      const target = event.target;
+      if (target?.classList?.contains('ba-remote-image__img')) target.classList.add('ba-remote-image__img--failed');
+    }, true);
+  }
+
   function normalizeAttachmentList(list) {
     if (!Array.isArray(list)) return [];
     return list.map(item => {
@@ -257,6 +276,7 @@
         byte_size: Number(item.byte_size ?? item.bytes ?? 0) || 0,
       };
       if (item.dataUrl) meta.dataUrl = item.dataUrl;
+      if (isSafeWorkspaceImagePath(item.path)) meta.path = item.path;
       return meta;
     }).filter(Boolean);
   }
@@ -1727,18 +1747,49 @@
       this.renderAttachments();
     },
 
+    connectorImageUrl(path) {
+      if (!this.localThreadId || !isSafeWorkspaceImagePath(path)) return '';
+      return `/api/connectors/threads/${encodeURIComponent(this.localThreadId)}/files/image?path=${encodeURIComponent(path)}`;
+    },
+
+    previewableImageUrl(item) {
+      if (!item || (item.kind !== 'image' && !/^image\//.test(item.mime || ''))) return '';
+      if (typeof item.dataUrl === 'string'
+        && /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(item.dataUrl)) return item.dataUrl;
+      return isSafeWorkspaceImagePath(item.path) ? this.connectorImageUrl(item.path) : '';
+    },
+
+    messageImageGallery(attachments, text) {
+      const images = [];
+      const seen = new Set();
+      const push = (url, label) => {
+        if (!url || seen.has(url)) return;
+        seen.add(url);
+        images.push({ url, label: label || t('图片') });
+      };
+      for (const item of Array.isArray(attachments) ? attachments : []) {
+        push(this.previewableImageUrl(item), item?.filename || item?.name || '');
+      }
+      for (const path of extractWorkspaceImagePaths(text)) {
+        push(this.connectorImageUrl(path), path.split('/').pop());
+      }
+      const list = images.slice(0, 16);
+      if (!list.length) return '';
+      return `<div class="ba-remote-images">${list.map(entry => `<a class="ba-remote-image" href="${Dom.escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer" title="${Dom.escapeHtml(entry.label)}">`
+        + `<img class="ba-remote-image__img" src="${Dom.escapeHtml(entry.url)}" alt="${Dom.escapeHtml(entry.label)}" loading="lazy">`
+        + `<span class="ba-remote-image__label">${Dom.escapeHtml(entry.label)}</span></a>`).join('')}</div>`;
+    },
+
     messageAttachmentsHtml(attachments) {
       if (!Array.isArray(attachments) || !attachments.length) return '';
       return `<div class="ba-message-attachments">${attachments.map(item => {
         const id = Number(item.id);
         const label = item.filename || `#${id}`;
-        const preview = item.kind === 'image' && typeof item.dataUrl === 'string'
-          && /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(item.dataUrl)
-          ? item.dataUrl : '';
+        const preview = this.previewableImageUrl(item);
         if (preview) {
-          return `<span class="ba-message-attachment ba-message-attachment--image" title="${Dom.escapeHtml(label)}">`
-            + `<img class="ba-message-attachment__thumb" src="${Dom.escapeHtml(preview)}" alt="${Dom.escapeHtml(label)}">`
-            + '</span>';
+          return `<a class="ba-message-attachment ba-message-attachment--image" href="${Dom.escapeHtml(preview)}" target="_blank" rel="noopener noreferrer" title="${Dom.escapeHtml(label)}">`
+            + `<img class="ba-message-attachment__thumb" src="${Dom.escapeHtml(preview)}" alt="${Dom.escapeHtml(label)}" loading="lazy">`
+            + '</a>';
         }
         const canReference = this.mode === 'manage' && Number.isInteger(id);
         return `<span class="ba-message-attachment">${Dom.escapeHtml(label)}`
@@ -4389,8 +4440,9 @@
         }
         const pending = this.pendingApproval && this.pendingApproval.id === message.tool_call_id;
         const card = this.toolCard(message.tool_name || 'tool', message.content, pending, pending ? this.pendingApproval.preview : null);
+        const gallery = this.messageImageGallery(message.attachments, message.content);
         const ask = this.shareAskHtml(message);
-        return ask ? `<div class="ba-tool-wrap">${card}${ask}</div>` : card;
+        return gallery || ask ? `<div class="ba-tool-wrap">${card}${gallery}${ask}</div>` : card;
       }
       const role = message.role === 'user' ? 'user' : 'assistant';
       const queuedTag = role === 'user' && message._queued
@@ -4431,9 +4483,10 @@
         ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(watchMode ? watchTextPreview(message.reasoning).preview : String(message.reasoning))}</pre></details>`
         : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
+      const gallery = role === 'assistant' ? this.messageImageGallery(message.attachments, raw) : '';
       const indexAttr = Number.isFinite(message._sourceIndex) ? ` data-msg-index="${message._sourceIndex}"` : '';
       const rowAttr = rowKey ? ` data-watch-row="${Dom.escapeHtml(rowKey)}"` : '';
-      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}${rowAttr}>${reasoning}<div class="ba-markdown">${content}</div>${watchToggle}${queuedTag}${attachments}</div>`;
+      return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}"${indexAttr}${rowAttr}>${reasoning}<div class="ba-markdown">${content}</div>${watchToggle}${queuedTag}${attachments}${gallery}</div>`;
       })();
       if (cacheable && cacheOwner) {
         const currentMeta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : null;
@@ -4837,8 +4890,9 @@
         ${output ? `<div class="ba-tool__result"><pre>${Dom.escapeHtml(output)}</pre></div>` : ''}
         ${error ? `<pre class="ba-tool__error">${Dom.escapeHtml(error)}</pre>` : ''}
       </details>`;
+      const gallery = this.messageImageGallery(message.attachments, message.content);
       const ask = this.shareAskHtml(message);
-      return ask ? `<div class="ba-tool-wrap">${card}${ask}</div>` : card;
+      return gallery || ask ? `<div class="ba-tool-wrap">${card}${gallery}${ask}</div>` : card;
     },
 
     toolSummaryLine(args) {
@@ -6029,10 +6083,18 @@
             }
           }
           this.renderThread();
-        } else if (canonical.type === 'tool.output' && typeof canonical.payload?.text === 'string') {
+        } else if (canonical.type === 'tool.output' && (typeof canonical.payload?.text === 'string' || Array.isArray(canonical.payload?.attachments))) {
           const message = this.findLocalTool(canonical.payload);
           if (message) {
-            message.content = (message.content || '') + canonical.payload.text;
+            message.content = (message.content || '') + (canonical.payload.text || '');
+            const incoming = normalizeAttachmentList(canonical.payload.attachments);
+            if (incoming.length) {
+              const merged = normalizeAttachmentList(message.attachments);
+              for (const item of incoming) {
+                if (!merged.some(existing => (item.id && existing.id === item.id) || (item.path && existing.path === item.path))) merged.push(item);
+              }
+              message.attachments = merged;
+            }
             this.renderThread();
           }
         } else if (canonical.type === 'tool.completed' || canonical.type === 'tool.failed') {

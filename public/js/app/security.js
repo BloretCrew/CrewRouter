@@ -66,6 +66,9 @@
         linuxdo: '/auth/linuxdo?bind=1',
         discord: '/auth/discord?bind=1',
         microsoft: '/auth/microsoft?bind=1',
+        qq: '/auth/qq?bind=1',
+        wechat: '/auth/wechat?bind=1',
+        dingtalk: '/auth/dingtalk?bind=1',
         feishu: '/auth/feishu?bind=1',
         passport: '/auth/passport?bind=1',
       };

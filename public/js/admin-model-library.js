@@ -144,6 +144,7 @@
             <span class="ml-library-reorder-toolbar-hint aml-selection-hint">${html(tr('勾选只用于批量操作，不改变开关'))}</span>
           </div>
           <div class="ml-library-reorder-toolbar-actions">
+            <div class="aml-batch-entry"></div>
             ${button('enable', tr('启用选中'), 'data-batch')}${button('disable', tr('关闭选中'), 'data-batch')}${button('test-selected', tr('测试选中'), 'data-batch')}
             ${button('clear-selection', tr('清空选择'))}
           </div>
@@ -179,7 +180,7 @@
       this.filterBar = new window.ModelLibraryFilterBar({
         container: host,
         t: (k, v) => tr(k, v),
-        showViewToggle: true,
+        showViewToggle: false,
         view: this.viewMode,
         searchLabel: '搜索模型',
         searchPlaceholder: '搜索模型、别名或供应商',
@@ -200,13 +201,7 @@
           teamEnabled: 'TEAM 授权',
           free: '价格'
         },
-        quickChips: [
-          { id: 'sys-on', key: 'systemEnabled', value: 'true', label: '系统已启用', groupLabel: '系统状态' },
-          { id: 'team-on', key: 'teamEnabled', value: 'true', label: '已授权', groupLabel: 'TEAM 授权', visible: () => !!(this.teamId && this.canManageTeams()) },
-          { id: 'test-fail', key: 'test', value: 'fail', label: '测试失败', groupLabel: '测试' },
-          { id: 'test-untested', key: 'test', value: 'untested', label: '未测试', groupLabel: '测试' },
-          { id: 'free', key: 'free', value: 'true', label: '免费模型', groupLabel: '价格' }
-        ],
+        quickChips: [],
         sortOptions: [
           { value: 'name', label: '名称排序' },
           { value: 'newest', label: '最新添加' },
@@ -251,6 +246,15 @@
             ]
           },
           {
+            key: 'free',
+            label: '价格',
+            allLabel: '全部价格',
+            options: [
+              { value: 'true', label: '免费模型' },
+              { value: 'false', label: '收费模型' }
+            ]
+          },
+          {
             key: 'teamEnabled',
             label: 'TEAM 授权',
             allLabel: '全部授权',
@@ -261,7 +265,6 @@
             ]
           }
         ],
-        primaryExtraHtml: `<div class="aml-batch-entry"></div>`,
         stickyRightHtml: `<div class="model-library-sticky-key-wrap aml-sticky-team-wrap"${this.canManageTeams() ? '' : ' hidden'}><button type="button" class="blora-button model-library-sticky-key" data-variant="outline" data-action="sticky-team"><span class="sticky-key-name" data-sticky-team-label>${html(tr('全部模型'))}</span></button></div>`,
         onChange: (state) => {
           this.filters = { ...this.filters, ...state };
@@ -276,10 +279,6 @@
         }
       });
       this.filterBar.mount();
-      const batchEntry = host.querySelector('.aml-batch-entry');
-      if (batchEntry && window.AdminLibraryConsoleView) {
-        batchEntry.innerHTML = `<blora-dropdown class="library-more-menu" align="end"><button slot="trigger" type="button" class="blora-button library-more-trigger ml-library-more-trigger" data-variant="outline" data-size="sm">${html(tr('批量操作'))}⌄</button><blora-dropdown-item value="admin-library:${esc(encodeURIComponent(JSON.stringify(['select-page', ''])))}">${html(tr('选择已加载模型'))}</blora-dropdown-item><blora-dropdown-item value="admin-library:${esc(encodeURIComponent(JSON.stringify(['enable-filtered', ''])))}">${html(tr('启用当前筛选'))}</blora-dropdown-item><blora-dropdown-item value="admin-library:${esc(encodeURIComponent(JSON.stringify(['disable-filtered', ''])))}">${html(tr('关闭当前筛选'))}</blora-dropdown-item></blora-dropdown>`;
-      }
     }
 
     shouldUseModelsView() {
@@ -411,6 +410,7 @@
           this.teamId = next;
           this.selected.clear();
           this.expanded.clear();
+          this._autoExpandedIds?.clear();
           this.filters.teamEnabled = '';
           this.stats = {};
           this.page = 1;
@@ -532,6 +532,15 @@
         this.refreshVisibleUptime();
         return;
       }
+      if (!this._autoExpandedIds) this._autoExpandedIds = new Set();
+      const autoExpand = [];
+      for (const item of this.providers) {
+        const pid = providerId(item);
+        if (this._autoExpandedIds.has(pid) || this.expanded.has(pid)) continue;
+        this._autoExpandedIds.add(pid);
+        autoExpand.push(pid);
+      }
+      for (const pid of autoExpand) this.expanded.add(pid);
       const gatewayById = new Map((this.gateways || []).map(gw => [String(gw.id), gw]));
       const renderedGateways = new Set();
       const chunks = [];
@@ -552,7 +561,10 @@
         if (gatewayId) continue;
         chunks.push(window.AdminLibraryConsoleView.provider(this, provider));
       }
-      directory.innerHTML = `<div class="aml-directory-providers">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div>`;
+      const scopeTeam = this.teams.find(t => String(t.id ?? t.team_id) === String(this.teamId));
+      const groupTitle = this.teamId ? (scopeTeam?.name ?? scopeTeam?.team_name ?? `TEAM ${this.teamId}`) : tr('全部模型');
+      const providerTotal = this.stats?.provider_count ?? this.providers.length;
+      directory.innerHTML = `<div class="model-library-team aml-directory-group"><div class="model-library-team-header aml-directory-group-header" data-action="toggle-directory-group" role="button" tabindex="0" aria-expanded="true"><span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span><h3>${esc(groupTitle)}</h3><span class="ml-header-spacer"></span><span class="ml-provider-model-count">${html('{count} 个供应商', { count: providerTotal })}</span></div><div class="model-library-team-content aml-directory-providers">${chunks.join('') || `<div class="aml-empty"><strong>${html(tr('没有符合条件的供应商'))}</strong><p>${html(tr('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', tr('清空筛选'))}${button('manage-providers', tr('供应商管理'))}</div>`}</div></div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
       window.FluentIcons?.mount(directory);
       window.CrewRouterQuotaStats?.syncSummaries?.('admin');
@@ -595,6 +607,16 @@
       const group = this.groups.get(id);
       const element = this.providerElement(id);
       if (!group || !element) return;
+      const summaryEl = element.querySelector('[data-provider-test-summary]');
+      if (summaryEl && window.AdminLibraryConsoleView?.providerTestSummary) {
+        const summary = window.AdminLibraryConsoleView.providerTestSummary(group.items);
+        if (summary) {
+          summaryEl.hidden = false;
+          summaryEl.dataset.variant = summary.variant;
+          summaryEl.textContent = summary.text;
+          summaryEl.title = summary.title;
+        }
+      }
       element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html(tr('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。'))}</div>`;
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
       window.FluentIcons?.mount(element);
@@ -886,6 +908,12 @@
             this.page = 1;
             this.syncControls();
             await this.load();
+          }
+        } else if (action === 'toggle-directory-group') {
+          const groupEl = control.closest('.model-library-team');
+          if (groupEl) {
+            groupEl.classList.toggle('collapsed');
+            control.setAttribute('aria-expanded', String(!groupEl.classList.contains('collapsed')));
           }
         } else if (action === 'expand') {
           const element = this.providerElement(id);

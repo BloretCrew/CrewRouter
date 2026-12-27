@@ -12,6 +12,7 @@ const {
   CONNECTOR_RELAY_METHODS,
   isPlainObject,
   isSafeId,
+  isSafeImagePath,
   hasCapabilities,
 } = require('./agent-connector-protocol');
 
@@ -754,18 +755,27 @@ class ConnectorHub {
           [threadId, callId, toolName, meta, sequence]
         );
       }
-    } else if (type === 'tool.output' && typeof payload.text === 'string') {
+    } else if (type === 'tool.output' && (typeof payload.text === 'string' || Array.isArray(payload.attachments))) {
       const callId = typeof payload.call_id === 'string' && isSafeId(payload.call_id) ? payload.call_id : null;
       const existing = callId
-        ? await client.query(`SELECT id, content FROM agent_messages
+        ? await client.query(`SELECT id, content, attachments FROM agent_messages
             WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
           [threadId, callId])
-        : await client.query(`SELECT id, content FROM agent_messages
+        : await client.query(`SELECT id, content, attachments FROM agent_messages
             WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
       if (existing.rows[0]) {
-        const content = `${existing.rows[0].content || ''}${payload.text}`.slice(0, 200_000);
-        await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`,
-          [content, sequence, existing.rows[0].id]);
+        const content = `${existing.rows[0].content || ''}${payload.text || ''}`.slice(0, 200_000);
+        const incoming = this._normalizeRuntimeAttachments(payload.attachments);
+        const prevRaw = existing.rows[0].attachments;
+        const prev = Array.isArray(prevRaw) ? prevRaw : [];
+        const merged = [...prev];
+        for (const item of incoming || []) {
+          if (!merged.some(entry => (item.id && entry.id === item.id) || (item.path && entry.path === item.path))) {
+            merged.push(item);
+          }
+        }
+        await client.query(`UPDATE agent_messages SET content = $1, attachments = $2::jsonb, connector_sequence = $3 WHERE id = $4`,
+          [content, merged.length ? JSON.stringify(merged.slice(0, 20)) : null, sequence, existing.rows[0].id]);
       }
     } else if (type === 'tool.completed' || type === 'tool.failed') {
       const callId = typeof payload.call_id === 'string' && isSafeId(payload.call_id) ? payload.call_id : null;
@@ -826,6 +836,7 @@ class ConnectorHub {
       };
       if (Number.isInteger(item.width) && item.width > 0) out.width = item.width;
       if (Number.isInteger(item.height) && item.height > 0) out.height = item.height;
+      if (kind === 'image' && isSafeImagePath(item.path)) out.path = item.path;
       list.push(out);
     }
     return list.length ? list : null;

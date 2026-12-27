@@ -16,6 +16,9 @@ const openai = require('../../utils/openai-login-config');
 const linuxdo = require('../../utils/linuxdo-login-config');
 const discord = require('../../utils/discord-login-config');
 const microsoft = require('../../utils/microsoft-login-config');
+const qq = require('../../utils/qq-login-config');
+const wechat = require('../../utils/wechat-login-config');
+const dingtalk = require('../../utils/dingtalk-login-config');
 
 const PROVIDERS = {
   google: { label: 'Google', route: '/google-login', action: ACTIONS.ADMIN_GOOGLE, get: google.getGoogleLoginConfig, save: google.saveGoogleLoginConfig, view: google.toPublicGoogleConfig, redirect: google.buildRedirectUri, fields: google.FIELDS, requiredFields: google.REQUIRED_FIELDS, httpsRedirect: false },
@@ -25,6 +28,9 @@ const PROVIDERS = {
   linuxdo: { label: 'LinuxDo', route: '/linuxdo-login', action: ACTIONS.ADMIN_LINUXDO, get: linuxdo.getLinuxDoLoginConfig, save: linuxdo.saveLinuxDoLoginConfig, view: linuxdo.toPublicLinuxDoConfig, redirect: linuxdo.buildRedirectUri, fields: linuxdo.FIELDS, requiredFields: linuxdo.REQUIRED_FIELDS, httpsRedirect: false },
   discord: { label: 'Discord', route: '/discord-login', action: ACTIONS.ADMIN_DISCORD, get: discord.getDiscordLoginConfig, save: discord.saveDiscordLoginConfig, view: discord.toPublicDiscordConfig, redirect: discord.buildRedirectUri, fields: discord.FIELDS, requiredFields: discord.REQUIRED_FIELDS, httpsRedirect: false },
   microsoft: { label: 'Microsoft', route: '/microsoft-login', action: ACTIONS.ADMIN_MICROSOFT, get: microsoft.getMicrosoftLoginConfig, save: microsoft.saveMicrosoftLoginConfig, view: microsoft.toPublicMicrosoftConfig, redirect: microsoft.buildRedirectUri, fields: microsoft.FIELDS, requiredFields: microsoft.REQUIRED_FIELDS, httpsRedirect: false },
+  qq: { label: 'QQ', route: '/qq-login', action: ACTIONS.ADMIN_QQ, get: qq.getQQLoginConfig, save: qq.saveQQLoginConfig, view: qq.toPublicQQConfig, redirect: qq.buildRedirectUri, fields: qq.FIELDS, requiredFields: qq.REQUIRED_FIELDS, httpsRedirect: false },
+  wechat: { label: '微信', route: '/wechat-login', action: ACTIONS.ADMIN_WECHAT, get: wechat.getWeChatLoginConfig, save: wechat.saveWeChatLoginConfig, view: wechat.toPublicWeChatConfig, redirect: wechat.buildRedirectUri, fields: wechat.FIELDS, requiredFields: wechat.REQUIRED_FIELDS, httpsRedirect: false },
+  dingtalk: { label: '钉钉', route: '/dingtalk-login', action: ACTIONS.ADMIN_DINGTALK, get: dingtalk.getDingTalkLoginConfig, save: dingtalk.saveDingTalkLoginConfig, view: dingtalk.toPublicDingTalkConfig, redirect: dingtalk.buildRedirectUri, fields: dingtalk.FIELDS, requiredFields: dingtalk.REQUIRED_FIELDS, httpsRedirect: false },
 };
 
 async function setEnabled(provider, enabled) {

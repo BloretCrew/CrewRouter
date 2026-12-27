@@ -43,6 +43,21 @@
 
 /* ---------- Team 与限额 ---------- */
 #balancePage #personalLimitsSection { margin-block-start: 20px; }
+#balancePage .cr-balance-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 2px 0;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+#balancePage .cr-balance-note [data-fluent-icon] {
+  flex: none;
+  margin-block-start: 3px;
+  color: var(--lg-fg-tertiary);
+}
+#balancePage .cr-balance-note > span:last-child { flex: 1; min-width: 0; }
 #balancePage .limits-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

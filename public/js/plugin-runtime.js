@@ -110,6 +110,10 @@
       });
       renderCommandPalette();
     },
+    registerModelPill(def = {}) {
+      const pid = def.pluginId || helpers.context?.pluginId || '';
+      return registerModelPillBridge(pid, def);
+    },
     onCleanup(fn) {
       if (typeof fn !== 'function') return;
       const key = helpers.context?.pluginId || '_';
@@ -152,6 +156,119 @@
       el.onerror = () => { state.failedScripts.add(src); resolve(false); };
       document.head.appendChild(el);
     });
+  }
+
+  /* ---------- 模型库徽章扩展（position: pill / badge） ---------- */
+  const mountedModelPillSlots = new Set();
+  const harvestedModelPillPlugins = new Set();
+
+  function registerModelPillBridge(pluginId, def) {
+    if (window.CrewRouterModelPills?.register) {
+      return window.CrewRouterModelPills.register(pluginId, def);
+    }
+    if (!Array.isArray(window.__CR_MODEL_PILL_QUEUE__)) window.__CR_MODEL_PILL_QUEUE__ = [];
+    const entry = { pluginId, def };
+    window.__CR_MODEL_PILL_QUEUE__.push(entry);
+    return () => {
+      const idx = window.__CR_MODEL_PILL_QUEUE__.indexOf(entry);
+      if (idx >= 0) window.__CR_MODEL_PILL_QUEUE__.splice(idx, 1);
+      window.CrewRouterModelPills?.unregister?.(pluginId, def?.id);
+    };
+  }
+
+  function isModelPillSlot(s) {
+    return ['pill', 'badge', 'model-pill'].includes(String(s?.position || ''));
+  }
+
+  function resolveModelPillSlotTarget(s) {
+    if (s.target) return s.target;
+    const pageKey = normalizePageKey(s.page);
+    if (['adminmodellibrary', 'adminmodelpills', 'adminmodels', 'admin'].includes(pageKey)) return 'adminModelPills';
+    return 'userModelPills';
+  }
+
+  function registerPillSlotResult(pluginId, target, value) {
+    if (!value || typeof value === 'function') return; // undefined：插件自行调用了 registerModelPill；函数：视为 cleanup
+    const list = Array.isArray(value) ? value : [value];
+    for (const item of list) {
+      if (item && typeof item === 'object') {
+        registerModelPillBridge(pluginId, { target, ...item });
+      }
+    }
+  }
+
+  async function mountModelPillSlots() {
+    if (!state.ready) return;
+
+    // 1. 脚本内直接声明：window.CrewPluginRegistry[pluginId].modelPills
+    for (const [pid, entry] of Object.entries(window.CrewPluginRegistry || {})) {
+      if (harvestedModelPillPlugins.has(pid) || !entry || !entry.modelPills) continue;
+      harvestedModelPillPlugins.add(pid);
+      const raw = entry.modelPills;
+      const defs = Array.isArray(raw)
+        ? raw
+        : Object.entries(raw || {}).map(([id, d]) => ({ id, ...(d && typeof d === 'object' ? d : { label: String(d ?? id) }) }));
+      for (const def of defs) {
+        if (def && typeof def === 'object') registerModelPillBridge(pid, def);
+      }
+    }
+
+    // 2. plugin.json 声明：slots: [{ page: 'modelLibrary', position: 'pill', render, entry? }]
+    const slots = state.slots
+      .filter(isModelPillSlot)
+      .map((s, idx) => ({ s, idx }))
+      .sort((a, b) => (Number(a.s.priority) || 0) - (Number(b.s.priority) || 0) || a.idx - b.idx)
+      .map(x => x.s);
+    for (const s of slots) {
+      const slotId = `${s.pluginId}:${s.page}:${s.position}:${s.render}:${s.target || ''}`;
+      if (mountedModelPillSlots.has(slotId)) continue;
+      const target = resolveModelPillSlotTarget(s);
+      const slotCtx = {
+        pluginId: s.pluginId,
+        page: s.page,
+        position: s.position,
+        area: activeArea(),
+        isAdmin: state.isAdminUser === true,
+        t,
+        esc,
+      };
+      if (!evalSlotWhen(s.when, slotCtx)) continue;
+      let regFn = window.CrewPluginRegistry[s.pluginId]?.slots?.[s.render];
+      const scriptRel = s.entry || (!regFn ? s.fallbackEntry : '');
+      if (scriptRel) {
+        const base = s.assetsBase || `/plugins/${s.pluginId}`;
+        await loadScript(`${base}/${String(scriptRel).replace(/^\/+/, '')}?v=${encodeURIComponent(s.version || '')}`);
+      }
+      regFn = window.CrewPluginRegistry[s.pluginId]?.slots?.[s.render];
+      if (typeof regFn !== 'function') {
+        console.warn('[plugins] 徽章插槽缺少渲染函数（请在 render 或指定 entry 中导出）:', slotId);
+        continue;
+      }
+      mountedModelPillSlots.add(slotId);
+      const scoped = {
+        ...helpers,
+        context: slotCtx,
+        t,
+        esc,
+        registerModelPill: (def) => registerModelPillBridge(s.pluginId, { target, ...def }),
+      };
+      const prevContext = helpers.context;
+      helpers.context = slotCtx;
+      try {
+        const result = regFn(document.createElement('div'), scoped);
+        if (result && typeof result.then === 'function') {
+          result
+            .then(value => registerPillSlotResult(s.pluginId, target, value))
+            .catch(e => console.warn('[plugins] 徽章插槽异步返回失败', slotId, e));
+        } else {
+          registerPillSlotResult(s.pluginId, target, result);
+        }
+      } catch (e) {
+        console.warn('[plugins] 徽章插槽执行失败', slotId, e);
+      } finally {
+        helpers.context = prevContext;
+      }
+    }
   }
 
   function sanitizePageId(s) {
@@ -257,6 +374,7 @@
     if (!state.ready) return;
     const targetKey = normalizePageKey(pageId);
     const slots = state.slots
+      .filter(s => !isModelPillSlot(s))
       .filter(s => s.page === pageId || normalizePageKey(s.page) === targetKey)
       .map((s, idx) => ({ s, idx }))
       .sort((a, b) => (Number(a.s.priority) || 0) - (Number(b.s.priority) || 0) || a.idx - b.idx)
@@ -658,13 +776,19 @@
           version: p.version || '',
         });
       }
+      const pluginDefaultEntry = (p.pages || []).find(pg => pg.entry)?.entry || '';
       for (const sl of p.slots || []) {
+        const nameParts = sl.page === undefined && typeof sl.name === 'string'
+          ? sl.name.split(':')
+          : null;
         state.slots.push({
           pluginId: p.id,
-          page: sl.page,
-          position: sl.position,
+          page: nameParts ? nameParts[0] : sl.page,
+          position: nameParts ? nameParts.slice(1).join(':') : sl.position,
           render: sl.render || 'render',
           entry: sl.entry || '',
+          fallbackEntry: pluginDefaultEntry,
+          target: sl.target || '',
           assetsBase: p.assetsBase || '',
           version: p.version || '',
           priority: sl.priority,
@@ -731,6 +855,7 @@
         await renderSlotsFor(cur);
       }
     }
+    await mountModelPillSlots();
   }
 
   // ---------- 内置「插件管理」后台页 ----------
@@ -1164,6 +1289,7 @@
         if (el) el.dataset.crPluginPage = p.area;
       }
       renderSlotsFor(document.querySelector('.main-content > .page.active')?.id?.replace(/Page$/, '') || '');
+      mountModelPillSlots().catch(() => {});
     },
     renderSlotsFor,
     refreshSlots: () => renderSlotsFor(currentPage()),
@@ -1172,6 +1298,7 @@
     modal: helpers.modal,
     api: helpers.api,
     registerCommand: helpers.registerCommand,
+    registerModelPill: (pluginId, def) => registerModelPillBridge(pluginId, def),
     registerI18n: (dict) => { if (dict && typeof dict === 'object') Object.assign(helpers.i18n, dict); },
     permissionLabel: permLabel,
     runCleanups: (pluginId) => { runCleanups(state.slotCleanups, pluginId); runCleanups(state.pageCleanups, pluginId); },

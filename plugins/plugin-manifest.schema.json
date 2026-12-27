@@ -280,6 +280,9 @@
             "minLength": 1,
             "maxLength": 100
           },
+          "target": {
+            "type": "string"
+          },
           "priority": {
             "type": "number"
           },

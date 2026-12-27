@@ -607,3 +607,13 @@
   .automatic-rates-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .automatic-rates-actions .blora-button { flex: 1 1 auto; justify-content: center; }
 }
+
+.blora-admin-settings-page .auth-method-card-icon--qq { color: #12b7f5; }
+.auth-method-picker-grid .auth-method-card-icon--qq { color: #12b7f5; }
+.auth-login-dialog .auth-method-card-icon--qq { color: #12b7f5; }
+.blora-admin-settings-page .auth-method-card-icon--wechat { color: #07c160; }
+.auth-method-picker-grid .auth-method-card-icon--wechat { color: #07c160; }
+.auth-login-dialog .auth-method-card-icon--wechat { color: #07c160; }
+.blora-admin-settings-page .auth-method-card-icon--dingtalk { color: #1677ff; }
+.auth-method-picker-grid .auth-method-card-icon--dingtalk { color: #1677ff; }
+.auth-login-dialog .auth-method-card-icon--dingtalk { color: #1677ff; }

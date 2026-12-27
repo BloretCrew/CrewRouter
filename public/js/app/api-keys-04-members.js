@@ -84,6 +84,14 @@
       const key = (this._lastApiKeys || []).find(item => Number(item.id) === Number(keyId));
       if (!key) return;
       this._currentOptionsKeyId = keyId;
+      this._currentOptionsIsOwner = key.is_owner !== false;
+      const oidcBlock = document.getElementById('keyOptionGithubOidcBlock');
+      if (oidcBlock) oidcBlock.style.display = this._currentOptionsIsOwner ? '' : 'none';
+      const oidcSwitch = document.getElementById('keyOptionGithubOidc');
+      if (oidcSwitch) oidcSwitch.checked = key.github_oidc_enabled === true;
+      const oidcRepos = document.getElementById('keyOptionGithubOidcRepos');
+      if (oidcRepos) oidcRepos.value = Array.isArray(key.github_oidc_repositories) ? key.github_oidc_repositories.join(', ') : '';
+      this.toggleGithubOidcFields('keyOptionGithubOidc', 'keyOptionGithubOidcReposWrap');
       const warning = document.getElementById('keyOptionQuotaWarning');
       const swallow = document.getElementById('keyOptionSwallowImages');
       const commands = document.getElementById('keyOptionCrewRouterCommands');
@@ -155,6 +163,19 @@
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));
             throw new Error(data.error || t('保存失败'));
+          }
+        }
+        if (this._currentOptionsIsOwner !== false) {
+          const githubOidcEnabled = document.getElementById('keyOptionGithubOidc')?.checked === true;
+          const repositories = document.getElementById('keyOptionGithubOidcRepos')?.value || '';
+          const oidcRes = await fetch(`/api/user/api-keys/${keyId}/github-oidc`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: githubOidcEnabled, repositories })
+          });
+          if (!oidcRes.ok) {
+            const oidcData = await oidcRes.json().catch(() => ({}));
+            throw new Error(oidcData.error || t('保存失败'));
           }
         }
         this.closeModals();

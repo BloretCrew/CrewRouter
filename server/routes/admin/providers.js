@@ -43,10 +43,14 @@ router.post('/providers/quick-add', requireAuth, requireProviderManager, auditMi
   descriptionFrom: (req) => `快速添加供应商「${req.quickAddProviderName || '-'}」`,
   detailsFrom: (req) => req.quickAddProviderDetails || null,
 }), async (req, res) => {
+  const abortController = new AbortController();
+  const onClose = () => { if (!res.writableFinished) abortController.abort(); };
+  req.on('close', onClose);
   try {
     const result = await quickAddSystemProvider({
       userId: req.authUser.id,
       text: req.body?.text,
+      signal: abortController.signal,
     });
     req.quickAddProviderId = result.id;
     req.quickAddProviderName = result.name;
@@ -67,6 +71,8 @@ router.post('/providers/quick-add', requireAuth, requireProviderManager, auditMi
       ? error.message
       : '添加供应商失败';
     res.status(status).json({ error: message });
+  } finally {
+    req.removeListener('close', onClose);
   }
 });
 

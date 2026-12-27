@@ -119,7 +119,6 @@
                 ${historyLink}
                 <span>${t('查询失败')}</span>
               </div>
-              ${historyLink}
             </article>`;
         }
 
@@ -213,7 +212,7 @@
           <article class="ml-model-quota-card">
             <div class="ml-model-quota-header">
               ${historyLink}
-              ${q.planName ? `<span class="ml-model-quota-plan">${escapeHtml(q.planName)}</span>` : ''}
+              ${q.planName && q.planName !== p.name ? `<span class="ml-model-quota-plan">${escapeHtml(q.planName)}</span>` : ''}
               ${keyEntries.length > 1 ? `<span class="ml-model-quota-plan">${t('共')} ${keyEntries.length} ${t('个 Key')}</span>` : ''}
             </div>
             ${periods.length ? periodHtml : `

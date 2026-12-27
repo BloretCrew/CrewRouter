@@ -86,6 +86,20 @@ async function main() {
       await waitFor(`document.getElementById('modelLibraryFilters')?.querySelectorAll('.ml-filter-shell').length > 0`, `personal filter bar ${width}`);
       await c.evaluate(`document.querySelector('#modelLibraryPage .model-library-provider.collapsed .model-library-provider-header')?.click()`);
       await waitFor(`document.querySelectorAll('#modelLibraryPage .model-library-item.ml-model-detail-card').length > 0`, `personal cards ${width}`);
+      const personalStyle = await c.evaluate(`(() => {
+        const root = document.getElementById('modelLibraryPage');
+        const c = [...root.querySelectorAll('.model-library-provider:not(.collapsed) .model-library-item.ml-model-detail-card')].find(el => el.getClientRects().length);
+        if (!c) return null;
+        const cs = getComputedStyle(c);
+        const f = c.querySelector('.ml-card-footer');
+        const d = c.querySelector('.model-library-item-desc');
+        return {
+          cardW: c.getBoundingClientRect().width,
+          pad: cs.padding, radius: cs.borderRadius, bg: cs.backgroundColor,
+          descSize: d ? getComputedStyle(d).fontSize : null,
+          footerH: f ? f.getBoundingClientRect().height : null,
+        };
+      })()`);
 
       await c.evaluate(`window.CrewShell.switchTo('team', { page: 'adminModelLibrary' })`);
       await waitFor(`window.CrewShell.scope === 'team' && document.querySelectorAll('#adminModelLibraryPage .aml-provider').length > 0`, `admin providers ${width}`);
@@ -115,6 +129,11 @@ async function main() {
             providerWidth: pr.width,
             cardWidth: cr.width,
             cardParentWidth: parentW,
+            pad: getComputedStyle(c).padding,
+            radius: getComputedStyle(c).borderRadius,
+            bg: getComputedStyle(c).backgroundColor,
+            descSize: c.querySelector('.model-library-item-desc') ? getComputedStyle(c.querySelector('.model-library-item-desc')).fontSize : null,
+            footerH: c.querySelector('.ml-card-footer')?.getBoundingClientRect().height ?? null,
             cssGroups: active,
             noOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
           };
@@ -124,7 +143,8 @@ async function main() {
       }
       assert.ok(admin, `管理端卡片指标采集超时 (${width})`);
       assert.ok(admin.hasScopeBar, '管理端缺少 TEAM 范围栏');
-      assert.ok(admin.hasFilterShell && admin.hasQuickChips, '管理端筛选胶囊样式缺失');
+      assert.ok(admin.hasFilterShell, '管理端筛选胶囊样式缺失');
+      assert.equal(admin.hasQuickChips, false, '管理端筛选主区不应有常驻快捷 chips 行（与个人端一致）');
       assert.ok(admin.cardHasMetrics && admin.cardHasUptime && admin.cardHasMultiplier, '管理端卡片未复用控制台详情卡结构');
       assert.ok(admin.cardHasSwitch && admin.cardNoBind, '管理端开关/非绑定约束破坏');
       assert.ok(admin.cssGroups.includes('shared') && !admin.cssGroups.includes('personal'), '作用域 CSS 分组不正确');
@@ -133,6 +153,13 @@ async function main() {
         assert.ok(Math.abs(admin.cardWidth - admin.cardParentWidth) < 4, `管理端移动端卡片未铺满父容器: ${admin.cardWidth} vs ${admin.cardParentWidth}`);
       } else {
         assert.ok(admin.cardWidth >= 260 && admin.cardWidth < admin.cardParentWidth, `管理端桌面卡片网格列宽异常: ${admin.cardWidth}`);
+      assert.ok(personalStyle, '个人端卡片样式探针为空');
+      assert.ok(Math.abs(admin.cardWidth - personalStyle.cardW) <= 2, `两端卡片宽度不一致: 管理 ${admin.cardWidth} vs 个人 ${personalStyle.cardW}`);
+      assert.equal(admin.pad, personalStyle.pad, '两端卡片内边距不一致');
+      assert.equal(admin.radius, personalStyle.radius, '两端卡片圆角不一致');
+      assert.equal(admin.bg, personalStyle.bg, '两端卡片背景不一致');
+      assert.equal(admin.descSize, personalStyle.descSize, '两端描述字号不一致');
+      assert.ok(admin.footerH != null && personalStyle.footerH != null && Math.abs(admin.footerH - personalStyle.footerH) <= 2, `两端卡片页脚高度不一致: ${admin.footerH} vs ${personalStyle.footerH}`);
       }
       if (width === 1440) assert.ok(admin.providerWidth > admin.cardWidth, '桌面端供应商分组面板宽度应大于单张卡片');
       console.log(`PASS ${width}px 模型库结构、筛选胶囊与管理动作一致且卡片布局正常`);

@@ -102,6 +102,21 @@ const DEFAULTS = {
     clientSecret: '',
     redirectUri: '',
   },
+  qq: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
+  wechat: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
+  dingtalk: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
   githubActionsOidc: {
     enabled: false,
     userId: null,
@@ -179,6 +194,8 @@ const ENV_MAP = {
   // GitHub Actions OIDC federation
   CR_GITHUB_ACTIONS_OIDC_ENABLED: 'githubActionsOidc.enabled',
   CR_GITHUB_ACTIONS_OIDC_EVENT_NAME: 'githubActionsOidc.eventName',
+  CR_GITHUB_ACTIONS_OIDC_EVENT_NAMES: 'githubActionsOidc.eventNames',
+  CR_GITHUB_ACTIONS_OIDC_RATE_LIMIT: 'githubActionsOidc.rateLimit',
   CR_GITHUB_ACTIONS_OIDC_USER_ID: 'githubActionsOidc.userId',
   CR_GITHUB_ACTIONS_OIDC_AUDIENCE: 'githubActionsOidc.audience',
   CR_GITHUB_ACTIONS_OIDC_REPOSITORIES: 'githubActionsOidc.repositories',
@@ -235,6 +252,17 @@ const ENV_MAP = {
   CR_MICROSOFT_CLIENT_ID:     'microsoft.clientId',
   CR_MICROSOFT_CLIENT_SECRET: 'microsoft.clientSecret',
   CR_MICROSOFT_REDIRECT_URI:  'microsoft.redirectUri',
+
+  // QQ / WeChat / DingTalk OAuth2
+  CR_QQ_CLIENT_ID:              'qq.clientId',
+  CR_QQ_CLIENT_SECRET:          'qq.clientSecret',
+  CR_QQ_REDIRECT_URI:           'qq.redirectUri',
+  CR_WECHAT_CLIENT_ID:          'wechat.clientId',
+  CR_WECHAT_CLIENT_SECRET:      'wechat.clientSecret',
+  CR_WECHAT_REDIRECT_URI:       'wechat.redirectUri',
+  CR_DINGTALK_CLIENT_ID:        'dingtalk.clientId',
+  CR_DINGTALK_CLIENT_SECRET:    'dingtalk.clientSecret',
+  CR_DINGTALK_REDIRECT_URI:     'dingtalk.redirectUri',
 
   // email
   CR_EMAIL_ADDRESS:      'email.address',
@@ -322,7 +350,10 @@ function buildEnvOverlay() {
       || configPath === 'openai.clientId' || configPath === 'openai.clientSecret'
       || configPath === 'linuxdo.clientId' || configPath === 'linuxdo.clientSecret'
       || configPath === 'discord.clientId' || configPath === 'discord.clientSecret'
-      || configPath === 'microsoft.clientId' || configPath === 'microsoft.clientSecret';
+      || configPath === 'microsoft.clientId' || configPath === 'microsoft.clientSecret'
+      || configPath === 'qq.clientId' || configPath === 'qq.clientSecret'
+      || configPath === 'wechat.clientId' || configPath === 'wechat.clientSecret'
+      || configPath === 'dingtalk.clientId' || configPath === 'dingtalk.clientSecret';
     if (envValue !== undefined && (envValue !== '' || isOAuthCredential)) {
       // OAuth credentials are strings even when they contain only digits.
       // An explicit empty credential also disables a value from the config file.

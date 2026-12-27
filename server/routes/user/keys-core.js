@@ -17,6 +17,7 @@ const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log')
 
 const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
 const { encryptApiKeySecret, revealApiKeySecret } = require('../../utils/api-key-secret');
+const githubOidc = require('../../utils/github-oidc');
 
 // 模型调用可用率（平台全局，近 N 天日聚合）
 router.get('/models/uptime', requireAuth, async (req, res) => {
@@ -114,6 +115,8 @@ router.get('/api-keys', requireAuth, async (req, res) => {
         ak.swallow_images,
         ak.mask_mode,
         ak.crewrouter_commands,
+        ak.github_oidc_enabled,
+        ak.github_oidc_repositories,
         ak.enabled,
         ak.schedule_enabled,
         ak.schedule_on_time,
@@ -395,6 +398,15 @@ router.post('/api-keys', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREATE, {
     });
     if (!grant.ok) return res.status(403).json({ error: grant.error, code: 'permission_denied' });
 
+    const oidcBinding = githubOidc.validateKeyBinding({
+      enabled: req.body?.githubOidcEnabled === true,
+      repositories: req.body?.githubOidcRepositories,
+    });
+    if (oidcBinding.error) return res.status(400).json({ error: oidcBinding.error });
+    if (oidcBinding.value.enabled && !grant.value.includes('gateway.chat')) {
+      return res.status(400).json({ error: '开启 GitHub Actions 免密调用需要勾选网关权限（gateway.chat）' });
+    }
+
     const crypto = require('crypto');
     const hash = crypto.randomBytes(24).toString('hex');
     const rawKey = `sk-${hash}`;
@@ -414,6 +426,12 @@ router.post('/api-keys', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREATE, {
        RETURNING id, name, key_prefix, custom_model_name, created_at, expires_at, permissions, key_group`,
       [req.authUser.id, keyHash, keyPrefix, name || 'API Key', expiresAt, customModelName || 'claude-fable-5', JSON.stringify(grant.value), typeof req.body?.key_group === 'string' ? req.body.key_group.trim().slice(0, 100) : '', encryptApiKeySecret(rawKey)]
     );
+    if (oidcBinding.value.enabled || oidcBinding.value.repositories.length) {
+      await pool.query(
+        `UPDATE api_keys SET github_oidc_enabled = $1, github_oidc_repositories = $2::jsonb WHERE id = $3`,
+        [oidcBinding.value.enabled, JSON.stringify(oidcBinding.value.repositories), result.rows[0].id]
+      );
+    }
 
     // 插件 apikey:created 钩子：创建后回调（异步、错误隔离）
     try {
@@ -445,7 +463,12 @@ router.post('/api-keys', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREATE, {
       Logger.warn(`[apikey:created] 生命周期分发异常: ${err.message}`);
     }
 
-    res.json({ ...result.rows[0], key: rawKey });
+    res.json({
+      ...result.rows[0],
+      github_oidc_enabled: oidcBinding.value.enabled,
+      github_oidc_repositories: oidcBinding.value.repositories,
+      key: rawKey,
+    });
   } catch (error) {
     Logger.error('[创建API密钥] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -663,6 +686,42 @@ router.put('/api-keys/:id', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE,
     });
   } catch (error) {
     Logger.error('[更新API密钥] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 设置单 Key 的 GitHub Actions OIDC 免密调用：仅发起者可修改
+router.put('/api-keys/:id/github-oidc', requireAuth, auditMiddleware(ACTIONS.API_KEY_UPDATE, {
+  resourceType: 'api_key',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `更新 API Key #${req.params.id} GitHub Actions OIDC 设置`,
+  detailsFrom: (req) => ({ enabled: !!(req.body?.enabled ?? req.body?.github_oidc_enabled) }),
+}), async (req, res) => {
+  const binding = githubOidc.validateKeyBinding({
+    enabled: req.body?.enabled ?? req.body?.github_oidc_enabled,
+    repositories: req.body?.repositories ?? req.body?.github_oidc_repositories,
+  });
+  if (binding.error) return res.status(400).json({ error: binding.error });
+  try {
+    return await withApiKeyWrite(req, res, { ownerOnly: true, deniedMessage: '仅发起者可修改 GitHub Actions OIDC 设置' }, async (db, res, invalidateAfterCommit) => {
+      const current = await db.query('SELECT permissions FROM api_keys WHERE id = $1', [req.params.id]);
+      const perms = Array.isArray(current.rows[0]?.permissions) ? current.rows[0].permissions : [];
+      if (binding.value.enabled && !perms.includes('gateway.chat')) {
+        return res.status(400).json({ error: '开启 GitHub Actions 免密调用需要此 Key 已开启网关权限（gateway.chat）' });
+      }
+      const result = await db.query(
+        `UPDATE api_keys SET github_oidc_enabled = $1, github_oidc_repositories = $2::jsonb
+         WHERE id = $3 RETURNING github_oidc_enabled, github_oidc_repositories`,
+        [binding.value.enabled, JSON.stringify(binding.value.repositories), req.params.id]
+      );
+      invalidateAfterCommit(parseInt(req.params.id, 10), {
+        action: 'updated',
+        payload: { field: 'github_oidc_enabled', value: binding.value.enabled },
+      });
+      res.json({ success: true, ...result.rows[0] });
+    });
+  } catch (error) {
+    Logger.error('[更新密钥 GitHub OIDC 设置] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
   }
 });

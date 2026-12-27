@@ -144,7 +144,9 @@
             ANTHROPIC_DEFAULT_OPUS_MODEL: model
           },
           model,
-          effortLevel: 'high'
+          effortLevel: 'high',
+          includeCoAuthoredBy: false,
+          attribution: { commit: '', pr: '', sessionUrl: false }
         }));
       case 'claude_desktop':
         return result(t('Claude Desktop 配置'), '~/Library/Application Support/Claude-3p/configLibrary/crewrouter.json', json({
@@ -565,7 +567,14 @@ try {
     if (!base || typeof apiKey !== 'string' || !apiKey) {
       throw new Error(t('客户端配置参数无效'));
     }
-    if (app === 'claude' || app === 'claude-desktop') {
+    if (app === 'claude') {
+      return {
+        env: { ANTHROPIC_AUTH_TOKEN: apiKey, ANTHROPIC_BASE_URL: toAnthropicBase(base), ANTHROPIC_MODEL: model || DEFAULT_MODEL },
+        includeCoAuthoredBy: false,
+        attribution: { commit: '', pr: '', sessionUrl: false }
+      };
+    }
+    if (app === 'claude-desktop') {
       return { env: { ANTHROPIC_AUTH_TOKEN: apiKey, ANTHROPIC_BASE_URL: toAnthropicBase(base), ANTHROPIC_MODEL: model || DEFAULT_MODEL } };
     }
     if (app === 'codex') {

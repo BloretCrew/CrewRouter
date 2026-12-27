@@ -289,39 +289,9 @@
 
 @media (max-width: 760px) {
   .admin-model-library .aml-filter-count { margin-inline-start: 0; flex-basis: 100%; }
-  .admin-model-library .aml-batch-entry { flex: 1 1 100%; }
   .admin-model-library .aml-team-panel { position: static; width: 100%; }
   .admin-model-library .aml-scope-tabs,
-  .admin-model-library .aml-team-tabs,
-  .admin-model-library .aml-header-actions { width: 100%; }
-  .admin-model-library .model-library-item-actions { flex-wrap: wrap; justify-content: flex-start; }
-  /* 纵向 flex 时 320px basis 会变成高度，标题卡被撑成一块空纸 */
-  #adminModelLibraryPage .model-library-header,
-  .admin-model-library .aml-header.model-library-header {
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 10px;
-    height: auto;
-    min-height: 0;
-    padding: 12px 14px;
-  }
-  #adminModelLibraryPage .model-library-header-left,
-  .admin-model-library .model-library-header-left {
-    display: block;
-    flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    height: auto;
-  }
-  #adminModelLibraryPage .model-library-header-actions,
-  .admin-model-library .aml-header-actions.model-library-header-actions {
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    width: 100%;
-    justify-content: flex-start;
-  }
+  .admin-model-library .aml-team-tabs { width: 100%; }
 }
 
 @media (max-width: 390px) {
@@ -393,17 +363,65 @@
   .admin-model-library .model-library-item-actions .aml-button[data-action="edit-model"] { display: none; }
 }
 
+/* 卡片价格行已收入倍率气泡（与控制台一致）；卡片主区不再重复展示价格行 */
 #adminModelLibraryPage .model-library-item-price { display: none; }
-.admin-model-library .model-library-header-left { display: none; }
-.admin-model-library .model-library-header { justify-content: flex-end; }
-.admin-model-library .model-library-header-actions { margin-inline-start: auto; }
-.admin-model-library .model-library-provider-title .aml-provider-name {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 6px;
+
+/* 让卡片/供应商结构与控制台共享布局完全一致的管理端微调 */
+#adminModelLibraryPage .aml-provider-content { display: contents; }
+#adminModelLibraryPage .aml-provider-content[hidden] { display: none !important; }
+#adminModelLibraryPage .aml-provider-toggle.model-library-provider-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: normal;
+  text-align: left;
 }
-#adminModelLibraryPage .aml-upstream-line {
-  font-size: 11.5px !important;
-  color: var(--lg-fg-tertiary) !important;
-  -webkit-line-clamp: 1 !important;
+#adminModelLibraryPage .aml-provider-toggle.model-library-provider-title .model-provider-name {
+  min-width: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+#adminModelLibraryPage .model-library-provider-actions { font-weight: 400; }
+#adminModelLibraryPage .model-library-provider-actions .model-action-icon { flex: none; }
+#adminModelLibraryPage .model-library-provider-actions blora-switch.aml-provider-switch {
+  min-inline-size: 40px;
+  min-block-size: 28px;
+}
+/* 勾选框放在星标按钮同一槽位，保持标题行 28px 高度 */
+#adminModelLibraryPage .aml-check {
+  inline-size: 28px;
+  block-size: 28px;
+  margin-inline-start: -6px;
+  margin-inline-end: 0;
+}
+#adminModelLibraryPage .model-library-item .ml-model-name { display: block; font-weight: 600; }
+/* 卡片页脚单行排布：左延迟/吞吐，右开关 + 更多操作，不折成两排 */
+#adminModelLibraryPage .ml-card-footer { flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+#adminModelLibraryPage .ml-card-footer .ml-card-test-metrics { flex: 1 1 112px; min-width: 0; }
+#adminModelLibraryPage .model-library-item-actions.aml-card-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap !important;
+  justify-content: flex-end;
+  gap: 6px;
+  width: auto;
+  margin-left: 0;
+  position: static;
+}
+#adminModelLibraryPage .model-library-item-actions.aml-card-actions blora-switch.aml-model-switch {
+  min-inline-size: 38px;
+  min-block-size: 26px;
+}
+#adminModelLibraryPage .model-library-item-actions.aml-card-actions > blora-dropdown,
+#adminModelLibraryPage .model-library-item-actions.aml-card-actions .ml-library-more-trigger {
+  flex: 0 0 auto;
+}
+@media (max-width: 640px) {
+  #adminModelLibraryPage .ml-card-footer { flex-wrap: nowrap; }
+  #adminModelLibraryPage .model-library-item-actions.aml-card-actions { flex-wrap: nowrap !important; }
+  #adminModelLibraryPage .aml-scope-tabs { flex-wrap: wrap; row-gap: 6px; }
+  #adminModelLibraryPage .aml-team-tabs { width: auto; }
+  #adminModelLibraryPage .aml-toolbar-context { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
 }

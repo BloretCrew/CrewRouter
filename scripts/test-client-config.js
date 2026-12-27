@@ -82,7 +82,9 @@ function checkConfigs(options) {
             ANTHROPIC_DEFAULT_SONNET_MODEL: model,
             ANTHROPIC_DEFAULT_OPUS_MODEL: model
           },
-          model, effortLevel: 'high'
+          model, effortLevel: 'high',
+          includeCoAuthoredBy: false,
+          attribution: { commit: '', pr: '', sessionUrl: false }
         });
         break;
       case 'codex':
@@ -267,7 +269,9 @@ async function checkClaudeRoute() {
       ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-fable-5',
       ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-fable-5'
     },
-    model: 'claude-fable-5', effortLevel: 'high'
+    model: 'claude-fable-5', effortLevel: 'high',
+    includeCoAuthoredBy: false,
+    attribution: { commit: '', pr: '', sessionUrl: false }
   });
 }
 
@@ -291,9 +295,16 @@ async function main() {
       ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-fable-5',
       ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-fable-5'
     },
-    model: 'claude-fable-5', effortLevel: 'high'
+    model: 'claude-fable-5', effortLevel: 'high',
+    includeCoAuthoredBy: false,
+    attribution: { commit: '', pr: '', sessionUrl: false }
   });
   assert.equal(JSON.stringify(supplied), before);
+  assert.deepEqual(JSON.parse(JSON.stringify(ccSwitchConfig('claude', { baseUrl: 'https://example.test/v1/', apiKey: 'k' }))), {
+    env: { ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_BASE_URL: 'https://example.test', ANTHROPIC_MODEL: 'claude-fable-5' },
+    includeCoAuthoredBy: false,
+    attribution: { commit: '', pr: '', sessionUrl: false }
+  });
   const unknown = generate('unknown', { baseUrl: 'https://example.test', apiKey: 'test-only-key' });
   assert.equal(unknown.supported, false);
   assert.equal(unknown.content, '');

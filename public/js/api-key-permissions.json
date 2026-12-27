@@ -1661,6 +1661,13 @@
             },
             {
               "methods": [
+                "PUT",
+                "DELETE"
+              ],
+              "path": "/api/admin/github-actions-oidc"
+            },
+            {
+              "methods": [
                 "PUT"
               ],
               "path": "/api/admin/request-quota-config"
@@ -1760,6 +1767,24 @@
                 "POST"
               ],
               "path": "/api/admin/agent-web/test"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/qq-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/wechat-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/dingtalk-login"
             }
           ]
         },
@@ -1774,6 +1799,12 @@
                 "GET"
               ],
               "path": "/api/admin/settings"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/github-actions-oidc"
             },
             {
               "methods": [
@@ -1870,6 +1901,24 @@
                 "GET"
               ],
               "path": "/api/admin/benchmark-rankings"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/qq-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/wechat-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/dingtalk-login"
             }
           ]
         },

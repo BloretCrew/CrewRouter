@@ -20,7 +20,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
   <script src="/js/liquid-boot.js?v=cr-liquid-52"></script>
-  <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.css?v=restore-0930-20261003">
+  <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.flat.min.css?v=flat-20261227a">
   <link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css?v=restore-0930-20261003">
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <link rel="stylesheet" href="/css/auth-shell.css?v=claude-login-20261217">
@@ -41,19 +41,24 @@
   <script src="/js/liquid-switch.js?v=cr-liquid-52" defer></script>
   <script src="/js/liquid-glass.js?v=cr-liquid-55" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-52">
-  <script src="/js/oauth-client-icon.js"></script>
-  <link rel="stylesheet" href="/css/fluent-icons.css">
-  <script src="/js/vendor/fluent-icons.js"></script>
+  <script src="/js/oauth-client-icon.js?v=ui-polish-20261219"></script>
+  <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
+  <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219"></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-52">
+  <link rel="stylesheet" href="/css/oauth-flow.css?v=oauth-flow-20261227">
 </head>
-<body class="blora-page lg-scope">
-  <main class="auth-page login-container">
-    <section class="blora-card auth-card login-card oc-card" aria-labelledby="auth-title">
-      <header class="auth-card__header">
-        <span class="auth-card__logo" aria-hidden="true"><img src="/icon-192.png" alt=""></span>
-        <h1 id="auth-title">CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></h1>
-        <p data-i18n="授权请求">授权请求</p>
+<body class="blora-page lg-scope oc-flow-page">
+  <main class="oc-flow-main">
+    <section class="blora-card oc-shell" aria-labelledby="auth-title">
+      <header class="oc-topbar">
+        <span class="oc-brand">
+          <span class="oc-brand__logo"><img src="/icon-192.png" width="28" height="28" alt=""></span>
+          <span class="oc-brand__name">CrewRouter</span>
+          <span class="brand-edition-badge" data-edition-badge hidden></span>
+        </span>
+        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题" data-i18n-aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="16" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span></button>
       </header>
+      <h1 class="oc-shell__title" id="auth-title" data-i18n="授权确认">授权确认</h1>
 
       <div id="ocError" class="blora-message auth-error" data-variant="danger" role="alert"></div>
 
@@ -62,28 +67,31 @@
 
       <!-- 授权表单：原生提交 → 服务端 302 回 loopback 回调地址 -->
       <form id="ocForm" method="POST" action="/oauth/authorize/approve" hidden>
-        <p class="oc-sub">
-          <img id="ocAppIcon" data-oauth-icon src="/icons/oauth-app.svg" width="32" height="32" alt=""> <strong id="ocAppName">-</strong>
-          <span data-i18n="正在请求访问你的 CrewRouter 账号">正在请求访问你的 CrewRouter 账号</span>
-        </p>
-        <p id="ocThirdPartyNotice" class="oc-hint" style="color:var(--destructive);" hidden><span data-i18n="这是第三方应用。请确认你信任该应用及其回调地址后再授权。">这是第三方应用。请确认你信任该应用及其回调地址后再授权。</span></p>
+        <div class="oc-client">
+          <div class="oc-client__main">
+            <span class="oc-client__icon"><img id="ocAppIcon" data-oauth-icon src="/icons/oauth-app.svg" width="28" height="28" alt=""></span>
+            <div class="oc-client__meta">
+              <strong class="oc-client__name" id="ocAppName">-</strong>
+              <span class="oc-client__desc" data-i18n="正在请求访问你的 CrewRouter 账号">正在请求访问你的 CrewRouter 账号</span>
+            </div>
+          </div>
+        </div>
+        <div id="ocThirdPartyNotice" class="oc-notice" hidden>这是第三方应用。请确认你信任该应用及其回调地址后再授权。</div>
 
-        <div class="oc-section-label" data-i18n="申请的权限">申请的权限</div>
-        <ul id="ocScopeList" class="blora-list oc-scopes"></ul>
+        <ul id="ocScopeList" class="oc-scopes"></ul>
 
         <div data-oauth-verification></div>
 
         <div id="ocHiddenFields"></div>
 
         <div class="oc-actions">
-          <button type="submit" name="decision" value="approve" id="ocApproveBtn" class="blora-button" data-variant="primary" data-i18n="同意授权">同意授权</button>
-          <button type="submit" name="decision" value="deny" id="ocDenyBtn" class="blora-button" data-variant="outline" data-i18n="拒绝">拒绝</button>
+          <button type="submit" name="decision" value="approve" id="ocApproveBtn" class="blora-button oc-btn-approve" data-variant="primary">同意授权</button>
+          <button type="submit" name="decision" value="deny" id="ocDenyBtn" class="blora-button oc-btn-deny" data-variant="outline">拒绝</button>
         </div>
       </form>
 
-      <footer class="auth-card__footer">
+      <footer class="oc-shell__footer">
         <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" data-selected-value="zh" aria-label="选择语言" data-i18n-aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-20-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="?lang=en">EN</blora-dropdown-item></blora-dropdown>
-        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题" data-i18n-aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="16" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="16" style="display:none" aria-hidden="true"></span></button>
       </footer>
     </section>
   </main>
@@ -91,8 +99,8 @@
   <script src="/js/i18n.js?v=pages-perf-20261226a"></script>
   <script src="/js/theme.js?v=oauth-theme-1"></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
-  <script src="/js/oauth-approval.js"></script>
-  <script src="/js/oauth-consent.js?v=oauth-devices-20261219"></script>
+  <script src="/js/oauth-approval.js?v=oauth-flow-20261227"></script>
+  <script src="/js/oauth-consent.js?v=oauth-flow-20261227"></script>
   <script>
     // Page-level i18n: apply catalog to static DOM once ready.
     (function () {

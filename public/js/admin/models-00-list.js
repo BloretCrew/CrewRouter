@@ -17,10 +17,9 @@
     },
 
     _bindAdminModelsListDelegation() {
-      if (this._adminModelsListDelegated) return;
       const root = document.getElementById('adminModelsList');
-      if (!root) return;
-      this._adminModelsListDelegated = true;
+      if (!root || root.dataset.listDelegated === '1') return;
+      root.dataset.listDelegated = '1';
 
       root.addEventListener('click', (e) => {
         const t = e.target;

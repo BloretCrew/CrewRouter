@@ -123,16 +123,26 @@ router.get('/status', async (req, res) => {
     const microsoftConfigured = await Promise.resolve()
       .then(async () => { const m = require('../utils/microsoft-login-config'); return m.isConfigured(await m.getMicrosoftLoginConfig(pool)); })
       .catch(() => false);
+    const qqConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/qq-login-config'); return m.isConfigured(await m.getQQLoginConfig(pool)); })
+      .catch(() => false);
+    const wechatConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/wechat-login-config'); return m.isConfigured(await m.getWeChatLoginConfig(pool)); })
+      .catch(() => false);
+    const dingtalkConfigured = await Promise.resolve()
+      .then(async () => { const m = require('../utils/dingtalk-login-config'); return m.isConfigured(await m.getDingTalkLoginConfig(pool)); })
+      .catch(() => false);
     const configuredById = {
       password: true, feishu: feishuConfigured, passport: passportConfigured,
       github: githubConfigured, claude: claudeConfigured, google: googleConfigured,
       apple: appleConfigured, x: xConfigured, openai: openaiConfigured,
       linuxdo: linuxdoConfigured, discord: discordConfigured, microsoft: microsoftConfigured,
+      qq: qqConfigured, wechat: wechatConfigured, dingtalk: dingtalkConfigured,
     };
 
     const providers = {};
     const methods = [];
-    for (const id of ['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft']) {
+    for (const id of ['password', 'feishu', 'passport', 'github', 'claude', 'google', 'apple', 'x', 'openai', 'linuxdo', 'discord', 'microsoft', 'qq', 'wechat', 'dingtalk']) {
       const policy = resolveSignupPolicy(providerConfig, id);
       const available = providerAvailable(id, { edition, runtime, authMode: mode });
       const enabled = available && policy.enabled;
@@ -147,7 +157,7 @@ router.get('/status', async (req, res) => {
         ...(id === 'github' ? { requireVerifiedEmail: policy.requireVerifiedEmail, allowedOrganizations: policy.allowedOrganizations } : {}),
         ...(id === 'claude' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
         ...(id === 'google' || id === 'apple' || id === 'openai' || id === 'discord' || id === 'microsoft' ? { requireVerifiedEmail: policy.requireVerifiedEmail } : {}),
-        ...(id === 'x' || id === 'linuxdo' ? { requireVerifiedEmail: false } : {}),
+        ...(id === 'x' || id === 'linuxdo' || id === 'qq' || id === 'wechat' || id === 'dingtalk' ? { requireVerifiedEmail: false } : {}),
       };
     }
     const passkey = {

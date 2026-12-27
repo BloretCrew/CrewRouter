@@ -84,6 +84,26 @@ async function main() {
     assert.equal(calls.length, before);
     online = true;
 
+    const imageRoute = '/threads/:threadId/files/image';
+    assert.equal((await call('get', imageRoute, { query: { path: '.blora/images/ses/x.png' } })).payload.code, 'unsupported_capability');
+    capabilities.add('files.binary');
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const mid = 8;
+    const originalRequest = hub.request;
+    hub.request = async (id, method, params) => {
+      if (method !== 'files.read_binary') return originalRequest(id, method, params);
+      calls.push(JSON.parse(JSON.stringify({ id, method, params })));
+      const offset = Number(params.offset || 0);
+      const slice = pngBytes.subarray(offset, offset + mid);
+      return { data: slice.toString('base64'), bytes: pngBytes.length, offset, nextOffset: offset + slice.length, eof: offset + slice.length >= pngBytes.length, mime: 'image/png' };
+    };
+    const badPath = await call('get', imageRoute, { query: { path: '../outside.png' } });
+    assert.equal(badPath.statusCode, 400);
+    const imageRes = await call('get', imageRoute, { query: { path: `.blora/images/session_main/${'b'.repeat(64)}.png` } });
+    assert.equal(imageRes.statusCode, 200);
+    assert.equal(Buffer.compare(imageRes.payload, pngBytes), 0);
+    assert.equal(imageRes.headers['Content-Type'], 'image/png');
+
     const side = { kind: 'side', parentThreadId: 1, workspaceId: 'ws', mode: 'code' };
     const create = (params) => call('post', '/:id/sessions', { body: { ...side, ...params } });
     assert.equal((await create({ parentThreadId: 2 })).statusCode, 404);

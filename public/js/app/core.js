@@ -3,6 +3,46 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    // Settings shell 纯委托与通用格式化助手放在核心包，避免导航或模型库渲染触发整页懒加载
+    showSettingsOverview(options = {}) {
+      return window.SettingsShellController?.showOverview('personal', this, options);
+    },
+
+    closeSettingsDetail(options = {}) {
+      return window.SettingsShellController?.closeDetail('personal', this, options);
+    },
+
+    isSettingsDetailOpen() {
+      return !!window.SettingsShellController?.isDetailOpen('personal');
+    },
+
+    showSettingsCategory(category, options = {}) {
+      return window.SettingsShellController?.showCategory('personal', this, category, options);
+    },
+
+    _jsString(value) {
+      return String(value ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '\\"')
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '\\r')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+    },
+
+    _formatBigNumber(num) {
+      if (!num && num !== 0) return '-';
+      const compact = (value, unit, digits) => {
+        const text = Number((value / unit).toFixed(digits)).toString();
+        return `${text}${unit === 1000000000 ? 'B' : unit === 1000000 ? 'M' : 'K'}`;
+      };
+      if (num >= 1000000000) return compact(num, 1000000000, 2);
+      if (num >= 1000000) return compact(num, 1000000, 2);
+      if (num >= 1000) return compact(num, 1000, 1);
+      return Number(num).toLocaleString();
+    },
+
     _consolePageIds() {
       return new Set([
         'home', 'modelLibrary', 'shortcuts', 'myUpstream', 'apiKeys', 'stats', 'projectWork',
@@ -118,7 +158,7 @@
       }
       document.addEventListener('i18n:ready', () => {
         this.renderSidebarCollapse(document.querySelector('.app-container')?.classList.contains('sidebar-collapsed'));
-        this.rerenderApiKeyPermissionPickers();
+        this.rerenderApiKeyPermissionPickers?.();
         // 语言切换后结果统计、空态文案需要用新语言重绘（不重新请求列表）
         if (this.currentPage === 'apiKeys') {
           const empty = document.getElementById('apiKeysFilterEmpty');
@@ -428,11 +468,11 @@
       }
       if (targetPage !== 'modelLibrary') {
         this._stopLibraryRequestModelRefresh?.();
-        this._syncLibraryStickyVisibility(false);
-        this.closeLibraryStickyKeyMenu();
+        this._syncLibraryStickyVisibility?.(false);
+        this.closeLibraryStickyKeyMenu?.();
       }
       if (targetPage !== 'apiKeys') {
-        this._syncApiKeysStickyVisibility(false);
+        this._syncApiKeysStickyVisibility?.(false);
       }
 
       // 写入 hash，刷新后可恢复；我的上游附带页签

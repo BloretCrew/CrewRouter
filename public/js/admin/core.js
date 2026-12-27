@@ -3,6 +3,23 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    // Settings shell 纯委托放核心包，避免导航切换触发 settings 整页懒加载
+    showAdminSettingsOverview(options = {}) {
+      return window.SettingsShellController?.showOverview('team', this, options);
+    },
+
+    closeAdminSettingsDetail(options = {}) {
+      return window.SettingsShellController?.closeDetail('team', this, options);
+    },
+
+    isAdminSettingsDetailOpen() {
+      return !!window.SettingsShellController?.isDetailOpen('team');
+    },
+
+    showAdminSettingsCategory(category, options = {}) {
+      return window.SettingsShellController?.showCategory('team', this, category, options);
+    },
+
     _paginate(list, page, pageSize) {
       const items = Array.isArray(list) ? list : [];
       const size = Math.max(1, pageSize || 50);
@@ -308,7 +325,7 @@
       }
 
       // 模型管理：事件委托（避免模型名/ID 含引号时 inline onclick 语法错误）
-      this._bindAdminModelsListDelegation();
+      this._bindAdminModelsListDelegation?.();
 
       // 全局点击关闭下拉菜单
       document.addEventListener('click', () => {
@@ -395,7 +412,7 @@
       // 数据保留配置与手动任务
       const retentionForm = document.getElementById('retentionConfigForm');
       if (retentionForm) retentionForm.addEventListener('submit', (e) => this.saveRetentionConfig(e));
-      this.bindRetentionThresholdControls();
+      this.bindRetentionThresholdControls?.();
       document.getElementById('retentionRunCompressPreviewBtn')?.addEventListener('click', () => this.runRetentionTask('compress', true));
       document.getElementById('retentionRunPurgePreviewBtn')?.addEventListener('click', () => this.runRetentionTask('purge', true));
       document.getElementById('retentionRunCompressBtn')?.addEventListener('click', () => this.runRetentionTask('compress', false));
@@ -477,7 +494,7 @@
           this.closeModals();
         });
       });
-      this._bindProviderEditorEvents();
+      this._bindProviderEditorEvents?.();
 
       // 官方 blora-dialog 自带遮罩、Escape、焦点陷阱和焦点回收。
 
@@ -570,11 +587,11 @@
       }
 
       // 离开对应页时隐藏悬浮顶栏
-      if (page !== 'adminModels') this._syncAdminModelsStickyVisibility(false);
-      if (page !== 'adminProviders') this._syncAdminProvidersStickyVisibility(false);
+      if (page !== 'adminModels') this._syncAdminModelsStickyVisibility?.(false);
+      if (page !== 'adminProviders') this._syncAdminProvidersStickyVisibility?.(false);
       if (page !== 'adminTeams') {
-        this._syncAdminTeamsStickyVisibility(false);
-        this._syncAdminTeamModelsStickyVisibility(false);
+        this._syncAdminTeamsStickyVisibility?.(false);
+        this._syncAdminTeamModelsStickyVisibility?.(false);
       }
 
       // 回到 Team 管理时：若详情仍打开，带上 teamId 以便重新拉取模型权限
@@ -703,11 +720,11 @@
               await this.showTeamDetail(this.currentTeamId);
             } else {
               this._initAdminTeamsStickyBar();
-              this._syncAdminTeamModelsStickyVisibility(false);
+              this._syncAdminTeamModelsStickyVisibility?.(false);
             }
           } else {
             this._initAdminTeamsStickyBar();
-            this._syncAdminTeamModelsStickyVisibility(false);
+            this._syncAdminTeamModelsStickyVisibility?.(false);
           }
           break;
         case 'adminErrorLogs':

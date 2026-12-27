@@ -153,15 +153,24 @@ const Dialog = (() => {
     return dialog;
   }
 
+  function removeDialogNow(dialog) {
+    if (!dialog) return;
+    // blora-dialog 在 disconnectedCallback 里会按 home 把自身迁回原容器；
+    // 主动销毁前先清掉 home 并取消未完成的关闭动画，确保节点真正离开 DOM。
+    if ('home' in dialog) dialog.home = null;
+    if (typeof dialog.cancelCloseMotion === 'function') dialog.cancelCloseMotion();
+    dialog.remove();
+  }
+
   function scheduleRemove(dialog) {
     if (!dialog || !dialog.isConnected) return;
     dialog.style.pointerEvents = 'none';
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) {
-      dialog.remove();
+      removeDialogNow(dialog);
       return;
     }
-    setTimeout(() => dialog.remove(), 260);
+    setTimeout(() => removeDialogNow(dialog), 260);
   }
 
   function removeAfterClose(dialog, callback) {
@@ -216,8 +225,11 @@ const Dialog = (() => {
     return render({ title, message, confirmText: options.confirmText || t('确认'), cancelText: options.cancelText || t('取消'), showCancel: true, danger: options.danger || false, size: options.size });
   }
 
-  function showModal({ title, content, footer, width }) {
-    const dialog = createDialog({ title, content, footer, width });
+  function showModal({ title, content, footer, width, closeOnOutsideClick }) {
+    const dialog = createDialog({
+      title, content, footer, width,
+      ...(closeOnOutsideClick !== undefined ? { closeOnOutsideClick } : {})
+    });
     let settled = false;
     let resolvePromise;
     const promise = new Promise((resolve) => { resolvePromise = resolve; });
@@ -235,6 +247,8 @@ const Dialog = (() => {
       if (settled) return;
       if (dialog.hasAttribute('open')) {
         dialog.close('api');
+        // 若被 blora-before-close 监听阻止关闭，保持 promise 未决且不提前移除节点
+        if (dialog.hasAttribute('open')) return;
         settle(value);
       } else {
         settle(false);
