@@ -68,7 +68,7 @@ fn error_response(status: u16, error: &str, cors_origin: Option<&str>, req: &Htt
 fn resolve_origin_trust(origin: &str, ctx: &BridgeSecurityContext) -> Option<Trust> {
     if let Some(target) = ctx.target_origin.as_deref().filter(|t| !t.is_empty()) {
         // 同时要求当前主窗口实际 origin 与 target 一致（与 Electron classifySender 对当前帧的校验一致）。
-        let window_matches = ctx.main_window_origin.as_deref().map(|w| w == origin).unwrap_or(true);
+        let window_matches = ctx.main_window_origin.as_deref().map(|w| w == origin).unwrap_or(false);
         if origin == target && window_matches {
             return Some(if ctx.local_runtime {
                 Trust::LocalConsole
@@ -465,6 +465,11 @@ mod tests {
         let mut c = ctx();
         c.main_window_origin = Some("https://evil.example".into());
         let body = br#"{"channel":"desktop:get-status"}"#;
+        assert_eq!(
+            as_response(handle_bridge_request(&req("POST", "/rpc", Some("https://remote.example"), body), &c)).status,
+            403
+        );
+        c.main_window_origin = None;
         assert_eq!(
             as_response(handle_bridge_request(&req("POST", "/rpc", Some("https://remote.example"), body), &c)).status,
             403
