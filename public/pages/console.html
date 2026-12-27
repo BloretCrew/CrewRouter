@@ -2354,6 +2354,13 @@
         <p class="ak-dialog-note" data-i18n="网关权限默认开启，可按需调整；未勾选任何权限的 Key 将无法调用对应接口。">网关权限默认开启，可按需调整；未勾选任何权限的 Key 将无法调用对应接口。</p>
         <div id="apiKeyPermissionGroups" class="ak-dialog-stack"></div>
       </div>
+      <div class="blora-field" id="createApiKeyGithubOidcBlock">
+        <blora-switch id="apiKeyGithubOidc" label="GitHub Actions 免密调用（OIDC）" data-i18n-label="GitHub Actions 免密调用（OIDC）" onchange="app.toggleGithubOidcFields('apiKeyGithubOidc', 'apiKeyGithubOidcReposWrap')"></blora-switch>
+        <div id="apiKeyGithubOidcReposWrap" style="display:none;margin-top:10px;">
+          <input type="text" id="apiKeyGithubOidcRepos" class="blora-input" placeholder="owner/repo（可选，多个用逗号分隔）" data-i18n-placeholder="owner/repo（可选，多个用逗号分隔）">
+          <p class="ak-dialog-note" style="margin-top:6px;" data-i18n="开启后 CI 无需保存 API Key，可凭 GitHub OIDC 换取 10 分钟临时令牌调用此 Key；仓库留空则不限制仓库。">开启后 CI 无需保存 API Key，可凭 GitHub OIDC 换取 10 分钟临时令牌调用此 Key；仓库留空则不限制仓库。</p>
+        </div>
+      </div>
     </div>
     <div slot="footer" class="ak-dialog-actions">
       <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
@@ -2445,6 +2452,17 @@
         <blora-switch id="keyOptionQuotaWarning" label="额度预警" data-i18n-label="额度预警"></blora-switch>
         <blora-switch id="keyOptionSwallowImages" label="吞图" data-i18n-label="吞图"></blora-switch>
         <blora-switch id="keyOptionCrewRouterCommands" label="允许 @CrewRouter 指令" data-i18n-label="允许 @CrewRouter 指令"></blora-switch>
+      </div>
+      <div class="blora-field" id="keyOptionGithubOidcBlock">
+        <blora-switch id="keyOptionGithubOidc" label="GitHub Actions 免密调用（OIDC）" data-i18n-label="GitHub Actions 免密调用（OIDC）" onchange="app.toggleGithubOidcFields('keyOptionGithubOidc', 'keyOptionGithubOidcReposWrap')"></blora-switch>
+        <div id="keyOptionGithubOidcReposWrap" style="display:none;margin-top:10px;">
+          <input type="text" id="keyOptionGithubOidcRepos" class="blora-input" placeholder="owner/repo（可选，多个用逗号分隔）" data-i18n-placeholder="owner/repo（可选，多个用逗号分隔）" oninput="app.renderGithubOidcExample()">
+          <p class="ak-dialog-note" style="margin-top:6px;" data-i18n="开启后 CI 无需保存 API Key，可凭 GitHub OIDC 换取 10 分钟临时令牌调用此 Key；仓库留空则不限制仓库。">开启后 CI 无需保存 API Key，可凭 GitHub OIDC 换取 10 分钟临时令牌调用此 Key；仓库留空则不限制仓库。</p>
+          <details style="margin-top:8px;">
+            <summary class="ak-dialog-note" style="cursor:pointer;" data-i18n="查看 GitHub Actions 调用示例">查看 GitHub Actions 调用示例</summary>
+            <pre id="keyOptionGithubOidcExample" style="margin-top:8px;padding:10px;border-radius:8px;background:rgba(127,127,127,.12);overflow:auto;font-size:12px;line-height:1.5;user-select:all;"></pre>
+          </details>
+        </div>
       </div>
       <div class="blora-field">
         <label class="blora-field__label" for="keyOptionMaskMode" data-i18n="隐私脱敏">隐私脱敏</label>
@@ -3116,7 +3134,7 @@
   <script src="/js/shared/nav-manifest.js?v=unify-20261224n" defer></script>
   <script src="/js/app/core.js?v=pages-perf-20261226a" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=oauth-devices-20261219" defer></script>
-  <script src="/js/app/api-keys-01-tags.js?v=model-series-icons-20261219d" defer></script>
+  <script src="/js/app/api-keys-01-tags.js?v=github-oidc-per-key-20261227" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=pages-perf-20261226a" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-1.js?v=refactor-20261130" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-2.js?v=refactor-20261130" defer></script>
@@ -3124,8 +3142,8 @@
   <script src="/js/app/api-keys-02-sort-model-picker-4.js?v=routing-groups-20261223a" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker-5.js?v=refactor-20261130" defer></script>
   <script src="/js/app/api-keys-03-options-permissions.js?v=model-series-icons-20261219d" defer></script>
-  <script src="/js/app/api-keys-04-members.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/api-keys-04-members.js?v=github-oidc-per-key-20261227" defer></script>
+  <script src="/js/app/api-keys-05-inline-rename.js?v=github-oidc-per-key-20261227" defer></script>
   <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/stats-01-overview.js?v=stats-perf-20261226a" defer></script>

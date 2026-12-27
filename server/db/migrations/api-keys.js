@@ -583,4 +583,19 @@ async function tableExists(name) {
   return result.rows.length > 0;
 }
 
-module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyMaskMode, ensureUserMaskingConfig, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
+async function ensureApiKeyGithubOidcColumns() {
+  try {
+    if (!(await tableExists('api_keys'))) return;
+    await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS github_oidc_enabled BOOLEAN DEFAULT FALSE`);
+    await pool.query(`ALTER TABLE api_keys ALTER COLUMN github_oidc_enabled SET DEFAULT FALSE`);
+    await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS github_oidc_repositories JSONB DEFAULT '[]'::jsonb`);
+    await pool.query(`ALTER TABLE api_keys ALTER COLUMN github_oidc_repositories SET DEFAULT '[]'::jsonb`);
+    await pool.query(`UPDATE api_keys SET github_oidc_repositories = '[]'::jsonb WHERE github_oidc_repositories IS NULL`);
+    Logger.info('[迁移] api_keys 表 GitHub Actions OIDC 字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] api_keys GitHub OIDC 字段迁移失败: ${err.message}`);
+    throw err;
+  }
+}
+
+module.exports = { ensureApiKeyGithubOidcColumns, ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyEncryptedSecretColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyMaskMode, ensureUserMaskingConfig, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };

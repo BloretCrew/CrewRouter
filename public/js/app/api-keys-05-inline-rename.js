@@ -408,9 +408,68 @@
       if (name) name.value = '';
       const expiry = document.getElementById('apiKeyExpiry');
       if (expiry) expiry.value = 'never';
+      const oidcSwitch = document.getElementById('apiKeyGithubOidc');
+      if (oidcSwitch) oidcSwitch.checked = false;
+      const oidcRepos = document.getElementById('apiKeyGithubOidcRepos');
+      if (oidcRepos) oidcRepos.value = '';
+      this.toggleGithubOidcFields('apiKeyGithubOidc', 'apiKeyGithubOidcReposWrap');
       const catalog = await this.loadApiKeyPermissionCatalog();
       this.renderApiKeyPermissionGroups('apiKeyPermissionGroups', this.defaultApiKeyPermissions(catalog), { layout: 'compact' });
       this.showModal('createApiKeyModal');
+    },
+
+    toggleGithubOidcFields(switchId, wrapId) {
+      const enabled = document.getElementById(switchId)?.checked === true;
+      const wrap = document.getElementById(wrapId);
+      if (wrap) wrap.style.display = enabled ? '' : 'none';
+      if (enabled && wrapId === 'keyOptionGithubOidcReposWrap') this.renderGithubOidcExample();
+    },
+
+    buildGithubOidcExample() {
+      const origin = String(window.location.origin || '').replace(/\/$/, '');
+      const firstRepo = String(document.getElementById('keyOptionGithubOidcRepos')?.value || '')
+        .split(/[,\n]+/).map(s => s.trim()).filter(Boolean)[0];
+      const guard = firstRepo ? ` && github.repository == '${firstRepo}'` : '';
+      return [
+        'name: crewrouter-oidc',
+        'on:',
+        '  workflow_dispatch:',
+        '  push:',
+        '    branches: [main]',
+        'jobs:',
+        '  call-crewrouter:',
+        `    if: github.event_name != 'pull_request'${guard}`,
+        '    permissions:',
+        '      contents: read',
+        '      id-token: write',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - name: Exchange GitHub OIDC for CrewRouter token',
+        '        env:',
+        `          CR_BASE: ${origin}`,
+        '        run: |',
+        '          set -euo pipefail',
+        '          URL="$ACTIONS_ID_TOKEN_REQUEST_URL"',
+        '          if [[ "$URL" == *"?"* ]]; then URL="$URL&"; else URL="$URL?"; fi',
+        '          OIDC=$(curl -fsSL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${URL}audience=${CR_BASE}/oauth/github-actions" | jq -r .value)',
+        '          echo "::add-mask::$OIDC"',
+        '          TOKEN=$(curl -fsSL -X POST "$CR_BASE/oauth/github-actions" -H "Content-Type: application/json" -d "{\\"assertion\\":\\"$OIDC\\"}" | jq -r .access_token)',
+        '          echo "::add-mask::$TOKEN"',
+        '          echo "CREWROUTER_TOKEN=$TOKEN" >> "$GITHUB_ENV"',
+        '      - name: Call CrewRouter',
+        '        env:',
+        `          CR_BASE: ${origin}`,
+        '        run: |',
+        '          curl -fsSL "$CR_BASE/v1/chat/completions" \\',
+        '            -H "Authorization: Bearer $CREWROUTER_TOKEN" \\',
+        '            -H "Content-Type: application/json" \\',
+        '            -d \'{"model":"claude-fable-5","messages":[{"role":"user","content":"Hello from CI"}]}\'',
+      ].join('\n');
+    },
+
+    renderGithubOidcExample() {
+      const el = document.getElementById('keyOptionGithubOidcExample');
+      if (el) el.textContent = this.buildGithubOidcExample();
     },
 
     async showKeyPermissions(keyId) {
@@ -446,17 +505,20 @@
       const name = document.getElementById('apiKeyName').value;
       const expiresIn = document.getElementById('apiKeyExpiry').value;
       const permissions = this.selectedApiKeyPermissions('apiKeyPermissionGroups');
+      const githubOidcEnabled = document.getElementById('apiKeyGithubOidc')?.checked === true;
+      const githubOidcRepositories = document.getElementById('apiKeyGithubOidcRepos')?.value || '';
       try {
         const res = await fetch('/api/user/api-keys', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, expiresIn: expiresIn && expiresIn !== 'never' ? parseInt(expiresIn) : null, permissions })
+          body: JSON.stringify({ name, expiresIn: expiresIn && expiresIn !== 'never' ? parseInt(expiresIn) : null, permissions, githubOidcEnabled, githubOidcRepositories })
         });
         const data = await res.json();
         if (res.ok) {
           this.closeModals();
           this.loadApiKeys();
           if (data.key) this.showCreatedApiKey(data.key);
+          if (data.github_oidc_enabled) this.showToast(t('已开启 GitHub Actions 免密调用，可在 Key「选项」中复制 workflow 示例'), 'info');
         } else {
           alert(t('创建失败: ') + (data.error || t('未知错误')));
         }

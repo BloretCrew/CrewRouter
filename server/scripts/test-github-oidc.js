@@ -191,3 +191,19 @@ test('getEffectiveTrustPolicy prefers stored override on every call and falls ba
   assert.equal((await oidc.getEffectiveTrustPolicy(config, readOverride)).userId, 1);
   assert.equal((await oidc.getEffectiveTrustPolicy(config, async () => { throw new Error('db down'); })).userId, 1);
 });
+
+test('verifyJwt treats empty allow-lists as unrestricted while still enforcing safe events', () => {
+  const f = fixture({ changes: { repository: 'someone/else', ref: 'refs/tags/v1', workflow_ref: 'someone/else/.github/workflows/x.yml@refs/tags/v1', sub: 'repo:someone/else:ref:refs/tags/v1' } });
+  const openLists = { ...policy, allowedRepositories: [], allowedRefs: [], allowedWorkflows: [], allowedSubjects: [] };
+  assert.equal(oidc.verifyJwt(f.token, f.jwks, openLists).claims.repository, 'someone/else');
+  const prToken = fixture({ changes: { event_name: 'pull_request' } });
+  assert.equal(oidc.verifyJwt(prToken.token, prToken.jwks, { ...openLists, allowedEventNames: [...oidc.SUPPORTED_EVENT_NAMES] }).error, 'untrusted_event');
+});
+
+test('validateKeyBinding accepts optional owner/repo list and rejects wildcards or malformed repos', () => {
+  assert.deepEqual(oidc.validateKeyBinding({ enabled: true }).value, { enabled: true, repositories: [] });
+  assert.deepEqual(oidc.validateKeyBinding({ enabled: true, repositories: 'octocat/a, octocat/b\n' }).value, { enabled: true, repositories: ['octocat/a', 'octocat/b'] });
+  assert.ok(oidc.validateKeyBinding({ enabled: true, repositories: ['*/*'] }).error);
+  assert.ok(oidc.validateKeyBinding({ enabled: true, repositories: ['just-owner'] }).error);
+  assert.equal(oidc.validateKeyBinding({ enabled: false, repositories: ['bad'] }).error !== undefined, true);
+});

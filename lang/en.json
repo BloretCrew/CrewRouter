@@ -6212,5 +6212,10 @@
   "合并为一条摘要": "Merged into one summary",
   "按客户端类型与事件类型筛选推送范围": "Filter pushes by client type and event type",
   "1 积分可兑换 1 M Token 的 x1 倍率模型的用量。": "1 credit can be redeemed for 1M tokens of usage on x1-rate models.",
-  "指的是使用 x1 倍率模型可以使用的用量，当使用其他倍率模型请求时，按其倍率折算。": "Refers to the usage available with x1-rate models; requests to models with other multipliers are converted accordingly."
+  "指的是使用 x1 倍率模型可以使用的用量，当使用其他倍率模型请求时，按其倍率折算。": "Refers to the usage available with x1-rate models; requests to models with other multipliers are converted accordingly.",
+  "GitHub Actions 免密调用（OIDC）": "GitHub Actions passwordless access (OIDC)",
+  "owner/repo（可选，多个用逗号分隔）": "owner/repo (optional, comma-separated)",
+  "开启后 CI 无需保存 API Key，可凭 GitHub OIDC 换取 10 分钟临时令牌调用此 Key；仓库留空则不限制仓库。": "Once enabled, CI can exchange a GitHub OIDC token for a 10-minute CrewRouter token instead of storing an API key. Leave blank to allow any repository.",
+  "查看 GitHub Actions 调用示例": "View GitHub Actions workflow example",
+  "已开启 GitHub Actions 免密调用，可在 Key「选项」中复制 workflow 示例": "GitHub Actions OIDC enabled. You can copy a workflow example from the key \"Options\" dialog."
 }

@@ -14,12 +14,21 @@ const config = { app: { publicOrigin: 'https://router.example.com' }, githubActi
 function response() {
   return { headers: {}, set(name, value) { this.headers[name.toLowerCase()] = value; return this; }, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
 }
-function make({ assertion = 'assertion', verified = { claims: { repository: 'acme/service', ref: 'refs/heads/main', workflow_ref: config.githubActionsOidc.workflows[0], jti: 'run-id-1' } }, keyRows = [{ id: 42 }], insertError, onVerify } = {}) {
+function make({ assertion = 'assertion', verified = { claims: { repository: 'acme/service', ref: 'refs/heads/main', workflow_ref: config.githubActionsOidc.workflows[0], sub: config.githubActionsOidc.subjects[0], event_name: 'push', jti: 'run-id-1' } }, keyRows = [{ id: 42 }], insertError, onVerify } = {}) {
   const state = { queries: [], response: null };
   const pool = { async query(sql, params) {
     state.queries.push({ sql, params });
     if (sql.startsWith('CREATE TABLE IF NOT EXISTS github_actions_oidc_assertions')) return { rows: [] };
     if (sql.startsWith('DELETE FROM github_actions_oidc_assertions')) return { rows: [] };
+    if (sql.includes('SELECT 1 FROM api_keys WHERE github_oidc_enabled = TRUE')) {
+      return { rows: state.anyKeyEnabled === false ? [] : [{ ok: 1 }] };
+    }
+    if (sql.includes('FROM api_keys ak') && sql.includes('ak.github_oidc_enabled = TRUE')) {
+      assert(sql.includes('schedule_enabled IS DISTINCT FROM TRUE'));
+      assert(sql.includes('suspended_at IS NULL'));
+      state.boundQueryParams = params;
+      return { rows: state.boundKeyRows || [] };
+    }
     if (sql.includes('FROM api_keys ak')) {
       assert(sql.includes('schedule_enabled IS DISTINCT FROM TRUE'));
       assert(sql.includes('suspended_at IS NULL'));
@@ -107,7 +116,7 @@ test('rate limit is counted per verified repository and invalid assertions do no
   let valid = true;
   const f = make({
     onVerify: () => {
-      if (valid) return { claims: { repository: 'acme/service', jti: `jti-${Math.random()}` } };
+      if (valid) return { claims: { repository: 'acme/service', ref: 'refs/heads/main', workflow_ref: config.githubActionsOidc.workflows[0], sub: config.githubActionsOidc.subjects[0], event_name: 'push', jti: `jti-${Math.random()}` } };
       return { error: 'invalid_token' };
     },
   });
@@ -142,4 +151,49 @@ test('stored settings policy overrides config.json policy without restart', asyn
   await f.run();
   const insert = f.state.queries.filter(item => item.sql.includes('INSERT INTO oauth_tokens')).pop();
   assert.equal(insert.params[1], 9);
+});
+
+test('per-key OIDC binding exchanges without admin policy and binds token to that exact key owner', async () => {
+  const f = make({ keyRows: [] });
+  f.state.boundKeyRows = [{ id: 88, user_id: 33 }];
+  await f.run();
+  assert.equal(f.res.statusCode, undefined);
+  assert.equal(f.res.body.token_type, 'Bearer');
+  const insert = f.state.queries.find(item => item.sql.includes('INSERT INTO oauth_tokens'));
+  assert.equal(insert.params[1], 33);
+  assert.equal(insert.params[2], 88);
+  assert.deepEqual(JSON.parse(f.state.boundQueryParams[0]), ['acme/service']);
+});
+
+test('per-key OIDC binding is dark when both admin policy and key bindings are disabled', async () => {
+  config.githubActionsOidc.enabled = false;
+  const f = make();
+  f.state.anyKeyEnabled = false;
+  await f.run();
+  assert.equal(f.res.statusCode, 404);
+  config.githubActionsOidc.enabled = true;
+});
+
+test('per-key OIDC binding works outside admin allowlist and takes precedence over legacy user key', async () => {
+  const f = make({
+    verified: { claims: { repository: 'other/repo', ref: 'refs/heads/dev', workflow_ref: 'other/repo/.github/workflows/a.yml@refs/heads/dev', sub: 'repo:other/repo:ref:refs/heads/dev', event_name: 'push', jti: 'per-key-1' } },
+    keyRows: [{ id: 42 }],
+  });
+  f.state.boundKeyRows = [{ id: 99, user_id: 55 }];
+  await f.run();
+  assert.equal(f.res.body.token_type, 'Bearer');
+  const insert = f.state.queries.find(item => item.sql.includes('INSERT INTO oauth_tokens'));
+  assert.equal(insert.params[1], 55);
+  assert.equal(insert.params[2], 99);
+  assert.equal(f.state.queries.some(item => item.sql.includes('AND ak.user_id = $1')), false, 'legacy fallback skipped when per-key matched');
+});
+
+test('legacy admin policy still matches when no per-key binding matches the repository', async () => {
+  const f = make({ keyRows: [{ id: 42 }] });
+  f.state.boundKeyRows = [];
+  await f.run();
+  assert.equal(f.res.body.token_type, 'Bearer');
+  const insert = f.state.queries.find(item => item.sql.includes('INSERT INTO oauth_tokens'));
+  assert.equal(insert.params[1], 7);
+  assert.equal(insert.params[2], 42);
 });

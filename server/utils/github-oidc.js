@@ -52,7 +52,11 @@ function verifyJwt(token, jwks, options = {}) {
   const allowedRefs = options.allowedRefs || [];
   const allowedWorkflows = options.allowedWorkflows || [];
   const allowedSubjects = options.allowedSubjects || [];
-  if (!allowedRepositories.includes(repository) || !allowedRefs.includes(ref) || !allowedWorkflows.includes(workflow) || !allowedSubjects.includes(claims.sub)) return { error: 'trust_policy_denied' };
+  // 空列表表示该维度不限制（用于按 Key 维度仅限制仓库的模式）；getTrustPolicy 仍要求管理端白名单非空。
+  if ((allowedRepositories.length && !allowedRepositories.includes(repository))
+    || (allowedRefs.length && !allowedRefs.includes(ref))
+    || (allowedWorkflows.length && !allowedWorkflows.includes(workflow))
+    || (allowedSubjects.length && !allowedSubjects.includes(claims.sub))) return { error: 'trust_policy_denied' };
   const allowedEvents = Array.isArray(options.allowedEventNames) && options.allowedEventNames.length
     ? options.allowedEventNames
     : (typeof options.eventName === 'string' && options.eventName ? [options.eventName] : []);
@@ -248,8 +252,22 @@ function buildValidatedPolicyConfig(input, publicOrigin) {
   return { value };
 }
 
+/**
+ * 校验用户在某把 API Key 上配置的 GitHub Actions OIDC 绑定。
+ * repositories 为空数组表示允许任意仓库（仍受支持事件与 JWT 签名校验约束）。
+ */
+function validateKeyBinding(input = {}) {
+  const enabled = input.enabled === true;
+  const repositories = cleanList(input.repositories);
+  if (repositories.length > 20) return { error: '最多可填写 20 个 GitHub 仓库' };
+  const invalid = repositories.find(value => value.length > 140 || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value));
+  if (invalid) return { error: `GitHub 仓库「${invalid}」格式无效，请填写 owner/repo（如 octocat/hello-world）` };
+  return { value: { enabled, repositories } };
+}
+
 module.exports = {
   ISSUER,
+  validateKeyBinding,
   MAX_TOKEN_TTL_SEC,
   SUPPORTED_EVENT_NAMES,
   normalizeEventNames,

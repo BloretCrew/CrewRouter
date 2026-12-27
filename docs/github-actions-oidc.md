@@ -1,10 +1,64 @@
-# GitHub Actions OIDC → CrewRouter API（预览）
+# GitHub Actions OIDC → CrewRouter API
 
 本功能让可信 GitHub Actions workflow 用短期 OIDC 身份换取 CrewRouter 的短期 Bearer access token，避免把 CrewRouter API Key 存入 GitHub Secrets。
 
+## 用户自助开启（推荐）：在 Key 上勾选一个选项即可
+
+任何普通用户都可以直接为自己的 API Key 开启，无需管理员预先配置 `userId` 或仓库/ref/workflow 白名单：
+
+1. 确认服务已配置 HTTPS 公网地址 `app.publicOrigin`（或环境变量 `CR_APP_PUBLIC_ORIGIN`），兑换 audience 自动为 `<publicOrigin>/oauth/github-actions`。
+2. 打开控制台 **API 密钥 → 创建 API 密钥**，勾选 **GitHub Actions 免密调用（OIDC）**：
+   - **GitHub 仓库**：填写 `owner/repo`（多个用逗号或换行分隔），可留空；留空表示允许任意 GitHub 仓库触发换取。
+   - 已创建的 Key 也可在 Key 菜单 **选项** 中随时开启/关闭或修改仓库列表（仅 Key 发起者可改）。
+3. 保持该 Key 的「网关权限」开启（默认开启，兑换要求 `gateway.chat`）。换出的临时 token 直接绑定这一把 Key，自动继承该 Key 的模型范围、额度、限速、有效期、定时开关和用户停用状态。
+
+支持的事件为 `push`、`workflow_dispatch`、`schedule`、`issue_comment`；`pull_request` / `pull_request_target` 始终拒绝。仍保留严格校验：GitHub RS256 签名、`iss`、`aud`、`iat/exp`（总寿命不超过 10 分钟）与 `jti` 防重放。
+
+GitHub Actions 中对应的调用示例（也可在 Key 的 **选项 → GitHub Actions 免密调用 → 查看 GitHub Actions 调用示例** 中直接复制）：
+
+```yaml
+name: crewrouter-oidc
+on:
+  workflow_dispatch:
+
+jobs:
+  call-crewrouter:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Exchange GitHub OIDC for CrewRouter token
+        env:
+          CR_BASE: https://router.example.com
+        run: |
+          set -euo pipefail
+          URL="$ACTIONS_ID_TOKEN_REQUEST_URL"
+          if [[ "$URL" == *"?"* ]]; then URL="$URL&"; else URL="$URL?"; fi
+          OIDC=$(curl -fsSL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${URL}audience=${CR_BASE}/oauth/github-actions" | jq -r .value)
+          echo "::add-mask::$OIDC"
+          TOKEN=$(curl -fsSL -X POST "$CR_BASE/oauth/github-actions" -H "Content-Type: application/json" -d "{\"assertion\":\"$OIDC\"}" | jq -r .access_token)
+          echo "::add-mask::$TOKEN"
+          echo "CREWROUTER_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Call CrewRouter
+        env:
+          CR_BASE: https://router.example.com
+        run: |
+          curl -fsSL "$CR_BASE/v1/chat/completions" \
+            -H "Authorization: Bearer $CREWROUTER_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"claude-fable-5","messages":[{"role":"user","content":"Hello from CI"}]}'
+```
+
+匹配优先级：单 Key 绑定（精确指定仓库的 Key 优先于留空不限仓库的 Key，同级按创建/ID 倒序）→ 管理员全局信任策略回退。未开启任何单 Key OIDC 且管理员策略未启用时，`POST /oauth/github-actions` 返回 404。
+
 **它只认证到 CrewRouter。** 它不会为 OpenCode Console 签发 OpenCode 凭证，也不会绕过 CrewRouter 上游 Provider 已配置的 OpenCode Console API Key。Console 上游认证仍按现有 provider 的静态 Key 配置。
 
-## 网页「系统设置」在线配置（推荐）
+## 管理员全局配置（高级/兼容模式）
+
+以下为原有管理员统一配置方式，适用于希望由管理员固定一个 `userId` 并精确限定 `ref`、`workflow_ref`、`sub` 的场景。
+
+### 网页「系统设置」在线配置
 
 管理员登录后台 → **系统设置 → 账户与认证 → GitHub Actions OIDC（CI 免密调用）**，可直接在网页中填写：
 - 启用开关、绑定的用户 ID（`userId`）和允许的事件多选（`issue_comment`、`push`、`workflow_dispatch`、`schedule`）
@@ -21,7 +75,7 @@
 
 以下为文件/环境变量方式的配置说明（作为未在后台保存时的默认来源）：
 
-## 管理端配置
+### config.json / 环境变量配置
 
 在 `config.json` 启用并精确配置：
 
