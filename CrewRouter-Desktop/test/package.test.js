@@ -74,3 +74,9 @@ test('Tauri local bundle maps every CI target triple to the matching embedded-po
   assert.deepEqual(platformAndArchForTriple('x86_64-unknown-linux-gnu'), { platformKey: 'linux', archKey: 'x64' });
   assert.deepEqual(platformAndArchForTriple('aarch64-unknown-linux-gnu'), { platformKey: 'linux', archKey: 'arm64' });
 });
+
+test('tauri.conf.json bundle category is a valid Tauri application category', () => {
+  const conf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const valid = ['Business','DeveloperTool','Education','Entertainment','Finance','Game','GraphicsAndDesign','Productivity','SocialNetworking','Utility'];
+  assert.ok(valid.includes(conf.bundle.category), `invalid category: ${conf.bundle.category}`);
+});

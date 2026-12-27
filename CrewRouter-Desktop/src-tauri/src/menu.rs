@@ -288,6 +288,7 @@ pub fn apply_window_appearance(window: &WebviewWindow, theme: &str) {
 }
 
 fn apply_window_effects(window: &WebviewWindow, tauri_theme: &Option<Theme>) {
+    let _ = tauri_theme;
     #[cfg(target_os = "macos")]
     {
         let mut config = WindowEffectsConfig::default();

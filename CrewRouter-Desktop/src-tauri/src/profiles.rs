@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
+#[cfg(unix)]
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
