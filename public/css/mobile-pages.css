@@ -346,6 +346,7 @@
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-row {
     display: flex;
     flex-direction: column;
+    flex-wrap: nowrap !important;
     align-items: stretch;
     gap: 0 !important;
   }
@@ -392,16 +393,27 @@
 
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-model-line {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
     gap: 4px 8px;
+    width: 100%;
     max-width: 100%;
     min-width: 0;
   }
 
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-route-parameter-slot,
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-speed-meta-slot {
+    flex: 0 0 auto;
+  }
+
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-route-parameter-slot, .ml-binding-speed-meta-slot)[hidden] {
+    display: none !important;
+  }
+
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .binding-model-name {
     display: flex;
+    flex: 0 1 auto;
     align-items: center;
     gap: 6px;
     max-width: 100%;
