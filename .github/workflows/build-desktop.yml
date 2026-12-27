@@ -64,6 +64,7 @@ jobs:
         with:
           workspaces: CrewRouter-Desktop/src-tauri
           cache-on-failure: true
+          cache-on-failure: true
       - name: Install Tauri Linux system dependencies
         run: |
           sudo apt-get update
@@ -177,6 +178,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: CrewRouter-Desktop/src-tauri
+          cache-on-failure: true
           cache-on-failure: true
       - name: Install desktop dependencies
         run: npm ci
