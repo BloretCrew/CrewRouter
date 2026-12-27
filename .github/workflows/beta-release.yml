@@ -125,6 +125,7 @@ jobs:
         working-directory: CrewRouter-Desktop
         run: |
           npm ci
+          npm run prepare:renderer
           npm test
           npm run syntax
           cargo test --manifest-path src-tauri/Cargo.toml --workspace
