@@ -232,6 +232,11 @@ pub fn apply_config(
                 if !map.contains_key("effortLevel") {
                     map.insert("effortLevel".to_string(), s("high"));
                 }
+                map.insert("includeCoAuthoredBy".to_string(), Value::Bool(false));
+                map.insert(
+                    "attribution".to_string(),
+                    serde_json::json!({ "commit": "", "pr": "", "sessionUrl": false }),
+                );
             }
         }
         "codex" => {

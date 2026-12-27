@@ -173,6 +173,8 @@ fn check_tool(tool: &str, c: &Value) {
             assert_eq!(c["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "test-model");
             assert_eq!(c["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"], "test-model");
             assert_eq!(c["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "test-model");
+            assert_eq!(c["includeCoAuthoredBy"], false);
+            assert_eq!(c["attribution"], json!({ "commit": "", "pr": "", "sessionUrl": false }));
         }
         "claude_desktop" => {
             assert_eq!(c["inferenceProvider"], "gateway");
