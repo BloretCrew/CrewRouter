@@ -239,6 +239,7 @@ pub fn handle_menu_event(app: &AppHandle, event: &MenuEvent) {
             }
         }
         "menu:devtools" => {
+            #[cfg(debug_assertions)]
             if let Some(w) = app.get_webview_window("main") {
                 if w.is_devtools_open() {
                     w.close_devtools();

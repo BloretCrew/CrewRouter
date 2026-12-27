@@ -264,6 +264,7 @@ impl PostgresInstance {
             run_as,
         };
 
+        #[cfg(unix)]
         if let Some(ru) = &instance.run_as {
             for p in [&data_root, &pgdata, &sock_dir] {
                 std::os::unix::fs::chown(p, Some(ru.uid), Some(ru.gid))
@@ -275,6 +276,7 @@ impl PostgresInstance {
             on_init_progress();
             let pwfile = data_root.join(format!(".initdb-pw-{}", random_hex(8)));
             write_private_file_atomic(&pwfile, password.as_bytes(), 0o700)?;
+            #[cfg(unix)]
             if let Some(ru) = &instance.run_as {
                 std::os::unix::fs::chown(&pwfile, Some(ru.uid), Some(ru.gid))
                     .map_err(|e| format!("chown initdb 密码文件失败: {}", e))?;
