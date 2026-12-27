@@ -432,7 +432,7 @@
       const personalOpen = results.querySelector?.('.aml-personal-teams')?.open || false;
       results.innerHTML = chips(matches.filter(team => !team.is_personal)) + (personal.length ? `<details class="aml-personal-teams" ${query || personalOpen ? 'open' : ''}><summary>${html(tr('个人'))} TEAM (${personal.length})</summary>${chips(personal)}</details>` : '') || `<p>${html(tr('没有匹配的 TEAM'))}</p>`;
       const context = this.container.querySelector('.aml-toolbar-context');
-      context.innerHTML = this.teamId ? `<strong>${esc(current?.name ?? current?.team_name ?? tr('当前 TEAM'))}</strong><span class="aml-team-stats">${html(tr('{count} 成员'), { count: current?.member_count ?? 0 })}${current?.is_default ? html(tr(' · 默认')) : ''}${current?.is_frontier ? html(tr(' · 前沿')) : ''} · ${html(tr('{count} 个筛选内授权'), { count: this.stats?.team_enabled_count ?? current?.enabled_model_count ?? current?.model_count ?? '—' })}</span><span>${html(tr('开关控制 TEAM 授权；系统或供应商关闭时仍不可调用。'))}</span>${button('manage-teams', tr('管理此 TEAM'))}` : `<span>${html(tr('开关控制系统启用状态，影响所有 TEAM。'))}</span>`;
+      context.innerHTML = this.teamId ? `<strong>${esc(current?.name ?? current?.team_name ?? tr('当前 TEAM'))}</strong><span class="aml-team-stats">${html(tr('{count} 成员'), { count: current?.member_count ?? 0 })}${current?.is_default ? html(tr(' · 默认')) : ''}${current?.is_frontier ? html(tr(' · 前沿')) : ''} · ${html(tr('{count} 个筛选内授权'), { count: this.stats?.team_enabled_count ?? current?.enabled_model_count ?? current?.model_count ?? '—' })}</span><span>${html(tr('开关控制 TEAM 授权；系统或供应商关闭时仍不可调用。'))}</span>${button('manage-teams', tr('管理此 TEAM'))}` : `<span>${html(tr('开关控制全局启用状态（模型系统启用、供应商全局启用），影响所有 TEAM。'))}</span>`;
       this.filterBar?.refreshVisibility?.();
       const teamWrap = this.container.querySelector('.aml-sticky-team-wrap');
       if (teamWrap) teamWrap.hidden = !this.canManageTeams();
@@ -804,7 +804,7 @@
         control.closest('.aml-card').classList.toggle('is-selected', control.checked);
         control.closest('.aml-card').classList.toggle('selected', control.checked);
       });
-      this.container.querySelectorAll('[data-action="toggle-model"]').forEach(control => {
+      this.container.querySelectorAll('[data-action="toggle-model"], [data-action="toggle-provider"]').forEach(control => {
         const locked = control.dataset.systemLocked === 'true';
         control.disabled = this.busy || locked;
         if (control.hasAttribute('aria-checked')) return;
@@ -850,6 +850,21 @@
       });
     }
 
+    syncProviderSwitches() {
+      if (!this.container?.querySelectorAll) return;
+      const byId = new Map((this.providers || []).map(item => [providerId(item), item]));
+      this.container.querySelectorAll('blora-switch[data-action="toggle-provider"][data-id]').forEach(sw => {
+        const item = byId.get(String(sw.dataset.id));
+        if (!item) return;
+        this.setSwitchState(sw, window.AdminLibraryConsoleView.providerSwitchChecked(this, item));
+      });
+    }
+
+    syncSwitches() {
+      this.syncModelSwitches();
+      this.syncProviderSwitches();
+    }
+
     applyModelEnabled(ids, enabled) {
       const wanted = new Set(ids.map(String));
       const seen = new Set();
@@ -865,15 +880,19 @@
     }
 
     async setEnabled(ids, enabled, single = false, range = tr('选中模型')) {
-      if (!ids.length || this.busy) { this.syncModelSwitches(); return; }
+      if (!ids.length || this.busy) { this.syncSwitches(); return; }
       ids = [...new Set(ids)];
       const generation = this.generation;
       const teamId = this.canManageTeams() ? this.teamId : '';
-      if (teamId && enabled && single && !bool(this.findModel(ids[0])?.system_enabled ?? this.findModel(ids[0])?.enabled)) { this.syncModelSwitches(); this.notice(tr('系统模型已关闭，请先前往系统启用。'), true); return; }
       const team = this.teams.find(item => String(item.id ?? item.team_id) === teamId);
-      const scope = teamId ? tr('TEAM「{name}」模型授权', { name: team?.name ?? team?.team_name ?? teamId }) : tr('系统模型状态（影响所有 TEAM）');
-      if ((!enabled || !single) && !await window.confirm(tr('{action}{scope}？\n范围：{range}；数量：{count} 个模型。{warning}', { action: tr(enabled ? '启用' : '关闭'), scope, range, count: ids.length, warning: !enabled ? tr('\n关闭后相关 API Key 模型绑定将被清理。') : '' }))) { this.syncModelSwitches(); return; }
-      if (generation !== this.generation || teamId !== (this.canManageTeams() ? this.teamId : '')) { this.syncModelSwitches(); this.notice(tr('范围已变更，请重新执行操作。'), true); return; }
+      const teamName = team?.name ?? team?.team_name ?? teamId;
+      const actionText = teamId ? (enabled ? tr('授权') : tr('取消')) : (enabled ? tr('启用') : tr('关闭'));
+      const warning = !enabled ? (teamId ? tr('\n取消授权后相关 API Key 模型绑定将被清理。') : tr('\n关闭后相关 API Key 模型绑定将被清理。')) : '';
+      const confirmText = teamId
+        ? `${tr('确定{action}{count} 个模型的 TEAM「{team}」授权？', { action: actionText, count: ids.length, team: teamName })}\n${tr('范围：{range}', { range })}。${warning}`
+        : `${tr('确定{action}{count} 个模型的全局启用状态？', { action: actionText, count: ids.length })}\n${tr('范围：{range}', { range })}。${warning}`;
+      if ((!enabled || !single) && !await window.confirm(confirmText)) { this.syncSwitches(); return; }
+      if (generation !== this.generation || teamId !== (this.canManageTeams() ? this.teamId : '')) { this.syncSwitches(); this.notice(tr('范围已变更，请重新执行操作。'), true); return; }
       this.busy = true;
       this.mutating = true;
       this.renderSelection();
@@ -897,12 +916,15 @@
       } finally {
         this.busy = false;
         this.mutating = false;
-        this.syncModelSwitches();
+        this.syncSwitches();
         this.renderSelection();
       }
       if (result) {
         await this.load({ silent: true });
-        this.notice(tr(result.cleared_keys ? '已{action} {count} 个模型，清理 {keys} 个 Key 绑定。' : '已{action} {count} 个模型。', { action: tr(enabled ? '启用' : '关闭'), count: result.updated ?? ids.length, keys: result.cleared_keys }));
+        const baseNotice = teamId
+          ? (enabled ? tr('已授权 {count} 个模型给 TEAM「{team}」。', { count: result.updated ?? ids.length, team: teamName }) : tr('已取消 {count} 个模型的 TEAM「{team}」授权。', { count: result.updated ?? ids.length, team: teamName }))
+          : tr('已{action} {count} 个模型。', { action: tr(enabled ? '启用' : '关闭'), count: result.updated ?? ids.length });
+        this.notice(result.cleared_keys ? `${baseNotice}${tr('清理 {keys} 个 Key 绑定。', { keys: result.cleared_keys })}` : baseNotice);
       }
     }
 
@@ -920,6 +942,48 @@
         if (!items.length) throw new Error(tr('分页返回不完整，未执行批量操作'));
       }
       return [...ids];
+    }
+
+    async setProviderTeamAuthorized(id, enabled) {
+      if (this.busy || !this.teamId || !this.canManageTeams()) { this.syncProviderSwitches(); return; }
+      const generation = this.generation;
+      const teamId = this.teamId;
+      const item = this.providers.find(p => providerId(p) === id);
+      const name = item?.name ?? item?.provider_name ?? id;
+      const team = this.teams.find(entry => String(entry.id ?? entry.team_id) === String(teamId));
+      const teamName = team?.name ?? team?.team_name ?? teamId;
+      const warning = !enabled ? tr('\n取消授权后相关 API Key 模型绑定将被清理。') : '';
+      const prompt = `${tr('确定{verb}供应商「{name}」下全部模型给 TEAM「{team}」？', { verb: enabled ? tr('授权') : tr('取消授权'), name, team: teamName })}${warning}`;
+      if (!await window.confirm(prompt)) { this.syncProviderSwitches(); return; }
+      if (generation !== this.generation || teamId !== this.teamId) { this.syncProviderSwitches(); return; }
+      this.busy = true;
+      this.mutating = true;
+      this.renderSelection();
+      let result;
+      try {
+        result = await this.request(`/api/admin/teams/${encodeURIComponent(teamId)}/models/batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled, provider: id })
+        });
+        this.app._invalidateAdminProviderModelsCache?.();
+        this.app._notifyModelsCatalogChanged?.();
+        this.container?.dispatchEvent(new CustomEvent('admin-model-library:changed', { bubbles: true, detail: { teamId, providerId: id, enabled, result } }));
+      } catch (error) {
+        this.notice(tr('操作失败：{error}，请刷新确认状态后重试。', { error: error.message }), true);
+      } finally {
+        this.busy = false;
+        this.mutating = false;
+        this.syncSwitches();
+        this.renderSelection();
+      }
+      await this.load({ silent: true });
+      if (result) {
+        const base = enabled
+          ? tr('已将供应商「{name}」的 {count} 个模型授权给 TEAM「{team}」。', { name, count: result.updated ?? 0, team: teamName })
+          : tr('已取消供应商「{name}」下 {count} 个模型的 TEAM「{team}」授权。', { name, count: result.updated ?? 0, team: teamName });
+        this.notice(result.cleared_keys ? `${base}${tr('清理 {keys} 个 Key 绑定。', { keys: result.cleared_keys })}` : base);
+      }
     }
 
     async batchRange(enabled, provider) {
@@ -1056,11 +1120,17 @@
         else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
         else if (action === 'refresh-quotas') await this.refreshProviderQuota();
         else if (action === 'toggle-provider') {
-          if (this._toggleLock) { this.setSwitchState(control, control.dataset.enabled !== 'true'); return; }
+          if (this._toggleLock) { this.syncProviderSwitches(); return; }
+          if (this.teamId && this.canManageTeams()) {
+            this._toggleLock = true;
+            try { await this.setProviderTeamAuthorized(id, control.dataset.enabled === 'true'); }
+            finally { this._toggleLock = false; }
+            return;
+          }
           this._toggleLock = true;
           try {
             const enabled = control.dataset.enabled === 'true';
-            if (!enabled && !await window.confirm(tr('关闭此供应商？将影响所有 TEAM 的调用。'))) { this.setSwitchState(control, !enabled); return; }
+            if (!enabled && !await window.confirm(tr('关闭此供应商？将影响所有 TEAM 的调用。'))) { this.syncProviderSwitches(); return; }
             this.mutating = true;
             try { await this.app.toggleProviderEnabled(id, enabled); } finally { this.mutating = false; }
             await this.load({ silent: true });

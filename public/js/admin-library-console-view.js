@@ -83,6 +83,14 @@
     };
   }
 
+  function providerSwitchChecked(library, item) {
+    if (library.teamId) {
+      const count = Number(item.model_count ?? item.models_count ?? item.total_models ?? item.total ?? 0);
+      return count > 0 && Number(item.team_enabled_count || 0) >= count;
+    }
+    return (item.provider_enabled ?? item.enabled) !== false;
+  }
+
   function provider(library, item) {
     const id = String(item.provider_id ?? item.id ?? item.provider ?? '');
     const expanded = library.expanded.has(id);
@@ -112,9 +120,14 @@
     ]);
     const group = library.groups?.get ? library.groups.get(id) : null;
     const summary = providerTestSummary(group?.items);
-    const switchTitle = html('{count} {status}', { count: authorized ?? 0, status: text(library.teamId ? '已授权' : '系统启用') }) + ' · ' + html('供应商全局启用（影响所有 TEAM）');
-    return `<div class="model-library-provider aml-provider ${expanded ? '' : 'collapsed'} ${locked ? 'provider-disabled' : ''}" data-provider="${esc(id)}" data-provider-id="${esc(id)}"${gatewayId ? ` data-gateway-id="${esc(gatewayId)}"` : ''}${locked ? ' style="position:relative;"' : ''}>
-      ${locked ? '<div class="provider-disabled-overlay"></div>' : ''}
+    const switchChecked = providerSwitchChecked(library, item);
+    const dimmed = !library.teamId && locked;
+    const switchLabel = library.teamId ? text('TEAM 授权供应商 {name}', { name }) : text('全局启用供应商 {name}', { name });
+    const switchTitle = library.teamId
+      ? html('已授权 {authorized} / {count} 个模型', { authorized: authorized ?? 0, count }) + ' · ' + html('开关控制该 TEAM 授权') + (locked ? ' · ' + html('供应商全局已关闭') : '')
+      : html('供应商全局启用（影响所有 TEAM）');
+    return `<div class="model-library-provider aml-provider ${expanded ? '' : 'collapsed'} ${dimmed ? 'provider-disabled' : ''}" data-provider="${esc(id)}" data-provider-id="${esc(id)}"${gatewayId ? ` data-gateway-id="${esc(gatewayId)}"` : ''}${dimmed ? ' style="position:relative;"' : ''}>
+      ${dimmed ? '<div class="provider-disabled-overlay"></div>' : ''}
       <div class="model-library-provider-header">
         <button type="button" class="model-library-provider-title aml-provider-toggle" data-action="expand" data-id="${esc(id)}" aria-expanded="${expanded}" aria-label="${esc(name)}">
           ${icon}
@@ -122,10 +135,10 @@
           <span class="blora-tag ml-provider-test-summary" data-provider-test-summary="${esc(id)}" data-variant="${summary ? summary.variant : 'neutral'}" title="${esc(summary?.title || '')}"${summary ? '' : ' hidden'}>${esc(summary?.text || '')}</span>
           ${gatewayId ? `<span class="blora-tag aml-gateway-badge" data-variant="info" title="${esc(gatewayName ? text('来自网关 {name}', { name: gatewayName }) : text('来自网关'))}">${esc(text('来自网关'))}${gatewayKey ? ` · ${esc(gatewayKey === 'group' ? text('路由组') : gatewayKey)}` : ''}</span>` : ''}
           ${tags.slice(0, 4).map(tag => `<span class="blora-tag" data-variant="info">${esc(tag.name)}</span>`).join('')}${tags.length > 4 ? `<span class="aml-provider-tag-more">+${tags.length - 4}</span>` : ''}
-          ${locked ? `<span class="blora-tag" data-variant="danger">${html('已禁用')}</span>` : ''}
+          ${locked ? `<span class="blora-tag" data-variant="danger">${html(library.teamId ? '全局已关闭' : '已禁用')}</span>` : ''}
         </button>
         <div class="model-library-provider-actions">
-          <blora-switch role="switch" class="aml-provider-switch" aria-label="${html('供应商全局启用（影响所有 TEAM）')}" title="${switchTitle}" aria-checked="${enabled !== false}" ${enabled !== false ? 'checked' : ''} data-action="toggle-provider" data-id="${esc(id)}" data-enabled="${enabled === false}"></blora-switch>
+          <blora-switch role="switch" class="aml-provider-switch" aria-label="${esc(switchLabel)}" title="${switchTitle}" aria-checked="${switchChecked}" ${switchChecked ? 'checked' : ''} data-action="toggle-provider" data-id="${esc(id)}" data-enabled="${!switchChecked}"></blora-switch>
           <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" data-action="test-provider" data-id="${esc(id)}" title="${html('检测连通性')}" aria-label="${html('检测连通性')}"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
           ${providerMenu}
           <span class="provider-model-count ml-provider-model-count">${html('{count} 个模型', { count })}</span>
@@ -229,7 +242,7 @@
     const metric = (label, value, unit) => `<div><dt>${html(label)}</dt><dd>${value == null ? '—' : `${esc(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
     const cachedSummary = library.app?._uptimeCache?.[id] || null;
     const uptimeHtml = renderCardUptime(library, id, model.name || name, cachedSummary);
-    const switchLabel = library.teamId ? 'TEAM 授权 {name}' : '系统启用 {name}';
+    const switchLabel = library.teamId ? 'TEAM 授权 {name}' : '全局启用 {name}';
     const modelMenu = menu([
       ['edit-model', '编辑', id],
       ...(library.teamId && !systemEnabled ? [['system-enable', '前往系统启用', id]] : []),
@@ -286,5 +299,5 @@
     </div>`;
   }
 
-  window.AdminLibraryConsoleView = { provider, gateway, card, shell, providerTestSummary, uptimeHtml: (id, name, summary) => renderCardUptime({ app: {} }, id, name, summary) };
+  window.AdminLibraryConsoleView = { provider, gateway, card, shell, providerSwitchChecked, providerTestSummary, uptimeHtml: (id, name, summary) => renderCardUptime({ app: {} }, id, name, summary) };
 })();

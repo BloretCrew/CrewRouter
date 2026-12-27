@@ -207,7 +207,7 @@ test('header, provider directory stack and provider menu preserve console struct
   assert.match(html, /model-library-provider-header/);
   assert.match(html, /model-library-provider-actions/);
   assert.match(html, /model-library-list aml-model-grid/);
-  assert.match(html, /2 已授权/);
+  assert.match(html, /已授权 2 \/ 0 个模型/);
   assert.match(html, /data-action="toggle-provider"/);
   for (const action of ['quota-provider', 'trace-provider', 'enable-provider', 'disable-provider']) assert.ok(html.includes(encodeURIComponent(action)));
   await new Promise(resolve => setImmediate(resolve));
@@ -377,5 +377,95 @@ test('i18n ready locally redraws while preserving pages, filters, selection and 
   assert.equal(group.page, 2);
   assert.equal(renders, 1);
   assert.equal(f.nodes.get('.aml-more-filters').open, true);
+  f.lib.destroy();
+});
+
+test('provider and model switches express TEAM authorization in TEAM scope and global enable in global scope', () => {
+  const f = fixture();
+  f.lib.canManageTeams = () => true;
+  const item = { id: 'p1', name: 'P1', provider_enabled: false, model_count: 4, team_enabled_count: 4, system_enabled_count: 3 };
+  f.lib.teamId = '7';
+  assert.equal(f.context.window.AdminLibraryConsoleView.providerSwitchChecked(f.lib, item), true);
+  assert.equal(f.context.window.AdminLibraryConsoleView.providerSwitchChecked(f.lib, { ...item, team_enabled_count: 2 }), false);
+  const html = f.context.window.AdminLibraryConsoleView.provider(f.lib, item);
+  assert.match(html, /TEAM 授权供应商 P1/);
+  assert.match(html, /aria-checked="true" checked/);
+  assert.match(html, /data-enabled="false"/);
+  assert.doesNotMatch(html, /provider-disabled-overlay/);
+  assert.match(html, /全局已关闭/);
+
+  f.lib.teamId = '';
+  assert.equal(f.context.window.AdminLibraryConsoleView.providerSwitchChecked(f.lib, { ...item, provider_enabled: false, team_enabled_count: 4 }), false);
+  assert.equal(f.context.window.AdminLibraryConsoleView.providerSwitchChecked(f.lib, { ...item, provider_enabled: true }), true);
+  const gHtml = f.context.window.AdminLibraryConsoleView.provider(f.lib, item);
+  assert.match(gHtml, /全局启用供应商 P1/);
+  assert.doesNotMatch(gHtml, /TEAM 授权供应商/);
+
+  const cardTeam = f.context.window.AdminLibraryConsoleView.card({ ...f.lib, teamId: '7' }, { model_id: 'm1', name: 'M1', system_enabled: false, team_enabled: true, provider_enabled: false });
+  assert.match(cardTeam, /TEAM 授权 M1/);
+  assert.match(cardTeam, /aria-checked="true" checked/);
+  const cardGlobal = f.context.window.AdminLibraryConsoleView.card({ ...f.lib, teamId: '' }, { model_id: 'm1', name: 'M1', system_enabled: false, team_enabled: true });
+  assert.match(cardGlobal, /全局启用 M1/);
+  assert.match(cardGlobal, /aria-checked="false"/);
+  f.lib.destroy();
+});
+
+test('TEAM provider switch batch-authorizes via team_models API without touching global provider enable', async () => {
+  const f = fixture();
+  f.lib.container = f.container;
+  f.lib.teamId = '7';
+  f.lib.teams = [{ id: 7, name: '研发' }];
+  f.lib.providers = [{ id: 'p1', name: 'P1', provider_enabled: false, model_count: 4, team_enabled_count: 1 }];
+  f.context.confirm = async () => true;
+  const globalToggles = [];
+  f.app.toggleProviderEnabled = async (id, enabled) => { globalToggles.push({ id, enabled }); };
+  const reqs = [];
+  f.lib.request = async (url, options = {}) => {
+    reqs.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+    if (url.includes('/models/batch')) return { updated: 4, cleared_keys: 2 };
+    return { items: [], providers: f.lib.providers, total: 1, stats: { provider_count: 1, model_count: 4 } };
+  };
+  // Switch for unauthorized provider: aria-checked=false -> data-enabled=true (target enable)
+  await f.click('toggle-provider', { id: 'p1', enabled: 'true' });
+  assert.deepEqual(globalToggles, [], 'TEAM 模式不调用全局供应商开关');
+  const batch = reqs.find(r => r.url.includes('/api/admin/teams/7/models/batch'));
+  assert.ok(batch, '请求 TEAM 批量授权接口');
+  assert.equal(batch.method, 'POST');
+  assert.deepEqual(batch.body, { enabled: true, provider: 'p1' });
+
+  // Switch for authorized provider: data-enabled=false (target cancel authorization)
+  reqs.length = 0;
+  await f.click('toggle-provider', { id: 'p1', enabled: 'false' });
+  assert.deepEqual(reqs.find(r => r.url.includes('/models/batch')).body, { enabled: false, provider: 'p1' });
+  assert.deepEqual(globalToggles, []);
+
+  // Global scope still calls global toggleProviderEnabled
+  f.lib.teamId = '';
+  await f.click('toggle-provider', { id: 'p1', enabled: 'false' });
+  assert.deepEqual(globalToggles, [{ id: 'p1', enabled: false }]);
+  f.lib.destroy();
+});
+
+test('TEAM single model switch can authorize system-disabled models without global toggle', async () => {
+  const f = fixture();
+  f.lib.container = f.container;
+  f.lib.teamId = '7';
+  f.lib.teams = [{ id: 7, name: '研发' }];
+  f.lib.groups.set('p1', { items: [{ model_id: 'm1', system_enabled: false, enabled: false, team_enabled: false }], page: 1, limit: 24, total: 1 });
+  f.context.confirm = async () => true;
+  const reqs = [];
+  f.lib.request = async (url, options = {}) => {
+    reqs.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+    if (url.includes('/model-library')) return { items: [], total: 0, stats: {} };
+    return { cleared_keys: 0, enabled: true };
+  };
+  await f.click('toggle-model', { id: 'm1', enabled: 'true' });
+  assert.doesNotMatch(f.nodes.get('.aml-notice')?.textContent || '', /系统模型已关闭/);
+  const put = reqs.find(r => r.url.includes('/teams/7/models/m1'));
+  assert.ok(put, '调用 TEAM 单模型授权接口');
+  assert.equal(put.method, 'PUT');
+  assert.deepEqual(put.body, { enabled: true });
+  assert.match(f.nodes.get('.aml-notice')?.textContent || '', /已授权 1 个模型给 TEAM/);
+  assert.ok(!reqs.some(r => r.url.includes('/models/batch-update')), '不调用全局模型批量启用接口');
   f.lib.destroy();
 });
