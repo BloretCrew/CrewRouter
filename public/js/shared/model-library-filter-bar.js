@@ -364,8 +364,8 @@
       this.syncControls();
       this.setView(this.view, { silent: true });
       global.FluentIcons?.mount?.(this.container);
-      if (typeof Event === 'function' && typeof this.container.dispatchEvent === 'function') {
-        this.container.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
+      if (typeof CustomEvent === 'function' && typeof this.container.dispatchEvent === 'function') {
+        this.container.dispatchEvent(new CustomEvent('crewrouter:glass-content', { bubbles: true, detail: { roots: [this.container] } }));
       }
     }
 
@@ -622,12 +622,13 @@
       if (!shell) return;
       shell.classList.toggle('is-sticky', next);
       if (stickyRight) stickyRight.hidden = !next;
-      if (global.CrewRouterLiquid?.updateLens) {
-        global.CrewRouterLiquid.updateLens(shell);
-        if (next) global.CrewRouterLiquid.scan?.(shell);
+      if (global.CrewRouterLiquid?.requestScan) {
+        if (next) global.CrewRouterLiquid.requestScan(shell);
+      } else if (global.CrewRouterLiquid?.scan && next) {
+        global.CrewRouterLiquid.scan(shell);
       }
-      if (typeof Event === 'function' && typeof shell.dispatchEvent === 'function') {
-        shell.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
+      if (typeof CustomEvent === 'function' && typeof shell.dispatchEvent === 'function') {
+        shell.dispatchEvent(new CustomEvent('crewrouter:glass-content', { bubbles: true, detail: { roots: [shell] } }));
       }
     }
 

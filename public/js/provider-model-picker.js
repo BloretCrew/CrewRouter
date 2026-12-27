@@ -51,46 +51,82 @@ const ProviderModelPicker = (() => {
     const retry = find('[data-retry]');
     const cleanup = find('[data-cleanup]');
     let rows = [], selected = new Set(), filter = 'all', busy = false, loaded = false, savedWithoutIds = false, initialExistingIds = null;
+    let builtRows = null, rowItems = [], searchTimer = 0;
     const controller = new AbortController();
     active = { providerId, root, close, reload: () => load() };
-    modal.promise.finally(() => { controller.abort(); if (active?.root === root) active = null; });
+    modal.promise.finally(() => { controller.abort(); clearTimeout(searchTimer); if (active?.root === root) active = null; });
 
+    function rowMatches(row, keyword) {
+      if (keyword && !row._searchText.includes(keyword)) return false;
+      return filter === 'all' || (filter === 'disabled' ? row.status === 'disabled' || row.status === 'new' : row.status === filter);
+    }
     function visibleRows() {
       const keyword = search.value.trim().toLowerCase();
-      return rows.filter(row => (!keyword || `${row.id} ${row.name || ''}`.toLowerCase().includes(keyword)) &&
-        (filter === 'all' || (filter === 'disabled' ? row.status === 'disabled' || row.status === 'new' : row.status === filter)));
+      return rows.filter(row => rowMatches(row, keyword));
     }
     function updateSelection() {
-      const visible = visibleRows();
-      all.checked = visible.length > 0 && visible.every(row => selected.has(row.id));
-      all.toggleAttribute('disabled', busy || savedWithoutIds || !visible.length);
-      all.indeterminate = !all.checked && visible.some(row => selected.has(row.id));
+      const keyword = search.value.trim().toLowerCase();
+      let visibleCount = 0, selectedVisible = 0;
+      for (const row of rows) {
+        if (!rowMatches(row, keyword)) continue;
+        visibleCount += 1;
+        if (selected.has(row.id)) selectedVisible += 1;
+      }
+      all.checked = visibleCount > 0 && selectedVisible === visibleCount;
+      all.toggleAttribute('disabled', busy || savedWithoutIds || !visibleCount);
+      all.indeterminate = !all.checked && selectedVisible > 0;
       save.disabled = savedWithoutIds || busy || !loaded || rows.length === 0;
     }
-    function render() {
-      const visible = visibleRows();
-      const visibleIds = new Set(visible.map(row => row.id));
-      list.replaceChildren();
-      rows.forEach((row, index) => {
+    function buildListDom() {
+      if (builtRows === rows) return;
+      const fragment = document.createDocumentFragment();
+      rowItems = rows.map((row, index) => {
+        row._searchText = `${row.id} ${row.name || ''}`.toLowerCase();
         const item = document.createElement('div');
         item.className = 'model-check-item';
-        item.hidden = !visibleIds.has(row.id);
         item.dataset.modelId = row.id;
         item.dataset.status = row.status;
         const labels = { enabled: ['enabled-badge', t('已启用')], disabled: ['disabled-badge', t('已禁用')], new: ['new-badge', t('新模型')], stale: ['stale-badge', t('已失效')] };
         const [variant, label] = labels[row.status];
-        item.innerHTML = `<input type="checkbox" class="checkbox" value="${escape(row.id)}" id="${root.id}-model-${index}" ${selected.has(row.id) ? 'checked' : ''} ${busy || savedWithoutIds ? 'disabled' : ''}><label for="${root.id}-model-${index}"><span class="model-name">${seriesIconHtml(row)}${escape(row.name || row.id)}</span>${row.name && row.name !== row.id ? `<span class="model-id">${escape(row.id)}</span>` : ''}<span class="status-badge ${variant}">${escape(t(label))}</span></label>`;
-        list.append(item);
+        item.innerHTML = `<input type="checkbox" class="checkbox" value="${escape(row.id)}" id="${root.id}-model-${index}"><label for="${root.id}-model-${index}"><span class="model-name">${seriesIconHtml(row)}${escape(row.name || row.id)}</span>${row.name && row.name !== row.id ? `<span class="model-id">${escape(row.id)}</span>` : ''}<span class="status-badge ${variant}">${escape(t(label))}</span></label>`;
+        fragment.append(item);
+        return item;
       });
+      // 一次性插入 DocumentFragment，避免对已挂载容器逐行 append 触发重复样式计算。
+      list.replaceChildren(fragment);
+      builtRows = rows;
+    }
+    function render() {
+      buildListDom();
+      const keyword = search.value.trim().toLowerCase();
+      const itemDisabled = busy || savedWithoutIds;
+      let countsEnabled = 0, countsDisabled = 0, countsNew = 0, countsStale = 0, visibleCount = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (row.status === 'enabled') countsEnabled += 1;
+        else if (row.status === 'disabled') countsDisabled += 1;
+        else if (row.status === 'new') countsNew += 1;
+        else if (row.status === 'stale') countsStale += 1;
+        const show = rowMatches(row, keyword);
+        if (show) visibleCount += 1;
+        const item = rowItems[i];
+        if (item.hidden === show) item.hidden = !show;
+        const cb = item.firstElementChild;
+        const checked = selected.has(row.id);
+        if (cb.checked !== checked) cb.checked = checked;
+        if (cb.disabled !== itemDisabled) cb.disabled = itemDisabled;
+      }
       root.querySelectorAll('[data-filter]').forEach(button => {
-        button.dataset.variant = button.dataset.filter === filter ? 'primary' : 'secondary';
+        const activeVariant = button.dataset.filter === filter ? 'primary' : 'secondary';
+        if (button.dataset.variant !== activeVariant) button.dataset.variant = activeVariant;
         button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
         button.disabled = busy;
       });
-      const count = type => rows.filter(row => row.status === type).length;
-      find('[data-model-count]').textContent = `${t('共')}${rows.length}${t('个')} · ${t('已启用')}${count('enabled')} · ${t('未启用')}${count('disabled')} · ${t('新模型')}${count('new')} · ${t('已失效')}${count('stale')}${search.value.trim() || filter !== 'all' ? ` · ${t('匹配')}${visible.length}${t('个')}` : ''}`;
-      cleanup.hidden = addOnly || count('stale') === 0;
-      cleanup.textContent = `${t('清理已下架模型')} (${count('stale')})`;
+      const countEl = find('[data-model-count]');
+      const text = `${t('共')}${rows.length}${t('个')} · ${t('已启用')}${countsEnabled} · ${t('未启用')}${countsDisabled} · ${t('新模型')}${countsNew} · ${t('已失效')}${countsStale}${keyword || filter !== 'all' ? ` · ${t('匹配')}${visibleCount}${t('个')}` : ''}`;
+      if (countEl.textContent !== text) countEl.textContent = text;
+      cleanup.hidden = addOnly || countsStale === 0;
+      cleanup.textContent = `${t('清理已下架模型')} (${countsStale})`;
       cleanup.disabled = busy;
       retry.disabled = busy || savedWithoutIds;
       search.disabled = busy || !loaded;
@@ -245,7 +281,12 @@ const ProviderModelPicker = (() => {
       if (tab && !busy) { filter = tab.dataset.filter; render(); }
     });
     root.addEventListener('blora-before-close', event => { if (busy) event.preventDefault(); });
-    search.addEventListener('input', render);
+    search.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        if (!controller.signal.aborted && root.isConnected) render();
+      }, 90);
+    });
     retry.addEventListener('click', load);
     save.addEventListener('click', persist);
     cleanup.addEventListener('click', clean);

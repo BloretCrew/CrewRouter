@@ -169,6 +169,9 @@
     </section>`;
   }
 
+  let cachedPriceFormatter = null;
+  let cachedPriceFormatterLocale = '';
+
   function multiplierTip(model, showPrices) {
     if (!window.ModelMultiplier) return '';
     const fmt = window.ModelMultiplier.format;
@@ -183,8 +186,13 @@
     rows.push(row('计费倍率', baseText));
     if (cache !== 1) rows.push(row('缓存命中倍率', fmt(cache)));
     if (showPrices) {
-      const price = new Intl.NumberFormat(document.documentElement?.lang || undefined, { maximumSignificantDigits: 8 });
-      rows.push(`<span class="ml-card-pricing">${html('积分 / 百万 Token')}</span>`, row('普通输入', price.format(rate)), row('输出', price.format(rate)), row('缓存读取', price.format(rate * cache)));
+      const locale = document.documentElement?.lang || undefined;
+      if (!cachedPriceFormatter || cachedPriceFormatterLocale !== locale) {
+        cachedPriceFormatter = new Intl.NumberFormat(locale, { maximumSignificantDigits: 8 });
+        cachedPriceFormatterLocale = locale;
+      }
+      const formattedRate = cachedPriceFormatter.format(rate);
+      rows.push(`<span class="ml-card-pricing">${html('积分 / 百万 Token')}</span>`, row('普通输入', formattedRate), row('输出', formattedRate), row('缓存读取', cachedPriceFormatter.format(rate * cache)));
     }
     return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>${showPrices ? `<button type="button" class="ml-mult-value">${esc(label)}</button>` : `<span class="ml-mult-value">${esc(label)}</span>`}<span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span></span>`;
   }

@@ -360,7 +360,7 @@
       const personalOpen = results.querySelector?.('.aml-personal-teams')?.open || false;
       results.innerHTML = chips(matches.filter(team => !team.is_personal)) + (personal.length ? `<details class="aml-personal-teams" ${query || personalOpen ? 'open' : ''}><summary>${html(tr('个人'))} TEAM (${personal.length})</summary>${chips(personal)}</details>` : '') || `<p>${html(tr('没有匹配的 TEAM'))}</p>`;
       const context = this.container.querySelector('.aml-toolbar-context');
-      context.innerHTML = this.teamId ? `<strong>${esc(current?.name ?? current?.team_name ?? tr('当前 TEAM'))}</strong><span class="aml-team-stats">${html(tr('{count} 成员'), { count: current?.member_count ?? 0 })}${current?.is_default ? html(tr(' · 默认')) : ''}${current?.is_frontier ? html(tr(' · 前沿')) : ''} · ${html(tr('{count} 个筛选内授权'), { count: this.stats?.team_enabled_count ?? current?.enabled_model_count ?? current?.model_count ?? '—' })}</span><span>${html(tr('开关控制 TEAM 授权；系统或供应商关闭时仍不可调用。'))}</span>${button('manage-teams', tr('管理此 TEAM'))}` : `<strong>${html(tr('全部模型'))}</strong><span>${html(tr('开关控制系统启用状态，影响所有 TEAM。'))}</span>`;
+      context.innerHTML = this.teamId ? `<strong>${esc(current?.name ?? current?.team_name ?? tr('当前 TEAM'))}</strong><span class="aml-team-stats">${html(tr('{count} 成员'), { count: current?.member_count ?? 0 })}${current?.is_default ? html(tr(' · 默认')) : ''}${current?.is_frontier ? html(tr(' · 前沿')) : ''} · ${html(tr('{count} 个筛选内授权'), { count: this.stats?.team_enabled_count ?? current?.enabled_model_count ?? current?.model_count ?? '—' })}</span><span>${html(tr('开关控制 TEAM 授权；系统或供应商关闭时仍不可调用。'))}</span>${button('manage-teams', tr('管理此 TEAM'))}` : `<span>${html(tr('开关控制系统启用状态，影响所有 TEAM。'))}</span>`;
       this.filterBar?.refreshVisibility?.();
       const teamWrap = this.container.querySelector('.aml-sticky-team-wrap');
       if (teamWrap) teamWrap.hidden = !this.canManageTeams();
@@ -621,7 +621,19 @@
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
       window.FluentIcons?.mount(element);
       this.renderSelection();
-      this.refreshVisibleUptime();
+      this.scheduleRefreshVisibleUptime();
+    }
+
+    // 批量合并多个供应商并发渲染完成后的刷新请求，避免每来一个供应商就全量重画一次 uptime。
+    scheduleRefreshVisibleUptime() {
+      if (this._uptimeRefreshScheduled || !this.container) return;
+      this._uptimeRefreshScheduled = true;
+      const run = () => {
+        this._uptimeRefreshScheduled = false;
+        this.refreshVisibleUptime();
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+      else setTimeout(run, 0);
     }
 
     refreshVisibleUptime() {
@@ -634,17 +646,32 @@
         const summary = this.app?._uptimeCache?.[id] || null;
         const next = window.AdminLibraryConsoleView?.uptimeHtml?.(id, el.dataset.uptimeName || id, summary);
         if (!next) return;
+        // 内容未变化时不替换 DOM 节点（初始卡片本就是 summary=null 的输出）。
+        if (el.__crUptimeHtml !== undefined) {
+          if (el.__crUptimeHtml === next) return;
+        } else if (!summary) {
+          el.__crUptimeHtml = next;
+          return;
+        }
         const tmp = document.createElement('div');
         tmp.innerHTML = next;
         const fresh = tmp.firstElementChild;
-        if (fresh) el.replaceWith(fresh);
+        if (fresh) {
+          fresh.__crUptimeHtml = next;
+          el.replaceWith(fresh);
+        }
       };
       cards.forEach(renderOne);
-      if (typeof this.app?._loadModelUptimeForIds === 'function') {
-        Promise.resolve(this.app._loadModelUptimeForIds(ids)).then(() => {
+      this._uptimeRequestedIds ||= new Set();
+      const toFetch = ids.filter(id => !this.app?._uptimeCache?.[id] && !this._uptimeRequestedIds.has(id));
+      if (toFetch.length && typeof this.app?._loadModelUptimeForIds === 'function') {
+        toFetch.forEach(id => this._uptimeRequestedIds.add(id));
+        Promise.resolve(this.app._loadModelUptimeForIds(toFetch)).then(() => {
           if (!this.container) return;
           this.container.querySelectorAll('.ml-card-uptime[data-uptime-model]').forEach(renderOne);
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => {
+          toFetch.forEach(id => this._uptimeRequestedIds?.delete(id));
+        });
       }
     }
 

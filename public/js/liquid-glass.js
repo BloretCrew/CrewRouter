@@ -401,6 +401,9 @@
     // SVG filter generation and ResizeObserver work in this compact layout.
     if (watch.matches && el.closest?.('#bloraAgentPage') && el.matches('.ba-history, .ba-main')) return true;
     if (profile === 'capsule' && el.matches(':is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar, .ml-filter-shell:not(.is-sticky), .cr-health-pill)') && el.parentElement?.closest(PAGE_PANELS)) return true;
+    // 模型库供应商分组容器可高达数千像素、内部铺满不透明卡片：整块 SVG 位移折射滤镜的
+    // 多通道光栅化开销极大，改用原生 blur 回退毛玻璃（--g-fallback-clear）保证滚动流畅。
+    if (profile === 'panel' && el.matches(TEAM_PANELS)) return true;
     if ((profile === 'window' || profile === 'capsule' || profile === 'dock' || (profile === 'panel' && el.matches(PERSISTENT_PANELS))) && perf('panels')) return true;
     if ((profile === 'menu' || profile === 'toast' || (profile === 'panel' && !el.matches(PERSISTENT_PANELS))) && perf('overlays')) return true;
     if (profile === 'rim' && perf('droplet')) return true;
@@ -606,14 +609,8 @@
     return r.bottom >= -margin && r.top <= innerHeight + margin && r.right >= -margin && r.left <= innerWidth + margin;
   }
   function collectMatches(selector, walker) {
-    const found = [];
-    walker.currentNode = document;
-    let node = walker.nextNode();
-    while (node) {
-      if (node.matches(selector)) found.push(node);
-      node = walker.nextNode();
-    }
-    return found;
+    // 原生 querySelectorAll 一次性匹配整树，远快于 JS TreeWalker 逐节点 matches()。
+    return [...document.querySelectorAll(selector)];
   }
 
   function scanLenses(roots = null) {
@@ -1932,7 +1929,7 @@
       if (compactSuspended) return;
       for (const entry of entries) {
         const owner = boxOwners.get(entry.target);
-        if (!owner) continue;
+        if (!owner || owner.getAttribute('data-liquid-offscreen') === 'true') continue;
         const bs = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
         const size = bs && (bs.inlineSize || bs.blockSize)
           ? { width: bs.inlineSize, height: bs.blockSize }
@@ -1958,22 +1955,25 @@
     });
     if (typeof IntersectionObserver !== 'undefined') pageViewport = new IntersectionObserver(entries => {
       if (compactSuspended) return;
-      let needsScan = false;
+      const missing = [];
       for (const entry of entries) {
         const el = entry.target;
         if (entry.isIntersecting && observedPagePanels.has(el)) {
           el.removeAttribute('data-liquid-offscreen');
           if (!visiblePagePanels.has(el)) {
             visiblePagePanels.add(el);
-            needsScan = true;
+            if (lenses.has(el)) updateLens(el, { skipVisibility: true });
+            else missing.push(el);
           }
-        } else {
+        } else if (observedPagePanels.has(el)) {
+          // 滚出视口只由 CSS 关闭 backdrop-filter，保留已生成的透镜与滤镜映射，
+          // 避免滚动回来反复销毁/重建 SVG filter 与 displacement 贴图。
           visiblePagePanels.delete(el);
-          unregister(el);
-          if (observedPagePanels.has(el)) el.setAttribute('data-liquid-offscreen', 'true');
+          el.setAttribute('data-liquid-offscreen', 'true');
         }
       }
-      if (needsScan) scheduleScan();
+      // 仅对确实缺失透镜的面板做局部扫描，不做全文档扫描。
+      if (missing.length) scheduleScan(missing);
     }, { rootMargin: '160px 0px' });
     scope.cleanup(() => {
       finishDrag(false); swallowClick = false;
@@ -2040,7 +2040,7 @@
     }, true);
     scope.listen(document, 'transitionend', e => {
       if (e.target.matches?.('.ind-rim') && ['width', 'height'].includes(e.propertyName)) updateLens(e.target);
-      if (e.target.matches?.('blora-dialog, blora-drawer, .blora-dropdown__menu, .blora-popover__panel')) scheduleScan();
+      if (e.target.matches?.('blora-dialog, blora-drawer, .blora-dropdown__menu, .blora-popover__panel')) scheduleScan(e.target);
     }, true);
     window.CrewRouterLiquidSwitch?.mount(scope,
       () => !reduced() && ROOT.dataset.translucency !== 'off' && !perf('droplet'),
@@ -2092,19 +2092,26 @@
       if (compactSuspended) return;
       watchContentHosts();
       const detail = event?.detail || {};
-      const roots = detail.roots || (detail.root ? [detail.root] : null);
+      // 很多派发方只派发不带 detail 的 Event：优先回退到 event.target，避免一次吸顶/局部刷新退化成全文档扫描。
+      const fallback = event.target instanceof Element && event.target !== document.documentElement && event.target !== document.body ? [event.target] : null;
+      const roots = detail.roots || (detail.root ? [detail.root] : fallback);
       const scopedRoots = Array.isArray(roots) ? roots.filter(root => root instanceof Element && root.isConnected) : null;
       requestScan(scopedRoots && scopedRoots.length ? scopedRoots : null);
     });
-    let resizeWallTimer = 0;
+    let resizeWallTimer = 0, resizeScanTimer = 0;
     scope.listen(window, 'resize', () => {
       syncCompactWatch();
       if (compactSuspended) return;
-      scheduleScan();
+      // 已挂载透镜的尺寸由 ResizeObserver 逐帧更新；全局补扫放到停止缩放后再做，避免拖动窗口每帧全扫。
+      clearTimeout(resizeScanTimer);
+      resizeScanTimer = setTimeout(() => { resizeScanTimer = 0; scheduleScan(); }, 160);
       clearTimeout(resizeWallTimer);
       resizeWallTimer = setTimeout(() => { resizeWallTimer = 0; scheduleWallpaperRaster(); }, 120);
     }, { passive: true });
-    scope.cleanup(() => { clearTimeout(resizeWallTimer); resizeWallTimer = 0; });
+    scope.cleanup(() => {
+      clearTimeout(resizeWallTimer); resizeWallTimer = 0;
+      clearTimeout(resizeScanTimer); resizeScanTimer = 0;
+    });
     scope.listen(document, 'beforetoggle', (event) => {
       if (event.newState === 'open') {
         clearTimeout(compactRecheckTimer); compactRecheckTimer = 0;
@@ -2135,8 +2142,12 @@
         scheduleCompactRecheck(260);
       }
     }, true);
-    scope.listen(document, 'blora-change', () => {
-      if (!compactSuspended) scheduleScan();
+    scope.listen(document, 'blora-change', e => {
+      if (compactSuspended) return;
+      const el = e.target instanceof Element
+        ? (e.target.closest('blora-select, blora-dropdown, .blora-select, .ml-filter-shell') || e.target)
+        : null;
+      if (el) scheduleScan(el); else scheduleScan();
     }, true);
     const scanInteractive = e => {
       if (compactSuspended) return;
@@ -2147,7 +2158,7 @@
         return;
       }
       if (e.type === 'focusin' && e.target.closest?.('blora-select, blora-dropdown, .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) {
-        scheduleScan();
+        scheduleScan(e.target.closest('blora-select, blora-dropdown, .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu'));
       }
     };
     scope.listen(document, 'focusin', scanInteractive, true);

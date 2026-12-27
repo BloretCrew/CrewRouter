@@ -136,8 +136,8 @@
         { id: 'refresh', label: t('刷新快捷入口'), desc: t('快速刷新管理模型库数据') },
         { id: 'available', label: t('可用模型'), desc: t('当前可用模型 / 总模型数') },
         { id: 'sysProviders', label: t('系统启用 · 供应商'), desc: t('系统启用模型与供应商数量') },
-        { id: 'scope', label: t('当前作用域'), desc: t('系统全局或指定 Team 作用域') },
-        { id: 'filters', label: t('筛选状态 / 系列'), desc: t('当前生效筛选项或模型系列数') },
+        { id: 'scope', label: t('当前作用域'), desc: t('系统全局或指定 Team 作用域'), defaultHidden: true },
+        { id: 'filters', label: t('筛选状态'), desc: t('当前生效筛选条件数量（无筛选时不重复展示系列数）'), defaultHidden: true },
         { id: 'teams', label: t('TEAM 数量 / 授权'), desc: t('Team 授权模型或 Team 总数') },
         { id: 'series', label: t('模型系列'), desc: t('当前可见模型覆盖的系列总数') },
         { id: 'enabledRate', label: t('系统启用率'), desc: t('系统已启用模型占总模型比例') },
@@ -2196,8 +2196,8 @@
       {
         id: 'filters',
         icon: pillMatrixIcon(),
-        label: activeFilterCount > 0 ? tr('筛选状态') : tr('模型系列'),
-        val: activeFilterCount > 0 ? `${activeFilterCount} ${tr('项生效')}` : `${seriesCount} ${tr('个系列')}`,
+        label: tr('筛选状态'),
+        val: activeFilterCount > 0 ? `${activeFilterCount} ${tr('项生效')}` : tr('无筛选'),
         title: tr('跳转筛选栏'),
         onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },

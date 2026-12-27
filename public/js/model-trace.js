@@ -18,7 +18,12 @@ if (typeof globalThis.crypto?.randomUUID !== 'function' && typeof globalThis.cry
 }
 const tr = (text) => window.t ? window.t(text) : text;
 const esc = (value) => window.escapeHtml(String(value ?? ''));
-const put = (node, content) => window.setHTML(node, content);
+const lastHtmlByNode = new WeakMap();
+const put = (node, content) => {
+  if (lastHtmlByNode.get(node) === content) return;
+  lastHtmlByNode.set(node, content);
+  window.setHTML(node, content);
+};
 const active = (job) => ['pending', 'running'].includes(job.status);
 const states = { pending: t('等待执行'), running: t('正在检测模型指纹'), completed: t('检测完成'), partial: t('部分有效'), failed: t('检测失败'), canceled: t('已取消'), interrupted: t('执行中断') };
 const notice = t('指纹归因（实验性）：候选库外模型也会归入已有候选；系统提示词、采集环境及配置变化可能影响结果。候选库内概率不代表真实身份认证，不用于认定模型造假。');
@@ -158,19 +163,32 @@ function updateBar() {
   const root = document.getElementById('modelTraceTaskBar');
   if (root) {
     put(root, `${syncError ? `<div class="trace-error" role="status">${esc(tr('状态暂不可用'))}：${esc(syncError)} ${button('sync', t('重新查询'))}</div>` : ''}${[...jobs.values()].filter(job => active(job) || !dismissed.has(String(job.id))).map(taskHTML).join('')}`);
-    root.hidden = !root.childElementCount;
+    const hidden = !root.childElementCount;
+    if (root.hidden !== hidden) root.hidden = hidden;
     const parent = document.getElementById('modelLibraryTaskBar');
     if (parent) {
-      parent.style.display = (root.childElementCount
+      const nextDisplay = (root.childElementCount
         || document.getElementById('sessionSummaryTaskBar')?.childElementCount
         || document.getElementById('modelTestTaskBar')?.childElementCount) ? '' : 'none';
+      if (parent.style.display !== nextDisplay) parent.style.display = nextDisplay;
     }
   }
   updateLatest();
 }
 function updateLatest() {
-  document.querySelectorAll('[data-trace-latest]').forEach(node => {
-    const match = [...jobs.values()].filter(job => String(jobTarget(job).model_id) === node.dataset.traceLatest && job.result).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const nodes = document.querySelectorAll('[data-trace-latest]');
+  if (!nodes.length) return;
+  // 先一次性按时间倒序排出各模型最新一条已完成归因，避免对每个卡片节点重复 filter+sort。
+  const completed = [...jobs.values()]
+    .filter(job => job.result)
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const bestByModel = new Map();
+  for (const job of completed) {
+    const mid = String(jobTarget(job).model_id);
+    if (!bestByModel.has(mid)) bestByModel.set(mid, job);
+  }
+  nodes.forEach(node => {
+    const match = bestByModel.get(node.dataset.traceLatest);
     const text = match ? `${tr('最近归因')}：${best(match)} · ${jobTarget(match).key_label || ''} · ${tr('历史结果对应检测时配置')}` : '';
     if (node.textContent !== text) node.textContent = text;
   });
@@ -200,7 +218,8 @@ async function sync() {
       listOf(data).forEach(storeJob);
       const ids = new Set([...jobs.values()].filter(active).map(job => String(job.id)));
       if (dialogState?.jobId) ids.add(dialogState.jobId);
-      await Promise.all([...ids].map(async id => { const job = unwrap(await request(`/jobs/${encodeURIComponent(id)}`)); remember(job); }));
+      await Promise.all([...ids].map(async id => { const job = unwrap(await request(`/jobs/${encodeURIComponent(id)}`)); storeJob(job); }));
+      if (dialogState?.jobId && jobs.get(String(dialogState.jobId))) renderJob(jobs.get(String(dialogState.jobId)));
       syncError = '';
     } catch (error) { syncError = error.message; }
     finally { updateBar(); syncPromise = null; schedule(); }

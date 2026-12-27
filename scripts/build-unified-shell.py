@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs]
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'github-oidc-per-key-20261227'
+V = 'admin-perf-ux-20261227d'
 
 
 def with_v(u, keep_vendor=True):
@@ -250,7 +250,7 @@ doc = f'''<!DOCTYPE html>
   <div id="crScopeModals"></div>
   <script src="/js/shell/bundles.js?v={V}"></script>
   <script src="/js/shell/early.js?v={V}"></script>
-  <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
+  <script type="module" src="/js/model-trace.js?v={V}"></script>
   <script>
     (function () {{
       function apply() {{ if (window.I18N) I18N.applyDom(); }}

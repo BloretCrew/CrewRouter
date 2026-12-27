@@ -246,13 +246,60 @@ function modelIdentityNames(model) {
   ];
 }
 
+const NORMALIZE_CACHE_MAX = 16384;
+const normalizeKeyCache = new Map();
+
+function cacheSetBounded(cache, key, value, max = NORMALIZE_CACHE_MAX) {
+  if (cache.size >= max) {
+    const it = cache.keys();
+    const drop = Math.floor(max / 8);
+    for (let i = 0; i < drop; i++) {
+      const next = it.next();
+      if (next.done) break;
+      cache.delete(next.value);
+    }
+  }
+  cache.set(key, value);
+  return value;
+}
+
 function normalizeKey(value) {
-  return stripModelPrefix(value)
+  const raw = String(value ?? '');
+  const hit = normalizeKeyCache.get(raw);
+  if (hit !== undefined) return hit;
+  const result = stripModelPrefix(raw)
     .toLowerCase()
     .replace(/^[^/]+\//, '')
     .replace(/[:：].*$/, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+  return cacheSetBounded(normalizeKeyCache, raw, result);
+}
+
+const SERIES_CANONICAL_KEY_SET = new Set();
+const SERIES_ALIAS_LOOKUP = new Map();
+for (const [key, aliases] of Object.entries(SERIES_ALIASES)) {
+  const normalizedKey = normalizeKey(key);
+  SERIES_CANONICAL_KEY_SET.add(normalizedKey);
+  if (normalizedKey && !SERIES_ALIAS_LOOKUP.has(normalizedKey)) SERIES_ALIAS_LOOKUP.set(normalizedKey, normalizedKey);
+  for (const alias of aliases) {
+    const aliasKey = normalizeKey(alias);
+    if (aliasKey && !SERIES_ALIAS_LOOKUP.has(aliasKey)) SERIES_ALIAS_LOOKUP.set(aliasKey, normalizedKey);
+  }
+}
+
+let DEDICATED_FAMILY_LOOKUP = null;
+function dedicatedFamilyLookup() {
+  if (!DEDICATED_FAMILY_LOOKUP) {
+    const map = new Map();
+    for (const [family, aliases] of Object.entries(DEDICATED_SERIES_FAMILIES)) {
+      for (const candidate of [family, ...aliases.map(alias => normalizeKey(alias))]) {
+        if (candidate && !map.has(candidate)) map.set(candidate, family);
+      }
+    }
+    DEDICATED_FAMILY_LOOKUP = map;
+  }
+  return DEDICATED_FAMILY_LOOKUP;
 }
 
 function firstToken(value) {
@@ -266,19 +313,13 @@ function modelTokens(value) {
 function resolveSeriesKey(value) {
   const normalized = normalizeKey(value);
   if (!normalized) return '';
-  for (const [key, aliases] of Object.entries(SERIES_ALIASES)) {
-    const normalizedKey = normalizeKey(key);
-    if (normalizedKey === normalized || aliases.some(alias => normalizeKey(alias) === normalized)) return normalizedKey;
-  }
-  return '';
+  return SERIES_ALIAS_LOOKUP.get(normalized) || '';
 }
 
 function resolveCanonicalSeriesKey(value) {
   const normalized = normalizeKey(value);
   if (!normalized) return '';
-  for (const key of Object.keys(SERIES_ALIASES)) {
-    if (normalizeKey(key) === normalized) return normalizeKey(key);
-  }
+  if (SERIES_CANONICAL_KEY_SET.has(normalized)) return normalized;
   return resolveSeriesKey(normalized);
 }
 
@@ -588,6 +629,7 @@ function isUnbrandedNamespace(value) {
 
 function detectDedicatedSeriesKey(model) {
   if (!model || typeof model !== 'object' || isStealthModel(model)) return '';
+  const lookup = dedicatedFamilyLookup();
   const candidates = [
     model.series,
     model.model_series,
@@ -596,20 +638,20 @@ function detectDedicatedSeriesKey(model) {
   for (const raw of candidates) {
     const normalized = normalizeKey(raw);
     if (!normalized) continue;
-    for (const [family, aliases] of Object.entries(DEDICATED_SERIES_FAMILIES)) {
-      if (normalized === family || aliases.some(alias => normalized === normalizeKey(alias))) return family;
-    }
-    const tokens = modelTokens(raw);
-    for (const token of tokens) {
-      for (const [family, aliases] of Object.entries(DEDICATED_SERIES_FAMILIES)) {
-        if (token === family || aliases.some(alias => token === normalizeKey(alias))) return family;
-      }
+    const direct = lookup.get(normalized);
+    if (direct) return direct;
+    for (const token of modelTokens(raw)) {
+      const matched = lookup.get(token);
+      if (matched) return matched;
     }
   }
   return '';
 }
 
-function detectSeriesKey(model) {
+const DETECT_SERIES_CACHE_MAX = 16384;
+const detectSeriesKeyCache = new Map();
+
+function computeSeriesKey(model) {
   const names = modelIdentityNames(model);
   const dedicated = detectDedicatedSeriesKey(model);
   if (dedicated) return dedicated;
@@ -644,6 +686,17 @@ function detectSeriesKey(model) {
     if (resolved) return resolved;
   }
   return '';
+}
+
+function detectSeriesKey(model) {
+  if (!model || typeof model !== 'object') return computeSeriesKey(model);
+  const signature = JSON.stringify([
+    model.series ?? null, model.model_series ?? null,
+    ...modelIdentityNames(model)
+  ]);
+  const hit = detectSeriesKeyCache.get(signature);
+  if (hit !== undefined) return hit;
+  return cacheSetBounded(detectSeriesKeyCache, signature, computeSeriesKey(model), DETECT_SERIES_CACHE_MAX);
 }
 
 function isSupportedSeriesIconUrl(value) {

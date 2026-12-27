@@ -78,28 +78,31 @@
       if (!ids.length) return;
       this._purgeStaleUptimeCache();
       if (!this._uptimeCache) this._uptimeCache = {};
-      const missing = ids.filter(id => !this._uptimeCache[id]);
-      if (!missing.length) {
-        this._applyUptimeCacheToDom(ids);
-        return;
-      }
-      const batchSize = 50;
-      for (let i = 0; i < missing.length; i += batchSize) {
-        const batch = missing.slice(i, i + batchSize);
-        try {
-          const res = await fetch(`/api/admin/models/uptime?ids=${encodeURIComponent(batch.join(','))}&days=${this._uptimeDays}`);
-          if (!res.ok) continue;
-          const data = await res.json();
-          const items = data.items || {};
-          for (const id of batch) {
-            this._uptimeCache[id] = items[id] || {
-              uptime_pct: null, label: 'No data', total_success: 0, total_fail: 0, spark: []
-            };
+      this._uptimeInFlight ||= new Set();
+      const missing = ids.filter(id => !this._uptimeCache[id] && !this._uptimeInFlight.has(id));
+      missing.forEach(id => this._uptimeInFlight.add(id));
+      if (missing.length) {
+        const batchSize = 50;
+        const batches = [];
+        for (let i = 0; i < missing.length; i += batchSize) batches.push(missing.slice(i, i + batchSize));
+        await Promise.all(batches.map(async (batch) => {
+          try {
+            const res = await fetch(`/api/admin/models/uptime?ids=${encodeURIComponent(batch.join(','))}&days=${this._uptimeDays}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            const items = data.items || {};
+            for (const id of batch) {
+              this._uptimeCache[id] = items[id] || {
+                uptime_pct: null, label: 'No data', total_success: 0, total_fail: 0, spark: []
+              };
+            }
+            this._uptimeCacheFetchedAt = Date.now();
+          } catch (e) {
+            console.warn(t('[uptime] 批量加载失败'), e);
+          } finally {
+            batch.forEach(id => this._uptimeInFlight?.delete(id));
           }
-          this._uptimeCacheFetchedAt = Date.now();
-        } catch (e) {
-          console.warn(t('[uptime] 批量加载失败'), e);
-        }
+        }));
       }
       this._applyUptimeCacheToDom(ids);
     },
@@ -107,17 +110,25 @@
     _applyUptimeCacheToDom(modelIds) {
       if (!this._uptimeCache) return;
       const ids = modelIds || Object.keys(this._uptimeCache);
-      for (const id of ids) {
+      const idSet = new Set(ids.map(String));
+      if (!idSet.size) return;
+      // 单次文档查询替代逐 id 全文档 querySelectorAll（模型多时避免 N 倍全树扫描）。
+      document.querySelectorAll('.model-uptime[data-uptime-model]').forEach(el => {
+        const id = el.getAttribute('data-uptime-model') || '';
+        if (!idSet.has(id)) return;
         const summary = this._uptimeCache[id];
-        if (!summary) continue;
-        document.querySelectorAll(`.model-uptime[data-uptime-model="${CSS.escape(String(id))}"]`).forEach(el => {
-          const name = el.getAttribute('data-uptime-name') || id;
-          const wrap = document.createElement('div');
-          setHTML(wrap, this._renderModelUptimeCompact(id, name, summary));
-          const next = wrap.firstElementChild;
-          if (next) el.replaceWith(next);
-        });
-      }
+        if (!summary) return;
+        const name = el.getAttribute('data-uptime-name') || id;
+        const nextHtml = this._renderModelUptimeCompact(id, name, summary);
+        if (el.__crUptimeHtml === nextHtml) return;
+        const wrap = document.createElement('div');
+        setHTML(wrap, nextHtml);
+        const next = wrap.firstElementChild;
+        if (next) {
+          next.__crUptimeHtml = nextHtml;
+          el.replaceWith(next);
+        }
+      });
     },
 
     async showModelUptimeDetail(modelId, modelOrName) {

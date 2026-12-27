@@ -68,9 +68,16 @@ const LAZY_NON_PART_T = new Set([
   '/js/request-quota-config.js',
   '/js/agent-web-config.js',
   '/js/benchmark-ranking-config.js',
+  // 策略页只在进入 adminPolicies 时挂载（tPages.adminPolicies 已包含全部 6 个脚本，主类在最前）
+  '/js/admin-policies.js',
+  '/js/admin-policies-data.js',
+  '/js/admin-policies-editor.js',
+  '/js/admin-policies-members.js',
+  '/js/admin-policies-exceptions.js',
+  '/js/admin-policies-notify.js',
 ]);
 
-const P_CORE_EXTRA = new Set(['/js/app/core.js', '/js/app.js', '/js/app/model-test-tasks.js']);
+const P_CORE_EXTRA = new Set(['/js/app/core.js', '/js/app.js', '/js/app/model-test-tasks.js', '/js/app/testing.js']);
 const T_CORE_EXTRA = new Set(['/js/admin/core.js', '/js/admin.js', '/js/admin/update.js']);
 
 const pCore = pOrder.filter(u => {
@@ -193,6 +200,80 @@ function extractMethods(relUrl) {
   return names;
 }
 
+// 同步取值位置（模板字符串、+ 拼接、setAttribute 等函数实参）调用的 this.foo() 不能命中
+// async 懒加载桩，否则页面会直接渲染出 [object Promise]。这里提取这类方法名。
+function extractValuePositionCalls(relUrl) {
+  const code = readJs(relUrl);
+  const found = new Set();
+  if (!code) return found;
+  let ast;
+  try { ast = acorn.parse(code, { ecmaVersion: 'latest' }); } catch { return found; }
+  (function walk(n, stack) {
+    if (!n || typeof n !== 'object') return;
+    if (n.type === 'CallExpression' && n.callee?.type === 'MemberExpression' &&
+        n.callee.object?.type === 'ThisExpression' && typeof n.callee.property?.name === 'string') {
+      let inValue = false;
+      for (let i = stack.length - 1; i >= 0; i--) {
+        const p = stack[i];
+        if (p.type === 'AwaitExpression') break;
+        if (p.type === 'FunctionExpression' || p.type === 'ArrowFunctionExpression') {
+          if (p.async) break;
+          continue;
+        }
+        if (p.type === 'TemplateLiteral' || (p.type === 'BinaryExpression' && p.operator === '+')) { inValue = true; break; }
+        if (p.type === 'VariableDeclarator' && p.init === stack[i + 1]) { inValue = true; break; }
+        if (['ConditionalExpression', 'LogicalExpression', 'ChainExpression', 'SequenceExpression'].includes(p.type)) continue;
+        if (p.type === 'CallExpression') {
+          const argNode = i === stack.length - 1 ? n : stack[i + 1];
+          const isPromiseWrap = p.callee?.type === 'MemberExpression' && (p.callee.property?.name === 'then' || p.callee.object?.name === 'Promise');
+          if (p.arguments?.includes(argNode) && !isPromiseWrap) inValue = true;
+        }
+        break;
+      }
+      if (inValue) found.add(n.callee.property.name);
+    }
+    for (const k of Object.keys(n)) {
+      if (k === 'type' || k === 'start' || k === 'end') continue;
+      const v = n[k];
+      if (Array.isArray(v)) v.forEach(x => walk(x, [...stack, n]));
+      else if (v?.type) walk(v, [...stack, n]);
+    }
+  })(ast, []);
+  return found;
+}
+
+function closeSyncValueDeps(pageMap, order, scopePartsPred, coreList) {
+  const coreSet = new Set(coreList.map(u => u.split('?')[0]));
+  const partsSet = new Set(order.filter(u => scopePartsPred(u) && !coreSet.has(u) && isPartsFile(readJs(u))));
+  const ownerOf = new Map();
+  for (const u of order) {
+    if (!partsSet.has(u)) continue;
+    for (const m of extractMethods(u)) ownerOf.set(m, u);
+  }
+  const callsCache = new Map();
+  const getCalls = u => {
+    if (!callsCache.has(u)) callsCache.set(u, extractValuePositionCalls(u));
+    return callsCache.get(u);
+  };
+  const out = {};
+  for (const [page, list] of Object.entries(pageMap)) {
+    const keep = new Set(list.map(u => u.split('?')[0]));
+    const queue = [...keep].filter(u => partsSet.has(u));
+    while (queue.length) {
+      const u = queue.shift();
+      for (const m of getCalls(u)) {
+        const owner = ownerOf.get(m);
+        if (owner && !keep.has(owner)) {
+          keep.add(owner);
+          queue.push(owner);
+        }
+      }
+    }
+    out[page] = order.filter(u => keep.has(u));
+  }
+  return out;
+}
+
 function optionalCoreMethods(fileRel) {
   const code = fs.readFileSync(path.join(ROOT, 'public/js', fileRel), 'utf8');
   const out = new Set();
@@ -279,7 +360,10 @@ const manifest = {
     team: tBindHooks,
   },
   core: { personal: pCore, team: tCore },
-  pages: { personal: pPages, team: tPages },
+  pages: {
+    personal: closeSyncValueDeps(pPages, pOrder, isPersonalPart, pCore),
+    team: closeSyncValueDeps(tPages, tOrder, isTeamPart, tCore),
+  },
   lazyFiles,
   lazyMethods: {
     personal: compressMethods(rawPLazy),
