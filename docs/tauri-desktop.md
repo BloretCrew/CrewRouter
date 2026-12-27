@@ -22,7 +22,7 @@
 - Tauri 只注册一个自定义命令 `desktop_invoke(channel, args)`，内部完整复刻原 `ipc.js` 的 24 个 `desktop:*` 通道允许矩阵，信任来源分为 `launcher`、`localConsole`、`remoteConsole`。
 - **启动页**（`tauri://localhost` 或 `http://tauri.localhost`）走 Tauri 原生 `invoke` 与 `desktop:status` 事件。
 - **远程控制台**（用户自定义 `https://...`）**不授予 `remote.urls` 通配 IPC 权限**，也不给 capabilities 开 `core:*`。桥的 `window.crewrouterDesktop` 通过 Rust 启动的 `127.0.0.1` 回环控制端口通信：
-  - 校验 `Host` 必须为 `127.0.0.1:<port>`（防 DNS rebinding）；
+  - 校验 `Host` 必须为 `127.0.0.1:<port>` 或 `localhost:<port>`（防 DNS rebinding）；
   - 校验 `Origin` 精确等于当前 `state.target`，且与主窗口实际 URL 同源（防伪造来源）；
   - CORS 只回显精确 target origin，响应 PNA 预检头 `Access-Control-Allow-Private-Network: true`；
   - `launcher` 专属通道（如 `start-local`、`connect-custom-remote`）在回环桥上一律拒绝；

@@ -16,7 +16,7 @@ test('Desktop CI runs Rust workspace tests, bridge contracts, and server ticket 
   const npmTestIdx = testJob.steps.findIndex((step) => step.run === 'npm test');
   assert.ok(prepIdx !== -1 && prepIdx < npmTestIdx, 'prepare:renderer must run before npm test on clean checkout');
   assert.ok(testJob.steps.some((step) => step.run === 'npm run syntax'));
-  assert.ok(testJob.steps.some((step) => step.run === 'cargo test --manifest-path src-tauri/Cargo.toml --workspace'));
+  assert.ok(testJob.steps.some((step) => typeof step.run === 'string' && step.run.startsWith('cargo test --manifest-path src-tauri/Cargo.toml --workspace')));
   const ticketStep = testJob.steps.find((step) => typeof step.run === 'string' && step.run.includes('test-desktop-login-ticket.js'));
   assert.ok(ticketStep, 'CI must run the OAuth desktop login ticket regression');
   assert.ok(ticketStep.run.includes('test-local-desktop-session.js'), 'CI must run the Local desktop session regression');
