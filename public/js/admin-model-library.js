@@ -86,6 +86,7 @@
       window.FluentIcons?.mount(this.container);
       if (this.container) window.CrewRouterLiquid?.scan?.(this.container);
       else window.CrewRouterLiquid?.scan?.();
+      if (this._quotaProviders) this.renderQuotaOverview();
       window.CrewRouterQuotaStats?.syncSummaries?.('admin');
     }
 
@@ -94,14 +95,81 @@
     }
 
     loadQuotaOverview() {
-      const host = this.container?.querySelector('[data-quota-scope="admin"][data-quota-context="overview"]');
-      if (host && this.container?.closest?.('.page.active')) window.CrewRouterQuotaStats?.refresh('admin');
+      if (this._quotaLoadPromise) return this._quotaLoadPromise;
+      if (!this.container?.querySelector('[data-quota-section]')) return Promise.resolve();
+      this._quotaLoadPromise = this.request('/api/admin/providers/quota')
+        .then(data => {
+          if (!this.container) return;
+          this._quotaProviders = Array.isArray(data.providers) ? data.providers : [];
+          this.renderQuotaOverview();
+        })
+        .catch(error => {
+          if (error.name !== 'AbortError') console.warn('加载供应商额度失败:', error.message || error);
+        })
+        .finally(() => { this._quotaLoadPromise = null; });
+      return this._quotaLoadPromise;
+    }
+
+    renderQuotaOverview() {
+      const section = this.container?.querySelector('[data-quota-section]');
+      const grid = section?.querySelector('[data-quota-grid]');
+      if (!section || !grid) return;
+      const providers = this._quotaProviders || [];
+      window.CrewRouterQuotaStats?.setProviderSummaries?.('admin', providers);
+      if (!providers.length) {
+        section.style.display = 'none';
+        grid.innerHTML = '';
+        return;
+      }
+      section.style.display = 'block';
+      grid.innerHTML = window.CrewRouterQuotaOverview.renderProviderCards(providers, {
+        t: tr,
+        escapeHtml: esc,
+        formatTime: value => window.CRTime?.formatTime ? window.CRTime.formatTime(value) : String(value)
+      });
+      grid.querySelectorAll('[data-quota-provider]').forEach(button => button.addEventListener('click', () => {
+        window.CrewRouterQuotaStats?.open('admin', button.dataset.quotaProvider);
+      }));
+      window.FluentIcons?.mount(section);
+    }
+
+    async refreshProviderQuota() {
+      if (this._quotaRefreshPromise) return this._quotaRefreshPromise;
+      const button = this.container?.querySelector('[data-quota-section] .ml-model-quota-refresh');
+      const setLoading = loading => {
+        if (!button) return;
+        button.classList.toggle('is-loading', loading);
+        button.disabled = loading;
+        if (loading) button.setAttribute('aria-busy', 'true');
+        else button.removeAttribute('aria-busy');
+      };
+      setLoading(true);
+      this._quotaRefreshPromise = this.request('/api/admin/providers/quota/refresh', { method: 'POST' })
+        .then(async data => {
+          if (Array.isArray(data.providers)) {
+            this._quotaProviders = data.providers;
+          } else {
+            const fresh = await this.request('/api/admin/providers/quota');
+            this._quotaProviders = Array.isArray(fresh.providers) ? fresh.providers : [];
+          }
+          this.renderQuotaOverview();
+        })
+        .catch(error => {
+          if (error.name !== 'AbortError') console.warn('刷新供应商额度失败:', error.message || error);
+        })
+        .finally(() => {
+          setLoading(false);
+          this._quotaRefreshPromise = null;
+        });
+      return this._quotaRefreshPromise;
     }
 
     mount(container) {
       if (typeof container === 'string') container = document.querySelector(container);
       if (!container) throw new Error(tr('模型库挂载容器不存在'));
       this.destroy();
+      this.expanded.clear();
+      this._quotaProviders = null;
       this.container = container;
       const restored = this.app._parseAdminHash?.(window.location?.hash || '');
       this.teamId = this.canManageTeams() ? String(restored?.teamId ?? this.teamId ?? '') : '';
@@ -135,8 +203,12 @@
             <span class="aml-team-error" role="status"></span>
           </div>
         </section>
-        <section class="ml-model-quota-section aml-quota-overview model-quota-section" data-liquid-surface="panel" aria-label="${html(tr('供应商额度'))}">
-          <section class="stats-quota-overview" data-quota-scope="admin" data-quota-context="overview" tabindex="-1"></section>
+        <section class="ml-model-quota-section aml-quota-overview" data-liquid-surface="panel" aria-label="${html(tr('供应商额度'))}" data-quota-section style="display:none;">
+          <div class="ml-model-quota-section-header">
+            <div><h3>${html(tr('供应商额度'))}</h3></div>
+            <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html(tr('刷新额度'))}" aria-label="${html(tr('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
+          </div>
+          <div class="ml-model-quota-grid" data-quota-grid data-blora-state="idle"></div>
         </section>
         <div class="aml-selection ml-library-reorder-toolbar" hidden>
           <div class="ml-library-reorder-toolbar-main">
@@ -412,7 +484,6 @@
           this.teamId = next;
           this.selected.clear();
           this.expanded.clear();
-          this._autoExpandedIds?.clear();
           this.filters.teamEnabled = '';
           this.stats = {};
           this.page = 1;
@@ -421,6 +492,7 @@
       if (!this.canManageTeams()) { this.teamId = ''; this.filters.teamEnabled = ''; }
       if (!this.container) return;
       clearTimeout(this.inputTimer);
+      this.loadQuotaOverview();
       const nextViewMode = this.shouldUseModelsView() ? 'models' : 'providers';
       const directory = this.container.querySelector('.aml-directory');
       // 操作后的刷新保留当前列表与已加载模型，不闪骨架屏、不清空展开状态
@@ -566,15 +638,6 @@
         this.refreshVisibleUptime();
         return;
       }
-      if (!this._autoExpandedIds) this._autoExpandedIds = new Set();
-      const autoExpand = [];
-      for (const item of this.providers) {
-        const pid = providerId(item);
-        if (this._autoExpandedIds.has(pid) || this.expanded.has(pid)) continue;
-        this._autoExpandedIds.add(pid);
-        autoExpand.push(pid);
-      }
-      for (const pid of autoExpand) this.expanded.add(pid);
       const gatewayById = new Map((this.gateways || []).map(gw => [String(gw.id), gw]));
       const renderedGateways = new Set();
       const chunks = [];
@@ -645,7 +708,7 @@
       }
     }
 
-    renderProvider(id) {
+    renderProvider(id, options = {}) {
       const group = this.groups.get(id);
       const element = this.providerElement(id);
       if (!group || !element) return;
@@ -659,7 +722,15 @@
           summaryEl.title = summary.title;
         }
       }
-      element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html(tr('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。'))}</div>`;
+      const grid = element.querySelector('.aml-model-grid');
+      grid.innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html(tr('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。'))}</div>`;
+      if (options.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        grid.querySelectorAll('.aml-card').forEach((cardEl, index) => {
+          const delay = Math.min(index * 35, 420);
+          cardEl.style.animationDelay = `${delay}ms`;
+          cardEl.classList.add('aml-card-stagger-in');
+        });
+      }
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
       window.FluentIcons?.mount(element);
       this.renderSelection();
@@ -879,7 +950,6 @@
       if (options.teams) await this.loadTeams();
       if (options.clearSelection) this.selected.clear();
       await this.load({ silent: true });
-      this.loadQuotaOverview();
     }
 
     onInput(event) {
@@ -984,7 +1054,7 @@
         else if (action === 'uptime-model') await this.app.showModelUptimeDetail(id, this.findModel(id) || id);
         else if (action === 'quota-provider') { await this.app.checkProviderQuota(id); }
         else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
-        else if (action === 'refresh-quotas') window.CrewRouterQuotaStats?.refresh('admin');
+        else if (action === 'refresh-quotas') await this.refreshProviderQuota();
         else if (action === 'toggle-provider') {
           if (this._toggleLock) { this.setSwitchState(control, control.dataset.enabled !== 'true'); return; }
           this._toggleLock = true;
@@ -1021,12 +1091,21 @@
           }
         } else if (action === 'expand') {
           const element = this.providerElement(id);
+          if (!element) return;
           const expanded = !this.expanded.has(id);
-          if (expanded) this.expanded.add(id); else this.expanded.delete(id);
+          const content = element.querySelector('.aml-provider-content');
           control.setAttribute('aria-expanded', String(expanded));
-          element.classList.toggle('collapsed', !expanded);
-          element.querySelector('.aml-provider-content').hidden = !expanded;
-          if (expanded && !this.groups.has(id)) await this.loadProvider(id);
+          if (expanded) {
+            this.expanded.add(id);
+            element.classList.remove('collapsed');
+            if (content) content.hidden = false;
+            if (!this.groups.has(id)) await this.loadProvider(id);
+            else if (!this.groups.get(id)?.loading) this.renderProvider(id, { animate: true });
+          } else {
+            this.expanded.delete(id);
+            element.classList.add('collapsed');
+            if (content) content.hidden = true;
+          }
         } else if (action === 'model-page' || action === 'retry-provider') await this.loadProvider(id, Number(control.dataset.page || 1));
         else if (action === 'directory-page') { this.page = Number(control.dataset.page); await this.load(); }
         else if (action === 'select-page') {

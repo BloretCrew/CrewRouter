@@ -34,5 +34,143 @@
     };
     return { overviewCards, lineContent };
   }
-  return { createRenderer };
+    const defaultEsc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    const formatQuotaResetTime = (resetAt, tr) => {
+      if (!resetAt) return '';
+      const target = new Date(resetAt);
+      if (Number.isNaN(target.getTime())) return `${tr('重置于')}${resetAt}`;
+      const diff = target.getTime() - Date.now();
+      if (diff <= 0) return tr('即将重置');
+      const minutes = Math.floor(diff / 60000);
+      const days = Math.floor(minutes / 1440);
+      const hours = Math.floor((minutes % 1440) / 60);
+      const restMinutes = minutes % 60;
+      if (days > 0) return `${days}${tr('天')}${hours}${tr('小时后重置')}`;
+      if (hours > 0) return `${hours}${tr('小时')}${restMinutes}${tr('分钟后重置')}`;
+      return `${Math.max(1, restMinutes)}${tr('分钟后重置')}`;
+    };
+    // 与用户控制台模型库一致的供应商额度卡片结构，管理端复用同一渲染器。
+    const renderProviderCards = function renderProviderCards(providers, options = {}) {
+      const tr = options.t || (key => key);
+      const esc = options.escapeHtml || defaultEsc;
+      const formatTime = options.formatTime || (value => window.CRTime?.formatTime ? window.CRTime.formatTime(value) : String(value));
+      const list = Array.isArray(providers) ? providers : [];
+      const usageBadge = pct => `<span>${tr('已用')} ${pct}%</span>`;
+      const progressBar = (pct, label) => `<progress class="model-quota-progress" max="100" value="${Math.max(0, Math.min(100, Number(pct) || 0))}" aria-label="${esc(label)}"></progress>`;
+      return list.map(p => {
+        const providerId = esc(String(p.id ?? p.provider_id ?? ''));
+        const historyLink = `<button type="button" class="ml-model-quota-name quota-history-title" data-quota-provider="${providerId}" aria-label="${esc(tr('查看额度历史：{name}', { name: p.name }))}">${esc(p.name)}</button>`;
+        const latest = p.latest_valid_quota || p.last_valid_quota || p.latest_valid?.quota;
+        const quota = latest || p.quota;
+        const failed = !!p.error || ['failed', 'error'].includes(p.status);
+        if (failed && !quota) {
+          return `
+            <article class="ml-model-quota-card error">
+              <div class="ml-model-quota-header">
+                ${historyLink}
+                <span>${tr('查询失败')}</span>
+              </div>
+            </article>`;
+        }
+        const q = quota || {};
+        const keyEntries = Array.isArray(p.keys) ? p.keys.filter(k => k && (k.ok || k.error || k.quota)) : [];
+        const agg = p.aggregated || q.aggregated || null;
+        const total = parseFloat(q.total) || 0;
+        const used = parseFloat(q.used) || 0;
+        const periods = Array.isArray(q.periods) ? q.periods : [];
+        const rawPercent = q.currentPercent ?? periods.find(period => period.key === 'current_period')?.percent;
+        const currentPercent = rawPercent == null || rawPercent === '' ? NaN : Number(rawPercent);
+        const pct = Number.isFinite(currentPercent)
+          ? Math.round(currentPercent)
+          : (total > 0 && q.used != null ? Math.round(used / total * 100) : null);
+        const credits = q.credits || {};
+        const formatQuotaNumber = value => {
+          if (value == null || value === '') return tr('未知');
+          const num = Number(value);
+          return Number.isFinite(num) ? num.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : String(value);
+        };
+        const resetCredits = q.rateLimitResetCredits?.available_count;
+        const creditsHtml = (credits.hasCredits || credits.unlimited || credits.balance !== undefined || resetCredits !== undefined) ? `
+          <div class="model-quota-credits">
+            <span>Credits：${esc(credits.unlimited ? tr('无限') : formatQuotaNumber(credits.balance ?? '0'))}</span>
+            ${resetCredits !== undefined ? `<span>${tr('可手动重置：')}${esc(String(resetCredits))}${tr('次')}</span>` : ''}
+          </div>` : '';
+        const periodHtml = periods.length ? `
+          <div class="model-quota-periods">
+            ${periods.map(period => {
+              const periodPct = period.percent == null || period.percent === '' ? null : Math.max(0, Math.min(100, Number(period.percent)));
+              const periodLabel = period.label || period.key || tr('额度');
+              const resetTitle = period.resetsAt ? formatTime(period.resetsAt) : '';
+              const periodRange = period.startsAt || period.resetsAt
+                ? `${period.startsAt ? formatQuotaResetTime(period.startsAt, tr) : ''}${period.startsAt && period.resetsAt ? tr(' 至 ') : ''}${period.resetsAt ? formatQuotaResetTime(period.resetsAt, tr) : tr('未知')}`
+                : '';
+              return `
+                <div class="model-quota-period">
+                  <div class="ml-model-quota-period-header">
+                    <span>${esc(periodLabel)}</span>
+                    ${periodPct == null ? tr('未知') : usageBadge(Math.round(periodPct))}
+                  </div>
+                  ${periodPct == null ? '' : progressBar(periodPct, periodLabel)}
+                  ${periodRange ? `<div class="model-quota-period-reset" title="${esc(resetTitle)}">${tr('周期：')}${esc(periodRange)}</div>` : ''}
+                </div>`;
+            }).join('')}
+          </div>` : `
+          <div class="model-quota-period">
+            <div class="ml-model-quota-period-header">
+              <span>${tr('额度')}</span>
+              ${pct == null ? `<span>${tr('未知')}</span>` : usageBadge(Math.min(pct, 100))}
+            </div>
+            ${pct == null ? '' : progressBar(pct, tr('额度'))}
+          </div>`;
+        const keysHtml = keyEntries.length > 1 ? `
+          <div class="model-quota-keys">
+            ${keyEntries.map(key => {
+              const kq = key.quota || {};
+              const kTotal = parseFloat(kq.total) || 0;
+              const kUsed = parseFloat(kq.used) || 0;
+              const kPct = kTotal > 0 && kq.used != null ? Math.min(100, Math.round(kUsed / kTotal * 100)) : null;
+              const keyLabel = key.label || key.masked_key || `${tr('Key')} ${key.index + 1}`;
+              if (!key.ok && !key.quota) {
+                return `
+                  <div class="model-quota-key" style="opacity:0.75;">
+                    <div class="ml-model-quota-period-header">
+                      <span><code style="font-size:11px;">${esc(keyLabel)}</code></span>
+                      <span>${tr('查询失败')}</span>
+                    </div>
+                    ${key.error ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;" title="${esc(key.error)}">${esc(key.error.length > 60 ? key.error.slice(0, 60) + '…' : key.error)}</div>` : ''}
+                  </div>`;
+              }
+              const kRaw = kq.currentPercent ?? kPct;
+              const kCurrent = kRaw == null || kRaw === '' ? null : Number(kRaw);
+              return `
+                <div class="model-quota-key">
+                  <div class="ml-model-quota-period-header">
+                    <span><code style="font-size:11px;">${esc(keyLabel)}</code></span>
+                    ${kCurrent == null ? tr('未知') : usageBadge(Math.max(0, Math.min(100, kCurrent)))}
+                  </div>
+                  ${kCurrent == null ? '' : progressBar(Math.max(0, Math.min(100, kCurrent)), keyLabel)}
+                  ${kTotal > 0 ? `<div style="font-size:11px;color:var(--muted-foreground);">${esc(formatQuotaNumber(kq.remaining))} / ${esc(formatQuotaNumber(kTotal))}</div>` : ''}
+                </div>`;
+            }).join('')}
+          </div>` : '';
+        return `
+          <article class="ml-model-quota-card">
+            <div class="ml-model-quota-header">
+              ${historyLink}
+              ${q.planName && q.planName !== p.name ? `<span class="ml-model-quota-plan">${esc(q.planName)}</span>` : ''}
+              ${keyEntries.length > 1 ? `<span class="ml-model-quota-plan">${tr('共')} ${keyEntries.length} ${tr('个 Key')}</span>` : ''}
+            </div>
+            ${periods.length ? periodHtml : `
+            <div class="ml-model-quota-numbers">
+              <span class="ml-model-quota-remaining">${esc(formatQuotaNumber((agg || q).remaining))}</span>
+              <span class="ml-model-quota-total">/ ${esc(formatQuotaNumber((agg || q).total))}</span>
+            </div>
+            ${periodHtml}`}
+            ${keysHtml}
+            ${creditsHtml}
+          </article>`;
+      }).join('');
+    };
+
+  return { createRenderer, renderProviderCards, formatQuotaResetTime };
 });

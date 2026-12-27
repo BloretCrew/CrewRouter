@@ -161,10 +161,8 @@
 .admin-model-library .aml-selection.ml-library-reorder-toolbar { display: flex; }
 .admin-model-library .aml-selection[hidden] { display: none !important; }
 
-/* 额度模块复用 provider-quota-stats 原生结构；宿主不制造滚动区。 */
-.admin-model-library .ml-model-quota-section .stats-quota-overview { display: block; min-width: 0; }
-.admin-model-library .ml-model-quota-section .quota-provider-grid { align-items: start; }
-.admin-model-library .ml-model-quota-section .quota-provider-card { align-self: start; }
+/* 额度模块与用户控制台一致复用 ml-model-quota-card 结构；宿主不制造滚动区。 */
+.admin-model-library .ml-model-quota-section .ml-model-quota-grid { min-width: 0; }
 .admin-model-library .aml-provider-quota-summary { margin-inline: 12px; }
 
 .admin-model-library .aml-check {
@@ -367,8 +365,27 @@
 #adminModelLibraryPage .model-library-item-price { display: none; }
 
 /* 让卡片/供应商结构与控制台共享布局完全一致的管理端微调 */
-#adminModelLibraryPage .aml-provider-content { display: contents; }
+#adminModelLibraryPage .aml-provider-content { display: block; }
 #adminModelLibraryPage .aml-provider-content[hidden] { display: none !important; }
+@keyframes aml-provider-content-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes aml-card-stagger-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+#adminModelLibraryPage .aml-provider:not(.collapsed) > .aml-provider-content {
+  animation: aml-provider-content-enter 180ms ease-out backwards;
+}
+#adminModelLibraryPage .aml-model-grid .aml-card.aml-card-stagger-in {
+  animation: aml-card-stagger-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards !important;
+  animation-delay: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  #adminModelLibraryPage .aml-provider-content,
+  #adminModelLibraryPage .aml-model-grid .aml-card.aml-card-stagger-in { animation: none !important; }
+}
 #adminModelLibraryPage .aml-provider-toggle.model-library-provider-title {
   flex: 1 1 auto;
   min-width: 0;

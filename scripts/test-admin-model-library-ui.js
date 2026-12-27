@@ -235,32 +235,91 @@ test('AdminLibraryText translates buttons, parameterized cards and preserves cal
   assert.equal(f.listeners.has('i18n:ready'), false);
 });
 
-test('model library mounts provider quota overview and syncs summaries with catalog changes', async () => {
+test('model library renders console-style quota cards, manual refresh and history action', async () => {
   const f = fixture();
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/provider-quota-overview.js'), 'utf8'), f.context);
+  const providers = [{ id: 'p1', name: 'Alpha', quota: { periods: [{ label: '每月', percent: 42.4 }] } }];
+  const refreshed = [{ id: 'p1', name: 'Alpha', quota: { periods: [{ label: '每月', percent: 60 }] } }];
+  const quotaRequests = [];
+  f.lib.request = async (url, options = {}) => {
+    if (url.includes('/quota')) quotaRequests.push({ url, method: options.method || 'GET' });
+    return options.method === 'POST' ? { providers: refreshed } : { providers };
+  };
   const calls = [];
   f.context.window.CrewRouterQuotaStats = {
     syncSummaries: scope => calls.push(['syncSummaries', scope]),
-    refresh: scope => calls.push(['refresh', scope]),
+    setProviderSummaries: (scope, list) => calls.push(['setProviderSummaries', scope, list.length]),
     open: scope => calls.push(['open', scope])
   };
-  f.app.refreshPageQuotas = () => calls.push(['refresh-upstream']);
-  const inactiveContainer = { ...f.container };
-  f.lib.mount(inactiveContainer);
-  assert.deepEqual(calls, []);
-  f.lib.container = f.container;
-  f.container.closest = selector => selector === '.page.active' ? f.container : null;
   f.lib.mount(f.container);
-  assert.match(f.container.innerHTML, /class="ml-model-quota-section[^"]*"[^>]*data-liquid-surface="panel"/);
-  assert.match(f.container.innerHTML, /data-quota-scope="admin"[^>]*data-quota-context="overview"/);
-  assert.deepEqual(calls, [['refresh', 'admin']]);
-  calls.length = 0;
-  await f.lib.catalogChanged();
-  assert.deepEqual(calls, [['syncSummaries', 'admin'], ['refresh', 'admin']]);
-  calls.length = 0;
+  const sectionHtml = f.container.innerHTML;
+  assert.match(sectionHtml, /class="ml-model-quota-section[^"]*"[^>]*data-liquid-surface="panel"/);
+  assert.match(sectionHtml, /data-quota-grid/);
+  assert.match(sectionHtml, /ml-model-quota-refresh[^>]*data-action="refresh-quotas"/);
+  assert.doesNotMatch(sectionHtml, /data-quota-context="overview"/);
+
+  const gridNode = f.nodes.get('[data-quota-grid]') || (() => { const n = { innerHTML: '', querySelectorAll: () => [] }; f.nodes.set('[data-quota-grid]', n); return n; })();
+  const sectionNode = f.container.querySelector('[data-quota-section]');
+  sectionNode.style = { display: 'none' };
+  sectionNode.querySelector = sel => sel === '[data-quota-grid]' ? gridNode : null;
+  await f.lib.loadQuotaOverview();
+  assert.equal(sectionNode.style.display, 'block');
+  assert.match(gridNode.innerHTML, /ml-model-quota-card/);
+  assert.match(gridNode.innerHTML, /42%|42\.4/);
+  assert.deepEqual(quotaRequests, [{ url: '/api/admin/providers/quota', method: 'GET' }]);
+
+  quotaRequests.length = 0;
   await f.click('refresh-quotas');
-  assert.deepEqual(calls, [['refresh', 'admin']]);
+  assert.deepEqual(quotaRequests, [{ url: '/api/admin/providers/quota/refresh', method: 'POST' }]);
+  assert.match(gridNode.innerHTML, /60%/);
   await f.click('quota-history');
-  assert.deepEqual(calls, [['refresh', 'admin'], ['open', 'admin']]);
+  assert.deepEqual(calls.at(-1), ['open', 'admin']);
+  f.lib.destroy();
+});
+
+test('providers stay collapsed without model requests on render and load lazily with staggered entrance', async () => {
+  const f = fixture();
+  f.lib.container = f.container;
+  f.lib.providers = [{ provider_id: 'p1', name: 'P1', model_count: 3 }];
+  f.lib.stats = { provider_count: 1, model_count: 3 };
+  const dirNode = f.container.querySelector('.aml-directory');
+  dirNode.querySelectorAll = () => [];
+  f.lib.pagination = () => '';
+  f.lib.renderDirectory();
+  assert.equal(f.lib.expanded.size, 0, '目录渲染不得自动把供应商加入展开集合');
+  assert.match(dirNode.innerHTML, /aml-provider collapsed/);
+  assert.match(dirNode.innerHTML, /aria-expanded="false"/);
+
+  const classes = new Set(['collapsed']);
+  const content = { hidden: true };
+  const grid = { innerHTML: '', querySelectorAll: () => [] };
+  const providerEl = {
+    dataset: { provider: 'p1' },
+    classList: { add: c => classes.add(c), remove: c => classes.delete(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c), contains: c => classes.has(c) },
+    querySelector: sel => sel === '.aml-provider-content' ? content : sel === '.aml-model-grid' ? grid : { innerHTML: '' }
+  };
+  f.lib.providerElement = () => providerEl;
+  const loads = [];
+  const renders = [];
+  f.lib.loadProvider = async id => {
+    loads.push(id);
+    f.lib.groups.set(id, { items: [{ model_id: 'm1' }], page: 1, limit: 24, total: 1 });
+  };
+  f.lib.renderProvider = (id, options) => renders.push({ id, options });
+  const btn = { dataset: { action: 'expand', id: 'p1' }, disabled: false, setAttribute() {} };
+  await f.lib.onClick({ target: { closest: () => btn } });
+  assert.deepEqual(loads, ['p1']);
+  assert.equal(content.hidden, false);
+  assert.equal(classes.has('collapsed'), false);
+
+  await f.lib.onClick({ target: { closest: () => btn } });
+  assert.equal(content.hidden, true);
+  assert.equal(classes.has('collapsed'), true);
+  await f.lib.onClick({ target: { closest: () => btn } });
+  assert.deepEqual(loads, ['p1'], '已缓存的供应商再次展开不重复请求');
+  assert.equal(renders.length, 1);
+  assert.equal(renders[0].id, 'p1');
+  assert.equal(renders[0].options.animate, true);
   f.lib.destroy();
 });
 

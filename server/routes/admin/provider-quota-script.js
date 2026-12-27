@@ -63,21 +63,61 @@ router.post('/providers/:id/quota-script', requireAuth, requireProviderManager, 
   }
 });
 
-// 统计页按需刷新，不依赖供应商管理列表的筛选和分页。
+function safeParseQuotaSnapshot(text) {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+// 与用户控制台一致的快照结构，供管理端模型库额度卡片直接渲染。
+async function quotaSnapshotResponse(provider, cached, history) {
+  const snapshot = typeof provider.quota_last_result === 'string'
+    ? safeParseQuotaSnapshot(provider.quota_last_result)
+    : provider.quota_last_result;
+  const valid = await pool.query(`SELECT MAX(last_valid_at) AS last_valid_at
+    FROM provider_quota_account_providers WHERE provider_id = $1 AND active = TRUE AND legacy = FALSE`, [provider.id]);
+  return {
+    id: provider.id, name: provider.name, quota: snapshot || null,
+    keys: Array.isArray(snapshot?.keys) ? snapshot.keys : [], aggregated: snapshot?.aggregated || null,
+    cached, checked_at: provider.quota_last_checked_at, last_attempt_at: provider.quota_last_checked_at,
+    last_valid_at: valid.rows[0]?.last_valid_at || snapshot?.last_valid_at || null,
+    status: provider.quota_last_ok ? (snapshot?.status || 'success') : 'failed',
+    coverage: snapshot?.coverage || null,
+    stale: !provider.quota_last_ok, ...(provider.quota_last_ok ? {} : { error: '额度查询失败或尚未刷新' }),
+    ...(history ? { history: { recorded: history.recorded === true, ...(history.recorded ? {} : { error: 'history_write_failed' }) } } : {})
+  };
+}
+
+// 管理端模型库读取已保存的额度快照，不实时请求上游。
+router.get('/providers/quota', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT id, name, quota_last_ok, quota_last_result, quota_last_checked_at FROM providers WHERE enabled = TRUE AND quota_enabled = TRUE ORDER BY name');
+    const results = [];
+    for (const provider of rows) results.push(await quotaSnapshotResponse(provider, true));
+    res.json({ providers: results });
+  } catch (error) {
+    Logger.error('[获取供应商额度] 错误:', error);
+    res.status(500).json({ error: '获取供应商额度失败' });
+  }
+});
+
+// 按需刷新，不依赖供应商管理列表的筛选和分页；同时返回最新快照供模型库卡片直接渲染。
 router.post('/providers/quota/refresh', requireAuth, requireProviderManager, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM providers WHERE enabled = TRUE AND quota_enabled = TRUE ORDER BY name');
     let failed = 0;
+    const results = [];
     for (const provider of rows) {
       try {
         const result = await queryProviderQuotaPerKey(provider);
         const history = await saveQuotaSnapshot(provider.id, result);
         if (!result.ok || !history.recorded) failed++;
+        const latest = await pool.query('SELECT id, name, quota_last_ok, quota_last_result, quota_last_checked_at FROM providers WHERE id = $1', [provider.id]);
+        results.push(await quotaSnapshotResponse(latest.rows[0] || provider, false, history));
       } catch (_) {
         failed++;
+        results.push(await quotaSnapshotResponse({ ...provider, quota_last_ok: false }, false));
       }
     }
-    res.json({ total: rows.length, failed });
+    res.json({ total: rows.length, failed, providers: results });
   } catch (error) {
     Logger.error('[刷新供应商额度] 查询失败:', error.code || 'quota_refresh_failed');
     res.status(500).json({ error: '刷新失败' });

@@ -583,7 +583,7 @@
   background: transparent; border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-:root[data-skin="liquid"] #modelLibraryPage .ml-model-quota-card {
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card {
   background: var(--hover); border: 0; border-radius: 16px; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
