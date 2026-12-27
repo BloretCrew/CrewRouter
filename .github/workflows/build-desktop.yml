@@ -192,6 +192,7 @@ jobs:
       - name: Prepare Tauri Local sidecar and PostgreSQL resources
         run: npm run prepare:tauri:local
       - name: Build package
+        timeout-minutes: 30
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: ${{ matrix.command }}
