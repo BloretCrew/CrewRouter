@@ -372,6 +372,7 @@ impl LocalManager {
             self.log_tasks.push(tokio::spawn(pump_logs(err_stream, shared_log.clone(), local_token.clone())));
         }
 
+        self.child = Some(child);
         self.local_token = Some(local_token);
         self.status = LocalStatus {
             ready: false,

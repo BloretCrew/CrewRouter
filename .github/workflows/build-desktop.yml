@@ -63,6 +63,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: CrewRouter-Desktop/src-tauri
+          cache-on-failure: true
       - name: Install Tauri Linux system dependencies
         run: |
           sudo apt-get update
@@ -77,7 +78,7 @@ jobs:
         run: npm run syntax
       - name: Run Rust tests
         timeout-minutes: 30
-        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --no-fail-fast
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --no-fail-fast -- --test-threads=1
       - name: Run Tauri WebKitGTK smoke check
         timeout-minutes: 25
         run: |
@@ -176,6 +177,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: CrewRouter-Desktop/src-tauri
+          cache-on-failure: true
       - name: Install desktop dependencies
         run: npm ci
       - name: Download current CrewRouter kernel

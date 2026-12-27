@@ -988,7 +988,7 @@ async fn concurrent_writes_busy_lock_and_external_change_toctou() {
     let handle = tokio::spawn(async move {
         write_client_config_with_options(req("claude"), &*p1, opts1).await
     });
-    p.entered_notify.notified().await;
+    tokio::time::timeout(std::time::Duration::from_secs(15), p.entered_notify.notified()).await.expect("first write must reach confirm");
     let p2 = MockPrompter::new(true, None);
     let err: String = write_client_config_with_options(req("claude"), &p2, f.opts.clone()).await.unwrap_err();
     assert!(err.contains("正在进行"), "{}", err);

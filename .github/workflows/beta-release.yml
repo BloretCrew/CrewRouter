@@ -128,7 +128,7 @@ jobs:
           npm run prepare:renderer
           npm test
           npm run syntax
-          cargo test --manifest-path src-tauri/Cargo.toml --workspace
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace --no-fail-fast -- --test-threads=1
           npm run prepare:renderer
           cargo build --manifest-path src-tauri/Cargo.toml --release
           CREWROUTER_DESKTOP_SMOKE=1 xvfb-run -a ./src-tauri/target/release/crewrouter-desktop | tee /tmp/crewrouter-tauri-smoke.log
