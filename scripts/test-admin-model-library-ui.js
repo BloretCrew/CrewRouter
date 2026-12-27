@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../public/js/admin-model-li
 
 function fixture(teamAdmin = true) {
   const nodes = new Map();
-  const node = () => ({ innerHTML: '', textContent: '', hidden: false, dataset: {}, value: '', querySelector: () => null, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, addEventListener() {}, removeEventListener() {} });
+  const node = () => ({ innerHTML: '', textContent: '', hidden: false, style: {},  dataset: {}, value: '', querySelector: () => null, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, addEventListener() {}, removeEventListener() {} });
   const container = { ...node(), querySelector: selector => { if (!nodes.has(selector)) nodes.set(selector, node()); return nodes.get(selector); }, querySelectorAll: () => [], contains: () => true, dispatchEvent() {} };
   const app = { _instance: { capabilities: { teamAdmin } } };
   const calls = [];
@@ -242,7 +242,7 @@ test('model library renders console-style quota cards, manual refresh and histor
   const refreshed = [{ id: 'p1', name: 'Alpha', quota: { periods: [{ label: '每月', percent: 60 }] } }];
   const quotaRequests = [];
   f.lib.request = async (url, options = {}) => {
-    if (url.includes('/quota')) quotaRequests.push({ url, method: options.method || 'GET' });
+    if (url.startsWith('/api/admin/providers/quota')) quotaRequests.push({ url, method: options.method || 'GET' });
     return options.method === 'POST' ? { providers: refreshed } : { providers };
   };
   const calls = [];
@@ -467,5 +467,37 @@ test('TEAM single model switch can authorize system-disabled models without glob
   assert.deepEqual(put.body, { enabled: true });
   assert.match(f.nodes.get('.aml-notice')?.textContent || '', /已授权 1 个模型给 TEAM/);
   assert.ok(!reqs.some(r => r.url.includes('/models/batch-update')), '不调用全局模型批量启用接口');
+  f.lib.destroy();
+});
+
+test('admin merges snapshot and stats quota accounts without name duplicates and keeps section visible', async () => {
+  const f = fixture();
+  f.lib.container = f.container;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/provider-quota-overview.js'), 'utf8'), f.context);
+  const sectionNode = f.container.querySelector('[data-quota-section]');
+  const gridNode = { innerHTML: '', querySelectorAll: () => [] };
+  sectionNode.style = { display: 'block' };
+  sectionNode.querySelector = sel => sel === '[data-quota-grid]' ? gridNode : null;
+  f.lib.request = async url => {
+    if (url === '/api/admin/providers/quota') return { providers: [{ id: 'p1', name: 'Alpha', quota: { periods: [{ label: '每月', percent: 40 }] } }] };
+    if (url.startsWith('/api/admin/stats/provider-quota')) return { accounts: [
+      { provider_id: 'p1-alias', provider_name: 'Alpha', kind: 'balance', unit: 'USD', remaining: 5, total: 10 },
+      { provider_id: 'p2', provider_name: 'Magpie', kind: 'window', window_key: 'copilot/x:Chat requests', unit: 'percent', used_percent: 12.5, resets_at: null },
+      { provider_id: 'p3', provider_name: 'EmptyFail', kind: null, status: 'failed' }
+    ] };
+    return { items: [], total: 0, stats: {} };
+  };
+  await f.lib.loadQuotaOverview();
+  assert.equal(sectionNode.style.display, 'block');
+  assert.equal((gridNode.innerHTML.match(/<article/g) || []).length, 2, '按名称去重后保留 Alpha 快照与新增 Magpie 两张卡');
+  assert.match(gridNode.innerHTML, /Magpie/);
+  assert.match(gridNode.innerHTML, /12\.5%|13%/);
+  assert.doesNotMatch(gridNode.innerHTML, /EmptyFail/);
+
+  f.lib.request = async () => { throw new Error('network down'); };
+  f.lib._quotaLoadedOnce = false;
+  await f.lib.loadQuotaOverview();
+  assert.equal(sectionNode.style.display, 'block', '接口失败时额度区块仍保持可见并显示错误提示');
+  assert.match(gridNode.innerHTML, /加载失败/);
   f.lib.destroy();
 });

@@ -584,9 +584,11 @@
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card {
-  background: var(--hover); border: 0; border-radius: 16px; box-shadow: none;
+  background-color: var(--lg-inset-surface); background-image: none; border: 1px solid var(--lg-glass-border, transparent);
+  border-radius: 16px; box-shadow: var(--lg-inset-rim);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
+.ml-model-quota-empty-note { margin: 0; padding: 8px 4px; color: var(--lg-fg-secondary, var(--muted-foreground)); font-size: 13px; }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-analysis :is(button, summary):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-analysis .quota-provider-title:hover { color: var(--accent-ink); }
 :root[data-skin="liquid"] #quotaHistoryDialog :is(.quota-controls, .quota-history-chart-card) { background: var(--hover); border: 0; box-shadow: none; }

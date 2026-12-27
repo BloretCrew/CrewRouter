@@ -94,17 +94,61 @@
       return this.app._instance?.capabilities?.teamAdmin !== false;
     }
 
-    loadQuotaOverview() {
+    mergeQuotaProviders(snapshots, statsData) {
+      const fromSnapshots = (Array.isArray(snapshots) ? snapshots : []).filter(Boolean);
+      const fromStats = window.CrewRouterQuotaOverview?.overviewRowsToProviderCards
+        ? window.CrewRouterQuotaOverview.overviewRowsToProviderCards(statsData?.accounts, { t: tr })
+        : [];
+      const seenIds = new Set(fromSnapshots.map(item => String(item.id ?? item.provider_id ?? '')));
+      const seenNames = new Set(fromSnapshots.map(item => String(item.name || '').trim()).filter(Boolean));
+      const merged = [...fromSnapshots];
+      for (const item of fromStats) {
+        const id = String(item.id || '');
+        const name = String(item.name || '').trim();
+        if (seenIds.has(id) || (name && seenNames.has(name))) continue;
+        if (id) seenIds.add(id);
+        if (name) seenNames.add(name);
+        merged.push(item);
+      }
+      return merged;
+    }
+
+    async fetchMergedQuotaProviders() {
+      const [snapRes, statsRes] = await Promise.all([
+        this.request('/api/admin/providers/quota').catch(error => ({ __error: error })),
+        this.request('/api/admin/stats/provider-quota?days=30').catch(() => null)
+      ]);
+      const snapError = snapRes && snapRes.__error;
+      const snapshots = Array.isArray(snapRes?.providers) ? snapRes.providers : [];
+      const merged = this.mergeQuotaProviders(snapshots, statsRes);
+      const error = !merged.length && (snapError || !statsRes) ? (snapError?.message || tr('额度数据加载失败')) : '';
+      return { merged, error };
+    }
+
+    async loadQuotaOverview() {
       if (this._quotaLoadPromise) return this._quotaLoadPromise;
-      if (!this.container?.querySelector('[data-quota-section]')) return Promise.resolve();
-      this._quotaLoadPromise = this.request('/api/admin/providers/quota')
-        .then(data => {
+      const section = this.container?.querySelector('[data-quota-section]');
+      if (!section) return Promise.resolve();
+      this._quotaLoadedOnce ||= false;
+      if (!this._quotaLoadedOnce) {
+        section.style.display = 'block';
+        const grid = section.querySelector('[data-quota-grid]');
+        if (grid) grid.innerHTML = `<p class="ml-model-quota-empty-note">${html(tr('正在加载供应商额度...'))}</p>`;
+      }
+      this._quotaLoadPromise = this.fetchMergedQuotaProviders()
+        .then(({ merged, error }) => {
           if (!this.container) return;
-          this._quotaProviders = Array.isArray(data.providers) ? data.providers : [];
+          this._quotaProviders = merged;
+          this._quotaLoadError = error;
+          this._quotaLoadedOnce = true;
           this.renderQuotaOverview();
         })
         .catch(error => {
-          if (error.name !== 'AbortError') console.warn('加载供应商额度失败:', error.message || error);
+          if (error.name !== 'AbortError' && this.container) {
+            this._quotaLoadError = error.message || tr('额度数据加载失败');
+            this._quotaLoadedOnce = true;
+            this.renderQuotaOverview();
+          }
         })
         .finally(() => { this._quotaLoadPromise = null; });
       return this._quotaLoadPromise;
@@ -114,18 +158,19 @@
       const section = this.container?.querySelector('[data-quota-section]');
       const grid = section?.querySelector('[data-quota-grid]');
       if (!section || !grid) return;
+      section.style.display = 'block';
       const providers = this._quotaProviders || [];
       window.CrewRouterQuotaStats?.setProviderSummaries?.('admin', providers);
       if (!providers.length) {
-        section.style.display = 'none';
-        grid.innerHTML = '';
+        grid.innerHTML = `<p class="ml-model-quota-empty-note" role="status">${html(this._quotaLoadError ? tr('额度数据加载失败：{error}，可点击右上角刷新重试。', { error: this._quotaLoadError }) : tr('暂无已开启额度查询的供应商，可点击右上角刷新按钮实时查询。'))}</p>`;
+        window.FluentIcons?.mount(section);
         return;
       }
-      section.style.display = 'block';
       grid.innerHTML = window.CrewRouterQuotaOverview.renderProviderCards(providers, {
         t: tr,
         escapeHtml: esc,
-        formatTime: value => window.CRTime?.formatTime ? window.CRTime.formatTime(value) : String(value)
+        formatTime: value => window.CRTime?.formatTime ? window.CRTime.formatTime(value) : String(value),
+        collapseAfter: 5
       });
       grid.querySelectorAll('[data-quota-provider]').forEach(button => button.addEventListener('click', () => {
         window.CrewRouterQuotaStats?.open('admin', button.dataset.quotaProvider);
@@ -146,16 +191,21 @@
       setLoading(true);
       this._quotaRefreshPromise = this.request('/api/admin/providers/quota/refresh', { method: 'POST' })
         .then(async data => {
-          if (Array.isArray(data.providers)) {
-            this._quotaProviders = data.providers;
-          } else {
-            const fresh = await this.request('/api/admin/providers/quota');
-            this._quotaProviders = Array.isArray(fresh.providers) ? fresh.providers : [];
-          }
+          const snapshots = Array.isArray(data?.providers) ? data.providers : (await this.request('/api/admin/providers/quota').catch(() => ({ providers: this._quotaProviders }))).providers;
+          const statsRes = await this.request('/api/admin/stats/provider-quota?days=30').catch(() => null);
+          return { merged: this.mergeQuotaProviders(snapshots, statsRes), error: '' };
+        })
+        .then(({ merged, error }) => {
+          this._quotaProviders = merged;
+          this._quotaLoadError = error;
+          this._quotaLoadedOnce = true;
           this.renderQuotaOverview();
         })
         .catch(error => {
-          if (error.name !== 'AbortError') console.warn('刷新供应商额度失败:', error.message || error);
+          if (error.name !== 'AbortError') {
+            this._quotaLoadError = error.message || tr('刷新失败');
+            this.renderQuotaOverview();
+          }
         })
         .finally(() => {
           setLoading(false);
@@ -203,12 +253,12 @@
             <span class="aml-team-error" role="status"></span>
           </div>
         </section>
-        <section class="ml-model-quota-section aml-quota-overview" data-liquid-surface="panel" aria-label="${html(tr('供应商额度'))}" data-quota-section style="display:none;">
+        <section class="ml-model-quota-section aml-quota-overview" data-liquid-surface="panel" aria-label="${html(tr('供应商额度'))}" data-quota-section style="display:block;">
           <div class="ml-model-quota-section-header">
             <div><h3>${html(tr('供应商额度'))}</h3></div>
             <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html(tr('刷新额度'))}" aria-label="${html(tr('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
           </div>
-          <div class="ml-model-quota-grid" data-quota-grid data-blora-state="idle"></div>
+          <div class="ml-model-quota-grid" data-quota-grid data-blora-state="loading"><p class="ml-model-quota-empty-note">${html(tr('正在加载供应商额度...'))}</p></div>
         </section>
         <div class="aml-selection ml-library-reorder-toolbar" hidden>
           <div class="ml-library-reorder-toolbar-main">

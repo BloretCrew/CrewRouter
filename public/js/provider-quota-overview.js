@@ -95,9 +95,8 @@
             <span>Credits：${esc(credits.unlimited ? tr('无限') : formatQuotaNumber(credits.balance ?? '0'))}</span>
             ${resetCredits !== undefined ? `<span>${tr('可手动重置：')}${esc(String(resetCredits))}${tr('次')}</span>` : ''}
           </div>` : '';
-        const periodHtml = periods.length ? `
-          <div class="model-quota-periods">
-            ${periods.map(period => {
+        const collapseAfter = Number.isFinite(options.collapseAfter) && options.collapseAfter > 0 ? Math.floor(options.collapseAfter) : Infinity;
+        const renderPeriodItems = list => list.map(period => {
               const periodPct = period.percent == null || period.percent === '' ? null : Math.max(0, Math.min(100, Number(period.percent)));
               const periodLabel = period.label || period.key || tr('额度');
               const resetTitle = period.resetsAt ? formatTime(period.resetsAt) : '';
@@ -113,7 +112,11 @@
                   ${periodPct == null ? '' : progressBar(periodPct, periodLabel)}
                   ${periodRange ? `<div class="model-quota-period-reset" title="${esc(resetTitle)}">${tr('周期：')}${esc(periodRange)}</div>` : ''}
                 </div>`;
-            }).join('')}
+        });
+        const periodHtml = periods.length ? `
+          <div class="model-quota-periods">
+            ${renderPeriodItems(collapseAfter < periods.length ? periods.slice(0, collapseAfter) : periods).join('')}
+            ${collapseAfter < periods.length ? `<details class="quota-account-more"><summary>${esc(tr('更多窗口'))} (+${periods.length - collapseAfter})</summary>${renderPeriodItems(periods.slice(collapseAfter)).join('')}</details>` : ''}
           </div>` : `
           <div class="model-quota-period">
             <div class="ml-model-quota-period-header">
@@ -172,5 +175,64 @@
       }).join('');
     };
 
-  return { createRenderer, renderProviderCards, formatQuotaResetTime };
+
+  const windowLabels = { monthly: '每月', weekly: '每周', daily: '每日', five_hour: '5 小时', '5h': '5 小时', seven_day: '7 天', '7d': '7 天', primary: '主要窗口', secondary: '次要窗口' };
+  const finiteNum = value => value !== null && value !== undefined && value !== '' && typeof value !== 'boolean' && Number.isFinite(Number(value));
+  function shortWindowLabel(row, tr) {
+    const key = String(row.window_key || '').trim();
+    if (windowLabels[key]) return tr(windowLabels[key]);
+    const qualityLabel = String(row.quality?.window_label || '').replace(/（缓存）$/, '').trim();
+    const lower = qualityLabel.toLowerCase();
+    if (lower === 'monthly' || lower === 'month') return tr('每月');
+    if (lower === 'weekly' || lower === 'week') return tr('每周');
+    if (lower === 'daily' || lower === 'day') return tr('每日');
+    if (key && !key.includes('/')) {
+      const tail = key.includes(':') ? key.slice(key.lastIndexOf(':') + 1) : key;
+      if (tail.length <= 28) return tail;
+    }
+    if (qualityLabel && qualityLabel.length <= 32) return qualityLabel;
+    if (key) {
+      const tail = key.slice(key.lastIndexOf(':') + 1);
+      return tail.length <= 28 ? tail : `${tail.slice(0, 28)}…`;
+    }
+    return tr('额度');
+  }
+
+  // 把统计概览的额度窗口/余额行转换为 ml-model-quota-card 卡片数据，供管理端补齐快照未覆盖的额度账户。
+  function overviewRowsToProviderCards(rows, options = {}) {
+    const tr = options.t || (key => key);
+    const groups = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row || row.provider_id == null || row.kind === 'status') continue;
+      const id = String(row.provider_id);
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(row);
+    }
+    const result = [];
+    for (const [id, list] of groups) {
+      const periods = [];
+      const seen = new Set();
+      let balance = null;
+      for (const row of list) {
+        const isWin = row.kind === 'window' || row.unit === 'percent';
+        if (isWin && finiteNum(row.used_percent)) {
+          const label = shortWindowLabel(row, tr);
+          const dedupeKey = `${label}::${row.window_key || ''}`;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+          periods.push({ key: String(row.window_key || `w${periods.length}`), label, percent: Number(row.used_percent), resetsAt: row.resets_at || null });
+        } else if (!isWin && !balance && (finiteNum(row.remaining) || finiteNum(row.total))) {
+          balance = { remaining: finiteNum(row.remaining) ? Number(row.remaining) : null, total: finiteNum(row.total) ? Number(row.total) : null, used: finiteNum(row.used) ? Number(row.used) : null, unit: row.unit && row.unit !== 'balance' ? row.unit : 'unknown' };
+        }
+      }
+      if (!periods.length && !balance) continue;
+      const name = list[0].provider_name || list[0].label || tr('供应商名称未提供');
+      const unit = balance?.unit;
+      const planName = !periods.length && ['CNY', 'USD', 'EUR', 'GBP'].includes(unit) ? unit : undefined;
+      result.push({ id, name, status: list[0].status || 'success', quota: { periods, ...(balance || {}), ...(planName ? { planName } : {}) } });
+    }
+    return result;
+  }
+
+  return { createRenderer, renderProviderCards, formatQuotaResetTime, overviewRowsToProviderCards };
 });
