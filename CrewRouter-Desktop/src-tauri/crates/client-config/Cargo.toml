@@ -1,0 +1,21 @@
+[package]
+name = "crewrouter-client-config"
+version = "27.0.0-beta.6"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+async-trait = "0.1"
+url = "2"
+jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
+toml_edit = { version = "0.22", features = ["serde"] }
+serde_yaml = "0.9"
+libc = "0.2"
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full", "macros"] }
+tempfile = "3"
+toml = "0.8"
