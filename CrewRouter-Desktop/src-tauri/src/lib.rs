@@ -50,7 +50,8 @@ fn run_smoke_eval(window: &WebviewWindow) {
     let script = r#"(function(){ try { return JSON.stringify({ href: location.href, ready: document.readyState, bridge: typeof window.crewrouterDesktop, launcher: !!document.getElementById('launcher'), err: window.__crBridgeInitError || null }); } catch (e) { return 'eval-ex:' + e; } })()"#;
     let _ = window.eval_with_callback(script, move |result| {
         eprintln!("[smoke] eval result: {}", result.chars().take(600).collect::<String>());
-        if result.contains(""bridge":"object"") && result.contains(""launcher":true") {
+        let normalized = result.replace(r#"\""#, "\"");
+        if normalized.contains(r#""bridge":"object""#) && normalized.contains(r#""launcher":true"#) {
             if !SMOKE_FINISHED.swap(true, Ordering::SeqCst) {
                 println!("CR_TAURI_SMOKE_OK");
                 let _ = std::io::stdout().flush();
