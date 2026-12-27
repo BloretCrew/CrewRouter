@@ -19,9 +19,11 @@ CrewRouter 内置皮肤默认为「晶液」，以 [BloraPanel main@6b5366c](htt
 | `public/js/liquid-glass.js` | 晶液偏好、壁纸、CrewRouter DOM 适配、弹层发现、水滴、兼容 API |
 | `public/css/liquid-glass.css` / `liquid-material.css` | 七色盘、材质及组件皮肤、令牌桥接、降级规则；后者在页面样式后加载 |
 | `public/css/liquid-glass-pages.css` / `auth-shell.css` / `mobile-tabbar.css` | 公开页、认证壳和移动导航布局和对应材质；继续用现有 DOM |
-| `CrewRouter-Desktop/scripts/prepare-theme-assets.js` | 复制 Web 主题源到打包的 `file://` 渲染器。Remote 仍由目标服务供页，不注入 |
+| `CrewRouter-Desktop/scripts/prepare-theme-assets.js` | 复制 Web 主题源到打包的 Tauri 静态渲染目录。Remote 仍由目标服务供页，不注入 |
 
 真实透镜用于浮动控制层，以及当前页可见的一级背景板块。非 `.content-section` 的一级玻璃板块使用 `data-liquid-surface="panel"`，由同一注册逻辑和性能选项接管。模型库介绍栏、范围卡和供应商额度外壳共用同一配方。表格行、额度小卡和内部工具栏不再叠加独立滤镜；离屏板块注销透镜。登录卡和通知沿用自己的光学配方。玻璃面为 `backdrop-filter: var(--lens, var(--g-fallback))`；遮罩只着色；不在有过滤器的祖先上再叠光学滤镜。登录卡采用 `window` 配方，普通菜单为连续 `menu` 配方；大面板必要时才进行四边分区。水滴的填充在文字下，`.ind-rim` 在文字上；移动 TabBar 仍使用原有 `--tab-index` 手势系统。
+
+Desktop（Tauri）的严格晶液重写只通过 `src/renderer/desktop-liquid.css`（在 `liquid-material.css` 之后加载的 `.lg-desktop` 作用域覆盖层）和 `liquid-chrome.js` 校准归档 `themes/skins/liquid` 的最终参数（`--g-depth`、`--g-tint-menu` 浅 `.58`、`--g-fallback-menu`、同心圆角 `28→20→12`、平涂 accent、可拖水滴设置侧栏与归档线稿图标），不修改本表的 Web 全局样式。在 WebKit（WKWebView / WebKitGTK）下实时 SVG 折射不启用，按规范退回归档官方 `--g-fallback` 模糊材质。详见 [Tauri 架构说明](tauri-desktop.md)。
 
 业务页面可以继续使用 `.lg-page` / `.lg-scope`、`--lg-*` 桥接令牌，以及 `window.CrewRouterLiquid.scan()`（例如挂载动态弹窗或通知卡之后）、`toast()` 和 `setAppearance()`。不要增加 document 级 `childList` 观察器：它容易与 Blora 组件重新渲染互相触发。自定义浮层优先在打开/关闭时用现有组件事件接入；面板尺寸取实际 `::part(panel)` 或内容节点，而不是满屏宿主。
 

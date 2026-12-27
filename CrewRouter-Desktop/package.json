@@ -4,104 +4,31 @@
   "private": true,
   "description": "CrewRouter Desktop application",
   "type": "commonjs",
-  "main": "src/main.js",
   "scripts": {
-    "start": "npm run prepare:themes && electron .",
+    "start": "npm run prepare:renderer && tauri dev",
+    "dev": "npm run start",
+    "tauri": "tauri",
     "test": "node --test test/*.test.js",
-    "dev": "npm run prepare:themes && NODE_ENV=development electron .",
     "prepare:renderer": "node scripts/prepare-blora-assets.js && npm run prepare:themes",
     "prepare:themes": "node scripts/prepare-theme-assets.js",
     "syntax": "node scripts/check-syntax.js",
-    "test:local-server": "node scripts/test-local-server.js",
-    "test:packaged-server": "node scripts/test-local-server.js --packaged",
-    "test:electron:launcher": "npm run prepare:themes && electron scripts/test-launcher-interactions.js",
-    "test:electron:local-username": "npm run prepare:themes && node scripts/run-electron-acceptance.js",
-    "test:electron:real-pages": "npm run prepare:themes && node scripts/run-real-page-acceptance.js",
-    "validate:server-bundle": "node scripts/validate-server-bundle.js",
+    "test:tauri:smoke": "npm run prepare:renderer && CREWROUTER_DESKTOP_SMOKE=1 xvfb-run -a cargo run --manifest-path src-tauri/Cargo.toml --release",
     "stage:server": "npm run prepare:themes && node scripts/stage-server.js",
-    "pack": "npm run stage:server && npm run validate:server-bundle && electron-builder --publish never",
-    "pack:linux": "npm run stage:server && npm run validate:server-bundle && electron-builder --linux AppImage --publish never",
-    "pack:win": "npm run stage:server && npm run validate:server-bundle && electron-builder --win nsis --publish never",
-    "pack:mac": "npm run stage:server && npm run validate:server-bundle && electron-builder --mac dmg --publish never",
-    "build": "npm run stage:server && npm run validate:server-bundle && electron-builder --linux AppImage --publish never"
+    "validate:server-bundle": "node scripts/validate-server-bundle.js",
+    "prepare:tauri:sidecar": "node scripts/prepare-tauri-sidecar.js",
+    "prepare:tauri:local": "node scripts/prepare-tauri-local-bundle.js",
+    "pack:tauri:prepare": "npm run stage:server && npm run validate:server-bundle && npm run prepare:tauri:local",
+    "pack": "npm run pack:tauri:prepare && npm exec -- tauri build --config src-tauri/tauri.local.conf.json",
+    "pack:linux": "npm run pack:tauri:prepare && npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles appimage",
+    "pack:win": "npm run pack:tauri:prepare && npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles nsis",
+    "pack:mac": "npm run pack:tauri:prepare && npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg",
+    "build": "npm run pack:linux"
   },
   "engines": {
     "node": ">=18"
   },
   "devDependencies": {
-    "electron": "^31.7.7",
-    "electron-builder": "^25.1.8"
-  },
-  "build": {
-    "appId": "com.crewrouter.desktop",
-    "productName": "CrewRouter Desktop",
-    "asar": true,
-    "directories": {
-      "output": "dist"
-    },
-    "icon": "build/icons/ico.png",
-    "files": [
-      "src/**/*",
-      "scripts/**/*",
-      "package.json",
-      "README.md",
-      "node_modules/@bloret-crew/blora-design/**/*",
-      "node_modules/@iarna/toml/**/*",
-      "node_modules/json5/**/*",
-      "node_modules/jsonc-parser/**/*",
-      "node_modules/yaml/**/*",
-      "node_modules/embedded-postgres/**/*",
-      "node_modules/@embedded-postgres/**/*"
-    ],
-    "asarUnpack": [
-      "node_modules/embedded-postgres/**/*",
-      "node_modules/@embedded-postgres/**/*"
-    ],
-    "extraResources": [
-      {
-        "from": "staging/server",
-        "to": "server",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
-    "linux": {
-      "icon": "build/icons/ico.png",
-      "target": [
-        "AppImage"
-      ],
-      "category": "Network"
-    },
-    "protocols": [
-      {
-        "name": "CrewRouter Desktop Link",
-        "schemes": [
-          "crewrouter"
-        ]
-      }
-    ],
-    "win": {
-      "icon": "build/icons/ico.png",
-      "target": [
-        "nsis"
-      ]
-    },
-    "mac": {
-      "icon": "build/icons/ico.png",
-      "target": [
-        "dmg"
-      ],
-      "extendInfo": {
-        "CFBundleURLTypes": [
-          {
-            "CFBundleURLSchemes": [
-              "crewrouter"
-            ]
-          }
-        ]
-      }
-    }
+    "@tauri-apps/cli": "^2.13.1"
   },
   "dependencies": {
     "@bloret-crew/blora-design": "2.1.0",

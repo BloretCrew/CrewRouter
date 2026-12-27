@@ -53,6 +53,7 @@ const PUBLIC_PREFIXES = [
   /^\/oauth\/device\/code$/,
   /^\/oauth\/revoke(?:\/|$)/,
   /^\/oauth\/desktop-session(?:\/|$)/,
+  /^\/oauth\/desktop-ticket(?:\/|$)/,
   /^\/\.well-known(?:\/|$)/,
   /^\/store(?:\/|$)/,
 ];

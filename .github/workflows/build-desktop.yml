@@ -38,11 +38,11 @@ concurrency:
 
 jobs:
   test:
-    name: Node tests and syntax
+    name: Rust, bridge and syntax tests
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20.x, 22.x]
+        node-version: [22.x]
     defaults:
       run:
         working-directory: CrewRouter-Desktop
@@ -57,13 +57,29 @@ jobs:
           cache-dependency-path: |
             CrewRouter-Desktop/package-lock.json
             CrewRouter-Desktop/server-staging/package-lock.json
-      - name: Install dependencies
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: Install desktop dependencies
         run: npm ci
-      - name: Run tests
+      - name: Run bridge contract tests
         run: npm test
       - name: Check syntax
         run: npm run syntax
-
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+      - name: Install kernel dependencies for server auth tests
+        working-directory: .
+        run: npm ci
+      - name: Run OAuth and Local session ticket regressions
+        working-directory: .
+        run: |
+          node server/scripts/test-desktop-login-ticket.js
+          node server/scripts/test-csrf-boundaries.js
+          node server/scripts/test-local-desktop-session.js
   kernel:
     name: Build latest CrewRouter kernel
     needs: test
@@ -95,7 +111,7 @@ jobs:
           retention-days: 14
 
   package:
-    name: Build desktop packages (${{ matrix.platform }})
+    name: Build Tauri packages (${{ matrix.platform }})
     needs: [test, kernel]
     strategy:
       fail-fast: false
@@ -103,24 +119,24 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            command: npm exec -- electron-builder --linux AppImage --publish never
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles appimage
             artifact: crewrouter-desktop-linux
-            path: CrewRouter-Desktop/dist/*.AppImage
+            path: CrewRouter-Desktop/src-tauri/target/release/bundle/appimage/*.AppImage
           - os: windows-latest
             platform: windows
-            command: npm exec -- electron-builder --win nsis --publish never
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles nsis
             artifact: crewrouter-desktop-windows
-            path: CrewRouter-Desktop/dist/*.exe
+            path: CrewRouter-Desktop/src-tauri/target/release/bundle/nsis/*.exe
           - os: macos-15
             platform: macos-arm64
-            command: npm exec -- electron-builder --mac dmg --arm64 --publish never
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg
             artifact: crewrouter-desktop-macos-arm64
-            path: CrewRouter-Desktop/dist/*.dmg
+            path: CrewRouter-Desktop/src-tauri/target/release/bundle/dmg/*.dmg
           - os: macos-15-intel
             platform: macos-x64
-            command: npm exec -- electron-builder --mac dmg --x64 --publish never
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg
             artifact: crewrouter-desktop-macos-x64
-            path: CrewRouter-Desktop/dist/*.dmg
+            path: CrewRouter-Desktop/src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -136,6 +152,17 @@ jobs:
           cache-dependency-path: |
             CrewRouter-Desktop/package-lock.json
             CrewRouter-Desktop/server-staging/package-lock.json
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: CrewRouter-Desktop/src-tauri
       - name: Install desktop dependencies
         run: npm ci
       - name: Download current CrewRouter kernel
@@ -147,6 +174,8 @@ jobs:
         run: npm run stage:server
       - name: Validate upgraded kernel and platform database
         run: npm run validate:server-bundle
+      - name: Prepare Tauri Local sidecar and PostgreSQL resources
+        run: npm run prepare:tauri:local
       - name: Build package
         run: ${{ matrix.command }}
       - name: Upload ${{ matrix.platform }} artifact

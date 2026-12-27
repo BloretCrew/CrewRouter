@@ -99,7 +99,9 @@
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const filePage = location.protocol === 'file:';
   const appearance = loadAppearance();
-  const assets = filePage ? 'theme-assets/wallpapers/' : '/assets/wallpapers/';
+  // Custom-property url() tokens are resolved against the stylesheet consuming
+  // var(--product-wallpaper), so file:// pages need an absolute file URL here.
+  const assets = filePage ? new URL('theme-assets/wallpapers/', document.baseURI).href : '/assets/wallpapers/';
   const LENS_DATA = ['data-palette', 'data-icon-mode', 'data-reduce-motion', 'data-translucency', 'data-liquid-performance', 'data-liquid-perf-panels', 'data-liquid-perf-overlays', 'data-liquid-perf-droplet', 'data-liquid-perf-motion', 'data-liquid-perf-shadows'];
   const LENS_STYLE = ['--lg-wall-image', '--product-wallpaper'];
 

@@ -34,6 +34,11 @@
     'confirm.restartApp': '确定重启 CrewRouter Desktop 吗？', 'confirm.quit': '确定退出 CrewRouter Desktop 吗？这会停止本地服务。',
     'confirm.deleteProfile': '确定删除“{name}”吗？只会从 Desktop 的已保存连接中移除。',
     'profile.renameTitle': '重命名连接', 'profile.nameField': '名称', 'profile.rename': '重命名', 'profile.delete': '删除',
+    'settings.tabGeneral': '常规', 'settings.tabAppearance': '外观与晶液', 'settings.tabLocal': '本地服务', 'settings.tabSystem': '诊断与应用',
+    'settings.generalHint': '连接、通知与更新偏好会自动保存。', 'settings.appearanceTitle': '外观与晶液',
+    'settings.appearanceHint': '玻璃只给控制层，纸面承载内容；可调整壁纸、配色与晶液性能。',
+    'settings.liquidHint': '选中水滴在分类间平滑滑动，设置会自动保存在这台设备上。',
+    'palette.mineral': '青灰', 'palette.ice': '冰蓝', 'palette.sand': '暖砂', 'palette.sage': '苔绿', 'palette.iris': '雾紫', 'palette.rose': '烟粉',
     'bridge.missing': '桌面桥接加载失败，请重启应用后重试。', 'busy': '已有操作正在进行，请稍候。',
   };
   const en = {
@@ -68,6 +73,11 @@
     'confirm.restartApp': 'Restart CrewRouter Desktop?', 'confirm.quit': 'Quit CrewRouter Desktop? This stops the local server.',
     'confirm.deleteProfile': 'Delete “{name}”? It is only removed from Desktop\'s saved connections.',
     'profile.renameTitle': 'Rename connection', 'profile.nameField': 'Name', 'profile.rename': 'Rename', 'profile.delete': 'Delete',
+    'settings.tabGeneral': 'General', 'settings.tabAppearance': 'Appearance & Liquid', 'settings.tabLocal': 'Local server', 'settings.tabSystem': 'Diagnostics & app',
+    'settings.generalHint': 'Connection, notification and update preferences are saved automatically.', 'settings.appearanceTitle': 'Appearance & Liquid Glass',
+    'settings.appearanceHint': 'Glass belongs to the control layer while paper carries content; adjust wallpaper, palette and Liquid Glass performance.',
+    'settings.liquidHint': 'The selection droplet glides between sections. Preferences are stored on this device.',
+    'palette.mineral': 'Mineral', 'palette.ice': 'Ice Blue', 'palette.sand': 'Warm Sand', 'palette.sage': 'Moss Sage', 'palette.iris': 'Mist Iris', 'palette.rose': 'Dusty Rose',
     'bridge.missing': 'The desktop bridge failed to load. Please restart the app.', 'busy': 'Another action is in progress, please wait.',
   };
   const dict = { zh, en };

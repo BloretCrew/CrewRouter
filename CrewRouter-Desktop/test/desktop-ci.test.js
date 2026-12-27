@@ -7,8 +7,19 @@ const path = require('node:path');
 const YAML = require('yaml');
 
 const workflow = YAML.parse(fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/build-desktop.yml'), 'utf8'));
+const betaWorkflow = YAML.parse(fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/beta-release.yml'), 'utf8'));
 
-test('Desktop CI rebuilds the kernel from the current revision and shares it across platforms', () => {
+test('Desktop CI runs Rust workspace tests, bridge contracts, and server ticket regressions', () => {
+  const testJob = workflow.jobs.test;
+  assert.ok(testJob.steps.some((step) => step.run === 'npm test'));
+  assert.ok(testJob.steps.some((step) => step.run === 'npm run syntax'));
+  assert.ok(testJob.steps.some((step) => step.run === 'cargo test --manifest-path src-tauri/Cargo.toml --workspace'));
+  const ticketStep = testJob.steps.find((step) => typeof step.run === 'string' && step.run.includes('test-desktop-login-ticket.js'));
+  assert.ok(ticketStep, 'CI must run the OAuth desktop login ticket regression');
+  assert.ok(ticketStep.run.includes('test-local-desktop-session.js'), 'CI must run the Local desktop session regression');
+});
+
+test('Desktop CI rebuilds the kernel from the current revision and shares it across Tauri platforms', () => {
   const kernel = workflow.jobs.kernel;
   assert.equal(kernel.needs, 'test');
   assert.ok(kernel.steps.some((step) => step.uses === 'actions/checkout@v4' && !step.with?.ref));
@@ -26,10 +37,27 @@ test('Desktop CI rebuilds the kernel from the current revision and shares it acr
   const downloadIndex = packaging.steps.findIndex((step) => step.uses === 'actions/download-artifact@v4');
   const stageIndex = packaging.steps.findIndex((step) => step.run === 'npm run stage:server');
   const validateIndex = packaging.steps.findIndex((step) => step.run === 'npm run validate:server-bundle');
+  const prepareIndex = packaging.steps.findIndex((step) => step.run === 'npm run prepare:tauri:local');
   const buildIndex = packaging.steps.findIndex((step) => step.run === '${{ matrix.command }}');
   assert.equal(packaging.steps[downloadIndex].with.name, upload.with.name);
   assert.equal(packaging.steps[downloadIndex].with.path, 'dist');
-  assert.ok(downloadIndex < stageIndex && stageIndex < validateIndex && validateIndex < buildIndex);
+  assert.ok(downloadIndex < stageIndex && stageIndex < validateIndex && validateIndex < prepareIndex && prepareIndex < buildIndex);
+  for (const entry of packaging.strategy.matrix.include) {
+    assert.match(entry.command, /tauri build --config src-tauri\/tauri\.local\.conf\.json/);
+    assert.match(entry.path, /^CrewRouter-Desktop\/src-tauri\/target\/release\/bundle\//);
+  }
+});
+
+test('Beta release gate uses Tauri WebKitGTK smoke check and Tauri bundles', () => {
+  const gate = betaWorkflow.jobs.gate.steps.find((step) => step.name === 'Desktop Rust, contract, syntax and WebKitGTK smoke gate');
+  assert.ok(gate, 'Beta gate must use the Tauri desktop gate');
+  assert.match(gate.run, /cargo test --manifest-path src-tauri\/Cargo\.toml --workspace/);
+  assert.match(gate.run, /CREWROUTER_DESKTOP_SMOKE=1 xvfb-run -a/);
+  assert.doesNotMatch(gate.run, /electron|chrome-sandbox/);
+  for (const entry of betaWorkflow.jobs.desktop.strategy.matrix.include) {
+    assert.match(entry.command, /tauri build --config src-tauri\/tauri\.local\.conf\.json/);
+    assert.match(entry.path, /^src-tauri\/target\/release\/bundle\//);
+  }
 });
 
 test('Desktop server staging uses a pinned, matching npm lockfile', () => {

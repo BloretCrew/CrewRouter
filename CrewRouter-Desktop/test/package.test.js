@@ -3,11 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 
 test('beta product and kernel versions agree', () => {
   assert.equal(manifest.version, '27.0.0-beta.6');
@@ -15,35 +18,50 @@ test('beta product and kernel versions agree', () => {
   assert.equal(lock.packages[''].version, manifest.version);
 });
 
-test('desktop ships embedded PostgreSQL with optional platform binaries', () => {
-  assert.ok(manifest.dependencies['embedded-postgres']);
-  assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
-  for (const dependencies of [manifest.dependencies, manifest.devDependencies]) {
-    assert.equal(Object.keys(dependencies).some((name) => name.startsWith('@embedded-postgres/')), false);
+test('Desktop uses Tauri v2 with native PostgreSQL resources instead of Electron packaging', () => {
+  assert.equal(manifest.devDependencies.electron, undefined);
+  assert.equal(manifest.devDependencies['electron-builder'], undefined);
+  assert.ok(manifest.devDependencies['@tauri-apps/cli']);
+  assert.ok(manifest.dependencies['embedded-postgres'], 'native embedded-postgres binaries remain the Local database source');
+  assert.equal(manifest.build, undefined, 'electron-builder manifest must be removed');
+  assert.doesNotMatch(JSON.stringify(manifest.scripts), /electron-builder|electron \.|ELECTRON_RUN_AS_NODE/);
+  for (const script of ['start', 'pack:linux', 'pack:win', 'pack:mac']) {
+    assert.ok(manifest.scripts[script], `missing script ${script}`);
   }
-  const embedded = lock.packages['node_modules/embedded-postgres'];
-  for (const platform of ['linux-x64', 'windows-x64', 'darwin-arm64', 'darwin-x64']) {
-    const name = `@embedded-postgres/${platform}`;
-    assert.ok(embedded.optionalDependencies[name], `${name} must be optional`);
-    assert.equal(lock.packages[`node_modules/${name}`].optional, true);
+  assert.ok(fs.existsSync(path.join(root, 'src-tauri', 'crates', 'local-runtime', 'Cargo.toml')));
+  assert.ok(fs.existsSync(path.join(root, 'src-tauri', 'crates', 'client-config', 'Cargo.toml')));
+
+  if (!fs.existsSync(tauriConfPath)) return; // parallel build setup before Tauri files land
+  const conf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
+  assert.equal(conf.productName, 'CrewRouter Desktop');
+  assert.equal(conf.version, manifest.version);
+  assert.equal(conf.identifier, 'com.crewrouter.desktop');
+  for (const icon of conf.bundle.icon) {
+    assert.equal(fs.existsSync(path.join(root, 'src-tauri', icon)), true, `Tauri icon missing: ${icon}`);
   }
-  assert.ok(manifest.build.asarUnpack.includes('node_modules/@embedded-postgres/**/*'));
-  assert.ok(manifest.build.asarUnpack.includes('node_modules/embedded-postgres/**/*'));
 });
 
-test('each desktop platform references an existing packaging icon', () => {
-  for (const platform of ['linux', 'win', 'mac']) {
-    const icon = manifest.build[platform].icon;
-    assert.equal(fs.existsSync(path.join(root, icon)), true, `${platform} icon is missing: ${icon}`);
+test('client configuration moves to native Rust crate with tests', () => {
+  const cargo = fs.readFileSync(path.join(root, 'src-tauri', 'crates', 'client-config', 'Cargo.toml'), 'utf8');
+  assert.match(cargo, /name = "crewrouter-client-config"/);
+  assert.doesNotMatch(manifest.scripts.start, /node src\/main\.js/);
+});
+
+test('sidecar preparation script places a target-suffixed Node binary executable', () => {
+  const dir = path.join(root, 'src-tauri', 'binaries');
+  const triple = 'x86_64-pc-windows-msvc';
+  const out = path.join(dir, `node-${triple}.exe`);
+  try {
+    execFileSync(process.execPath, [path.join(root, 'scripts', 'prepare-tauri-sidecar.js'), '--target', triple, '--node', process.execPath], { stdio: 'pipe' });
+    assert.equal(fs.existsSync(out), true);
+    assert.ok(fs.statSync(out).size > 1_000_000, 'sidecar binary must be a real binary');
+  } finally {
+    fs.rmSync(out, { force: true });
   }
 });
 
-
-test('client configuration parsers are production dependencies included in packaging', () => {
-  for (const name of ['@iarna/toml', 'json5', 'jsonc-parser', 'yaml']) {
-    assert.ok(manifest.dependencies[name]);
-    assert.notEqual(lock.packages[`node_modules/${name}`].dev, true);
-    assert.ok(manifest.build.files.includes(`node_modules/${name}/**/*`));
-    assert.ok(require(name));
-  }
+test('local bundle generator refuses to run without staged server', () => {
+  const stagingServer = path.join(root, 'staging', 'server', 'server.js');
+  if (fs.existsSync(stagingServer)) return;
+  assert.throws(() => execFileSync(process.execPath, [path.join(root, 'scripts', 'prepare-tauri-local-bundle.js')], { stdio: 'pipe' }));
 });

@@ -7,21 +7,24 @@ const $ = (id) => document.getElementById(id);
 const t = (key, vars) => i18n.t(key, vars);
 
 const IDLE_VIEWS = new Set(['welcome', 'local-name', 'remote-method', 'custom-url', 'settings']);
-const ICON_BASES = { more: 'more-horizontal', refresh: 'arrow-sync', home: 'home', globe: 'globe' };
-function snapIconSize(size) {
-  const n = Number(size) || 0;
-  return n <= 16 ? 16 : n <= 20 ? 20 : n <= 28 ? 24 : 32;
-}
+const SETTINGS_TABS = ['general', 'appearance', 'local', 'system'];
+const desktopChrome = window.CrewRouterDesktopChrome || null;
 function createIcon(name, size = 16) {
-  const px = snapIconSize(size);
-  const icon = window.FluentIcons ? FluentIcons.create(`${ICON_BASES[name] || name}-${px}-regular`, px) : null;
-  return icon || document.createElement('span');
+  if (desktopChrome?.icon) return desktopChrome.icon(name, size);
+  return document.createElement('span');
 }
 function mountIcons(root = document) {
-  if (window.FluentIcons) FluentIcons.mount(root);
+  desktopChrome?.mountIcons?.(root);
+}
+function scheduleLiquidScan() {
+  window.requestAnimationFrame(() => {
+    window.CrewRouterLiquid?.scan?.();
+    window.CrewRouterLiquid?.updateIndicators?.();
+    desktopChrome?.refreshSummary?.();
+  });
 }
 
-const state = { status: null, view: 'welcome', profiles: [], settings: null, prefillApplied: false, busy: false, pendingConnection: false };
+const state = { status: null, view: 'welcome', settingsTab: 'general', profiles: [], settings: null, prefillApplied: false, busy: false, pendingConnection: false };
 const views = [...document.querySelectorAll('.launcher__view')];
 
 function showFatal(message) {
@@ -67,9 +70,24 @@ function setView(next, { focus = true } = {}) {
   document.getElementById('launcher').dataset.view = next;
   views.forEach((view) => { view.hidden = view.dataset.view !== next; });
   hideInlineAlert();
+  scheduleLiquidScan();
   if (!focus) return;
   const target = next === 'remote-method' ? $('official-remote') : next === 'settings' ? $('settings-back') : next === 'local-name' ? fieldControl($('local-username-field')) : next === 'custom-url' ? fieldControl($('custom-url-field')) : next === 'welcome' ? ($('saved-panel').hidden ? $('choose-local') : $('profile-list').querySelector('button')) : next === 'error' ? ($('retry').hidden ? $('dismiss-error') : $('retry')) : null;
   window.requestAnimationFrame(() => target?.focus?.());
+}
+
+function setSettingsTab(tab, { focus = false } = {}) {
+  const next = SETTINGS_TABS.includes(tab) ? tab : 'general';
+  state.settingsTab = next;
+  document.querySelectorAll('[data-settings-tab]').forEach((button) => {
+    const active = button.dataset.settingsTab === next;
+    button.classList.toggle('selected', active);
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active && focus) button.focus({ preventScroll: true });
+  });
+  document.querySelectorAll('[data-settings-panel]').forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== next; });
+  scheduleLiquidScan();
 }
 
 function badgeFor(profile) {
@@ -94,9 +112,8 @@ function renderProfiles() {
     row.setAttribute('role', 'listitem');
     row.dataset.id = profile.id;
     const icon = document.createElement('span');
-    icon.className = 'launcher__profile-icon blora-avatar';
-    icon.dataset.size = 'sm';
-    icon.dataset.variant = 'primary';
+    icon.className = 'launcher__profile-icon';
+    icon.setAttribute('aria-hidden', 'true');
     icon.appendChild(createIcon(profile.mode === 'local' ? 'home' : 'globe', 18));
     const meta = document.createElement('div');
     meta.className = 'blora-list__meta';
@@ -198,6 +215,7 @@ function updateControls() {
   state.busy = busy;
   $('launcher').setAttribute('aria-busy', String(busy));
   $('open-settings').disabled = busy;
+  if ($('open-appearance')) $('open-appearance').disabled = busy;
   document.querySelectorAll('.launcher__view:not([data-view="progress"]) button').forEach((button) => { button.disabled = busy; });
   ['local-username-field', 'custom-url-field'].forEach((id) => $(id).toggleAttribute('disabled', busy));
   if (!busy && state.view === 'settings') renderSettings(state.status || {});
@@ -206,7 +224,7 @@ function updateControls() {
 function render(status) {
   if (!status) return;
   state.status = status;
-  if (status.language && status.language !== i18n.language) { i18n.setLanguage(status.language); mountIcons(); renderProfiles(); }
+  if (status.language && status.language !== i18n.language) { i18n.setLanguage(status.language); mountIcons(); renderProfiles(); desktopChrome?.refreshSummary?.(); scheduleLiquidScan(); }
   if (status.theme) applyTheme(status.theme);
   $('local-chip').hidden = !status.localServer?.ready;
   const busy = ['starting-local', 'connecting', 'awaiting-official-login', 'connected'].includes(status.mode);
@@ -224,6 +242,9 @@ function render(status) {
 
 let confirmResolver = null;
 function confirmDialog({ message, okLabel = t('nav.confirm'), danger = true }) {
+  if (typeof api.confirmAction === 'function') {
+    return Promise.resolve(api.confirmAction({ title: t('nav.confirm'), message, okLabel, danger })).then(Boolean);
+  }
   const dialog = $('confirm-dialog');
   $('confirm-title').textContent = t('nav.confirm');
   $('confirm-text').textContent = message;
@@ -272,11 +293,27 @@ async function run(action, { field, connection = false } = {}) {
   }
 }
 
-$('open-settings').addEventListener('click', async () => {
+async function openSettings(tab = state.settingsTab) {
   if (state.busy) return;
   try { const data = await api.getDesktopSettings(); state.settings = data.settings; state.profiles = data.profiles || state.profiles; } catch (error) { showInlineAlert(ipcErrorMessage(error)); return; }
   renderSettings(state.status || {});
+  setSettingsTab(tab);
   setView('settings');
+}
+$('open-settings').addEventListener('click', () => openSettings());
+$('open-appearance')?.addEventListener('click', () => openSettings('appearance'));
+const settingsNav = document.querySelector('.launcher__settings-nav');
+settingsNav?.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-settings-tab]');
+  if (button) setSettingsTab(button.dataset.settingsTab);
+});
+settingsNav?.addEventListener('keydown', (event) => {
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const current = SETTINGS_TABS.indexOf(state.settingsTab);
+  const delta = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : 0;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? SETTINGS_TABS.length - 1 : (current + delta + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+  setSettingsTab(SETTINGS_TABS[next], { focus: true });
 });
 $('settings-back').addEventListener('click', () => { refreshProfiles(); setView('welcome'); });
 $('choose-local').addEventListener('click', () => {
@@ -352,6 +389,8 @@ function savePreferences() {
     renderProfiles();
     $('preferences-message').textContent = t('settings.saved');
     renderSettings(state.status || {});
+    desktopChrome?.refreshSummary?.();
+    scheduleLiquidScan();
   });
 }
 ['pref-autoConnect', 'pref-notifications', 'pref-updateChecks'].forEach((id) => $(id).addEventListener('change', savePreferences));
@@ -385,6 +424,7 @@ document.addEventListener('keydown', (event) => {
 
 mountIcons();
 i18n.apply();
+desktopChrome?.refreshSummary?.();
 api.onStatus(render);
 (async () => {
   try {
