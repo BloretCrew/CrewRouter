@@ -1890,10 +1890,10 @@
             <span class="cr-notify-row-icon is-cyan" aria-hidden="true"><span data-fluent-icon="clock-20-regular" data-fluent-size="18"></span></span>
             <strong data-i18n="合并推送">合并推送</strong>
           </div>
-          <p class="cr-notify-digest-desc" data-i18n="开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。">开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。</p>
+          <p class="cr-notify-digest-desc" id="hookNotifyDigestDesc" data-i18n="开启后，事件会先暂存在安静窗口内，60 秒无新事件后合并成一条摘要；摘要会列出待处理与错误的原因，并统计工具调用次数；只有一条可处理事件时保留完整内容。">开启后，事件会先暂存在安静窗口内，60 秒无新事件后合并成一条摘要；摘要会列出待处理与错误的原因，并统计工具调用次数；只有一条可处理事件时保留完整内容。</p>
           <div class="cr-notify-digest-diagram" aria-hidden="true">
             <span class="cr-dg-dots"><i></i><i></i><i></i></span>
-            <span class="cr-dg-arrow" data-i18n="安静 60 秒">安静 60 秒</span>
+            <span class="cr-dg-arrow" id="hookNotifyDigestWindowLabel" data-i18n="安静 60 秒">安静 60 秒</span>
             <span class="cr-dg-summary"><span data-fluent-icon="list-20-regular" data-fluent-size="14"></span><span data-i18n="合并为一条摘要">合并为一条摘要</span></span>
           </div>
         </div>

@@ -6293,5 +6293,12 @@
   "新的站内通知会显示在这里。": "New in-app notifications will appear here.",
   "回复异常": "Response failed",
   "工具调用异常": "Tool call failed",
-  "清空失败": "Clear failed"
+  "清空失败": "Clear failed",
+  "开启后，事件会先暂存在安静窗口内，60 秒无新事件后合并成一条摘要；摘要会列出待处理与错误的原因，并统计工具调用次数；只有一条可处理事件时保留完整内容。": "Events are held for a quiet window; after 60s without new events they are merged into one summary that lists pending/error reasons and tool-call counts. A single actionable event keeps its full copy.",
+  "开启后，事件会先暂存在安静窗口内，{seconds} 秒无新事件后合并成一条摘要；摘要会列出待处理与错误的原因，并统计工具调用次数；只有一条可处理事件时保留完整内容。": "Events are held for a quiet window; after {seconds}s without new events they are merged into one summary that lists pending/error reasons and tool-call counts. A single actionable event keeps its full copy.",
+  "安静 {seconds} 秒": "{seconds}s quiet",
+  "工具调用（计入摘要次数）": "Tool calls (counted in digest)",
+  "共 {count} 个事件": "{count} events total",
+  "汇总时段 {range}": "Across {range}",
+  "待处理的原因": "Why attention is needed"
 }

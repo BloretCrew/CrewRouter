@@ -58,7 +58,7 @@ Bark 选项：
 
 事件选项：
   --enabled | --disabled           事件推送总开关
-  --digest on|off                  合并推送：安静窗口后合并成一条中文摘要
+  --digest on|off                  合并推送：安静窗口后合并成一条摘要（含待处理/错误明细与工具调用次数）
   --harnesses LIST|all             客户端，如 claude-code,codex；all 表示全部
   --event-types LIST|all           事件类型；all 表示全部
   --json                           输出 JSON

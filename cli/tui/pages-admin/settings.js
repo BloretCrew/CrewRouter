@@ -27,7 +27,7 @@ module.exports = (runtime, adminOnly) => ({
         const toggleHookPushAction = { label: hookSettings.pushEnabled ? '关闭事件推送' : '开启事件推送', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const enabled = hookSettings.pushEnabled !== true; if (!await ctx.confirm(enabled ? '开启事件推送' : '关闭事件推送', enabled ? '已选择的客户端事件将推送到站内通知；Bark 推送还需配置并开启 Bark。' : '客户端上报事件将不再触发通知。')) return; await api('/api/user/hook-notify-rules/push-enabled', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '事件推送已开启。' : '事件推送已关闭。'); await ctx.refresh(); } };
         const digestEnabled = hookSettings.digest?.enabled !== false;
         const digestWindow = Number(hookSettings.digest?.windowSeconds) > 0 ? Number(hookSettings.digest.windowSeconds) : 60;
-        const toggleHookNotifyDigestAction = { label: digestEnabled ? '关闭合并推送' : '开启合并推送', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const enabled = !digestEnabled; if (!await ctx.confirm(enabled ? '开启合并推送' : '关闭合并推送', enabled ? `连续事件会在安静 ${digestWindow} 秒后合并成一条中文摘要；工具调用只计入摘要，不单独推送。` : '客户端事件将逐条推送通知，可能一次收到大量消息。')) return; await api('/api/user/hook-notify-rules/digest', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '合并推送已开启。' : '合并推送已关闭。'); await ctx.refresh(); } };
+        const toggleHookNotifyDigestAction = { label: digestEnabled ? '关闭合并推送' : '开启合并推送', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const enabled = !digestEnabled; if (!await ctx.confirm(enabled ? '开启合并推送' : '关闭合并推送', enabled ? `事件会在安静 ${digestWindow} 秒后合并成一条摘要；摘要会列出待处理与错误明细，并统计工具调用次数。` : '客户端事件将逐条推送通知，可能一次收到大量消息。')) return; await api('/api/user/hook-notify-rules/digest', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '合并推送已开启。' : '合并推送已关闭。'); await ctx.refresh(); } };
         const editNotificationAction = { label: notificationResult.status === 'rejected' ? '编辑通知设置（不可用）' : '编辑通知设置', toolbar: 'page', disabled: notificationResult.status === 'rejected', run: async ctx => {
             const values = await ctx.form('编辑通知设置', [
               { name: 'barkEnabled', label: '启用 Bark 通知', type: 'boolean', value: notificationSettings.barkEnabled === true },
@@ -130,7 +130,7 @@ module.exports = (runtime, adminOnly) => ({
             kpiCard({ label: '订阅事件', value: hookEventsLabel, borderFg: 'line', valueFg: 'fg' }),
           ], rows: [
             { label: `事件推送总开关：${hookSettings.pushEnabled === true ? '已开启' : '已关闭'}` },
-            { label: `合并推送：${digestEnabled ? `已开启（安静 ${digestWindow} 秒）` : '已关闭'}`, detail: digestEnabled ? '连续事件会合并成一条中文摘要，工具调用只计入摘要。' : '每条匹配事件都会立即推送。' },
+            { label: `合并推送：${digestEnabled ? `已开启（安静 ${digestWindow} 秒）` : '已关闭'}`, detail: digestEnabled ? '事件会合并成一条摘要，包含待处理/错误明细与工具调用次数。' : '每条匹配事件都会立即推送。' },
             { label: `客户端：${harnessLabel}` },
             { label: `事件：${hookEventsLabel}`, detail: '支持会话开始/结束、用户提问、工具调用/失败、权限拒绝、客户端通知、回复完成/中断、子代理开始/结束、压缩前后；留空表示全部。' },
             { label: `本地 Harness Hook：${managedHooks.length}/${localHooks.length} 已接入`, detail: `待上报 ${hookSpool.count} 条（${hookSpool.bytes} 字节）· ${hookSpool.dir || 'spool 目录未知'}\n${localHooks.map(item => `${item.name}：${item.managed ? '已接入' : item.detected ? '未接入' : '未检测到'}`).join(' · ')}` },

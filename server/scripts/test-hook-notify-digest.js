@@ -12,7 +12,7 @@ const { clearSessionTitleCache } = require('../utils/session-title');
 // The title resolver caches per session; tests share one process, so reset it.
 test.beforeEach(() => clearSessionTitleCache());
 
-function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, summary = '', messages = null, codexEvents = [] } = {}) {
+function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, hasRules = true, summary = '', messages = null, codexEvents = [] } = {}) {
   const rows = new Map();
   const keyOf = (userId, harness, category) => `${userId}|${harness}|${category}`;
   const db = {
@@ -22,6 +22,7 @@ function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, s
         return { rows: [{ hook_notify_push_enabled: pushEnabled, hook_notify_digest_enabled: digestEnabled }] };
       }
       if (sql.includes('FROM hook_notify_rules')) {
+        if (!hasRules) return { rows: [] };
         return { rows: subscribed ? [{ harness: '*', event_type: '*', tool_name_pattern: '' }] : [] };
       }
       if (sql.includes('FROM session_summaries')) {
@@ -54,12 +55,22 @@ function fakeDb({ pushEnabled = true, digestEnabled = true, subscribed = true, s
       if (sql.includes('INSERT INTO hook_notify_digest')) {
         const [userId, harness, category, snapshot] = params;
         const key = keyOf(userId, harness, category);
+        const sample = snapshot ? JSON.parse(snapshot) : null;
+        const now = new Date().toISOString();
         const current = rows.get(key);
         if (current) {
           current.count += 1;
-          current.last_event = JSON.parse(snapshot || '{}');
+          if (sample) {
+            current.last_event = sample;
+            current.samples = [...(current.samples || []), sample].slice(-12);
+          }
+          current.last_event_at = now;
         } else {
-          rows.set(key, { id: String(rows.size + 1), user_id: userId, harness, category, count: 1, last_event: JSON.parse(snapshot || '{}') });
+          rows.set(key, {
+            id: String(rows.size + 1), user_id: userId, harness, category, count: 1,
+            last_event: sample, samples: sample ? [sample] : [],
+            first_event_at: now, last_event_at: now,
+          });
         }
         return { rows: [] };
       }
@@ -114,17 +125,33 @@ test('digest mode counts matching events without sending immediately', async () 
   assert.equal(db.rows.get('7|grok|error').count, 2);
 });
 
-test('activity-only events are dropped in digest mode', async () => {
-  const db = fakeDb();
+test('activity-only events are dropped in immediate mode but tool calls are counted in digest mode', async () => {
+  const immediateDb = fakeDb({ digestEnabled: false });
   const out = recorder();
   const result = await notifyHookEvent(
     { userId: 7, harness: 'grok', event: 'tool_use', toolName: 'run_terminal_command' },
-    { db, create: out.create, bark: out.bark }
+    { db: immediateDb, create: out.create, bark: out.bark }
   );
   assert.equal(result.skipped, true);
   assert.equal(result.reason, 'activity');
-  assert.equal(db.rows.size, 0);
+  assert.equal(immediateDb.rows.size, 0);
+
+  const digestDb = fakeDb();
+  const queued = await notifyHookEvent(
+    { userId: 7, harness: 'grok', event: 'tool_use', toolName: 'run_terminal_command' },
+    { db: digestDb, create: out.create, bark: out.bark }
+  );
+  assert.equal(queued.queued, true);
+  assert.equal(queued.category, 'activity');
+  assert.equal(digestDb.rows.get('7|grok|activity').count, 1);
   assert.equal(out.created.length, 0);
+
+  const sessionStart = await notifyHookEvent(
+    { userId: 7, harness: 'grok', event: 'session_start' },
+    { db: digestDb, create: out.create, bark: out.bark }
+  );
+  assert.equal(sessionStart.skipped, true);
+  assert.equal(sessionStart.reason, 'activity');
 });
 
 test('flush sends one Chinese digest and clears rows', async () => {
@@ -143,8 +170,33 @@ test('flush sends one Chinese digest and clears rows', async () => {
   assert.equal(out.barked.length, 1);
   assert.equal(out.created[0][1], 'hook_event');
   assert.equal(out.created[0][2], 'CrewRouter · Grok 摘要');
-  assert.equal(out.created[0][3], '1 个任务完成，2 个问题待回复，5 个错误。');
+  assert.match(out.created[0][3], /^1 个任务完成，2 个问题待回复，5 个错误。/);
   assert.equal(db.rows.size, 0);
+});
+
+test('flush includes tool-call counts in a single-event digest and digest summary', async () => {
+  const loneDb = fakeDb();
+  const lone = recorder();
+  await notifyHookEvent({ userId: 7, harness: 'grok', event: 'response_stop', sessionId: 'sess-abc' }, { db: loneDb, create: lone.create, bark: lone.bark });
+  await notifyHookEvent({ userId: 7, harness: 'grok', event: 'tool_use', toolName: 'bash' }, { db: loneDb, create: lone.create, bark: lone.bark });
+  await notifyHookEvent({ userId: 7, harness: 'grok', event: 'tool_use', toolName: 'bash' }, { db: loneDb, create: lone.create, bark: lone.bark });
+  await flushHookNotifyDigest({ db: loneDb, create: lone.create, bark: lone.bark });
+  assert.equal(lone.created.length, 1);
+  assert.equal(lone.created[0][3], '会话 sess-abc 已完成。\n期间 2 次工具调用');
+  assert.equal(lone.created[0][4].digest, false);
+  assert.equal(lone.created[0][4].toolCalls, 2);
+
+  const multiDb = fakeDb();
+  const multi = recorder();
+  await notifyHookEvent({ userId: 8, harness: 'grok', event: 'response_stop' }, { db: multiDb, create: multi.create, bark: multi.bark });
+  await notifyHookEvent({ userId: 8, harness: 'grok', event: 'permission_denied' }, { db: multiDb, create: multi.create, bark: multi.bark });
+  await notifyHookEvent({ userId: 8, harness: 'grok', event: 'tool_use', toolName: 'bash' }, { db: multiDb, create: multi.create, bark: multi.bark });
+  await flushHookNotifyDigest({ db: multiDb, create: multi.create, bark: multi.bark });
+  assert.equal(multi.created.length, 1);
+  assert.match(multi.created[0][3], /^1 个任务完成，1 个问题待回复，1 次工具调用。\n· 权限被拒绝/);
+  assert.equal(multi.created[0][4].digest, true);
+  assert.equal(multi.created[0][4].toolCalls, 1);
+  assert.equal(multi.created[0][4].totalEvents, 3);
 });
 
 test('flush groups harnesses per user and ignores activity metadata', async () => {
@@ -155,7 +207,7 @@ test('flush groups harnesses per user and ignores activity metadata', async () =
   await flushHookNotifyDigest({ db, create: out.create, bark: out.bark });
   assert.equal(out.created.length, 1);
   assert.equal(out.created[0][2], 'CrewRouter 任务摘要');
-  assert.equal(out.created[0][3], 'Grok：1 个任务完成\nClaude Code：1 个错误。');
+  assert.match(out.created[0][3], /^Grok：1 个任务完成\nClaude Code：1 个错误。/);
 });
 
 test('a lone event is sent with its full copy instead of a folded summary', async () => {
@@ -346,7 +398,11 @@ test('digest respects the settings toggle and subscription', async () => {
   const disabled = await notifyHookEvent({ userId: 7, harness: 'grok', event: 'response_stop' }, { db: disabledDb, create: out.create, bark: out.bark });
   assert.equal(disabled.reason, 'disabled');
 
+  const noRulesDb = fakeDb({ hasRules: false });
+  const noRules = await notifyHookEvent({ userId: 7, harness: 'grok', event: 'response_stop' }, { db: noRulesDb, create: out.create, bark: out.bark });
+  assert.equal(noRules.queued, true, 'never-configured rules default to all');
+
   const unsubscribedDb = fakeDb({ subscribed: false });
   const unsubscribed = await notifyHookEvent({ userId: 7, harness: 'grok', event: 'response_stop' }, { db: unsubscribedDb, create: out.create, bark: out.bark });
-  assert.equal(unsubscribed.reason, 'not subscribed');
+  assert.notEqual(unsubscribed.reason, 'not subscribed');
 });

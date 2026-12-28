@@ -551,8 +551,8 @@
 
     _notificationCategory(item) {
       const metadata = item?.metadata && typeof item.metadata === 'object' ? item.metadata : {};
-      if (item?.category || metadata.category) return String(item.category || metadata.category);
       if (metadata.digest === true) return 'digest';
+      if (item?.category || metadata.category) return String(item.category || metadata.category);
       if (String(item?.title || '').includes('任务完成') || String(item?.title || '').includes('已完成')) return 'completed';
       if (String(item?.title || '').includes('需要你处理') || String(item?.title || '').includes('权限')) return 'attention';
       if (item?.type === 'request_error' || String(item?.title || '').includes('出错') || String(item?.title || '').includes('异常')) return 'error';
@@ -577,9 +577,64 @@
       return `<div class="notification-body-lines">${lines.map(line => `<p class="notification-body-text">${escapeHtml(line)}</p>`).join('')}</div>`;
     },
 
+    _formatDigestWindow(meta) {
+      const start = meta?.windowStart ? new Date(meta.windowStart) : null;
+      const end = meta?.windowEnd ? new Date(meta.windowEnd) : null;
+      const fmt = (value) => {
+        if (!value || Number.isNaN(value.getTime())) return '';
+        if (window.CRTime?.formatTime) return window.CRTime.formatTime(value, { seconds: false });
+        return value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      };
+      const from = fmt(start);
+      const to = fmt(end);
+      if (!from && !to) return '';
+      if (!from || !to || from === to) return to || from;
+      return `${from} – ${to}`;
+    },
+
+    _renderDigestBody(item) {
+      const meta = item?.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+      const counts = meta.counts && typeof meta.counts === 'object' ? meta.counts : null;
+      const details = Array.isArray(meta.details) ? meta.details.filter(detail => detail && detail.text) : [];
+      if (!counts && !details.length) return '';
+      const chips = [];
+      if (counts?.attention) chips.push(`<span class="notification-digest-chip is-amber"><strong>${Number(counts.attention)}</strong><span>${escapeHtml(t('待处理'))}</span></span>`);
+      if (counts?.error) chips.push(`<span class="notification-digest-chip is-red"><strong>${Number(counts.error)}</strong><span>${escapeHtml(t('错误'))}</span></span>`);
+      if (counts?.completed) chips.push(`<span class="notification-digest-chip is-green"><strong>${Number(counts.completed)}</strong><span>${escapeHtml(t('任务完成'))}</span></span>`);
+      if (counts?.activity) chips.push(`<span class="notification-digest-chip is-blue"><strong>${Number(counts.activity)}</strong><span>${escapeHtml(t('工具调用'))}</span></span>`);
+      const multipleHarnesses = Array.isArray(meta.harnesses) && meta.harnesses.length > 1;
+      const detailHtml = details.length
+        ? `<ul class="notification-digest-details">${details.map(detail => {
+            const tone = detail.category === 'attention' ? 'amber'
+              : detail.category === 'error' ? 'red'
+                : detail.category === 'completed' ? 'green' : 'blue';
+            const prefix = multipleHarnesses && detail.harnessLabel ? `${detail.harnessLabel} · ` : '';
+            const count = Number(detail.count) > 1 ? `<span class="notification-digest-detail-count">×${Number(detail.count)}</span>` : '';
+            return `<li class="notification-digest-detail is-${tone}"><span class="notification-digest-detail-dot" aria-hidden="true"></span><span class="notification-digest-detail-text">${escapeHtml(prefix + detail.text)}</span>${count}</li>`;
+          }).join('')}</ul>`
+        : '';
+      const windowText = this._formatDigestWindow(meta);
+      const footerParts = [];
+      if (meta.totalEvents) footerParts.push(t('共 {count} 个事件', { count: Number(meta.totalEvents) }));
+      if (windowText) footerParts.push(t('汇总时段 {range}', { range: windowText }));
+      const footer = footerParts.length ? `<div class="notification-digest-window">${escapeHtml(footerParts.join(' · '))}</div>` : '';
+      return `<div class="notification-digest">${chips.length ? `<div class="notification-digest-chips">${chips.join('')}</div>` : ''}${detailHtml}${footer}</div>`;
+    },
+
+    _renderNotificationBody(item) {
+      if (this._notificationCategory(item) === 'digest') {
+        const digestHtml = this._renderDigestBody(item);
+        if (digestHtml) return digestHtml;
+      }
+      return this._notificationBodyHtml(item);
+    },
+
     _renderNotificationItems(items) {
       return items.map(item => {
-        const typeMeta = this._notificationTypeMeta(item.type);
+        const category = this._notificationCategory(item);
+        const typeMeta = category === 'digest'
+          ? { tone: 'blue', icon: 'list-20-regular' }
+          : this._notificationTypeMeta(item.type);
         const badge = this._notificationBadge(item);
         const unread = !item.read_at;
         return `<article class="notification-card ${unread ? 'is-unread' : 'is-read'}" data-notification-id="${Number(item.id)}" data-notification-type="${escapeHtml(item.type || '')}">` +
@@ -591,7 +646,7 @@
             `</div>` +
             `<span class="notification-unread-dot" aria-hidden="true"></span>` +
           `</div>` +
-          `${this._notificationBodyHtml(item)}` +
+          `${this._renderNotificationBody(item)}` +
           `<div class="notification-actions">` +
             `${unread ? `<button type="button" class="blora-button" data-size="sm" data-variant="secondary" onclick="app.markNotificationRead(${Number(item.id)})">${escapeHtml(t('标记已读'))}</button>` : ''}` +
             `<button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.deleteNotification(${Number(item.id)})">${escapeHtml(t('删除'))}</button>` +
@@ -805,12 +860,26 @@
         const data = await res.json();
         toggle.checked = data.pushEnabled === true;
         if (digestToggle) digestToggle.checked = data.digest?.enabled !== false;
+        this._hookNotifyDigestWindowSeconds = Number(data.digest?.windowSeconds) > 0 ? Number(data.digest.windowSeconds) : 60;
+        this._updateHookNotifyDigestCopy();
         this._hookNotifySelection = data.selection || { harnesses: [], eventTypes: [] };
       } catch (error) {
         toggle.checked = false;
         if (digestToggle) digestToggle.checked = true;
+        this._hookNotifyDigestWindowSeconds = 60;
+        this._updateHookNotifyDigestCopy();
         this._hookNotifySelection = { harnesses: [], eventTypes: [] };
       }
+    },
+
+    _updateHookNotifyDigestCopy() {
+      const seconds = this._hookNotifyDigestWindowSeconds || 60;
+      const desc = document.getElementById('hookNotifyDigestDesc');
+      if (desc) {
+        desc.textContent = t('开启后，事件会先暂存在安静窗口内，{seconds} 秒无新事件后合并成一条摘要；摘要会列出待处理与错误的原因，并统计工具调用次数；只有一条可处理事件时保留完整内容。', { seconds });
+      }
+      const windowLabel = document.getElementById('hookNotifyDigestWindowLabel');
+      if (windowLabel) windowLabel.textContent = t('安静 {seconds} 秒', { seconds });
     },
 
     showHookNotifySelection() {
@@ -1195,6 +1264,11 @@
         statusEl.style.color = 'var(--destructive)';
       }
     }
+  });
+
+  document.addEventListener('i18n:ready', () => {
+    const app = window.app || window.CrewShell?.controller;
+    app?._updateHookNotifyDigestCopy?.();
   });
 
   window.SettingsShellController?.setConfig('personal', {

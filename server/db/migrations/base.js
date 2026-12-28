@@ -761,6 +761,8 @@ async function ensureHookNotifyRules() {
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_hook_notify_digest_flush ON hook_notify_digest(last_event_at) WHERE claimed_at IS NULL`);
     // 单条事件直接发完整内容：记录最后一条事件的快照，供摘要窗口内仅一条时使用。
     await pool.query(`ALTER TABLE hook_notify_digest ADD COLUMN IF NOT EXISTS last_event JSONB`);
+    // 摘要明细样本：保留近期事件的会话/原因快照，生成更具体的中文摘要。
+    await pool.query(`ALTER TABLE hook_notify_digest ADD COLUMN IF NOT EXISTS samples JSONB NOT NULL DEFAULT '[]'::jsonb`);
     // 旧默认订阅只有 session_end + notification：补发时逐条轰炸，却收不到任务完成与错误。
     // 只迁移仍是旧默认组合的用户（全部启用事件都属于旧集合），避免覆盖用户自定义选择。
     const legacy = await pool.query(`

@@ -145,6 +145,44 @@ test('digest groups multiple harnesses and ignores activity-only rows', () => {
   assert.equal(activityOnly, null);
 });
 
+test('digest includes actionable detail lines and tool-call counts', () => {
+  const digest = formatDigest([
+    {
+      harness: 'grok',
+      category: CATEGORY.COMPLETED,
+      count: 1,
+      last_event: { harness: 'grok', event: 'response_stop', sessionTitle: '修复通知中心' },
+      first_event_at: '2026-12-28T10:00:00.000Z',
+      last_event_at: '2026-12-28T10:00:00.000Z',
+    },
+    {
+      harness: 'grok',
+      category: CATEGORY.ATTENTION,
+      count: 2,
+      samples: [
+        { harness: 'grok', event: 'notification', sessionTitle: '重构通知系统', detail: { notificationType: 'permission_prompt' } },
+        { harness: 'grok', event: 'notification', sessionTitle: '重构通知系统', detail: { notificationType: 'permission_prompt' } },
+      ],
+    },
+    {
+      harness: 'grok',
+      category: CATEGORY.ERROR,
+      count: 1,
+      last_event: { harness: 'grok', event: 'tool_use_failure', sessionTitle: '修复登录', detail: { message: 'HTTP 502' } },
+    },
+    { harness: 'grok', category: CATEGORY.ACTIVITY, count: 12 },
+  ]);
+  assert.equal(digest.title, 'CrewRouter · Grok 摘要');
+  assert.match(digest.body, /^1 个任务完成，2 个问题待回复，1 个错误，12 次工具调用。/);
+  assert.match(digest.body, /会话「重构通知系统」：需要你确认权限 × 2/);
+  assert.match(digest.body, /会话「修复通知中心」已完成/);
+  assert.match(digest.body, /HTTP 502/);
+  assert.equal(digest.metadata.toolCalls, 12);
+  assert.equal(digest.metadata.totalEvents, 16);
+  assert.equal(digest.metadata.windowStart, '2026-12-28T10:00:00.000Z');
+  assert.equal(digest.metadata.details.length, 3);
+});
+
 test('recap results drive the notification category and include the summary', () => {
   assert.equal(classifyHookEvent({ event: 'response_stop', detail: { recapStatus: 'completed' } }), CATEGORY.COMPLETED);
   assert.equal(classifyHookEvent({ event: 'notification', detail: { recapStatus: 'paused' } }), CATEGORY.ATTENTION);

@@ -10,8 +10,9 @@
  *    cannot fan out into dozens of pushes.
  *  - immediate: the legacy behavior, one notification per matching event.
  *
- * Activity-only events (tool calls, session start) never create notifications on
- * their own; they would otherwise dominate the inbox.
+ * Activity-only events never create notifications on their own; during digest
+ * mode tool calls are counted into the digest so the summary reflects progress,
+ * while other activity events are skipped to avoid dominating the inbox.
  */
 
 const { pool } = require('../models/database');
@@ -72,7 +73,10 @@ async function matchesSubscription(db, { userId, harness, event, toolName }) {
       WHERE user_id = $1 AND enabled = TRUE`,
     [userId]
   );
-  return (rules.rows || []).some(rule =>
+  const rows = rules.rows || [];
+  // 用户从未保存选择时等同于“全部”：与设置页“不勾选任何项表示推送全部”一致。
+  if (!rows.length) return true;
+  return rows.some(rule =>
     (rule.harness === '*' || rule.harness === harness) &&
     (rule.event_type === '*' || rule.event_type === event) &&
     globMatch(rule.tool_name_pattern, toolName)
@@ -155,14 +159,30 @@ function eventSnapshot(event) {
 }
 
 async function queueDigest(db, { userId, harness, category, snapshot }) {
+  const sample = snapshot ? JSON.stringify(snapshot) : '';
   await db.query(
-    `INSERT INTO hook_notify_digest (user_id, harness, category, count, last_event)
-     VALUES ($1, $2, $3, 1, $4::jsonb)
+    `INSERT INTO hook_notify_digest (user_id, harness, category, count, last_event, samples)
+     VALUES ($1, $2, $3, 1, NULLIF($4, '')::jsonb,
+       CASE WHEN NULLIF($4, '') IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(NULLIF($4, '')::jsonb) END)
      ON CONFLICT (user_id, harness, category)
      DO UPDATE SET count = hook_notify_digest.count + 1,
                    last_event_at = now(),
-                   last_event = EXCLUDED.last_event`,
-    [userId, harness, category, JSON.stringify(snapshot || {})]
+                   last_event = COALESCE(NULLIF($4, '')::jsonb, hook_notify_digest.last_event),
+                   samples = CASE
+                     WHEN NULLIF($4, '') IS NULL THEN COALESCE(hook_notify_digest.samples, '[]'::jsonb)
+                     ELSE (
+                       SELECT COALESCE(jsonb_agg(elem.item ORDER BY elem.ord), '[]'::jsonb)
+                       FROM (
+                         SELECT sample.value AS item, sample.ordinality AS ord
+                         FROM jsonb_array_elements(
+                           COALESCE(hook_notify_digest.samples, '[]'::jsonb) || jsonb_build_array(NULLIF($4, '')::jsonb)
+                         ) WITH ORDINALITY AS sample(value, ordinality)
+                         ORDER BY sample.ordinality DESC
+                         LIMIT 12
+                       ) elem
+                     )
+                   END`,
+    [userId, harness, category, sample]
   );
 }
 
@@ -184,7 +204,10 @@ async function notifyHookEvent(event, {
   if (!await matchesSubscription(db, event)) return { skipped: true, reason: 'not subscribed' };
 
   const category = classifyHookEvent(event);
-  if (category === CATEGORY.ACTIVITY) return { skipped: true, reason: 'activity' };
+  const isToolUse = event.event === 'tool_use';
+  if (category === CATEGORY.ACTIVITY && !(settings.digestEnabled && isToolUse)) {
+    return { skipped: true, reason: 'activity' };
+  }
 
   if (event.harness === 'codex' && event.event === 'response_stop') {
     let decision = { notify: true };
@@ -197,8 +220,9 @@ async function notifyHookEvent(event, {
   }
 
   // Connector-side events already know the thread title; keep it when the
-  // usage/summary lookup has nothing better.
-  const resolvedTitle = await resolveSessionTitle(db, event);
+  // usage/summary lookup has nothing better. Tool-use activity is only counted,
+  // so skip the title lookup for it.
+  const resolvedTitle = category === CATEGORY.ACTIVITY ? '' : await resolveSessionTitle(db, event);
   const titled = { ...event, sessionTitle: resolvedTitle || event.sessionTitle || null };
 
   if (settings.digestEnabled) {
@@ -206,7 +230,7 @@ async function notifyHookEvent(event, {
       userId,
       harness: event.harness,
       category,
-      snapshot: eventSnapshot(titled),
+      snapshot: category === CATEGORY.ACTIVITY ? null : eventSnapshot(titled),
     });
     return { queued: true, category };
   }
@@ -246,7 +270,7 @@ async function claimDigestRows(db, { windowMs = digestWindowMs(), maxDelayMs = d
         LIMIT 500
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING id, user_id, harness, category, count, last_event`,
+      RETURNING id, user_id, harness, category, count, last_event, samples, first_event_at, last_event_at`,
     [windowMs, maxDelayMs]
   );
   return result.rows || [];
@@ -292,15 +316,23 @@ async function flushHookNotifyDigest({
   let sent = 0;
   let failed = 0;
   for (const [userId, userRows] of groupRows(rows)) {
-    // A single event in the window keeps its full copy; folding one event into a
-    // summary would drop the session/reason detail that makes it actionable.
-    const total = userRows.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
-    const single = total === 1 ? userRows.find(row => row.last_event) : null;
+    const actionableRows = userRows.filter(row => row.category !== CATEGORY.ACTIVITY);
+    const actionableTotal = actionableRows.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+    const toolCalls = userRows
+      .filter(row => row.category === CATEGORY.ACTIVITY)
+      .reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+    // A single actionable event in the window keeps its full copy; folding it
+    // into a summary would drop the session/reason detail that makes it
+    // actionable. Tool calls are appended as an aggregate line.
+    const single = actionableTotal === 1 ? actionableRows.find(row => row.last_event) : null;
     const copy = single ? formatHookEvent(single.last_event) : formatDigest(userRows);
     const ids = userRows.map(row => row.id);
     if (!copy) {
       await deleteDigestRows(db, ids);
       continue;
+    }
+    if (single && toolCalls > 0) {
+      copy.body = `${copy.body}\n期间 ${toolCalls} 次工具调用`;
     }
     const metadata = single ? {
       harness: single.last_event.harness,
@@ -309,7 +341,8 @@ async function flushHookNotifyDigest({
       toolName: single.last_event.toolName || null,
       category: single.category,
       digest: false,
-    } : { ...copy.metadata, category: categoryForDigest(userRows) };
+      toolCalls,
+    } : { ...copy.metadata, category: categoryForDigest(actionableRows) };
     try {
       await create(userId, 'hook_event', copy.title, copy.body, metadata);
       await bark(userId, copy.title, copy.body);

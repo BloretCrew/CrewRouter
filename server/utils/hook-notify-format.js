@@ -289,17 +289,108 @@ function plural(count, unit) {
   return `${count} 个${unit}`;
 }
 
-function summaryLine(counts) {
+const ACTIONABLE = new Set([CATEGORY.COMPLETED, CATEGORY.ATTENTION, CATEGORY.ERROR]);
+
+function summaryLine(counts = {}) {
   const parts = [];
   if (counts[CATEGORY.COMPLETED]) parts.push(plural(counts[CATEGORY.COMPLETED], '任务完成'));
-  if (counts[CATEGORY.ATTENTION]) parts.push(plural(counts[CATEGORY.ATTENTION], '问题待回复'));
+  if (counts[CATEGORY.ATTENTION]) parts.push(`${counts[CATEGORY.ATTENTION]} 个问题待回复`);
   if (counts[CATEGORY.ERROR]) parts.push(plural(counts[CATEGORY.ERROR], '错误'));
+  if (counts[CATEGORY.ACTIVITY]) parts.push(`${counts[CATEGORY.ACTIVITY]} 次工具调用`);
   return parts.join('，');
+}
+
+function digestDetailText(sample = {}) {
+  const category = classifyHookEvent(sample);
+  const session = sessionLine(sample);
+  const summary = String(sample.detail?.summary || '').trim();
+  if (category === CATEGORY.COMPLETED) {
+    return session ? `${session}${sample.sessionTitle ? '' : ' '}已完成` : '';
+  }
+  if (category === CATEGORY.ATTENTION) {
+    const type = String(sample.detail?.notificationType || '').trim().toLowerCase();
+    const reason = notificationTypeLabel(type) || (sample.event === 'permission_denied' ? '权限被拒绝' : '') || '需要你处理';
+    const extra = summary ? `（${clampTitle(summary, 60)}）` : '';
+    const text = `${reason}${extra}`;
+    return session ? `${session}：${text}` : text;
+  }
+  if (category === CATEGORY.ERROR) {
+    let detail = summary ? clampTitle(summary, 60) : '';
+    if (!detail) {
+      const message = String(sample.detail?.message || sample.detail?.error || '').trim();
+      const status = errorTypeFromMessage(message);
+      if (status) detail = `HTTP ${status} ${STATUS_LABELS.get(status) || '请求失败'}`;
+      else if (message) detail = messageLabel(message);
+      else detail = eventLabel(sample.event);
+    }
+    return session ? `${session}：${detail}` : detail;
+  }
+  return '';
+}
+
+function collectDigestDetails(rows = []) {
+  const merged = new Map();
+  for (const row of rows) {
+    if (!ACTIONABLE.has(row.category)) continue;
+    let samples = Array.isArray(row.samples) ? row.samples.filter(Boolean) : [];
+    if (!samples.length && row.last_event && typeof row.last_event === 'object') samples = [row.last_event];
+    // Older digest rows only carried last_event; use the total count when only
+    // one sample exists so the detail still reflects repeated events.
+    const singleWeight = samples.length === 1 ? Math.max(1, Number(row.count) || 1) : 1;
+    for (const raw of samples) {
+      const sample = raw && typeof raw === 'object' ? { ...raw, harness: raw.harness || row.harness } : null;
+      if (!sample) continue;
+      const sampleCategory = classifyHookEvent(sample);
+      if (!ACTIONABLE.has(sampleCategory)) continue;
+      const text = digestDetailText(sample);
+      if (!text) continue;
+      const key = `${row.harness}|${sampleCategory}|${text}`;
+      const existing = merged.get(key);
+      if (existing) { existing.count += singleWeight; continue; }
+      merged.set(key, {
+        harness: row.harness,
+        harnessLabel: harnessLabel(row.harness),
+        category: sampleCategory,
+        label: eventLabel(sample.event),
+        sessionTitle: sample.sessionTitle || null,
+        text,
+        count: singleWeight,
+      });
+    }
+  }
+  const rank = { [CATEGORY.ATTENTION]: 0, [CATEGORY.ERROR]: 1, [CATEGORY.COMPLETED]: 2 };
+  return [...merged.values()].sort((a, b) => (rank[a.category] - rank[b.category]) || (b.count - a.count));
+}
+
+function digestWindow(rows = []) {
+  let startedAt = null;
+  let endedAt = null;
+  for (const row of rows) {
+    const first = row.first_event_at ? new Date(row.first_event_at) : null;
+    const last = row.last_event_at ? new Date(row.last_event_at) : null;
+    if (first && !Number.isNaN(first.getTime()) && (!startedAt || first < startedAt)) startedAt = first;
+    if (last && !Number.isNaN(last.getTime()) && (!endedAt || last > endedAt)) endedAt = last;
+  }
+  return {
+    windowStart: startedAt ? startedAt.toISOString() : null,
+    windowEnd: endedAt ? endedAt.toISOString() : null,
+  };
+}
+
+function digestTotals(rows = []) {
+  let totalEvents = 0;
+  let toolCalls = 0;
+  for (const row of rows) {
+    const count = Number(row.count) || 0;
+    totalEvents += count;
+    if (row.category === CATEGORY.ACTIVITY) toolCalls += count;
+  }
+  return { totalEvents, toolCalls };
 }
 
 /**
  * Merge rows from hook_notify_digest into one notification.
- * rows: [{ harness, category, count }]
+ * rows: [{ harness, category, count, samples?, last_event?, first_event_at?, last_event_at? }]
  * Returns null when only activity rows remain.
  */
 function formatDigest(rows = []) {
@@ -312,24 +403,52 @@ function formatDigest(rows = []) {
     }
     byHarness.get(row.harness)[category] += Number(row.count) || 0;
   }
-  const harnesses = [...byHarness.entries()].filter(([, counts]) => summaryLine(counts));
+  const hasActionable = (counts) => counts[CATEGORY.COMPLETED] || counts[CATEGORY.ATTENTION] || counts[CATEGORY.ERROR];
+  const harnesses = [...byHarness.entries()].filter(([, counts]) => hasActionable(counts));
   if (!harnesses.length) return null;
+
+  const totalCounts = { completed: 0, attention: 0, error: 0, activity: 0 };
+  for (const [, counts] of harnesses) {
+    for (const key of Object.keys(totalCounts)) totalCounts[key] += Number(counts[key]) || 0;
+  }
+  const details = collectDigestDetails(rows);
+  const { totalEvents, toolCalls } = digestTotals(rows);
+  const extraMeta = { ...digestWindow(rows), totalEvents, toolCalls };
+  const detailLines = details.slice(0, 4).map(detail =>
+    `· ${harnesses.length > 1 ? `${harnessLabel(detail.harness)} · ` : ''}${detail.text}${detail.count > 1 ? ` × ${detail.count}` : ''}`
+  );
 
   if (harnesses.length === 1) {
     const [key, counts] = harnesses[0];
     const label = harnessLabel(key);
+    const body = [`${summaryLine(counts)}。`, ...detailLines].join('\n');
     return {
       title: `CrewRouter · ${label} 摘要`,
-      body: `${summaryLine(counts)}。`,
-      metadata: { digest: true, harnesses: [key], counts },
+      body,
+      metadata: {
+        digest: true,
+        harnesses: [key],
+        counts,
+        countsByHarness: { [key]: counts },
+        details: details.slice(0, 8),
+        ...extraMeta,
+      },
     };
   }
 
   const lines = harnesses.map(([key, counts]) => `${harnessLabel(key)}：${summaryLine(counts)}`);
+  const body = [`${lines.join('\n')}。`, ...detailLines].join('\n');
   return {
     title: 'CrewRouter 任务摘要',
-    body: `${lines.join('\n')}。`,
-    metadata: { digest: true, harnesses: harnesses.map(([key]) => key), counts: Object.fromEntries(harnesses) },
+    body,
+    metadata: {
+      digest: true,
+      harnesses: harnesses.map(([key]) => key),
+      counts: totalCounts,
+      countsByHarness: Object.fromEntries(harnesses),
+      details: details.slice(0, 8),
+      ...extraMeta,
+    },
   };
 }
 

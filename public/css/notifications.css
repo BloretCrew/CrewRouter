@@ -478,3 +478,102 @@
   display: inline-flex;
   color: var(--blora-color-action-primary-default, var(--primary, #1456f0));
 }
+
+/* ---------- 通知摘要卡片 ---------- */
+.notification-digest {
+  display: grid;
+  gap: 10px;
+  padding-inline-start: 44px;
+}
+
+.notification-digest-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.notification-digest-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  background: color-mix(in srgb, var(--primary, #1456f0) 9%, transparent);
+  color: var(--primary, #1456f0);
+}
+
+.notification-digest-chip strong {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-digest-chip.is-amber { background: color-mix(in srgb, #d97706 11%, transparent); color: #b45309; }
+.notification-digest-chip.is-red { background: color-mix(in srgb, #dc2626 10%, transparent); color: #b91c1c; }
+.notification-digest-chip.is-green { background: color-mix(in srgb, #16a34a 10%, transparent); color: #15803d; }
+.notification-digest-chip.is-blue { background: color-mix(in srgb, var(--primary, #1456f0) 9%, transparent); color: var(--primary, #1456f0); }
+
+.notification-digest-details {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 9px 11px;
+  list-style: none;
+  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 62%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--muted, #f1f5f9) 40%, transparent);
+}
+
+.notification-digest-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted-foreground, #475569);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.notification-digest-detail-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary, #1456f0);
+}
+
+.notification-digest-detail.is-amber .notification-digest-detail-dot { background: #d97706; }
+.notification-digest-detail.is-red .notification-digest-detail-dot { background: #dc2626; }
+.notification-digest-detail.is-green .notification-digest-detail-dot { background: #16a34a; }
+
+.notification-digest-detail-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.notification-digest-detail.is-amber .notification-digest-detail-text { color: var(--foreground, #334155); font-weight: 600; }
+
+.notification-digest-detail-count {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #111827) 7%, transparent);
+  color: var(--muted-foreground, #64748b);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-digest-window {
+  color: var(--muted-foreground, #64748b);
+  font-size: 11.5px;
+}
+
+@media (max-width: 640px) {
+  .notification-digest {
+    padding-inline-start: 0;
+  }
+}
