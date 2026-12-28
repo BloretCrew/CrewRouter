@@ -15,6 +15,20 @@ const NOTIFICATION_TITLES = {
   [NOTIFICATION_TYPES.REQUEST_ERROR]: '请求异常',
 };
 
+const NOTIFICATION_TYPE_LABELS = {
+  quota_insufficient: '额度不足',
+  request_error: '请求异常',
+  hook_event: '事件通知',
+  policy_notice: '策略提醒',
+  policy_admin_notice: '策略管理',
+  shortcut: '快捷指令',
+};
+
+const NOTIFICATION_CHANNEL = 'notifications';
+const SSE_HEARTBEAT_MS = 25 * 1000;
+const MAX_SSE_CLIENTS_PER_USER = 8;
+const sseClients = new Map();
+
 // 插件通知渠道注册表：插件经 ctx.registerNotificationChannel({ name, label, send }) 注册。
 // 渠道在站内信 + Bark 之后 best-effort 调用，失败不影响通知主流程。
 const pluginChannels = new Map();
@@ -155,13 +169,122 @@ async function updateNotificationSettings(userId, settings) {
   );
 }
 
+function safeMetadata(metadata) {
+  if (!metadata || typeof metadata !== 'object') return {};
+  try {
+    return JSON.parse(JSON.stringify(metadata));
+  } catch {
+    return {};
+  }
+}
+
+function formatNotification(row) {
+  let metadata = row?.metadata ?? {};
+  if (typeof metadata === 'string') {
+    try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
+  }
+  return {
+    id: Number(row.id),
+    type: row.type || '',
+    title: row.title || '',
+    body: row.body || '',
+    metadata: metadata && typeof metadata === 'object' ? metadata : {},
+    read_at: row.read_at || null,
+    created_at: row.created_at || null,
+  };
+}
+
+function notificationTypeLabel(type) {
+  return NOTIFICATION_TYPE_LABELS[String(type || '')] || '站内通知';
+}
+
+function sendSseEvent(res, event, data) {
+  try {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  } catch (_) { /* 连接已断开 */ }
+}
+
+function pushNotificationEvent(userId, eventName, payload) {
+  const key = Number(userId);
+  if (!Number.isFinite(key)) return;
+  const clients = sseClients.get(key);
+  if (!clients || !clients.size) return;
+  for (const client of [...clients]) {
+    if (client.res.writableEnded || client.res.destroyed) {
+      clients.delete(client);
+      clearInterval(client.timer);
+      continue;
+    }
+    sendSseEvent(client.res, eventName, payload);
+  }
+  if (!clients.size) sseClients.delete(key);
+}
+
+function subscribeNotifications(userId, req, res) {
+  const key = Number(userId);
+  if (!Number.isFinite(key) || key <= 0) return false;
+  let clients = sseClients.get(key);
+  if (!clients) {
+    clients = new Set();
+    sseClients.set(key, clients);
+  }
+  while (clients.size >= MAX_SSE_CLIENTS_PER_USER) {
+    const oldest = clients.values().next().value;
+    clients.delete(oldest);
+    clearInterval(oldest.timer);
+    try { oldest.res.end(); } catch (_) {}
+  }
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.flushHeaders?.();
+  res.write(`retry: ${SSE_HEARTBEAT_MS}\n\n`);
+  const client = { res, timer: null };
+  client.timer = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return;
+    try { res.write(': ping\n\n'); } catch (_) { /* ignore */ }
+  }, SSE_HEARTBEAT_MS);
+  client.timer.unref?.();
+  clients.add(client);
+  const cleanup = () => {
+    clearInterval(client.timer);
+    clients.delete(client);
+    if (!clients.size) sseClients.delete(key);
+  };
+  req.on('close', cleanup);
+  res.on('close', cleanup);
+  res.on('error', cleanup);
+  return true;
+}
+
+async function closeNotificationStreams() {
+  for (const clients of sseClients.values()) {
+    for (const client of clients) {
+      clearInterval(client.timer);
+      try { client.res.end(); } catch (_) {}
+    }
+  }
+  sseClients.clear();
+}
+
 async function createNotification(userId, type, title, body, metadata = {}) {
+  const safeMeta = safeMetadata(metadata);
   const result = await pool.query(
     `INSERT INTO user_notifications (user_id, type, title, body, metadata)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
-    [userId, type, truncate(title, 200), truncate(body), JSON.stringify(metadata || {})]
+     VALUES ($1, $2, $3, $4, $5) RETURNING id, type, title, body, metadata, read_at, created_at`,
+    [userId, type, truncate(title, 200), truncate(body), JSON.stringify(safeMeta)]
   );
-  return result.rows[0];
+  const row = result.rows[0];
+  if (row) {
+    let unread = null;
+    try { unread = await countUnreadNotifications(userId); } catch (_) { /* 推送不应因计数失败而中断 */ }
+    const notification = formatNotification(row);
+    pushNotificationEvent(userId, NOTIFICATION_CHANNEL, { notification, unread });
+  }
+  return row;
 }
 
 async function sendBark(userId, title, body) {
@@ -200,7 +323,8 @@ async function notifyUser(userId, type, body, metadata = {}) {
     if (type === NOTIFICATION_TYPES.QUOTA_INSUFFICIENT && !settings.notifyQuota) return;
     if (type === NOTIFICATION_TYPES.REQUEST_ERROR && !settings.notifyErrors) return;
 
-    const title = NOTIFICATION_TITLES[type] || '系统通知';
+    const meta = safeMetadata(metadata);
+    const title = NOTIFICATION_TITLES[type] || meta.title || '系统通知';
     // 同一用户同一类型 5 分钟内只发送一次，避免重试/并发造成通知轰炸。
     const recent = await pool.query(
       `SELECT id FROM user_notifications
@@ -209,9 +333,9 @@ async function notifyUser(userId, type, body, metadata = {}) {
     );
     if (recent.rows.length) return;
 
-    await createNotification(userId, type, title, body, metadata);
+    await createNotification(userId, type, title, body, meta);
     await sendBark(userId, title, body);
-    dispatchPluginChannels({ userId, type, title, body, metadata });
+    dispatchPluginChannels({ userId, type, title, body, metadata: meta });
   } catch (error) {
     Logger.warn(`[通知] 创建通知失败 userId=${userId}: ${error.message}`);
   }
@@ -234,7 +358,15 @@ async function listNotifications(userId, limit = 50, before = null) {
        ORDER BY id DESC LIMIT $2`,
       [userId, safeLimit]
     );
-  return result.rows;
+  return result.rows.map(formatNotification);
+}
+
+async function countUnreadNotifications(userId) {
+  const result = await pool.query(
+    'SELECT COUNT(*)::int AS unread FROM user_notifications WHERE user_id = $1 AND read_at IS NULL',
+    [userId]
+  );
+  return Number(result.rows?.[0]?.unread || 0);
 }
 
 async function markNotificationRead(userId, id) {
@@ -242,22 +374,37 @@ async function markNotificationRead(userId, id) {
     `UPDATE user_notifications SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
      WHERE id = $1 AND user_id = $2 RETURNING id`, [id, userId]
   );
-  return result.rowCount > 0;
+  const ok = result.rowCount > 0;
+  if (ok) pushNotificationEvent(userId, NOTIFICATION_CHANNEL, { readId: Number(id), allRead: false });
+  return ok;
+}
+
+async function markAllNotificationsRead(userId) {
+  const result = await pool.query(
+    'UPDATE user_notifications SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE user_id = $1 AND read_at IS NULL',
+    [userId]
+  );
+  pushNotificationEvent(userId, NOTIFICATION_CHANNEL, { readId: null, allRead: true });
+  return result.rowCount || 0;
 }
 
 async function deleteNotification(userId, id) {
   const result = await pool.query(
     'DELETE FROM user_notifications WHERE id = $1 AND user_id = $2', [id, userId]
   );
-  return result.rowCount > 0;
+  const ok = result.rowCount > 0;
+  if (ok) pushNotificationEvent(userId, NOTIFICATION_CHANNEL, { deletedId: Number(id) });
+  return ok;
 }
 
 async function clearNotifications(userId) {
   await pool.query('DELETE FROM user_notifications WHERE user_id = $1', [userId]);
+  pushNotificationEvent(userId, NOTIFICATION_CHANNEL, { cleared: true });
 }
 
 module.exports = {
   NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_LABELS,
   registerPluginChannel,
   unregisterPluginChannels,
   listPluginChannels,
@@ -268,7 +415,13 @@ module.exports = {
   notifyUser,
   sendBark,
   listNotifications,
+  countUnreadNotifications,
+  subscribeNotifications,
+  closeNotificationStreams,
+  notificationTypeLabel,
+  formatNotification,
   markNotificationRead,
+  markAllNotificationsRead,
   deleteNotification,
   clearNotifications,
 };

@@ -1018,6 +1018,7 @@ function stopServer() {
     stopLoadedModule('./utils/updater', 'stop'),
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
     stopLoadedModule('./utils/hook-notify', 'stopHookNotifyDigestScheduler'),
+    stopLoadedModule('./utils/notifications', 'closeNotificationStreams'),
     stopLoadedModule('./utils/shortcut-scheduler', 'stopShortcutScheduler'),
     stopLoadedModule('./utils/cloud-agent-workers', 'stopCloudWorkerReconciler'),
     stopLoadedModule('./utils/retention-runner', 'waitForActiveTask'),

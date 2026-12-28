@@ -218,6 +218,7 @@ async function notifyHookEvent(event, {
     sessionId: event.sessionId || null,
     toolName: event.toolName || null,
     category,
+    digest: false,
   };
   await create(userId, 'hook_event', copy.title, copy.body, metadata);
   await bark(userId, copy.title, copy.body);
@@ -261,6 +262,18 @@ async function deleteDigestRows(db, ids) {
   await db.query('DELETE FROM hook_notify_digest WHERE id = ANY($1::bigint[])', [ids]);
 }
 
+function categoryForDigest(rows = []) {
+  const counts = { completed: 0, attention: 0, error: 0 };
+  for (const row of rows) {
+    if (row.category === 'completed') counts.completed += Number(row.count) || 0;
+    else if (row.category === 'attention') counts.attention += Number(row.count) || 0;
+    else if (row.category === 'error') counts.error += Number(row.count) || 0;
+  }
+  if (counts.attention > 0) return 'attention';
+  if (counts.error > 0) return 'error';
+  return 'completed';
+}
+
 /**
  * Flush every digest group that has been quiet long enough. Returns counters for
  * logging and tests. Re-entrant calls are ignored by the scheduler, and rows are
@@ -296,7 +309,7 @@ async function flushHookNotifyDigest({
       toolName: single.last_event.toolName || null,
       category: single.category,
       digest: false,
-    } : copy.metadata;
+    } : { ...copy.metadata, category: categoryForDigest(userRows) };
     try {
       await create(userId, 'hook_event', copy.title, copy.body, metadata);
       await bark(userId, copy.title, copy.body);

@@ -492,6 +492,15 @@
       } catch (error) { console.error(t('加载通知设置失败:'), error); }
     },
 
+    _bindNotificationModalControls() {
+      const modal = document.getElementById('notificationsModal');
+      if (!modal || modal.dataset.notificationControlsBound === '1') return;
+      modal.dataset.notificationControlsBound = '1';
+      modal.querySelectorAll('[data-notification-filter]').forEach(btn => {
+        btn.addEventListener('click', () => this.setNotificationFilter(btn.dataset.notificationFilter));
+      });
+    },
+
     async saveNotificationSettings() {
       const status = document.getElementById('notificationSettingsStatus');
       if (status) { status.textContent = t('保存中...'); status.style.color = 'var(--muted-foreground)'; }
@@ -527,8 +536,149 @@
       }
     },
 
+    _notificationTypeMeta(type) {
+      const value = String(type || '').trim();
+      const map = {
+        quota_insufficient: { label: '额度不足', tone: 'amber', icon: 'warning-20-regular' },
+        request_error: { label: '请求异常', tone: 'red', icon: 'warning-20-regular' },
+        hook_event: { label: '事件通知', tone: 'violet', icon: 'pulse-20-regular' },
+        policy_notice: { label: '策略提醒', tone: 'violet', icon: 'shield-20-regular' },
+        policy_admin_notice: { label: '策略管理', tone: 'violet', icon: 'shield-20-regular' },
+        shortcut: { label: '快捷指令', tone: 'cyan', icon: 'flash-20-regular' },
+      };
+      return map[value] || { label: '站内通知', tone: 'blue', icon: 'alert-20-regular' };
+    },
+
+    _notificationCategory(item) {
+      const metadata = item?.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+      if (item?.category || metadata.category) return String(item.category || metadata.category);
+      if (metadata.digest === true) return 'digest';
+      if (String(item?.title || '').includes('任务完成') || String(item?.title || '').includes('已完成')) return 'completed';
+      if (String(item?.title || '').includes('需要你处理') || String(item?.title || '').includes('权限')) return 'attention';
+      if (item?.type === 'request_error' || String(item?.title || '').includes('出错') || String(item?.title || '').includes('异常')) return 'error';
+      return 'info';
+    },
+
+    _notificationBadge(item) {
+      const category = this._notificationCategory(item);
+      if (category === 'completed') return { label: '已完成', tone: 'green' };
+      if (category === 'attention') return { label: '待处理', tone: 'amber' };
+      if (category === 'error') return { label: '异常', tone: 'red' };
+      if (category === 'digest') return { label: '摘要', tone: 'blue' };
+      const meta = this._notificationTypeMeta(item?.type);
+      return { label: meta.label, tone: meta.tone };
+    },
+
+    _notificationBodyHtml(item) {
+      const raw = String(item?.body || '').trim();
+      if (!raw) return '';
+      const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      if (lines.length <= 1) return `<p class="notification-body-text">${escapeHtml(raw)}</p>`;
+      return `<div class="notification-body-lines">${lines.map(line => `<p class="notification-body-text">${escapeHtml(line)}</p>`).join('')}</div>`;
+    },
+
     _renderNotificationItems(items) {
-      return items.map(item => `<article class="notification-card ${item.read_at ? 'is-read' : 'is-unread'}"><div class="notification-header"><img class="notification-icon" src="/icon-192.png" alt="" width="28" height="28" loading="lazy"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(this.formatRelativeTime(item.created_at))}</time></div><div class="notification-body">${escapeHtml(item.body)}</div><div class="notification-actions">${item.read_at ? '' : `<button type="button" class="blora-button" data-size="sm" data-variant="secondary" onclick="app.markNotificationRead(${Number(item.id)})">${t('标记已读')}</button>`}<button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.deleteNotification(${Number(item.id)})">${t('删除')}</button></div></article>`).join('');
+      return items.map(item => {
+        const typeMeta = this._notificationTypeMeta(item.type);
+        const badge = this._notificationBadge(item);
+        const unread = !item.read_at;
+        return `<article class="notification-card ${unread ? 'is-unread' : 'is-read'}" data-notification-id="${Number(item.id)}" data-notification-type="${escapeHtml(item.type || '')}">` +
+          `<div class="notification-header">` +
+            `<span class="notification-icon notification-icon--${typeMeta.tone}" aria-hidden="true"><span data-fluent-icon="${typeMeta.icon}" data-fluent-size="18"></span></span>` +
+            `<div class="notification-heading"><strong class="notification-title">${escapeHtml(item.title || '')}</strong>` +
+              `<div class="notification-meta"><span class="notification-type-pill is-${badge.tone}">${escapeHtml(t(badge.label))}</span>` +
+              `<time class="notification-time" title="${escapeHtml(item.created_at || '')}">${escapeHtml(this.formatRelativeTime(item.created_at))}</time></div>` +
+            `</div>` +
+            `<span class="notification-unread-dot" aria-hidden="true"></span>` +
+          `</div>` +
+          `${this._notificationBodyHtml(item)}` +
+          `<div class="notification-actions">` +
+            `${unread ? `<button type="button" class="blora-button" data-size="sm" data-variant="secondary" onclick="app.markNotificationRead(${Number(item.id)})">${escapeHtml(t('标记已读'))}</button>` : ''}` +
+            `<button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.deleteNotification(${Number(item.id)})">${escapeHtml(t('删除'))}</button>` +
+          `</div>` +
+        `</article>`;
+      }).join('');
+    },
+
+    _notificationVisibleItems() {
+      const items = Array.isArray(this._notificationItems) ? this._notificationItems : [];
+      const filter = this._notificationFilter === 'unread' ? 'unread' : 'all';
+      return filter === 'unread' ? items.filter(item => !item.read_at) : items;
+    },
+
+    _renderNotificationsEmpty(message) {
+      const text = message || (this._notificationFilter === 'unread' ? t('暂无未读通知') : t('暂无通知'));
+      return `<div class="notifications-empty">` +
+        `<span class="notifications-empty__icon" aria-hidden="true"><span data-fluent-icon="alert-20-regular" data-fluent-size="30"></span></span>` +
+        `<strong>${escapeHtml(text)}</strong>` +
+        `<p>${escapeHtml(t('新的站内通知会显示在这里。'))}</p>` +
+      `</div>`;
+    },
+
+    _notificationCounts() {
+      const items = Array.isArray(this._notificationItems) ? this._notificationItems : [];
+      const localUnread = items.filter(item => !item.read_at).length;
+      const globalUnread = window.CrewRouterNotifications?.getUnread?.();
+      const unread = Math.max(localUnread, Number(globalUnread) || 0);
+      return { total: items.length, unread };
+    },
+
+    _syncSettingsNotificationPill(unread) {
+      const pill = document.getElementById('settingsNotificationUnreadPill');
+      if (!pill) return;
+      const count = Number(unread) || 0;
+      const hasUnread = count > 0;
+      pill.hidden = !hasUnread;
+      pill.classList.toggle('is-on', hasUnread);
+      pill.classList.toggle('is-off', !hasUnread);
+      const label = pill.querySelector('span:last-child');
+      if (label) label.textContent = hasUnread ? `${t('有')}${count}${t('条未读')}` : t('暂无未读');
+    },
+
+    _syncNotificationSummary() {
+      const { total, unread } = this._notificationCounts();
+      const summary = document.getElementById('notificationsUnreadSummary');
+      if (summary) summary.textContent = unread > 0 ? `${t('有')}${unread}${t('条未读')}` : t('暂无未读');
+      const allCount = document.getElementById('notificationsFilterAllCount');
+      const unreadCount = document.getElementById('notificationsFilterUnreadCount');
+      if (allCount) allCount.textContent = String(total);
+      if (unreadCount) unreadCount.textContent = String(unread);
+      const readAll = document.getElementById('notificationsReadAllBtn');
+      if (readAll) readAll.disabled = unread <= 0;
+      document.querySelectorAll('#notificationsModal [data-notification-filter]').forEach(btn => {
+        const active = (btn.dataset.notificationFilter || 'all') === (this._notificationFilter || 'all');
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    },
+
+    _renderNotificationsList(options = {}) {
+      const list = document.getElementById('notificationsList');
+      if (!list) return;
+      this._syncNotificationSummary();
+      const visible = this._notificationVisibleItems();
+      if (!visible.length) {
+        setHTML(list, this._renderNotificationsEmpty());
+        return;
+      }
+      setHTML(list, this._renderNotificationItems(visible));
+      list.querySelector('[data-notification-more]')?.remove();
+      if (this._notificationHasMore && (this._notificationFilter || 'all') === 'all') {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'blora-button notification-more-btn';
+        more.dataset.variant = 'secondary';
+        more.dataset.notificationMore = '1';
+        more.textContent = t('加载更多');
+        more.addEventListener('click', () => this.loadNotifications({ reset: false }));
+        list.append(more);
+      }
+      if (options.scrollTop) list.scrollTop = list.scrollTop;
+    },
+
+    setNotificationFilter(filter) {
+      this._notificationFilter = filter === 'unread' ? 'unread' : 'all';
+      this._renderNotificationsList();
     },
 
     async loadNotifications(options = {}) {
@@ -547,56 +697,94 @@
       this._notificationLoadingMore = true;
       try {
         const query = before ? `?limit=20&before=${encodeURIComponent(before)}` : '?limit=20';
-        const res = await fetch(`/api/user/notifications${query}`);
-        if (res.status === 403) { list.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">' + t('Personal 版暂不提供通知功能') + '</div>'; return; }
+        const res = await fetch(`/api/user/notifications${query}`, { credentials: 'same-origin' });
+        if (res.status === 403) {
+          setHTML(list, this._renderNotificationsEmpty(t('Personal 版暂不提供通知功能')));
+          window.CrewRouterNotifications?.setUnread?.(0);
+          return;
+        }
         if (!res.ok) throw new Error(t('加载失败'));
         const items = await res.json();
         const pageItems = Array.isArray(items) ? items : [];
         if (reset) {
           this._notificationItems = pageItems;
           if (!pageItems.length) {
-            list.innerHTML = `<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">${escapeHtml(t('暂无通知'))}</div>`;
+            setHTML(list, this._renderNotificationsEmpty());
+            this._syncNotificationSummary();
             return;
           }
-          setHTML(list, this._renderNotificationItems(pageItems));
         } else {
-          this._notificationItems.push(...pageItems);
-          const fragment = document.createElement('div');
-          setHTML(fragment, this._renderNotificationItems(pageItems));
-          const more = list.querySelector('[data-notification-more]');
-          if (more) more.before(...fragment.children);
-          else list.append(...fragment.children);
+          const seen = new Set(this._notificationItems.map(item => Number(item.id)));
+          pageItems.forEach(item => { if (!seen.has(Number(item.id))) this._notificationItems.push(item); });
         }
         const lastId = pageItems.length ? Number(pageItems[pageItems.length - 1].id) : null;
         this._notificationNextBefore = Number.isFinite(lastId) ? lastId : null;
         this._notificationHasMore = pageItems.length === 20 && this._notificationNextBefore != null;
-        list.querySelector('[data-notification-more]')?.remove();
-        if (this._notificationHasMore) {
-          const more = document.createElement('button');
-          more.type = 'button';
-          more.className = 'blora-button';
-          more.dataset.variant = 'secondary';
-          more.dataset.notificationMore = '1';
-          more.textContent = t('加载更多');
-          more.addEventListener('click', () => this.loadNotifications({ reset: false }));
-          list.append(more);
-        }
+        this._renderNotificationsList();
+        const localUnread = this._notificationItems.filter(item => !item.read_at).length;
+        window.CrewRouterNotifications?.setUnread?.(localUnread);
+        this._syncSettingsNotificationPill?.(localUnread);
       } catch (error) {
-        if (reset) list.innerHTML = '<div style="color:var(--destructive);font-size:13px;">' + escapeHtml(t('通知加载失败')) + '</div>';
+        if (reset) setHTML(list, this._renderNotificationsEmpty(t('通知加载失败')));
         else this.showToast?.(error.message || t('通知加载失败'), 'error');
       } finally {
         this._notificationLoadingMore = false;
       }
     },
 
-    async markNotificationRead(id) { await fetch(`/api/user/notifications/${id}/read`, { method: 'PUT' }); await this.loadNotifications(); },
+    async markNotificationRead(id) {
+      try {
+        const res = await fetch(`/api/user/notifications/${id}/read`, { method: 'PUT', credentials: 'same-origin' });
+        if (!res.ok) throw new Error(t('操作失败'));
+        await this.loadNotifications();
+        window.CrewRouterNotifications?.refresh?.();
+      } catch (error) {
+        this.showToast?.(error.message || t('操作失败'), 'error');
+      }
+    },
 
-    async deleteNotification(id) { await fetch(`/api/user/notifications/${id}`, { method: 'DELETE' }); await this.loadNotifications(); },
+    async markAllNotificationsRead() {
+      try {
+        const res = await fetch('/api/user/notifications/read-all', { method: 'PUT', credentials: 'same-origin' });
+        if (!res.ok) throw new Error(t('操作失败'));
+        await this.loadNotifications();
+        window.CrewRouterNotifications?.setUnread?.(0);
+        this.showToast?.(t('已全部标记为已读'), 'success');
+      } catch (error) {
+        this.showToast?.(error.message || t('操作失败'), 'error');
+      }
+    },
 
-    async clearNotifications() { await fetch('/api/user/notifications', { method: 'DELETE' }); await this.loadNotifications(); },
+    async deleteNotification(id) {
+      try {
+        const res = await fetch(`/api/user/notifications/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+        if (!res.ok) throw new Error(t('删除失败'));
+        await this.loadNotifications();
+        window.CrewRouterNotifications?.refresh?.();
+      } catch (error) {
+        this.showToast?.(error.message || t('删除失败'), 'error');
+      }
+    },
+
+    async clearNotifications() {
+      if (!this._notificationItems?.length) return;
+      try {
+        const res = await fetch('/api/user/notifications', { method: 'DELETE', credentials: 'same-origin' });
+        if (!res.ok) throw new Error(t('清空失败'));
+        await this.loadNotifications();
+        window.CrewRouterNotifications?.setUnread?.(0);
+      } catch (error) {
+        this.showToast?.(error.message || t('清空失败'), 'error');
+      }
+    },
 
     openNotificationsModal() {
+      this._bindNotificationModalControls();
       this.showModal('notificationsModal');
+      this._notificationFilter = 'all';
+      this._syncNotificationSummary();
+      const list = document.getElementById('notificationsList');
+      if (list) setHTML(list, `<div class="notifications-loading" role="status"><span class="notifications-loading__spinner" aria-hidden="true"></span><span>${escapeHtml(t('加载中...'))}</span></div>`);
       this.loadNotifications();
     },
 
@@ -627,7 +815,7 @@
 
     showHookNotifySelection() {
       const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'openclaw', 'deepseek_harness', 'hermes', 'blora_agent'];
-      const events = [['session_start', t('会话开始')], ['session_end', t('会话结束')], ['prompt_submit', t('用户提问')], ['tool_use', t('工具调用（仅计入摘要）')], ['notification', t('客户端通知')], ['response_stop', t('回复完成')], ['subagent_stop', t('子代理结束')], ['pre_compact', t('即将压缩')]];
+      const events = [['session_start', t('会话开始')], ['session_end', t('会话结束')], ['prompt_submit', t('用户提问')], ['tool_use', t('工具调用（仅计入摘要）')], ['notification', t('客户端通知')], ['response_stop', t('回复完成')], ['response_stop_failure', t('回复异常')], ['tool_use_failure', t('工具调用异常')], ['subagent_stop', t('子代理结束')], ['pre_compact', t('即将压缩')]];
       const sel = this._hookNotifySelection || { harnesses: [], eventTypes: [] };
       const hWrap = document.getElementById('hookNotifyHarnessChecks');
       const eWrap = document.getElementById('hookNotifyEventChecks');

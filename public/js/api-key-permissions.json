@@ -990,6 +990,12 @@
                 "GET"
               ],
               "path": "/api/user/plugin-pref-optin"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/notifications/unread-count"
             }
           ]
         },

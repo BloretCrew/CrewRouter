@@ -8,7 +8,10 @@ const {
   updateNotificationSettings,
   sendBark,
   listNotifications,
+  countUnreadNotifications,
+  subscribeNotifications,
   markNotificationRead,
+  markAllNotificationsRead,
   deleteNotification,
   clearNotifications,
 } = require('../utils/notifications');
@@ -45,6 +48,30 @@ router.post('/notification-settings/test', requireAuth, async (req, res) => {
 router.get('/notifications', requireAuth, async (req, res) => {
   try { res.json(await listNotifications(req.authUser.id, req.query.limit, req.query.before)); }
   catch (error) { res.status(500).json({ error: '获取通知失败' }); }
+});
+
+router.get('/notifications/unread-count', requireAuth, async (req, res) => {
+  try { res.json({ unread: await countUnreadNotifications(req.authUser.id) }); }
+  catch (error) { res.status(500).json({ error: '获取未读通知数量失败' }); }
+});
+
+router.get('/notifications/stream', requireAuth, async (req, res) => {
+  try {
+    const unread = await countUnreadNotifications(req.authUser.id);
+    if (!subscribeNotifications(req.authUser.id, req, res)) {
+      return res.status(400).json({ error: '无法建立通知连接' });
+    }
+    res.write(`event: unread\ndata: ${JSON.stringify({ unread })}\n\n`);
+  } catch (error) {
+    Logger.error('[通知] 建立实时连接失败:', error);
+    if (!res.headersSent) res.status(500).json({ error: '建立实时连接失败' });
+    else res.end();
+  }
+});
+
+router.put('/notifications/read-all', requireAuth, async (req, res) => {
+  try { res.json({ success: true, updated: await markAllNotificationsRead(req.authUser.id) }); }
+  catch (error) { res.status(500).json({ error: '全部标记已读失败' }); }
 });
 
 router.put('/notifications/:id/read', requireAuth, async (req, res) => {
