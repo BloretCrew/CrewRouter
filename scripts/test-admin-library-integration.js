@@ -23,7 +23,7 @@ function fixture() {
     _syncAdminTeamModelsStickyVisibility() {}
   }
   const document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, documentElement: { classList: { contains: () => false } } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/admin-library-integration.js'), 'utf8'), { AdminApp, document, window: {}, location: { hash: '', pathname: '/admin', search: '' }, history: { pushState(_state, _title, url) { calls.push(['push', url]); } }, t: value => value, confirm: async () => true, alert() {}, clearInterval });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/admin-library-integration.js'), 'utf8'), { AdminApp, document, window: { dispatchEvent() {} }, location: { hash: '', pathname: '/admin', search: '' }, history: { pushState(_state, _title, url) { calls.push(['push', url]); } }, t: value => value, confirm: async () => true, alert() {}, clearInterval, Event });
   const app = new AdminApp();
   app._instance = { capabilities: { teamAdmin: true } };
   app.closeLibraryManager = () => {};
@@ -53,4 +53,37 @@ test('old TEAM detail link selects its scope and new hash parses/round trips', a
   assert.equal(parsed.page, 'adminModelLibrary');
   assert.equal(parsed.teamId, 12);
   assert.equal(app._parseAdminHash('#adminModelLibrary/team/bad').teamId, null);
+});
+test('team method wrappers resolve lazy bundle parts loaded after core scripts', async () => {
+  const calls = [];
+  class AdminApp {
+    _adminPageIds() { return new Set(); }
+    _parseAdminHash() { return {}; }
+    _buildAdminHash(page) { return `#${page}`; }
+    _writeAdminHash() {}
+    async navigateTo() {}
+    async loadPage() {}
+    _notifyModelsCatalogChanged() {}
+  }
+  const windowObj = {};
+  const documentObj = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, documentElement: { classList: { contains: () => false } } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/admin-library-integration.js'), 'utf8'), { AdminApp, document: documentObj, window: windowObj, location: { hash: '', pathname: '/admin', search: '' }, history: { pushState() {} }, t: value => value, confirm: async () => true, alert() {}, clearInterval, Event });
+  const app = new AdminApp();
+  app.currentPage = 'adminStats';
+  windowObj.__CR_ADMIN_PARTS = {};
+  let ensured = 0;
+  windowObj.CrewShell = {
+    async ensurePageAssets(scope, page) {
+      ensured += 1;
+      calls.push(['ensure', scope, page]);
+      windowObj.__CR_ADMIN_PARTS.loadTeams = async () => { calls.push(['origLoadTeams']); return ['team-1']; };
+      windowObj.__CR_ADMIN_PARTS.loadTeamModels = async (teamId) => { calls.push(['origLoadTeamModels', teamId]); return []; };
+    },
+  };
+  const teams = await app.loadTeams();
+  assert.deepEqual(teams, ['team-1']);
+  assert.equal(ensured, 1);
+  await app.loadTeamModels(7);
+  assert.equal(ensured, 1, 'second call reuses already loaded parts without reloading');
+  assert.deepEqual(calls.map(c => c[0]), ['ensure', 'origLoadTeams', 'origLoadTeamModels']);
 });

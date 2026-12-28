@@ -14,11 +14,26 @@
     return writeHash.call(this, page, options);
   };
   const loadPage = proto.loadPage;
-  const showTeam = proto.showTeamDetail;
   const catalogChanged = proto._notifyModelsCatalogChanged;
-  const loadTeams = proto.loadTeams;
+  // Team 列表/详情/模型授权定义在 adminTeams 懒加载包中，核心脚本执行时尚未挂载到原型；
+  // 在调用时从 parts 解析并在缺失时先拉取懒加载包，避免包装器固化 undefined 引用。
+  async function callTeamPartMethod(name, initial, thisArg, args) {
+    const resolve = () => {
+      const fromParts = window.__CR_ADMIN_PARTS?.[name];
+      if (typeof fromParts === 'function') return fromParts;
+      return typeof initial === 'function' && !initial.__crLazyStub ? initial : null;
+    };
+    let method = resolve();
+    if (!method && window.CrewShell?.ensurePageAssets) {
+      await window.CrewShell.ensurePageAssets('team', 'adminTeams');
+      method = resolve();
+    }
+    if (typeof method !== 'function') throw new Error(t('页面脚本加载失败，请刷新后重试'));
+    return method.apply(thisArg, args);
+  }
+  const initialLoadTeams = proto.loadTeams;
   proto.loadTeams = async function (...args) {
-    const result = await loadTeams.apply(this, args);
+    const result = await callTeamPartMethod('loadTeams', initialLoadTeams, this, args);
     if (this.modelLibrary) {
       await this.modelLibrary.loadTeams();
       if (this.modelLibrary.teamId && !this.modelLibrary.teams.some(team => String(team.id) === this.modelLibrary.teamId)) {
@@ -164,9 +179,9 @@
     if (refresh) this.modelLibrary?.catalogChanged({ teams: true });
   };
   const loadTeamModels = proto.loadTeamModels;
-  proto.loadTeamModels = function (teamId) {
-    if (this.currentPage === 'adminModelLibrary') return Promise.resolve();
-    return loadTeamModels.call(this, teamId);
+  proto.loadTeamModels = async function (teamId) {
+    if (this.currentPage === 'adminModelLibrary') return;
+    return callTeamPartMethod('loadTeamModels', loadTeamModels, this, [teamId]);
   };
   proto.showEditTeamModal = async function (teamId) {
     const response = await fetch('/api/admin/teams');
@@ -210,9 +225,10 @@
       if (target) target.textContent = error.message || t('加载失败');
     }
   };
+  const initialShowTeamDetail = proto.showTeamDetail;
   proto.showTeamDetail = async function (teamId) {
     if (this._libraryTeamRules?.host) this._libraryTeamRules.setBusy(true);
-    await showTeam.call(this, teamId);
+    await callTeamPartMethod('showTeamDetail', initialShowTeamDetail, this, [teamId]);
     if (this.currentPage === 'adminModelLibrary') {
       document.getElementById('teamModelsSection').hidden = true;
       let link = document.getElementById('adminLibraryTeamModelsLink');

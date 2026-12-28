@@ -78,7 +78,7 @@ const LAZY_NON_PART_T = new Set([
 ]);
 
 const P_CORE_EXTRA = new Set(['/js/app/core.js', '/js/app.js', '/js/app/model-test-tasks.js', '/js/app/testing.js']);
-const T_CORE_EXTRA = new Set(['/js/admin/core.js', '/js/admin.js', '/js/admin/update.js']);
+const T_CORE_EXTRA = new Set(['/js/admin/core.js', '/js/admin.js', '/js/admin/update.js', '/js/admin-library-integration.js']);
 
 const pCore = pOrder.filter(u => {
   if (P_CORE_EXTRA.has(u)) return true;
