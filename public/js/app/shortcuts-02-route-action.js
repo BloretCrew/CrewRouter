@@ -633,7 +633,7 @@
         ? `<div class="rg-preview__list">${this._rgChainHtml(editor.preview.members || [])}</div>
            <div class="rg-preview__note">${this._rgPreviewNoteHtml(editor.preview.meta)}</div>`
         : editor.previewError
-          ? `<div class="rg-preview__note" class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`
+          ? `<div class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`
           : `<div class="rg-preview__note">${t('正在计算顺序...')}</div>`;
 
       setHTML(host, `
@@ -730,7 +730,7 @@
         setHTML(box, `<div class="rg-preview__list">${this._rgChainHtml(editor.preview.members || [])}</div>
           <div class="rg-preview__note">${this._rgPreviewNoteHtml(editor.preview.meta)}</div>`);
       } else if (editor.previewError) {
-        setHTML(box, `<div class="rg-preview__note" class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`);
+        setHTML(box, `<div class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`);
       }
       window.FluentIcons?.mount?.(box);
     },

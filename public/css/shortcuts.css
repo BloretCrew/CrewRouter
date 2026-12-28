@@ -857,6 +857,10 @@
   grid-column: 1 / -1;
 }
 
+.sc-workbench--library.is-sidebar-collapsed .sc-toolbar__expand {
+  display: inline-flex;
+}
+
 /* ---------- 3. 左侧资料库控制层：晶液玻璃胶囊卡 ---------- */
 .sc-sidebar {
   position: sticky;
@@ -2926,6 +2930,8 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
   max-height: 160px;
 }
 
+.sc-workbench .rg-preview__note.sc-preview__error,
+.rg-editor .rg-preview__note.sc-preview__error,
 .sc-preview__error {
   color: var(--danger);
 }

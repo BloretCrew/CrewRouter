@@ -384,6 +384,22 @@ const isDarkColor = value => {
 };
 
 async function main() {
+  // 单壳入口的缓存版本必须与构建常量一致，避免旧 CSS/JS 被长期缓存。
+  const buildScript = fs.readFileSync(path.join(root, 'scripts/build-unified-shell.py'), 'utf8');
+  const shellVersion = buildScript.match(/^V = '([^']+)'/m)?.[1];
+  assert.ok(shellVersion, 'build-unified-shell.py 缺少版本常量 V');
+  const appHtml = fs.readFileSync(path.join(root, 'public/pages/app.html'), 'utf8');
+  const consoleHtml = fs.readFileSync(path.join(root, 'public/pages/console.html'), 'utf8');
+  const templatesJs = fs.readFileSync(path.join(root, 'public/js/shell/templates.js'), 'utf8');
+  assert.ok(appHtml.includes(`/js/shell/templates.js?v=${shellVersion}`), `app.html templates.js 版本应为 ${shellVersion}`);
+  assert.ok(appHtml.includes(`/css/shell-personal.min.css?v=${shellVersion}`), `app.html shell-personal 版本应为 ${shellVersion}`);
+  assert.ok(appHtml.includes(`/css/shell-shared.min.css?v=${shellVersion}`), `app.html shell-shared 版本应为 ${shellVersion}`);
+  assert.ok(appHtml.includes(`/js/shell/bundles.js?v=${shellVersion}`), `app.html bundles.js 版本应为 ${shellVersion}`);
+  assert.ok(appHtml.includes(`/js/shell/early.js?v=${shellVersion}`), `app.html early.js 版本应为 ${shellVersion}`);
+  assert.ok(!appHtml.includes('admin-lazy-team-20261228a') || shellVersion !== 'admin-lazy-team-20261228b', 'app.html 不应残留旧版 shell 版本号');
+  assert.ok(consoleHtml.includes('shortcuts.css?v=shortcuts-liquid-20261228a'), 'console.html 应引用新的晶液快捷指令样式版本');
+  assert.ok(templatesJs.includes(`/js/app/shortcuts-00-core.js?v=${shellVersion}`), 'templates.js 快捷指令脚本版本应与单壳版本一致');
+
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'shortcuts-liquid-chrome-'));
   const { app, state } = shortcutFixture();
   const server = http.createServer(app);
@@ -608,6 +624,61 @@ async function main() {
       await cdp.wait(`document.querySelectorAll('#shortcutsRoot .sc-row[data-sc-id]').length === 3`, '列表视图渲染');
       await cdp.click('.sc-view-toggle button:nth-of-type(1)');
       await cdp.wait(`document.querySelectorAll('#shortcutsRoot .sc-tile[data-sc-id]').length === 3`, '网格视图恢复');
+
+      // 桌面侧栏折叠与展开入口回归
+      const beforeCollapse = await cdp.evaluate(`(() => {
+        const wb = document.querySelector('#shortcutsRoot .sc-workbench--library');
+        const expand = wb.querySelector('.sc-toolbar__expand');
+        return { collapsed: wb.classList.contains('is-sidebar-collapsed'), expandDisplay: getComputedStyle(expand).display };
+      })()`);
+      await cdp.click('.sc-sidebar__collapse');
+      await cdp.wait(`document.querySelector('#shortcutsRoot .sc-workbench--library')?.classList.contains('is-sidebar-collapsed')`, '侧栏收起');
+      const collapsed = await cdp.evaluate(`(() => {
+        const wb = document.querySelector('#shortcutsRoot .sc-workbench--library');
+        const sidebar = wb.querySelector('.sc-sidebar');
+        const expand = wb.querySelector('.sc-toolbar__expand');
+        return {
+          sidebarDisplay: getComputedStyle(sidebar).display,
+          expandDisplay: getComputedStyle(expand).display,
+          expandVisible: expand.getClientRects().length > 0,
+          expandBox: expand.getBoundingClientRect().width,
+        };
+      })()`);
+      assert.ok(beforeCollapse.expandDisplay === 'none', `展开按钮应在未折叠时隐藏: ${JSON.stringify(beforeCollapse)}`);
+      assert.equal(collapsed.sidebarDisplay, 'none', '收起后快捷指令侧栏应隐藏');
+      assert.ok(collapsed.expandVisible && collapsed.expandBox > 0, `收起后必须保留可见的展开入口: ${JSON.stringify(collapsed)}`);
+      await cdp.click('.sc-toolbar__expand');
+      await cdp.wait(`!document.querySelector('#shortcutsRoot .sc-workbench--library')?.classList.contains('is-sidebar-collapsed')`, '侧栏展开');
+      const expanded = await cdp.evaluate(`(() => {
+        const wb = document.querySelector('#shortcutsRoot .sc-workbench--library');
+        const sidebar = wb.querySelector('.sc-sidebar');
+        return { sidebarDisplay: getComputedStyle(sidebar).display, sidebarWidth: sidebar.getBoundingClientRect().width };
+      })()`);
+      assert.ok(expanded.sidebarDisplay !== 'none' && expanded.sidebarWidth > 150, `展开后快捷指令侧栏应恢复: ${JSON.stringify(expanded)}`);
+
+      // 路由动作预览错误：不应有重复 class，且错误色随主题变化
+      await cdp.evaluate(`app.openRoutingGroupEditor(null)`);
+      await cdp.wait(`!!document.querySelector('blora-dialog[open] #rgEditorBody')`, '路由动作编辑器打开');
+      await sleep(300);
+      await cdp.evaluate(`(() => {
+        const editor = app._rgEditorState();
+        if (!editor) return;
+        if (editor.previewTimer) { clearTimeout(editor.previewTimer); editor.previewTimer = null; }
+        editor.preview = null;
+        editor.previewError = '路由成员不可用';
+        app._rgRenderPreviewBox();
+      })()`);
+      const previewError = await cdp.evaluate(`(() => {
+        const box = document.querySelector('#rgPreviewBox');
+        const note = box?.querySelector('.rg-preview__note');
+        return { cls: note?.className || '', color: note ? getComputedStyle(note).color : '', html: note?.outerHTML.slice(0, 200) || '' };
+      })()`);
+      assert.ok(!/class=.*class=/.test(previewError.html), `预览错误标记不应含重复 class: ${previewError.html}`);
+      assert.ok(previewError.cls.split(/\s+/).includes('sc-preview__error'), `预览错误应带 sc-preview__error: ${previewError.cls}`);
+      assert.ok(cssColor(previewError.color) && cssColor(previewError.color).l < 0.62, `预览错误应使用 danger 色: ${previewError.color}`);
+      await cdp.evaluate(`(() => { const editor = app._rgEditorState(); if (editor?.previewTimer) clearTimeout(editor.previewTimer); app._rgCloseEditor?.(); })()`);
+      await cdp.wait(`document.querySelectorAll('blora-dialog[open]').length === 0`, '关闭路由动作编辑对话框');
+      await sleep(200);
 
       // 新建编辑器、操作库、保存、返回
       await cdp.click('.sc-toolbar__add');
