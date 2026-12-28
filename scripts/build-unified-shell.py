@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs]
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'admin-lazy-team-20261228b'
+V = 'admin-lazy-team-20261229a'
 
 
 def with_v(u, keep_vendor=True):
