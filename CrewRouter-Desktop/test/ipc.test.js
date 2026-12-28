@@ -47,7 +47,7 @@ test('allow matrix exposes Desktop settings to every Desktop-opened console', ()
     assert.equal(audiences.includes('launcher'), !channel.includes('client-config'), `${channel} 来源限制`);
   }
   const remoteOnly = Object.entries(ALLOW).filter(([, audiences]) => audiences.includes('remoteConsole')).map(([channel]) => channel).sort();
-  assert.deepEqual(remoteOnly, ['desktop:delete-profile', 'desktop:get-client-config-target', 'desktop:get-diagnostics', 'desktop:get-settings', 'desktop:get-status', 'desktop:list-profiles', 'desktop:open-external', 'desktop:open-launcher', 'desktop:open-logs', 'desktop:quit', 'desktop:rename-profile', 'desktop:restart-app', 'desktop:restart-local', 'desktop:save-settings', 'desktop:stop-local', 'desktop:switch-profile', 'desktop:write-client-config']);
+  assert.deepEqual(remoteOnly, ['desktop:check-update', 'desktop:delete-profile', 'desktop:get-client-config-target', 'desktop:get-diagnostics', 'desktop:get-settings', 'desktop:get-status', 'desktop:get-update-state', 'desktop:list-profiles', 'desktop:open-external', 'desktop:open-launcher', 'desktop:open-logs', 'desktop:open-update-external', 'desktop:quit', 'desktop:quit-and-install', 'desktop:rename-profile', 'desktop:restart-app', 'desktop:restart-local', 'desktop:save-settings', 'desktop:set-update-config', 'desktop:stop-local', 'desktop:switch-profile', 'desktop:write-client-config']);
 });
 
 test('registered handlers reject untrusted senders before touching actions', async () => {
@@ -73,6 +73,28 @@ test('registered handlers reject untrusted senders before touching actions', asy
   assert.deepEqual(calls, ['launcher']);
   await handlers.get('desktop:quit')(remote);
   assert.equal(quitCalls, 1);
+});
+
+test('update IPC channels use the guard and forward validated arguments', async () => {
+  const { ctx, webContents } = makeCtx();
+  const handlers = new Map();
+  const calls = [];
+  ctx.update = {
+    getState: () => ({ phase: 'idle', channel: 'beta' }),
+    setConfig: (config) => { calls.push(['config', config]); return { ...config }; },
+    checkForUpdates: async () => { calls.push(['check']); return { phase: 'checking' }; },
+    quitAndInstall: () => { calls.push(['quit']); return true; },
+    openExternalUrl: (url) => { calls.push(['open', url]); return Promise.resolve(); },
+  };
+  registerIpc({ ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) }, ctx, actions: {} });
+  const event = frame(webContents, launcherUrl);
+  assert.deepEqual(await handlers.get('desktop:get-update-state')(event), { phase: 'idle', channel: 'beta' });
+  await handlers.get('desktop:set-update-config')(event, { autoInstall: true, channel: 'stable' });
+  await handlers.get('desktop:check-update')(event);
+  await handlers.get('desktop:quit-and-install')(event);
+  await handlers.get('desktop:open-update-external')(event, 'https://github.com/BloretCrew/CrewRouter');
+  assert.deepEqual(calls, [['config', { autoInstall: true, channel: 'stable' }], ['check'], ['quit'], ['open', 'https://github.com/BloretCrew/CrewRouter']]);
+  await assert.rejects(handlers.get('desktop:set-update-config')(frame({}, launcherUrl), { autoInstall: true }), /不可信/);
 });
 
 test('client configuration IPC permits only the connected main frame and rechecks trust after dialogs', async () => {

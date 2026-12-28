@@ -173,6 +173,34 @@
         </div>
         <output id="preferences-message" class="launcher__output blora-text-muted" role="status" aria-live="polite"></output>
       </div>
+      <div class="blora-card blora-stack launcher__panel" id="update-card">
+        <h3 class="blora-card__title" data-i18n="update.title">版本与更新</h3>
+        <div class="launcher__descriptions-wrap">
+          <table class="blora-descriptions launcher__descriptions"><tbody>
+            <tr><th data-i18n="update.currentVersion">当前版本</th><td id="update-current-version">-</td></tr>
+            <tr><th data-i18n="update.latestVersion">最新版本</th><td id="update-latest-version">-</td></tr>
+          </tbody></table>
+        </div>
+        <div class="launcher__prefs">
+          <div id="update-auto-install-row"><blora-switch id="update-auto-install" label="自动下载并安装更新" data-i18n-label="update.autoInstall"></blora-switch></div>
+          <div class="launcher__pref-row"><span data-i18n="update.channel">更新渠道</span>
+            <blora-select id="update-channel" value="beta" aria-label="更新渠道">
+              <blora-option value="beta" data-i18n="update.channelBeta">Beta 测试版</blora-option>
+              <blora-option value="stable" data-i18n="update.channelStable">正式版</blora-option>
+            </blora-select>
+          </div>
+        </div>
+        <blora-progress id="update-progress" value="0" hidden></blora-progress>
+        <p id="update-status" class="launcher__muted blora-text-muted" role="status" aria-live="polite"></p>
+        <p id="update-reason" class="launcher__muted blora-text-muted" hidden></p>
+        <p id="update-mac-hint" class="launcher__muted blora-text-muted" data-i18n="update.macHint" hidden>macOS 请下载安装包覆盖安装</p>
+        <div class="launcher__actions">
+          <button id="update-check" class="blora-button" data-variant="primary" type="button" data-i18n="update.check">检查更新</button>
+          <button id="update-restart" class="blora-button" data-variant="primary" type="button" data-i18n="update.restart" hidden>立即重启更新</button>
+          <button id="update-download" class="blora-button" data-variant="secondary" type="button" data-i18n="update.download" hidden>下载安装包</button>
+          <button id="update-open-release" class="blora-button" data-variant="outline" type="button" data-i18n="update.openRelease">打开发布页</button>
+        </div>
+      </div>
       <div class="blora-card blora-stack launcher__panel" id="local-server-card">
         <h3 class="blora-card__title" data-i18n="settings.localServer">本地服务</h3>
         <div class="launcher__descriptions-wrap">

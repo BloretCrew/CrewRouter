@@ -68,6 +68,12 @@ test('init opens the launcher, registers IPC and protocol handling', async () =>
   assert.ok(electron.ipcMain.handlers.has('desktop:start-local'));
   assert.deepEqual(electron.app.protocolClients, ['crewrouter']);
   assert.ok(electron.Menu.template.some((item) => item.submenu?.some((entry) => entry.accelerator === 'CmdOrCtrl+Shift+H')));
+  const updateState = await electron.ipcMain.invoke('desktop:get-update-state', ipcEvent(win, launcherUrl));
+  assert.equal(updateState.supported, false, '开发模式默认禁用自动更新');
+  assert.equal(updateState.reason, '开发模式不执行自动更新');
+  const configured = await electron.ipcMain.invoke('desktop:set-update-config', ipcEvent(win, launcherUrl), { channel: 'stable' });
+  assert.equal(configured.channel, 'stable');
+  assert.equal(app.ctx.connection.store.getSettings().autoUpdate.channel, 'stable');
 });
 
 test('custom remote connection saves a profile, loads the target and trims the remote status', async () => {

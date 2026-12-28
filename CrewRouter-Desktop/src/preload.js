@@ -4,7 +4,20 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 const openLauncher = () => invoke('desktop:open-launcher');
+const updatesApi = Object.freeze({
+  getUpdateState: () => invoke('desktop:get-update-state'),
+  setUpdateConfig: (config) => invoke('desktop:set-update-config', config),
+  checkUpdate: () => invoke('desktop:check-update'),
+  quitAndInstall: () => invoke('desktop:quit-and-install'),
+  openUpdateExternal: (url) => invoke('desktop:open-update-external', url),
+  onUpdateEvent: (callback) => {
+    const listener = (_event, updateState) => callback(updateState);
+    ipcRenderer.on('desktop:update-event', listener);
+    return () => ipcRenderer.removeListener('desktop:update-event', listener);
+  },
+});
 
+contextBridge.exposeInMainWorld('desktopUpdates', updatesApi);
 contextBridge.exposeInMainWorld('crewrouterDesktop', Object.freeze({
   getClientConfigTarget: (tool) => invoke('desktop:get-client-config-target', tool),
   writeClientConfig: (request) => invoke('desktop:write-client-config', request),
@@ -31,6 +44,7 @@ contextBridge.exposeInMainWorld('crewrouterDesktop', Object.freeze({
   getDiagnostics: () => invoke('desktop:get-diagnostics'),
   quit: () => invoke('desktop:quit'),
   restartApp: () => invoke('desktop:restart-app'),
+  ...updatesApi,
   onStatus: (callback) => {
     const listener = (_event, status) => callback(status);
     ipcRenderer.on('desktop:status', listener);

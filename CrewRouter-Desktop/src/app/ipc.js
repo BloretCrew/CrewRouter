@@ -31,6 +31,11 @@ const ALLOW = Object.freeze({
   'desktop:get-diagnostics': ['launcher', 'localConsole', 'remoteConsole'],
   'desktop:quit': ['launcher', 'localConsole', 'remoteConsole'],
   'desktop:restart-app': ['launcher', 'localConsole', 'remoteConsole'],
+  'desktop:get-update-state': ['launcher', 'localConsole', 'remoteConsole'],
+  'desktop:set-update-config': ['launcher', 'localConsole', 'remoteConsole'],
+  'desktop:check-update': ['launcher', 'localConsole', 'remoteConsole'],
+  'desktop:quit-and-install': ['launcher', 'localConsole', 'remoteConsole'],
+  'desktop:open-update-external': ['launcher', 'localConsole', 'remoteConsole'],
 });
 
 function sameFile(a, b) {
@@ -99,6 +104,11 @@ function registerIpc({ ipcMain, ctx, actions }) {
   guard('desktop:get-diagnostics', ({ trust }) => actions.diagnostics(audienceOf(trust)));
   guard('desktop:quit', () => { ctx.electron.app.quit(); });
   guard('desktop:restart-app', () => { ctx.electron.app.relaunch(); ctx.electron.app.exit(0); });
+  guard('desktop:get-update-state', () => ctx.update.getState());
+  guard('desktop:set-update-config', (_meta, config) => ctx.update.setConfig(config));
+  guard('desktop:check-update', () => ctx.update.checkForUpdates());
+  guard('desktop:quit-and-install', () => ctx.update.quitAndInstall());
+  guard('desktop:open-update-external', (_meta, url) => ctx.update.openExternalUrl(url));
 }
 
 module.exports = { registerIpc, classifySender, ALLOW, TRUST, sameFile };

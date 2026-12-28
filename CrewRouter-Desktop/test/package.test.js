@@ -47,3 +47,10 @@ test('client configuration parsers are production dependencies included in packa
     assert.ok(require(name));
   }
 });
+
+test('electron-updater dependency, packaging files and GitHub publish metadata are configured', () => {
+  assert.ok(manifest.dependencies['electron-updater']);
+  assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
+  assert.ok(manifest.build.files.includes('node_modules/electron-updater/**/*'));
+  assert.deepEqual(manifest.build.publish, [{ provider: 'github', owner: 'BloretCrew', repo: 'CrewRouter' }]);
+});

@@ -132,6 +132,7 @@ test('dedicated Desktop credentials reach only runtime config while server CR va
   assert.deepEqual(config.passport, { appId: 'dedicated-desktop-app', appSecret: 'dedicated-desktop-fixture-secret' });
   assert.equal(spawnedEnv.CR_CONFIG_PATH, manager.runtime.configPath);
   assert.equal(spawnedEnv.CR_DB_HOST, '127.0.0.1');
+  assert.equal(spawnedEnv.CR_DISABLE_AUTO_UPDATE, '1');
   for (const name of ['CREWROUTER_DESKTOP_PASSPORT_APP_ID', 'CREWROUTER_DESKTOP_PASSPORT_APP_SECRET', 'CR_PASSPORT_APP_ID', 'CR_PASSPORT_APP_SECRET']) {
     assert.equal(Object.prototype.hasOwnProperty.call(spawnedEnv, name), false);
   }

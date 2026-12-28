@@ -36,6 +36,13 @@
     "appId": "com.crewrouter.desktop",
     "productName": "CrewRouter Desktop",
     "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "BloretCrew",
+        "repo": "CrewRouter"
+      }
+    ],
     "directories": {
       "output": "dist"
     },
@@ -50,6 +57,7 @@
       "node_modules/json5/**/*",
       "node_modules/jsonc-parser/**/*",
       "node_modules/yaml/**/*",
+      "node_modules/electron-updater/**/*",
       "node_modules/embedded-postgres/**/*",
       "node_modules/@embedded-postgres/**/*"
     ],
@@ -106,6 +114,7 @@
   "dependencies": {
     "@bloret-crew/blora-design": "2.1.0",
     "@iarna/toml": "^2.2.5",
+    "electron-updater": "^6.6.2",
     "embedded-postgres": "18.4.0-beta.17",
     "json5": "^2.2.3",
     "jsonc-parser": "^3.3.1",

@@ -74,9 +74,12 @@ test('desktop settings are isolated, include language and profiles can be rename
   store.upsert({ id: 'local', name: 'Local', url: 'http://localhost:1234', mode: 'local' });
   store.upsert({ id: 'remote', name: 'Remote', url: 'https://remote.example', mode: 'remote' });
   store.rename('remote', '远程工作区');
-  assert.deepEqual(store.getSettings(), { autoConnect: true, theme: 'system', language: null, notifications: true, updateChecks: true });
+  const defaultAutoUpdate = { autoCheck: true, autoInstall: false, channel: 'beta' };
+  assert.deepEqual(store.getSettings(), { autoConnect: true, theme: 'system', language: null, notifications: true, updateChecks: true, autoUpdate: defaultAutoUpdate });
   store.saveSettings({ theme: 'dark', language: 'en', autoConnect: false, notifications: true, updateChecks: false, token: 'must-not-persist' });
-  assert.deepEqual(store.getSettings(), { theme: 'dark', language: 'en', autoConnect: false, notifications: true, updateChecks: false });
+  assert.deepEqual(store.getSettings(), { theme: 'dark', language: 'en', autoConnect: false, notifications: true, updateChecks: false, autoUpdate: defaultAutoUpdate });
+  store.saveSettings({ autoUpdate: { autoInstall: true, channel: 'stable' } });
+  assert.deepEqual(store.getSettings().autoUpdate, { autoCheck: true, autoInstall: true, channel: 'stable' });
   assert.equal(store.saveSettings({ language: 'fr' }).language, null, '未知语言回落');
   assert.doesNotMatch(JSON.stringify(store.load()), /token|api.?key/i);
   store.remove('remote');

@@ -13,6 +13,7 @@ const { createLocalPassport } = require('./local-passport');
 const { applyMenu } = require('./menu');
 const { LocalServerManager } = require('../server-manager');
 const { ConnectionManager } = require('../connection-manager');
+const { createUpdateManager } = require('../update-manager');
 const { ProfileStore, validateLocalDisplayName } = require('../profile-store');
 const { validateRemoteUrl } = require('../url-policy');
 
@@ -50,7 +51,7 @@ function resolveLanguage(settings, electron) {
   return locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
-function createApp({ electron, env = process.env, fetchImpl = requestFetch, logger = console, userData: userDataOverride, isPackaged, localManagerFactory, dnsLookup } = {}) {
+function createApp({ electron, env = process.env, fetchImpl = requestFetch, logger = console, userData: userDataOverride, isPackaged, localManagerFactory, dnsLookup, autoUpdater, updateManagerFactory } = {}) {
   if (!electron) throw new Error('createApp 需要 electron 实例');
   const state = new AppState();
   const demoUrl = env.CREWROUTER_DEMO_URL || DEFAULT_DEMO_URL;
@@ -69,6 +70,13 @@ function createApp({ electron, env = process.env, fetchImpl = requestFetch, logg
     try { return new URL(url).origin === state.target && state.instance?.runtime === 'desktop-local' ? 'launcher' : 'remoteConsole'; } catch { return 'remoteConsole'; }
   }
   function sendStatus() { ctx.window?.send('desktop:status', state.snapshot(audienceForWindow())); }
+  function broadcastUpdate(updateState) {
+    const windows = electron.BrowserWindow?.getAllWindows?.() || (ctx.mainWindow ? [ctx.mainWindow] : []);
+    for (const win of windows) {
+      if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) continue;
+      try { win.webContents?.send?.('desktop:update-event', updateState); } catch {}
+    }
+  }
   state.on('change', sendStatus);
 
   async function openSafeExternal(raw) {
@@ -397,6 +405,12 @@ function createApp({ electron, env = process.env, fetchImpl = requestFetch, logg
     delete process.env.CREWROUTER_SERVER_ROOT;
     delete process.env.CREWROUTER_PACKAGED_SERVER_ROOT;
     ctx.connection = new ConnectionManager({ store: new ProfileStore(path.join(userData(), 'profiles.json')), fetchImpl, lookup: ctx.dnsLookup });
+    ctx.update?.stop?.();
+    const buildUpdateManager = updateManagerFactory || createUpdateManager;
+    ctx.update = buildUpdateManager({
+      electron, env, isPackaged: packaged(), appVersion: electron.app.getVersion(), store: ctx.connection.store,
+      logger, onChange: broadcastUpdate, ...(autoUpdater ? { autoUpdater } : {}),
+    });
     ctx.localPassport = createLocalPassport({ electron, fetchImpl, logger, getToken: () => ctx.local?.getStatus().ready ? ctx.local.localToken : null, getWindow: () => ctx.window, getTarget: () => ctx.local?.getStatus().ready && localSource(ctx.local.getStatus().baseUrl) ? state.target : null });
     ctx.officialLogin = createOfficialLogin({ electron, demoUrl, fetchImpl, state, connect: officialConnect, validateRemoteUrl: publicValidateRemoteUrl, logger });
     applyPreferences(ctx.connection.store.getSettings());
@@ -406,6 +420,7 @@ function createApp({ electron, env = process.env, fetchImpl = requestFetch, logg
     registerIpc({ ipcMain: electron.ipcMain, ctx, actions: { showLauncher, startLocal, connectCustom, openOfficialLogin, reopenOfficialLogin, cancelPending, retry, openSafeExternal, switchProfile, deleteProfile, saveSettings, restartLocal, stopLocal, openLogs, diagnostics } });
     try { electron.app.setAsDefaultProtocolClient?.('crewrouter'); } catch (error) { logger.warn(`[desktop] protocol registration failed: ${error.message}`); }
     await createWindow();
+    ctx.update?.start();
     await autoConnect();
     const protocolArg = (process.argv || []).find((value) => value.startsWith('crewrouter://'));
     if (protocolArg) handleProtocol(protocolArg);
@@ -422,6 +437,7 @@ function createApp({ electron, env = process.env, fetchImpl = requestFetch, logg
     app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
     app.on('activate', () => { if (!ctx.mainWindow) { detachTarget(); createWindow().catch((error) => logger.error(error.message)); } });
     app.on('before-quit', (event) => {
+      ctx.update?.stop();
       if (ctx.quitting) return;
       ctx.quitting = true;
       const cleanup = ctx.localPassport?.cancel();

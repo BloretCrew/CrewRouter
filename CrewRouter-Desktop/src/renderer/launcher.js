@@ -21,7 +21,8 @@ function mountIcons(root = document) {
   if (window.FluentIcons) FluentIcons.mount(root);
 }
 
-const state = { status: null, view: 'welcome', profiles: [], settings: null, prefillApplied: false, busy: false, pendingConnection: false };
+const state = { status: null, view: 'welcome', profiles: [], settings: null, update: null, prefillApplied: false, busy: false, pendingConnection: false };
+const updateBridge = () => window.desktopUpdates || api;
 const views = [...document.querySelectorAll('.launcher__view')];
 
 function showFatal(message) {
@@ -191,6 +192,55 @@ function renderSettings(status) {
   $('local-restart').disabled = !status.localProfile;
   $('local-stop').disabled = !local.ready;
   $('local-restart').textContent = local.ready ? t('settings.restartLocal') : t('local.submit');
+  renderUpdatePanel();
+}
+
+function renderUpdatePanel() {
+  const bridge = updateBridge();
+  const card = $('update-card');
+  if (!card) return;
+  const supportedBridge = typeof bridge?.getUpdateState === 'function';
+  card.hidden = !supportedBridge;
+  if (!supportedBridge) return;
+  const update = state.update;
+  const autoInstallSwitch = $('update-auto-install');
+  if (!update) {
+    $('update-status').textContent = t('update.phase.idle');
+    $('update-restart').hidden = true;
+    $('update-download').hidden = true;
+    return;
+  }
+  $('update-current-version').textContent = update.currentVersion || '-';
+  $('update-latest-version').textContent = update.latestVersion || '-';
+  autoInstallSwitch.toggleAttribute('checked', Boolean(update.autoInstall));
+  autoInstallSwitch.disabled = !(update.supported && update.platform !== 'darwin' && update.canAutoInstall !== false);
+  $('update-auto-install-row').hidden = update.platform === 'darwin';
+  $('update-channel').setAttribute('value', update.channel || 'beta');
+  $('update-channel').disabled = !update.supported;
+  const showProgress = update.phase === 'downloading' || update.phase === 'downloaded';
+  $('update-progress').hidden = !showProgress;
+  $('update-progress').setAttribute('value', String(update.progress ?? 0));
+  let statusText = t(`update.phase.${update.phase || 'idle'}`);
+  if (update.phase === 'downloading' && update.progress != null) statusText = `${statusText} ${Math.round(update.progress)}%`;
+  if (update.error) statusText = `${statusText}: ${update.error}`;
+  $('update-status').textContent = statusText;
+  $('update-reason').hidden = !update.reason;
+  $('update-reason').textContent = update.reason || '';
+  $('update-mac-hint').hidden = !(update.platform === 'darwin' || update.macManualUpdate);
+  $('update-check').disabled = !update.supported || update.phase === 'checking';
+  $('update-restart').hidden = !(update.phase === 'downloaded' || update.canRestart);
+  $('update-restart').disabled = !(update.phase === 'downloaded' || update.canRestart);
+  $('update-download').hidden = !(update.platform === 'darwin' && update.downloadUrl);
+  $('update-download').disabled = !update.downloadUrl;
+  $('update-open-release').disabled = !update.htmlUrl;
+}
+
+async function refreshUpdateState() {
+  const bridge = updateBridge();
+  if (typeof bridge?.getUpdateState !== 'function') return null;
+  try { state.update = await bridge.getUpdateState(); } catch {}
+  renderUpdatePanel();
+  return state.update;
 }
 
 function updateControls() {
@@ -277,6 +327,7 @@ $('open-settings').addEventListener('click', async () => {
   try { const data = await api.getDesktopSettings(); state.settings = data.settings; state.profiles = data.profiles || state.profiles; } catch (error) { showInlineAlert(ipcErrorMessage(error)); return; }
   renderSettings(state.status || {});
   setView('settings');
+  void refreshUpdateState();
 });
 $('settings-back').addEventListener('click', () => { refreshProfiles(); setView('welcome'); });
 $('choose-local').addEventListener('click', () => {
@@ -356,6 +407,25 @@ function savePreferences() {
 }
 ['pref-autoConnect', 'pref-notifications', 'pref-updateChecks'].forEach((id) => $(id).addEventListener('change', savePreferences));
 ['pref-theme', 'pref-language'].forEach((id) => { $(id).addEventListener('change', savePreferences); });
+$('update-auto-install').addEventListener('change', () => {
+  run(async () => { state.update = await updateBridge().setUpdateConfig({ autoInstall: $('update-auto-install').checked }); renderUpdatePanel(); });
+});
+$('update-channel').addEventListener('change', () => {
+  const channel = selectValue($('update-channel'), 'beta');
+  run(async () => { state.update = await updateBridge().setUpdateConfig({ channel }); renderUpdatePanel(); });
+});
+$('update-check').addEventListener('click', () => {
+  run(async () => { state.update = await updateBridge().checkUpdate(); renderUpdatePanel(); });
+});
+$('update-restart').addEventListener('click', () => {
+  run(() => updateBridge().quitAndInstall());
+});
+$('update-download').addEventListener('click', () => {
+  if (state.update?.downloadUrl) run(() => updateBridge().openUpdateExternal(state.update.downloadUrl));
+});
+$('update-open-release').addEventListener('click', () => {
+  if (state.update?.htmlUrl) run(() => updateBridge().openUpdateExternal(state.update.htmlUrl));
+});
 $('local-restart').addEventListener('click', async () => {
   if (!state.status?.localServer?.ready) { run(() => api.startLocal(), { connection: true }); return; }
   if (await confirmDialog({ message: t('confirm.restartLocal'), okLabel: t('settings.restartLocal'), danger: false })) run(() => api.restartLocal());
@@ -386,12 +456,14 @@ document.addEventListener('keydown', (event) => {
 mountIcons();
 i18n.apply();
 api.onStatus(render);
+updateBridge().onUpdateEvent?.((updateState) => { state.update = updateState; renderUpdatePanel(); });
 (async () => {
   try {
     const status = await api.getStatus();
     if (status.language) i18n.setLanguage(status.language);
     await refreshProfiles();
     try { const data = await api.getDesktopSettings(); state.settings = data.settings; } catch {}
+    await refreshUpdateState();
     render(status);
   } catch (error) { showFatal(ipcErrorMessage(error) || t('bridge.missing')); }
 })();

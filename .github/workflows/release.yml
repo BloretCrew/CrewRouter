@@ -1,0 +1,223 @@
+name: CrewRouter Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build (for example v27.0.0-beta.7)'
+        type: string
+        required: false
+        default: ''
+      publish:
+        description: 'Publish the GitHub Release after a manual dispatch'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  server:
+    name: Build server direct bundle
+    if: ${{ github.ref_name != 'v27.0.0-beta.6' && inputs.tag != 'v27.0.0-beta.6' && (github.event_name == 'push' || inputs.tag != '') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Resolve tag and verify package version
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then TARGET_TAG="$GITHUB_REF_NAME"; else TARGET_TAG="$DISPATCH_TAG"; fi
+          test "$TARGET_TAG" != "v27.0.0-beta.6" || { echo "v27.0.0-beta.6 belongs to beta-release.yml"; exit 1; }
+          case "$TARGET_TAG" in v*) ;; *) echo "Target tag must start with v: $TARGET_TAG"; exit 1 ;; esac
+          VERSION="${TARGET_TAG#v}"
+          git rev-parse --verify "$TARGET_TAG^{commit}" >/dev/null
+          VERSION="$VERSION" node -e "const expected=process.env.VERSION; const pkg=require('./package.json'); if (pkg.version !== expected) { console.error('package.json version '+pkg.version+' != '+expected); process.exit(1); }"
+          printf 'TARGET_TAG=%s\nVERSION=%s\n' "$TARGET_TAG" "$VERSION" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: node deploy/build/build-release.js release
+      - run: node server/scripts/test-route-loader-package.js
+      - run: npm run docs:check
+      - name: Build and assemble release archive
+        shell: bash
+        run: |
+          mkdir -p out crewrouter-direct/dist crewrouter-direct/docs
+          cp -R dist/. crewrouter-direct/dist/
+          cp start.sh LICENSE crewrouter-direct/
+          cp docs/deployment.md crewrouter-direct/docs/
+          tar -czf out/crewrouter-direct-${VERSION}.tar.gz crewrouter-direct
+          cd out && sha256sum "crewrouter-direct-${VERSION}.tar.gz" > SHA256SUMS-server.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-server
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
+  desktop:
+    name: Build Desktop ${{ matrix.platform }} package
+    if: ${{ github.ref_name != 'v27.0.0-beta.6' && inputs.tag != 'v27.0.0-beta.6' && (github.event_name == 'push' || inputs.tag != '') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            command: npm exec -- electron-builder --linux AppImage --publish never
+            path: dist/*.AppImage
+          - os: windows-latest
+            platform: windows
+            command: npm exec -- electron-builder --win nsis --publish never
+            path: dist/*.exe
+          - os: macos-15
+            platform: macos-arm64
+            command: npm exec -- electron-builder --mac dmg --arm64 --publish never
+            path: dist/*.dmg
+          - os: macos-15-intel
+            platform: macos-x64
+            command: npm exec -- electron-builder --mac dmg --x64 --publish never
+            path: dist/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            CrewRouter-Desktop/package-lock.json
+            CrewRouter-Desktop/server-staging/package-lock.json
+      - name: Resolve tag and verify package version
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then TARGET_TAG="$GITHUB_REF_NAME"; else TARGET_TAG="$DISPATCH_TAG"; fi
+          test "$TARGET_TAG" != "v27.0.0-beta.6" || { echo "v27.0.0-beta.6 belongs to beta-release.yml"; exit 1; }
+          case "$TARGET_TAG" in v*) ;; *) echo "Target tag must start with v: $TARGET_TAG"; exit 1 ;; esac
+          VERSION="${TARGET_TAG#v}"
+          git rev-parse --verify "$TARGET_TAG^{commit}" >/dev/null
+          VERSION="$VERSION" node -e "const expected=process.env.VERSION; const pkg=require('./package.json'); if (pkg.version !== expected) { console.error('package.json version '+pkg.version+' != '+expected); process.exit(1); }"
+          printf 'TARGET_TAG=%s\nVERSION=%s\n' "$TARGET_TAG" "$VERSION" >> "$GITHUB_ENV"
+      - run: npm ci --prefix CrewRouter-Desktop
+      - name: Build CrewRouter kernel
+        run: |
+          npm ci
+          node deploy/build/build-release.js release
+      - name: Stage and validate embedded server
+        working-directory: CrewRouter-Desktop
+        env:
+          CREWROUTER_RELEASE_ROOT: ${{ github.workspace }}/dist
+          CREWROUTER_STAGE_ROOT: ${{ github.workspace }}/CrewRouter-Desktop/staging/server
+        run: |
+          npm run stage:server
+          npm run validate:server-bundle
+      - name: Build Desktop installer
+        working-directory: CrewRouter-Desktop
+        run: ${{ matrix.command }}
+      - name: Collect installer, update metadata and checksums
+        working-directory: CrewRouter-Desktop
+        shell: bash
+        run: |
+          mkdir -p out
+          shopt -s nullglob
+          installers=(${{ matrix.path }})
+          if [ "${#installers[@]}" -eq 0 ]; then echo "No installer found for ${{ matrix.path }}"; exit 1; fi
+          cp "${installers[@]}" out/
+          yml_files=(dist/latest*.yml)
+          if [ "${#yml_files[@]}" -eq 0 ]; then
+            echo "Missing latest*.yml update metadata in dist/"
+            ls -la dist
+            exit 1
+          fi
+          # macOS 两个架构矩阵各自产出 latest-mac.yml，改名避免汇总阶段同名冲突
+          for yml in "${yml_files[@]}"; do
+            base="$(basename "$yml")"
+            if [ "${{ matrix.platform }}" = "macos-arm64" ] && [ "$base" = "latest-mac.yml" ]; then
+              cp "$yml" out/latest-mac-arm64.yml
+            elif [ "${{ matrix.platform }}" = "macos-x64" ] && [ "$base" = "latest-mac.yml" ]; then
+              cp "$yml" out/latest-mac-x64.yml
+            else
+              cp "$yml" out/
+            fi
+          done
+          blockmaps=(dist/*.blockmap)
+          if [ "${#blockmaps[@]}" -gt 0 ]; then cp "${blockmaps[@]}" out/; fi
+          cd out && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%P\0' | sort -z | xargs -0 sha256sum > "SHA256SUMS-${{ matrix.platform }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.platform }}
+          path: CrewRouter-Desktop/out/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: [server, desktop]
+    if: ${{ (github.event_name == 'push' && github.ref_name != 'v27.0.0-beta.6') || (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.tag != 'v27.0.0-beta.6' && inputs.tag != '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: gathered
+      - name: Assemble release assets and checksums
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then TARGET_TAG="$GITHUB_REF_NAME"; else TARGET_TAG="$DISPATCH_TAG"; fi
+          test "$TARGET_TAG" != "v27.0.0-beta.6" || { echo "v27.0.0-beta.6 belongs to beta-release.yml"; exit 1; }
+          VERSION="${TARGET_TAG#v}"
+          mkdir -p release-assets
+          while IFS= read -r -d '' file; do
+            name="$(basename "$file")"
+            if [ -e "release-assets/$name" ]; then
+              if ! cmp -s "$file" "release-assets/$name"; then
+                echo "::error::Conflicting release asset filename with different contents: $name"
+                exit 1
+              fi
+            else
+              cp "$file" "release-assets/$name"
+            fi
+          done < <(find gathered -type f -print0)
+          test -f "release-assets/crewrouter-direct-${VERSION}.tar.gz"
+          if ! compgen -G "release-assets/latest*.yml" > /dev/null; then
+            echo "No latest*.yml updater metadata gathered"
+            exit 1
+          fi
+          (cd release-assets && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%P\0' | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then TARGET_TAG="$GITHUB_REF_NAME"; else TARGET_TAG="$DISPATCH_TAG"; fi
+          VERSION="${TARGET_TAG#v}"
+          if gh release view "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TARGET_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            args=(--repo "$GITHUB_REPOSITORY" --title "CrewRouter $VERSION" --verify-tag --notes "CrewRouter $VERSION")
+            case "$TARGET_TAG" in *-*) args+=(--prerelease) ;; esac
+            gh release create "$TARGET_TAG" release-assets/* "${args[@]}"
+          fi

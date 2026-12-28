@@ -223,6 +223,7 @@ class LocalServerManager extends EventEmitter {
       CR_DATA_DIR: this.runtime.dataDir,
       CR_LOG_DIR: this.runtime.logsDir,
       CR_RUNTIME: this.runtime.config.runtime || 'desktop-local',
+      CR_DISABLE_AUTO_UPDATE: '1',
       CR_EDITION: this.runtime.config.edition || 'personal',
       CR_AUTH_REQUIRED: String(this.runtime.config.auth?.required ?? true),
       CR_AUTH_METHODS: Array.isArray(this.runtime.config.auth?.methods) ? this.runtime.config.auth.methods.join(',') : 'passport',

@@ -7,11 +7,16 @@ const SCHEMA_VERSION = 1;
 const USERNAME_MAX_LENGTH = 64;
 const DANGEROUS_USERNAME_CHARS = /[<>"'`\\/\u0000-\u001f\u007f]/;
 const PROFILE_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-const emptyState = () => ({ schemaVersion: SCHEMA_VERSION, activeProfileId: null, profiles: [], settings: { autoConnect: true, theme: 'system', language: null, notifications: true, updateChecks: true } });
-const SETTINGS_KEYS = ['autoConnect', 'theme', 'language', 'notifications', 'updateChecks'];
+const defaultAutoUpdate = () => ({ autoCheck: true, autoInstall: false, channel: 'beta' });
+const normalizeAutoUpdate = (value) => {
+  const source = value && typeof value === 'object' ? value : {};
+  return { autoCheck: source.autoCheck !== false, autoInstall: source.autoInstall === true, channel: source.channel === 'stable' ? 'stable' : 'beta' };
+};
+const emptyState = () => ({ schemaVersion: SCHEMA_VERSION, activeProfileId: null, profiles: [], settings: { autoConnect: true, theme: 'system', language: null, notifications: true, updateChecks: true, autoUpdate: defaultAutoUpdate() } });
+const SETTINGS_KEYS = ['autoConnect', 'theme', 'language', 'notifications', 'updateChecks', 'autoUpdate'];
 const normalizeSettings = (value) => {
   const source = value && typeof value === 'object' ? value : {};
-  return { autoConnect: source.autoConnect !== false, theme: ['system', 'light', 'dark'].includes(source.theme) ? source.theme : 'system', language: ['zh', 'en'].includes(source.language) ? source.language : null, notifications: source.notifications !== false, updateChecks: source.updateChecks !== false };
+  return { autoConnect: source.autoConnect !== false, theme: ['system', 'light', 'dark'].includes(source.theme) ? source.theme : 'system', language: ['zh', 'en'].includes(source.language) ? source.language : null, notifications: source.notifications !== false, updateChecks: source.updateChecks !== false, autoUpdate: normalizeAutoUpdate(source.autoUpdate) };
 };
 
 function validateLocalDisplayName(value) {
@@ -75,8 +80,8 @@ class ProfileStore {
     return this.save(state);
   }
   getSettings() { return this.load().settings; }
-  saveSettings(settings) { const state = this.load(); state.settings = normalizeSettings(settings); return this.save(state).settings; }
+  saveSettings(settings) { const state = this.load(); const patch = settings && typeof settings === 'object' ? settings : {}; state.settings = normalizeSettings({ ...state.settings, ...patch, autoUpdate: patch.autoUpdate === undefined ? state.settings.autoUpdate : patch.autoUpdate }); return this.save(state).settings; }
 }
 
-module.exports = { ProfileStore, SCHEMA_VERSION, USERNAME_MAX_LENGTH, PROFILE_ID_PATTERN, validateLocalDisplayName, SETTINGS_KEYS, normalizeSettings };
+module.exports = { ProfileStore, SCHEMA_VERSION, USERNAME_MAX_LENGTH, PROFILE_ID_PATTERN, validateLocalDisplayName, SETTINGS_KEYS, normalizeSettings, normalizeAutoUpdate };
 
