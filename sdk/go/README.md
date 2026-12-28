@@ -207,3 +207,14 @@ cd sdk/go
 go test ./...
 go vet ./...
 ```
+
+## Updating
+
+The SDK is a library dependency managed by Go modules in your host project and does not self-update at runtime. Upgrade the module and tidy your dependencies (release tags use the `sdk/go/vX.Y.Z` prefix):
+
+```bash
+go get github.com/BloretCrew/CrewRouter/sdk/go@latest
+go mod tidy
+```
+
+Release notes: https://github.com/BloretCrew/CrewRouter/releases

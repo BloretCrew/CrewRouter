@@ -187,3 +187,13 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 # or, with pytest installed:
 python3 -m pytest
 ```
+
+## Updating
+
+The SDK is a library dependency managed by your host project's package manager and does not self-update at runtime. Upgrade it with pip (or your dependency manager) and review the release notes before upgrading:
+
+```bash
+python -m pip install --upgrade crewrouter-sdk
+```
+
+Release notes: https://github.com/BloretCrew/CrewRouter/releases

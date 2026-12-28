@@ -67,6 +67,7 @@ Harness Hook：
   cr hook --harness <ID>          内部入口：从 stdin 读取原生 hook JSON 并上报
 
 其他：
+  cr update [--check] [--channel stable|beta] [--json]   检查或安装 CLI 自身更新
   cr doctor [--json]
   cr version
   cr help [命令]

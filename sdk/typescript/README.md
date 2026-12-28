@@ -178,3 +178,14 @@ try {
 - Gateway semantics: `docs/sdk/gateway.md`
 - Management API: `docs/sdk/management-api.md`
 - Errors and retries: `docs/sdk/errors-and-retries.md`
+
+## Updating
+
+The SDK is a library dependency managed by your host project's package manager and does not self-update at runtime. Upgrade it with your package manager and review the release notes for breaking changes:
+
+```bash
+npm install @bloret-crew/crewrouter-sdk@latest
+# or: pnpm update @bloret-crew/crewrouter-sdk@latest / yarn upgrade @bloret-crew/crewrouter-sdk
+```
+
+Release notes: https://github.com/BloretCrew/CrewRouter/releases

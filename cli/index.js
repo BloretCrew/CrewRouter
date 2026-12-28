@@ -7,11 +7,11 @@ const { permissionHint } = require('./lib/auth');
 const BOOLEAN_FLAGS = new Set([
   'json', 'help', 'yes', 'force', 'follow', 'demo', 'login', 'oauth', 'oauth-low-scope', 'no-color', 'skip-dsh-plugin',
   'enabled', 'disabled', 'enable', 'disable', 'password-stdin', 'api-key-stdin', 'key-stdin',
-  'clear-key', 'version', 'no-pull', 'no-setup', 'mirror', 'fix', 'dry-run', 'background',
+  'clear-key', 'version', 'no-pull', 'no-setup', 'mirror', 'fix', 'dry-run', 'background', 'check',
 ]);
 
 const VALUE_FLAGS = new Set([
-  'url', 'profile', 'name', 'username', 'password', 'api-key', 'method',
+  'url', 'profile', 'name', 'username', 'password', 'api-key', 'method', 'channel',
   'port', 'host', 'config', 'days', 'page', 'page-size', 'lines', 'search',
   'expires-in', 'expiresIn', 'model', 'otp', 'timeout',
   'domain', 'dir', 'image', 'edition', 'auth-mode', 'admin-user', 'admin-email', 'admin-pass', 'out',
@@ -73,7 +73,12 @@ async function dispatch(argv = process.argv.slice(2)) {
   if (args.noColor || (!process.stdout.isTTY && !process.env.FORCE_COLOR)) { process.env.NO_COLOR = '1'; delete process.env.FORCE_COLOR; }
   const command = args._[0] || (args.help ? 'help' : args.version ? 'version' : 'tui');
   const json = args.json === true;
-  if (!['dsh-plugin', 'help', 'version', 'status', 'overview', 'doctor', 'hook', 'hooks', 'notify', 'settings'].includes(command) && args['skip-dsh-plugin'] !== true) {
+  try {
+    const updater = require('./lib/update');
+    updater.consumeUpdateNotice({ argv });
+    updater.scheduleBackgroundUpdate({ argv });
+  } catch (_) { /* auto-update helpers never block commands */ }
+  if (!['dsh-plugin', 'help', 'version', 'status', 'overview', 'doctor', 'hook', 'hooks', 'notify', 'settings', 'update'].includes(command) && args['skip-dsh-plugin'] !== true) {
     try { await require('./lib/dsh-plugin').offerFirstRun(); }
     catch (error) { process.stderr.write(`cr: DSH 插件自动安装未完成：${error.message}\n手动重试：cr dsh-plugin install --profile <名称>\n`); }
   }
@@ -172,6 +177,10 @@ async function dispatch(argv = process.argv.slice(2)) {
       case 'upgrade': {
         const deploy = require('./lib/commands/deploy');
         return await deploy.upgradeCommand(args, { json });
+      }
+      case 'update': {
+        const update = require('./lib/commands/update');
+        return await update.updateCommand(args, { json });
       }
       case 'backup': {
         const deploy = require('./lib/commands/deploy');
