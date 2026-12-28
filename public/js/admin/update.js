@@ -1,4 +1,4 @@
-// public/js/admin/update.js — 10 domain method(s) for ADMIN.
+// public/js/admin/update.js — version & auto-update methods for ADMIN.
 // Loaded before the entry module; merged onto the shared prototype there.
 (function (parts) {
   'use strict';
@@ -46,45 +46,36 @@
 
       const cur = escapeHtml(data.currentVersion || '?');
       const lat = escapeHtml(data.latestVersion || '?');
-      setHTML(banner, `
+      const linkHtml = data.htmlUrl && data.canApply === false
+        ? `<a class="blora-button" href="${escapeHtml(data.htmlUrl)}" target="_blank" rel="noopener noreferrer" data-variant="secondary" data-size="sm">${t('前往 GitHub 下载')}</a>`
+        : '';
+      banner.innerHTML = `
         <span>${t('发现新版本')} <strong>v${lat}</strong>${t('（当前 v')}${cur}${t('）。建议在系统设置中一键更新。')}</span>
-        <span style="display:flex;gap:8px;">
+        <span style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="blora-button" onclick="adminApp.navigateTo('adminSettings')" data-variant="secondary" data-size="sm">${t('查看详情')}</button>
           <button type="button" class="blora-button" id="bannerUpdateApplyBtn" onclick="adminApp.applyUpdate()" data-variant="primary" data-size="sm">${t('一键更新')}</button>
+          ${linkHtml}
         </span>
-      `);
+      `;
       banner.style.display = 'flex';
 
-      // Docker 等不可 apply 时禁用
       const applyBtn = document.getElementById('bannerUpdateApplyBtn');
-      if (applyBtn && data.canApply === false) {
+      if (applyBtn && (data.canApply === false || data.packageAvailable === false)) {
         applyBtn.disabled = true;
         applyBtn.title = data.reason || t('当前环境不支持一键更新');
       }
     },
 
     async loadUpdatePanel() {
-      // 优先用缓存；进入设置页时也拉一次 runtime 状态
       try {
         const statusResp = await fetch('/api/admin/update/status', { credentials: 'same-origin' });
         if (statusResp.ok) {
           const st = await statusResp.json();
-          if (st.currentVersion || st.latestVersion) {
-            this.renderUpdatePanel({
-              currentVersion: st.currentVersion,
-              latestVersion: st.latestVersion,
-              hasUpdate: st.hasUpdate,
-              canApply: st.canApply,
-              reason: st.reason,
-              lastCheckedAt: st.lastCheckedAt,
-              phase: st.phase,
-              message: st.message,
-              progress: st.progress,
-              error: st.error,
-            });
+          if (st.currentVersion || st.latestVersion || st.phase) {
+            this.renderUpdatePanel(st);
           }
         }
-        // 若从未检查过，自动检查一次
+        await this.loadUpdateConfig();
         if (!this._updateInfo) {
           await this.checkForUpdate(false);
         } else {
@@ -92,6 +83,106 @@
         }
       } catch (_) {
         // The status endpoint is optional while the updater is unreachable.
+      }
+    },
+
+    async loadUpdateConfig() {
+      try {
+        const resp = await fetch('/api/admin/update/config', { credentials: 'same-origin' });
+        if (!resp.ok) return null;
+        const cfg = await resp.json();
+        this._updateConfig = cfg;
+        this.renderUpdateConfig(cfg);
+        return cfg;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    renderUpdateConfig(cfg, noticeText) {
+      if (!cfg) return;
+      const toggle = document.getElementById('updateAutoInstallToggle');
+      const channelEl = document.getElementById('updateChannelSelect');
+      const intervalEl = document.getElementById('updateIntervalInput');
+      const hintEl = document.getElementById('updateConfigHint');
+
+      if (toggle) {
+        toggle.checked = Boolean(cfg.autoInstall);
+        toggle.disabled = Boolean(cfg.disabledByEnv || cfg.canApply === false);
+      }
+      if (channelEl) {
+        channelEl.value = cfg.channel || 'beta';
+        channelEl.disabled = Boolean(cfg.channelLockedByEnv);
+      }
+      if (intervalEl) intervalEl.value = cfg.checkIntervalHours || 6;
+
+      if (hintEl) {
+        if (noticeText) {
+          hintEl.textContent = noticeText;
+        } else if (cfg.disabledByEnv && cfg.envReason) {
+          hintEl.textContent = cfg.envReason;
+        } else if (cfg.canApply === false && cfg.runtimeReason) {
+          hintEl.textContent = `${t('当前环境不支持自动安装，仅提供版本检查提示：')}${cfg.runtimeReason}`;
+        } else if (cfg.autoInstall) {
+          hintEl.textContent = t('已开启自动安装：发现新版本时将自动下载、校验并重启服务。');
+        } else {
+          hintEl.textContent = t('当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。');
+        }
+      }
+    },
+
+    async saveUpdateConfig() {
+      const toggle = document.getElementById('updateAutoInstallToggle');
+      const channelEl = document.getElementById('updateChannelSelect');
+      const intervalEl = document.getElementById('updateIntervalInput');
+      const saveBtn = document.getElementById('updateSaveConfigBtn');
+      const payload = {
+        autoInstall: Boolean(toggle && toggle.checked),
+        channel: (channelEl && channelEl.value) || 'beta',
+        checkIntervalHours: Number(intervalEl ? intervalEl.value : 6),
+      };
+      if (!Number.isInteger(payload.checkIntervalHours) || payload.checkIntervalHours < 1 || payload.checkIntervalHours > 72) {
+        this.renderUpdateConfig(this._updateConfig || { channel: payload.channel, checkIntervalHours: 6 }, t('检查间隔必须是 1–72 的整数小时。'));
+        return false;
+      }
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        setButtonLoading(saveBtn, t('保存中…'));
+      }
+      try {
+        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+        const headers = { 'Content-Type': 'application/json' };
+        if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
+        const resp = await fetch('/api/admin/update/config', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || `${t('保存失败 (')}${resp.status})`);
+        this._updateConfig = data;
+        this.renderUpdateConfig(data, t('自动更新设置已保存。'));
+        if (this._updateInfo) {
+          this._updateInfo.channel = data.channel;
+          this._updateInfo.autoInstall = data.autoInstall;
+        }
+        if (this._updateInfo && data.channel) {
+          this.checkForUpdate(false).catch(() => {});
+        }
+        return true;
+      } catch (err) {
+        this.renderUpdateConfig(this._updateConfig, err.message || t('保存失败'));
+        if (typeof Dialog !== 'undefined') {
+          await Dialog.alert(t('保存失败'), escapeHtml(err.message || t('网络错误')));
+        }
+        return false;
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          clearButtonLoading(saveBtn, t('保存自动更新设置'));
+        }
       }
     },
 
@@ -116,7 +207,11 @@
         this.setUpdateProgress(false);
 
         if (interactive) {
-          if (data.hasUpdate) {
+          if (data.noReleaseForChannel) {
+            if (typeof Dialog !== 'undefined') {
+              await Dialog.alert(t('未找到可用版本'), t('当前更新渠道暂无符合条件的 Release，可尝试切换更新渠道。'));
+            }
+          } else if (data.hasUpdate) {
             if (typeof Dialog !== 'undefined') {
               await Dialog.alert(
                 t('发现新版本'),
@@ -160,6 +255,10 @@
       const checkedEl = document.getElementById('updateLastChecked');
       const hintEl = document.getElementById('updateCanApplyHint');
       const applyBtn = document.getElementById('updateApplyBtn');
+      const releaseLink = document.getElementById('updateReleaseLink');
+      const notesBox = document.getElementById('updateReleaseNotesBox');
+      const notesEl = document.getElementById('updateReleaseNotes');
+      const channelLabel = document.getElementById('updateChannelLabel');
 
       if (curEl) curEl.textContent = data.currentVersion ? `v${data.currentVersion}` : '-';
       const settingsVersion = document.getElementById('adminSettingsVersionLabel');
@@ -168,6 +267,9 @@
         latEl.textContent = data.latestVersion ? `v${data.latestVersion}` : '-';
         latEl.style.color = data.hasUpdate ? 'var(--status-info)' : '';
       }
+      if (channelLabel) {
+        channelLabel.textContent = data.channel === 'stable' ? t('正式版') : t('Beta 测试版');
+      }
       if (statusEl) {
         if (data.phase === 'error') {
           statusEl.textContent = t('更新失败');
@@ -175,7 +277,7 @@
         } else if (data.hasUpdate) {
           statusEl.textContent = t('有可用更新');
           statusEl.style.color = 'var(--status-info)';
-        } else if (data.latestVersion) {
+        } else if (data.latestVersion || data.phase === 'up_to_date') {
           statusEl.textContent = t('已是最新');
           statusEl.style.color = 'var(--status-success)';
         } else {
@@ -184,21 +286,46 @@
         }
       }
       if (checkedEl) {
-        checkedEl.textContent = data.lastCheckedAt
-          ? CRTime.formatTime(data.lastCheckedAt)
-          : '-';
+        checkedEl.textContent = data.lastCheckedAt ? CRTime.formatTime(data.lastCheckedAt) : '-';
       }
       if (hintEl) {
         if (data.canApply === false && data.reason) {
           hintEl.style.display = 'block';
           hintEl.textContent = data.reason;
+        } else if (data.packageAvailable === false && data.hasUpdate) {
+          hintEl.style.display = 'block';
+          hintEl.textContent = t('该 Release 未提供服务端直接运行更新包，请前往 GitHub Release 页面查看。');
         } else {
           hintEl.style.display = 'none';
           hintEl.textContent = '';
         }
       }
+      if (releaseLink) {
+        if (data.htmlUrl) {
+          releaseLink.href = data.htmlUrl;
+          releaseLink.style.display = '';
+        } else {
+          releaseLink.removeAttribute('href');
+          releaseLink.style.display = 'none';
+        }
+      }
+      if (notesBox && notesEl) {
+        const bodyText = String(data.body || '').trim();
+        if (bodyText) {
+          notesEl.textContent = bodyText.slice(0, 4000);
+          notesBox.style.display = 'block';
+        } else {
+          notesEl.textContent = '';
+          notesBox.style.display = 'none';
+        }
+      }
       if (applyBtn) {
-        applyBtn.disabled = !(data.hasUpdate && data.canApply !== false);
+        applyBtn.disabled = !(data.hasUpdate && data.canApply !== false && data.packageAvailable !== false);
+      }
+      if (this._updateConfig) {
+        const toggle = document.getElementById('updateAutoInstallToggle');
+        if (toggle && data.canApply === false) toggle.disabled = true;
+        else if (toggle && this._updateConfig.disabledByEnv) toggle.disabled = true;
       }
     },
 
@@ -210,7 +337,6 @@
       box.style.display = show ? 'block' : 'none';
       if (textEl && text != null) textEl.textContent = text;
       if (bar && progress != null) bar.style.width = `${Math.max(0, Math.min(100, progress))}%`;
-      // 错误样式
       if (show && progress === 0 && text && /失败|错误/.test(text)) {
         box.style.background = 'var(--alert-error-bg)';
         box.style.color = 'var(--alert-error-fg)';
@@ -236,7 +362,7 @@
         }
       }
 
-      if (this._updateInfo && this._updateInfo.canApply === false) {
+      if (this._updateInfo && (this._updateInfo.canApply === false || this._updateInfo.packageAvailable === false)) {
         const msg = this._updateInfo.reason || t('当前环境不支持一键更新');
         if (typeof Dialog !== 'undefined') {
           await Dialog.alert(t('无法更新'), escapeHtml(msg));
@@ -289,7 +415,6 @@
         this.setUpdateProgress(true, data.message || t('安装完成，正在重启…'), 95);
         await this._waitForServerRestart(data.toVersion || toVer);
       } catch (err) {
-        // 重启过程中 fetch 可能被中断，当作重启中处理
         const msg = err.message || String(err);
         if (/Failed to fetch|NetworkError|network|fetch|ECONNRESET|aborted/i.test(msg)) {
           this.setUpdateProgress(true, t('连接已断开，等待服务重启…'), 90);

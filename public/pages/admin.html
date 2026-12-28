@@ -1897,8 +1897,8 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-updates">版本与更新</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-updates" id="updateSection">
                                 <h2><span data-i18n="版本与更新">版本与更新</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="检查官方最新版本，并支持一键下载安装后自动重启（仅直接运行部署可用）。">
-                                  检查官方最新版本，并支持一键下载安装后自动重启（仅直接运行部署可用）。
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="从 GitHub Releases 检查版本。可直接运行部署支持一键更新或开启自动更新（自动下载、SHA256 校验并重启）。">
+                                  从 GitHub Releases 检查版本。可直接运行部署支持一键更新或开启自动更新（自动下载、SHA256 校验并重启）。
                                 </span></p>
                                 <div class="stats-grid" style="margin-bottom:16px;">
                                   <div class="stat-card">
@@ -1919,6 +1919,36 @@
                                   </div>
                                 </div>
                                 <div id="updateCanApplyHint" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:12px;font-size:13px;color:var(--muted-foreground);"></div>
+                                <div id="updateAutoConfigBox" style="padding:14px 16px;border:1px solid var(--border);border-radius:10px;margin-bottom:16px;background:var(--card);">
+                                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                                    <label for="updateAutoInstallToggle" style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+                                      <input type="checkbox" id="updateAutoInstallToggle">
+                                      <span data-i18n="自动安装更新">自动安装更新</span>
+                                    </label>
+                                    <div style="font-size:12px;color:var(--muted-foreground);">
+                                      <span data-i18n="当前渠道">当前渠道</span>：<strong id="updateChannelLabel" data-i18n="Beta 测试版">Beta 测试版</strong>
+                                    </div>
+                                  </div>
+                                  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
+                                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted-foreground);">
+                                      <span data-i18n="更新渠道">更新渠道</span>
+                                      <select id="updateChannelSelect" class="input" style="min-width:150px;">
+                                        <option value="beta" data-i18n="Beta 测试版">Beta 测试版</option>
+                                        <option value="stable" data-i18n="正式版">正式版</option>
+                                      </select>
+                                    </label>
+                                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted-foreground);">
+                                      <span data-i18n="检查间隔（小时，1-72）">检查间隔（小时，1-72）</span>
+                                      <input type="number" id="updateIntervalInput" class="input" min="1" max="72" step="1" value="6" style="width:150px;">
+                                    </label>
+                                    <button type="button" class="blora-button" id="updateSaveConfigBtn" onclick="adminApp.saveUpdateConfig()" data-variant="secondary" data-size="sm"><span data-i18n="保存自动更新设置">保存自动更新设置</span></button>
+                                  </div>
+                                  <div id="updateConfigHint" style="font-size:12px;color:var(--muted-foreground);" data-i18n="当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。">当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。</div>
+                                </div>
+                                <div id="updateReleaseNotesBox" style="display:none;margin-bottom:14px;">
+                                  <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--muted-foreground);" data-i18n="Release 更新说明">Release 更新说明</div>
+                                  <pre id="updateReleaseNotes" style="max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;padding:10px 12px;background:var(--muted);border-radius:8px;margin:0;"></pre>
+                                </div>
                                 <div id="updateProgressBox" style="display:none;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;">
                                   <div id="updateProgressText"><span data-i18n="准备中…">准备中…</span></div>
                                   <div style="margin-top:8px;height:6px;background:#dbeafe;border-radius:3px;overflow:hidden;">
@@ -1928,6 +1958,7 @@
                                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                   <button type="button" class="blora-button" id="updateCheckBtn" onclick="adminApp.checkForUpdate(true)" data-variant="secondary"><span data-i18n="检查更新">检查更新</span></button>
                                   <button type="button" class="blora-button" id="updateApplyBtn" onclick="adminApp.applyUpdate()" disabled data-variant="primary"><span data-i18n="一键更新">一键更新</span></button>
+                                  <a class="blora-button" id="updateReleaseLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none;" data-variant="secondary"><span data-i18n="查看 GitHub Release">查看 GitHub Release</span></a>
                                 </div>
                               </div>
                     </section>
@@ -3981,7 +4012,7 @@
   <script src="/js/benchmark-ranking-config.js?v=unify-shell-20261225a" defer></script>
   <script src="/js/masking-config.js?v=masking-ui-20261224a" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
-  <script src="/js/admin/update.js?v=update-silent-20261221" defer></script>
+  <script src="/js/admin/update.js?v=github-update-20261228" defer></script>
   <script src="/js/features/settings/shell-controller.js?v=unify-20261224s" defer></script>
   <script src="/js/shared/feature-registry.js?v=unify-20261224q" defer></script>
   <script src="/js/shared/ui.js?v=pages-perf-20261226a" defer></script>

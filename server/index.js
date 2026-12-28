@@ -852,6 +852,7 @@ async function startServer(options = {}) {
       } catch (err) {
         Logger.warn(`[插件商店更新检测] 启动失败: ${err.message}`);
       }
+
       try {
         const { startQuotaScheduler } = require('./utils/provider-quota');
         startQuotaScheduler();
@@ -905,6 +906,15 @@ async function startServer(options = {}) {
       } catch (err) {
         Logger.warn(`[统计上报] 定时器启动失败: ${err.message}`);
       }
+    }
+  }
+
+  // 应用本体自动更新：严格由 backgroundTasks 控制启停，不依赖是否在本进程执行数据库迁移
+  if (backgroundTasks) {
+    try {
+      require('./utils/updater').start();
+    } catch (err) {
+      Logger.warn(`[自动更新调度] 启动失败: ${err.message}`);
     }
   }
 
@@ -1005,6 +1015,7 @@ function stopServer() {
     stopLoadedModule('./utils/message-analysis-store', 'stopMessageAnalysisWorker'),
     stopLoadedModule('./utils/stats-reporter', 'stopStatsReporter'),
     stopLoadedModule('./utils/plugin-store-updater', 'stop'),
+    stopLoadedModule('./utils/updater', 'stop'),
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
     stopLoadedModule('./utils/hook-notify', 'stopHookNotifyDigestScheduler'),
     stopLoadedModule('./utils/shortcut-scheduler', 'stopShortcutScheduler'),

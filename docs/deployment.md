@@ -59,21 +59,31 @@ Docker 镜像会从容器仓库拉取，无需手动管理程序文件。
 
 ## 〇点五、自动更新（直接运行）
 
-在 **直接运行（dist）** 部署下，管理员可在管理后台使用一键更新：
+版本检查统一基于 **GitHub Releases REST API**（默认仓库 `BloretCrew/CrewRouter`，支持预发布 semver 比较与 ETag 缓存）。在 **直接运行（dist）** 部署下，管理员可在管理后台使用一键更新或开启自动更新：
 
 1. 打开 **管理后台 → 系统设置 → 版本与更新**
-2. 点击 **检查更新**（也会在登录后台时静默检查；有新版本时顶部提示）
-3. 确认后点击 **一键更新**：自动从官方源下载安装包、覆盖程序文件并重启
+2. 点击 **检查更新**（登录后台时也会静默检查；有新版本时顶部提示，并提供 GitHub Release 链接）
+3. 更新方式：
+   - **一键更新**：手动点击后下载、校验并安装，随后重启（不受自动安装开关影响）。
+   - **自动安装更新**：开启「自动安装更新」开关并保存后，后台调度器按设定周期检查，发现新版本自动下载、校验、安装并重启。开关默认关闭（默认仅自动检查并提示）。同一版本自动安装连续失败 2 次后会自动熔断，避免反复重启，可修复原因后手动一键更新或换版本。
 
 | 项目 | 说明 |
 |------|------|
-| 版本接口 | `https://crewrouter.bloret.net/api/version` |
-| 更新包 | `https://crewrouter.bloret.net/api/updates/latest` |
-| 保留文件 | `config.json`、`node_modules`（依赖变更时会自动 `npm install`）、数据库 |
-| Docker | **不支持**容器内一键替换；请拉取新镜像后 `docker compose up -d` |
-| 环境变量 | `CR_UPDATE_VERSION_URL` / `CR_UPDATE_PACKAGE_URL` 可覆盖官方地址；`CR_DISABLE_AUTO_UPDATE=1` 禁用应用更新 |
+| 版本接口 | `https://api.github.com/repos/BloretCrew/CrewRouter/releases`（HTTP 请求 GitHub REST API，无需 gh CLI） |
+| 更新包资产 | Release 资产 `crewrouter-direct-<version>.tar.gz`（内含 `crewrouter-direct/dist/` 等程序文件） |
+| 完整性校验 | 强制下载 `SHA256SUMS-server.txt` 核对 SHA-256，缺失或不匹配拒绝安装 |
+| 更新渠道 | `beta`（默认，包含 Beta 预发布版与正式版）或 `stable`（仅正式版），可在后台切换 |
+| 检查周期 | `checkIntervalHours`（1–72 小时，默认 6 小时） |
+| 保留文件 | `config.json`、`.env`、`data`、`node_modules`（依赖变更时会自动 `npm install`） |
+| Docker | **不支持**容器内一键替换；仅检查并提示，请拉取新镜像后 `docker compose up -d` |
+| 环境变量 | `CR_UPDATE_GITHUB_REPO`（覆盖仓库 `owner/repo`）、`CR_UPDATE_GITHUB_TOKEN` 或 `GITHUB_TOKEN`（可选提高限额）、`CR_UPDATE_CHANNEL`（锁定渠道）、`CR_AUTO_UPDATE_ENABLED=0`（强制关闭自动安装）、`CR_DISABLE_AUTO_UPDATE=1`（禁用应用内更新） |
 
-更新包必须是 ZIP 格式，并直接包含可定位到 `server.js` 与 `package.json` 的程序目录；不支持 ZIP 内嵌 tar 包。下载上限为 32 MiB，更新 URL 必须是公网 HTTPS 且不能重定向。依赖发生变化时会调用 `npm install`，因此需要 Node.js 20 或更新版本及 npm registry 网络访问；失败时会尝试从 `dist/data/updates/backup-*` 回滚。
+更新包直接复用 GitHub Release 的 `.tar.gz` 资产，解压后需能定位到同时包含 `server.js` 与 `package.json` 的程序目录（如 `crewrouter-direct/dist`）。下载上限为 32 MiB；支持最多 5 跳重定向，但每跳必须是公网 HTTPS 且属于 GitHub / GitHubusercontent 白名单域名，跨域跳转不会携带令牌。解压拒绝路径穿越、符号链接与硬链接；覆盖 `server.js`、`model-trace-worker.js`、`public`、`lang`、`plugins`、`scripts`、`docs` 等程序文件并保留 `config.json` / `data` / `node_modules`。依赖变化时调用 `npm install`（需 Node.js 20+ 及 npm registry 网络访问）；安装失败会自动从 `dist/data/updates/backup-*` 回滚（默认保留最近 3 份备份）。源码运行、`CR_RUNTIME=desktop-local`（Desktop 内嵌服务）均不执行服务端自更新。
+
+管理接口（需管理员登录）：
+- `GET /api/admin/update/check`：立即检查 GitHub Releases（返回 `latestVersion`、`hasUpdate`、`channel`、`canApply`、`htmlUrl`、`body` 等）。
+- `GET /api/admin/update/status` / `GET /api/admin/update/config`：读取任务状态与自动更新配置。
+- `PUT /api/admin/update/config`：更新配置，JSON 字段 `autoInstall`（布尔）、`channel`（`beta`|`stable`）、`checkIntervalHours`（1–72 整数）。
 
 ---
 
