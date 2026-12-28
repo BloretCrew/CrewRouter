@@ -945,8 +945,8 @@ function renderDeviceShell(body, title = '设备授权', options = {}) {
   <script src="/js/liquid-glass.js?v=cr-liquid-55" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-52">
   <script src="/js/oauth-client-icon.js"></script>
-  <link rel="stylesheet" href="/css/fluent-icons.css?v=ui-polish-20261219">
-  <script src="/js/vendor/fluent-icons.js?v=ui-polish-20261219"></script>
+  <link rel="stylesheet" href="/css/fluent-icons.css?v=icons-stats-20261228a">
+  <script src="/js/vendor/fluent-icons.js?v=icons-stats-20261228a"></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-52">
   <link rel="stylesheet" href="/css/oauth-flow.css?v=oauth-flow-20261227">
 </head>
