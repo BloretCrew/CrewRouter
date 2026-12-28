@@ -251,7 +251,7 @@ router.post('/providers/:id/analyze-script-error', requireAuth, requireProviderM
       return res.status(400).json({ error: '缺少脚本内容或错误信息' });
     }
 
-    const prompt = `你是一个 JavaScript/Node.js 专家。请分析以下密钥刷新脚本的错误并给出修改建议。
+    const prompt = `读下面的密钥刷新脚本与报错，指出出错的行和原因；能改就给出完整可运行脚本。
 
 ## 脚本代码
 \`\`\`javascript
@@ -262,23 +262,17 @@ ${script}
 ${error}
 
 ## 脚本上下文
-这是一个用于自动刷新 API 密钥的脚本。脚本运行在一个沙箱环境中，上下文对象 ctx 包含：
+脚本运行在沙箱环境中，上下文对象 ctx 包含：
 - baseUrl: 供应商的基础 URL
 - providerId: 供应商 ID
 - providerName: 供应商名称
 - currentKey: 当前密钥
 - fetch: 全局 fetch 函数
 
-脚本应返回一个字符串（新密钥）或对象 { key: string, expiresIn?: number }。
-
-请：
-1. 分析错误原因
-2. 指出具体的问题代码行
-3. 给出修改建议
-4. 如果可以修复，给出完整的修复后代码`;
+脚本应返回一个字符串（新密钥）或对象 { key: string, expiresIn?: number }。`;
 
     const messages = [
-      { role: 'system', content: '你是 CrewRouter 密钥脚本分析助手，专门帮助用户调试和修复密钥刷新脚本。请用中文回复。' },
+      { role: 'system', content: '你是 CrewRouter 密钥脚本分析助手，帮助用户调试和修复密钥刷新脚本。请用中文回复。' },
       { role: 'user', content: prompt }
     ];
 
@@ -356,7 +350,7 @@ router.post('/providers/:id/fix-script', requireAuth, requireProviderManager, as
       return res.status(400).json({ error: '缺少脚本内容或错误信息' });
     }
 
-    const prompt = `你是一个 JavaScript/Node.js 专家。请根据以下信息修复密钥刷新脚本。
+    const prompt = `根据下面的原始脚本、报错和分析修复密钥刷新脚本。
 
 ## 原始脚本
 \`\`\`javascript
@@ -367,7 +361,7 @@ ${script}
 ${error}
 
 ${analysis ? `## AI 分析\n${analysis}\n\n` : ''}## 脚本上下文
-这是一个用于自动刷新 API 密钥的脚本。脚本运行在沙箱环境中，上下文对象 ctx 包含：
+脚本运行在沙箱环境中，上下文对象 ctx 包含：
 - baseUrl: 供应商的基础 URL
 - providerId: 供应商 ID
 - providerName: 供应商名称
@@ -376,7 +370,7 @@ ${analysis ? `## AI 分析\n${analysis}\n\n` : ''}## 脚本上下文
 
 脚本应返回一个字符串（新密钥）或对象 { key: string, expiresIn?: number }。
 
-请直接返回修复后的完整脚本代码，不要包含任何解释文字，只返回纯代码。`;
+只返回修复后的完整脚本代码，不要任何解释。`;
 
     const messages = [
       { role: 'system', content: '你是 CrewRouter 密钥脚本修复助手。只返回修复后的 JavaScript 代码，不要包含 markdown 代码块标记或任何解释。' },

@@ -709,7 +709,7 @@
               </select>
             </div>
             <div id="rgPreviewBox" class="rg-preview">${previewHtml}</div>
-            <div class="rg-editor__section-hint">${t('预览不会移动轮询游标，也不会调用意图分类器。')}</div>
+            <div class="rg-editor__section-hint">${t('预览不改动实际路由状态。')}</div>
           </div>
 
           <div class="rg-editor__actions">

@@ -21,7 +21,7 @@
 
 ---
 
-CrewRouter 是为团队精心打造的 AI 模型网关。供应商与用户之间相互隔离设计，用户可访问，但不可控制。它同时适用于个人使用。
+CrewRouter 是自托管的 AI 模型网关，供应商配置与用户访问分离。它同时适用于个人使用。
 
 CrewRouter 接受 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages，以及 Gemini `generateContent` 和 Interactions 请求，并将请求转发给配置的上游。模型别名和路由规则可在实例中配置。
 

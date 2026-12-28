@@ -325,7 +325,7 @@
         { label: t('测试当前 Team'), onClick: 'app.testAllCurrentTeamModels()' },
         { label: t('测试当前供应商'), onClick: 'app.testAllCurrentProviderModels()' },
         { type: 'divider' },
-        { label: this._libraryPingingAll ? t('检测中...') : t('一键检测连通性'), onClick: 'app.pingAllLibraryProviders()', disabled: !!this._libraryPingingAll },
+        { label: this._libraryPingingAll ? t('检测中...') : t('检测连通性'), onClick: 'app.pingAllLibraryProviders()', disabled: !!this._libraryPingingAll },
         { type: 'divider' },
         { label: this.libraryShowHidden ? t('隐藏已隐藏项') : t('显示已隐藏'), onClick: 'app.toggleLibraryShowHidden()' },
         ...(this.libraryShowHidden && hiddenCount > 0 ? [{ label: t('清除隐藏'), onClick: 'app.clearLibraryHidden()' }] : []),

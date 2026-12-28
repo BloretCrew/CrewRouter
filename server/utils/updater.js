@@ -1039,7 +1039,7 @@ exec "$NODE_BIN" "$ENTRY" >> "$LOG_FILE" 2>&1
 
     try {
       if (!runtime.canApply) {
-        throw Object.assign(new Error(runtime.reason || '当前环境不支持一键更新'), { statusCode: 400 });
+        throw Object.assign(new Error(runtime.reason || '当前环境不支持安装更新'), { statusCode: 400 });
       }
       const check = await checkForUpdate({ force: true });
       if (!check.hasUpdate) {

@@ -1450,7 +1450,7 @@
               <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></span>
               <span class="suite-item-body">
                 <span class="suite-item-head"><strong>CrewRouter CLI</strong><span class="suite-item-tag">cr / TUI</span></span>
-                <small><span data-i18n="终端命令行与全屏 TUI，支持一键接入本地 Harness">终端命令行与全屏 TUI，支持一键接入本地 Harness</span></small>
+                <small><span data-i18n="终端命令行与全屏 TUI，支持接入本地 Harness">终端命令行与全屏 TUI，支持接入本地 Harness</span></small>
               </span>
               <span class="suite-item-arrow" aria-hidden="true">›</span>
             </button>
@@ -1949,7 +1949,7 @@
                           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
                             <div>
                               <h3 style="margin:0;font-size:16px;"><span data-i18n="AI 回复签名">AI 回复签名</span></h3>
-                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="总开关关闭时，所有 API Key 都不会注入签名；修改开关立即保存，编辑模板后自动保存。">总开关关闭时，所有 API Key 都不会注入签名；修改开关立即保存，编辑模板后自动保存。</span></p>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="总开关关闭时不注入签名；开关改动即时保存，模板改动自动保存。">总开关关闭时不注入签名；开关改动即时保存，模板改动自动保存。</span></p>
                             </div>
                             <blora-switch id="apiSignatureToggle" aria-label="启用 AI 回复签名" data-i18n-aria-label="启用 AI 回复签名"></blora-switch>
                           </div>
@@ -2110,7 +2110,7 @@
                       <h4><span data-fluent-icon="eye-off-20-regular" data-fluent-size="16"></span><span data-i18n="不脱敏白名单">不脱敏白名单</span></h4>
                       <span class="masking-count-badge" id="maskingAllowCount">0</span>
                     </div>
-                    <p class="masking-help"><span data-i18n="白名单中的内容即使命中规则也不会脱敏，适合需要原样展示或讨论某个 Token 的场景。">白名单中的内容即使命中规则也不会脱敏，适合需要原样展示或讨论某个 Token 的场景。</span></p>
+                    <p class="masking-help"><span data-i18n="白名单内容不做脱敏。">白名单内容不做脱敏。</span></p>
                     <div class="masking-inline-form">
                       <input id="maskingAllowInput" class="input" type="text" placeholder="输入一个不脱敏的值">
                       <button type="button" id="maskingAddAllowBtn" class="blora-button" data-variant="secondary"><span data-i18n="添加">添加</span></button>
@@ -2142,7 +2142,7 @@
                   <div class="masking-preview-head">
                     <div>
                       <h4><span data-fluent-icon="sparkle-20-regular" data-fluent-size="18"></span><span data-i18n="脱敏测试工作台">脱敏测试工作台</span></h4>
-                      <p class="masking-help" data-i18n="粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不会保存，也不会影响线上请求。">粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不会保存，也不会影响线上请求。</p>
+                      <p class="masking-help" data-i18n="粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不保存。">粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不保存。</p>
                     </div>
                     <div class="masking-samples" role="group" aria-label="示例文本">
                       <button type="button" class="masking-sample" data-masking-sample="env"><span data-i18n=".env 片段">.env 片段</span></button>

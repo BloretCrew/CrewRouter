@@ -12,14 +12,14 @@ const { emptyJudgeAnalysis, parseJudgeAnalysis } = require('./judge-result');
 const { billingModel, billingAttempt } = require('./billing');
 
 // Judge 分析 Prompt 模板
-const JUDGE_PROMPT_TEMPLATE = `你是一个专业的 AI 输出分析专家。请分析以下多个 AI 模型对同一问题的回答，找出：
+const JUDGE_PROMPT_TEMPLATE = `比较多份回答，按下列字段输出 JSON；没有对应内容时给空数组：
 
 1. **共识点 (consensus)**: 所有或大多数模型都认同的观点
 2. **矛盾点 (contradictions)**: 模型之间存在分歧或矛盾的地方
 3. **盲点 (blind_spots)**: 大多数模型都忽略或未充分讨论的方面
 4. **独特洞见 (unique_insights)**: 某个模型提出的独特或创新性观点
 
-请以 JSON 格式输出分析结果，格式如下：
+JSON 格式：
 {
   "consensus": ["观点1", "观点2", ...],
   "contradictions": [

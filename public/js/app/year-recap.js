@@ -143,13 +143,13 @@
     _yearRecapPersona(summary) {
       if (!summary) return '';
       const peakHour = summary.peakHour?.hour;
-      if (peakHour != null && (peakHour >= 22 || peakHour <= 4)) return t('深宵筑梦者');
-      if (summary.streak >= 30) return t('全勤选手');
+      if (peakHour != null && (peakHour >= 22 || peakHour <= 4)) return t('夜间为主');
+      if (summary.streak >= 30) return t('连续 30 天');
       if (summary.topModel && summary.models.length > 1
-        && summary.topModel.requests / summary.requests >= 0.7) return t('专一选手');
-      if (summary.activeDays >= 100) return t('日常搭子');
-      if (summary.requests >= 1000) return t('高产创作者');
-      return t('持续创作者');
+        && summary.topModel.requests / summary.requests >= 0.7) return t('70% 请求用同一模型');
+      if (summary.activeDays >= 100) return t('活跃 100 天');
+      if (summary.requests >= 1000) return t('1000 次请求');
+      return t('持续使用');
     },
 
     async loadYearRecapCard(options = {}) {
@@ -603,9 +603,9 @@
       slides.push({
         id: 'farewell',
         html: `
-          <p class="yr-slide-kicker"><span class="yr-slide-kicker-icon" aria-hidden="true">${icon('sparkle-20-filled', 14)}</span><span>${esc(t('后会有期，明年见'))}</span></p>
+          <p class="yr-slide-kicker"><span class="yr-slide-kicker-icon" aria-hidden="true">${icon('sparkle-20-filled', 14)}</span><span>${esc(t('年度回顾 · {year}', { year }))}</span></p>
           <h2 class="yr-slide-title">${esc(t('你的 {year} 年度回顾', { year }))}</h2>
-          <p class="yr-slide-lead">${esc(t('这是你的 {year} 年度回顾：{persona}。感谢一路同行。', { year, persona }))}</p>
+          <p class="yr-slide-lead">${esc(t('{year} 年：{persona}。', { year, persona }))}</p>
           <p class="yr-slide-lead">${esc(leadText)}</p>
           <div class="yr-slide-actions">
             <button type="button" class="yr-viewer-cta" data-yr-action="stats"><span>${esc(t('查看完整统计'))}</span></button>

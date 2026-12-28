@@ -840,8 +840,8 @@
     },
 
     _signaturePreviewText(enabled, template) {
-      if (!enabled) return t('预览：签名已关闭，不会注入签名');
-      if (!String(template || '').trim()) return t('空模板：不会注入签名');
+      if (!enabled) return t('签名已关闭');
+      if (!String(template || '').trim()) return t('模板为空');
       return `${t('预览：')}${this._signaturePreviewExample(template)}`;
     },
 

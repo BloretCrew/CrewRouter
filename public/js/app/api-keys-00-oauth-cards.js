@@ -56,7 +56,7 @@
           this._setApiKeysSearchVisible(false);
           setBloraState('apiKeysList', 'empty');
           this._apiKeysDataSignature = signature;
-          setHTML(container, '<p style="text-align:center;color:var(--muted-foreground);padding:40px;">' + t('暂无 API 密钥，点击上方按钮一键创建') + '</p>');
+          setHTML(container, '<p style="text-align:center;color:var(--muted-foreground);padding:40px;">' + t('还没有 API Key') + '</p>');
           return;
         }
         this._setApiKeysSearchVisible(true);

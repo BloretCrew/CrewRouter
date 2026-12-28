@@ -245,7 +245,7 @@
       if (!listEl || !ctx) return;
       const queue = ctx.queue || [];
       if (!queue.length) {
-        setHTML(listEl, '<span class="kp-queue__empty">' + t('点击下方模型加入队列；拖拽调整顺序，第一项为首选') + '</span>');
+        setHTML(listEl, '<span class="kp-queue__empty">' + t('第一项为首选，可拖拽排序') + '</span>');
         return;
       }
       // 渲染前尽量把「只显示了 id」的项解析成可读名称
@@ -540,7 +540,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;">
             <div style="padding-right:16px;">
               <div style="font-size:14px;font-weight:500;">${t('启用 Fusion 综合提示')}</div>
-              <div id="fusionSynthesisPromptRisk" style="font-size:12px;color:${synthesisPromptEnabled ? 'var(--muted-foreground)' : 'var(--destructive)'};">${synthesisPromptEnabled ? t('开启时，Panel 仅作为不可信结构化参考，不会拼入 system prompt。') : t('关闭后会保留原始 Panel 内容，但内容未经净化，存在提示注入风险。')}</div>
+              <div id="fusionSynthesisPromptRisk" style="font-size:12px;color:${synthesisPromptEnabled ? 'var(--muted-foreground)' : 'var(--destructive)'};">${synthesisPromptEnabled ? t('开启时，Panel 输出仅作参考，不进入系统指令。') : t('关闭后会保留原始 Panel 内容，但内容未经净化，存在提示注入风险。')}</div>
             </div>
             <blora-switch id="fusionSynthesisPromptToggle" ${synthesisPromptEnabled ? 'checked' : ''} aria-label="${escapeHtml(t('启用 Fusion 综合提示'))}"></blora-switch>
           </div>
@@ -622,7 +622,7 @@
             const risk = document.getElementById('fusionSynthesisPromptRisk');
             if (risk) {
               risk.textContent = on
-                ? t('开启时，Panel 仅作为不可信结构化参考，不会拼入 system prompt。')
+                ? t('开启时，Panel 输出仅作参考，不进入系统指令。')
                 : t('关闭后会保留原始 Panel 内容，但内容未经净化，存在提示注入风险。');
               risk.style.color = on ? 'var(--muted-foreground)' : 'var(--destructive)';
             }
@@ -709,7 +709,7 @@
         const note = document.getElementById('keySignaturePolicyNote');
         if (note) note.textContent = this._keySignatureUserEnabled
           ? t('用户默认签名已开启；此 Key 可继承或单独关闭。')
-          : t('用户默认签名已关闭；所有 Key 均不会追加签名。打开用户默认签名后，此 Key 才能继承启用。');
+          : t('用户默认签名已关闭；此 Key 单独开启后生效。');
         document.getElementById('keySignatureSaveStatus').textContent = '';
         this._renderSignatureVariables();
         this.toggleKeySignatureMode();

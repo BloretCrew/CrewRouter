@@ -84,7 +84,7 @@
         id: 'cli',
         name: 'CrewRouter CLI',
         tag: 'cr / TUI',
-        summary: t('终端命令行与全屏 TUI，支持一键接入本地 Harness'),
+        summary: t('终端命令行与全屏 TUI，支持接入本地 Harness'),
         svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>',
         rows: [
           { label: t('安装 CLI'), code: 'npm install -g @bloret-crew/crewrouter@beta' },
@@ -93,7 +93,7 @@
         ],
         notes: [
           t('提供与网页端一致的全屏 TUI 控制台，以及非交互式 --json 输出模式。'),
-          t('支持在 TUI 的「接入 Harness」页面中探测并一键配置本地客户端。'),
+          t('支持在 TUI 的「接入 Harness」页面中探测并配置本地客户端。'),
         ],
         links: [
           { label: t('CLI 文档'), href: 'https://github.com/BloretCrew/CrewRouter/blob/main/docs/cli.md' },
@@ -293,7 +293,7 @@
               <pre class="suites-code-pre"><code>${esc(snippet.code)}</code></pre>
             </div>
             <div class="suites-group-row">
-              <span class="suites-row-key">${t('CLI 一键写入')}</span>
+              <span class="suites-row-key">${t('CLI 写入')}</span>
               <div class="suites-row-val">
                 <code>${esc(cliCmd)}</code>
                 <button type="button" class="blora-button blora-button--ghost" data-size="sm" data-copy-cli="1">${t('复制')}</button>

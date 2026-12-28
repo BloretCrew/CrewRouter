@@ -33,7 +33,7 @@ async fetchProviderModels(providerId) {
       const ok = await Dialog.confirm(
         t('清理所有已下架模型'),
          t('将依次从') + '<strong>' + t('每个供应商') + '</strong>' + t('拉取上游模型列表，对比后') + '<strong style="color:var(--destructive);">' + t('永久删除') + '</strong>' + t('本地已下架的模型记录（含 Team / API Key 绑定等关联数据）。') +
-          '<br><br>' + t('拉取失败的供应商会') + '<strong>' + t('跳过') + '</strong>' + t('（不会误删）。此操作可能耗时较长，且不可撤销。') + ',',
+          '<br><br>' + t('拉取失败的供应商会') + '<strong>' + t('跳过') + '</strong>' + t('。此操作可能耗时较长，且不可撤销。') + ',',
         { confirmText: t('开始清理'), danger: true }
       );
       if (!ok) return;

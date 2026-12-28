@@ -50,10 +50,10 @@
         ? `<a class="blora-button" href="${escapeHtml(data.htmlUrl)}" target="_blank" rel="noopener noreferrer" data-variant="secondary" data-size="sm">${t('前往 GitHub 下载')}</a>`
         : '';
       banner.innerHTML = `
-        <span>${t('发现新版本')} <strong>v${lat}</strong>${t('（当前 v')}${cur}${t('）。建议在系统设置中一键更新。')}</span>
+        <span>${t('发现新版本')} <strong>v${lat}</strong>${t('（当前 v')}${cur}${t('）。')}</span>
         <span style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="blora-button" onclick="adminApp.navigateTo('adminSettings')" data-variant="secondary" data-size="sm">${t('查看详情')}</button>
-          <button type="button" class="blora-button" id="bannerUpdateApplyBtn" onclick="adminApp.applyUpdate()" data-variant="primary" data-size="sm">${t('一键更新')}</button>
+          <button type="button" class="blora-button" id="bannerUpdateApplyBtn" onclick="adminApp.applyUpdate()" data-variant="primary" data-size="sm">${t('安装更新')}</button>
           ${linkHtml}
         </span>
       `;
@@ -62,7 +62,7 @@
       const applyBtn = document.getElementById('bannerUpdateApplyBtn');
       if (applyBtn && (data.canApply === false || data.packageAvailable === false)) {
         applyBtn.disabled = true;
-        applyBtn.title = data.reason || t('当前环境不支持一键更新');
+        applyBtn.title = data.reason || t('当前环境不支持安装更新');
       }
     },
 
@@ -215,7 +215,7 @@
             if (typeof Dialog !== 'undefined') {
               await Dialog.alert(
                 t('发现新版本'),
-                `${t('最新版本 ')}<strong>v${escapeHtml(data.latestVersion)}${'</strong>' + t('，当前 v')}${escapeHtml(data.currentVersion)}${t('。可点击「一键更新」安装。')}`
+                `${t('最新版本 ')}<strong>v${escapeHtml(data.latestVersion)}${'</strong>' + t('，当前 v')}${escapeHtml(data.currentVersion)}${t('。')}`
               );
             } else {
               alert(`${t('发现新版本 v')}${data.latestVersion}${t('（当前 v')}${data.currentVersion}）`);
@@ -363,7 +363,7 @@
       }
 
       if (this._updateInfo && (this._updateInfo.canApply === false || this._updateInfo.packageAvailable === false)) {
-        const msg = this._updateInfo.reason || t('当前环境不支持一键更新');
+        const msg = this._updateInfo.reason || t('当前环境不支持安装更新');
         if (typeof Dialog !== 'undefined') {
           await Dialog.alert(t('无法更新'), escapeHtml(msg));
         } else {
@@ -376,7 +376,7 @@
       let confirmed = true;
       if (typeof Dialog !== 'undefined') {
         confirmed = await Dialog.confirm(
-          t('确认一键更新'),
+          t('确认安装更新'),
           `${t('将下载并安装 ')}<strong>v${escapeHtml(toVer)}</strong>${t('，服务会短暂中断并自动重启。')}${'<br><br>' + t('配置文件 config.json 与数据库不会被覆盖。是否继续？')}`,
           { confirmText: t('开始更新'), cancelText: t('取消') }
         );
@@ -429,7 +429,7 @@
           }
           if (applyBtn) {
             applyBtn.disabled = false;
-            clearButtonLoading(applyBtn, t('一键更新'));
+            clearButtonLoading(applyBtn, t('安装更新'));
           }
           if (checkBtn) checkBtn.disabled = false;
           if (bannerBtn) bannerBtn.disabled = false;
@@ -511,7 +511,7 @@
       const checkBtn = document.getElementById('updateCheckBtn');
       if (applyBtn) {
         applyBtn.disabled = false;
-        clearButtonLoading(applyBtn, t('一键更新'));
+        clearButtonLoading(applyBtn, t('安装更新'));
       }
       if (checkBtn) checkBtn.disabled = false;
     }

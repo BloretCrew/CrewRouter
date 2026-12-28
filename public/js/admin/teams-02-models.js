@@ -204,10 +204,10 @@
                     </div>
                     <div class="model-library-provider-actions" onclick="event.stopPropagation()">
                       <button type="button" class="blora-button" style="padding:3px 8px;font-size:11px;"
-                        title="${t('一键启用该供应商下全部模型')}"
+                        title="${t('启用全部')}"
                         onclick="adminApp.batchToggleTeamModelsByProvider('${safeProviderKey}', true)" data-variant="primary" data-size="sm">${t('全部启用')}</button>
                       <button type="button" class="blora-button" style="padding:3px 8px;font-size:11px;"
-                        title="${t('一键禁用该供应商下全部模型')}"
+                        title="${t('禁用全部')}"
                         onclick="adminApp.batchToggleTeamModelsByProvider('${safeProviderKey}', false)" data-variant="secondary" data-size="sm">${t('全部禁用')}</button>
                       <span class="provider-model-count" title="${countTitle}"
                         style="color:${countColor};font-weight:600;">${totalCount} ${t('个模型 ·')} ${enabledCount} ${t('启用')}</span>

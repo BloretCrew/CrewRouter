@@ -82,7 +82,7 @@
         { id: 'cost', label: t('累计积分'), desc: t('周期累计积分消耗') }
       ],
       cards: [
-        { id: 'cardRings', label: t('今日用量三环卡'), desc: t('核心三环进度与周期四格总计') },
+        { id: 'cardRings', label: t('今日用量三环卡'), desc: t('今日三环与周期总计') },
         { id: 'cardCompare', label: t('今日与昨日对比卡'), desc: t('实时脉冲曲线与日环比') },
         { id: 'cardScore', label: t('效率与 Token 构成卡'), desc: t('缓存命中/识别率及分段条') },
         { id: 'sideInsight', label: t('深度洞察与 Top 3'), desc: t('24 小时脉冲与周期峰值对比') },
@@ -102,7 +102,7 @@
         { id: 'cost', label: t('累计积分'), desc: t('全站累计积分消耗') }
       ],
       cards: [
-        { id: 'cardRings', label: t('今日用量三环卡'), desc: t('核心三环进度与全站四格总计') },
+        { id: 'cardRings', label: t('今日用量三环卡'), desc: t('今日三环与全站总计') },
         { id: 'cardCompare', label: t('今日与昨日对比卡'), desc: t('路由负载曲线与日环比') },
         { id: 'cardScore', label: t('客户端识别率卡片'), desc: t('识别率评分与来源分布条') },
         { id: 'sideInsight', label: t('供应商分布与 Top 3'), desc: t('主力供应商柱图与周期峰值') },
@@ -994,7 +994,7 @@
             <!-- Card 1: Triple Ring Summary + 4-Cell Totals -->
             ${hideCard('cardRings') ? '' : `<section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.dailyAction}">
-                <span>${esc(tr('核心用量与周期总计'))}</span>${chevronSvg()}
+                <span>${esc(tr('周期用量总计'))}</span>${chevronSvg()}
               </button>
               <div class="cr-health-card-main">
                 <div class="cr-health-card-metrics">
@@ -1493,7 +1493,7 @@
     const scoreTitle = useCache ? tr('Prompt 缓存命中') : tr('客户端识别率');
     const scorePct = useCache ? (totalPrompt > 0 ? (totalCached / totalPrompt) * 100 : 0) : idRate;
     const scoreValue = `${scorePct.toFixed(1)}%`;
-    const scoreStatusText = scorePct >= 60 ? tr('高效') : (scorePct >= 30 ? tr('良好') : tr('待提升'));
+    const scoreStatusText = scorePct >= 60 ? tr('≥60%') : (scorePct >= 30 ? tr('30–60%') : tr('<30%'));
 
     // Token composition segments
     const uncachedPrompt = Math.max(0, totalPrompt - totalCached);

@@ -506,8 +506,8 @@
               </div>
               <div class="model-test-batch-btn expand-dropdown" id="adminTestDropdown" style="display:inline-block;position:relative;">
                 <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.toggleTestDropdown(event)">
-                  <span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="一键测试">
-                  一键测试
+                  <span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="测试">
+                  测试
                   </span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="margin-left:2px;" aria-hidden="true"></span>
                 </button>
                 <div id="adminTestDropdownMenu" class="dropdown-menu" style="display:none;">
@@ -1334,7 +1334,7 @@
                   <table class="traffic-tab-table"><thead><tr><th data-i18n="路径">路径</th><th data-i18n="响应字节">响应字节</th></tr></thead><tbody id="trafficPaths"></tbody></table>
                 </div>
               </div>
-              <p class="traffic-tab-note" data-i18n="这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计。ESA 的缓存命中、TLS 和请求头不会到达源站，因此此数字不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。">这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计。ESA 的缓存命中、TLS 和请求头不会到达源站，因此此数字不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。</p>
+              <p class="traffic-tab-note" data-i18n="这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计，不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。">这里只统计 CrewRouter 源站实际写出的响应内容，按压缩后字节计，不能直接等同于 ESA 流量包消耗。公网状态由每 5 分钟一次的 /api/version 探测得出，可发现 ESA 边缘返回 429，但云端账单明细仍以 ESA 控制台为准。</p>
             </div>
           </div>
 
@@ -1897,8 +1897,8 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-updates">版本与更新</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-updates" id="updateSection">
                                 <h2><span data-i18n="版本与更新">版本与更新</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="从 GitHub Releases 检查版本。可直接运行部署支持一键更新或开启自动更新（自动下载、SHA256 校验并重启）。">
-                                  从 GitHub Releases 检查版本。可直接运行部署支持一键更新或开启自动更新（自动下载、SHA256 校验并重启）。
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="从 GitHub Releases 检查版本。直接运行部署可安装更新或开启自动更新（自动下载、SHA256 校验并重启）。">
+                                  从 GitHub Releases 检查版本。直接运行部署可安装更新或开启自动更新（自动下载、SHA256 校验并重启）。
                                 </span></p>
                                 <div class="stats-grid" style="margin-bottom:16px;">
                                   <div class="stat-card">
@@ -1957,7 +1957,7 @@
                                 </div>
                                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                   <button type="button" class="blora-button" id="updateCheckBtn" onclick="adminApp.checkForUpdate(true)" data-variant="secondary"><span data-i18n="检查更新">检查更新</span></button>
-                                  <button type="button" class="blora-button" id="updateApplyBtn" onclick="adminApp.applyUpdate()" disabled data-variant="primary"><span data-i18n="一键更新">一键更新</span></button>
+                                  <button type="button" class="blora-button" id="updateApplyBtn" onclick="adminApp.applyUpdate()" disabled data-variant="primary"><span data-i18n="安装更新">安装更新</span></button>
                                   <a class="blora-button" id="updateReleaseLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none;" data-variant="secondary"><span data-i18n="查看 GitHub Release">查看 GitHub Release</span></a>
                                 </div>
                               </div>
@@ -2442,10 +2442,10 @@
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-retention">
                                 <h2 data-i18n="请求额度采集">请求额度采集</h2>
-                                <p data-i18n="每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。">每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。</p>
+                                <p data-i18n="异步采集不增加查询延迟；请求前后采集更精确但更慢。请求与周期追溯事实长期保留。">异步采集不增加查询延迟；请求前后采集更精确但更慢。请求与周期追溯事实长期保留。</p>
                                 <form id="requestQuotaConfigForm" class="settings-form">
                                   <div class="form-group"><blora-checkbox name="enabled" label="启用逐请求额度采集" checked data-i18n-label="启用逐请求额度采集"></blora-checkbox></div>
-                                  <div class="form-group"><label data-i18n="采集模式">采集模式</label><blora-select name="mode" value="async"><blora-option value="async"><span data-i18n="异步持久采集">异步持久采集</span></blora-option><blora-option value="strict"><span data-i18n="请求前后精细采集">请求前后精细采集</span></blora-option></blora-select></div>
+                                  <div class="form-group"><label data-i18n="采集模式">采集模式</label><blora-select name="mode" value="async"><blora-option value="async"><span data-i18n="异步持久采集">异步采集</span></blora-option><blora-option value="strict"><span data-i18n="请求前后精细采集">请求前后采集</span></blora-option></blora-select></div>
                                   <div class="form-group"><label for="quotaConfig_reconciliation_seconds" data-i18n="对账等待秒数">对账等待秒数</label><input class="input" type="number" id="quotaConfig_reconciliation_seconds" name="reconciliation_seconds" min="0" max="86400" step="1" value="60" required></div>
                                   <div class="form-group"><label for="quotaConfig_max_tries" data-i18n="最大采集尝试次数">最大采集尝试次数</label><input class="input" type="number" id="quotaConfig_max_tries" name="max_tries" min="1" max="20" step="1" value="5" required></div>
                                   <div class="form-group"><label for="quotaConfig_worker_interval_ms" data-i18n="队列处理间隔（毫秒）">队列处理间隔（毫秒）</label><input class="input" type="number" id="quotaConfig_worker_interval_ms" name="worker_interval_ms" min="500" max="60000" step="1" value="2000" required></div>
@@ -2624,7 +2624,7 @@
                       <h4><span data-fluent-icon="eye-off-20-regular" data-fluent-size="16"></span><span data-i18n="不脱敏白名单">不脱敏白名单</span></h4>
                       <span class="masking-count-badge" id="maskingAllowCount">0</span>
                     </div>
-                    <p class="masking-help"><span data-i18n="白名单中的内容即使命中规则也不会脱敏，适合需要原样展示或讨论某个 Token 的场景。">白名单中的内容即使命中规则也不会脱敏，适合需要原样展示或讨论某个 Token 的场景。</span></p>
+                    <p class="masking-help"><span data-i18n="白名单内容不做脱敏。">白名单内容不做脱敏。</span></p>
                     <div class="masking-inline-form">
                       <input id="maskingAllowInput" class="input" type="text" placeholder="输入一个不脱敏的值">
                       <button type="button" id="maskingAddAllowBtn" class="blora-button" data-variant="secondary"><span data-i18n="添加">添加</span></button>
@@ -2656,7 +2656,7 @@
                   <div class="masking-preview-head">
                     <div>
                       <h4><span data-fluent-icon="sparkle-20-regular" data-fluent-size="18"></span><span data-i18n="脱敏测试工作台">脱敏测试工作台</span></h4>
-                      <p class="masking-help" data-i18n="粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不会保存，也不会影响线上请求。">粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不会保存，也不会影响线上请求。</p>
+                      <p class="masking-help" data-i18n="粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不保存。">粘贴任意文本，实时查看哪些内容会被识别和替换。仅用于预览，不保存。</p>
                     </div>
                     <div class="masking-samples" role="group" aria-label="示例文本">
                       <button type="button" class="masking-sample" data-masking-sample="env"><span data-i18n=".env 片段">.env 片段</span></button>
@@ -3430,8 +3430,8 @@
                 <button type="button" class="blora-button" onclick="adminApp.applyTestUserAgentPreset('providerTestUserAgent','deepseek-harness/0.1.0 (+https://github.com/deepseek-ai/deepseek-harness)')" data-variant="secondary" data-size="sm">DeepSeek</button>
                 <button type="button" class="blora-button" onclick="adminApp.applyTestUserAgentPreset('providerTestUserAgent','')" data-variant="secondary" data-size="sm"><span data-i18n="清空">清空</span></button>
               </div>
-              <small style="color:var(--muted-foreground);margin-top:6px;display:block;"><span data-i18n="测试该供应商下任意模型时，将使用此 User-Agent 请求上游。留空则不发送自定义 UA。不影响正式业务转发。">
-                测试该供应商下任意模型时，将使用此 User-Agent 请求上游。留空则不发送自定义 UA。不影响正式业务转发。
+              <small style="color:var(--muted-foreground);margin-top:6px;display:block;"><span data-i18n="测试该供应商下任意模型时，将使用此 User-Agent 请求上游。留空则不发送自定义 UA。">
+                测试该供应商下任意模型时，将使用此 User-Agent 请求上游。留空则不发送自定义 UA。
               </span></small>
             </div>
           </div>

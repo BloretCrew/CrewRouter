@@ -16,8 +16,8 @@
       const template = document.getElementById('keySignatureTemplate').value.trim() || inherited.template;
       if (!this._keySignatureUserEnabled && mode !== 'disable') {
         preview.textContent = mode === 'enable'
-          ? t('预览：Key 强制开启，但用户总开关关闭，因此不会注入签名。')
-          : t('预览：用户默认签名已关闭，不会注入签名；需要先在用户设置中开启。');
+          ? t('签名未启用：用户总开关已关闭')
+          : t('签名未启用：用户默认签名已关闭');
         return;
       }
       preview.textContent = this._signaturePreviewText(enabled, template);

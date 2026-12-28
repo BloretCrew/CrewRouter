@@ -177,7 +177,7 @@ test('年度统计聚合：活跃日、连续天数、最忙星期、模型、�
   assert.equal(s.topSource.request_source, 'claude_code');
   assert.equal(s.peakHour.hour, 23);
   assert.equal(s.cacheRate, 50);
-  assert.equal(app._yearRecapPersona(s), '深宵筑梦者');
+  assert.equal(app._yearRecapPersona(s), '夜间为主');
 });
 
 test('宽松激活：单日一次请求即可成卡，无请求则隐藏', () => {
@@ -192,7 +192,7 @@ test('宽松激活：单日一次请求即可成卡，无请求则隐藏', () =>
   assert.equal(minimal.summary.topModel, null);
   assert.equal(minimal.summary.topSource, null);
   assert.equal(minimal.summary.peakHour, null);
-  assert.equal(app._yearRecapPersona(minimal.summary), '持续创作者');
+  assert.equal(app._yearRecapPersona(minimal.summary), '持续使用');
   const { app: app2 } = createApp();
   const built2 = app2._yearRecapBuild(2026, {
     summary: { total_requests: 2, total_tokens: 20 },

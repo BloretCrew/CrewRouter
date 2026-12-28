@@ -239,15 +239,15 @@
     return {
       forYou: {
         id: 'forYou',
-        title: tr('智能洞察'),
-        desc: tr('个性化使用建议与分布快捷入口'),
+        title: tr('速览'),
+        desc: tr('今日对比与分布快捷入口'),
         isIconOnly: true,
         icon: `<span class="m-ios27-pill__sparkle" aria-hidden="true"><span data-fluent-icon="sparkle-20-filled" data-fluent-size="18"></span></span>`
       },
       overview: {
         id: 'overview',
         title: tr('概览'),
-        desc: tr('三环活跃度、今日对比与核心指标'),
+        desc: tr('三环活跃度、今日对比与主要指标'),
         value: `${d.todayReqs.toLocaleString()} ${tr('次')}`,
         icon: miniRingsSvg(reqRatio, tokRatio, thirdRatio)
       },
@@ -777,7 +777,7 @@
 
     return `
       <section class="m-ios27-stage">
-        <h2 class="m-ios27-headline m-ios27-headline--left">${esc(tr('智能洞察'))}</h2>
+        <h2 class="m-ios27-headline m-ios27-headline--left">${esc(tr('速览'))}</h2>
         <div class="m-ios27-foryou-kicker">
           <span>
             <span data-fluent-icon="person-16-filled" data-fluent-size="14" aria-hidden="true"></span>

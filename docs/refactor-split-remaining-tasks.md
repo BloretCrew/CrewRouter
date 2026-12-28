@@ -30,15 +30,15 @@
 ### 收尾状态（2026-11-30）
 
 - [x] P1 + P2 拆分项全部完成；最后 4 个超长前端部件已继续拆分为按序加载的主题部件。
-- [x] `public/js` + `server` 产品 JavaScript 文件中，≥1000 行文件数为 0。
+- [x] 2026-11-30 收尾时 `public/js` + `server` 产品 JavaScript 文件中，≥1000 行文件数为 0。2026-12-28 复查：该断言已不成立，`public/js` + `server` 仍有 29 个 ≥1000 行文件（最大 `public/js/blora-agent.js` 6659 行）。
 - [x] `frontend-source.js` 按同名前缀编号部件排序还原；已逐方法比较 4 组拆分前后的方法数量、内容与顺序。
 - [x] 更新 Console/Admin 页面脚本装配与 `docs/ARCHITECTURE.md` 目录树。
 - [x] 新增部件 `node --check`、`test-instance-edition.js`、`test-policy-routes-static.js`、SDK 生成检查通过；服务端 esbuild bundle 成功。
-- [x] `/console`、`/admin` 真实页面路由全量无头浏览器巡检完成：34 个页面路由 × 2 主题 × 桌面/移动，共 136 组合；报告 `/tmp/cr-all-console-admin-verified/results.json`。
+- [x] `/console`、`/admin` 真实页面路由全量无头浏览器巡检完成：34 个页面路由 × 2 主题 × 桌面/移动，共 136 组合（临时报告未随仓库保留）。
 - [x] 浏览器报告确认 0 个未捕获运行时异常、0 个源文件变化，所有桌面导航激活状态断言通过。测试器已改为读取实际渲染的 Blora SidebarNav 链接、排除无效 hash 路由，并修复动态 DOM 样式取证竞态。
-- [x] Console/Admin 全路由真实页面验收通过：34 路由 × 明暗主题 × 桌面 1440px/移动 390px，共 136 组合；最终逐项合并报告 `/tmp/cr-multiedit-audit-merged/results.json` 为 1294 项断言通过、0 断言失败、0 运行错误、0 HTTP 错误、0 未捕获异常、0 源文件变化，包含 184 张截图。报告由初跑、恢复跑及针对只读 2FA/passkey/Agent 列表 API 空态 fixture 的 12 项定向复跑合并；只保留所有断言通过且无运行错误的每个组合。API Key 创建/删除 UI mutation 专项仍为四组合 62 项全通过。
+- [x] Console/Admin 全路由真实页面验收通过：34 路由 × 明暗主题 × 桌面 1440px/移动 390px，共 136 组合；最终逐项合并报告为 1294 项断言通过、0 断言失败、0 运行错误、0 HTTP 错误、0 未捕获异常、0 源文件变化，包含 184 张截图。报告由初跑、恢复跑及针对只读 2FA/passkey/Agent 列表 API 空态 fixture 的 12 项定向复跑合并；只保留所有断言通过且无运行错误的每个组合。API Key 创建/删除 UI mutation 专项仍为四组合 62 项全通过。
 - [x] 修复 Agent Chat 移动 composer 中 Blora 选择器最小宽度溢出；为 Admin Blora 2.0.8 动态图标增加 hydration；浏览器检查器改为真实页面 DOM、图标版本和领域表面断言，并支持从已保存结果续跑及清理错误容忍。
-- [x] 插件主题 CSS/令牌及真实运行时校准通过：独立 Chrome/CDP 加载生产 `plugin-runtime.js`、官方 Blora 基础/调色板 tokens 和 7 种现有插件主题，通过 `CrewThemes.apply()` 验证 CSS 规则实际命中、限定 class、计算主色/画布色及零运行时异常；当前报告 `/tmp/cr-theme-runtime-final/results.json` 为 7 主题、29 项通过、0 失败、0 异常、无源文件变化。校准发现并修复 `plugin-runtime.js` 的 class 转换次序错误，该问题此前使 `<pluginId>/<themeId>` 主题 class 与主题 CSS 的 `pluginId__themeId` 选择器不匹配。此门仅证明主题运行时 CSS/token 应用，不能替代 Console/Admin 全路由视觉验收。
+- [x] 插件主题 CSS/令牌及真实运行时校准通过：独立 Chrome/CDP 加载生产 `plugin-runtime.js`、官方 Blora 基础/调色板 tokens 和 7 种现有插件主题，通过 `CrewThemes.apply()` 验证 CSS 规则实际命中、限定 class、计算主色/画布色及零运行时异常；当前报告为 7 主题、29 项通过、0 失败、0 异常、无源文件变化。校准发现并修复 `plugin-runtime.js` 的 class 转换次序错误，该问题此前使 `<pluginId>/<themeId>` 主题 class 与主题 CSS 的 `pluginId__themeId` 选择器不匹配。此门仅证明主题运行时 CSS/token 应用，不能替代 Console/Admin 全路由视觉验收。
 - [x] 全路由恢复验收结束：第一轮因宿主机并发 Chrome 负载有 26 个 CDP timeout；修复续跑逻辑后在独占 CDP 会话重跑 61 个失败/中断组合，全部通过。另为设置和 Agent 图片/管理页的只读请求增加空数据 demo fixture，精准复跑对应 12 组合，0 HTTP 错误；最终合并报告逐项覆盖矩阵完整且不含失败行。
 - [x] 修复浏览器续跑筛选：只跳过没有运行时/清理错误且全部断言通过的组合；失败及中断行会重新调度。`test-blora-plugin-bootstrap.js` 覆盖此续跑不变量。
 - [x] 修复 Console 模型额度长小数显示；移动端额度数字允许换行。`node --check public/js/app/model-library-04-render-1.js`、SDK 生成检查及策略路由静态检查通过。
@@ -159,7 +159,7 @@
 
 `server/fusion/synthesizer.js`（994）、`server/demo/routes.js`（986）、`server/db/migrations/base.js`（983，已按 33 个迁移注释分段，可直接一拆多）、`public/js/blora-agent.js`（976）、`server/utils/crewrouter-command.js`（949）、`server/utils/usage-agg.js`（930）、`server/routes/oauth.js`（928）、`public/js/app/my-team-models.js`（900）、`server/routes/playground.js`（883）、`server/routes/gateway/bridge-responses.js`（852）、`server/utils/updater.js`（842）、`public/js/liquid-glass.js`（832）、`server/demo/data.js`（831）、`public/js/admin-model-library.js`（829）、`server/proxy-pool.js`（825）、`server/utils/agent-tools.js`（818）、`public/js/app/my-upstream.js`（816）、`public/js/plugin-runtime.js`（807）
 
-`server/index.js`（990）剩余内容为中间件装配与静态路由，属于入口职责，建议保留不再拆。
+`server/index.js`（2026-12-28 复查 1067 行）剩余内容为中间件装配与静态路由，属于入口职责，建议保留不再拆。
 
 ---
 
