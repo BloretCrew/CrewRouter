@@ -95,6 +95,7 @@ module.exports = [
   ['dismiss', 16, 'regular'],
   ['dismiss', 20, 'regular'],
   ['dismiss_circle', 16, 'regular'],
+  ['dismiss_circle', 20, 'regular'],
   ['document', 16, 'regular'],
   ['document_text', 20, 'regular'],
   ['edit', 16, 'regular'],
