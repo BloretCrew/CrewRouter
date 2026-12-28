@@ -77,8 +77,8 @@ if (!npmPublish || !npmPublish.needs.includes('npm-beta-candidate') || !npmPubli
 if (beta.jobs['npm-beta-publish'].steps.find(step => step.uses === 'actions/download-artifact@v4')?.with?.name !== 'crewrouter-27-beta-npm-candidates-${{ github.sha }}') throw new Error('npm publish must download candidate tarballs from this workflow run');
 if (beta.jobs['github-release-manual']) throw new Error('GitHub pre-release must have a single tag-triggered creator; do not duplicate it in manual publish');
 if (!beta.jobs.server.if?.includes('inputs.dry_run')) throw new Error('Manual beta dry-run must build the server asset as well as Desktop and npm candidates');
-const electronGate = beta.jobs.gate.steps.find(step => step.name === 'Desktop behavior, sandboxed launcher and syntax');
-if (!electronGate?.run?.includes('chown root node_modules/electron/dist/chrome-sandbox') || !electronGate.run.includes('chmod 4755 node_modules/electron/dist/chrome-sandbox') || electronGate.run.includes('--no-sandbox')) throw new Error('Electron launcher gate must retain sandbox and configure the isolated SUID helper');
+const electronGate = beta.jobs.gate.steps.find(step => step.name === 'Desktop Rust, contract, syntax and WebKitGTK smoke gate');
+if (!electronGate?.run?.includes('cargo test --manifest-path src-tauri/Cargo.toml --workspace') || !electronGate.run.includes('CREWROUTER_DESKTOP_SMOKE=1 xvfb-run -a') || !electronGate.run.includes('CR_TAURI_SMOKE_OK') || electronGate.run.includes('--no-sandbox')) throw new Error('Tauri desktop gate must run Rust tests and the WebKitGTK smoke check without disabling sandbox');
 const sdkOperations = JSON.parse(await readFile('sdk/contract/operations.json', 'utf8')).operations.filter(operation => operation.sdkStatus !== 'excluded');
 for (const openapiPath of ['sdk/contract/openapi.json', 'docs/api/openapi.json']) {
   const openapi = JSON.parse(await readFile(openapiPath, 'utf8'));

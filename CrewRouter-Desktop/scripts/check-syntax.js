@@ -7,12 +7,13 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
-const targets = ['src', 'scripts', 'test'];
+const targets = ['src', 'scripts', 'test', 'src-tauri'];
+const SKIP_DIRS = new Set(['vendor', 'node_modules', 'target', 'gen', 'resources', 'binaries']);
 const files = [];
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) { if (entry.name !== 'vendor' && entry.name !== 'node_modules') walk(full); }
+    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) walk(full); }
     else if (entry.isFile() && entry.name.endsWith('.js')) files.push(full);
   }
 }

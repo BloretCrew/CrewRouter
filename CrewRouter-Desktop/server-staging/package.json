@@ -9,6 +9,7 @@
     "@simplewebauthn/server": "13.3.3",
     "axios": "1.20.0",
     "bcryptjs": "2.4.3",
+    "compression": "1.8.2",
     "connect-pg-simple": "9.0.1",
     "dotenv": "16.6.1",
     "exceljs": "4.4.0",

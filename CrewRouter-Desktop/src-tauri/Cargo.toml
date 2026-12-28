@@ -1,0 +1,53 @@
+[package]
+name = "crewrouter-desktop"
+version = "27.0.0-beta.6"
+description = "CrewRouter Desktop native shell (Tauri v2)"
+edition = "2021"
+build = "build.rs"
+
+[lib]
+name = "crewrouter_desktop_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "crewrouter-desktop"
+path = "src/main.rs"
+
+[features]
+default = ["local"]
+local = []
+
+[build-dependencies]
+tauri-build = { version = "2.4", features = [] }
+
+[dependencies]
+tauri = { version = "2.8", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-process = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies"] }
+url = "2"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+hex = "0.4"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+async-trait = "0.1"
+libc = "0.2"
+
+crewrouter-client-config = { path = "crates/client-config" }
+crewrouter-local-runtime = { path = "crates/local-runtime" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[workspace]
+members = [".", "crates/client-config", "crates/local-runtime"]
+resolver = "2"

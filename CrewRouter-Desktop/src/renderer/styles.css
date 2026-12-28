@@ -1,4 +1,4 @@
-/* Page composition only. Component chrome and tokens come from the vendored Blora package. */
+/* Page composition only. Visual skin, glass and tokens live in desktop-liquid.css. */
 @layer legacy, blora;
 @layer legacy {
 * { box-sizing: border-box; }
@@ -6,68 +6,76 @@
 button, a { -webkit-tap-highlight-color: transparent; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 }
-.launcher { display: flex; flex-direction: column; width: min(calc(100% - (2 * var(--blora-space-6))), 860px); min-height: 100vh; margin: 0 auto; padding: var(--blora-space-5) 0 var(--blora-space-4); }
-.launcher__header, .launcher__panel-head, .launcher__block-head { display: flex; align-items: center; justify-content: space-between; gap: var(--blora-space-4); }
-.launcher__header { min-height: 2.75rem; }
-.launcher__header-tools { display: inline-flex; align-items: center; gap: var(--blora-space-3); }
-.desktop-brand { display: inline-flex; align-items: center; gap: var(--blora-space-3); text-decoration: none; }
-.desktop-brand__icon { border-radius: var(--blora-radius-sm); }
+.launcher { display: flex; flex-direction: column; gap: 18px; width: min(calc(100% - 40px), 1040px); min-height: 100vh; margin: 0 auto; padding: 18px 0 28px; background: transparent; }
+.launcher__header, .launcher__panel-head, .launcher__block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.launcher__header { min-height: 44px; }
+.launcher__header-tools { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.desktop-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; min-width: 0; }
+.desktop-brand__icon { display: inline-flex; width: 34px; height: 34px; flex: none; overflow: hidden; }
 .desktop-brand__icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.desktop-brand strong { display: block; white-space: nowrap; }
-.launcher [data-fluent-icon] { display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.launcher [data-fluent-icon] svg { display: block; }
-.button-icon { display: inline-flex; align-items: center; }
-.desktop-eyebrow { margin: 0 0 var(--blora-space-2); }
-.launcher__inline-alert { display: block; margin-top: var(--blora-space-4); }
-.launcher__view { display: flex; flex-direction: column; gap: var(--blora-space-6); margin-top: var(--blora-space-6); }
-.launcher__hero h1 { max-width: 36rem; margin: 0; overflow-wrap: anywhere; }
-.launcher__lead { max-width: 44rem; margin: var(--blora-space-3) 0 0; }
-.launcher__block { display: grid; gap: var(--blora-space-3); }
-.launcher__block-head h2, .launcher__panel-head h2 { margin: 0; }
-.launcher__profiles { overflow: visible; position: relative; }
-/* 卡片的尺寸容器形成独立层叠上下文，展开菜单时提升整个连接列表。 */
-.launcher__profiles:has(.blora-dropdown[data-open]) { z-index: var(--blora-z-dropdown); }
+.desktop-brand strong { display: block; white-space: nowrap; font-size: 14px; font-weight: 650; letter-spacing: -.2px; }
+.launcher [data-lg-icon], .button-icon, .launcher__choice-icon, .launcher__choice-arrow, .launcher__profile-icon, .sidebar-item-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.lg-icon { display: block; flex: none; }
+.desktop-eyebrow { margin: 0 0 8px; }
+.launcher__inline-alert { display: block; margin: 0; }
+.launcher__view { display: flex; flex-direction: column; gap: 18px; margin: 0; }
+.launcher__paper { width: 100%; padding: 24px 26px; }
+.launcher__welcome-paper { display: grid; gap: 24px; }
+.launcher__hero h1 { max-width: 38rem; margin: 0; font-size: 28px; line-height: 1.18; letter-spacing: -.55px; overflow-wrap: anywhere; }
+.launcher__lead { max-width: 44rem; margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; }
+.launcher__block { display: grid; gap: 10px; }
+.launcher__block-head { min-height: 24px; }
+.launcher__block-head h2, .launcher__panel-head h2, .launcher__paper-title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.2px; }
+.launcher__saved-panel { display: grid; gap: 12px; }
+.launcher__profiles { position: relative; overflow: visible; margin: 0; padding: 0; display: grid; }
+.launcher__profiles:has(.blora-dropdown[data-open]) { z-index: 30; }
+.launcher__profile { position: relative; display: flex; align-items: center; gap: 14px; padding: 13px 12px; margin: 0 -12px; }
 .launcher__profile .blora-list__meta { min-width: 0; flex: 1; }
-.launcher__profile .blora-list__title { overflow-wrap: anywhere; }
-.launcher__profile { gap: var(--blora-space-4); }
-.launcher__profile-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.launcher__profile-icon svg { display: block; flex: none; }
-.launcher__profile .blora-list__title { display: flex; align-items: center; gap: var(--blora-space-2); flex-wrap: wrap; }
-.launcher__profile .blora-list__desc { overflow-wrap: anywhere; }
-.launcher__profile-actions { display: inline-flex; align-items: center; gap: var(--blora-space-2); flex: none; }
-.launcher__choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--blora-space-4); }
-.launcher__choice-list { display: grid; gap: var(--blora-space-3); }
-.launcher__choice { display: flex; align-items: center; width: 100%; min-height: 104px; height: auto; max-height: none; text-align: left; white-space: normal; }
-.launcher__choice-icon { display: inline-flex; flex: none; margin-right: var(--blora-space-4); }
-.launcher .launcher__choice-icon svg { width: 20px; height: 20px; }
-.launcher__choice-copy { display: grid; gap: var(--blora-space-1); min-width: 0; }
-.launcher__choice-arrow { margin-left: auto; padding-left: var(--blora-space-3); }
-.launcher__panel { width: 100%; }
-.launcher__panel h3 { margin: 0 0 var(--blora-space-4); }
+.launcher__profile .blora-list__title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; overflow-wrap: anywhere; }
+.launcher__profile .blora-list__desc { overflow-wrap: anywhere; margin-top: 3px; font-size: 12px; }
+.launcher__profile-icon { width: 38px; height: 38px; border-radius: 12px; }
+.launcher__profile-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.launcher__choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.launcher__choice-list { display: grid; gap: 10px; }
+.launcher__choice { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 14px; width: 100%; min-height: 96px; padding: 16px 18px; border: 0; text-align: left; white-space: normal; cursor: pointer; font: inherit; }
+.launcher__choice-copy { display: grid; gap: 5px; min-width: 0; }
+.launcher__choice-copy strong { font-size: 13.5px; font-weight: 600; letter-spacing: -.1px; }
+.launcher__choice-copy small { font-size: 12px; line-height: 1.5; }
+.launcher__panel { width: 100%; display: grid; gap: 16px; align-content: start; }
 .launcher__panel-head { align-items: flex-start; }
-.launcher__panel-head--bare { margin-bottom: calc(-1 * var(--blora-space-2)); }
-.launcher__panel--center { align-items: center; text-align: center; display: grid; justify-items: center; gap: var(--blora-space-4); }
-.launcher__panel--center h2 { margin: 0; }
-.launcher__panel--center blora-progress, .launcher__panel--center #progress-bar-wrap { display: block; width: min(100%, 28rem); }
+.launcher__panel--center { justify-items: center; text-align: center; padding-block: 40px; }
+.launcher__panel--center h2 { margin: 0; font-size: 18px; }
+.launcher__panel--center #progress-bar-wrap { display: block; width: min(100%, 28rem); }
 .launcher__panel--center blora-alert { display: block; width: min(100%, 32rem); text-align: left; }
 .launcher__panel--center blora-result { display: block; }
-.launcher__muted { max-width: 40rem; margin: var(--blora-space-3) 0 var(--blora-space-5); }
-.launcher__panel--center .launcher__muted { margin: 0; }
-.launcher__form { display: grid; gap: var(--blora-space-3); }
+#official-wait { display: grid; gap: 16px; justify-items: center; }
+#official-wait[hidden] { display: none !important; }
+.launcher__muted { max-width: 42rem; margin: 0; font-size: 13px; line-height: 1.6; }
+.launcher__form { display: grid; gap: 18px; }
 .launcher__form blora-field { display: block; }
-.launcher__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--blora-space-3); margin-top: var(--blora-space-3); }
+.launcher__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .launcher__actions--center { justify-content: center; }
-.launcher__form .launcher__actions .blora-button { min-width: 13rem; }
-.launcher__prefs { display: grid; gap: var(--blora-space-3); }
-.launcher__prefs blora-switch { display: block; }
-.launcher__pref-row { display: flex; align-items: center; justify-content: space-between; gap: var(--blora-space-4); padding-top: var(--blora-space-3); }
-.launcher__pref-row blora-select { width: min(100%, 12rem); }
+.launcher__actions--start { justify-content: flex-start; }
+.launcher__prefs { display: grid; gap: 0; padding: 4px 16px; border-radius: 18px; }
+.launcher__prefs blora-switch { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 13px 0; }
+.launcher__pref-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; }
+.launcher__pref-row blora-select { width: min(100%, 13rem); }
 .launcher__descriptions-wrap { container-type: inline-size; }
-.launcher__descriptions { table-layout: fixed; }
-.launcher__descriptions td { overflow-wrap: anywhere; }
-.launcher__output { display: block; min-height: 1.4rem; }
-.launcher__dialog-actions { display: flex; justify-content: flex-end; gap: var(--blora-space-3); }
-/* 关闭期间组件仍驻留顶层，按 open 属性淡出并等待过渡完成。 */
+.launcher__descriptions { table-layout: fixed; width: 100%; }
+.launcher__descriptions td, .launcher__descriptions th { overflow-wrap: anywhere; }
+.launcher__output { display: inline-block; min-height: 1.4rem; font-size: 12px; }
+.launcher__settings-head { padding-inline: 4px; }
+.launcher__settings-layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 22px; align-items: start; }
+.launcher__settings-sidebar { display: grid; gap: 12px; padding-top: 4px; }
+.launcher__settings-nav { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+.launcher__settings-tab { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
+.launcher__settings-caption { margin: 0; padding: 0 12px; font-size: 11.5px; line-height: 1.55; }
+.settings-tab-panel { display: grid; gap: 16px; align-content: start; }
+.settings-tab-panel[hidden] { display: none !important; }
+.launcher__section-desc { margin: -6px 0 0; font-size: 12.5px; line-height: 1.55; }
+.launcher__settings-group { display: grid; gap: 14px; }
+.launcher__settings-group--divider { padding-top: 20px; }
+.launcher__dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 :is(#confirm-dialog, #rename-dialog) {
   opacity: 0;
   transition: opacity 200ms ease, display 200ms allow-discrete, overlay 200ms allow-discrete;
@@ -84,23 +92,33 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 }
 #confirm-dialog #confirm-text { margin: 0; }
 #rename-dialog blora-field { display: block; }
-.desktop-fallback-message { margin: var(--blora-space-6) auto; width: min(680px, calc(100% - (2 * var(--blora-space-6)))); padding: var(--blora-space-5); }
+.desktop-fallback-message { margin: 24px auto; width: min(680px, calc(100% - 40px)); padding: 20px; }
+@media (max-width: 720px) {
+  .launcher__settings-layout { grid-template-columns: 1fr; gap: 14px; }
+  .launcher__settings-nav { padding: 4px; gap: 2px; }
+  .launcher__settings-tab { min-height: 34px; }
+  .launcher__settings-caption { display: none; }
+}
 @media (max-width: 700px) {
-  .launcher { width: min(calc(100% - (2 * var(--blora-space-4))), 560px); padding-top: var(--blora-space-3); }
-  .launcher__view { margin-top: var(--blora-space-5); gap: var(--blora-space-5); }
+  .launcher { width: min(calc(100% - 24px), 560px); padding-top: 12px; gap: 14px; }
+  .launcher__view { gap: 14px; }
+  .launcher__paper { padding: 20px 18px; }
+  .launcher__welcome-paper { gap: 20px; }
+  .launcher__hero h1 { font-size: 23px; }
   .launcher__choices { grid-template-columns: 1fr; }
-  .launcher__choice { min-height: 92px; }
+  .launcher__choice { min-height: 86px; }
   .launcher__profile { flex-wrap: wrap; }
   .launcher__header { flex-wrap: wrap; }
   .launcher__header-tools { flex-wrap: wrap; }
   .launcher__pref-row { flex-wrap: wrap; }
   .launcher__profile-actions { width: 100%; justify-content: flex-end; }
-  .launcher__actions { justify-content: stretch; }
-  .launcher__form .launcher__actions .blora-button { width: 100%; min-width: 0; }
+  .launcher__form .launcher__actions .blora-button { flex: 1 1 auto; }
 }
 @media (min-width: 701px) and (max-height: 720px) {
-  .launcher { padding-top: var(--blora-space-4); }
-  .launcher__view { margin-top: var(--blora-space-4); gap: var(--blora-space-4); }
-  .launcher__choice { min-height: 88px; }
+  .launcher { padding-top: 12px; gap: 14px; }
+  .launcher__view, .launcher__welcome-paper { gap: 16px; }
+  .launcher__paper { padding: 20px 24px; }
+  .launcher__hero h1 { font-size: 25px; }
+  .launcher__choice { min-height: 84px; padding-block: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .launcher, .launcher *, .launcher *::before, .launcher *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }

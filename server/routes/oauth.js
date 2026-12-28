@@ -37,6 +37,7 @@ const stepUp = require('../utils/oauth-step-up');
 const { accountScopes } = require('../utils/oauth-scopes');
 const { consumeRateLimit } = require('../utils/agent-connector-security');
 const { issueSession } = require('../services/account/session');
+const { issueTicket, consumeTicket } = require('../services/account/desktop-login-ticket');
 const asyncRoute = handler => (req, res, next) => handler(req, res, next).catch(next);
 
 const router = express.Router();
@@ -750,7 +751,35 @@ router.post('/oauth/desktop-session', async (req, res) => {
   await issueSession(req, user, { extras: { method: 'oauth_desktop' } });
   await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve()));
   Logger.info(`[OAuth授权] Desktop Web Session 已建立: user=${user.username}`);
-  res.json({ ok: true });
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, loginUrl: '/oauth/desktop-ticket?ticket=' + encodeURIComponent(issueTicket(user.id)) });
+});
+
+// Tauri WebView 跨平台写入 HttpOnly Cookie 无统一 API，改由目标站自己种 session cookie 后 302。
+router.get('/oauth/desktop-ticket', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  const sendInvalidPage = () => res.status(400)
+    .set('Content-Type', 'text/html; charset=utf-8')
+    .send('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>登录失败</title><body><p>登录票据无效或已过期，请回到 CrewRouter Desktop 重新登录。</p></body></html>');
+  try {
+    const ticket = req.query.ticket;
+    if (typeof ticket !== 'string' || !ticket || ticket.length > 128) return sendInvalidPage();
+    const userId = consumeTicket(ticket);
+    if (userId == null) return sendInvalidPage();
+    const userResult = await pool.query('SELECT id, username, email, avatar, is_admin, balance, refund_balance FROM users WHERE id = $1', [userId]);
+    const user = userResult.rows[0];
+    if (!user) return sendInvalidPage();
+    await issueSession(req, user, { extras: { method: 'oauth_desktop_ticket' } });
+    await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve()));
+    Logger.info(`[OAuth授权] Desktop 登录票据已兑换: user=${user.username}`);
+    return res.redirect(302, '/console');
+  } catch (error) {
+    Logger.error('[OAuth授权] Desktop 登录票据兑换失败:', error.message);
+    return res.status(500)
+      .set('Content-Type', 'text/html; charset=utf-8')
+      .send('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>登录失败</title><body><p>登录服务暂时不可用，请稍后重试。</p></body></html>');
+  }
 });
 
 // ---------- token 端点（机器调用，无 session） ----------

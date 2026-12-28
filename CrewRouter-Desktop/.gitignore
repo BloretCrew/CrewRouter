@@ -5,3 +5,9 @@ src/renderer/theme-assets/
 release/
 *.log
 .DS_Store
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/
+src-tauri/binaries/
+src-tauri/tauri.local.conf.json
+.cache/

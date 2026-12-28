@@ -17,6 +17,8 @@ const router = express.Router();
 const passport = config.passport || {};
 const localPassport = require('../utils/local-passport');
 const passportLoginState = require('../utils/passport-login-state');
+const { issueLocalDesktopTicket, consumeLocalDesktopTicket } = require('../services/local-desktop-session');
+const { ensureCsrfToken } = require('../middleware/csrf');
 const isLocal = () => process.env.CR_RUNTIME === 'desktop-local';
 
 const baseUrl = String(passport.baseUrl || 'https://passport.bloret.net').replace(/\/$/, '');
@@ -42,8 +44,8 @@ function normalizeOrigin(value) {
 
 function getRedirectUri(req) {
   if (isLocal()) {
-    localPassport.validateLocalToken(req);
-    return `${localPassport.localOrigin(req, config.app.port)}/auth/passport/callback`;
+    const origin = localPassport.validateLocalAccess(req, undefined, config.app.port);
+    return `${origin}/auth/passport/callback`;
   }
   const protocol = String(req.protocol || '').toLowerCase();
   const host = String(req.get('host') || '').trim();
@@ -104,7 +106,7 @@ async function verifyPassport(code) {
 
 router.get('/passport', async (req, res) => {
   try {
-    if (isLocal()) localPassport.validateLocalToken(req);
+    if (isLocal()) localPassport.validateLocalAccess(req, undefined, config.app.port);
     const { metadata } = require('../utils/instance-edition');
     const edition = await loadPersistedEdition(pool) || require('../config-loader').edition || 'personal';
     if (!metadata(edition, { runtime: process.env.CR_RUNTIME || 'server', authMode: await getAuthMode() }).auth.methods.includes('passport')) return res.redirect('/?error=passport_disabled');
@@ -150,12 +152,75 @@ router.get('/passport', async (req, res) => {
   } catch (err) { Logger.error('[PassPort] OAuth 入口失败:', err.message); res.status(err.code === 'LOCAL_PASSPORT_DENIED' ? 403 : 500).send(`PassPort 授权入口配置错误：${err.message}`); }
 });
 
+// 本地桌面会话票据（Tauri WebView 用 HttpOnly Cookie 会话替代客户端跨平台请求头注入）。
+// 非 Local 运行时一律 404。挂载在 /auth/passport/... 下（与 /auth/passport 登录入口同为未登录可达的 session 路由）。
+// CSRF 说明：Rust 后台 POST 签发接口时需带与 Host 同源的 Origin 头（reqwest 不自动带 Origin/Referer），
+// 服务端全局 csrfProtection 的 allowedOrigins 包含 requestOrigin(req) 因此同源 Origin 可正常放行；
+// redeem 为 GET 导航（SAFE_METHODS），WebView 顶层导航自动携带 SameSite=Lax 的 session Cookie。
+router.post('/passport/desktop-ticket', async (req, res) => {
+  if (!isLocal()) return res.sendStatus(404);
+  try {
+    // 只认请求头 token（且 validateLocalToken 内部已强制 loopback），禁止用 Cookie 无限签新票。
+    localPassport.validateLocalToken(req);
+    const origin = localPassport.localOrigin(req, config.app.port);
+    const ticket = issueLocalDesktopTicket(origin);
+    return res.set('Cache-Control', 'no-store')
+      .json({ ok: true, ticketUrl: `/auth/passport/desktop-ticket/redeem?ticket=${encodeURIComponent(ticket)}` });
+  } catch (error) {
+    return res.set('Cache-Control', 'no-store').status(error.code === 'LOCAL_PASSPORT_DENIED' ? 403 : 500).json({ error: error.message });
+  }
+});
+
+router.get('/passport/desktop-ticket/redeem', async (req, res) => {
+  if (!isLocal()) return res.sendStatus(404);
+  try {
+    if (!localPassport.isLoopbackAddress(req.socket?.remoteAddress)) {
+      throw Object.assign(new Error('仅允许本机访问'), { code: 'LOCAL_PASSPORT_DENIED' });
+    }
+    // localOrigin 同时校验 req.protocol === http、Host 为本机地址且端口等于 config.app.port。
+    const origin = localPassport.localOrigin(req, config.app.port);
+    const entry = consumeLocalDesktopTicket(req.query.ticket);
+    if (!entry || entry.origin !== origin) {
+      return res.set('Cache-Control', 'no-store').status(403).type('html')
+        .send('<!doctype html><meta charset="utf-8"><title>登录票据无效</title><p>本地桌面登录票据无效或已过期，请返回桌面应用重新打开。</p>');
+    }
+    // 在已有 express-session 上标记，不写 user；后续 /passport 的 regenerateSession 与登录后
+    // issueSession 的 sessionData 均已保留这两个字段，避免与 passport 流程冲突。
+    req.session.localDesktopAuthorized = true;
+    req.session.localDesktopOrigin = origin;
+    ensureCsrfToken(req); // 仅在没有 csrfToken 时生成，不覆盖已有 csrfToken
+    await persistSession(req);
+    return res.set('Cache-Control', 'no-store').redirect(302, '/');
+  } catch (error) {
+    return res.set('Cache-Control', 'no-store').status(error.code === 'LOCAL_PASSPORT_DENIED' ? 403 : 500).type('html')
+      .send('<!doctype html><meta charset="utf-8"><title>登录票据兑换失败</title><p>本地桌面登录票据兑换失败，请返回桌面应用重试。</p>');
+  }
+});
+
 router.get('/passport/cancel', async (req, res) => {
   if (!isLocal()) return res.sendStatus(404);
   try {
-    localPassport.validateLocalToken(req);
+    let viaSessionCookie = false;
+    let cookieOrigin = null;
+    try {
+      localPassport.validateLocalToken(req);
+    } catch (_) {
+      // 无有效请求头 token 时走 Cookie 会话鉴权（内部校验 loopback 与 origin）。
+      cookieOrigin = localPassport.validateLocalAccess(req, undefined, config.app.port);
+      viaSessionCookie = true;
+    }
     localPassport.cancelSession(req, config.app.sessionSecret);
-    await new Promise((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+    if (!viaSessionCookie) {
+      // Rust 持请求头 token 取消：保持原有销毁整个 session 语义；下次登录 Rust 会重新签发票据。
+      await new Promise((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+    } else {
+      // WebView 携 Cookie 取消：只撤销 OAuth state 并轮换 sessionID 防固定会话，同时保留
+      // localDesktopAuthorized 与 origin，避免取消后下次点登录因空 session 卡死。
+      await localPassport.regenerateSession(req);
+      req.session.localDesktopAuthorized = true;
+      req.session.localDesktopOrigin = cookieOrigin;
+      await persistSession(req);
+    }
     return res.sendStatus(204);
   } catch (error) {
     return res.status(error.code === 'LOCAL_PASSPORT_DENIED' ? 403 : 500).send('取消 PassPort 授权失败。');
@@ -166,7 +231,7 @@ async function localCallback(req, res) {
   let pending;
   let authenticatedSession = false;
   try {
-    localPassport.validateLocalToken(req);
+    localPassport.validateLocalAccess(req, undefined, config.app.port);
     const origin = localPassport.localOrigin(req, config.app.port);
     pending = localPassport.consumeState(req, origin);
     await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
@@ -216,9 +281,13 @@ async function localCallback(req, res) {
       throw error;
     } finally { client.release(); }
     localPassport.assertActive(pending);
+    // issueSession 内部会 regenerateSession 清空自定义字段，因此通过 sessionData 显式带回桌面信任标记。
+    const desktopSessionData = req.session?.localDesktopAuthorized === true && typeof req.session?.localDesktopOrigin === 'string'
+      ? { localDesktopAuthorized: true, localDesktopOrigin: req.session.localDesktopOrigin }
+      : {};
     await issueSession(req, user, {
       extras: { passportUsername: identity, needsPasswordSetup: false },
-      sessionData: { localPassportAuth: true },
+      sessionData: { localPassportAuth: true, ...desktopSessionData },
     });
     authenticatedSession = true;
     pending.sessionIds.add(req.sessionID);

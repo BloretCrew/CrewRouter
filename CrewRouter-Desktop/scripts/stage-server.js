@@ -21,7 +21,7 @@ function copyFile(relative) {
   fs.copyFileSync(from, to);
   if (relative === 'package.json') {
     const manifest = JSON.parse(fs.readFileSync(to, 'utf8'));
-    // Electron's embedded Node version cannot require the newer ESM-only proxy agents from this CommonJS bundle.
+    // The CommonJS server bundle runs under the pinned Node sidecar and cannot require ESM-only proxy agents.
     manifest.dependencies = { ...manifest.dependencies, 'https-proxy-agent': '^5.0.1', 'socks-proxy-agent': '^7.0.0', uuid: '^9.0.1' };
     fs.writeFileSync(to, `${JSON.stringify(manifest, null, 2)}\n`);
   }

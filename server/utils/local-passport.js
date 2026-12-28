@@ -17,6 +17,28 @@ function validateLocalToken(req, token = process.env.CR_LOCAL_TOKEN) {
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)) throw localError('仅允许本机访问');
 }
 
+function isLoopbackAddress(addr) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr);
+}
+
+// 桌面 WebView 登录票据会话校验：
+// 1. 优先走原 x-crewrouter-desktop-token 请求头校验（Rust 后台或旧客户端）；
+// 2. 请求头缺失或错误时，回退到同源 HttpOnly session Cookie 中的 localDesktopAuthorized 标记，
+//    并强制 loopback、origin 与当前端口精确匹配（防止跨端口或伪造 Host 滥用 Cookie）。
+function validateLocalAccess(req, token = process.env.CR_LOCAL_TOKEN, port) {
+  const effectivePort = port === undefined ? require('../config-loader').app?.port : port;
+  let tokenValid = false;
+  try { validateLocalToken(req, token); tokenValid = true; } catch (_) { tokenValid = false; }
+  if (tokenValid) return localOrigin(req, effectivePort);
+  if (!isLoopbackAddress(req.socket?.remoteAddress)) throw localError('Desktop token 无效');
+  if (req.session?.localDesktopAuthorized !== true || typeof req.session.localDesktopOrigin !== 'string') {
+    throw localError('Desktop token 无效');
+  }
+  const currentOrigin = localOrigin(req, effectivePort);
+  if (req.session.localDesktopOrigin !== currentOrigin) throw localError('Desktop token 无效');
+  return currentOrigin;
+}
+
 function localOrigin(req, port) {
   const host = req.get('host');
   if (typeof host !== 'string' || req.protocol !== 'http') throw localError('Local origin 无效');
@@ -64,6 +86,9 @@ function consumeState(req, origin, now = Date.now()) {
   return pending;
 }
 
+// 只撤销当前 session（含旧 Cookie 指向的 sessionID）名下的待处理 OAuth state，不修改 session 上的字段。
+// 因此普通 OAuth 登录取消/重试不会抹掉 localDesktopAuthorized 本机桌面信任标记——用户在已授权 Desktop 内
+// 重试登录无需 Rust 重新签发票据；真正撤销桌面信任由登录失败 session 清理或显式销毁会话完成。
 function cancelSession(req, secret) {
   const sessionIds = new Set([req.sessionID]);
   // regenerate 已删除旧存储记录时，express-session 会分配新 ID；仍须撤销 Cookie 指向的旧授权。
@@ -138,7 +163,21 @@ async function bindLocalUser(client, identity, createUser) {
 }
 
 function regenerateSession(req) {
-  return new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
+  return new Promise((resolve, reject) => {
+    // express-session regenerate 会销毁旧 session 并生成全新空 Session（只继承 cookie 设置）。
+    // 仅当旧 session 已经具有桌面授权标记时才迁移到新的 Session，防止匿名请求凭空获得标记。
+    const keepDesktop = req.session?.localDesktopAuthorized === true && typeof req.session?.localDesktopOrigin === 'string'
+      ? { localDesktopAuthorized: true, localDesktopOrigin: req.session.localDesktopOrigin }
+      : null;
+    req.session.regenerate(error => {
+      if (error) return reject(error);
+      if (keepDesktop && req.session) {
+        req.session.localDesktopAuthorized = keepDesktop.localDesktopAuthorized;
+        req.session.localDesktopOrigin = keepDesktop.localDesktopOrigin;
+      }
+      resolve();
+    });
+  });
 }
 
 function localSessionGuard(pool) {
@@ -189,4 +228,4 @@ async function ensureDesktopLocalPersonalModels(client, team) {
 }
 
 
-module.exports = { ensureDesktopLocalPersonalTeam, ensureDesktopLocalPersonalModels, STATE_TTL_MS, validateLocalToken, localOrigin, issueState, consumeState, cancelSession, assertActive, finishState, passportIdentity, chooseLocalUser, bindLocalUser, regenerateSession, localSessionGuard };
+module.exports = { ensureDesktopLocalPersonalTeam, ensureDesktopLocalPersonalModels, STATE_TTL_MS, validateLocalToken, validateLocalAccess, isLoopbackAddress, localOrigin, issueState, consumeState, cancelSession, assertActive, finishState, passportIdentity, chooseLocalUser, bindLocalUser, regenerateSession, localSessionGuard };

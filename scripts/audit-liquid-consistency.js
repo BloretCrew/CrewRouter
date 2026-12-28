@@ -52,7 +52,7 @@ const css = fs.readFileSync(path.join(root, 'public/css/liquid-glass.css'), 'utf
 assert.match(css, /:root, :root\[data-palette="mineral"\]/);
 assert.doesNotMatch(css, /data-palette="crimson"/);
 
-for (const name of ['index.html', 'settings.html']) {
+for (const name of ['index.html']) {
   const html = fs.readFileSync(path.join(desktopDir, 'src/renderer', name), 'utf8');
   assert.match(html, /theme-assets\/js\/liquid-boot\.js/);
   assert.ok(html.indexOf('liquid-boot.js') < html.indexOf('theme-assets/css/liquid-glass.css'), `${name}: early boot must precede glass CSS`);

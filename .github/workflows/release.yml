@@ -78,20 +78,20 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            command: npm exec -- electron-builder --linux AppImage --publish never
-            path: dist/*.AppImage
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles appimage
+            path: src-tauri/target/release/bundle/appimage/*.AppImage
           - os: windows-latest
             platform: windows
-            command: npm exec -- electron-builder --win nsis --publish never
-            path: dist/*.exe
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles nsis
+            path: src-tauri/target/release/bundle/nsis/*.exe
           - os: macos-15
             platform: macos-arm64
-            command: npm exec -- electron-builder --mac dmg --arm64 --publish never
-            path: dist/*.dmg
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg
+            path: src-tauri/target/release/bundle/dmg/*.dmg
           - os: macos-15-intel
             platform: macos-x64
-            command: npm exec -- electron-builder --mac dmg --x64 --publish never
-            path: dist/*.dmg
+            command: npm exec -- tauri build --config src-tauri/tauri.local.conf.json --bundles dmg
+            path: src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -104,6 +104,15 @@ jobs:
           cache-dependency-path: |
             CrewRouter-Desktop/package-lock.json
             CrewRouter-Desktop/server-staging/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev patchelf && (sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2)
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: CrewRouter-Desktop/src-tauri
       - name: Resolve tag and verify package version
         shell: bash
         env:
@@ -117,10 +126,10 @@ jobs:
           VERSION="$VERSION" node -e "const expected=process.env.VERSION; const pkg=require('./package.json'); if (pkg.version !== expected) { console.error('package.json version '+pkg.version+' != '+expected); process.exit(1); }"
           printf 'TARGET_TAG=%s\nVERSION=%s\n' "$TARGET_TAG" "$VERSION" >> "$GITHUB_ENV"
       - run: npm ci --prefix CrewRouter-Desktop
-      - name: Build CrewRouter kernel
+      - name: Build this commit's CrewRouter kernel
         run: |
           npm ci
-          node deploy/build/build-release.js release
+          npm run build
       - name: Stage and validate embedded server
         working-directory: CrewRouter-Desktop
         env:
@@ -129,10 +138,16 @@ jobs:
         run: |
           npm run stage:server
           npm run validate:server-bundle
-      - name: Build Desktop installer
+      - name: Prepare Tauri Local sidecar and PostgreSQL resources
         working-directory: CrewRouter-Desktop
+        run: npm run prepare:tauri:local
+      - name: Build Tauri bundle
+        working-directory: CrewRouter-Desktop
+        timeout-minutes: 45
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: ${{ matrix.command }}
-      - name: Collect installer, update metadata and checksums
+      - name: Collect installer and platform checksums
         working-directory: CrewRouter-Desktop
         shell: bash
         run: |
@@ -141,26 +156,7 @@ jobs:
           installers=(${{ matrix.path }})
           if [ "${#installers[@]}" -eq 0 ]; then echo "No installer found for ${{ matrix.path }}"; exit 1; fi
           cp "${installers[@]}" out/
-          yml_files=(dist/latest*.yml)
-          if [ "${#yml_files[@]}" -eq 0 ]; then
-            echo "Missing latest*.yml update metadata in dist/"
-            ls -la dist
-            exit 1
-          fi
-          # macOS 两个架构矩阵各自产出 latest-mac.yml，改名避免汇总阶段同名冲突
-          for yml in "${yml_files[@]}"; do
-            base="$(basename "$yml")"
-            if [ "${{ matrix.platform }}" = "macos-arm64" ] && [ "$base" = "latest-mac.yml" ]; then
-              cp "$yml" out/latest-mac-arm64.yml
-            elif [ "${{ matrix.platform }}" = "macos-x64" ] && [ "$base" = "latest-mac.yml" ]; then
-              cp "$yml" out/latest-mac-x64.yml
-            else
-              cp "$yml" out/
-            fi
-          done
-          blockmaps=(dist/*.blockmap)
-          if [ "${#blockmaps[@]}" -gt 0 ]; then cp "${blockmaps[@]}" out/; fi
-          cd out && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%P\0' | sort -z | xargs -0 sha256sum > "SHA256SUMS-${{ matrix.platform }}.txt"
+          cd out && sha256sum * > "SHA256SUMS-${{ matrix.platform }}.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: release-desktop-${{ matrix.platform }}
@@ -201,10 +197,12 @@ jobs:
             fi
           done < <(find gathered -type f -print0)
           test -f "release-assets/crewrouter-direct-${VERSION}.tar.gz"
-          if ! compgen -G "release-assets/latest*.yml" > /dev/null; then
-            echo "No latest*.yml updater metadata gathered"
-            exit 1
-          fi
+          test -f "release-assets/SHA256SUMS-server.txt"
+          test -f "release-assets/SHA256SUMS-linux.txt"
+          test -f "release-assets/SHA256SUMS-windows.txt"
+          compgen -G "release-assets/*.AppImage" > /dev/null || { echo "No Linux AppImage asset gathered"; exit 1; }
+          compgen -G "release-assets/*.exe" > /dev/null || { echo "No Windows NSIS asset gathered"; exit 1; }
+          compgen -G "release-assets/*.dmg" > /dev/null || { echo "No macOS dmg asset gathered"; exit 1; }
           (cd release-assets && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%P\0' | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Create or update GitHub Release
         shell: bash

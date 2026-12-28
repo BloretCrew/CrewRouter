@@ -7,22 +7,24 @@ const $ = (id) => document.getElementById(id);
 const t = (key, vars) => i18n.t(key, vars);
 
 const IDLE_VIEWS = new Set(['welcome', 'local-name', 'remote-method', 'custom-url', 'settings']);
-const ICON_BASES = { more: 'more-horizontal', refresh: 'arrow-sync', home: 'home', globe: 'globe' };
-function snapIconSize(size) {
-  const n = Number(size) || 0;
-  return n <= 16 ? 16 : n <= 20 ? 20 : n <= 28 ? 24 : 32;
-}
+const SETTINGS_TABS = ['general', 'appearance', 'local', 'system'];
+const desktopChrome = window.CrewRouterDesktopChrome || null;
 function createIcon(name, size = 16) {
-  const px = snapIconSize(size);
-  const icon = window.FluentIcons ? FluentIcons.create(`${ICON_BASES[name] || name}-${px}-regular`, px) : null;
-  return icon || document.createElement('span');
+  if (desktopChrome?.icon) return desktopChrome.icon(name, size);
+  return document.createElement('span');
 }
 function mountIcons(root = document) {
-  if (window.FluentIcons) FluentIcons.mount(root);
+  desktopChrome?.mountIcons?.(root);
+}
+function scheduleLiquidScan() {
+  window.requestAnimationFrame(() => {
+    window.CrewRouterLiquid?.scan?.();
+    window.CrewRouterLiquid?.updateIndicators?.();
+    desktopChrome?.refreshSummary?.();
+  });
 }
 
-const state = { status: null, view: 'welcome', profiles: [], settings: null, update: null, prefillApplied: false, busy: false, pendingConnection: false };
-const updateBridge = () => window.desktopUpdates || api;
+const state = { status: null, view: 'welcome', settingsTab: 'general', profiles: [], settings: null, prefillApplied: false, busy: false, pendingConnection: false };
 const views = [...document.querySelectorAll('.launcher__view')];
 
 function showFatal(message) {
@@ -68,9 +70,24 @@ function setView(next, { focus = true } = {}) {
   document.getElementById('launcher').dataset.view = next;
   views.forEach((view) => { view.hidden = view.dataset.view !== next; });
   hideInlineAlert();
+  scheduleLiquidScan();
   if (!focus) return;
   const target = next === 'remote-method' ? $('official-remote') : next === 'settings' ? $('settings-back') : next === 'local-name' ? fieldControl($('local-username-field')) : next === 'custom-url' ? fieldControl($('custom-url-field')) : next === 'welcome' ? ($('saved-panel').hidden ? $('choose-local') : $('profile-list').querySelector('button')) : next === 'error' ? ($('retry').hidden ? $('dismiss-error') : $('retry')) : null;
   window.requestAnimationFrame(() => target?.focus?.());
+}
+
+function setSettingsTab(tab, { focus = false } = {}) {
+  const next = SETTINGS_TABS.includes(tab) ? tab : 'general';
+  state.settingsTab = next;
+  document.querySelectorAll('[data-settings-tab]').forEach((button) => {
+    const active = button.dataset.settingsTab === next;
+    button.classList.toggle('selected', active);
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active && focus) button.focus({ preventScroll: true });
+  });
+  document.querySelectorAll('[data-settings-panel]').forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== next; });
+  scheduleLiquidScan();
 }
 
 function badgeFor(profile) {
@@ -95,9 +112,8 @@ function renderProfiles() {
     row.setAttribute('role', 'listitem');
     row.dataset.id = profile.id;
     const icon = document.createElement('span');
-    icon.className = 'launcher__profile-icon blora-avatar';
-    icon.dataset.size = 'sm';
-    icon.dataset.variant = 'primary';
+    icon.className = 'launcher__profile-icon';
+    icon.setAttribute('aria-hidden', 'true');
     icon.appendChild(createIcon(profile.mode === 'local' ? 'home' : 'globe', 18));
     const meta = document.createElement('div');
     meta.className = 'blora-list__meta';
@@ -192,55 +208,6 @@ function renderSettings(status) {
   $('local-restart').disabled = !status.localProfile;
   $('local-stop').disabled = !local.ready;
   $('local-restart').textContent = local.ready ? t('settings.restartLocal') : t('local.submit');
-  renderUpdatePanel();
-}
-
-function renderUpdatePanel() {
-  const bridge = updateBridge();
-  const card = $('update-card');
-  if (!card) return;
-  const supportedBridge = typeof bridge?.getUpdateState === 'function';
-  card.hidden = !supportedBridge;
-  if (!supportedBridge) return;
-  const update = state.update;
-  const autoInstallSwitch = $('update-auto-install');
-  if (!update) {
-    $('update-status').textContent = t('update.phase.idle');
-    $('update-restart').hidden = true;
-    $('update-download').hidden = true;
-    return;
-  }
-  $('update-current-version').textContent = update.currentVersion || '-';
-  $('update-latest-version').textContent = update.latestVersion || '-';
-  autoInstallSwitch.toggleAttribute('checked', Boolean(update.autoInstall));
-  autoInstallSwitch.disabled = !(update.supported && update.platform !== 'darwin' && update.canAutoInstall !== false);
-  $('update-auto-install-row').hidden = update.platform === 'darwin';
-  $('update-channel').setAttribute('value', update.channel || 'beta');
-  $('update-channel').disabled = !update.supported;
-  const showProgress = update.phase === 'downloading' || update.phase === 'downloaded';
-  $('update-progress').hidden = !showProgress;
-  $('update-progress').setAttribute('value', String(update.progress ?? 0));
-  let statusText = t(`update.phase.${update.phase || 'idle'}`);
-  if (update.phase === 'downloading' && update.progress != null) statusText = `${statusText} ${Math.round(update.progress)}%`;
-  if (update.error) statusText = `${statusText}: ${update.error}`;
-  $('update-status').textContent = statusText;
-  $('update-reason').hidden = !update.reason;
-  $('update-reason').textContent = update.reason || '';
-  $('update-mac-hint').hidden = !(update.platform === 'darwin' || update.macManualUpdate);
-  $('update-check').disabled = !update.supported || update.phase === 'checking';
-  $('update-restart').hidden = !(update.phase === 'downloaded' || update.canRestart);
-  $('update-restart').disabled = !(update.phase === 'downloaded' || update.canRestart);
-  $('update-download').hidden = !(update.platform === 'darwin' && update.downloadUrl);
-  $('update-download').disabled = !update.downloadUrl;
-  $('update-open-release').disabled = !update.htmlUrl;
-}
-
-async function refreshUpdateState() {
-  const bridge = updateBridge();
-  if (typeof bridge?.getUpdateState !== 'function') return null;
-  try { state.update = await bridge.getUpdateState(); } catch {}
-  renderUpdatePanel();
-  return state.update;
 }
 
 function updateControls() {
@@ -248,6 +215,7 @@ function updateControls() {
   state.busy = busy;
   $('launcher').setAttribute('aria-busy', String(busy));
   $('open-settings').disabled = busy;
+  if ($('open-appearance')) $('open-appearance').disabled = busy;
   document.querySelectorAll('.launcher__view:not([data-view="progress"]) button').forEach((button) => { button.disabled = busy; });
   ['local-username-field', 'custom-url-field'].forEach((id) => $(id).toggleAttribute('disabled', busy));
   if (!busy && state.view === 'settings') renderSettings(state.status || {});
@@ -256,7 +224,7 @@ function updateControls() {
 function render(status) {
   if (!status) return;
   state.status = status;
-  if (status.language && status.language !== i18n.language) { i18n.setLanguage(status.language); mountIcons(); renderProfiles(); }
+  if (status.language && status.language !== i18n.language) { i18n.setLanguage(status.language); mountIcons(); renderProfiles(); desktopChrome?.refreshSummary?.(); scheduleLiquidScan(); }
   if (status.theme) applyTheme(status.theme);
   $('local-chip').hidden = !status.localServer?.ready;
   const busy = ['starting-local', 'connecting', 'awaiting-official-login', 'connected'].includes(status.mode);
@@ -274,6 +242,9 @@ function render(status) {
 
 let confirmResolver = null;
 function confirmDialog({ message, okLabel = t('nav.confirm'), danger = true }) {
+  if (typeof api.confirmAction === 'function') {
+    return Promise.resolve(api.confirmAction({ title: t('nav.confirm'), message, okLabel, danger })).then(Boolean);
+  }
   const dialog = $('confirm-dialog');
   $('confirm-title').textContent = t('nav.confirm');
   $('confirm-text').textContent = message;
@@ -322,12 +293,64 @@ async function run(action, { field, connection = false } = {}) {
   }
 }
 
-$('open-settings').addEventListener('click', async () => {
+let updateState = null;
+let updatePollTimer = null;
+
+function renderUpdateState(u) {
+  if (!u) return;
+  updateState = u;
+  $('update-current-version').textContent = u.currentVersion ? `v${u.currentVersion}` : '-';
+  $('update-latest-version').textContent = u.latestVersion ? `v${u.latestVersion}` : '-';
+  const autoSwitch = $('update-auto-install');
+  autoSwitch.toggleAttribute('checked', Boolean(u.autoInstall));
+  autoSwitch.toggleAttribute('disabled', Boolean(!u.canInstall));
+  $('update-channel').setAttribute('value', u.channel || 'beta');
+  let text = t(`update.phase.${u.phase || 'idle'}`);
+  if (u.phase === 'downloading' && u.progress != null) text += ` ${u.progress}%`;
+  const extra = u.phase === 'error' ? u.error : (u.manualUpdate ? u.reason : '');
+  if (extra) text += ` — ${extra}`;
+  $('update-status-text').textContent = text;
+  const installBtn = $('update-install-btn');
+  installBtn.disabled = !u.hasUpdate;
+  const label = (!u.canInstall || u.manualUpdate || u.platform === 'darwin' || u.platform === 'macos') ? t('update.download') : (u.phase === 'downloaded' ? t('update.restart') : t('update.download'));
+  installBtn.textContent = label;
+  installBtn.setAttribute('data-i18n', (!u.canInstall || u.manualUpdate || u.platform === 'darwin' || u.platform === 'macos') ? 'update.download' : (u.phase === 'downloaded' ? 'update.restart' : 'update.download'));
+  $('update-open-release-btn').disabled = !u.htmlUrl;
+}
+
+async function refreshUpdateState() {
+  if (typeof api.getUpdateState !== 'function') return;
+  try { renderUpdateState(await api.getUpdateState()); } catch (_) {}
+}
+
+async function openSettings(tab = state.settingsTab) {
   if (state.busy) return;
   try { const data = await api.getDesktopSettings(); state.settings = data.settings; state.profiles = data.profiles || state.profiles; } catch (error) { showInlineAlert(ipcErrorMessage(error)); return; }
   renderSettings(state.status || {});
+  setSettingsTab(tab);
   setView('settings');
   void refreshUpdateState();
+  if (!updatePollTimer) {
+    updatePollTimer = setInterval(() => {
+      if (state.view !== 'settings') { clearInterval(updatePollTimer); updatePollTimer = null; return; }
+      void refreshUpdateState();
+    }, 3000);
+  }
+}
+$('open-settings').addEventListener('click', () => openSettings());
+$('open-appearance')?.addEventListener('click', () => openSettings('appearance'));
+const settingsNav = document.querySelector('.launcher__settings-nav');
+settingsNav?.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-settings-tab]');
+  if (button) setSettingsTab(button.dataset.settingsTab);
+});
+settingsNav?.addEventListener('keydown', (event) => {
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const current = SETTINGS_TABS.indexOf(state.settingsTab);
+  const delta = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : 0;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? SETTINGS_TABS.length - 1 : (current + delta + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+  setSettingsTab(SETTINGS_TABS[next], { focus: true });
 });
 $('settings-back').addEventListener('click', () => { refreshProfiles(); setView('welcome'); });
 $('choose-local').addEventListener('click', () => {
@@ -403,29 +426,12 @@ function savePreferences() {
     renderProfiles();
     $('preferences-message').textContent = t('settings.saved');
     renderSettings(state.status || {});
+    desktopChrome?.refreshSummary?.();
+    scheduleLiquidScan();
   });
 }
 ['pref-autoConnect', 'pref-notifications', 'pref-updateChecks'].forEach((id) => $(id).addEventListener('change', savePreferences));
 ['pref-theme', 'pref-language'].forEach((id) => { $(id).addEventListener('change', savePreferences); });
-$('update-auto-install').addEventListener('change', () => {
-  run(async () => { state.update = await updateBridge().setUpdateConfig({ autoInstall: $('update-auto-install').checked }); renderUpdatePanel(); });
-});
-$('update-channel').addEventListener('change', () => {
-  const channel = selectValue($('update-channel'), 'beta');
-  run(async () => { state.update = await updateBridge().setUpdateConfig({ channel }); renderUpdatePanel(); });
-});
-$('update-check').addEventListener('click', () => {
-  run(async () => { state.update = await updateBridge().checkUpdate(); renderUpdatePanel(); });
-});
-$('update-restart').addEventListener('click', () => {
-  run(() => updateBridge().quitAndInstall());
-});
-$('update-download').addEventListener('click', () => {
-  if (state.update?.downloadUrl) run(() => updateBridge().openUpdateExternal(state.update.downloadUrl));
-});
-$('update-open-release').addEventListener('click', () => {
-  if (state.update?.htmlUrl) run(() => updateBridge().openUpdateExternal(state.update.htmlUrl));
-});
 $('local-restart').addEventListener('click', async () => {
   if (!state.status?.localServer?.ready) { run(() => api.startLocal(), { connection: true }); return; }
   if (await confirmDialog({ message: t('confirm.restartLocal'), okLabel: t('settings.restartLocal'), danger: false })) run(() => api.restartLocal());
@@ -435,6 +441,40 @@ $('local-open-logs').addEventListener('click', () => run(() => api.openLogs()));
 $('copy-diagnostics').addEventListener('click', () => run(async () => { await navigator.clipboard.writeText(JSON.stringify(await api.getDiagnostics(), null, 2)); $('settings-message').textContent = t('settings.copied'); }));
 $('restart-app').addEventListener('click', async () => { if (await confirmDialog({ message: t('confirm.restartApp'), okLabel: t('settings.restartApp'), danger: false })) run(() => api.restartApp()); });
 $('quit-app').addEventListener('click', async () => { if (await confirmDialog({ message: t('confirm.quit'), okLabel: t('settings.quit') })) run(() => api.quit()); });
+
+$('update-auto-install')?.addEventListener('change', async () => {
+  if (typeof api.setUpdateConfig !== 'function') return;
+  try { renderUpdateState(await api.setUpdateConfig({ autoInstall: Boolean($('update-auto-install').checked) })); }
+  catch (error) { showInlineAlert(ipcErrorMessage(error)); }
+});
+$('update-channel')?.addEventListener('change', async () => {
+  if (typeof api.setUpdateConfig !== 'function') return;
+  try {
+    await api.setUpdateConfig({ channel: selectValue($('update-channel'), 'beta') });
+    renderUpdateState(await api.checkUpdate());
+  } catch (error) { showInlineAlert(ipcErrorMessage(error)); }
+});
+$('update-check-btn')?.addEventListener('click', async () => {
+  if (typeof api.checkUpdate !== 'function') return;
+  const btn = $('update-check-btn');
+  btn.disabled = true;
+  try { renderUpdateState(await api.checkUpdate()); }
+  catch (error) { showInlineAlert(ipcErrorMessage(error)); }
+  finally { btn.disabled = false; }
+});
+$('update-install-btn')?.addEventListener('click', async () => {
+  if (typeof api.installUpdate !== 'function') return;
+  const btn = $('update-install-btn');
+  btn.disabled = true;
+  try { renderUpdateState(await api.installUpdate()); }
+  catch (error) { showInlineAlert(ipcErrorMessage(error)); }
+  finally { btn.disabled = false; }
+});
+$('update-open-release-btn')?.addEventListener('click', async () => {
+  if (!updateState?.htmlUrl) return;
+  try { await api.openExternal(updateState.htmlUrl); }
+  catch (error) { showInlineAlert(ipcErrorMessage(error)); }
+});
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   const mode = state.settings?.theme || state.status?.theme || 'system';
   if (mode === 'system') applyTheme('system');
@@ -455,15 +495,14 @@ document.addEventListener('keydown', (event) => {
 
 mountIcons();
 i18n.apply();
+desktopChrome?.refreshSummary?.();
 api.onStatus(render);
-updateBridge().onUpdateEvent?.((updateState) => { state.update = updateState; renderUpdatePanel(); });
 (async () => {
   try {
     const status = await api.getStatus();
     if (status.language) i18n.setLanguage(status.language);
     await refreshProfiles();
     try { const data = await api.getDesktopSettings(); state.settings = data.settings; } catch {}
-    await refreshUpdateState();
     render(status);
   } catch (error) { showFatal(ipcErrorMessage(error) || t('bridge.missing')); }
 })();

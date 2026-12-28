@@ -1,0 +1,16 @@
+[package]
+name = "crewrouter-local-runtime"
+version = "27.0.0-beta.6"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+sha2 = "0.10"
+rand = "0.8"
+hex = "0.4"
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }
