@@ -129,8 +129,9 @@
 <div class="content-header lg-scope">
 <h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
 <div class="theme-toggle">
-<button class="blora-button" data-i18n-title="通知记录" data-size="icon" data-variant="secondary" id="notificationsButton" onclick="app.openNotificationsModal()" title="通知记录" type="button">
+<button aria-label="通知记录" class="blora-button cr-notification-trigger" data-i18n-aria-label="通知记录" data-i18n-title="通知记录" data-size="icon" data-variant="secondary" id="notificationsButton" onclick="app.openNotificationsModal()" title="通知记录" type="button">
 <span aria-hidden="true" data-fluent-icon="alert-20-regular" data-fluent-size="20"></span>
+<span class="cr-notification-badge" data-notification-badge="" hidden="">0</span>
 </button>
 <button class="blora-button" data-i18n-title="切换主题" data-size="icon" data-variant="secondary" id="themeToggle" title="切换主题">
 <span aria-hidden="true" class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20"></span>

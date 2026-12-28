@@ -77,6 +77,7 @@
   <link rel="stylesheet" href="/css/my-upstream.css?v=model-series-icons-20261217">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
+  <link rel="stylesheet" href="/css/notifications.css?v=notify-center-20261228a">
   <link rel="stylesheet" href="/css/model-library-console.css?v=ml-mobile-20261227a">
   <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-4">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
@@ -91,7 +92,7 @@
   <link rel="stylesheet" href="/css/leaderboard-blora.css?v=lg-8">
   <link rel="stylesheet" href="/css/balance-blora.css?v=balance-note-20261226a">
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
-  <link rel="stylesheet" href="/css/shortcuts.css?v=shortcuts-apple-20261224q">
+  <link rel="stylesheet" href="/css/shortcuts.css?v=shortcuts-liquid-20261228a">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=balance-note-20261226a">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
@@ -151,8 +152,9 @@
       <img src="/icon-192.png" alt="Logo">
     </div>
     <div class="mobile-topbar-title" id="mobilePageTitle"><span data-i18n="控制台">控制台</span></div>
-    <button id="notificationsButtonMobile" class="blora-button" type="button" title="通知记录" data-i18n-title="通知记录" style="width:32px;height:32px;" data-variant="secondary" data-size="icon" onclick="app.openNotificationsModal()">
+    <button id="notificationsButtonMobile" class="blora-button cr-notification-trigger" type="button" title="通知记录" data-i18n-title="通知记录" aria-label="通知记录" data-i18n-aria-label="通知记录" style="width:32px;height:32px;" data-variant="secondary" data-size="icon" onclick="app.openNotificationsModal()">
       <span data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+      <span class="cr-notification-badge" data-notification-badge hidden>0</span>
     </button>
     <button id="themeToggleMobile" class="blora-button" title="切换主题" data-i18n-title="切换主题" style="width:32px;height:32px;" data-variant="secondary" data-size="icon">
       <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -279,8 +281,9 @@
       <div class="content-header lg-scope">
         <h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
         <div class="theme-toggle">
-          <button id="notificationsButton" class="blora-button" type="button" title="通知记录" data-i18n-title="通知记录" data-variant="secondary" data-size="icon" onclick="app.openNotificationsModal()">
+          <button id="notificationsButton" class="blora-button cr-notification-trigger" type="button" title="通知记录" data-i18n-title="通知记录" aria-label="通知记录" data-i18n-aria-label="通知记录" data-variant="secondary" data-size="icon" onclick="app.openNotificationsModal()">
             <span data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span class="cr-notification-badge" data-notification-badge hidden>0</span>
           </button>
           <button id="themeToggle" class="blora-button" title="切换主题" data-i18n-title="切换主题" data-variant="secondary" data-size="icon">
             <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -1767,8 +1770,25 @@
   <!-- 通知设置 -->
   <form id="notificationSettingsForm" onsubmit="return false;"><input aria-hidden="true" autocomplete="username" name="username" style="display:none;" tabindex="-1" type="text"></form>
 
+  <!-- 通知记录入口 -->
+  <div class="content-section settings-section settings-category-notifications cr-notify-card cr-notify-history" style="margin-top:0;">
+    <div class="cr-notify-card-head">
+      <div class="cr-notify-card-title">
+        <span class="cr-notify-icon-badge is-violet" aria-hidden="true"><span data-fluent-icon="alert-20-regular" data-fluent-size="22"></span></span>
+        <div>
+          <h3 data-i18n="通知记录">通知记录</h3>
+          <p data-i18n="站内通知会按时间保存，支持筛选未读与全部标记已读。">站内通知会按时间保存，支持筛选未读与全部标记已读。</p>
+        </div>
+      </div>
+      <div class="cr-notify-head-side">
+        <span class="cr-notify-pill is-off" id="settingsNotificationUnreadPill" hidden><i aria-hidden="true"></i><span data-i18n="暂无未读">暂无未读</span></span>
+        <button type="button" class="blora-button cr-notification-trigger" data-variant="secondary" data-size="sm" onclick="app.openNotificationsModal()"><span data-fluent-icon="list-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="查看通知记录">查看通知记录</span><span class="cr-notification-badge cr-notification-badge--inline" data-notification-badge hidden>0</span></button>
+      </div>
+    </div>
+  </div>
+
   <!-- Bark 手机推送 -->
-  <div class="content-section settings-section settings-category-notifications cr-notify-card cr-notify-bark" style="margin-top:0;">
+  <div class="content-section settings-section settings-category-notifications cr-notify-card cr-notify-bark" style="margin-top:20px;">
     <div class="cr-notify-card-head">
       <div class="cr-notify-card-title">
         <span class="cr-notify-icon-badge is-blue" aria-hidden="true"><span data-fluent-icon="send-20-regular" data-fluent-size="22"></span></span>
@@ -1780,7 +1800,6 @@
       <div class="cr-notify-head-side">
         <span class="cr-notify-pill is-off"><i aria-hidden="true"></i><span data-i18n="未启用">未启用</span></span>
         <span class="cr-notify-pill is-on"><i aria-hidden="true"></i><span data-i18n="已启用">已启用</span></span>
-        <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.openNotificationsModal()"><span data-fluent-icon="list-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="查看通知记录">查看通知记录</span></button>
       </div>
     </div>
 
@@ -3131,6 +3150,7 @@
   <script type="module" src="/js/model-trace.js?v=model-series-icons-20261219d"></script>
   <script src="/js/time-format.js?v=stats-perf-20261226a" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
+  <script src="/js/notifications.js?v=notify-center-20261228a" defer></script>
   <script src="/js/shared/nav-manifest.js?v=unify-20261224n" defer></script>
   <script src="/js/app/core.js?v=pages-perf-20261226a" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=oauth-devices-20261219" defer></script>
@@ -3182,10 +3202,10 @@
   <script src="/js/app/model-library-07-sticky-selection.js?v=model-card-click-20261222d" defer></script>
   <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/year-recap.js?v=year-recap-4" defer></script>
-  <script src="/js/app/shortcuts-00-core.js?v=shortcuts-apple-20261224q" defer></script>
-  <script src="/js/app/shortcuts-01-editor.js?v=shortcuts-apple-20261224q" defer></script>
-  <script src="/js/app/shortcuts-02-route-action.js?v=shortcuts-apple-20261224q" defer></script>
-  <script src="/js/app/shortcuts-03-runs.js?v=shortcuts-apple-20261224q" defer></script>
+  <script src="/js/app/shortcuts-00-core.js?v=shortcuts-liquid-20261228a" defer></script>
+  <script src="/js/app/shortcuts-01-editor.js?v=shortcuts-liquid-20261228a" defer></script>
+  <script src="/js/app/shortcuts-02-route-action.js?v=shortcuts-liquid-20261228a" defer></script>
+  <script src="/js/app/shortcuts-03-runs.js?v=shortcuts-liquid-20261228a" defer></script>
   <script src="/js/features/settings/shell-controller.js?v=unify-20261224s" defer></script>
   <script src="/js/shared/feature-registry.js?v=unify-20261224q" defer></script>
   <script src="/js/shared/ui.js?v=pages-perf-20261226a" defer></script>
@@ -4030,13 +4050,23 @@
   </style>
 
   <!-- 模型测试结果弹窗 -->
-  <blora-dialog id="notificationsModal" class="lg-scope" size="md" role="dialog" aria-modal="true" aria-labelledby="notificationsModalTitle">
-    <span slot="title" id="notificationsModalTitle" data-i18n="通知记录">通知记录</span>
+  <blora-dialog id="notificationsModal" class="lg-scope cr-notifications-dialog" size="md" role="dialog" aria-modal="true" aria-labelledby="notificationsModalTitle">
+    <span slot="title" id="notificationsModalTitle"><span data-i18n="通知记录">通知记录</span></span>
     <div class="notifications-modal-body">
-      <div id="notificationsList"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="加载中...">加载中...</span></div></div>
+      <div class="notifications-toolbar">
+        <div class="notifications-tabs" role="tablist" aria-label="通知筛选" data-i18n-aria-label="通知筛选">
+          <button type="button" class="notifications-tab is-active" role="tab" aria-selected="true" data-notification-filter="all"><span data-i18n="全部">全部</span><span class="notifications-tab-count" id="notificationsFilterAllCount">0</span></button>
+          <button type="button" class="notifications-tab" role="tab" aria-selected="false" data-notification-filter="unread"><span data-i18n="未读">未读</span><span class="notifications-tab-count" id="notificationsFilterUnreadCount">0</span></button>
+        </div>
+        <div class="notifications-toolbar-actions">
+          <span class="notifications-unread-summary" id="notificationsUnreadSummary" role="status" data-i18n="暂无未读">暂无未读</span>
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="notificationsReadAllBtn" onclick="app.markAllNotificationsRead()" disabled><span data-fluent-icon="checkmark-20-regular" data-fluent-size="15" aria-hidden="true"></span><span data-i18n="全部已读">全部已读</span></button>
+        </div>
+      </div>
+      <div id="notificationsList" role="list"><div class="notifications-loading" role="status"><span class="notifications-loading__spinner" aria-hidden="true"></span><span data-i18n="加载中...">加载中...</span></div></div>
     </div>
-    <div slot="footer" class="ak-dialog-actions">
-      <button type="button" id="notificationsClearBtn" class="blora-button" onclick="app.clearNotifications()" data-variant="secondary"><span data-i18n="清空通知">清空通知</span></button>
+    <div slot="footer" class="ak-dialog-actions notifications-modal-footer">
+      <button type="button" id="notificationsClearBtn" class="blora-button" onclick="app.clearNotifications()" data-variant="secondary"><span data-fluent-icon="delete-20-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="清空通知">清空通知</span></button>
       <button type="button" class="blora-button" onclick="app.closeNotificationsModal()" data-variant="primary"><span data-i18n="关闭">关闭</span></button>
     </div>
   </blora-dialog>

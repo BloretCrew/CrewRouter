@@ -1,4 +1,4 @@
-// public/js/app/shortcuts-00-core.js — 快捷指令：Apple 风格工作台、列表、模板、AI 生成与 API。
+// public/js/app/shortcuts-00-core.js — 快捷指令：晶液工作台、列表、模板、AI 生成与 API。
 (function (parts) {
   'use strict';
 
@@ -24,46 +24,25 @@
   };
 
   const ACTION_VISUAL = {
-    route: { color: '#5e5ce6', icon: 'branch-16-regular' },
-    generate: { color: '#0a84ff', icon: 'sparkle-20-filled' },
-    if: { color: '#30d158', icon: 'branch-16-regular' },
-    set_variable: { color: '#64d2ff', icon: 'cube-20-regular' },
-    format_text: { color: '#ff9f0a', icon: 'document-text-20-regular' },
-    delay: { color: '#ff453a', icon: 'clock-20-regular' },
-    http: { color: '#32ade6', icon: 'globe-20-regular' },
-    notify: { color: '#ff375f', icon: 'alert-20-regular' },
-    plugin_tool: { color: '#bf5af2', icon: 'puzzle-piece-20-regular' },
-    modify_request: { color: '#5ac8fa', icon: 'options-20-regular' },
+    route: { color: 'var(--accent-ink)', icon: 'branch-16-regular' },
+    generate: { color: 'var(--accent-ink)', icon: 'sparkle-20-filled' },
+    if: { color: 'var(--accent-ink)', icon: 'branch-16-regular' },
+    set_variable: { color: 'var(--accent-ink)', icon: 'cube-20-regular' },
+    format_text: { color: 'var(--accent-ink)', icon: 'document-text-20-regular' },
+    delay: { color: 'var(--accent-ink)', icon: 'clock-20-regular' },
+    http: { color: 'var(--accent-ink)', icon: 'globe-20-regular' },
+    notify: { color: 'var(--accent-ink)', icon: 'alert-20-regular' },
+    plugin_tool: { color: 'var(--accent-ink)', icon: 'puzzle-piece-20-regular' },
+    modify_request: { color: 'var(--accent-ink)', icon: 'options-20-regular' },
   };
 
   const TRIGGER_VISUAL = {
-    manual: { color: '#0a84ff', icon: 'play' },
-    schedule: { color: '#ff9f0a', icon: 'clock-20-regular' },
-    webhook: { color: '#30d158', icon: 'send-20-regular' },
-    gateway: { color: '#bf5af2', icon: 'plug-connected-20-regular' },
-    virtual_model: { color: '#ff375f', icon: 'sparkle-20-filled' },
+    manual: { color: 'var(--accent-ink)', icon: 'play' },
+    schedule: { color: 'var(--accent-ink)', icon: 'clock-20-regular' },
+    webhook: { color: 'var(--accent-ink)', icon: 'send-20-regular' },
+    gateway: { color: 'var(--accent-ink)', icon: 'plug-connected-20-regular' },
+    virtual_model: { color: 'var(--accent-ink)', icon: 'sparkle-20-filled' },
   };
-
-  const TILE_GRADIENTS = [
-    'linear-gradient(180deg, #f57cda 0%, #e666c7 100%)',
-    'linear-gradient(180deg, #ff8f5e 0%, #fa7150 100%)',
-    'linear-gradient(180deg, #45a3ff 0%, #2888f5 100%)',
-    'linear-gradient(180deg, #4fd693 0%, #2bb674 100%)',
-    'linear-gradient(180deg, #f9c846 0%, #efa021 100%)',
-    'linear-gradient(180deg, #fb758d 0%, #eb526f 100%)',
-    'linear-gradient(180deg, #8b8cf8 0%, #6766e8 100%)',
-    'linear-gradient(180deg, #4ccfdc 0%, #24aebf 100%)',
-  ];
-  const ICON_GRADIENT_INDEX = [
-    [/rocket|flash|bolt/, 0],
-    [/wand|sparkle|clock|schedule|timer/, 1],
-    [/image|photo|picture/, 2],
-    [/leaf|tree|plant|check/, 3],
-    [/sun|star|bookmark/, 4],
-    [/heart/, 5],
-    [/book|cube|box/, 6],
-    [/globe|cloud|weather/, 7],
-  ];
 
   const ICON_SVGS = {
     panelLeft: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 4.8v14.4" stroke="currentColor" stroke-width="1.8"/><path d="M5.4 8h1.6M5.4 11.5h1.6M5.4 15h1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
@@ -94,7 +73,6 @@
   const MENU_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
   let tileMenuBound = false;
-  const TILE_GRADIENT_CACHE = new WeakMap();
   const SEARCH_INDEX_CACHE = new WeakMap();
   const SHORTCUT_SIG_CACHE = new WeakMap();
 
@@ -102,33 +80,6 @@
 
   function esc(value) {
     return escapeHtml(value == null ? '' : String(value));
-  }
-
-  function hashString(text) {
-    let hash = 0;
-    for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
-    return Math.abs(hash);
-  }
-
-  function tileGradient(item) {
-    if (!item || typeof item !== 'object') return TILE_GRADIENTS[0];
-    const cached = TILE_GRADIENT_CACHE.get(item);
-    if (cached) return cached;
-    const icon = String(item.icon || '').toLowerCase();
-    let result = null;
-    for (const [re, idx] of ICON_GRADIENT_INDEX) {
-      if (re.test(icon)) { result = TILE_GRADIENTS[idx]; break; }
-    }
-    if (!result) {
-      if (item.id || item.name) {
-        const seed = `${item.name || ''}|${item.icon || ''}`;
-        result = TILE_GRADIENTS[hashString(seed) % TILE_GRADIENTS.length];
-      } else {
-        result = TILE_GRADIENTS[0];
-      }
-    }
-    TILE_GRADIENT_CACHE.set(item, result);
-    return result;
   }
 
   function searchHaystack(item) {
@@ -201,27 +152,8 @@
       if (!page) return;
       const resolved = this._scResolvedTheme();
       const mode = this._scThemeMode();
-      const colorScheme = page.style.colorScheme;
       if (page.dataset.scTheme !== resolved) page.dataset.scTheme = resolved;
       if (page.dataset.scThemeMode !== mode) page.dataset.scThemeMode = mode;
-      if (!colorScheme || colorScheme !== resolved) page.style.colorScheme = resolved;
-      if (document.body && document.body.dataset.scTheme !== resolved) document.body.dataset.scTheme = resolved;
-      const iconSvg = mode === 'light' ? ICON_SVGS.sun : (mode === 'dark' ? ICON_SVGS.moon : ICON_SVGS.monitor);
-      const label = mode === 'light' ? t('浅色模式') : (mode === 'dark' ? t('深色模式') : t('跟随系统'));
-      const tip = `${label}（点击切换）`;
-      page.querySelectorAll('[data-sc-theme-btn]').forEach(btn => {
-        if (btn.classList.contains('sc-theme-foot-btn')) {
-          const iconHost = btn.querySelector('.sc-theme-foot-btn__icon');
-          const lbl = btn.querySelector('.sc-theme-btn__label');
-          if (iconHost) iconHost.innerHTML = iconSvg;
-          if (lbl) lbl.textContent = label;
-        } else if (btn.dataset.scLastMode !== mode || !btn.querySelector('svg')) {
-          btn.innerHTML = iconSvg + (btn.classList.contains('sc-theme-btn--labeled') ? `<span class="sc-theme-btn__label">${esc(label)}</span>` : '');
-          btn.dataset.scLastMode = mode;
-        }
-        btn.title = tip;
-        btn.setAttribute('aria-label', tip);
-      });
     },
 
     _scCycleTheme() {
@@ -240,13 +172,6 @@
         root.classList.add(resolved);
       }
       this._scApplyTheme();
-    },
-
-    _scThemeBtnHtml(extraClass = '') {
-      const mode = this._scThemeMode();
-      const iconSvg = mode === 'light' ? ICON_SVGS.sun : (mode === 'dark' ? ICON_SVGS.moon : ICON_SVGS.monitor);
-      const label = mode === 'light' ? t('浅色模式') : (mode === 'dark' ? t('深色模式') : t('跟随系统'));
-      return `<button type="button" class="sc-theme-btn ${extraClass}" data-sc-theme-btn data-sc-last-mode="${mode}" title="${esc(label)}（点击切换）" aria-label="${esc(label)}" onclick="event.stopPropagation();app._scCycleTheme()">${iconSvg}</button>`;
     },
 
     _scScheduleApplyTheme() {
@@ -301,11 +226,11 @@
     },
 
     _scActionVisual(type) {
-      return ACTION_VISUAL[type] || { color: '#8e8e93', icon: 'flash-20-regular' };
+      return ACTION_VISUAL[type] || { color: 'var(--accent-ink)', icon: 'flash-20-regular' };
     },
 
     _scTriggerVisual(type) {
-      return TRIGGER_VISUAL[type] || { color: '#8e8e93', icon: 'flash-20-regular' };
+      return TRIGGER_VISUAL[type] || { color: 'var(--accent-ink)', icon: 'flash-20-regular' };
     },
 
     _scIconGlyphHtml(icon, className = '') {
@@ -485,11 +410,10 @@
       const id = esc(item.id);
       const enabled = item.enabled !== false;
       const selected = state.selected?.has(String(item.id));
-      const bg = tileGradient(item);
       const stagger = Math.min(index, 12);
       const titleTip = [item.name || id, item.description || '', item.virtual_model ? `virtual/${item.id}` : ''].filter(Boolean).join(' · ');
       return `
-        <article class="sc-tile sc-tile--shortcut${enabled ? '' : ' is-disabled'}${selected ? ' is-selected' : ''}" style="--sc-tile-bg:${bg};--sc-stagger:${stagger}" data-sc-id="${id}" title="${esc(titleTip)}">
+        <article class="sc-tile sc-tile--shortcut${enabled ? '' : ' is-disabled'}${selected ? ' is-selected' : ''}" style="--sc-stagger:${stagger}" data-sc-id="${id}" title="${esc(titleTip)}">
           <button type="button" class="sc-tile__main" onclick="app._scTileClick(event, '${id}')" aria-label="${esc(item.name || id)}">
             <span class="sc-tile__top">
               <span class="sc-tile__icon">${this._scTileIconHtml(item)}</span>
@@ -519,11 +443,10 @@
       const actionCount = (item.config?.actions || []).length;
       const last = item.last_run;
       const selected = state.selected?.has(String(item.id));
-      const bg = tileGradient(item);
       return `
         <article class="sc-row${enabled ? '' : ' is-disabled'}${selected ? ' is-selected' : ''}" data-sc-id="${id}">
           <button type="button" class="sc-row__main" onclick="app._scTileClick(event, '${id}')">
-            <span class="sc-row__icon" style="--sc-tile-bg:${bg}">${this._scTileIconHtml(item)}</span>
+            <span class="sc-row__icon">${this._scTileIconHtml(item)}</span>
             <span class="sc-row__body">
               <span class="sc-row__name">${esc(item.name || id)}${item.virtual_model ? ` <span class="sc-row__ref">virtual/${esc(item.id)}</span>` : ''}</span>
               <span class="sc-row__meta">${esc(item.description || '')}</span>
@@ -549,17 +472,16 @@
       const ready = !!(template.group && template.group.members && template.group.members.length);
       const kind = esc(template.kind);
       const fakeItem = { id: template.kind, name: template.name, icon: 'sparkle-20-regular' };
-      const bg = tileGradient(fakeItem);
       if (!ready) {
         return `
-          <article class="sc-tile sc-tile--template is-missing" style="--sc-tile-bg:${bg}">
+          <article class="sc-tile sc-tile--template is-missing">
             <span class="sc-tile__top"><span class="sc-tile__icon">${this._scTileIconHtml(fakeItem)}</span></span>
             <span class="sc-tile__name">${esc(t(template.name))}</span>
             <span class="sc-tile__desc">${esc(this._rgTemplateNeedText(template))}</span>
           </article>`;
       }
       return `
-        <article class="sc-tile sc-tile--template" style="--sc-tile-bg:${bg}">
+        <article class="sc-tile sc-tile--template">
           <div class="sc-tile__main">
             <span class="sc-tile__top"><span class="sc-tile__icon">${this._scTileIconHtml(fakeItem)}</span></span>
             <span class="sc-tile__name">${esc(t(template.name))}</span>
@@ -667,7 +589,7 @@
       const iconHtml = customIcons[icon]
         ? customIcons[icon]
         : `<span data-fluent-icon="${icon}" data-fluent-size="20"></span>`;
-      return `<button type="button" class="sc-sidebar__item${active ? ' is-active' : ''}" data-sc-view="${esc(view)}" onclick="app._scSetView('${view}')">
+      return `<button type="button" class="sc-sidebar__item${active ? ' is-active' : ''}" data-sc-view="${esc(view)}"${active ? ' aria-current="page"' : ''} onclick="app._scSetView('${view}')">
         <span class="sc-sidebar__icon" aria-hidden="true">${iconHtml}</span>
         <span class="sc-sidebar__label">${esc(label)}</span>
         ${count != null ? `<span class="sc-sidebar__count ${countClass}" data-sc-count="${esc(view)}">${esc(count)}</span>` : ''}
@@ -721,16 +643,19 @@
 
       setHTML(root, `
         <div class="sc-workbench sc-workbench--library${state.sidebarCollapsed ? ' is-sidebar-collapsed' : ''}">
-          <aside class="sc-sidebar${state.sidebarOpen ? ' is-open' : ''}">
+          <aside class="sc-sidebar${state.sidebarOpen ? ' is-open' : ''}" data-liquid-panel>
             <div class="sc-sidebar__inner">
               <div class="sc-sidebar__top">
-                <div class="sc-window-dots" aria-hidden="true"><span class="is-red" onclick="app.navigateTo('modelLibrary')" title="${esc(t('返回控制台'))}"></span><span class="is-yellow" onclick="app._scToggleSidebar(false)" title="${esc(t('收起侧栏'))}"></span><span class="is-green"></span></div>
+                <div class="sc-sidebar__title">
+                  <strong>${t('资料库')}</strong>
+                  <small>${t('快捷指令')}</small>
+                </div>
                 <div class="sc-sidebar__tools">
                   <button type="button" class="sc-sidebar__tool" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)">${ICON_SVGS.folderPlus}</button>
                   <button type="button" class="sc-sidebar__tool sc-sidebar__collapse" title="${esc(t('收起侧栏'))}" aria-label="${esc(t('收起侧栏'))}" onclick="app._scToggleSidebar(false)">${ICON_SVGS.panelLeft}</button>
                 </div>
               </div>
-              <nav class="sc-sidebar__nav">
+              <nav class="sc-sidebar__nav" data-liquid-droplet="vertical" aria-label="${esc(t('快捷指令视图'))}">
                 ${this._scSidebarItemHtml('center', 'squares', t('快捷指令中心'), null)}
                 ${this._scSidebarItemHtml('automation', 'clock-20-regular', t('自动化'), counts.automation)}
                 <div class="sc-sidebar__section">${t('资料库')}</div>
@@ -742,10 +667,6 @@
                 <button type="button" class="sc-sidebar__foot-btn" onclick="app.openShortcutGenerateDialog()">
                   <span data-fluent-icon="sparkle-20-regular" data-fluent-size="18"></span>
                   <span>${t('由 Blora Agent 生成')}</span>
-                </button>
-                <button type="button" class="sc-sidebar__foot-btn sc-theme-foot-btn" data-sc-theme-btn onclick="app._scCycleTheme()">
-                  <span class="sc-theme-foot-btn__icon">${ICON_SVGS.monitor}</span>
-                  <span class="sc-theme-btn__label">${esc(this._scThemeMode() === 'light' ? t('浅色模式') : (this._scThemeMode() === 'dark' ? t('深色模式') : t('跟随系统')))}</span>
                 </button>
                 <button type="button" class="sc-sidebar__foot-btn" onclick="app.navigateTo('modelLibrary')">
                   <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="18"></span>
@@ -759,20 +680,17 @@
             <div class="sc-mobile-topbar">
               <button type="button" class="sc-mobile-round" aria-label="${esc(t('菜单'))}" onclick="app._scToggleSidebar(true)">${PHONE_BACK_SVG}</button>
               <div class="sc-mobile-topbar__right">
-                ${this._scThemeBtnHtml('sc-theme-btn--circle')}
                 <button type="button" class="sc-mobile-select-btn" onclick="app._scToggleSelectMode()">${state.selectMode ? t('完成') : t('选择')}</button>
               </div>
             </div>
-            <header class="sc-toolbar">
+            <header class="sc-toolbar" data-liquid-panel>
               <button type="button" class="sc-toolbar__expand" title="${esc(t('展开侧栏'))}" aria-label="${esc(t('展开侧栏'))}" onclick="app._scToggleSidebar(true)">${ICON_SVGS.panelLeft}</button>
               <h1 class="sc-toolbar__title" id="scToolbarTitle">${esc(title)}</h1>
               <div class="sc-toolbar__actions">
-                ${this._scThemeBtnHtml('sc-theme-btn--circle')}
                 <button type="button" class="sc-toolbar__add" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)">${PLUS_SVG}</button>
-                <div class="sc-view-toggle" role="group" aria-label="${esc(t('视图'))}">
-                  <span class="sc-view-toggle__thumb${state.layout === 'list' ? ' is-right' : ''}" aria-hidden="true"></span>
-                  <button type="button" class="${(state.layout || 'grid') === 'grid' ? 'is-active' : ''}" title="${esc(t('网格视图'))}" aria-label="${esc(t('网格视图'))}" onclick="app._scSetLayout('grid')">${ICON_SVGS.squares}</button>
-                  <button type="button" class="${state.layout === 'list' ? 'is-active' : ''}" title="${esc(t('列表视图'))}" aria-label="${esc(t('列表视图'))}" onclick="app._scSetLayout('list')">${ICON_SVGS.listRows}</button>
+                <div class="sc-view-toggle" role="group" aria-label="${esc(t('视图'))}" data-liquid-droplet="horizontal">
+                  <button type="button" class="${(state.layout || 'grid') === 'grid' ? 'is-active' : ''}" aria-pressed="${(state.layout || 'grid') === 'grid' ? 'true' : 'false'}" title="${esc(t('网格视图'))}" aria-label="${esc(t('网格视图'))}" onclick="app._scSetLayout('grid')">${ICON_SVGS.squares}</button>
+                  <button type="button" class="${state.layout === 'list' ? 'is-active' : ''}" aria-pressed="${state.layout === 'list' ? 'true' : 'false'}" title="${esc(t('列表视图'))}" aria-label="${esc(t('列表视图'))}" onclick="app._scSetLayout('list')">${ICON_SVGS.listRows}</button>
                 </div>
                 <label class="sc-search">
                   <span class="sc-search__icon" aria-hidden="true">${SEARCH_SVG}</span>
@@ -797,6 +715,7 @@
           </main>
         </div>`);
       window.FluentIcons?.mount?.(root);
+      window.CrewRouterLiquid?.scan?.(root);
       this._scHydrateNodeCache(document.getElementById('scGridHost'), items);
     },
 
@@ -970,7 +889,9 @@
         return;
       }
       wb.querySelectorAll('.sc-sidebar__item').forEach(btn => {
-        btn.classList.toggle('is-active', btn.dataset.scView === next);
+        const on = btn.dataset.scView === next;
+        btn.classList.toggle('is-active', on);
+        if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
       });
       wb.querySelector('.sc-sidebar.is-open')?.classList.remove('is-open');
       wb.querySelector('.sc-sidebar-overlay.is-open')?.classList.remove('is-open');
@@ -1013,9 +934,12 @@
       state.layout = next;
       const host = document.getElementById('scGridHost');
       const buttons = document.querySelectorAll('.sc-view-toggle button');
-      const thumb = document.querySelector('.sc-view-toggle__thumb');
-      buttons.forEach((b, i) => b.classList.toggle('is-active', (i === 0 && next === 'grid') || (i === 1 && next === 'list')));
-      thumb?.classList.toggle('is-right', next === 'list');
+      buttons.forEach((b, i) => {
+        const on = (i === 0 && next === 'grid') || (i === 1 && next === 'list');
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      window.CrewRouterLiquid?.updateIndicators?.(document.querySelector('#shortcutsRoot .sc-view-toggle'));
       if (host) {
         const data = state.data || { shortcuts: [], templates: [] };
         const items = Array.isArray(data.shortcuts) ? data.shortcuts : [];

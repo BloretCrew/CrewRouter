@@ -917,8 +917,8 @@
       }
     }
     query('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
-    query('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle, .stats-tab-bar').forEach(el => mountBox(el, false));
-    query('.settings-nav-list').forEach(el => mountBox(el, true));
+    query('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle, .stats-tab-bar, [data-liquid-droplet="horizontal"]').forEach(el => mountBox(el, false));
+    query('.settings-nav-list, [data-liquid-droplet="vertical"]').forEach(el => mountBox(el, true));
     query('.blora-tabs > .blora-tabs__nav').forEach(el => mountBox(el, el.parentElement.dataset.orientation === 'vertical'));
     query('.mobile-bottom-tabbar__list').forEach(el => mountBox(el, false, true));
   }
