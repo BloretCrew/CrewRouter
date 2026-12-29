@@ -109,7 +109,7 @@ async function refreshApiUserModelAuthorization(apiUser) {
       const virtualRows = await pool.query(
         `SELECT s.id FROM shortcuts s
            JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model'
-          WHERE s.id = ANY($1::text[]) AND s.enabled = TRUE AND t.enabled = TRUE
+          WHERE s.id = ANY($1::text[]) AND s.enabled = TRUE AND s.draft = FALSE AND t.enabled = TRUE
             AND s.user_id = $2`,
         [virtualRefIds, apiUser.userId]
       );

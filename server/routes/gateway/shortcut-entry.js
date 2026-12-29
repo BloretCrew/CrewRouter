@@ -350,7 +350,7 @@ async function applyShortcutEntry(req, res, meta = {}) {
       if (found && found.row.enabled !== false && found.row.trigger_enabled !== false) {
         const shortcut = await loadShortcutWithTriggers(db, found.row.id, { userId });
         const trigger = shortcut ? (shortcut.triggers || []).find(t => t.id === found.row.trigger_id && t.type === 'virtual_model' && t.enabled !== false) : null;
-        if (shortcut && shortcut.enabled !== false && trigger) {
+        if (shortcut && shortcut.enabled !== false && shortcut.draft !== true && trigger) {
           const text = lastUserText(req.body || {});
           const input = { model: virtualModelRef(shortcut.id), text };
           const result = await runOneShortcut({
@@ -373,7 +373,7 @@ async function applyShortcutEntry(req, res, meta = {}) {
       `SELECT s.*, t.id AS trigger_row_id, t.type AS trigger_row_type, t.config AS trigger_row_config
          FROM shortcuts s
          JOIN shortcut_triggers t ON t.shortcut_id = s.id
-        WHERE s.user_id = $1 AND s.enabled = TRUE AND t.enabled = TRUE AND t.type = 'gateway'
+        WHERE s.user_id = $1 AND s.enabled = TRUE AND s.draft = FALSE AND t.enabled = TRUE AND t.type = 'gateway'
         ORDER BY COALESCE(NULLIF(t.config->>'priority', '')::int, 100) ASC, s.id ASC
         LIMIT 100`,
       [userId]
@@ -405,7 +405,7 @@ async function applyShortcutEntry(req, res, meta = {}) {
     }
     if (!matchGatewayTrigger(triggerConfig, matchCtx, requestedModel)) continue;
     const shortcut = await loadShortcutWithTriggers(db, row.id, { userId });
-    if (!shortcut || shortcut.enabled === false) continue;
+    if (!shortcut || shortcut.enabled === false || shortcut.draft === true) continue;
     const trigger = (shortcut.triggers || []).find(t => t.id === row.trigger_row_id);
     if (!trigger || trigger.enabled === false) continue;
     const delivery = String(triggerConfig.delivery || 'auto').toLowerCase();
@@ -471,7 +471,7 @@ async function resolveShortcutQueueForRequest(req, resolved, options = {}) {
       }
       const shortcut = await loadShortcutWithTriggers(db, found.row.id, { userId });
       const trigger = shortcut ? (shortcut.triggers || []).find(t => t.id === found.row.trigger_id && t.type === 'virtual_model') : null;
-      if (!shortcut || shortcut.enabled === false || !trigger) {
+      if (!shortcut || shortcut.enabled === false || shortcut.draft === true || !trigger) {
         outQueue.push(entry);
         continue;
       }

@@ -128,11 +128,15 @@ async function ensureShortcutSchema(db) {
       icon VARCHAR(64) NOT NULL DEFAULT '',
       enabled BOOLEAN NOT NULL DEFAULT TRUE,
       config JSONB NOT NULL DEFAULT '{"version":1,"variables":{},"actions":[],"output":{}}'::jsonb,
+      draft BOOLEAN NOT NULL DEFAULT FALSE,
+      draft_payload JSONB,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_shortcuts_user ON shortcuts(user_id);
   `);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS draft BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS draft_payload JSONB`);
   await db.query(`
     CREATE TABLE IF NOT EXISTS shortcut_triggers (
       id VARCHAR(100) PRIMARY KEY,

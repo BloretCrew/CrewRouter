@@ -42,6 +42,20 @@ test('触发器规范化：delivery 字段与虚拟模型唯一性', () => {
   assert.match(dup.error, /只能有一个虚拟模型触发器/);
 });
 
+test('草稿规范化：允许不完整名称、动作与触发器', () => {
+  const draft = normalizeShortcutInput({
+    name: '',
+    config: { actions: [{ id: 'a1', type: 'generate', config: { model_id: '', prompt: '' } }] },
+    triggers: [{ id: 'g1', type: 'gateway', config: { conditions: {} } }],
+  }, { draft: true });
+  assert.equal(draft.error, undefined);
+  assert.equal(draft.shortcut.name, '');
+  assert.equal(draft.shortcut.config.actions[0].config.model_id, '');
+  assert.equal(draft.shortcut.triggers[0].config.conditions && typeof draft.shortcut.triggers[0].config.conditions, 'object');
+  assert.equal(normalizeShortcutInput({ name: '', config: { actions: [] } }).error, '快捷指令名称不能为空');
+  assert.match(normalizeAction({ type: 'generate', config: {} }).error, /生成模型/);
+});
+
 test('动作校验：未知类型与必要字段', () => {
   assert.match(normalizeAction({ type: 'nope' }).error, /未知动作类型/);
   assert.match(normalizeAction({ type: 'generate', config: {} }).error, /生成模型/);

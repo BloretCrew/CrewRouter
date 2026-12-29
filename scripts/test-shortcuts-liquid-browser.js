@@ -208,6 +208,14 @@ function shortcutFixture() {
     triggers: item.triggers.map(tr => ({ ...tr, config: { ...(tr.config || {}) } })),
     config: JSON.parse(JSON.stringify(item.config || {})),
   });
+  const hasIncompleteAction = body => (body?.config?.actions || []).some(action => {
+    const cfg = action?.config || {};
+    if (action?.type === 'generate') return !cfg.model_id || !cfg.prompt;
+    if (action?.type === 'http') return !/^https?:\/\//i.test(String(cfg.url || ''));
+    if (action?.type === 'route') return !(cfg.members || []).length;
+    if (action?.type === 'modify_request') return !cfg.model && !cfg.system_append && cfg.temperature === undefined && !cfg.reasoning_effort;
+    return false;
+  });
   const state = { shortcuts, templates, catalog, writes: [], runs: [], generated: [] };
   let nextId = 100;
   const app = express();
@@ -253,19 +261,24 @@ function shortcutFixture() {
         state.shortcuts.push(item);
         return res.json({ success: true, shortcut: shortcutView(item) });
       }
+      const auto = req.body?.auto === true;
+      const savedAsDraft = auto && (!req.body?.name || hasIncompleteAction(req.body));
       const item = {
         id: `sc-${nextId++}`,
-        name: req.body?.name || '未命名',
+        name: req.body?.name || '',
         description: req.body?.description || '',
         icon: req.body?.icon || 'flash-20-regular',
         enabled: req.body?.enabled !== false,
         triggers: req.body?.triggers || [{ id: 'tr-1', type: 'manual', enabled: true, config: {} }],
         config: req.body?.config || { version: 1, variables: {}, actions: [], output: { source: '', format: 'auto' } },
         virtual_model: null,
+        draft: savedAsDraft,
+        pending_draft: false,
+        draft_payload: null,
         last_run: null,
       };
       state.shortcuts.push(item);
-      return res.json({ success: true, shortcut: shortcutView(item) });
+      return res.json({ success: true, draft: savedAsDraft, ...(savedAsDraft ? { error: '配置尚未完成' } : {}), shortcut: shortcutView(item), id: item.id });
     }
     let match = p.match(/^\/api\/user\/shortcuts\/([^/]+)\/run$/);
     if (match && req.method === 'POST') {
@@ -302,6 +315,19 @@ function shortcutFixture() {
       state.writes.push({ method: 'PUT', url: p, body: req.body });
       const item = state.shortcuts.find(s => s.id === match[1]);
       if (!item) return res.status(404).json({ error: 'not found' });
+      const auto = req.body?.auto === true;
+      if (auto && (!req.body?.name || hasIncompleteAction(req.body))) {
+        item.pending_draft = true;
+        item.draft_payload = {
+          name: req.body?.name || '',
+          description: req.body?.description || '',
+          icon: req.body?.icon || 'flash-20-regular',
+          enabled: req.body?.enabled !== false,
+          config: req.body?.config,
+          triggers: req.body?.triggers || [],
+        };
+        return res.json({ success: true, draft: true, error: '配置尚未完成', shortcut: shortcutView(item) });
+      }
       Object.assign(item, {
         name: req.body?.name ?? item.name,
         description: req.body?.description ?? item.description,
@@ -309,8 +335,9 @@ function shortcutFixture() {
         enabled: req.body?.enabled !== undefined ? !!req.body.enabled : item.enabled,
         config: req.body?.config ?? item.config,
         triggers: req.body?.triggers ?? item.triggers,
+        ...(auto ? { draft: false, pending_draft: false, draft_payload: null } : {}),
       });
-      return res.json({ success: true, shortcut: shortcutView(item) });
+      return res.json({ success: true, ...(auto ? { draft: false } : {}), shortcut: shortcutView(item) });
     }
     if (match && req.method === 'DELETE') {
       state.writes.push({ method: 'DELETE', url: p });
@@ -397,7 +424,7 @@ async function main() {
   assert.ok(appHtml.includes(`/js/shell/bundles.js?v=${shellVersion}`), `app.html bundles.js 版本应为 ${shellVersion}`);
   assert.ok(appHtml.includes(`/js/shell/early.js?v=${shellVersion}`), `app.html early.js 版本应为 ${shellVersion}`);
   assert.ok(!appHtml.includes('admin-lazy-team-20261228a') || shellVersion !== 'admin-lazy-team-20261228b', 'app.html 不应残留旧版 shell 版本号');
-  assert.ok(consoleHtml.includes('shortcuts.css?v=shortcuts-liquid-20261228a'), 'console.html 应引用新的晶液快捷指令样式版本');
+  assert.ok(consoleHtml.includes('shortcuts.css?v=shortcuts-autosave-20261229a'), 'console.html 应引用新的快捷指令样式版本');
   assert.ok(templatesJs.includes(`/js/app/shortcuts-00-core.js?v=${shellVersion}`), 'templates.js 快捷指令脚本版本应与单壳版本一致');
 
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'shortcuts-liquid-chrome-'));
@@ -684,10 +711,11 @@ async function main() {
       await cdp.click('.sc-toolbar__add');
       await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--editor')`, '编辑器打开');
       await cdp.fill('#scEditorTitleInput', '浏览器新快捷指令');
+      await cdp.wait(`document.querySelector('#scEditorSaveStatus')?.dataset.saveState === 'saved'`, '新建快捷指令自动保存');
+      assert.ok(state.writes.some(w => w.method === 'POST' && w.body?.name === '浏览器新快捷指令' && w.body?.auto === true), '自动保存应提交 POST 到 API');
       await cdp.click('.sc-editor-save');
       await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '保存后返回资料库');
       assert.ok(await cdp.evaluate(`document.querySelectorAll('#shortcutsRoot .sc-tile[data-sc-id]').length === 4`), '新建后应显示 4 张卡片');
-      assert.ok(state.writes.some(w => w.method === 'POST' && w.body?.name === '浏览器新快捷指令'), '保存请求应提交到 API');
 
       // 打开已有编辑器，检查晶液样式，再关闭
       await cdp.evaluate(`app.openShortcutEditor('task-split')`);
@@ -715,6 +743,68 @@ async function main() {
       await cdp.screenshot(path.join(scratchDir, 'shortcuts-liquid-editor.png'));
       await cdp.click('.sc-editor-back');
       await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '编辑器返回资料库');
+
+      // 自动保存：编辑已有快捷指令后无需点击保存，状态更新并写入 API
+      await cdp.evaluate(`app.openShortcutEditor('task-split')`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--editor')`, '编辑已有快捷指令（自动保存）');
+      await cdp.fill('#scEditorTitleInput', '任务难度分流·自动保存');
+      await cdp.wait(`document.querySelector('#scEditorSaveStatus')?.dataset.saveState === 'saved'`, '自动保存完成');
+      assert.ok(await cdp.evaluate(`app._scState().data.shortcuts.find(s => s.id === 'task-split')?.name === '任务难度分流·自动保存'`), '自动保存应更新本地列表');
+      assert.ok(state.writes.some(w => w.method === 'PUT' && w.url.endsWith('/task-split') && w.body?.name === '任务难度分流·自动保存' && w.body?.auto === true), '自动保存应发送带 auto 标记的 PUT');
+      await cdp.click('.sc-editor-back');
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '自动保存后返回资料库');
+      await cdp.wait(`[...document.querySelectorAll('#shortcutsRoot .sc-tile[data-sc-id]')].some(el => el.dataset.scId === 'task-split' && el.textContent.includes('任务难度分流·自动保存'))`, '资料库显示自动保存后的标题');
+
+      // 关闭编辑器时立即落盘尚未触发的自动保存
+      await cdp.evaluate(`app.openShortcutEditor('daily-notify')`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--editor')`, '编辑每日通知');
+      await cdp.fill('#scEditorTitleInput', '每日用量通知·关闭前保存');
+      await cdp.click('.sc-editor-back');
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '关闭前保存并返回资料库');
+      assert.ok(state.writes.some(w => w.method === 'PUT' && w.url.endsWith('/daily-notify') && w.body?.name === '每日用量通知·关闭前保存' && w.body?.auto === true), '返回时应立即保存未落盘修改');
+      assert.ok(await cdp.evaluate(`app._scState().data.shortcuts.find(s => s.id === 'daily-notify')?.name === '每日用量通知·关闭前保存'`), '关闭前保存应更新本地列表');
+
+      // 不完整配置自动保存为草稿，补全后自动转为已保存
+      await cdp.evaluate(`app.openShortcutEditor('daily-notify')`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--editor')`, '编辑每日通知添加动作');
+      await cdp.evaluate(`app._scAddAction('generate')`);
+      await cdp.wait(`document.querySelector('#scEditorSaveStatus')?.dataset.saveState === 'draft'`, '不完整配置保存为草稿');
+      assert.ok(state.writes.some(w => w.method === 'PUT' && w.url.endsWith('/daily-notify') && w.body?.auto === true && w.body?.config?.actions?.some(a => a.type === 'generate' && !a.config?.model_id)), '草稿保存应提交不完整动作');
+      assert.ok(await cdp.evaluate(`app._scState().data.shortcuts.find(s => s.id === 'daily-notify')?.pending_draft === true`), '列表状态应标记待发布草稿');
+      await cdp.click('.sc-editor-back');
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '草稿保存后返回资料库');
+      await cdp.wait(`[...document.querySelectorAll('#shortcutsRoot .sc-tile[data-sc-id]')].some(el => el.dataset.scId === 'daily-notify' && el.textContent.includes('草稿'))`, '资料库显示草稿徽章');
+      await cdp.evaluate(`app.openShortcutEditor('daily-notify')`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--editor')`, '重新打开草稿');
+      assert.ok(await cdp.evaluate(`app._scEditorState()?.draft?.config?.actions?.[1]?.type === 'generate' && !app._scEditorState()?.draft?.config?.actions?.[1]?.config?.model_id`), '重新打开应恢复未完成草稿');
+      await cdp.evaluate(`app._scToggleActionExpand(1)`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-action-item[data-sc-action-index="1"] select')`, '展开恢复的生成动作');
+      await cdp.evaluate(`(() => {
+        const sel = document.querySelector('#shortcutsRoot .sc-action-item[data-sc-action-index="1"] select');
+        if (!sel) return;
+        sel.value = 'm-cheap';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await cdp.wait(`document.querySelector('#scEditorSaveStatus')?.dataset.saveState === 'saved'`, '补全后转为已保存');
+      assert.ok(await cdp.evaluate(`app._scState().data.shortcuts.find(s => s.id === 'daily-notify')?.pending_draft !== true`), '补全后应清除草稿标记');
+      await cdp.click('.sc-editor-back');
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '草稿补全后返回资料库');
+
+      // 内嵌路由动作编辑器：无需名称即可应用，并自动保存
+      await cdp.evaluate(`app.openShortcutEditor('task-split')`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--editor')`, '打开任务分流编辑路由');
+      await cdp.evaluate(`app._scToggleActionExpand(0)`);
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-action-item[data-sc-action-index="0"] .sc-action-card__body')`, '展开路由动作');
+      await cdp.evaluate(`document.querySelector('#shortcutsRoot .sc-action-item[data-sc-action-index="0"] .sc-mini-btn--accent')?.click()`);
+      await cdp.wait(`!!document.querySelector('blora-dialog[open] #rgEditorBody')`, '打开路由动作配置');
+      await cdp.evaluate(`app._rgSetField('routing', 'rotate')`);
+      await cdp.evaluate(`document.querySelector('#rgEditorSaveBtn')?.click()`);
+      await cdp.wait(`!document.querySelector('blora-dialog[open] #rgEditorBody')`, '应用路由配置');
+      await cdp.wait(`document.querySelector('#scEditorSaveStatus')?.dataset.saveState === 'saved'`, '路由配置自动保存');
+      assert.ok(await cdp.evaluate(`app._scEditorState()?.draft?.config?.actions?.[0]?.config?.routing === 'rotate'`), '路由动作应更新为轮换策略');
+      assert.ok(state.writes.some(w => w.method === 'PUT' && w.url.endsWith('/task-split') && w.body?.config?.actions?.[0]?.config?.routing === 'rotate' && w.body?.auto === true), '路由配置变更应自动保存');
+      await cdp.click('.sc-editor-back');
+      await cdp.wait(`!!document.querySelector('#shortcutsRoot .sc-workbench--library')`, '路由编辑后返回资料库');
 
       // 模板添加
       await cdp.evaluate(`app._scSetView('center')`);

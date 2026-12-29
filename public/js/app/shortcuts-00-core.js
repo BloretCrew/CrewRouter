@@ -98,7 +98,7 @@
     const triggers = Array.isArray(item.triggers) ? item.triggers.map(tr => tr.type).join(',') : '';
     const actions = Array.isArray(item.config?.actions) ? item.config.actions.length : 0;
     const last = item.last_run?.status || '';
-    const sig = `${item.id ?? ''}|${item.name || ''}|${item.description || ''}|${item.icon || ''}|${item.enabled !== false ? 1 : 0}|${item.virtual_model ? 1 : 0}|${triggers}|${actions}|${last}`;
+    const sig = `${item.id ?? ''}|${item.name || ''}|${item.description || ''}|${item.icon || ''}|${item.enabled !== false ? 1 : 0}|${item.virtual_model ? 1 : 0}|${item.draft ? 1 : 0}|${item.pending_draft ? 1 : 0}|${triggers}|${actions}|${last}`;
     SHORTCUT_SIG_CACHE.set(item, sig);
     return sig;
   }
@@ -260,15 +260,24 @@
       const isWrite = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
       const headers = { ...(options.headers || {}) };
       if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-      const init = {
-        method,
-        credentials: 'same-origin',
-        headers: isWrite && typeof this._csrfHeaders === 'function' ? await this._csrfHeaders(headers) : headers,
-      };
+      if (isWrite) {
+        if (this._scCsrfToken) {
+          headers['X-CSRF-Token'] = this._scCsrfToken;
+        } else if (typeof this._csrfHeaders === 'function') {
+          const csrfHeaders = await this._csrfHeaders(headers);
+          Object.assign(headers, csrfHeaders);
+          if (csrfHeaders['X-CSRF-Token']) this._scCsrfToken = csrfHeaders['X-CSRF-Token'];
+        }
+      }
+      const init = { method, credentials: 'same-origin', headers };
       if (options.body !== undefined) init.body = JSON.stringify(options.body);
       const res = await fetch(path, init);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 403 && data.type === 'csrf_failed' && !options._csrfRetry) {
+          this._scCsrfToken = '';
+          return this._scApi(path, { ...options, _csrfRetry: true });
+        }
         const error = new Error(data.error || t('请求失败'));
         error.status = res.status;
         error.data = data;
@@ -421,6 +430,7 @@
             </span>
             <span class="sc-tile__name">${esc(item.name || id)}</span>
             ${!enabled ? `<span class="sc-tile__badge">${t('已停用')}</span>` : ''}
+            ${item.draft || item.pending_draft ? `<span class="sc-tile__badge sc-tile__badge--draft">${t('草稿')}</span>` : ''}
           </button>
           ${!state.selectMode ? `
             <button type="button" class="sc-tile__play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="event.stopPropagation();app.openShortcutRun('${id}')">${PLAY_SVG}</button>
@@ -450,7 +460,7 @@
             <span class="sc-row__body">
               <span class="sc-row__name">${esc(item.name || id)}${item.virtual_model ? ` <span class="sc-row__ref">virtual/${esc(item.id)}</span>` : ''}</span>
               <span class="sc-row__meta">${esc(item.description || '')}</span>
-              <span class="sc-row__chips">${triggers.length ? triggers.map(tr => `<span class="sc-tile__chip">${esc(tr.type === 'virtual_model' ? t('虚拟模型') : this._scTriggerName(tr.type))}</span>`).join('') : `<span class="sc-tile__chip">${t('仅手动')}</span>`}${actionCount ? `<span class="sc-tile__chip">${t('动作')} ${actionCount}</span>` : ''}</span>
+              <span class="sc-row__chips">${item.draft || item.pending_draft ? `<span class="sc-tile__chip sc-tile__chip--draft">${t('草稿')}</span>` : ''}${triggers.length ? triggers.map(tr => `<span class="sc-tile__chip">${esc(tr.type === 'virtual_model' ? t('虚拟模型') : this._scTriggerName(tr.type))}</span>`).join('') : `<span class="sc-tile__chip">${t('仅手动')}</span>`}${actionCount ? `<span class="sc-tile__chip">${t('动作')} ${actionCount}</span>` : ''}</span>
             </span>
             ${state.selectMode ? `<span class="sc-tile__check${selected ? ' is-checked' : ''}">${selected ? '✓' : ''}</span>` : ''}
             ${last ? `<span class="sc-row__status ${last.status === 'success' ? 'is-ok' : (last.status === 'running' ? 'is-running' : 'is-fail')}">${last.status === 'success' ? t('成功') : (last.status === 'running' ? t('运行中') : t('失败'))}</span>` : ''}
@@ -1139,6 +1149,8 @@
             enabled: !!enabled,
             config: item.config,
             triggers: (item.triggers || []).map(tr => ({ id: tr.id, type: tr.type, enabled: tr.enabled !== false, config: tr.config || {} })),
+            auto: true,
+            preserve_draft: true,
           },
         });
         this.showToast(enabled ? t('已启用') : t('已停用'), 'success');

@@ -38,7 +38,7 @@ async function schedulerTick() {
       `SELECT t.id, t.shortcut_id, t.config, t.next_run_at
          FROM shortcut_triggers t
          JOIN shortcuts s ON s.id = t.shortcut_id
-        WHERE t.type = 'schedule' AND t.enabled = TRUE AND s.enabled = TRUE
+        WHERE t.type = 'schedule' AND t.enabled = TRUE AND s.enabled = TRUE AND s.draft = FALSE
           AND t.next_run_at IS NOT NULL AND t.next_run_at <= NOW()
         ORDER BY t.next_run_at ASC
         LIMIT 20`
@@ -50,7 +50,7 @@ async function schedulerTick() {
       active.add(row.shortcut_id);
       try {
         const shortcut = await loadShortcutWithTriggers(pool, row.shortcut_id);
-        if (!shortcut || shortcut.enabled === false) continue;
+        if (!shortcut || shortcut.enabled === false || shortcut.draft === true) continue;
         const trigger = (shortcut.triggers || []).find(t => t.id === row.id);
         if (!trigger || trigger.enabled === false) continue;
         await runShortcut({

@@ -55,7 +55,7 @@ function entryFromRow(row) {
     icon_url: '',
     series_icon_url: '',
     upstream_model_id: row.id,
-    enabled: row.enabled !== false && row.trigger_enabled !== false,
+    enabled: row.enabled !== false && row.trigger_enabled !== false && row.draft !== true,
     is_virtual_model: true,
     virtual_model: {
       id: row.id,
@@ -72,7 +72,7 @@ function entryFromRow(row) {
 }
 
 const SELECT_VIRTUAL = `
-  SELECT s.id, s.user_id, s.name, s.description, s.icon, s.enabled, s.config,
+  SELECT s.id, s.user_id, s.name, s.description, s.icon, s.enabled, s.draft, s.config,
          t.id AS trigger_id, t.enabled AS trigger_enabled,
          t.config->>'name' AS trigger_name,
          t.config->>'description' AS trigger_description,
@@ -88,7 +88,7 @@ async function listVirtualModels(db, userId, { includeDisabled = false } = {}) {
   try {
     const r = await runner.query(
       `${SELECT_VIRTUAL}
-        WHERE s.user_id = $1
+        WHERE s.user_id = $1 AND s.draft = FALSE
           ${includeDisabled ? '' : 'AND s.enabled = TRUE AND t.enabled = TRUE'}
         ORDER BY COALESCE(NULLIF(t.config->>'name', ''), s.name), s.id`,
       [userId]
@@ -107,7 +107,7 @@ async function findVirtualModel(db, userId, refOrId) {
   try {
     const r = await runner.query(
       `${SELECT_VIRTUAL}
-        WHERE s.id = $1 AND s.user_id = $2
+        WHERE s.id = $1 AND s.user_id = $2 AND s.draft = FALSE
         LIMIT 1`,
       [id, userId]
     );

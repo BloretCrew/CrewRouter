@@ -826,14 +826,16 @@
       const editor = this._rgEditorState();
       if (!editor || editor.saving) return;
       const draft = this._rgDraftForSave();
-      const nameInput = document.getElementById('rgEditorName');
-      if (nameInput) draft.name = nameInput.value;
-      const noteInput = document.getElementById('rgEditorNote');
-      if (noteInput) draft.note = noteInput.value;
-      if (!String(draft.name || '').trim()) {
-        editor.error = t('分组名称不能为空');
-        this._renderRgEditor();
-        return;
+      if (!editor.embedded) {
+        const nameInput = document.getElementById('rgEditorName');
+        if (nameInput) draft.name = nameInput.value;
+        const noteInput = document.getElementById('rgEditorNote');
+        if (noteInput) draft.note = noteInput.value;
+        if (!String(draft.name || '').trim()) {
+          editor.error = t('分组名称不能为空');
+          this._renderRgEditor();
+          return;
+        }
       }
       if (!draft.members.length) {
         editor.error = t('路由动作至少需要 1 个成员');

@@ -165,7 +165,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
       JOIN users owner ON owner.id = ak.user_id
       LEFT JOIN api_key_user_orders uko ON uko.api_key_id = ak.id AND uko.user_id = $1
       LEFT JOIN models m ON ak.current_model_id = m.id
-      LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE) rg_current ON ak.current_model_id IN (('virtual/' || rg_current.id), ('group/' || rg_current.id))
+      LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE AND s.draft = FALSE) rg_current ON ak.current_model_id IN (('virtual/' || rg_current.id), ('group/' || rg_current.id))
       LEFT JOIN providers p ON m.provider = p.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
       LEFT JOIN (
@@ -195,7 +195,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                ) AS model_queue
         FROM api_key_models akm
         LEFT JOIN models qm ON qm.id = akm.model_id
-        LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE) qrg ON akm.model_id IN (('virtual/' || qrg.id), ('group/' || qrg.id))
+        LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE AND s.draft = FALSE) qrg ON akm.model_id IN (('virtual/' || qrg.id), ('group/' || qrg.id))
         LEFT JOIN providers qp ON qp.id = qm.provider
         WHERE akm.enabled IS DISTINCT FROM FALSE
         GROUP BY akm.api_key_id
@@ -218,7 +218,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                ) AS harness_models
         FROM api_key_harness_models akhm
         LEFT JOIN models hm ON hm.id = akhm.model_id
-        LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE) hrg ON akhm.model_id IN (('virtual/' || hrg.id), ('group/' || hrg.id))
+        LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE AND s.draft = FALSE) hrg ON akhm.model_id IN (('virtual/' || hrg.id), ('group/' || hrg.id))
         LEFT JOIN providers hp ON hm.provider = hp.id
         GROUP BY akhm.api_key_id
       ) harness_agg ON harness_agg.api_key_id = ak.id
@@ -241,7 +241,7 @@ router.get('/api-keys', requireAuth, async (req, res) => {
                ) ORDER BY b.request_model_name, b.harness NULLS FIRST) AS request_model_bindings
         FROM api_key_request_model_bindings b
         LEFT JOIN models bm ON bm.id = b.model_id
-        LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE) brg ON b.model_id IN (('virtual/' || brg.id), ('group/' || brg.id))
+        LEFT JOIN (SELECT s.id, COALESCE(NULLIF(t.config->>'name',''), s.name) AS name FROM shortcuts s JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model' AND t.enabled = TRUE WHERE s.enabled = TRUE AND s.draft = FALSE) brg ON b.model_id IN (('virtual/' || brg.id), ('group/' || brg.id))
         LEFT JOIN providers bp ON bp.id = bm.provider
         GROUP BY b.api_key_id
       ) request_model_agg ON request_model_agg.api_key_id = ak.id

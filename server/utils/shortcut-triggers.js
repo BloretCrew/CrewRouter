@@ -56,7 +56,7 @@ function shortcutFromRow(row, triggers = []) {
   return {
     id: row.id,
     userId: row.user_id,
-    name: row.name || row.id,
+    name: row.name || (row.draft === true ? '' : row.id),
     description: row.description || '',
     icon: row.icon || 'flash-20-regular',
     enabled: row.enabled !== false,
@@ -66,6 +66,8 @@ function shortcutFromRow(row, triggers = []) {
       actions: Array.isArray(config.actions) ? config.actions : [],
       output: config.output && typeof config.output === 'object' ? config.output : {},
     },
+    draft: row.draft === true,
+    draftPayload: row.draft_payload && typeof row.draft_payload === 'object' ? row.draft_payload : null,
     triggers,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,
@@ -93,7 +95,7 @@ async function loadShortcutWithTriggers(db, shortcutId, { userId = null } = {}) 
 async function listUserShortcuts(db, userId, { includeDisabled = false } = {}) {
   const runner = db || pool;
   const s = await runner.query(
-    `SELECT * FROM shortcuts WHERE user_id = $1 ${includeDisabled ? '' : 'AND enabled = TRUE'} ORDER BY updated_at DESC, id ASC`,
+    `SELECT * FROM shortcuts WHERE user_id = $1 ${includeDisabled ? '' : 'AND enabled = TRUE AND draft = FALSE'} ORDER BY updated_at DESC, id ASC`,
     [userId]
   );
   if (!s.rows.length) return [];

@@ -2,6 +2,7 @@
 (function (parts) {
   'use strict';
 
+  const AUTO_SAVE_DELAY_MS = 700;
   const WEEKDAYS = [['mon', '周一'], ['tue', '周二'], ['wed', '周三'], ['thu', '周四'], ['fri', '周五'], ['sat', '周六'], ['sun', '周日']];
   const CONDITION_OPS = [
     ['equals', '等于'], ['not_equals', '不等于'], ['contains', '包含'], ['not_contains', '不包含'],
@@ -151,9 +152,13 @@
     openRoutingGroupEditorFromTemplate(kind) { this.openShortcutEditorFromTemplate(kind); },
 
     openShortcutEditor(idOrDraft, options = {}) {
+      const previous = this._scEditorState();
+      if (previous?.saveTimer) clearTimeout(previous.saveTimer);
       let draft;
       let isNew = !!options.isNew;
       let existingId = '';
+      let initialDraftStored = false;
+      let initialPendingDraft = false;
       if (typeof idOrDraft === 'string' && idOrDraft) {
         const item = (this._scState().data?.shortcuts || []).find(s => String(s.id) === String(idOrDraft));
         if (!item) {
@@ -161,14 +166,25 @@
           return;
         }
         existingId = item.id;
+        const pending = item.draft_payload && typeof item.draft_payload === 'object' ? clone(item.draft_payload) : null;
+        const src = pending || item;
         draft = clone({
-          name: item.name,
-          description: item.description || '',
-          icon: item.icon || 'flash-20-regular',
-          enabled: item.enabled !== false,
-          triggers: (item.triggers || []).map(tr => ({ id: tr.id, type: tr.type, enabled: tr.enabled !== false, config: tr.config || {}, webhook_url: tr.webhook_url })),
-          config: item.config || { version: 1, variables: {}, actions: [], output: { source: '', format: 'auto' } }
+          name: src.name || '',
+          description: src.description || '',
+          icon: src.icon || 'flash-20-regular',
+          enabled: src.enabled !== false,
+          triggers: (src.triggers || []).map(tr => ({ id: tr.id, type: tr.type, enabled: tr.enabled !== false, config: tr.config || {}, webhook_url: tr.webhook_url })),
+          config: src.config || { version: 1, variables: {}, actions: [], output: { source: '', format: 'auto' } }
         });
+        if (pending) {
+          const liveTriggers = new Map((item.triggers || []).map(tr => [String(tr.id), tr]));
+          draft.triggers.forEach(tr => {
+            const live = liveTriggers.get(String(tr.id));
+            if (live?.webhook_url) tr.webhook_url = live.webhook_url;
+          });
+        }
+        initialDraftStored = item.draft === true;
+        initialPendingDraft = !!(item.pending_draft === true || pending);
       } else if (idOrDraft && typeof idOrDraft === 'object') {
         const src = clone(idOrDraft);
         draft = {
@@ -207,6 +223,17 @@
         draft,
         error: '',
         saving: false,
+        savingPromise: null,
+        saveTimer: null,
+        saveState: existingId ? (initialDraftStored || initialPendingDraft ? 'draft' : 'saved') : 'idle',
+        saveError: '',
+        draftStored: initialDraftStored,
+        lastSaveWasDraft: initialDraftStored || initialPendingDraft,
+        lastSavedSignature: '',
+        lastSavedAt: 0,
+        revision: 0,
+        _closing: false,
+        _deleted: false,
         preview: null,
         previewError: '',
         previewInput: '{{input.text}}',
@@ -223,7 +250,10 @@
         future: [],
       };
       this._shortcutEditor._pushIn = true;
+      this._shortcutEditor.lastSavedSignature = JSON.stringify(this._scEditorPayload());
       this._scState().sidebarOpen = false;
+      this._scBindUnloadAutoSave();
+      this._scPrimeCsrfToken();
       this._renderShortcutEditor();
       const titleInput = document.getElementById('scEditorTitleInput');
       if (titleInput && !existingId && !draft.name) setTimeout(() => titleInput.focus?.(), 320);
@@ -237,13 +267,16 @@
       return JSON.stringify({ actions: editor.draft.config.actions, triggers: editor.draft.triggers });
     },
 
-    _scPushHistory() {
+    _scPushHistory(snapshot) {
       const editor = this._scEditorState();
       if (!editor) return;
+      const snap = snapshot !== undefined ? snapshot : this._scSnapshot();
       editor.history = editor.history || [];
       editor.future = [];
-      editor.history.push(this._scSnapshot());
+      if (editor.history[editor.history.length - 1] === snap) return;
+      editor.history.push(snap);
       if (editor.history.length > 60) editor.history.shift();
+      this._scSyncEditorChrome();
     },
 
     _scRestoreSnapshot(snapshot) {
@@ -260,6 +293,7 @@
         } else {
           this._renderShortcutEditor();
         }
+        this._scMarkDirty();
       } catch (_) { /* ignore */ }
     },
 
@@ -286,12 +320,34 @@
     _scSetMeta(field, value) {
       const editor = this._scEditorState();
       if (!editor) return;
-      editor.draft[field] = field === 'enabled' ? !!value : value;
-      if (field === 'name') this._scSyncTitleInput(value);
+      const prev = field === 'enabled' ? editor.draft.enabled !== false : editor.draft[field];
+      const next = field === 'enabled' ? !!value : value;
+      if (field === 'name' || field === 'description') {
+        if (String(prev ?? '') === String(next ?? '')) return;
+      } else if (JSON.stringify(prev) === JSON.stringify(next)) {
+        return;
+      }
+      editor.draft[field] = next;
+      if (field === 'name' || field === 'description') this._scSyncMetaInputs(field, next);
       if (field === 'icon') {
         const iconEl = document.querySelector('#shortcutsRoot .sc-editor-top .sc-editor-icon');
         if (iconEl) iconEl.innerHTML = this._scTileIconHtml(editor.draft);
         this._refreshEditorPanelOnly();
+      }
+      this._scMarkDirty();
+    },
+
+    _scSyncMetaInputs(field, value) {
+      const text = String(value == null ? '' : value);
+      if (field === 'name') {
+        this._scSyncTitleInput(value);
+        const infoName = document.getElementById('scInfoNameInput');
+        if (infoName && infoName.value !== text) infoName.value = text;
+      } else if (field === 'description') {
+        const comment = document.querySelector('#shortcutsRoot .sc-comment-card__input');
+        if (comment && comment.value !== text) comment.value = text;
+        const infoDesc = document.getElementById('scInfoDescriptionInput');
+        if (infoDesc && infoDesc.value !== text) infoDesc.value = text;
       }
     },
 
@@ -329,11 +385,12 @@
 
     _scSetIcon(icon) {
       const editor = this._scEditorState();
-      if (!editor) return;
+      if (!editor || editor.draft.icon === icon) return;
       editor.draft.icon = icon;
       const iconEl = document.querySelector('#shortcutsRoot .sc-editor-top .sc-editor-icon');
       if (iconEl) iconEl.innerHTML = this._scTileIconHtml(editor.draft);
       this._refreshEditorPanelOnly();
+      this._scMarkDirty();
     },
 
     _scSetPreviewText(value) {
@@ -602,6 +659,7 @@
       editor.expandedAction = null;
       if (isMobileEditor()) editor.panelMobileOpen = false;
       this._scRefreshCanvas();
+      this._scMarkDirty();
       const trEl = document.querySelector(`.sc-trigger-item[data-sc-trigger-index="${editor.expandedTrigger}"]`);
       if (trEl?.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
         trEl.animate([{ opacity: 0, transform: 'translateY(14px) scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.22, 1.2, 0.36, 1)' });
@@ -610,29 +668,40 @@
 
     _scRemoveTrigger(index) {
       const editor = this._scEditorState();
-      if (!editor) return;
+      if (!editor || !editor.draft.triggers[index]) return;
       this._scPushHistory();
       editor.draft.triggers.splice(index, 1);
       editor.expandedTrigger = null;
       this._scRefreshCanvas();
+      this._scMarkDirty();
     },
 
     _scSetTriggerField(index, field, value) {
       const editor = this._scEditorState();
       const tr = editor?.draft.triggers[index];
       if (!tr) return;
-      if (field === 'enabled') tr.enabled = !!value;
-      else if (field === 'config') tr.config = value && typeof value === 'object' ? value : tr.config;
-      else tr.config[field] = value;
       if (field === 'enabled') {
+        const next = !!value;
+        if ((tr.enabled !== false) === next) return;
+        this._scPushHistory();
+        tr.enabled = next;
         const card = document.querySelector(`.sc-trigger-item[data-sc-trigger-index="${index}"] .sc-action-card`);
         card?.classList.toggle('is-disabled', !tr.enabled);
         this._scRenderTriggerSummaryOnly(index);
-      } else if (field === 'type') {
-        this._scRefreshCanvas();
-      } else {
+      } else if (field === 'config') {
+        if (!value || typeof value !== 'object' || JSON.stringify(tr.config) === JSON.stringify(value)) return;
+        this._scPushHistory();
+        tr.config = value;
         this._scRenderTriggerSummaryOnly(index);
+      } else {
+        const prev = tr.config[field];
+        if (JSON.stringify(prev) === JSON.stringify(value)) return;
+        this._scPushHistory();
+        tr.config[field] = value;
+        if (field === 'type') this._scRefreshCanvas();
+        else this._scRenderTriggerSummaryOnly(index);
       }
+      this._scMarkDirty();
     },
 
     _scRenderTriggerSummaryOnly(index) {
@@ -654,11 +723,14 @@
       const tr = editor?.draft.triggers[index];
       if (!tr) return;
       const timezone = tr.config?.timezone || 'Asia/Shanghai';
+      if ((tr.config?.type || 'daily') === value) return;
+      this._scPushHistory();
       if (value === 'interval') tr.config = { type: 'interval', minutes: 60, timezone };
       else if (value === 'weekly') tr.config = { type: 'weekly', days: ['mon'], time: '09:00', timezone };
       else if (value === 'monthly') tr.config = { type: 'monthly', day_of_month: 1, time: '09:00', timezone };
       else tr.config = { type: 'daily', time: '09:00', timezone };
       this._scRefreshCanvas();
+      this._scMarkDirty();
     },
 
     _scSetTriggerCond(index, field, value) {
@@ -667,6 +739,8 @@
       if (!tr) return;
       if (!tr.config.conditions || typeof tr.config.conditions !== 'object') tr.config.conditions = {};
       const cond = tr.config.conditions;
+      const before = JSON.stringify(cond);
+      const snapshot = this._scSnapshot();
       if (field === 'models') cond.models = parseList(value);
       else if (field === 'keywords') cond.keywords = parseList(value);
       else if (field === 'agents') cond.agents = parseList(value);
@@ -681,8 +755,11 @@
       } else {
         if (value === '' || value == null) delete cond[field]; else cond[field] = value;
       }
+      if (JSON.stringify(cond) === before) return;
+      this._scPushHistory(snapshot);
       if (field === 'intent') this._scRefreshCanvas();
       else this._scRenderTriggerSummaryOnly(index);
+      this._scMarkDirty();
     },
 
     _scToggleScheduleDay(index, day, checked) {
@@ -691,7 +768,12 @@
       if (!tr) return;
       const days = new Set(tr.config.days || []);
       if (checked) days.add(day); else days.delete(day);
-      tr.config.days = WEEKDAYS.map(([d]) => d).filter(d => days.has(d));
+      const next = WEEKDAYS.map(([d]) => d).filter(d => days.has(d));
+      if (JSON.stringify(next) === JSON.stringify(tr.config.days || [])) return;
+      this._scPushHistory();
+      tr.config.days = next;
+      this._scRenderTriggerSummaryOnly(index);
+      this._scMarkDirty();
     },
 
     async _scRotateWebhook(triggerId) {
@@ -704,7 +786,7 @@
         const result = await this._scApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}/triggers/${encodeURIComponent(triggerId)}/rotate-webhook`, { method: 'POST', body: {} });
         const tr = editor.draft.triggers.find(x => x.id === triggerId);
         if (tr) tr.webhook_url = result.webhook_url || tr.webhook_url;
-        this._renderShortcutEditor();
+        this._scRefreshCanvas();
         this.showToast(t('Webhook 令牌已轮换'), 'success');
       } catch (error) {
         this.showToast(error.message || t('操作失败'), 'error');
@@ -721,13 +803,18 @@
       editor.expandedTrigger = null;
       if (isMobileEditor()) editor.panelMobileOpen = false;
       this._scRefreshCanvas({ justAdded: newIndex, scrollToAdded: true });
+      this._scMarkDirty();
     },
 
     _scRemoveAction(index) {
       const editor = this._scEditorState();
-      if (!editor) return;
+      if (!editor || !editor.draft.config.actions[index]) return;
       const el = document.querySelector(`.sc-action-item[data-sc-action-index="${index}"]`);
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      this._scPushHistory();
+      editor.draft.config.actions.splice(index, 1);
+      if (editor.expandedAction !== null && Number(editor.expandedAction) >= editor.draft.config.actions.length) editor.expandedAction = null;
+      this._scMarkDirty();
       if (el && !reduceMotion && el.animate) {
         const h = el.offsetHeight;
         const anim = el.animate([
@@ -736,13 +823,9 @@
         ], { duration: 220, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
         el.style.overflow = 'hidden';
         anim.onfinish = () => {
-          editor.draft.config.actions.splice(index, 1);
-          if (editor.expandedAction !== null && Number(editor.expandedAction) >= editor.draft.config.actions.length) editor.expandedAction = null;
-          this._scRefreshCanvas();
+          if (this._scEditorState() === editor) this._scRefreshCanvas();
         };
       } else {
-        editor.draft.config.actions.splice(index, 1);
-        editor.expandedAction = null;
         this._scRefreshCanvas();
       }
     },
@@ -758,30 +841,50 @@
       list.splice(next, 0, item);
       editor.expandedAction = next;
       this._scRefreshCanvas();
+      this._scMarkDirty();
     },
 
     _scSetActionField(index, field, value) {
       const editor = this._scEditorState();
       const action = editor?.draft.config.actions[index];
       if (!action) return;
-      if (field === 'id') action.id = String(value || '').trim();
-      else action.config[field] = value;
+      const prev = field === 'id' ? action.id : action.config[field];
+      const next = field === 'id' ? String(value || '').trim() : value;
+      if (JSON.stringify(prev) === JSON.stringify(next)) return;
+      this._scPushHistory();
+      if (field === 'id') action.id = next;
+      else action.config[field] = next;
       this._scRenderActionSummaryOnly(index);
+      this._scMarkDirty();
     },
 
     _scSetActionJson(index, value, field = 'json') {
       const editor = this._scEditorState();
       const action = editor?.draft.config.actions[index];
       if (!action) return;
+      let parsed;
       try {
-        const parsed = JSON.parse(value);
-        if (field === 'json') action.config = parsed;
-        else action.config[field] = parsed;
-        editor.error = '';
+        parsed = JSON.parse(value);
       } catch (error) {
         editor.error = `${t('JSON 格式错误')}：${error.message}`;
-        this._renderShortcutEditor();
+        this._scSyncEditorError();
+        return;
       }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        editor.error = `${t('JSON 格式错误')}：${t('配置必须是 JSON 对象')}`;
+        this._scSyncEditorError();
+        return;
+      }
+      const nextConfig = field === 'json' ? parsed : { ...action.config, [field]: parsed };
+      if (JSON.stringify(nextConfig) === JSON.stringify(action.config)) {
+        if (editor.error) { editor.error = ''; this._scSyncEditorError(); }
+        return;
+      }
+      this._scPushHistory();
+      action.config = nextConfig;
+      if (editor.error) { editor.error = ''; this._scSyncEditorError(); }
+      this._scRenderActionSummaryOnly(index);
+      this._scMarkDirty();
     },
 
     _scSetActionIfField(index, sub, field, value) {
@@ -789,24 +892,37 @@
       const action = editor?.draft.config.actions[index];
       if (!action) return;
       if (!action.config.condition) action.config.condition = { value: '', op: 'exists', compare: '' };
+      if (JSON.stringify(action.config.condition[field]) === JSON.stringify(value)) return;
+      this._scPushHistory();
       action.config.condition[field] = value;
       this._scRenderActionSummaryOnly(index);
+      this._scMarkDirty();
     },
 
     _scOpenRouteAction(index) {
       const editor = this._scEditorState();
       const action = editor?.draft.config.actions[index];
       if (!action) return;
-      this._scPushHistory();
+      const snapshot = this._scSnapshot();
+      const before = JSON.stringify(action.config || {});
       this.openRouteActionEditor(action, () => {
-        if (this._scEditorState() === editor) this._renderShortcutEditor();
+        if (this._scEditorState() !== editor) return;
+        if (JSON.stringify(action.config || {}) !== before) {
+          this._scPushHistory(snapshot);
+          this._scRefreshCanvas();
+          this._scMarkDirty();
+        } else {
+          this._scRefreshCanvas();
+        }
       });
     },
 
     _scSetOutput(field, value) {
       const editor = this._scEditorState();
       if (!editor) return;
+      if (JSON.stringify(editor.draft.config.output[field]) === JSON.stringify(value)) return;
       editor.draft.config.output[field] = value;
+      this._scMarkDirty();
     },
 
     /* ---------- 摘要（Apple 动作卡片上的蓝色参数胶囊） ---------- */
@@ -1383,29 +1499,32 @@
 
     /* ---------- 信息面板（元数据、输出、预览与运行历史） ---------- */
 
+    _scPreviewHtml(editor) {
+      if (editor.previewing) return `<div class="rg-preview__note">${t('预览中...')}</div>`;
+      if (editor.previewError) return `<div class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`;
+      if (editor.preview) {
+        return `<pre class="sc-preview__pre">${esc(typeof editor.preview.output === 'string' ? editor.preview.output : JSON.stringify(editor.preview.output, null, 2))}</pre>
+               ${(editor.preview.queue || []).length ? `<div class="rg-preview__list">${this._scChainHtml(editor.preview.members || editor.preview.queue)}</div>` : ''}
+               <div class="rg-preview__note">${esc(this._scPreviewSummary(editor.preview))}</div>`;
+      }
+      return `<div class="rg-preview__note">${t('点击「预览」干跑动作链，不写运行记录、不执行副作用。')}</div>`;
+    },
+
     _scInfoPanelHtml() {
       const editor = this._scEditorState();
       if (!editor) return '';
       const draft = editor.draft;
       const cfg = draft.config || {};
       const outputCfg = cfg.output || {};
-      const previewHtml = editor.previewing
-        ? `<div class="rg-preview__note">${t('预览中...')}</div>`
-        : editor.previewError
-          ? `<div class="rg-preview__note sc-preview__error">${esc(editor.previewError)}</div>`
-          : editor.preview
-            ? `<pre class="sc-preview__pre">${esc(typeof editor.preview.output === 'string' ? editor.preview.output : JSON.stringify(editor.preview.output, null, 2))}</pre>
-               ${(editor.preview.queue || []).length ? `<div class="rg-preview__list">${this._scChainHtml(editor.preview.members || editor.preview.queue)}</div>` : ''}
-               <div class="rg-preview__note">${esc(this._scPreviewSummary(editor.preview))}</div>`
-            : `<div class="rg-preview__note">${t('点击「预览」干跑动作链，不写运行记录、不执行副作用。')}</div>`;
+      const previewHtml = this._scPreviewHtml(editor);
       const icons = ['flash-20-regular', 'sparkle-20-regular', 'wand', 'rocket', 'image-20-regular', 'globe-20-regular'];
       return `<div class="sc-info-panel rg-editor sc-editor-form">
         ${editor.id ? `<div class="sc-ref-row"><span>${t('请求名')}</span> <code>virtual/${esc(editor.id)}</code>
           <button type="button" class="sc-mini-btn" onclick="app.copyShortcutRef('${esc(editor.id)}')">${t('复制')}</button></div>` : `<div class="rg-editor__section-hint">${t('保存后会生成快捷指令 ID 与 virtual/<id> 请求名。')}</div>`}
         <label class="rg-editor__field"><span class="rg-editor__label">${t('名称')}</span>
-          <input class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" oninput="app._scSetMeta('name', this.value)"></label>
+          <input id="scInfoNameInput" class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" oninput="app._scSetMeta('name', this.value)"></label>
         <label class="rg-editor__field"><span class="rg-editor__label">${t('说明（可选）')}</span>
-          <textarea class="rg-editor__input" rows="2" maxlength="2000" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea></label>
+          <textarea id="scInfoDescriptionInput" class="rg-editor__input" rows="2" maxlength="2000" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea></label>
         <div class="rg-editor__field"><span class="rg-editor__label">${t('图标')}</span>
           <div class="sc-icon-picker">
             ${icons.map(icon => `<button type="button" class="sc-icon-option${String(draft.icon || '') === icon ? ' is-active' : ''}" title="${esc(icon)}" aria-label="${esc(icon)}" onclick="app._scSetIcon('${esc(icon)}')">${this._scIconGlyphHtml(icon)}</button>`).join('')}
@@ -1426,8 +1545,8 @@
         <div class="sc-info-section">${t('预览（干跑）')}</div>
         <label class="rg-editor__field"><span class="rg-editor__label">${t('样例输入文本')}</span>
           <input class="rg-editor__input" type="text" value="${esc(editor.previewText || '')}" oninput="app._scSetPreviewText(this.value)"></label>
-        <div class="sc-inline-actions"><button type="button" class="sc-mini-btn sc-mini-btn--accent" onclick="app._scRunPreview()" ${editor.previewing ? 'disabled' : ''}>${editor.previewing ? t('预览中...') : t('预览')}</button></div>
-        <div class="rg-preview sc-preview-box">${previewHtml}</div>
+        <div class="sc-inline-actions"><button id="scPreviewBtn" type="button" class="sc-mini-btn sc-mini-btn--accent" onclick="app._scRunPreview()" ${editor.previewing ? 'disabled' : ''}>${editor.previewing ? t('预览中...') : t('预览')}</button></div>
+        <div id="scPreviewBox" class="rg-preview sc-preview-box">${previewHtml}</div>
 
         <div class="sc-info-section">${t('运行')}</div>
         <div class="sc-inline-actions">
@@ -1435,7 +1554,7 @@
           <button type="button" class="sc-mini-btn" onclick="app._scOpenRunsFromEditor()">${t('运行历史')}</button>
           <button type="button" class="sc-mini-btn is-danger" onclick="app._scDeleteFromEditor()">${t('删除')}</button>
         </div>
-        <button type="button" class="sc-save-big" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? t('保存中...') : t('保存快捷指令')}</button>
+        <button type="button" class="sc-save-big" onclick="app._scSaveEditor({ stay: true })" ${editor.saving ? 'disabled' : ''}>${editor.saving ? t('保存中...') : t('立即保存')}</button>
       </div>`;
     },
 
@@ -1470,12 +1589,13 @@
               <button type="button" class="sc-editor-title-caret" title="${esc(t('快捷指令信息'))}" aria-label="${esc(t('快捷指令信息'))}" onclick="app._scToggleEditorInfo()"><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="14"></span></button>
             </div>
             <div class="sc-editor-top__right">
-              <button type="button" class="sc-editor-save" onclick="app._scSaveEditor()" ${editor.saving ? 'disabled' : ''}>${editor.saving ? t('保存中...') : t('保存')}</button>
+              <span id="scEditorSaveStatus" class="sc-editor-save-status" role="status" aria-live="polite" data-save-state="${esc(editor.saveState || 'idle')}"></span>
+              <button type="button" class="sc-editor-save" onclick="app._scSaveEditor()" ${editor._closing ? 'disabled' : ''}>${t('完成')}</button>
               <button type="button" class="sc-editor-round" title="${esc(t('复制请求名'))}" aria-label="${esc(t('复制请求名'))}" onclick="app._scShareFromEditor()">${icoSvg('share')}</button>
               <button type="button" class="sc-editor-round sc-editor-round--play" title="${esc(t('运行'))}" aria-label="${esc(t('运行'))}" onclick="app._scRunFromEditor()">${PLAY_SVG}</button>
             </div>
           </header>
-          ${editor.error ? `<div class="sc-editor-error" role="alert">${esc(editor.error)}</div>` : ''}
+          <div class="sc-editor-error" id="scEditorError" role="alert"${editor.error ? '' : ' hidden'}>${esc(editor.error || '')}</div>
           <div class="sc-editor-body">
             <main class="sc-editor-canvas">
               <div class="sc-canvas-inner">
@@ -1517,6 +1637,8 @@
       if (titleInput) {
         this._scResizeEditorTitle(titleInput);
       }
+      this._scSyncEditorError();
+      this._scUpdateSaveStatus();
       this._scBindEditorGestures();
       editor._pushIn = false;
     },
@@ -1539,10 +1661,11 @@
 
     _scClearComment() {
       const editor = this._scEditorState();
-      if (!editor) return;
-      this._scPushHistory();
+      if (!editor || !editor.draft.description) return;
       editor.draft.description = '';
+      this._scSyncMetaInputs('description', '');
       this._scSyncEditorChrome();
+      this._scMarkDirty();
     },
 
     _refreshEditorPanelOnly() {
@@ -2362,6 +2485,7 @@
             editor.expandedAction = null;
           }
           this._scRefreshCanvas();
+          this._scMarkDirty();
         };
         if (target && !reduceMotion && target.animate) {
           target.style.overflow = 'hidden';
@@ -2407,6 +2531,7 @@
         }
         if (isMobileEditor()) editor.panelMobileOpen = false;
         this._scRefreshCanvas({ scrollToAdded: false });
+        this._scMarkDirty();
         const selector = st.kind === 'trigger'
           ? `.sc-trigger-item[data-sc-trigger-index="${insertIndex}"]`
           : `.sc-action-item[data-sc-action-index="${insertIndex}"]`;
@@ -2439,6 +2564,7 @@
       editor.expandedAction = null;
       editor.expandedTrigger = null;
       this._scRefreshCanvas({ scrollToAdded: false });
+      this._scMarkDirty();
       const newEl = document.querySelector(st.kind === 'trigger'
         ? `.sc-trigger-item[data-sc-trigger-index="${to}"]`
         : `.sc-action-item[data-sc-action-index="${to}"]`);
@@ -2450,37 +2576,55 @@
       }
     },
 
-    _scShareFromEditor() {
+    async _scShareFromEditor() {
       const editor = this._scEditorState();
       if (!editor) return;
+      if (!editor.id) {
+        const result = await this._scPersistEditor({ manual: true });
+        if (this._scEditorState() !== editor) return;
+        if (!result.ok || !result.id) {
+          this.showToast(result.error || t('请先保存快捷指令'), 'info');
+          return;
+        }
+      }
       if (editor.id) this.copyShortcutRef(editor.id);
-      else this.showToast(t('请先保存快捷指令'), 'info');
     },
 
-    _scOpenRunsFromEditor() {
+    async _scOpenRunsFromEditor() {
       const editor = this._scEditorState();
-      if (!editor?.id) {
-        this.showToast(t('请先保存快捷指令'), 'info');
-        return;
+      if (!editor) return;
+      if (!editor.id) {
+        const result = await this._scPersistEditor({ manual: true });
+        if (this._scEditorState() !== editor) return;
+        if (!result.ok || !result.id) {
+          this.showToast(result.error || t('请先保存快捷指令'), 'info');
+          return;
+        }
       }
       this.openShortcutRuns(editor.id);
     },
 
     async _scDeleteFromEditor() {
       const editor = this._scEditorState();
-      if (!editor?.id) {
-        this._scCloseEditor();
+      if (!editor) return;
+      if (!editor.id) {
+        this._scFinishCloseEditor(editor);
         return;
       }
       const item = (this._scState().data?.shortcuts || []).find(s => String(s.id) === String(editor.id));
       const ok = await Dialog.confirm(t('删除快捷指令'), `${t('确定删除快捷指令')}「${item?.name || editor.draft.name || editor.id}」？${t('使用该虚拟模型的 API Key 队列会回退到下一个模型。')}`, { danger: true, confirmText: t('删除') });
-      if (!ok) return;
+      if (!ok || this._scEditorState() !== editor) return;
+      editor._deleted = true;
+      editor._closing = true;
+      if (editor.saveTimer) { clearTimeout(editor.saveTimer); editor.saveTimer = null; }
       try {
         await this._scApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}`, { method: 'DELETE' });
         this.showToast(t('快捷指令已删除'), 'success');
         this._shortcutEditor = null;
         await this.loadShortcuts();
       } catch (error) {
+        editor._deleted = false;
+        editor._closing = false;
         this.showToast(error.message || t('删除失败'), 'error');
       }
     },
@@ -2488,13 +2632,28 @@
     async _scRunFromEditor() {
       const editor = this._scEditorState();
       if (!editor) return;
-      if (!editor.id) {
-        const id = await this._scSaveEditor({ stay: true });
-        if (!id) return;
-        this.openShortcutRun(id);
+      if (!editor.id && !this._scHasUnsavedChanges(editor)) {
+        this.showToast(t('快捷指令名称不能为空'), 'info');
         return;
       }
-      this.openShortcutRun(editor.id);
+      const result = await this._scPersistEditor({ manual: true });
+      if (this._scEditorState() !== editor) return;
+      if (!result.ok) {
+        this.showToast(result.error || t('保存失败'), 'error');
+        return;
+      }
+      if (!result.id) {
+        this.showToast(t('请先填写名称'), 'info');
+        return;
+      }
+      if (result.draft) {
+        if (editor.draftStored) {
+          this.showToast(t('草稿尚未完成配置，无法运行'), 'info');
+          return;
+        }
+        this.showToast(t('当前配置已保存为草稿，将运行上次生效版本'), 'info');
+      }
+      this.openShortcutRun(result.id);
     },
 
     _scPreviewSummary(preview) {
@@ -2524,6 +2683,201 @@
       };
     },
 
+    _scEditorSignature() {
+      const payload = this._scEditorPayload();
+      return payload ? JSON.stringify(payload) : '';
+    },
+
+    _scHasUnsavedChanges(editor) {
+      if (!editor) return false;
+      const sig = this._scEditorSignature();
+      return !!sig && sig !== editor.lastSavedSignature;
+    },
+
+    _scMarkDirty() {
+      const editor = this._scEditorState();
+      if (!editor || editor._closing) return;
+      editor.revision = (editor.revision || 0) + 1;
+      if (!editor.savingPromise && editor.saveState !== 'saving') editor.saveState = 'dirty';
+      this._scUpdateSaveStatus();
+      this._scScheduleAutoSave();
+    },
+
+    _scScheduleAutoSave(delay = AUTO_SAVE_DELAY_MS) {
+      const editor = this._scEditorState();
+      if (!editor || editor._closing) return;
+      if (editor.saveTimer) clearTimeout(editor.saveTimer);
+      editor.saveTimer = setTimeout(() => {
+        editor.saveTimer = null;
+        if (this._scEditorState() !== editor || editor._closing) return;
+        void this._scPersistEditor({ auto: true });
+      }, delay);
+    },
+
+    _scSyncEditorError() {
+      const editor = this._scEditorState();
+      const el = document.getElementById('scEditorError');
+      if (!el) return;
+      const msg = editor?.error || '';
+      if (el.textContent !== msg) el.textContent = msg;
+      el.hidden = !msg;
+    },
+
+    _scUpdateSaveStatus() {
+      const editor = this._scEditorState();
+      const el = document.getElementById('scEditorSaveStatus');
+      if (!editor || !el) return;
+      const state = editor.saveState || (editor.id ? 'saved' : 'idle');
+      el.classList.remove('is-idle', 'is-dirty', 'is-saving', 'is-saved', 'is-draft', 'is-error');
+      let text = t('未保存');
+      let title = '';
+      let cls = 'is-idle';
+      if (state === 'saving') { text = t('保存中...'); cls = 'is-saving'; }
+      else if (state === 'error') { text = t('保存失败'); cls = 'is-error'; title = editor.saveError || ''; }
+      else if (state === 'draft') { text = t('草稿已保存'); cls = 'is-draft'; title = editor.saveError || ''; }
+      else if (state === 'saved') { text = t('已保存'); cls = 'is-saved'; }
+      else if (state === 'dirty') { text = t('未保存'); cls = 'is-dirty'; }
+      el.classList.add(cls);
+      el.dataset.saveState = state;
+      if (el.textContent !== text) el.textContent = text;
+      el.title = title;
+      const saveBig = document.querySelector('#shortcutsRoot .sc-save-big');
+      if (saveBig) {
+        saveBig.disabled = state === 'saving';
+        const label = state === 'saving' ? t('保存中...') : t('立即保存');
+        if (saveBig.textContent !== label) saveBig.textContent = label;
+      }
+    },
+
+    _scUpsertShortcutState(view) {
+      if (!view || !view.id) return;
+      const state = this._scState();
+      if (!state.data) state.data = { shortcuts: [], templates: [] };
+      const list = Array.isArray(state.data.shortcuts) ? state.data.shortcuts : (state.data.shortcuts = []);
+      const idx = list.findIndex(item => String(item.id) === String(view.id));
+      const prev = idx >= 0 ? list[idx] : null;
+      const next = { ...(prev || {}), ...view };
+      if (prev && prev.last_run && !view.last_run) next.last_run = prev.last_run;
+      if (idx >= 0) list[idx] = next;
+      else list.unshift(next);
+      state._scDataVersion = (state._scDataVersion || 0) + 1;
+      state._scViewCache = null;
+      state._scNodeCache = null;
+    },
+
+    _scSyncSavedTriggers(view, editor) {
+      const savedTriggers = Array.isArray(view?.triggers) ? view.triggers : [];
+      if (!savedTriggers.length) return;
+      const byId = new Map(savedTriggers.map(tr => [String(tr.id), tr]));
+      (editor.draft.triggers || []).forEach(tr => {
+        const saved = byId.get(String(tr.id));
+        if (saved?.webhook_url) tr.webhook_url = saved.webhook_url;
+      });
+    },
+
+    _scRefreshInfoRef(editor) {
+      if (!editor) return;
+      const infoPanel = document.querySelector('#shortcutsRoot .sc-info-panel');
+      if (!infoPanel) return;
+      const code = infoPanel.querySelector('.sc-ref-row code');
+      if (code) {
+        code.textContent = `virtual/${editor.id}`;
+        return;
+      }
+      if (editor.tab === 'info') this._refreshEditorPanelOnly();
+    },
+
+    _scUpdatePreviewChrome(editor) {
+      if (!editor) return;
+      const box = document.getElementById('scPreviewBox');
+      if (box) {
+        setHTML(box, this._scPreviewHtml(editor));
+        window.FluentIcons?.mount?.(box);
+      }
+      const btn = document.getElementById('scPreviewBtn');
+      if (btn) {
+        btn.disabled = !!editor.previewing;
+        btn.textContent = editor.previewing ? t('预览中...') : t('预览');
+      }
+    },
+
+    async _scPersistEditor(options = {}) {
+      const editor = this._scEditorState();
+      if (!editor) return { ok: false, id: '' };
+      while (editor.savingPromise) {
+        try { await editor.savingPromise; } catch (_) { /* ignore */ }
+        if (this._scEditorState() !== editor) return { ok: false, id: '' };
+      }
+      const payload = this._scEditorPayload();
+      if (!payload) return { ok: false, id: '' };
+      const sig = JSON.stringify(payload);
+      if (sig === editor.lastSavedSignature) {
+        if (editor.saveState === 'dirty' || editor.saveState === 'idle' || editor.saveState === 'error') {
+          editor.saveState = editor.id ? (editor.lastSaveWasDraft ? 'draft' : 'saved') : 'idle';
+          editor.saveError = '';
+          this._scUpdateSaveStatus();
+        }
+        return { ok: true, id: editor.id || '', skipped: true, draft: editor.saveState === 'draft' };
+      }
+      if (editor.saveTimer) { clearTimeout(editor.saveTimer); editor.saveTimer = null; }
+      const revision = editor.revision || 0;
+      editor.saving = true;
+      editor.saveState = 'saving';
+      this._scUpdateSaveStatus();
+      const requestPromise = (async () => {
+        try {
+          const body = { ...payload, auto: true };
+          const result = editor.id
+            ? await this._scApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}`, { method: 'PUT', body })
+            : await this._scApi('/api/user/shortcuts', { method: 'POST', body });
+          if (this._scEditorState() !== editor) return { ok: false, id: '' };
+          const savedView = result.shortcut || null;
+          const newId = String(savedView?.id || result.id || editor.id || '');
+          const hadId = !!editor.id;
+          if (newId) editor.id = newId;
+          editor.isNew = false;
+          const savedAsDraft = result.draft === true;
+          editor.draftStored = savedView ? savedView.draft === true : editor.draftStored;
+          editor.lastSaveWasDraft = savedAsDraft;
+          editor.lastSavedSignature = sig;
+          editor.lastSavedAt = Date.now();
+          editor.saveState = savedAsDraft ? 'draft' : 'saved';
+          editor.saveError = savedAsDraft ? String(result.error || '') : '';
+          editor.error = '';
+          if (!editor._deleted && savedView) this._scUpsertShortcutState(savedView);
+          if (savedView) this._scSyncSavedTriggers(savedView, editor);
+          if (!hadId && newId) this._scRefreshInfoRef(editor);
+          if ((editor.revision || 0) !== revision) {
+            editor.saveState = 'dirty';
+            this._scScheduleAutoSave(250);
+          }
+          this._scSyncEditorError();
+          this._scUpdateSaveStatus();
+          return { ok: true, id: editor.id || newId, draft: savedAsDraft };
+        } catch (error) {
+          if (this._scEditorState() === editor) {
+            editor.saveState = 'error';
+            editor.saveError = error.message || t('保存失败');
+            if (options.manual) {
+              editor.error = editor.saveError;
+              this._scSyncEditorError();
+            }
+            this._scUpdateSaveStatus();
+          }
+          return { ok: false, id: '', error: error.message || t('保存失败') };
+        } finally {
+          editor.saving = false;
+          editor.savingPromise = null;
+          if (this._scEditorState() === editor) {
+            this._scUpdateSaveStatus();
+            if (!editor._closing && (editor.revision || 0) !== revision) this._scScheduleAutoSave(250);
+          }
+        }
+      })();
+      editor.savingPromise = requestPromise;
+      return requestPromise;
+    },
+
     async _scRunPreview() {
       const editor = this._scEditorState();
       if (!editor || editor.previewing) return;
@@ -2531,7 +2885,7 @@
       if (!payload.name) payload.name = 'preview';
       editor.previewing = true;
       editor.previewError = '';
-      this._renderShortcutEditor();
+      this._scUpdatePreviewChrome(editor);
       try {
         const result = await this._scApi('/api/user/shortcuts/preview', {
           method: 'POST',
@@ -2546,11 +2900,14 @@
         editor.previewError = error.message || t('预览失败');
       } finally {
         editor.previewing = false;
-        if (this._scEditorState() === editor) this._renderShortcutEditor();
+        if (this._scEditorState() === editor) this._scUpdatePreviewChrome(editor);
       }
     },
 
-    _scCloseEditor() {
+    _scFinishCloseEditor(editor) {
+      if (!editor || this._scEditorState() !== editor) return;
+      if (editor.saveTimer) { clearTimeout(editor.saveTimer); editor.saveTimer = null; }
+      editor._closing = true;
       const root = document.getElementById('shortcutsRoot');
       this._shortcutEditor = null;
       this._shortcutEditorDialog = null;
@@ -2559,49 +2916,93 @@
       if (lib) lib.classList.add('sc-library-pop-in');
     },
 
-    async _scSaveEditor(options = {}) {
+    async _scCloseEditor(options = {}) {
       const editor = this._scEditorState();
-      if (!editor || editor.saving) return null;
-      const payload = this._scEditorPayload();
-      if (!payload.name) {
-        editor.error = t('快捷指令名称不能为空');
-        this._renderShortcutEditor();
-        return null;
+      if (!editor || editor._closing) return;
+      if (options.force) {
+        this._scFinishCloseEditor(editor);
+        return;
       }
-      editor.saving = true;
-      editor.error = '';
-      this._renderShortcutEditor();
+      editor._closing = true;
+      if (editor.saveTimer) { clearTimeout(editor.saveTimer); editor.saveTimer = null; }
       try {
-        let savedId = editor.id;
-        if (editor.id) {
-          await this._scApi(`/api/user/shortcuts/${encodeURIComponent(editor.id)}`, { method: 'PUT', body: payload });
-        } else {
-          const result = await this._scApi('/api/user/shortcuts', { method: 'POST', body: payload });
-          if (result.shortcut?.id) editor.id = result.shortcut.id;
-          savedId = editor.id;
+        if (editor.savingPromise || this._scHasUnsavedChanges(editor)) {
+          const result = await this._scPersistEditor({ manual: true });
+          if (this._scEditorState() !== editor) return;
+          if (!result.ok) {
+            const discard = await Dialog.confirm(t('放弃未保存的修改？'), t('当前快捷指令尚未保存，关闭后修改会丢失。'), { confirmText: t('放弃修改'), cancelText: t('继续编辑'), danger: true });
+            if (!discard || this._scEditorState() !== editor) return;
+          }
         }
-        editor.saving = false;
-        if (options.stay) {
-          editor.isNew = false;
-          if (this._scEditorState() === editor) this._renderShortcutEditor();
-          this.showToast(`${t('快捷指令已保存')}：${payload.name}`, 'success');
-          await this.loadShortcuts();
-          return savedId;
-        }
-        this._shortcutEditor = null;
-        this.showToast(`${t('快捷指令已保存')}：${payload.name}`, 'success');
-        await this.loadShortcuts();
-        return savedId;
-      } catch (error) {
-        const current = this._scEditorState();
-        if (current === editor) {
-          editor.saving = false;
-          editor.error = error.message || t('保存失败');
-          this._renderShortcutEditor();
-        }
-        return null;
+        if (this._scEditorState() !== editor) return;
+        this._scFinishCloseEditor(editor);
+      } finally {
+        if (this._scEditorState() === editor) editor._closing = false;
       }
     },
+
+    async _scSaveEditor(options = {}) {
+      const editor = this._scEditorState();
+      if (!editor || editor._manualSaving) return null;
+      editor._manualSaving = true;
+      try {
+        const result = await this._scPersistEditor({ manual: true });
+        if (this._scEditorState() !== editor) return null;
+        if (!result.ok) {
+          this.showToast(result.error || t('保存失败'), 'error');
+          return null;
+        }
+        if (options.stay) return result.id || editor.id || '';
+        this._scFinishCloseEditor(editor);
+        return result.id || editor.id || null;
+      } finally {
+        editor._manualSaving = false;
+      }
+    },
+
+    _scPrimeCsrfToken() {
+      if (this._scCsrfToken || this._scCsrfPriming || typeof this._csrfHeaders !== 'function') return;
+      this._scCsrfPriming = true;
+      Promise.resolve(this._csrfHeaders())
+        .then((headers) => { if (headers?.['X-CSRF-Token']) this._scCsrfToken = headers['X-CSRF-Token']; })
+        .catch(() => {})
+        .finally(() => { this._scCsrfPriming = false; });
+    },
+
+    _scBindUnloadAutoSave() {
+      if (this._scUnloadAutoSaveBound) return;
+      this._scUnloadAutoSaveBound = true;
+      window.addEventListener('pagehide', (event) => { if (!event.persisted) this._scFlushOnUnload(); });
+      window.addEventListener('beforeunload', () => this._scFlushOnUnload());
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) return;
+        const editor = this._scEditorState();
+        if (!editor || editor._closing || editor.savingPromise) return;
+        if (this._scHasUnsavedChanges(editor)) void this._scPersistEditor({ auto: true });
+      });
+    },
+
+    _scFlushOnUnload() {
+      const editor = this._scEditorState();
+      if (!editor || editor._closing || editor.savingPromise) return;
+      if (editor.saveTimer) { clearTimeout(editor.saveTimer); editor.saveTimer = null; }
+      if (!this._scHasUnsavedChanges(editor)) return;
+      const payload = this._scEditorPayload();
+      if (!payload) return;
+      const headers = { 'Content-Type': 'application/json' };
+      if (this._scCsrfToken) headers['X-CSRF-Token'] = this._scCsrfToken;
+      try {
+        const url = editor.id ? `/api/user/shortcuts/${encodeURIComponent(editor.id)}` : '/api/user/shortcuts';
+        fetch(url, {
+          method: editor.id ? 'PUT' : 'POST',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify({ ...payload, auto: true }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch (_) { /* ignore */ }
+    },
+
   });
 
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

@@ -1484,6 +1484,17 @@
   font-size: 11px;
 }
 
+.sc-tile__badge + .sc-tile__badge {
+  left: auto;
+  right: 18px;
+}
+
+.sc-tile__badge--draft,
+.sc-tile__chip--draft {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
 .sc-tile__play,
 .sc-tile__more {
   position: absolute;
@@ -2238,6 +2249,35 @@ body.blora-page #shortcutsPage .sc-editor-title:focus {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.sc-editor-save-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 4px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.sc-editor-save-status.is-saving,
+.sc-editor-save-status.is-dirty {
+  color: var(--text-2);
+}
+
+.sc-editor-save-status.is-saved {
+  color: var(--success);
+}
+
+.sc-editor-save-status.is-draft {
+  color: var(--accent-ink);
+}
+
+.sc-editor-save-status.is-error {
+  color: var(--danger);
 }
 
 .sc-editor-save {
@@ -3271,6 +3311,11 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
   filter: brightness(1.06);
 }
 
+.sc-save-big:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .sc-editor-mobilebar,
 .sc-editor-mobile-top-actions {
   display: none;
@@ -3891,6 +3936,14 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
   .sc-editor-save {
     padding: 0 14px;
     font-size: 12.5px;
+  }
+
+  .sc-editor-save-status {
+    max-width: 78px;
+    overflow: hidden;
+    padding: 0 2px;
+    font-size: 11.5px;
+    text-overflow: ellipsis;
   }
 
   .sc-editor-top__right {

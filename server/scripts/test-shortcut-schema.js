@@ -58,6 +58,10 @@ async function main() {
     }
     assert.ok(!tables.includes('routing_groups'), 'legacy routing_groups dropped');
 
+    const shortcutCols = await cols('shortcuts');
+    assert.ok(shortcutCols.includes('draft'), 'shortcuts.draft added');
+    assert.ok(shortcutCols.includes('draft_payload'), 'shortcuts.draft_payload added');
+
     const shortcut = (await pool.query("SELECT * FROM shortcuts WHERE id = 'g1'")).rows[0];
     assert.ok(shortcut, 'legacy group migrated to shortcut');
     assert.equal(shortcut.user_id, 1);

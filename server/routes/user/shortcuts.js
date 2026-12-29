@@ -81,6 +81,8 @@ function triggerView(trigger, shortcutId) {
 function shortcutView(shortcut, { lastRun = null } = {}) {
   const triggers = (shortcut.triggers || []).map(t => triggerView(t, shortcut.id));
   const vm = (shortcut.triggers || []).find(t => t.type === 'virtual_model');
+  const draft = shortcut.draft === true;
+  const draftPayload = shortcut.draftPayload && typeof shortcut.draftPayload === 'object' ? shortcut.draftPayload : null;
   return {
     id: shortcut.id,
     name: shortcut.name,
@@ -89,7 +91,10 @@ function shortcutView(shortcut, { lastRun = null } = {}) {
     enabled: shortcut.enabled !== false,
     config: shortcut.config || { version: 1, variables: {}, actions: [], output: {} },
     triggers,
-    virtual_model: vm ? {
+    draft,
+    pending_draft: !!draftPayload,
+    draft_payload: draftPayload,
+    virtual_model: vm && !draft ? {
       ref: virtualModelRef(shortcut.id),
       name: String(vm.config?.name || shortcut.name || shortcut.id),
       description: String(vm.config?.description || shortcut.description || ''),
@@ -226,7 +231,14 @@ async function prepareTriggers(db, shortcut, existingTriggers = []) {
     }
     let nextAt = null;
     if (trigger.type === 'schedule' && trigger.enabled !== false) {
-      nextAt = nextRunAt(trigger.config || {});
+      const prevSame = previous && previous.type === 'schedule' && previous.enabled !== false
+        && JSON.stringify(previous.config || {}) === JSON.stringify(trigger.config || {});
+      const prevNext = previous?.nextRunAt ? new Date(previous.nextRunAt) : null;
+      if (prevSame && prevNext && !Number.isNaN(prevNext.getTime()) && prevNext.getTime() > Date.now()) {
+        nextAt = prevNext;
+      } else {
+        nextAt = nextRunAt(trigger.config || {});
+      }
     }
     const config = { ...(trigger.config || {}) };
     if (trigger.type === 'virtual_model') {
@@ -247,29 +259,74 @@ async function prepareTriggers(db, shortcut, existingTriggers = []) {
   return out;
 }
 
-async function persistShortcut(db, { userId, id, shortcut, existingTriggers = [], isNew = false }) {
+function draftPayloadOf(shortcut) {
+  return {
+    name: shortcut.name || '',
+    description: shortcut.description || '',
+    icon: shortcut.icon || 'flash-20-regular',
+    enabled: shortcut.enabled !== false,
+    config: shortcut.config || { version: 1, variables: {}, actions: [], output: { source: '', format: 'auto' } },
+    triggers: (shortcut.triggers || []).map(tr => ({
+      id: tr.id,
+      type: tr.type,
+      enabled: tr.enabled !== false,
+      config: tr.config || {},
+    })),
+  };
+}
+
+async function persistShortcutDraft(db, { userId, id, shortcut }) {
+  const payload = draftPayloadOf(shortcut);
+  await db.query(
+    `UPDATE shortcuts SET draft_payload = $2::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $3`,
+    [id, JSON.stringify(payload), userId]
+  );
+  return loadShortcutWithTriggers(db, id, { userId });
+}
+
+async function persistShortcut(db, { userId, id, shortcut, existingTriggers = [], isNew = false, draft = false, draftPayload = null }) {
   const triggers = await prepareTriggers(db, { ...shortcut, id }, existingTriggers);
+  const draftFlag = draft === true;
+  const draftJson = draftPayload && typeof draftPayload === 'object' ? JSON.stringify(draftPayload) : null;
   if (isNew) {
     await db.query(
-      `INSERT INTO shortcuts (id, user_id, name, description, icon, enabled, config)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
-      [id, userId, shortcut.name, shortcut.description, shortcut.icon, shortcut.enabled !== false, JSON.stringify(shortcut.config)]
+      `INSERT INTO shortcuts (id, user_id, name, description, icon, enabled, config, draft, draft_payload)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::jsonb)`,
+      [id, userId, shortcut.name, shortcut.description, shortcut.icon, shortcut.enabled !== false, JSON.stringify(shortcut.config), draftFlag, draftJson]
     );
   } else {
     await db.query(
       `UPDATE shortcuts
-          SET name = $2, description = $3, icon = $4, enabled = $5, config = $6::jsonb, updated_at = CURRENT_TIMESTAMP
+          SET name = $2, description = $3, icon = $4, enabled = $5, config = $6::jsonb,
+              draft = $8, draft_payload = $9::jsonb, updated_at = CURRENT_TIMESTAMP
         WHERE id = $1 AND user_id = $7`,
-      [id, shortcut.name, shortcut.description, shortcut.icon, shortcut.enabled !== false, JSON.stringify(shortcut.config), userId]
+      [id, shortcut.name, shortcut.description, shortcut.icon, shortcut.enabled !== false, JSON.stringify(shortcut.config), userId, draftFlag, draftJson]
     );
   }
-  await db.query('DELETE FROM shortcut_triggers WHERE shortcut_id = $1', [id]);
+  const existingById = new Map((existingTriggers || []).map(t => [String(t.id), t]));
+  const keepIds = new Set(triggers.map(t => String(t.id)));
+  for (const old of existingTriggers || []) {
+    if (!keepIds.has(String(old.id))) {
+      await db.query('DELETE FROM shortcut_triggers WHERE id = $1 AND shortcut_id = $2', [old.id, id]);
+    }
+  }
   for (const t of triggers) {
-    await db.query(
-      `INSERT INTO shortcut_triggers (id, shortcut_id, type, enabled, config, token_hash, token_encrypted, next_run_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
-      [t.id, id, t.type, t.enabled, JSON.stringify(t.config), t.tokenHash, t.tokenEncrypted, t.nextRunAt]
-    );
+    const prev = existingById.get(String(t.id));
+    if (prev) {
+      await db.query(
+        `UPDATE shortcut_triggers
+            SET type = $3, enabled = $4, config = $5::jsonb, token_hash = $6, token_encrypted = $7,
+                next_run_at = $8, updated_at = CURRENT_TIMESTAMP
+          WHERE id = $1 AND shortcut_id = $2`,
+        [t.id, id, t.type, t.enabled, JSON.stringify(t.config), t.tokenHash, t.tokenEncrypted, t.nextRunAt]
+      );
+    } else {
+      await db.query(
+        `INSERT INTO shortcut_triggers (id, shortcut_id, type, enabled, config, token_hash, token_encrypted, next_run_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
+        [t.id, id, t.type, t.enabled, JSON.stringify(t.config), t.tokenHash, t.tokenEncrypted, t.nextRunAt]
+      );
+    }
   }
   invalidateTurnLocksForGroup(id);
   return (await loadShortcutWithTriggers(db, id, { userId })) || { id, userId, ...shortcut, triggers };
@@ -512,15 +569,24 @@ router.post('/shortcuts', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_CREATE, 
     }
 
     const body = req.body?.shortcut || req.body?.group || req.body || {};
+    const auto = req.body?.auto === true || body.auto === true;
     const normalized = normalizeShortcutInput(body);
-    if (normalized.error) return res.status(400).json({ error: normalized.error });
-    const errors = validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
-    if (errors.length) return res.status(400).json({ error: errors[0] });
+    const errors = normalized.error ? [] : validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
+    const strictError = normalized.error || errors[0] || '';
+    if (strictError) {
+      if (!auto) return res.status(400).json({ error: strictError });
+      const draftNormalized = normalizeShortcutInput(body, { draft: true });
+      if (draftNormalized.error) return res.status(400).json({ error: draftNormalized.error });
+      const draftShortcut = draftNormalized.shortcut;
+      const id = uniqueShortcutId(slugify(body.id) || slugify(draftShortcut.name), taken.ids);
+      const saved = await persistShortcut(pool, { userId, id, shortcut: draftShortcut, isNew: true, draft: true });
+      return res.json({ success: true, draft: true, error: strictError, shortcut: shortcutView(saved), id });
+    }
     const shortcut = normalized.shortcut;
     shortcut.name = uniqueShortcutName(shortcut.name, taken.names);
     const id = uniqueShortcutId(slugify(body.id) || slugify(shortcut.name), taken.ids);
     const saved = await persistShortcut(pool, { userId, id, shortcut, isNew: true });
-    res.json({ success: true, shortcut: shortcutView(saved), id });
+    res.json({ success: true, draft: false, shortcut: shortcutView(saved), id });
   } catch (error) {
     Logger.error('[快捷指令] 创建错误:', error);
     res.status(500).json({ error: error.message || '服务器错误' });
@@ -591,6 +657,7 @@ router.post('/shortcuts/:id/run', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_
     if (owned.error) return res.status(owned.status).json({ error: owned.error });
     const shortcut = owned.shortcut;
     if (shortcut.enabled === false) return res.status(400).json({ error: '快捷指令已停用' });
+    if (shortcut.draft === true) return res.status(400).json({ error: '快捷指令尚未完成配置，无法运行' });
     const trigger = (shortcut.triggers || []).find(t => t.type === 'manual' && t.enabled !== false) || null;
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const input = body.input !== undefined ? body.input : (body.payload !== undefined ? body.payload : (body.text !== undefined ? body.text : null));
@@ -663,6 +730,8 @@ router.put('/shortcuts/:id', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_UPDAT
     if (owned.error) return res.status(owned.status).json({ error: owned.error });
     const { catalog } = await loadDisplayModels(pool, userId);
     const body = req.body?.shortcut || req.body?.group || req.body || {};
+    const auto = req.body?.auto === true || body.auto === true;
+    const preservedDraft = body.preserve_draft === true && owned.shortcut.draft !== true ? (owned.shortcut.draftPayload || null) : null;
     const input = {
       ...body,
       name: body.name !== undefined ? body.name : owned.shortcut.name,
@@ -673,17 +742,26 @@ router.put('/shortcuts/:id', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_UPDAT
       triggers: body.triggers !== undefined ? body.triggers : owned.shortcut.triggers,
     };
     const normalized = normalizeShortcutInput(input);
-    if (normalized.error) return res.status(400).json({ error: normalized.error });
-    const errors = validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
-    if (errors.length) return res.status(400).json({ error: errors[0] });
+    const errors = normalized.error ? [] : validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
+    const strictError = normalized.error || errors[0] || '';
+    if (strictError) {
+      if (!auto) return res.status(400).json({ error: strictError });
+      const draftNormalized = normalizeShortcutInput(input, { draft: true });
+      if (draftNormalized.error) return res.status(400).json({ error: draftNormalized.error });
+      const saved = owned.shortcut.draft === true
+        ? await persistShortcut(pool, { userId, id, shortcut: draftNormalized.shortcut, existingTriggers: owned.shortcut.triggers, isNew: false, draft: true })
+        : await persistShortcutDraft(pool, { userId, id, shortcut: draftNormalized.shortcut });
+      return res.json({ success: true, draft: true, error: strictError, shortcut: shortcutView(saved) });
+    }
     const saved = await persistShortcut(pool, {
       userId,
       id,
       shortcut: normalized.shortcut,
       existingTriggers: owned.shortcut.triggers,
       isNew: false,
+      draftPayload: preservedDraft,
     });
-    res.json({ success: true, shortcut: shortcutView(saved) });
+    res.json({ success: true, draft: false, shortcut: shortcutView(saved) });
   } catch (error) {
     Logger.error('[快捷指令] 保存错误:', error);
     res.status(500).json({ error: error.message || '服务器错误' });

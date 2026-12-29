@@ -36,14 +36,14 @@ router.post('/hooks/:shortcutId/:token', async (req, res) => {
          FROM shortcut_triggers t
          JOIN shortcuts s ON s.id = t.shortcut_id
         WHERE t.shortcut_id = $1 AND t.type = 'webhook' AND t.enabled = TRUE
-          AND t.token_hash = $2 AND s.enabled = TRUE
+          AND t.token_hash = $2 AND s.enabled = TRUE AND s.draft = FALSE
         LIMIT 1`,
       [shortcutId, tokenHash]
     );
     if (!r.rows[0]) return res.status(404).json({ error: 'Webhook 不存在或已停用' });
     if (!allowRequest(`${shortcutId}:${req.ip || ''}`)) return res.status(429).json({ error: '触发过于频繁，请稍后再试' });
     const shortcut = await loadShortcutWithTriggers(pool, shortcutId);
-    if (!shortcut || shortcut.enabled === false) return res.status(404).json({ error: '快捷指令不存在或已停用' });
+    if (!shortcut || shortcut.enabled === false || shortcut.draft === true) return res.status(404).json({ error: '快捷指令不存在或已停用' });
     const trigger = (shortcut.triggers || []).find(t => t.id === r.rows[0].trigger_id && t.type === 'webhook');
     if (!trigger) return res.status(404).json({ error: 'Webhook 不存在或已停用' });
 

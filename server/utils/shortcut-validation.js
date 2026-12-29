@@ -140,7 +140,7 @@ function normalizeGatewayConditions(raw) {
   return { conditions };
 }
 
-function normalizeTrigger(raw, { index = 0 } = {}) {
+function normalizeTrigger(raw, { index = 0, draft = false } = {}) {
   if (!raw || typeof raw !== 'object') return { error: '触发器格式无效' };
   const type = String(raw.type || '').trim().toLowerCase();
   if (!TRIGGER_TYPES.includes(type)) return { error: `触发器类型必须是 ${TRIGGER_TYPES.join('/')} 之一` };
@@ -148,16 +148,24 @@ function normalizeTrigger(raw, { index = 0 } = {}) {
   let config = {};
   if (type === 'schedule') {
     const res = normalizeScheduleConfig(inputConfig);
-    if (res.error) return res;
-    config = res.config;
+    if (res.error) {
+      if (!draft) return res;
+      config = sanitizeDraftValue(inputConfig) || {};
+    } else {
+      config = res.config;
+    }
   } else if (type === 'gateway') {
     const res = normalizeGatewayConditions(inputConfig.conditions || inputConfig);
-    if (res.error) return res;
-    const priority = Number.isFinite(Number(inputConfig.priority)) ? Math.floor(Number(inputConfig.priority)) : 100;
-    const deliveryRaw = String(inputConfig.delivery || 'auto').trim().toLowerCase();
-    const delivery = ['auto', 'sidecar'].includes(deliveryRaw) ? deliveryRaw : 'auto';
-    const classifier = asString(inputConfig.classifier || '', 100).trim();
-    config = { conditions: res.conditions, priority: Math.max(0, Math.min(9999, priority)), delivery, ...(classifier ? { classifier } : {}) };
+    if (res.error) {
+      if (!draft) return res;
+      config = sanitizeDraftValue(inputConfig) || {};
+    } else {
+      const priority = Number.isFinite(Number(inputConfig.priority)) ? Math.floor(Number(inputConfig.priority)) : 100;
+      const deliveryRaw = String(inputConfig.delivery || 'auto').trim().toLowerCase();
+      const delivery = ['auto', 'sidecar'].includes(deliveryRaw) ? deliveryRaw : 'auto';
+      const classifier = asString(inputConfig.classifier || '', 100).trim();
+      config = { conditions: res.conditions, priority: Math.max(0, Math.min(9999, priority)), delivery, ...(classifier ? { classifier } : {}) };
+    }
   } else if (type === 'virtual_model') {
     const deliveryRaw = String(inputConfig.delivery || 'auto').trim().toLowerCase();
     const delivery = ['auto', 'sidecar'].includes(deliveryRaw) ? deliveryRaw : 'auto';
@@ -182,6 +190,24 @@ function normalizeTrigger(raw, { index = 0 } = {}) {
       config,
     },
   };
+}
+
+function sanitizeDraftValue(value, depth = 0) {
+  if (depth > 6) return null;
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'string') return asString(value, MAX_TEMPLATE_LENGTH);
+  if (Array.isArray(value)) return value.slice(0, 100).map(v => sanitizeDraftValue(v, depth + 1));
+  if (typeof value === 'object') {
+    const out = {};
+    let count = 0;
+    for (const [k, v] of Object.entries(value)) {
+      if (count >= 100) break;
+      count += 1;
+      out[asString(k, 100)] = sanitizeDraftValue(v, depth + 1);
+    }
+    return out;
+  }
+  return null;
 }
 
 function normalizeActionJsonObject(value, maxBytes = 64 * 1024) {
@@ -209,7 +235,7 @@ function actionError(label, message) {
   return { error: `${label}: ${message}` };
 }
 
-function normalizeAction(raw, { index = 0, depth = 0, counter } = {}) {
+function normalizeAction(raw, { index = 0, depth = 0, counter, draft = false } = {}) {
   if (!raw || typeof raw !== 'object') return { error: '动作格式无效' };
   if (depth > MAX_DEPTH) return { error: `动作嵌套超过 ${MAX_DEPTH} 层` };
   const type = String(raw.type || '').trim().toLowerCase();
@@ -218,6 +244,16 @@ function normalizeAction(raw, { index = 0, depth = 0, counter } = {}) {
   if (counter && counter.count >= MAX_ACTIONS) return { error: `动作数量不能超过 ${MAX_ACTIONS} 个` };
   if (counter) counter.count += 1;
   const input = raw.config && typeof raw.config === 'object' ? raw.config : {};
+  if (draft) {
+    const sanitized = sanitizeDraftValue(input);
+    return {
+      action: {
+        id: asString(raw.id || '', 100).trim() || `${type}-${index + 1}`,
+        type,
+        config: sanitized && typeof sanitized === 'object' && !Array.isArray(sanitized) ? sanitized : {},
+      },
+    };
+  }
   let config;
   switch (type) {
     case 'route': {
@@ -364,7 +400,7 @@ function normalizeActionList(list, opts = {}) {
   const counter = opts.counter || { count: 0 };
   const actions = [];
   for (let i = 0; i < list.length; i += 1) {
-    const res = normalizeAction(list[i], { index: i, depth: opts.depth || 0, counter });
+    const res = normalizeAction(list[i], { index: i, depth: opts.depth || 0, counter, draft: opts.draft === true });
     if (res.error) return res;
     actions.push(res.action);
   }
@@ -378,9 +414,9 @@ function normalizeOutputConfig(raw) {
   return { source, format: FORMATS.includes(format) ? format : 'auto' };
 }
 
-function normalizeShortcutConfig(raw) {
+function normalizeShortcutConfig(raw, { draft = false } = {}) {
   const input = raw && typeof raw === 'object' ? raw : {};
-  const listRes = normalizeActionList(Array.isArray(input.actions) ? input.actions : []);
+  const listRes = normalizeActionList(Array.isArray(input.actions) ? input.actions : [], { draft });
   if (listRes.error) return listRes;
   const variables = {};
   if (input.variables && typeof input.variables === 'object' && !Array.isArray(input.variables)) {
@@ -400,14 +436,14 @@ function normalizeShortcutConfig(raw) {
 }
 
 /** 校验并规范化快捷指令输入（元信息 + 触发器 + 动作）。 */
-function normalizeShortcutInput(input, { existing = null } = {}) {
+function normalizeShortcutInput(input, { existing = null, draft = false } = {}) {
   if (!input || typeof input !== 'object') return { error: '快捷指令数据格式无效' };
   const name = asString(input.name ?? existing?.name ?? '', 255).trim();
-  if (!name) return { error: '快捷指令名称不能为空' };
+  if (!name && !draft) return { error: '快捷指令名称不能为空' };
   const icon = asString(input.icon ?? existing?.icon ?? 'flash-20-regular', 64).trim();
   const description = asString(input.description ?? input.note ?? existing?.description ?? '', 2000).trim();
   const enabled = input.enabled === false ? false : true;
-  const configRes = normalizeShortcutConfig(input.config !== undefined ? input.config : existing?.config);
+  const configRes = normalizeShortcutConfig(input.config !== undefined ? input.config : existing?.config, { draft });
   if (configRes.error) return configRes;
 
   let triggers = [];
@@ -415,7 +451,7 @@ function normalizeShortcutInput(input, { existing = null } = {}) {
     if (!Array.isArray(input.triggers)) return { error: '触发器必须为数组' };
     const seen = new Set();
     for (let i = 0; i < input.triggers.length; i += 1) {
-      const res = normalizeTrigger(input.triggers[i], { index: i });
+      const res = normalizeTrigger(input.triggers[i], { index: i, draft });
       if (res.error) return res;
       if (seen.has(res.trigger.id)) return { error: `触发器 id 重复: ${res.trigger.id}` };
       seen.add(res.trigger.id);
