@@ -96,7 +96,7 @@
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=settings-liquid-20261229a">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
-  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-liquid-20261229a">
+  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-liquid-20261230a">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
   <link rel="stylesheet" href="/css/blora-agent.css?v=blora-avatar-20261220">
@@ -1562,6 +1562,10 @@
                   <span class="settings-nav-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span>
                   <span class="settings-nav-label"><strong><span data-i18n="账户与安全">账户与安全</span></strong></span>
                 </button>
+                <button type="button" class="settings-nav-item" data-settings-category="devices">
+                  <span class="settings-nav-icon" data-fluent-icon="desktop-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+                  <span class="settings-nav-label"><strong><span data-i18n="登录设备">登录设备</span></strong></span>
+                </button>
               </div>
             </div>
             <div class="settings-nav-group">
@@ -1741,6 +1745,36 @@
                           <button type="button" id="changePasswordBtn" class="blora-button" style="margin-top:12px;padding:8px 24px;border-radius:8px;" data-variant="primary"><span data-i18n="修改密码">修改密码</span></button>
                         </form>
                       </div>
+            </section>
+            <section class="settings-panel settings-category-devices" data-settings-panel="devices" aria-labelledby="settings-heading-devices" tabindex="-1">
+              <header class="settings-panel-header"><h2 id="settings-heading-devices"><span data-i18n="登录设备">登录设备</span></h2></header>
+              <div class="content-section settings-section settings-category-devices">
+                <div class="settings-devices-hero">
+                  <span class="settings-devices-hero-icon" aria-hidden="true"><span data-fluent-icon="desktop-20-regular" data-fluent-size="22"></span></span>
+                  <div class="settings-devices-hero-copy">
+                    <h3><span data-i18n="已登录设备">已登录设备</span></h3>
+                    <p><span data-i18n="查看正在使用你账号的浏览器与设备。如发现陌生设备，请立即退出并修改密码。">查看正在使用你账号的浏览器与设备。如发现陌生设备，请立即退出并修改密码。</span></p>
+                    <span id="loginDevicesCount" class="settings-devices-count"></span>
+                  </div>
+                </div>
+                <div class="settings-devices-toolbar">
+                  <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.loadLoginDevices()">
+                    <span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+                    <span data-i18n="刷新">刷新</span>
+                  </button>
+                  <button type="button" class="blora-button" data-variant="danger" data-size="sm" id="loginDevicesRevokeOthers" onclick="app.revokeOtherLoginDevices()" disabled>
+                    <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+                    <span data-i18n="退出其他设备">退出其他设备</span>
+                  </button>
+                </div>
+                <div id="loginDevicesList" class="settings-devices-list" role="list" aria-live="polite">
+                  <div class="settings-device-loading" role="status">
+                    <span class="loading-spinner sm" aria-hidden="true"></span>
+                    <span data-i18n="正在加载登录设备...">正在加载登录设备...</span>
+                  </div>
+                </div>
+                <div id="loginDevicesStatus" class="settings-devices-status" role="status"></div>
+              </div>
             </section>
             <section class="settings-panel settings-category-interface" data-settings-panel="interface" aria-labelledby="settings-heading-interface" tabindex="-1">
               <header class="settings-panel-header"><h2 id="settings-heading-interface"><span data-i18n="外观">外观</span></h2></header>

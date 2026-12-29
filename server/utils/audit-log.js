@@ -97,6 +97,7 @@ const ACTIONS = {
   USER_2FA_DISABLE: 'user.2fa_disable',
   USER_PASSKEY_REGISTER: 'user.passkey_register',
   USER_PASSKEY_DELETE: 'user.passkey_delete',
+  USER_SESSION_REVOKE: 'user.session_revoke',
   USER_CONVERSATION: 'user.conversation',
   ROUTING_GROUP_CREATE: 'routing_group.create',
   ROUTING_GROUP_UPDATE: 'routing_group.update',

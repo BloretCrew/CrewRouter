@@ -350,6 +350,7 @@ async function main() {
     assert.equal(req.session.publicDevice, true);
     assert.equal(req.session.cookie.maxAge, null);
     assert.equal(req.session.cookie.expires, null);
+    assert.ok(req.session.device && Number.isFinite(req.session.device.loginAt), 'login session records device metadata');
     assert.deepEqual(issued, {
       id: 1, username: 'alice', email: 'alice@example.com', avatar: null,
       isAdmin: false, balance: 12.25, refund_balance: 0, needsPasswordSetup: false,

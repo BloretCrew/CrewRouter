@@ -46,6 +46,7 @@
     "test:key-config": "node server/scripts/test-api-key-lifecycle.js && node server/scripts/test-inject-prompt-cache-lifecycle.js && node --test server/scripts/test-inject-prompt-transactions.js && node server/scripts/test-inject-prompt-seed-postgres.js && node server/scripts/test-api-key-queue-concurrency.js",
     "test:account": "node server/scripts/test-account-services.js && node server/scripts/test-account-schema-migrations.js && node server/scripts/test-account-registration.js && node server/scripts/test-account-settings.js && node server/scripts/test-credential-security.js && node server/scripts/test-single-team-membership.js && node server/scripts/test-github-provider.js && node server/scripts/test-claude-provider.js && node server/scripts/test-account-bindings.js && node server/scripts/test-account-server-launch.js",
     "test:account-settings": "node server/scripts/test-account-settings.js",
+    "test:login-devices": "node server/scripts/test-login-devices.js",
     "test:account-single-team": "node server/scripts/test-single-team-membership.js",
     "test:account-server-launch": "node server/scripts/test-account-server-launch.js",
     "test:account-bindings": "node server/scripts/test-account-bindings.js",

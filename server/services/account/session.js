@@ -1,5 +1,7 @@
 'use strict';
 
+const { createDeviceSnapshot } = require('../../utils/session-device');
+
 // 所有人类登录路径共用的会话结构。余额统一为数字，附加字段只在存在时写入。
 const DEFAULT_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -44,6 +46,7 @@ async function issueSession(req, user, options = {}) {
   if (decision.attributes) sessionUser.pluginAttributes = decision.attributes;
   req.session.user = sessionUser;
   req.session.publicDevice = options.publicDevice === true;
+  req.session.device = createDeviceSnapshot(req);
   if (options.sessionData && typeof options.sessionData === 'object') {
     Object.assign(req.session, options.sessionData);
   }

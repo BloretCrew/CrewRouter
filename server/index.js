@@ -290,6 +290,11 @@ if (isDesktopLocal && sessionEnabled) {
   app.use(require('./utils/local-passport').localSessionGuard(pool));
 }
 
+if (sessionEnabled) {
+  const { sessionDeviceMiddleware } = require('./utils/session-device');
+  app.use(sessionDeviceMiddleware);
+}
+
 const { resolveRequestAuth } = require('./middleware/request-auth');
 app.use(resolveRequestAuth);
 

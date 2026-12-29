@@ -5,6 +5,13 @@
   const settingsShellStates = new WeakMap();
   const settingsAliases = { popups: 'notifications', events: 'notifications', notificationHistory: 'notifications' };
 
+  document.addEventListener('click', (event) => {
+    const button = event.target?.closest?.('[data-login-device-revoke]');
+    if (!button || !window.app || typeof window.app.revokeLoginDevice !== 'function') return;
+    event.preventDefault();
+    window.app.revokeLoginDevice(button.dataset.loginDeviceRevoke);
+  });
+
   function settingsShellState(shell) {
     let state = settingsShellStates.get(shell);
     if (state && state.navItems.every(item => item.isConnected) && state.panels.every(panel => panel.isConnected)) {
@@ -96,6 +103,10 @@
         this.loadAccountBindings();
         return;
       }
+      if (category === 'devices') {
+        this.loadLoginDevices();
+        return;
+      }
       if (category === 'interface') {
         this._settingsCategoryLoaded[category] = true;
         window.CrewRouterLiquid?.requestScan?.(document.querySelector('#settingsPage [data-settings-panel="interface"]'), { skipLenses: true, skipDroplets: true });
@@ -176,6 +187,149 @@
         dd.textContent = value;
         return [dt, dd];
       }).flat());
+    },
+
+    _setLoginDevicesStatus(message, tone = '') {
+      const status = document.getElementById('loginDevicesStatus');
+      if (!status) return;
+      status.textContent = message || '';
+      status.className = `settings-devices-status${tone ? ` is-${tone}` : ''}`;
+    },
+
+    _formatLoginDeviceTime(value) {
+      if (!value) return '';
+      return window.CRTime?.formatTimeHtml
+        ? window.CRTime.formatTimeHtml(value, { seconds: false })
+        : escapeHtml(value);
+    },
+
+    _renderLoginDevices(devices) {
+      const list = document.getElementById('loginDevicesList');
+      const countEl = document.getElementById('loginDevicesCount');
+      const othersBtn = document.getElementById('loginDevicesRevokeOthers');
+      if (!list) return;
+      const items = Array.isArray(devices) ? devices : [];
+      const others = items.filter(device => !device.current);
+      if (countEl) countEl.textContent = items.length ? t('共 {count} 台设备', { count: items.length }) : '';
+      if (othersBtn) {
+        othersBtn.disabled = others.length === 0;
+        othersBtn.setAttribute('aria-disabled', others.length === 0 ? 'true' : 'false');
+      }
+      if (!items.length) {
+        list.innerHTML = `<div class="settings-device-empty">${escapeHtml(t('暂无登录设备'))}</div>`;
+        return;
+      }
+      const formatTime = (value) => this._formatLoginDeviceTime(value);
+      const cards = items.map((device) => {
+        const name = device.deviceName || t('未知设备');
+        const meta = [];
+        if (device.ip) {
+          meta.push(`<span class="settings-device-meta-item"><span data-fluent-icon="globe-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${escapeHtml(device.ip)}</span></span>`);
+        }
+        if (device.loginAt) {
+          meta.push(`<span class="settings-device-meta-item"><span data-fluent-icon="clock-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${escapeHtml(t('登录于'))} ${formatTime(device.loginAt)}</span></span>`);
+        }
+        if (device.lastActiveAt) {
+          meta.push(`<span class="settings-device-meta-item"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${escapeHtml(t('最近活动于'))} ${formatTime(device.lastActiveAt)}</span></span>`);
+        }
+        if (device.expiresAt) {
+          meta.push(`<span class="settings-device-meta-item"><span data-fluent-icon="clock-16-regular" data-fluent-size="14" aria-hidden="true"></span><span>${escapeHtml(t('会话有效期至'))} ${formatTime(device.expiresAt)}</span></span>`);
+        }
+        const badge = device.current
+          ? `<span class="settings-device-badge">${escapeHtml(t('当前设备'))}</span>`
+          : '';
+        const action = device.current
+          ? ''
+          : `<button type="button" class="blora-button" data-variant="danger" data-size="sm" data-login-device-revoke="${escapeHtml(device.id || '')}">${escapeHtml(t('退出该设备'))}</button>`;
+        const userAgentTitle = device.userAgent ? ` title="${escapeHtml(device.userAgent)}"` : '';
+        return `<article class="settings-device-card${device.current ? ' is-current' : ''}" role="listitem">
+          <span class="settings-device-icon" aria-hidden="true"><span data-fluent-icon="desktop-20-regular" data-fluent-size="20"></span></span>
+          <div class="settings-device-body">
+            <div class="settings-device-heading">
+              <strong class="settings-device-name"${userAgentTitle}>${escapeHtml(name)}</strong>
+              ${badge}
+            </div>
+            ${meta.length ? `<div class="settings-device-meta">${meta.join('')}</div>` : ''}
+          </div>
+          ${action ? `<div class="settings-device-action">${action}</div>` : ''}
+        </article>`;
+      });
+      if (!others.length) {
+        cards.push(`<div class="settings-device-empty">${escapeHtml(t('暂无其他登录设备'))}</div>`);
+      }
+      list.innerHTML = cards.join('');
+    },
+
+    async loadLoginDevices(options = {}) {
+      const list = document.getElementById('loginDevicesList');
+      const othersBtn = document.getElementById('loginDevicesRevokeOthers');
+      if (!list) return null;
+      if (this._loginDevicesLoading) return this._loginDevices || null;
+      if (!options.preserveStatus) this._setLoginDevicesStatus('');
+      this._loginDevicesLoading = true;
+      if (!this._loginDevices) {
+        list.innerHTML = `<div class="settings-device-loading" role="status"><span class="loading-spinner sm" aria-hidden="true"></span><span>${escapeHtml(t('正在加载登录设备...'))}</span></div>`;
+      }
+      try {
+        const res = await fetch('/api/user/login-devices', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('加载登录设备失败'));
+        const devices = Array.isArray(data.devices) ? data.devices : [];
+        this._loginDevices = devices;
+        this._renderLoginDevices(devices);
+        return devices;
+      } catch (error) {
+        this._loginDevices = null;
+        list.innerHTML = `<div class="settings-device-empty">${escapeHtml(error.message || t('加载登录设备失败'))}</div>`;
+        const countEl = document.getElementById('loginDevicesCount');
+        if (countEl) countEl.textContent = '';
+        if (othersBtn) othersBtn.disabled = true;
+        this._setLoginDevicesStatus(error.message || t('加载登录设备失败'), 'error');
+        return null;
+      } finally {
+        this._loginDevicesLoading = false;
+      }
+    },
+
+    async revokeLoginDevice(id) {
+      if (!id) return;
+      if (!await confirm(t('确定退出该设备吗？该设备上的登录会话将立即失效。'))) return;
+      try {
+        const res = await fetch(`/api/user/login-devices/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: await this._csrfHeaders(),
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('退出设备失败'));
+        const devices = await this.loadLoginDevices({ preserveStatus: true });
+        if (devices) this._setLoginDevicesStatus(t('已退出该设备'), 'success');
+      } catch (error) {
+        this._setLoginDevicesStatus(error.message || t('退出设备失败'), 'error');
+      }
+    },
+
+    async revokeOtherLoginDevices() {
+      const others = (this._loginDevices || []).filter(device => !device.current);
+      if (!others.length) return;
+      if (!await confirm(t('确定退出其他 {count} 台设备吗？这些设备需要重新登录。', { count: others.length }))) return;
+      try {
+        const res = await fetch('/api/user/login-devices/revoke-others', {
+          method: 'POST',
+          headers: await this._csrfHeaders(),
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('退出其他设备失败'));
+        const revokedCount = Number.isFinite(Number(data.revokedCount)) ? Number(data.revokedCount) : others.length;
+        const devices = await this.loadLoginDevices({ preserveStatus: true });
+        if (devices) this._setLoginDevicesStatus(t('已退出其他 {count} 台设备', { count: revokedCount }), 'success');
+      } catch (error) {
+        this._setLoginDevicesStatus(error.message || t('退出其他设备失败'), 'error');
+      }
     },
 
     async _loadSettingsVersion() {

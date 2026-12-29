@@ -12,6 +12,7 @@ const requireTeamCapability = requireTeamEdition(() => loadPersistedEdition(pool
 router.use(['/api-keys/:id/members', '/api-keys/:id/members/:userId(\\d+)', '/api-keys/:id/members/me'], requireTeamCapability);
 router.use(require('./user/trace-sessions'));
 router.use(require('./user/connectors'));
+router.use(require('./user/login-devices'));
 router.use(require('./user/keys-core'));
 router.use(require('./user/keys-models'));
 router.use(require('./user/keys-signature'));

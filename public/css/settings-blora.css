@@ -335,6 +335,161 @@
 /* ---------- 修改密码：表单字段限宽 ---------- */
 .lg-page.blora-settings-page #changePasswordForm .blora-input { max-inline-size: 400px; }
 
+/* ---------- 登录设备 ---------- */
+.lg-page.blora-settings-page .settings-devices-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-group-bg);
+}
+.lg-page.blora-settings-page .settings-devices-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 42px;
+  block-size: 42px;
+  flex: none;
+  border: 1px solid var(--lg-glass-border);
+  border-radius: 13px;
+  background: var(--lg-chip-bg);
+  color: var(--lg-accent);
+  box-shadow: var(--lg-rim);
+}
+.lg-page.blora-settings-page .settings-devices-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lg-page.blora-settings-page .settings-devices-hero-copy h3 { margin: 0; }
+.lg-page.blora-settings-page .settings-devices-hero-copy p {
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.lg-page.blora-settings-page .settings-devices-count {
+  color: var(--lg-fg-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lg-page.blora-settings-page .settings-devices-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.lg-page.blora-settings-page .settings-devices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lg-page.blora-settings-page .settings-device-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-surface);
+}
+.lg-page.blora-settings-page .settings-device-card.is-current {
+  border-color: color-mix(in srgb, var(--lg-accent) 34%, var(--lg-divider));
+  background: var(--lg-accent-tint);
+}
+.lg-page.blora-settings-page .settings-device-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 38px;
+  block-size: 38px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg-secondary);
+}
+.lg-page.blora-settings-page .settings-device-card.is-current .settings-device-icon {
+  background: var(--lg-surface);
+  color: var(--lg-accent);
+}
+.lg-page.blora-settings-page .settings-device-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lg-page.blora-settings-page .settings-device-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.lg-page.blora-settings-page .settings-device-name {
+  color: var(--lg-fg);
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.lg-page.blora-settings-page .settings-device-badge {
+  padding: 2px 9px;
+  border-radius: var(--lg-radius-pill);
+  background: var(--lg-accent);
+  color: var(--lg-accent-contrast, #fff);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lg-page.blora-settings-page .settings-device-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lg-page.blora-settings-page .settings-device-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.lg-page.blora-settings-page .settings-device-meta-item > span:last-child {
+  overflow-wrap: anywhere;
+}
+.lg-page.blora-settings-page .settings-device-action {
+  flex: none;
+}
+.lg-page.blora-settings-page .settings-device-loading,
+.lg-page.blora-settings-page .settings-device-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 16px;
+  border: 1px dashed var(--lg-divider);
+  border-radius: var(--lg-radius-card);
+  color: var(--lg-fg-tertiary);
+  font-size: 13px;
+  text-align: center;
+}
+.lg-page.blora-settings-page .settings-devices-status {
+  min-height: 18px;
+  margin-top: 10px;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+}
+.lg-page.blora-settings-page .settings-devices-status.is-error { color: var(--destructive); }
+.lg-page.blora-settings-page .settings-devices-status.is-success { color: var(--success); }
+
 @media (max-width: 640px) {
   .lg-page.blora-settings-page .settings-sidebar {
     padding: 8px 0 12px;
@@ -364,6 +519,13 @@
   .lg-page.blora-settings-page .settings-panel-header h2 { font-size: 28px; }
   .lg-page.blora-settings-page #pluginThemePicker select { inline-size: 100%; min-inline-size: 0; }
   .lg-page.blora-settings-page #changePasswordForm .blora-input { max-inline-size: none; }
+  .lg-page.blora-settings-page .settings-devices-toolbar { justify-content: flex-start; }
+  .lg-page.blora-settings-page .settings-device-card { align-items: flex-start; flex-wrap: wrap; }
+  .lg-page.blora-settings-page .settings-device-action {
+    display: flex;
+    justify-content: flex-end;
+    inline-size: 100%;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .lg-page.blora-settings-page .settings-nav-item,
