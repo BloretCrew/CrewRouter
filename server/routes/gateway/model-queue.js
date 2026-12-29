@@ -249,6 +249,18 @@ function recordRequestModelBindingUse(apiUser, resolved, db) {
     .catch(error => Logger.warn('[请求模型名映射] 记录最近命中失败:', error));
 }
 
+/** 队列成员失败时通知路由引擎：自动组的会话保持换到下一成员。 */
+function markSessionFailureForQueue(req, resolved, modelId) {
+  try {
+    const apiKeyId = req?.apiUser?.keyId;
+    if (!apiKeyId || !modelId) return;
+    const { sessionKeyForRequest } = require('./shortcut-entry');
+    const sessionKey = sessionKeyForRequest(req, resolved?.requestSource || 'unknown');
+    if (!sessionKey) return;
+    require('../../utils/shortcut-route-engine').markSessionMemberFailed(apiKeyId, sessionKey, modelId);
+  } catch (_) { /* 失败记录不影响主流程 */ }
+}
+
 const TEST_MODEL_TEXT = '这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！';
 
 const TEST_MODEL_THINKING = '用户想要测试一个模型。这是一个测试模型，它只会返回固定的文本内容。我应该先思考一下如何回复，然后返回预设的文本。这个测试模型主要用于验证系统的流式传输功能是否正常工作，包括思考过程的流式输出和正文的流式输出。思考过程应该先输出，然后再输出正文内容。';
@@ -262,6 +274,7 @@ module.exports = {
   resolveModelQueueForRequest,
   markRequestModelBindingUsed,
   recordRequestModelBindingUse,
+  markSessionFailureForQueue,
   TEST_MODEL_TEXT,
   TEST_MODEL_THINKING,
 };

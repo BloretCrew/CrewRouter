@@ -42,7 +42,7 @@ const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const providerExtensionRegistry = require('../../utils/provider-extension-registry');
-const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
+const { refreshApiUserForRequest, resolveModelQueueForRequest, recordRequestModelBindingUse, markSessionFailureForQueue } = require('./model-queue');
 const { resolveRequestModelQueue } = require('./model-resolution');
 const { modelRouteParameters } = require('./route-parameters');
 const { getModelConfig, getProviderForRequest } = require('./providers');
@@ -107,8 +107,14 @@ async function handleResponses(req, res) {
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });
   }
   if (req.apiUser.modelAuthorization?.deniedModelIds?.length) {
+    const deniedIds = req.apiUser.modelAuthorization.deniedModelIds;
+    const autoDisabled = deniedIds.some(id => /^virtual\/auto-\d+$/.test(String(id)));
+    if (autoDisabled) {
+      routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'auto_system_unavailable', errorMessage: '自动组合当前不可用', retryable: false });
+      return res.status(403).json({ error: { message: '自动组合当前不可用：自动系统可能已关闭或暂无可路由成员，请重新开启自动系统或调整 API Key 绑定。', type: 'permission_error', code: 'auto_system_unavailable', model_ids: deniedIds } });
+    }
     routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: 'One or more API Key model bindings are no longer authorized.', retryable: false });
-    return res.status(403).json({ error: { message: 'One or more API Key model bindings are no longer authorized.', type: 'permission_error', code: 'model_access_denied', model_ids: req.apiUser.modelAuthorization.deniedModelIds } });
+    return res.status(403).json({ error: { message: 'One or more API Key model bindings are no longer authorized.', type: 'permission_error', code: 'model_access_denied', model_ids: deniedIds } });
   }
   if (!modelQueue.length) {
     routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 400, errorCode: 'no_model_selected', errorMessage: 'No model selected.', retryable: false });
@@ -257,6 +263,7 @@ async function handleResponses(req, res) {
             status: result.status, body: result.body, latencyMs: Date.now() - liveCallStart, isFinal: !willRetry
           });
           if (willRetry) {
+            markSessionFailureForQueue(req, resolved, queueModelId);
             Logger.warn(`[Responses] 队列回退 attempt=${i + 1}/${modelQueue.length} model=${queueModelId} status=${result.status}`);
             continue;
           }
@@ -303,7 +310,10 @@ async function handleResponses(req, res) {
           status: lastError.status, error, latencyMs: Date.now() - liveCallStart, isFinal: !willRetry
         });
         if (res.headersSent) return;
-        if (willRetry) continue;
+        if (willRetry) {
+          markSessionFailureForQueue(req, resolved, queueModelId);
+          continue;
+        }
         return res.status(lastError.status).json(lastError.body);
       }
     }

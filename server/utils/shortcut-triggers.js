@@ -68,6 +68,8 @@ function shortcutFromRow(row, triggers = []) {
     },
     draft: row.draft === true,
     draftPayload: row.draft_payload && typeof row.draft_payload === 'object' ? row.draft_payload : null,
+    managedBy: row.managed_by || 'user',
+    autoMeta: row.auto_meta && typeof row.auto_meta === 'object' ? row.auto_meta : null,
     triggers,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,

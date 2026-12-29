@@ -94,6 +94,8 @@ function shortcutView(shortcut, { lastRun = null } = {}) {
     draft,
     pending_draft: !!draftPayload,
     draft_payload: draftPayload,
+    managed_by: shortcut.managedBy || 'user',
+    auto_system: shortcut.managedBy === 'auto_system',
     virtual_model: vm && !draft ? {
       ref: virtualModelRef(shortcut.id),
       name: String(vm.config?.name || shortcut.name || shortcut.id),
@@ -371,8 +373,9 @@ router.get('/shortcuts', requireAuth, async (req, res) => {
     const userId = req.authUser.id;
     const { catalog, models, displayById } = await loadDisplayModels(pool, userId);
     const shortcuts = await listUserShortcuts(pool, userId, { includeDisabled: true });
-    const lastRuns = await lastRunsByShortcut(pool, shortcuts.map(s => s.id));
-    const views = shortcuts.map(s => shortcutView(s, { lastRun: lastRuns.get(s.id) || null }));
+    const visibleShortcuts = shortcuts.filter(s => s.managedBy !== 'auto_system');
+    const lastRuns = await lastRunsByShortcut(pool, visibleShortcuts.map(s => s.id));
+    const views = visibleShortcuts.map(s => shortcutView(s, { lastRun: lastRuns.get(s.id) || null }));
     const templates = templatesFromCatalog(catalog);
     const modelById = new Map(models.map(m => [m.id, m]));
     const templatesWithNames = templates.map(t => ({
@@ -728,6 +731,9 @@ router.put('/shortcuts/:id', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_UPDAT
     const userId = req.authUser.id;
     const owned = await loadOwnedShortcut(pool, id, userId);
     if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    if (owned.shortcut.managedBy === 'auto_system') {
+      return res.status(409).json({ error: '自动组合由自动系统托管，请使用自动系统接口或复制为我的路由组' });
+    }
     const { catalog } = await loadDisplayModels(pool, userId);
     const body = req.body?.shortcut || req.body?.group || req.body || {};
     const auto = req.body?.auto === true || body.auto === true;
@@ -777,6 +783,9 @@ router.delete('/shortcuts/:id', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_DE
   try {
     const owned = await loadOwnedShortcut(pool, id, req.authUser.id);
     if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    if (owned.shortcut.managedBy === 'auto_system') {
+      return res.status(409).json({ error: '自动组合由自动系统托管，请使用自动系统接口或复制为我的路由组' });
+    }
     await pool.query('DELETE FROM shortcuts WHERE id = $1 AND user_id = $2', [id, req.authUser.id]);
     invalidateTurnLocksForGroup(id);
     res.json({ success: true });

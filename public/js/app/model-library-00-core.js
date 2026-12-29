@@ -8,6 +8,71 @@
         .some(permission => permissions.includes(permission));
     },
 
+    async _patchAutoSystem(patch) {
+      try {
+        const res = await fetch('/api/user/auto-system', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch || {}),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('自动系统更新失败'));
+        await this.loadModelLibrary();
+        return data.auto_system;
+      } catch (error) {
+        this.showToast?.(error.message || t('自动系统更新失败'), 'error');
+        return null;
+      }
+    },
+
+    async setAutoSystemStrategy(strategy) {
+      return this._patchAutoSystem({ strategy });
+    },
+
+    async setAutoSystemRules(enabled) {
+      return this._patchAutoSystem({ rules_enabled: enabled !== false });
+    },
+
+    async setAutoSystemSession(enabled) {
+      return this._patchAutoSystem({ stays: enabled !== false });
+    },
+
+    async disableAutoSystem() {
+      return this._patchAutoSystem({ enabled: false });
+    },
+
+    async enableAutoSystem() {
+      return this._patchAutoSystem({ enabled: true });
+    },
+
+    async refreshAutoSystem() {
+      try {
+        const res = await fetch('/api/user/auto-system/refresh', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('自动系统刷新失败'));
+        await this.loadModelLibrary();
+        this.showToast?.(t('自动组合已刷新'));
+        return data.auto_system;
+      } catch (error) {
+        this.showToast?.(error.message || t('自动系统刷新失败'), 'error');
+        return null;
+      }
+    },
+
+    async copyAutoSystem() {
+      try {
+        const res = await fetch('/api/user/auto-system/copy', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('复制失败'));
+        await this.loadModelLibrary();
+        this.showToast?.(t('已复制为我的路由组'));
+        return data;
+      } catch (error) {
+        this.showToast?.(error.message || t('复制失败'), 'error');
+        return null;
+      }
+    },
+
     // ==================== CrewRouter 模型库 ====================
 
     async loadModelLibrary() {

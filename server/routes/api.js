@@ -144,7 +144,8 @@ router.get('/models', oauthBearer, policyGate, async (req, res) => {
 
     // 用户自己的虚拟模型以 virtual/<shortcutId> 列出，客户端可像模型一样选择。
     try {
-      const virtualModels = await require('../utils/virtual-models').listVirtualModels(pool, req.apiUser.userId);
+      const virtualModels = (await require('../utils/virtual-models').listVirtualModels(pool, req.apiUser.userId))
+        .filter(vm => !vm.is_auto_system);
       for (const vm of virtualModels) {
         const ref = vm.id;
         if (modelSet.has(ref)) continue;

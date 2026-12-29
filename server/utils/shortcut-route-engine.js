@@ -23,12 +23,14 @@ const Logger = require('../logger');
 const VIRTUAL_PREFIX = 'virtual/';
 const LEGACY_GROUP_PREFIX = 'group/';
 const GROUP_PREFIX = VIRTUAL_PREFIX;
-const ROUTINGS = Object.freeze(['order', 'fastest', 'rotate', 'weighted']);
+const ROUTINGS = Object.freeze(['order', 'fastest', 'rotate', 'weighted', 'smart', 'pace']);
 const ROUTING_LABELS = Object.freeze({
   order: '顺序',
   fastest: '速度优先',
   rotate: '轮流使用',
   weighted: '按权重',
+  smart: '套餐额度优先',
+  pace: '消耗节奏优先',
 });
 
 function virtualModelRefName(id) {
@@ -98,8 +100,9 @@ function groupFromRow(row) {
     routing: row.routing || 'order',
     members,
     rules: Array.isArray(row.rules) ? row.rules : [],
-    classifier: row.classifier_model_id || '',
+    classifier: row.classifier_model_id || row.classifier || '',
     template: row.template || '',
+    stays: row.stays === 'session' ? 'session' : 'off',
     rotateCursor: Number(row.rotate_cursor) || 0,
     updatedAt: row.updated_at ? new Date(row.updated_at) : null,
   };
@@ -236,6 +239,7 @@ function validateGroupInput(input, { catalog, existing } = {}) {
     if (!hasIntent && input.classifier === undefined) classifier = '';
     else if (available.size > 0 && !available.has(classifier)) return { error: `分类器不可用或不存在: ${classifier}` };
   }
+  const stays = String(input.stays || '').toLowerCase() === 'session' ? 'session' : 'off';
   return {
     group: {
       name,
@@ -246,6 +250,7 @@ function validateGroupInput(input, { catalog, existing } = {}) {
       rules,
       classifier,
       template: String(input.template || existing?.template || '').trim(),
+      stays,
     },
   };
 }
@@ -359,11 +364,39 @@ function estimateSpeedMs(speed) {
  * 按策略排列可用成员（成员已过滤为启用且可用的 model id 列表）。
  * @returns {Promise<string[]>}
  */
-async function orderMembers(group, modelIds, { db = pool, speeds, dryRun = false } = {}) {
+async function orderMembers(group, modelIds, { db = pool, speeds, dryRun = false, signals, rng } = {}) {
   const routing = group.routing || 'order';
   const ids = modelIds.slice();
   if (ids.length <= 1) return ids;
   const stateKey = group.stateKey || String(group.id || 'route');
+
+  const weightedOrder = () => {
+    // 按权重选首位（当前权重分布决定），其余保持顺序
+    const weights = ids.map(id => {
+      const m = (group.members || []).find(x => x.model_id === id);
+      return Math.max(1, Number(m?.weight) || 1);
+    });
+    const total = weights.reduce((a, b) => a + b, 0);
+    const random = typeof rng === 'function' ? rng() : Math.random();
+    const r = random * total;
+    let acc = 0;
+    let pick = 0;
+    for (let i = 0; i < weights.length; i++) {
+      acc += weights[i];
+      if (r < acc) { pick = i; break; }
+    }
+    if (pick === 0) return ids;
+    return [ids[pick], ...ids.slice(0, pick), ...ids.slice(pick + 1)];
+  };
+
+  if (routing === 'smart' || routing === 'pace') {
+    const quotaSignals = signals || await require('./auto-quota').loadQuotaSignals(db, ids);
+    const ranked = require('./auto-quota').rankMembersByQuota({
+      ids, members: group.members || [], signals: quotaSignals, mode: routing,
+    });
+    if (ranked) return ranked;
+    return weightedOrder();
+  }
 
   if (routing === 'rotate') {
     if (dryRun) return ids;
@@ -373,21 +406,7 @@ async function orderMembers(group, modelIds, { db = pool, speeds, dryRun = false
   }
 
   if (routing === 'weighted') {
-    // 按权重选首位（当前权重分布决定），其余保持顺序
-    const weights = ids.map(id => {
-      const m = (group.members || []).find(x => x.model_id === id);
-      return Math.max(1, Number(m?.weight) || 1);
-    });
-    const total = weights.reduce((a, b) => a + b, 0);
-    const r = Math.random() * total;
-    let acc = 0;
-    let pick = 0;
-    for (let i = 0; i < weights.length; i++) {
-      acc += weights[i];
-      if (r < acc) { pick = i; break; }
-    }
-    if (pick === 0) return ids;
-    return [ids[pick], ...ids.slice(0, pick), ...ids.slice(pick + 1)];
+    return weightedOrder();
   }
 
   if (routing === 'fastest') {
@@ -608,6 +627,23 @@ function invalidateTurnLocksForGroup(groupId) {
   }
 }
 
+/** 记录成员失败：会话保持时把失败成员沉底，下一次展开换到下一成员。 */
+function markSessionMemberFailed(apiKeyId, sessionKey, modelId, now = Date.now()) {
+  if (!sessionKey) return false;
+  const hit = getTurnLock(apiKeyId, sessionKey, now);
+  if (!hit) return false;
+  const id = String(modelId || '').trim();
+  if (!id) {
+    hit.expires = now + TURN_LOCK_TTL_MS;
+    return true;
+  }
+  if (hit.selected === id) hit.selected = '';
+  if (Array.isArray(hit.picked)) hit.picked = hit.picked.filter(x => x !== id);
+  hit.failed = [...new Set([...(Array.isArray(hit.failed) ? hit.failed : []), id])].slice(-5);
+  hit.expires = now + TURN_LOCK_TTL_MS;
+  return true;
+}
+
 // ---------------- 展开 ----------------
 
 async function loadShortcutById(db, shortcutId) {
@@ -647,28 +683,40 @@ async function expandRoute(params) {
   let matched = matchRule(group.rules, ctx);
   let intent = '';
   let classifierUsed = '';
-  let lockEntry = null;
-
   const newTurn = !sessionKey || isNewTurn(requestBody);
-  if (sessionKey && !newTurn) {
-    lockEntry = getTurnLock(apiKeyId, sessionKey);
-  }
+  const staysSession = group.stays === 'session';
+  const sessionLock = sessionKey ? getTurnLock(apiKeyId, sessionKey) : null;
+  let lockEntry = sessionKey && !newTurn ? sessionLock : null;
 
   if (lockEntry) {
     // 同一轮工具回调：沿用本轮先前决定的规则结果（规则已改时按规则内容比对失效）
     matched = lockEntry.rule ? matchRule([lockEntry.rule], { ...ctx, intent: lockEntry.intent || ctx.intent }) : null;
     intent = lockEntry.intent || '';
     classifierUsed = lockEntry.classifierUsed || '';
-    if (!matched && lockEntry.picked) {
-      const order = ids.slice();
-      const picked = order.filter(id => lockEntry.picked.includes(id));
-      const rest = order.filter(id => !lockEntry.picked.includes(id));
-      const ordered = await orderMembers(group, [...picked, ...rest], { db, dryRun });
-      if (!dryRun) setTurnLock(apiKeyId, sessionKey, lockEntry);
-      return {
-        members: ordered,
-        meta: { groupId: group.id, strategy: group.routing || 'order', rule: 0, intent, classifierUsed },
-      };
+    if (!matched) {
+      const failed = new Set(staysSession && Array.isArray(lockEntry.failed) ? lockEntry.failed : []);
+      const order = ids.filter(id => !failed.has(id)).concat(ids.filter(id => failed.has(id)));
+      let pinned = '';
+      if (staysSession && lockEntry.selected && ids.includes(lockEntry.selected) && !failed.has(lockEntry.selected)) {
+        pinned = lockEntry.selected;
+      } else if (Array.isArray(lockEntry.order)) {
+        pinned = lockEntry.order.find(id => ids.includes(id) && !failed.has(id)) || '';
+      }
+      const picked = Array.isArray(lockEntry.picked) ? order.filter(id => lockEntry.picked.includes(id) && !failed.has(id)) : [];
+      const front = [...new Set([...(pinned ? [pinned] : []), ...picked])];
+      if (front.length) {
+        const rest = order.filter(id => !front.includes(id));
+        const ordered = await orderMembers(group, [...front, ...rest], { db, dryRun });
+        if (!dryRun) {
+          lockEntry.selected = ordered[0] || lockEntry.selected || '';
+          lockEntry.order = ordered;
+          setTurnLock(apiKeyId, sessionKey, { ...lockEntry, expires: undefined, updatedAt: undefined });
+        }
+        return {
+          members: ordered,
+          meta: { groupId: group.id, strategy: group.routing || 'order', rule: 0, intent, classifierUsed },
+        };
+      }
     }
   }
 
@@ -696,12 +744,23 @@ async function expandRoute(params) {
 
   // 按策略排出基础顺序
   const baseOrdered = await orderMembers(group, ids, { db, dryRun });
+  const failed = new Set(staysSession && Array.isArray(sessionLock?.failed) ? sessionLock.failed : []);
+  const orderedWithFailedSunk = failed.size
+    ? baseOrdered.filter(id => !failed.has(id)).concat(baseOrdered.filter(id => failed.has(id)))
+    : baseOrdered;
 
-  let finalOrder = baseOrdered;
+  let finalOrder = orderedWithFailedSunk;
   if (matched && matched.uses && matched.uses.length > 0) {
     const firsts = matched.uses.filter(id => ids.includes(id));
-    const rest = baseOrdered.filter(id => !firsts.includes(id));
+    const rest = orderedWithFailedSunk.filter(id => !firsts.includes(id));
     finalOrder = [...firsts, ...rest];
+  } else if (staysSession && sessionLock) {
+    if (sessionLock.selected && ids.includes(sessionLock.selected) && !failed.has(sessionLock.selected)) {
+      finalOrder = [sessionLock.selected, ...orderedWithFailedSunk.filter(id => id !== sessionLock.selected)];
+    } else if (Array.isArray(sessionLock.order)) {
+      const pinned = sessionLock.order.find(id => ids.includes(id) && !failed.has(id));
+      if (pinned) finalOrder = [pinned, ...orderedWithFailedSunk.filter(id => id !== pinned)];
+    }
   }
 
   const meta = {
@@ -718,6 +777,9 @@ async function expandRoute(params) {
       groupId: group.id,
       rule: matched ? matched.rule : null,
       picked: matched ? matched.uses : [],
+      selected: finalOrder[0] || '',
+      order: finalOrder,
+      failed: staysSession ? [...failed] : [],
       intent,
       classifierUsed,
       useEffort: meta.useEffort,
@@ -760,6 +822,7 @@ module.exports = {
   setTurnLock,
   clearTurnLocks,
   invalidateTurnLocksForGroup,
+  markSessionMemberFailed,
   loadShortcutById,
   expandRoute,
   expandGroup: expandRoute,

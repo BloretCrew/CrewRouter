@@ -313,6 +313,15 @@
       const host = document.getElementById('libraryMoreDropdown');
       if (!host) return;
       const hiddenCount = this._libraryData ? this._countLibraryHidden().total : 0;
+      const autoState = this._libraryData?.auto_system;
+      const autoItems = autoState
+        ? [
+          { type: 'divider' },
+          autoState.enabled === false
+            ? { label: t('开启自动系统'), onClick: 'app.enableAutoSystem()' }
+            : { label: t('关闭自动系统'), onClick: 'app.disableAutoSystem()' },
+        ]
+        : [];
       const items = [
         { label: t('批量设置'), onClick: 'app.openLibraryBatchBindDialog()' },
         { type: 'divider' },
@@ -331,6 +340,7 @@
         ...(this.libraryShowHidden && hiddenCount > 0 ? [{ label: t('清除隐藏'), onClick: 'app.clearLibraryHidden()' }] : []),
         { label: this.libraryReorderMode ? t('退出排序') : t('排序模式'), onClick: 'app.toggleLibraryReorderMode()' },
         ...(this.libraryReorderMode ? [{ label: t('重置排序'), onClick: 'app.resetLibraryOrder()' }] : []),
+        ...autoItems,
       ];
       setHTML(host, this._renderLibraryMoreMenu(items, { label: t('更多'), iconOnly: true, className: 'library-header-more' }));
     },
@@ -680,7 +690,13 @@
 
       if (!provider.models || provider.models.length === 0) {
         const hasActiveFilter = this.librarySearch || this.librarySeriesFilter !== 'all' || this.libraryTestFilter !== 'all';
-        const html = `<div class="model-library-placeholder"><span class="placeholder-text">${hasActiveFilter ? t('没有符合筛选条件的模型') : t('该供应商下暂无模型')}</span></div>`;
+        const autoMessage = provider.is_auto_system && provider.auto_system?.reason
+          ? provider.auto_system.reason
+          : (provider.provider_notes || '');
+        const emptyText = provider.is_auto_system && !hasActiveFilter
+          ? (autoMessage || t('最近 14 天使用较多的模型达到 2 个后自动生成'))
+          : (hasActiveFilter ? t('没有符合筛选条件的模型') : t('该供应商下暂无模型'));
+        const html = `<div class="model-library-placeholder"><span class="placeholder-text">${escapeHtml(emptyText)}</span></div>`;
         if (listEl._mlPlaceholderHtml !== html || !listEl.querySelector('.model-library-placeholder')) {
           setHTML(listEl, html);
           listEl._mlPlaceholderHtml = html;

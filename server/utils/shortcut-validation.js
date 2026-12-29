@@ -273,7 +273,8 @@ function normalizeAction(raw, { index = 0, depth = 0, counter, draft = false } =
       if (template && !TEMPLATE_KINDS.includes(template)) return actionError(label, `未知模板: ${template}`);
       const classifier = asString(input.classifier || input.classifier_model_id || '', 100).trim();
       if (classifier && !rules.some(r => r.intent)) return actionError(label, '分类器仅在存在意图规则时使用');
-      config = { routing, members: membersRes.members, rules, classifier, template };
+      const stays = String(input.stays || '').trim().toLowerCase() === 'session' ? 'session' : 'off';
+      config = { routing, members: membersRes.members, rules, classifier, template, stays };
       break;
     }
     case 'generate': {

@@ -137,6 +137,9 @@ async function ensureShortcutSchema(db) {
   `);
   await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS draft BOOLEAN NOT NULL DEFAULT FALSE`);
   await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS draft_payload JSONB`);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS managed_by VARCHAR(32) NOT NULL DEFAULT 'user'`);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS auto_meta JSONB`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_shortcuts_managed_by ON shortcuts(managed_by)`);
   await db.query(`
     CREATE TABLE IF NOT EXISTS shortcut_triggers (
       id VARCHAR(100) PRIMARY KEY,

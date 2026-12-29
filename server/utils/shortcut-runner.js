@@ -140,6 +140,7 @@ function routeConfigFromAction(action, shortcut, ctx) {
     rules: cfg.rules || [],
     classifier: cfg.classifier || '',
     template: cfg.template || '',
+    stays: cfg.stays === 'session' ? 'session' : 'off',
   };
 }
 

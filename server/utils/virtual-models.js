@@ -10,6 +10,9 @@ const LEGACY_PREFIX = 'group/';
 const VIRTUAL_PROVIDER_ID = '__virtual__';
 const VIRTUAL_PROVIDER_NAME = '虚拟模型';
 const VIRTUAL_SERIES = 'virtual-model';
+const AUTO_PROVIDER_ID = '__auto__';
+const AUTO_PROVIDER_NAME = '自动系统';
+const AUTO_SERIES = 'auto-system';
 
 function virtualModelRef(shortcutId) {
   return `${VIRTUAL_PREFIX}${shortcutId}`;
@@ -42,21 +45,29 @@ function entryFromRow(row) {
   const name = String(row.trigger_name || '').trim() || row.name || row.id;
   const description = String(row.trigger_description || '').trim() || row.description || '';
   const icon = String(row.trigger_icon || '').trim() || row.icon || 'flash-20-regular';
+  const isAuto = row.managed_by === 'auto_system';
+  const autoSystem = isAuto && row.auto_meta && typeof row.auto_meta === 'object' ? row.auto_meta : null;
+  const autoMemberCount = Array.isArray(autoSystem?.members) ? autoSystem.members.length : null;
   return {
     id: ref,
     model_id: ref,
     name,
     alias: name,
-    provider: 'virtual-model',
-    provider_id: VIRTUAL_PROVIDER_ID,
-    provider_name: VIRTUAL_PROVIDER_NAME,
-    series: VIRTUAL_SERIES,
-    description: description || `虚拟模型 · ${memberCount} 个成员`,
+    provider: isAuto ? 'auto-system' : 'virtual-model',
+    provider_id: isAuto ? AUTO_PROVIDER_ID : VIRTUAL_PROVIDER_ID,
+    provider_name: isAuto ? AUTO_PROVIDER_NAME : VIRTUAL_PROVIDER_NAME,
+    series: isAuto ? AUTO_SERIES : VIRTUAL_SERIES,
+    description: description || (isAuto
+      ? `自动组合模型 · ${autoMemberCount != null ? autoMemberCount : memberCount} 个常用模型`
+      : `虚拟模型 · ${memberCount} 个成员`),
     icon_url: '',
     series_icon_url: '',
     upstream_model_id: row.id,
     enabled: row.enabled !== false && row.trigger_enabled !== false && row.draft !== true,
     is_virtual_model: true,
+    managed_by: row.managed_by || 'user',
+    is_auto_system: isAuto,
+    auto_system: autoSystem,
     virtual_model: {
       id: row.id,
       shortcut_id: row.id,
@@ -64,15 +75,19 @@ function entryFromRow(row) {
       name,
       description,
       icon,
-      member_count: memberCount,
+      member_count: autoMemberCount != null ? autoMemberCount : memberCount,
       routing: route?.config?.routing || '',
+      stays: route?.config?.stays || 'off',
       template: route?.config?.template || '',
+      managed_by: row.managed_by || 'user',
+      auto_system: autoSystem,
     },
   };
 }
 
 const SELECT_VIRTUAL = `
   SELECT s.id, s.user_id, s.name, s.description, s.icon, s.enabled, s.draft, s.config,
+         s.managed_by, s.auto_meta,
          t.id AS trigger_id, t.enabled AS trigger_enabled,
          t.config->>'name' AS trigger_name,
          t.config->>'description' AS trigger_description,
@@ -125,6 +140,9 @@ module.exports = {
   VIRTUAL_PROVIDER_ID,
   VIRTUAL_PROVIDER_NAME,
   VIRTUAL_SERIES,
+  AUTO_PROVIDER_ID,
+  AUTO_PROVIDER_NAME,
+  AUTO_SERIES,
   virtualModelRef,
   virtualModelIdFromRef,
   isVirtualModelRef,

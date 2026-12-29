@@ -347,6 +347,7 @@ module.exports = {
   INTENT_EASY,
   FRONTIER_OUT,
   TOO_DEAR,
+  NON_CHAT_RE,
   bareModel,
   sizeOf,
   outPricePerMillion,

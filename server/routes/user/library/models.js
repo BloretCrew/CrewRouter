@@ -5,7 +5,12 @@ const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, valida
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 const { normalizeExternalRankings, attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
 const { attachModelSeriesIcons, attachModelSeriesIconsInMemory } = require('../../../utils/model-series');
-const { listVirtualModels, virtualModelIdFromRef, findVirtualModel, VIRTUAL_PROVIDER_ID, VIRTUAL_PROVIDER_NAME, VIRTUAL_SERIES } = require('../../../utils/virtual-models');
+const {
+  listVirtualModels, virtualModelIdFromRef, findVirtualModel,
+  VIRTUAL_PROVIDER_ID, VIRTUAL_PROVIDER_NAME, VIRTUAL_SERIES,
+  AUTO_PROVIDER_ID, AUTO_PROVIDER_NAME, AUTO_SERIES,
+} = require('../../../utils/virtual-models');
+const { getAutoGroupState } = require('../../../utils/auto-group');
 const { attachModelPerformance, getModelCardMetricsV2Enabled } = require('../../../utils/model-performance-store');
 const { performanceSortOrderSql } = require('../../../utils/model-performance');
 
@@ -15,15 +20,15 @@ function virtualModelToLibraryModel(vm, team) {
     id: vm.id,
     name: vm.name,
     alias: vm.alias || vm.name,
-    provider: 'virtual-model',
-    provider_id: VIRTUAL_PROVIDER_ID,
-    provider_name: VIRTUAL_PROVIDER_NAME,
+    provider: vm.provider || 'virtual-model',
+    provider_id: vm.provider_id || VIRTUAL_PROVIDER_ID,
+    provider_name: vm.provider_name || VIRTUAL_PROVIDER_NAME,
     provider_base_url: '',
     provider_format: '',
     provider_notes: '',
     provider_enabled: true,
-    series: VIRTUAL_SERIES,
-    series_name: VIRTUAL_PROVIDER_NAME,
+    series: vm.series || VIRTUAL_SERIES,
+    series_name: vm.provider_name || VIRTUAL_PROVIDER_NAME,
     description: vm.description || '',
     icon_url: '',
     series_icon_url: '',
@@ -49,6 +54,9 @@ function virtualModelToLibraryModel(vm, team) {
     is_hidden: false,
     is_starred: false,
     is_virtual_model: true,
+    managed_by: vm.managed_by || 'user',
+    is_auto_system: !!vm.is_auto_system,
+    auto_system: vm.auto_system || null,
     virtual_model: vm.virtual_model,
     team_id: team?.id ?? null,
     team_name: team?.name || '',
@@ -65,14 +73,19 @@ function virtualModelToLibraryModel(vm, team) {
 }
 
 function matchesVirtualFilters(vm, { search, series, provider, providerId, teamId, starredOnly, freeOnly, testFilter, tagFilter } = {}) {
-  if (starredOnly || testFilter !== 'all' || (tagFilter && tagFilter !== 'all')) return false;
-  if (providerId && providerId !== 'all' && providerId !== VIRTUAL_PROVIDER_ID) return false;
-  if (provider && provider !== 'all' && provider !== VIRTUAL_PROVIDER_NAME && provider !== 'virtual-model') return false;
+  if (starredOnly || (testFilter && testFilter !== 'all') || (tagFilter && tagFilter !== 'all')) return false;
+  const isAuto = !!vm.is_auto_system;
+  const pId = isAuto ? AUTO_PROVIDER_ID : VIRTUAL_PROVIDER_ID;
+  const pName = isAuto ? AUTO_PROVIDER_NAME : VIRTUAL_PROVIDER_NAME;
+  const pKey = isAuto ? 'auto-system' : 'virtual-model';
+  const pSeries = isAuto ? AUTO_SERIES : VIRTUAL_SERIES;
+  if (providerId && providerId !== 'all' && providerId !== pId) return false;
+  if (provider && provider !== 'all' && provider !== pName && provider !== pKey) return false;
   if (teamId && teamId !== 'all' && !/^\d+$/.test(String(teamId))) return false;
-  if (series && series !== 'all' && String(series).toLowerCase() !== VIRTUAL_SERIES) return false;
+  if (series && series !== 'all' && String(series).toLowerCase() !== pSeries) return false;
   if (search) {
     const q = String(search).toLowerCase();
-    const hay = `${vm.name} ${vm.id} ${vm.description || ''} ${VIRTUAL_PROVIDER_NAME}`.toLowerCase();
+    const hay = `${vm.name} ${vm.id} ${vm.description || ''} ${pName}`.toLowerCase();
     if (!hay.includes(q)) return false;
   }
   return true;
@@ -204,10 +217,11 @@ router.get('/model-library', requireAuth, async (req, res) => {
             WHERE tm.team_id = ANY($1::int[]) AND tm.enabled = TRUE AND m.enabled = TRUE
           )`;
 
-    const [providersResult, tagsResult, personalVirtual] = await Promise.all([
+    const [providersResult, tagsResult, personalVirtual, personalAutoState] = await Promise.all([
       pool.query(providersSql, [teamIds, userId]),
       pool.query(tagsSql, [teamIds]).catch(() => ({ rows: [] })),
-      personalTeam ? listVirtualModels(pool, userId).catch(() => []) : Promise.resolve([])
+      personalTeam ? listVirtualModels(pool, userId).catch(() => []) : Promise.resolve([]),
+      personalTeam ? getAutoGroupState(pool, userId, { refresh: true }).catch(() => null) : Promise.resolve(null)
     ]);
 
     const tagMap = new Map();
@@ -259,24 +273,58 @@ router.get('/model-library', requireAuth, async (req, res) => {
           models_loaded: false
         };
       });
-      if (team.is_personal && personalVirtual.length > 0) {
-        teamProviders.push({
-          provider_id: VIRTUAL_PROVIDER_ID,
-          provider_name: VIRTUAL_PROVIDER_NAME,
-          provider_notes: '由你的快捷指令发布的虚拟模型，仅你本人可见',
-          provider_enabled: true,
-          is_hidden: false,
-          is_virtual_provider: true,
-          model_count: personalVirtual.length,
-          visible_model_count: personalVirtual.length,
-          hidden_model_count: 0,
-          series_count: 1,
-          custom_order: false,
-          test_summary: { total: personalVirtual.length, tested: 0, success: 0, failed: 0, untested: personalVirtual.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
-          tags: [],
-          models: personalVirtual.map(vm => virtualModelToLibraryModel(vm, team)),
-          models_loaded: true
-        });
+      if (team.is_personal) {
+        const manualVirtual = personalVirtual.filter(vm => !vm.is_auto_system);
+        const autoVirtual = personalVirtual.filter(vm => vm.is_auto_system);
+        if (manualVirtual.length > 0) {
+          teamProviders.push({
+            provider_id: VIRTUAL_PROVIDER_ID,
+            provider_name: VIRTUAL_PROVIDER_NAME,
+            provider_notes: '由你的快捷指令发布的虚拟模型，仅你本人可见',
+            provider_enabled: true,
+            is_hidden: false,
+            is_virtual_provider: true,
+            model_count: manualVirtual.length,
+            visible_model_count: manualVirtual.length,
+            hidden_model_count: 0,
+            series_count: 1,
+            custom_order: false,
+            test_summary: { total: manualVirtual.length, tested: 0, success: 0, failed: 0, untested: manualVirtual.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
+            tags: [],
+            models: manualVirtual.map(vm => virtualModelToLibraryModel(vm, team)),
+            models_loaded: true
+          });
+        }
+        if (personalAutoState && personalAutoState.enabled !== false) {
+          const showModel = autoVirtual.length > 0 && ['ready', 'degraded', 'unavailable'].includes(personalAutoState.status);
+          const autoModels = showModel
+            ? autoVirtual.map(vm => {
+              const model = virtualModelToLibraryModel(vm, team);
+              model.auto_system = personalAutoState;
+              model.description = personalAutoState.reason || model.description;
+              return model;
+            })
+            : [];
+          teamProviders.push({
+            provider_id: AUTO_PROVIDER_ID,
+            provider_name: AUTO_PROVIDER_NAME,
+            provider_notes: personalAutoState.reason || '根据最近 14 天使用较多的模型自动生成的合并模型',
+            provider_enabled: true,
+            is_hidden: false,
+            is_virtual_provider: true,
+            is_auto_system: true,
+            auto_system: personalAutoState,
+            model_count: autoModels.length,
+            visible_model_count: autoModels.length,
+            hidden_model_count: 0,
+            series_count: 1,
+            custom_order: false,
+            test_summary: { total: autoModels.length, tested: 0, success: 0, failed: 0, untested: autoModels.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
+            tags: [],
+            models: autoModels,
+            models_loaded: true
+          });
+        }
       }
       return {
         team_id: team.id,
@@ -392,13 +440,18 @@ router.get('/model-library', requireAuth, async (req, res) => {
       await attachModelPerformance(starredModels, pool);
     }
 
-    const totalModels = (Number(metaRow.total_models) || 0) + personalVirtual.length;
+    const autoModelCount = personalAutoState && personalAutoState.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(personalAutoState.status)
+      ? personalVirtual.filter(vm => vm.is_auto_system).length
+      : 0;
+    const totalModels = (Number(metaRow.total_models) || 0)
+      + personalVirtual.filter(vm => !vm.is_auto_system).length + autoModelCount;
 
     res.json({
       teams: teamsWithModels,
       starred_models: starredModels,
       available_series: availableSeries,
       available_series_options: availableSeriesOptions,
+      auto_system: personalAutoState,
       total_models: totalModels
     });
   } catch (error) {
@@ -729,7 +782,9 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       const team = teamInfo.rows[0];
       if (!team?.is_personal) return res.status(403).json({ error: '虚拟模型仅在个人 Team 可见' });
       let virtualModels = await listVirtualModels(pool, userId);
-      virtualModels = virtualModels.filter(vm => matchesVirtualFilters(vm, { search, series }));
+      virtualModels = virtualModels
+        .filter(vm => !vm.is_auto_system)
+        .filter(vm => matchesVirtualFilters(vm, { search, series }));
       const totalVirtual = virtualModels.length;
       const paged = virtualModels.slice(offset, offset + limit).map(vm => virtualModelToLibraryModel(vm, team));
       if (sort === 'name_desc') paged.reverse();
@@ -745,6 +800,50 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
           total_pages: Math.ceil(totalVirtual / limit) || 1,
           has_prev: page > 1,
           has_next: offset + paged.length < totalVirtual
+        }
+      });
+    }
+
+    if (providerId === AUTO_PROVIDER_ID) {
+      const teamInfo = await pool.query('SELECT id, name, is_personal, is_default FROM teams WHERE id = $1', [teamId]);
+      const team = teamInfo.rows[0];
+      if (!team?.is_personal) return res.status(403).json({ error: '自动系统仅在个人 Team 可见' });
+      const autoState = await getAutoGroupState(pool, userId, { refresh: true }).catch(() => null);
+      if (!autoState || autoState.enabled === false) {
+        return res.json({
+          team_id: teamId,
+          provider_id: AUTO_PROVIDER_ID,
+          provider_name: AUTO_PROVIDER_NAME,
+          is_auto_system: true,
+          auto_system: autoState,
+          models: [],
+          pagination: { page, limit, total: 0, total_pages: 1, has_prev: false, has_next: false }
+        });
+      }
+      const showModel = ['ready', 'degraded', 'unavailable'].includes(autoState.status);
+      let autoModels = showModel
+        ? (await listVirtualModels(pool, userId)).filter(vm => vm.is_auto_system)
+        : [];
+      autoModels = autoModels.filter(vm => matchesVirtualFilters(vm, { search, series }));
+      const paged = autoModels.slice(offset, offset + limit).map(vm => {
+        const model = virtualModelToLibraryModel(vm, team);
+        model.auto_system = autoState;
+        model.description = autoState.reason || model.description;
+        return model;
+      });
+      if (sort === 'name_desc') paged.reverse();
+      return res.json({
+        team_id: teamId,
+        provider_id: AUTO_PROVIDER_ID,
+        provider_name: AUTO_PROVIDER_NAME,
+        is_auto_system: true,
+        auto_system: autoState,
+        models: paged,
+        pagination: {
+          page, limit, total: autoModels.length,
+          total_pages: Math.ceil(autoModels.length / limit) || 1,
+          has_prev: page > 1,
+          has_next: offset + paged.length < autoModels.length
         }
       });
     }
