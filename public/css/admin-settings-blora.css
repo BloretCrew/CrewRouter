@@ -159,12 +159,21 @@
   box-shadow: var(--lg-rim), var(--lg-shadow-panel);
 }
 .lg-page.blora-admin-settings-page .settings-sidebar {
+  isolation: isolate;
   gap: 14px;
   padding: 16px 12px;
-  border: 1px solid var(--lg-glass-border);
+  border: 0;
   border-radius: var(--lg-radius-panel);
-  background: var(--sheet);
-  box-shadow: var(--lg-shadow-card);
+  background-color: var(--g-tint);
+  background-image: none;
+  box-shadow: var(--g-depth), var(--shadow-float);
+  -webkit-backdrop-filter: var(--g-fallback);
+  backdrop-filter: var(--lens, var(--g-fallback));
+}
+:root[data-translucency="off"] .lg-page.blora-admin-settings-page .settings-sidebar {
+  background-color: var(--sheet);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .lg-page.blora-admin-settings-page .settings-sidebar-heading {
   color: var(--lg-fg);
@@ -246,7 +255,7 @@
 .lg-page.blora-admin-settings-page .settings-category-card {
   min-block-size: 82px;
   padding: 16px 18px;
-  border: 1px solid var(--lg-glass-border);
+  border: 0;
   border-radius: var(--lg-radius-card);
   background-color: var(--lg-card-bg);
   background-image: var(--lg-sheen);
@@ -255,7 +264,7 @@
   transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
 .lg-page.blora-admin-settings-page .settings-category-card:hover {
-  border-color: var(--lg-glass-border-strong);
+  border-color: transparent;
   background-color: var(--lg-card-bg-hover);
   box-shadow: var(--lg-rim), var(--lg-shadow-card-hover);
   transform: translateY(-1px);
@@ -266,23 +275,32 @@
 .lg-page.blora-admin-settings-page .settings-category-arrow { color: var(--lg-fg-tertiary); font-size: 22px; }
 
 .lg-page.blora-admin-settings-page .settings-detail { max-inline-size: none; margin: 0 0 16px; }
-.lg-page.blora-admin-settings-page .settings-back-button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; color: var(--lg-accent-ink); font-size: 13px; font-weight: 500; }
-.lg-page.blora-admin-settings-page .settings-back-button:hover { color: var(--lg-accent); }
+.lg-page.blora-admin-settings-page .settings-back-button,
+.blora-admin-page #adminSettingsPage .settings-shell .settings-mobile-header .settings-back-button { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px 6px 10px; border: 0; border-radius: var(--lg-radius-pill); background: var(--field); color: var(--lg-accent-ink); font-size: 13px; font-weight: 500; box-shadow: none; transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease); }
+.lg-page.blora-admin-settings-page .settings-back-button:hover,
+.blora-admin-page #adminSettingsPage .settings-shell .settings-mobile-header .settings-back-button:hover { background: var(--field-hover); color: var(--lg-accent); }
 .lg-page.blora-admin-settings-page .settings-detail-title { margin-block-start: 8px; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
 
-.lg-page.blora-admin-settings-page .settings-section { padding: 22px 24px; }
-.lg-page.blora-admin-settings-page .settings-section > h2,
-.lg-page.blora-admin-settings-page .settings-section .section-header h2 { margin: 0; }
-.lg-page.blora-admin-settings-page .settings-section h3 { color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
-.lg-page.blora-admin-settings-page .settings-section > div[style*="border"] {
+.lg-page.blora-admin-settings-page .admin-settings-section {
+  padding: 22px 24px;
+  border: 0;
+  border-radius: var(--lg-radius-group);
+  background-color: var(--sheet);
+  background-image: none;
+  box-shadow: var(--lg-shadow-card);
+}
+.lg-page.blora-admin-settings-page .admin-settings-section > h2,
+.lg-page.blora-admin-settings-page .admin-settings-section .section-header h2 { margin: 0; }
+.lg-page.blora-admin-settings-page .admin-settings-section h3 { color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+.lg-page.blora-admin-settings-page .admin-settings-section > div[style*="border"] {
   border: 1px solid var(--lg-divider) !important;
   border-radius: var(--lg-radius-group) !important;
   background: var(--lg-group-bg) !important;
 }
-.lg-page.blora-admin-settings-page .settings-section p,
-.lg-page.blora-admin-settings-page .settings-section small { color: var(--lg-fg-secondary) !important; line-height: 1.6; }
-.lg-page.blora-admin-settings-page .settings-section .form-group label { color: var(--lg-fg); font-size: 13px; font-weight: 500; }
-.lg-page.blora-admin-settings-page .settings-section code {
+.lg-page.blora-admin-settings-page .admin-settings-section p,
+.lg-page.blora-admin-settings-page .admin-settings-section small { color: var(--lg-fg-secondary) !important; line-height: 1.6; }
+.lg-page.blora-admin-settings-page .admin-settings-section .form-group label { color: var(--lg-fg); font-size: 13px; font-weight: 500; }
+.lg-page.blora-admin-settings-page .admin-settings-section code {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--lg-chip-bg);
@@ -291,14 +309,14 @@
   font-size: 11.5px;
 }
 .lg-page.blora-admin-settings-page .admin-default-theme-control blora-select::part(trigger),
-.lg-page.blora-admin-settings-page .settings-section blora-select::part(trigger) {
+.lg-page.blora-admin-settings-page .admin-settings-section blora-select::part(trigger) {
   box-sizing: border-box;
   min-height: 36px;
   border-radius: 999px;
   line-height: 36px;
 }
 .lg-page.blora-admin-settings-page .admin-default-theme-help { color: var(--lg-fg-tertiary); }
-.lg-page.blora-admin-settings-page .settings-section .blora-button { font-family: var(--lg-font); }
+.lg-page.blora-admin-settings-page .admin-settings-section .blora-button { font-family: var(--lg-font); }
 
 @media (max-width: 640px) {
   .lg-page.blora-admin-settings-page .settings-sidebar {
@@ -307,6 +325,8 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .lg-page.blora-admin-settings-page .settings-sidebar-profile,
   .lg-page.blora-admin-settings-page .settings-nav-list {
@@ -316,7 +336,7 @@
     box-shadow: none;
   }
   .lg-page.blora-admin-settings-page .settings-overview,
-  .lg-page.blora-admin-settings-page .settings-section { padding: 18px; }
+  .lg-page.blora-admin-settings-page .admin-settings-section { padding: 18px; }
   .lg-page.blora-admin-settings-page .settings-category-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .lg-page.blora-admin-settings-page .settings-detail-title { font-size: 21px; }
   .lg-page.blora-admin-settings-page .settings-panel-header { display: none; }

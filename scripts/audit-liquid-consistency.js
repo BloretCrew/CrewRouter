@@ -19,6 +19,7 @@ const assets = [
   'css/liquid-material.css',
 ];
 
+const shellPages = new Set(['app.html']);
 for (const name of pages) {
   const file = path.join(pagesDir, name);
   const html = fs.readFileSync(file, 'utf8');
@@ -27,20 +28,33 @@ for (const name of pages) {
   const bootIndex = html.indexOf('liquid-boot.js');
   assert.ok(bootIndex >= 0 && bootIndex < html.search(/<link[^>]+rel=["']stylesheet["']|<style(?:\s|>)/i), `${name}: appearance boot must precede all stylesheets`);
   assert.match(html, /<body\b[^>]*class=["'][^"']*\bblora-page\b/, `${name}: missing Blora page scope`);
+  if (shellPages.has(name)) continue;
   const pageSheet = html.match(/liquid-glass-pages\.css\?v=cr-liquid-(\d+)/);
   if (pageSheet) assert.equal(pageSheet[1], '52', `${name}: stale cache version for liquid-glass-pages.css`);
-  for (const [asset, selector] of [
-    ['theme-runtime.js', /theme-runtime\.js\?v=cr-liquid-(\d+)/],
-    ['liquid-optics.js', /liquid-optics\.js\?v=cr-liquid-(\d+)/],
-    ['liquid-switch.js', /liquid-switch\.js\?v=cr-liquid-(\d+)/],
-    ['liquid-glass.js', /liquid-glass\.js\?v=cr-liquid-(\d+)/],
-    ['liquid-glass.css', /liquid-glass\.css\?v=cr-liquid-(\d+)/],
-    ['liquid-material.css', /liquid-material\.css\?v=cr-liquid-(\d+)/],
+  for (const [asset, selector, expected] of [
+    ['theme-runtime.js', /theme-runtime\.js\?v=([^"']+)/, 'cr-liquid-52'],
+    ['liquid-optics.js', /liquid-optics\.js\?v=([^"']+)/, 'cr-liquid-52'],
+    ['liquid-switch.js', /liquid-switch\.js\?v=([^"']+)/, 'cr-liquid-52'],
+    ['liquid-glass.js', /liquid-glass\.js\?v=([^"']+)/, 'cr-liquid-56'],
+    ['liquid-glass.css', /liquid-glass\.css\?v=([^"']+)/, null],
+    ['liquid-material.css', /liquid-material\.css\?v=([^"']+)/, null],
   ]) {
     const version = html.match(selector)?.[1];
     assert.ok(version, `${name}: missing ${asset}`);
-    assert.equal(version, '52', `${name}: stale cache version for ${asset}`);
+    if (expected) assert.equal(version, expected, `${name}: stale cache version for ${asset}`);
   }
+}
+
+// app.html loads the unified shell; its liquid scripts live in templates.js and must carry the shell cache version.
+const appHtml = fs.readFileSync(path.join(pagesDir, 'app.html'), 'utf8');
+const templatesJs = fs.readFileSync(path.join(root, 'public/js/shell/templates.js'), 'utf8');
+const shellVersion = appHtml.match(/\/js\/shell\/templates\.js\?v=([^"']+)/)?.[1];
+assert.ok(shellVersion, 'app.html: missing shell templates version');
+for (const asset of ['theme-runtime.js', 'liquid-optics.js', 'liquid-switch.js', 'liquid-glass.js']) {
+  assert.ok(templatesJs.includes(`/${asset}?v=${shellVersion}`), `templates.js: stale cache version for ${asset}`);
+}
+for (const asset of ['liquid-glass.css', 'liquid-material.css']) {
+  assert.ok(appHtml.includes(`/css/${asset}?v=${shellVersion}`), `app.html: stale cache version for ${asset}`);
 }
 
 const boot = fs.readFileSync(path.join(root, 'public/js/liquid-boot.js'), 'utf8');

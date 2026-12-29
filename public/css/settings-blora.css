@@ -11,12 +11,21 @@
   --settings-border-soft: 1px solid var(--lg-divider);
 }
 .lg-page.blora-settings-page .settings-sidebar {
+  isolation: isolate;
   gap: 14px;
   padding: 16px 12px;
-  border: 1px solid var(--lg-glass-border);
+  border: 0;
   border-radius: var(--lg-radius-panel);
-  background: var(--sheet);
-  box-shadow: var(--lg-shadow-card);
+  background-color: var(--g-tint);
+  background-image: none;
+  box-shadow: var(--g-depth), var(--shadow-float);
+  -webkit-backdrop-filter: var(--g-fallback);
+  backdrop-filter: var(--lens, var(--g-fallback));
+}
+:root[data-translucency="off"] .lg-page.blora-settings-page .settings-sidebar {
+  background-color: var(--sheet);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .lg-page.blora-settings-page .settings-sidebar-heading {
   color: var(--lg-fg);
@@ -145,13 +154,14 @@
   padding: 16px 18px;
   border: 0;
   border-radius: var(--lg-radius-card);
-  background: var(--sheet-2);
+  background-color: var(--lg-card-bg);
+  background-image: var(--lg-sheen);
   color: var(--lg-fg);
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--lg-rim), var(--lg-shadow-card);
   transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
 .lg-page.blora-settings-page .settings-category-card:hover {
-  border-color: var(--lg-glass-border-strong);
+  border-color: transparent;
   background-color: var(--lg-card-bg-hover);
   box-shadow: var(--lg-rim), var(--lg-shadow-card-hover);
   transform: translateY(-1px);
@@ -171,16 +181,23 @@
 
 /* ---------- 详情：返回 + 标题 ---------- */
 .lg-page.blora-settings-page .settings-detail { max-inline-size: none; margin: 0 0 16px; }
-.lg-page.blora-settings-page .settings-back-button {
+.lg-page.blora-settings-page .settings-back-button,
+.blora-page #settingsPage .settings-shell .settings-mobile-header .settings-back-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 0;
+  padding: 6px 12px 6px 10px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background: var(--field);
   color: var(--lg-accent-ink);
   font-size: 13px;
   font-weight: 500;
+  box-shadow: none;
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease);
 }
-.lg-page.blora-settings-page .settings-back-button:hover { color: var(--lg-accent); }
+.lg-page.blora-settings-page .settings-back-button:hover,
+.blora-page #settingsPage .settings-shell .settings-mobile-header .settings-back-button:hover { background: var(--field-hover); color: var(--lg-accent); }
 .lg-page.blora-settings-page .settings-detail-title {
   margin-block-start: 8px;
   color: var(--lg-fg);
@@ -191,7 +208,14 @@
 }
 
 /* ---------- 设置分组：.content-section 已是玻璃面板，这里收内边距与标题 ---------- */
-.lg-page.blora-settings-page .settings-section { padding: 22px 24px; }
+.lg-page.blora-settings-page .settings-section {
+  padding: 22px 24px;
+  border: 0;
+  border-radius: var(--lg-radius-group);
+  background-color: var(--sheet);
+  background-image: none;
+  box-shadow: var(--lg-shadow-card);
+}
 .lg-page.blora-settings-page .settings-section > h2,
 .lg-page.blora-settings-page .settings-section .section-header h2 { margin: 0; }
 .lg-page.blora-settings-page .settings-section .section-header { margin-block-end: 16px; }
@@ -220,6 +244,13 @@
 }
 .lg-page.blora-settings-page .settings-section .blora-button { font-family: var(--lg-font); }
 .lg-page.blora-settings-page .settings-desktop-embed { padding: 0 !important; border: 0 !important; background: transparent !important; }
+
+.lg-page.blora-settings-page .settings-desktop-block {
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-group-bg);
+  box-shadow: none;
+}
 
 /* 头像预览与上传 */
 .lg-page.blora-settings-page #settingsAvatarPreview {
@@ -311,6 +342,8 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .lg-page.blora-settings-page .settings-sidebar-profile,
   .lg-page.blora-settings-page .settings-nav-list {

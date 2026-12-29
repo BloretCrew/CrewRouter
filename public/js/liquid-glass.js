@@ -250,6 +250,7 @@
     ['dock', '.mobile-bottom-tabbar'],
     ['capsule', [
       '.blora-page .app-container > .sidebar',
+      '.blora-page .settings-sidebar',
       '.blora-page .mobile-topbar',
       'blora-navbar.public-navbar > .blora-navbar',
       '.public-navbar .blora-navbar',
