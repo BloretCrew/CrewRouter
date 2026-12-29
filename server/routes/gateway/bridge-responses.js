@@ -9,7 +9,7 @@ const { finalizeJsonSignature, finalizeStreamSignature } = require('../../utils/
 const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
 const wireShapes = require('../../protocol/wire-shapes');
-const { getRequestMetrics, markActiveToken, forwardUpstreamHeaders } = require('../../utils/request-metrics');
+const { getRequestMetrics, markActiveToken, textByteLength, forwardUpstreamHeaders } = require('../../utils/request-metrics');
 const { mediaPlaceholder } = require('../../protocol/helpers');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
@@ -83,7 +83,8 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
       }).join('')
       : delta.content;
     if (deltaContent || delta.reasoning_content || (Array.isArray(delta.tool_calls) && delta.tool_calls.length)) {
-      markActiveToken(req, deltaContent ? 'content' : (delta.reasoning_content ? 'reasoning' : 'tool'));
+      markActiveToken(req, deltaContent ? 'content' : (delta.reasoning_content ? 'reasoning' : 'tool'),
+        deltaContent ? textByteLength(deltaContent) : 0);
     }
 
     if (delta.reasoning_content) {

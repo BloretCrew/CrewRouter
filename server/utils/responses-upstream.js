@@ -14,6 +14,7 @@ const wireShapes = require('../protocol/wire-shapes');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 const { mergeResponsesUsageEvent, normalizeUsageTokens } = require('./token-normalize');
+const { textByteLength } = require('./request-metrics');
 
 /**
  * 将 Chat Completions 的 messages 数组转换为 Responses API 的 input。
@@ -432,14 +433,14 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
           const rewritten = await opts.rewriteText(d);
           d = rewritten === null ? '' : (typeof rewritten === 'string' ? rewritten : d);
         }
-        if (d) { content += d; sawContentDelta = true; sawReasoningDelta = false; opts.onToken?.('content'); }
+        if (d) { content += d; sawContentDelta = true; sawReasoningDelta = false; opts.onToken?.('content', textByteLength(d)); }
         if (d) await sendChunk({ content: d });
         break;
       }
       case 'response.reasoning_summary_text.delta':
       case 'response.reasoning_text.delta': {
         const d = obj.delta || '';
-        if (d) { reasoning += d; sawReasoningDelta = true; opts.onToken?.('reasoning'); }
+        if (d) { reasoning += d; sawReasoningDelta = true; opts.onToken?.('reasoning', textByteLength(d)); }
         await sendChunk({ reasoning_content: d || '' });
         break;
       }

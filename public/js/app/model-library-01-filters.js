@@ -25,6 +25,7 @@
           series: 'all',
           tag: 'all',
           test: 'all',
+          performance: 'any',
           team: 'all',
           format: 'all',
           starred: '',
@@ -41,9 +42,12 @@
           { value: 'price_desc', label: '价格高→低' },
           { value: 'name_asc', label: '名称 A-Z' },
           { value: 'name_desc', label: '名称 Z-A' },
+          { value: 'performance_ttft_asc', label: '首 token 最快' },
+          { value: 'performance_total_asc', label: '总耗时最短' },
+          { value: 'performance_tps_desc', label: '持续吞吐最高' },
           { value: 'test_latency_asc', label: '测试最快' },
           { value: 'test_latency_desc', label: '测试最慢' },
-          { value: 'test_tps_desc', label: '吞吐最高' }
+          { value: 'test_tps_desc', label: '测试吞吐最高' }
         ],
         advancedFields: [
           {
@@ -75,6 +79,16 @@
               { value: 'fail', label: '测试失败' },
               { value: 'untested', label: '未测试' }
             ]
+          },
+          {
+            key: 'performance',
+            label: '性能数据',
+            allLabel: '全部性能状态',
+            options: [
+              { value: 'ok', label: '样本充足' },
+              { value: 'insufficient', label: '样本不足' },
+              { value: 'no_data', label: '无数据' }
+            ]
           }
         ],
         stickyRightHtml: `
@@ -101,6 +115,7 @@
       this.libraryProviderFilter = s.provider || 'all';
       this.librarySeriesFilter = s.series || 'all';
       this.libraryTestFilter = s.test || 'all';
+      this.libraryPerformanceFilter = s.performance || 'any';
       this.libraryProviderTagFilter = s.tag || 'all';
       this.librarySort = s.sort || 'default';
       this.libraryTeamFilter = s.team || 'all';
@@ -187,6 +202,7 @@
       return !!(this.librarySearch || '').trim() ||
         (this.librarySeriesFilter && this.librarySeriesFilter !== 'all') ||
         (this.libraryTestFilter && this.libraryTestFilter !== 'all') ||
+        (this.libraryPerformanceFilter && this.libraryPerformanceFilter !== 'all' && this.libraryPerformanceFilter !== 'any') ||
         (this.librarySort && this.librarySort !== 'default') ||
         !!this.libraryStarredOnly ||
         !!this.libraryFreeOnly;
@@ -212,6 +228,9 @@
       }
       if (this.libraryTestFilter && this.libraryTestFilter !== 'all') {
         params.set('test', this.libraryTestFilter);
+      }
+      if (this.libraryPerformanceFilter && this.libraryPerformanceFilter !== 'any') {
+        params.set('performance', this.libraryPerformanceFilter);
       }
       if (this.libraryProviderTagFilter && this.libraryProviderTagFilter !== 'all') {
         params.set('tag', this.libraryProviderTagFilter);
@@ -582,6 +601,24 @@
       if (!nextId) return;
       container.querySelectorAll(`.model-library-item[data-model-id="${cssEscape(nextId)}"]`).forEach(item => {
         item.classList.add('selected');
+      });
+    },
+
+    _sortPerformanceModels(list, field, direction) {
+      if (!list || list.length < 2) return;
+      const valueOf = m => {
+        const perf = m?.performance;
+        if (!perf || perf.state !== 'ok') return null;
+        const value = Number(perf[field]?.p50 ?? NaN);
+        return Number.isFinite(value) ? value : null;
+      };
+      list.sort((a, b) => {
+        const av = valueOf(a);
+        const bv = valueOf(b);
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        return direction === 'desc' ? bv - av : av - bv;
       });
     },
 

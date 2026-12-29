@@ -890,6 +890,11 @@ async function startServer(options = {}) {
         Logger.warn(`[自动倍率] 调度器启动失败: ${err.message}`);
       }
       try {
+        require('./utils/model-performance-store').startModelPerformanceScheduler();
+      } catch (err) {
+        Logger.warn(`[模型性能快照] 调度器启动失败: ${err.message}`);
+      }
+      try {
         require('./plugins/registry').startTaskWorker();
       } catch (err) {
         Logger.warn(`[插件任务] worker 启动失败: ${err.message}`);

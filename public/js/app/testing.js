@@ -195,14 +195,6 @@
         className = success > 0 ? 'mixed' : 'fail';
       }
 
-      const metricParts = [];
-      if (success > 0 && Number.isFinite(Number(summary.avg_latency_ms))) {
-        metricParts.push(`${t('平均')}${Math.round(Number(summary.avg_latency_ms))}ms`);
-      }
-      const tpsText = success > 0 ? this._formatTestTps(summary.avg_tokens_per_second) : null;
-      if (tpsText) metricParts.push(`${tpsText} t/s`);
-      if (metricParts.length > 0) text += ` - ${metricParts.join(' - ')}`;
-
       const titleParts = [`${t('共')}${total}${t('个模型')}`, `${t('已测试')}${tested}${t('个')}`, `${t('成功')}${success}${t('个')}`, `${t('失败')}${failed}${t('个')}`];
       if (untested > 0) titleParts.push(`${t('未测试')}${untested}${t('个')}`);
       const testedAtText = this._formatTestTooltip(summary.latest_tested_at);

@@ -1,5 +1,12 @@
 'use strict';
 
+const {
+  evaluatePerformanceSample,
+  computeContentFlow,
+  PERFORMANCE_COLUMN_TYPES,
+  PERFORMANCE_POLICY_VERSION,
+} = require('./model-performance');
+
 /**
  * Per-request latency / throughput metrics for gateway calls.
  *
@@ -9,8 +16,16 @@
  * successful attempt is used for the usage record.
  */
 
-const MAX_RATE_LIMIT_HEADERS = 40;
-const MAX_HEADER_VALUE = 128;
+function textByteLength(value) {
+  if (value == null) return 0;
+  const text = String(value);
+  if (!text) return 0;
+  if (typeof Buffer !== 'undefined') return Buffer.byteLength(text);
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text).length;
+  return encodeURIComponent(text).replace(/%[0-9A-F]{2}/gi, 'x').length;
+}
+
+const MAX_RATE_LIMIT_HEADERS = 40;const MAX_HEADER_VALUE = 128;
 const MAX_FORWARDED_VALUE = 1024;
 const MAX_PROCESSING_MS = 24 * 60 * 60 * 1000;
 
@@ -45,6 +60,7 @@ const METRIC_COLUMNS = [
   'masking_ms',
   'connect_send_ms',
   'error_message',
+  ...PERFORMANCE_COLUMN_TYPES.map(([name]) => name),
 ];
 
 const USAGE_METRIC_COLUMNS = METRIC_COLUMNS.join(', ');
@@ -187,6 +203,10 @@ class AttemptMetrics {
     this.firstByteAt = null;
     this.firstTokenAt = null;
     this.lastTokenAt = null;
+    this.firstTextAt = null;
+    this.firstReasoningAt = null;
+    this.contentEvents = [];
+    this.contentBytes = 0;
     this.tokenKinds = new Set();
     this.rateLimit = null;
     this.processingMs = null;
@@ -323,12 +343,24 @@ class AttemptMetrics {
     if (this.firstByteAt == null) this.firstByteAt = now();
   }
 
-  markToken(kind = 'content') {
+  markToken(kind = 'content', byteLength = 0) {
     this.markFirstByte();
     const at = now();
     if (this.firstTokenAt == null) this.firstTokenAt = at;
     this.lastTokenAt = at;
     if (kind) this.tokenKinds.add(kind);
+    if (kind === 'reasoning' && this.firstReasoningAt == null) this.firstReasoningAt = at;
+    if (kind === 'content') {
+      if (this.firstTextAt == null) this.firstTextAt = at;
+      const size = Math.max(0, Math.round(Number(byteLength) || 0));
+      if (size > 0) {
+        this.contentBytes += size;
+        this.contentEvents.push({ at, bytes: this.contentBytes });
+        if (this.contentEvents.length > 4096) {
+          this.contentEvents = this.contentEvents.filter((_, index, list) => index % 2 === 0 || index === list.length - 1);
+        }
+      }
+    }
   }
 
   setServiceTier(value) {
@@ -362,19 +394,47 @@ class AttemptMetrics {
       tpotMs = generationMs / (completion - 1);
     }
 
+    const e2eMs = Math.max(0, endedAt - this.owner.startedAt);
     let outputTps = null;
     if (generationMs != null && generationMs > 0 && completion != null && completion > 0) {
       outputTps = completion / (generationMs / 1000);
     }
 
+    const ttftRounded = roundInt(ttftMs);
+    const generationRounded = roundInt(generationMs);
+    const e2eRounded = roundInt(e2eMs);
+    const firstTextMs = this.firstTextAt != null ? roundInt(Math.max(0, this.firstTextAt - this.owner.startedAt)) : null;
+    const firstReasoningMs = this.firstReasoningAt != null
+      ? roundInt(Math.max(0, this.firstReasoningAt - this.owner.startedAt))
+      : null;
+    const reasoning = Math.max(0, toFiniteNumber(this.reasoningTokens) || 0);
+    const flowFrom = reasoning > 0 && firstTextMs > 0 ? firstTextMs : ttftRounded;
+    const contentEvents = this.contentEvents.map(event => ({
+      at: event.at - this.owner.startedAt,
+      bytes: event.bytes,
+    }));
+    const flowMs = computeContentFlow(contentEvents, flowFrom);
+    const evaluation = evaluatePerformanceSample({
+      isStream: this.stream,
+      completed: completed !== false,
+      completionTokens: completion,
+      reasoningTokens: reasoning,
+      ttftMs: ttftRounded,
+      generationMs: generationRounded,
+      e2eMs: e2eRounded,
+      firstTextMs,
+      firstReasoningMs,
+      flowMs,
+    });
+
     this.snapshot = {
       isStream: this.stream,
-      ttftMs: roundInt(ttftMs),
+      ttftMs: ttftRounded,
       upstreamFirstByteMs: firstByteAt != null ? roundInt(firstByteAt - this.startedAt) : null,
-      generationMs: roundInt(generationMs),
+      generationMs: generationRounded,
       tpotMs: round3(tpotMs),
       outputTps: round3(outputTps),
-      e2eMs: roundInt(Math.max(0, endedAt - this.owner.startedAt)),
+      e2eMs: e2eRounded,
       upstreamProcessingMs: this.processingMs,
       serviceTier: this.serviceTier,
       rateLimit: this.rateLimit,
@@ -387,6 +447,15 @@ class AttemptMetrics {
       tokenKinds: Array.from(this.tokenKinds),
       cacheCreationTokens: toFiniteNumber(this.cacheCreationTokens),
       reasoningTokens: toFiniteNumber(this.reasoningTokens),
+      firstTextMs,
+      firstReasoningMs,
+      flowMs,
+      performanceEligible: evaluation.performanceEligible,
+      decodeEligible: evaluation.decodeEligible,
+      decodeTokens: evaluation.decodeTokens,
+      decodeMs: evaluation.decodeMs,
+      decodeExclusion: evaluation.decodeExclusion,
+      metricSchemaVersion: PERFORMANCE_POLICY_VERSION,
       queuedMs: this.queuedMs != null ? roundInt(this.queuedMs) : null,
       maskingMs: this.maskingMs != null ? roundInt(this.maskingMs) : null,
       connectSendMs: this.connectSendMs != null ? roundInt(this.connectSendMs) : null,
@@ -436,9 +505,9 @@ function getActiveAttempt(req) {
   return getRequestMetrics(req).current;
 }
 
-function markActiveToken(req, kind = 'content') {
+function markActiveToken(req, kind = 'content', byteLength = 0) {
   const attempt = getActiveAttempt(req);
-  if (attempt) attempt.markToken(kind);
+  if (attempt) attempt.markToken(kind, byteLength);
 }
 
 function markActiveFirstByte(req) {
@@ -470,6 +539,15 @@ function usageMetricValues(snapshot) {
     roundInt(s.maskingMs),
     roundInt(s.connectSendMs),
     s.errorMessage ? String(s.errorMessage).slice(0, 500) : null,
+    typeof s.performanceEligible === 'boolean' ? s.performanceEligible : null,
+    roundInt(s.decodeMs),
+    roundInt(s.decodeTokens),
+    typeof s.decodeEligible === 'boolean' ? s.decodeEligible : null,
+    s.decodeExclusion ? String(s.decodeExclusion).slice(0, 40) : null,
+    roundInt(s.firstTextMs),
+    roundInt(s.firstReasoningMs),
+    roundInt(s.flowMs),
+    roundInt(s.metricSchemaVersion),
   ];
 }
 
@@ -484,6 +562,7 @@ module.exports = {
   markActiveToken,
   normalizeServiceTier,
   parseRateLimitHeaders,
+  textByteLength,
   usageMetricPlaceholders,
   usageMetricValues,
   forwardUpstreamHeaders,

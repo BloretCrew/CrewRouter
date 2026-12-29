@@ -6,6 +6,8 @@ const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier
 const { normalizeExternalRankings, attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
 const { attachModelSeriesIcons, attachModelSeriesIconsInMemory } = require('../../../utils/model-series');
 const { listVirtualModels, virtualModelIdFromRef, findVirtualModel, VIRTUAL_PROVIDER_ID, VIRTUAL_PROVIDER_NAME, VIRTUAL_SERIES } = require('../../../utils/virtual-models');
+const { attachModelPerformance, getModelCardMetricsV2Enabled } = require('../../../utils/model-performance-store');
+const { performanceSortOrderSql } = require('../../../utils/model-performance');
 
 function virtualModelToLibraryModel(vm, team) {
   return {
@@ -386,6 +388,9 @@ router.get('/model-library', requireAuth, async (req, res) => {
       attachBenchmarkRankings(pool, starredModels)
     ]);
     attachModelSeriesIconsInMemory(starredModels, seriesOpts);
+    if (await getModelCardMetricsV2Enabled(pool)) {
+      await attachModelPerformance(starredModels, pool);
+    }
 
     const totalModels = (Number(metaRow.total_models) || 0) + personalVirtual.length;
 
@@ -416,6 +421,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     const format = String(req.query.format || 'all').trim();
     const series = String(req.query.series || 'all');
     const testFilter = String(req.query.test || 'all');
+    const performanceFilter = String(req.query.performance || 'any');
     const tagFilter = String(req.query.tag || 'all');
     const sort = String(req.query.sort || 'default');
     const starredOnly = req.query.starred === '1' || req.query.starred === 'true';
@@ -499,6 +505,10 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     } else if (testFilter === 'untested') {
       whereClauses.push('mtr.ok IS NULL');
     }
+    if (performanceFilter === 'ok' || performanceFilter === 'insufficient' || performanceFilter === 'no_data') {
+      queryParams.push(performanceFilter);
+      whereClauses.push(`COALESCE(mps.state, 'no_data') = $${queryParams.length}`);
+    }
 
     if (tagFilter && tagFilter !== 'all') {
       const tagId = parseInt(String(tagFilter).replace(/^tag:/, ''), 10);
@@ -521,7 +531,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       test_latency_desc: 'CASE WHEN mtr.ok IS TRUE THEN 0 ELSE 1 END ASC, mtr.latency_ms DESC NULLS LAST, m.name ASC',
       test_tps_desc: 'CASE WHEN mtr.ok IS TRUE THEN 0 ELSE 1 END ASC, mtr.tokens_per_second DESC NULLS LAST, m.name ASC'
     };
-    const orderBy = orderByMap[sort] || orderByMap.default;
+    const orderBy = performanceSortOrderSql(sort) || orderByMap[sort] || orderByMap.default;
     const whereSql = whereClauses.join(' AND ');
 
     const dataParams = [...queryParams, limit, offset];
@@ -541,6 +551,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       JOIN teams t ON t.id = tm.team_id
       JOIN user_teams ut ON ut.team_id = t.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
+      LEFT JOIN model_performance_snapshots mps ON mps.model_id = m.id AND mps.provider_id = m.provider
       WHERE ${whereSql}
     `, queryParams),
       pool.query(`
@@ -571,6 +582,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       JOIN user_teams ut ON ut.team_id = t.id
       LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
+      LEFT JOIN model_performance_snapshots mps ON mps.model_id = m.id AND mps.provider_id = m.provider
       LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'provider_id',q.provider_id,'source_label',COALESCE(p.name,q.source),'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'exchange_rate',er.cny_per_unit,'exchange_rate_fetched_at',er.fetched_at,'fetched_at',q.fetched_at,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q LEFT JOIN billing_rate_source_status s ON s.source=q.source LEFT JOIN providers p ON p.id=q.provider_id LEFT JOIN LATERAL (SELECT cny_per_unit,fetched_at FROM billing_rate_exchange_rates WHERE currency=q.currency AND fetched_at > NOW()-INTERVAL '48 hours' ORDER BY fetched_at DESC LIMIT 1) er ON TRUE) brq ON TRUE
       LEFT JOIN user_model_library_hidden_models umh
@@ -666,6 +678,10 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       }
     }
 
+    if (await getModelCardMetricsV2Enabled(pool)) {
+      await attachModelPerformance(models, pool);
+    }
+
     res.json({
       models,
       pagination: {
@@ -694,6 +710,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
     const search = String(req.query.search || '').trim();
     const series = String(req.query.series || 'all');
     const testFilter = String(req.query.test || 'all');
+    const performanceFilter = String(req.query.performance || 'any');
     const sort = String(req.query.sort || 'default');
     // include_hidden=1 时包含已隐藏模型（用于“显示已隐藏”模式）
     const includeHidden = req.query.include_hidden === '1' || req.query.include_hidden === 'true';
@@ -772,6 +789,10 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
     } else if (testFilter === 'untested') {
       whereClauses.push('mtr.ok IS NULL');
     }
+    if (performanceFilter === 'ok' || performanceFilter === 'insufficient' || performanceFilter === 'no_data') {
+      queryParams.push(performanceFilter);
+      whereClauses.push(`COALESCE(mps.state, 'no_data') = $${queryParams.length}`);
+    }
 
     const orderByMap = {
       default: '(umo.sort_order IS NULL) ASC, umo.sort_order ASC, m.name ASC',
@@ -783,7 +804,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       test_latency_desc: 'CASE WHEN mtr.ok IS TRUE THEN 0 ELSE 1 END ASC, mtr.latency_ms DESC NULLS LAST, m.name ASC',
       test_tps_desc: 'CASE WHEN mtr.ok IS TRUE THEN 0 ELSE 1 END ASC, mtr.tokens_per_second DESC NULLS LAST, m.name ASC'
     };
-    const orderBy = orderByMap[sort] || orderByMap.default;
+    const orderBy = performanceSortOrderSql(sort) || orderByMap[sort] || orderByMap.default;
     const whereSql = whereClauses.join(' AND ');
 
     const dataParams = [...queryParams, limit, offset];
@@ -795,6 +816,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       FROM team_models tm
       JOIN models m ON tm.model_id = m.id
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
+      LEFT JOIN model_performance_snapshots mps ON mps.model_id = m.id AND mps.provider_id = m.provider
       WHERE ${whereSql}
     `, queryParams),
       pool.query(`
@@ -823,6 +845,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       JOIN providers p ON m.provider = p.id
       LEFT JOIN series s ON LOWER(TRIM(m.series)) = LOWER(TRIM(s.name))
       LEFT JOIN model_test_results mtr ON mtr.model_id = m.id
+      LEFT JOIN model_performance_snapshots mps ON mps.model_id = m.id AND mps.provider_id = m.provider
       LEFT JOIN LATERAL (SELECT source,target_multiplier,created_at,details FROM billing_rate_multiplier_history h WHERE h.model_id=m.id ORDER BY h.created_at DESC LIMIT 1) brh ON TRUE
       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('source',q.source,'provider_id',q.provider_id,'source_label',COALESCE(p.name,q.source),'upstream_model_id',q.upstream_model_id,'currency',q.currency,'unit',q.unit,'input_price',q.input_price,'output_price',q.output_price,'cached_input_price',q.cached_input_price,'image_input_price',q.image_input_price,'exchange_rate',er.cny_per_unit,'exchange_rate_fetched_at',er.fetched_at,'fetched_at',q.fetched_at,'source_status',COALESCE(s.status,'unknown'),'source_error',s.error) ORDER BY q.source,q.fetched_at DESC) AS quotes FROM (SELECT DISTINCT ON (source) source,provider_id,upstream_model_id,currency,unit,input_price,output_price,cached_input_price,image_input_price,fetched_at FROM billing_rate_quotes WHERE model_id=m.id AND fetched_at >= NOW()-INTERVAL '14 days' ORDER BY source,fetched_at DESC) q LEFT JOIN billing_rate_source_status s ON s.source=q.source LEFT JOIN providers p ON p.id=q.provider_id LEFT JOIN LATERAL (SELECT cny_per_unit,fetched_at FROM billing_rate_exchange_rates WHERE currency=q.currency AND fetched_at > NOW()-INTERVAL '48 hours' ORDER BY fetched_at DESC LIMIT 1) er ON TRUE) brq ON TRUE
       LEFT JOIN user_model_library_model_orders umo
@@ -898,6 +921,9 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
       attachBenchmarkRankings(pool, models),
       attachModelSeriesIcons(pool, models)
     ]);
+    if (await getModelCardMetricsV2Enabled(pool)) {
+      await attachModelPerformance(models, pool);
+    }
 
     res.json({
       team_id: teamId,

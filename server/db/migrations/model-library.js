@@ -176,6 +176,12 @@ async function ensureModelUptimeDailyTable() {
   }
 }
 
+// ========== 自动迁移：模型性能快照 ==========
+async function ensureModelPerformanceSchema() {
+  const { ensureModelPerformanceSchema: ensure } = require('../../utils/model-performance-store');
+  await ensure();
+}
+
 // ========== 自动迁移：模型榜单记录 ==========
 async function ensureModelBenchmarkRankingsTable() {
   try {
@@ -206,4 +212,4 @@ async function ensureModelBenchmarkRankingsTable() {
   }
 }
 
-module.exports = { ensureModelResolutionIndexes, ensureUserModelLibraryOrderTables, ensureUserModelLibraryHiddenTables, ensureUserModelLibraryStarredTables, ensureModelTestResultsTable, ensureModelUptimeDailyTable, ensureModelBenchmarkRankingsTable };
+module.exports = { ensureModelResolutionIndexes, ensureUserModelLibraryOrderTables, ensureUserModelLibraryHiddenTables, ensureUserModelLibraryStarredTables, ensureModelTestResultsTable, ensureModelPerformanceSchema, ensureModelUptimeDailyTable, ensureModelBenchmarkRankingsTable };

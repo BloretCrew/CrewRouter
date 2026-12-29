@@ -154,9 +154,9 @@ test('a new attempt resets timings but keeps the request start', () => {
 });
 
 test('usage metric helpers produce matching columns, placeholders and values', () => {
-  assert.equal(METRIC_COLUMNS.length, 10);
+  assert.equal(METRIC_COLUMNS.length, 25);
   assert.equal(USAGE_METRIC_COLUMNS, METRIC_COLUMNS.join(', '));
-  assert.equal(usageMetricPlaceholders(22), '$22, $23, $24, $25, $26, $27, $28, $29, $30, $31');
+  assert.equal(usageMetricPlaceholders(22), '$22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46');
   const values = usageMetricValues({
     isStream: true,
     ttftMs: 123.4,
@@ -168,14 +168,65 @@ test('usage metric helpers produce matching columns, placeholders and values', (
     upstreamProcessingMs: 70,
     serviceTier: 'PRIORITY',
     rateLimit: { vendor: 'openai', headers: {} },
+    performanceEligible: true,
+    decodeMs: 900,
+    decodeTokens: 100,
+    decodeEligible: true,
+    decodeExclusion: null,
+    firstTextMs: 123,
+    firstReasoningMs: null,
+    flowMs: 850,
+    metricSchemaVersion: 1,
   });
-  assert.equal(values.length, 10);
+  assert.equal(values.length, 25);
   assert.equal(values[0], true);
   assert.equal(values[1], 123);
   assert.equal(values[4], 12.346);
   assert.equal(values[5], 88.889);
   assert.equal(values[8], 'priority');
   assert.deepEqual(values[9], { vendor: 'openai', headers: {} });
+  assert.deepEqual(values.slice(16), [true, 900, 100, true, null, 123, null, 850, 1]);
+});
+
+test('streaming performance capture derives flow and eligibility from real token events', () => {
+  withClock((clock) => {
+    const req = { _requestStartedAt: 1_000 };
+    const attempt = getRequestMetrics(req).beginAttempt({ stream: true });
+    clock.set(1_200);
+    attempt.markToken('content', 50);
+    clock.set(1_400);
+    attempt.markToken('content', 50);
+    clock.set(1_600);
+    attempt.markToken('content', 400);
+    clock.set(2_200);
+    const snapshot = attempt.finish({ completionTokens: 150, reasoningTokens: 0, completed: true });
+    assert.equal(snapshot.performanceEligible, true);
+    assert.equal(snapshot.decodeEligible, true);
+    assert.equal(snapshot.decodeTokens, 150);
+    assert.equal(snapshot.decodeMs, 400);
+    assert.equal(snapshot.firstTextMs, 200);
+    assert.equal(snapshot.flowMs, 500);
+    assert.equal(snapshot.metricSchemaVersion, 1);
+  });
+});
+
+test('a usage-only terminal chunk does not move token timing or content flow', () => {
+  withClock((clock) => {
+    const req = { _requestStartedAt: 1_000 };
+    const attempt = getRequestMetrics(req).beginAttempt({ stream: true });
+    clock.set(1_200);
+    attempt.markToken('content', 100);
+    clock.set(1_400);
+    attempt.markToken('content', 400);
+    clock.set(2_200);
+    attempt.captureHeaders({ 'x-request-id': 'usage-only' });
+    clock.set(2_300);
+    const snapshot = attempt.finish({ completionTokens: 150, completed: true });
+    assert.equal(snapshot.ttftMs, 200);
+    assert.equal(snapshot.generationMs, 200);
+    assert.equal(snapshot.e2eMs, 1300);
+    assert.equal(snapshot.flowMs, 250);
+  });
 });
 
 test('forwardUpstreamHeaders only forwards whitelisted observability headers', () => {

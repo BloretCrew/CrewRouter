@@ -34,6 +34,7 @@ const {
   getRequestMetrics,
   markActiveFirstByte,
   markActiveToken,
+  textByteLength,
   usageMetricPlaceholders,
   usageMetricValues,
   forwardUpstreamHeaders,
@@ -256,7 +257,8 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
 
     const emitOpenAIChunk = async (delta, finishReason = null) => {
       if (delta && (delta.content || delta.reasoning_content || (Array.isArray(delta.tool_calls) && delta.tool_calls.length))) {
-        attempt.markToken(delta.content ? 'content' : (delta.reasoning_content ? 'reasoning' : 'tool'));
+        attempt.markToken(delta.content ? 'content' : (delta.reasoning_content ? 'reasoning' : 'tool'),
+          delta.content ? textByteLength(delta.content) : 0);
       }
       await ensureRoleEmitted();
       let payload = {

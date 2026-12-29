@@ -29,6 +29,7 @@ const {
   getRequestMetrics,
   markActiveFirstByte,
   markActiveToken,
+  textByteLength,
   usageMetricPlaceholders,
   usageMetricValues,
   forwardUpstreamHeaders,
@@ -128,7 +129,8 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
         onEvent: event => {
           if (event.type === 'message_start') attempt.markFirstByte();
           if (event.type === 'content_block_delta') {
-            attempt.markToken(event.delta?.type === 'thinking_delta' ? 'reasoning' : 'content');
+            attempt.markToken(event.delta?.type === 'thinking_delta' ? 'reasoning' : 'content',
+              textByteLength(event.delta?.text || ''));
           }
         }
       });
@@ -369,7 +371,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
     if (choice?.finish_reason) rawFinish = choice.finish_reason;
     const delta = choice?.delta;
     if (!delta) return;
-    if (typeof delta.content === 'string' && delta.content) attempt.markToken('content');
+    if (typeof delta.content === 'string' && delta.content) attempt.markToken('content', textByteLength(delta.content));
     if (Array.isArray(delta.tool_calls) && delta.tool_calls.length) attempt.markToken('tool');
     if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) attempt.markToken('reasoning');
     // OpenAI 上游若回传 Anthropic 形状的 thinking 块，这些块在 Chat 协议里没有

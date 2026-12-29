@@ -152,32 +152,12 @@ async function saveTestResult(modelId, result, database = pool) {
 }
 
 /**
- * 将真实代理调用结果计入 model_test_results（与手动「测试」共用同一表）
- * fire-and-forget，不抛错、不阻塞主请求
- * @param {string} modelId
- * @param {{ ok: boolean, latency_ms?: number, promptTokens?: number, completionTokens?: number, totalTokens?: number, error?: string }} opts
+ * Real gateway calls no longer write model_test_results. That table only keeps
+ * the latest explicit connectivity test; model-card performance comes from
+ * usage_records and the shared model-performance pipeline.
  */
-function recordLiveCallTest(modelId, opts = {}) {
-  if (!modelId || typeof modelId !== 'string') return;
-  const ok = !!opts.ok;
-  const latencyMs = opts.latency_ms != null ? Math.max(0, Math.round(opts.latency_ms)) : null;
-  const completionTokens = Math.max(0, parseInt(opts.completionTokens, 10) || 0);
-  const promptTokens = Math.max(0, parseInt(opts.promptTokens, 10) || 0);
-  const totalTokens = opts.totalTokens != null
-    ? Math.max(0, parseInt(opts.totalTokens, 10) || 0)
-    : (promptTokens + completionTokens) || null;
-  let tps = null;
-  if (ok && latencyMs != null && latencyMs > 0 && completionTokens > 0) {
-    tps = Math.round((completionTokens / (latencyMs / 1000)) * 10) / 10;
-  }
-  // 不 await
-  saveTestResult(modelId, {
-    ok,
-    latency_ms: latencyMs,
-    tokens_per_second: tps,
-    total_tokens: totalTokens,
-    error: ok ? null : (opts.error || 'upstream_error')
-  });
+function recordLiveCallTest() {
+  return false;
 }
 
 function failResult(modelMeta, error) {

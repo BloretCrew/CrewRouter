@@ -35,6 +35,7 @@ const {
   getRequestMetrics,
   markActiveFirstByte,
   markActiveToken,
+  textByteLength,
   usageMetricPlaceholders,
   usageMetricValues,
   forwardUpstreamHeaders,
@@ -223,7 +224,8 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
           parsed.choices[0].delta.content = content;
         }
         if (delta && (content || delta.reasoning_content || (Array.isArray(delta.tool_calls) && delta.tool_calls.length))) {
-          attempt.markToken(content ? 'content' : (delta.reasoning_content ? 'reasoning' : 'tool'));
+          attempt.markToken(content ? 'content' : (delta.reasoning_content ? 'reasoning' : 'tool'),
+            content ? textByteLength(content) : 0);
         }
         if (parsed.service_tier) attempt.setServiceTier(parsed.service_tier);
         totalContent += content;
@@ -539,7 +541,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
       logPrefix: 'proxyChatToResponses',
       scrubber: createStreamScrubber(req.apiUser?.injectPrompt),
       onFirstByte: () => attempt.markFirstByte(),
-      onToken: kind => attempt.markToken(kind),
+      onToken: (kind, bytes) => attempt.markToken(kind, bytes),
       rewriteText: async text => {
         if (!pluginHooks.hasSubscribers('gateway:responseChunk')) return text;
         return pluginHooks.maybeRewriteChunk(text, { model, requestType: 'proxyChatToResponses', affinityKey: affinityKeyForRequest(req, req.body) });

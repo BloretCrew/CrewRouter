@@ -4,6 +4,7 @@ const pluginHooks = require('../../plugins/hooks');
 const { relaySignatureStream } = require('../../utils/signature-stream-relay');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const { persistResponsesUsage } = require('./responses-usage');
+const { textByteLength } = require('../../utils/request-metrics');
 
 async function relayNativeResponses({ req, res, provider, modelConfig, model, upstreamModel, upstreamResp, attempt, input, liveCallStart }) {
   const relay = await relaySignatureStream({
@@ -38,7 +39,7 @@ async function relayNativeResponses({ req, res, provider, modelConfig, model, up
     },
     onEvent: event => {
       attempt.markFirstByte();
-      if (event.type === 'response.output_text.delta' && event.delta) attempt.markToken('content');
+      if (event.type === 'response.output_text.delta' && event.delta) attempt.markToken('content', textByteLength(event.delta));
       if (event.type === 'response.function_call_arguments.delta') attempt.markToken('tool');
       if (event.service_tier) attempt.setServiceTier(event.service_tier);
     }

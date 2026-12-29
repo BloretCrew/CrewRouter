@@ -77,6 +77,7 @@ const context = vm.createContext({
   repairToolPairing: require('../protocol/tool-pairing').repairToolPairing,
   createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
   markActiveToken: () => {},
+  textByteLength: require('../utils/request-metrics').textByteLength,
   getRequestMetrics: () => ({ beginAttempt: () => ({ markFirstByte() {}, markToken() {}, finish() { return {}; } }) })
 });
 for (const name of [

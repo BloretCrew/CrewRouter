@@ -53,16 +53,10 @@ async _expandLibraryProvidersInitial(container) {
       const subtitleHtml = options.subtitle || '';
 
       const testOk = model.test_ok;
-      const testLatency = model.test_latency_ms;
-      const testTps = model.test_tokens_per_second;
       const testTestedAt = model.test_tested_at;
-
-      const testTpsText = this._formatTestTps(testTps);
-
       let testBadgeHtml = '';
       if (testOk === true) {
-        const tpsText = testTpsText ? ` · ${testTpsText} t/s` : '';
-        testBadgeHtml = `<span class="blora-badge model-test-badge pass" data-variant="success" data-tested-at="${escapeHtml(testTestedAt || '')}">${testLatency}ms${tpsText}</span>`;
+        testBadgeHtml = `<span class="blora-badge model-test-badge pass" data-variant="success" data-tested-at="${escapeHtml(testTestedAt || '')}">${escapeHtml(t('测试通过'))}</span>`;
       } else if (testOk === false) {
         testBadgeHtml = `<span class="blora-badge model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(testTestedAt || '')}">${t('失败')}</span>`;
       }
@@ -175,6 +169,10 @@ async _expandLibraryProvidersInitial(container) {
         model.icon_url || '', model.series_icon_url || '', model.upstream_model_id || '', model.provider_base_url || '',
         model.provider_name || '', model.provider || '',
         model.test_ok === true ? 1 : model.test_ok === false ? 0 : '', model.test_latency_ms ?? '', model.test_tokens_per_second ?? '', model.test_tested_at || '',
+        model.performance ? JSON.stringify([
+          model.performance.state, model.performance.computed_at, model.performance.ttft_ms?.p50, model.performance.ttft_ms?.n,
+          model.performance.total_ms?.p50, model.performance.total_ms?.n, model.performance.output_tps?.p50, model.performance.output_tps?.n,
+        ]) : '',
         model.expected_multiplier ?? '', model.model_multiplier ?? '', model.cache_multiplier ?? '', model.image_ratio ?? '',
         model.automatic_billing_rates_enabled ? 1 : 0, model.billing_rate_source || '', model.billing_rate_updated_at || '',
         model.billing_rate_zero_preserved ? 1 : 0, model.cache_hit_rate ?? '',
@@ -207,12 +205,52 @@ async _expandLibraryProvidersInitial(container) {
       const series = model.series && model.series !== (model.provider_name || model.provider) ? model.series : '';
       const testBadgeHtml = model.test_ok === false
         ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(model.test_tested_at || '')}">${escapeHtml(t('测试失败'))}</span>` : '';
-      const metric = (label, value, unit) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${unit}</span>`}</dd></div>`;
+      const metric = (label, value, unit) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${escapeHtml(unit)}</span>`}</dd></div>`;
       const hasTestMetric = value => model.test_ok === true && value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
-      const hasLatency = hasTestMetric(model.test_latency_ms);
+      const hasLatency = model.performance ? false : hasTestMetric(model.test_latency_ms);
       const latency = hasLatency ? Number(model.test_latency_ms) : null;
-      const tps = hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
-      const testHint = this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : '');
+      const tps = !model.performance && hasTestMetric(model.test_tokens_per_second) ? this._formatTestTps(model.test_tokens_per_second) : null;
+      const testHint = model.performance
+        ? `${model.performance.window_start || ''} → ${model.performance.window_end || ''}${model.performance.computed_at ? ` · ${model.performance.computed_at}` : ''}`
+        : (this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : ''));
+      const perf = model.performance && typeof model.performance === 'object' ? model.performance : null;
+      let metricsHtml = '';
+      let performanceMetaHtml = '';
+      if (perf) {
+        const ok = perf.state === 'ok';
+        const baseN = Number(perf.ttft_ms?.n) || 0;
+        const tpsN = Number(perf.output_tps?.n) || 0;
+        const minSamples = Number(perf.min_samples) || 5;
+        const duration = ms => {
+          if (!ok || ms == null || !Number.isFinite(Number(ms))) return null;
+          const value = Number(ms);
+          return value < 1000
+            ? { value: String(Math.round(value)), unit: 'ms' }
+            : { value: (value / 1000).toFixed(2), unit: 's' };
+        };
+        const ttft = duration(perf.ttft_ms?.p50);
+        const total = duration(perf.total_ms?.p50);
+        const speed = ok && perf.output_tps?.p50 != null && Number.isFinite(Number(perf.output_tps.p50))
+          ? Number(perf.output_tps.p50).toFixed(1) : null;
+        const sampleReason = perf.state === 'insufficient'
+          ? `样本不足（${baseN}/${minSamples}）`
+          : (perf.state === 'no_data'
+            ? '无数据'
+            : (tpsN < minSamples
+              ? `真实流式 · n=${baseN}（吞吐样本不足 ${tpsN}/${minSamples}）`
+              : `真实流式 · n=${baseN}（吞吐 n=${tpsN}）`));
+        performanceMetaHtml = `<div class="ml-card-performance-meta" data-performance-state="${escapeHtml(perf.state || 'no_data')}">近 24 小时 · ${escapeHtml(sampleReason)}</div>`;
+        metricsHtml = `<dl class="ml-card-test-metrics" data-performance-state="${escapeHtml(perf.state || 'no_data')}" title="${escapeHtml(testHint)}">
+            ${metric('首 token', ttft?.value ?? null, ttft?.unit || 'ms')}
+            ${metric('总耗时', total?.value ?? null, total?.unit || 's')}
+            ${metric('持续吞吐', speed, 't/s')}
+          </dl>`;
+      } else {
+        metricsHtml = `<dl class="ml-card-test-metrics" title="${escapeHtml(testHint)}">
+            ${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}
+            ${metric('吞吐', tps, 't/s')}
+          </dl>`;
+      }
       const modelName = escapeHtml(model.name || model.id || '');
 
       return `
@@ -239,10 +277,8 @@ async _expandLibraryProvidersInitial(container) {
           ${this._renderLibraryUptime(modelId, model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
         </div>
         <div class="ml-card-footer">
-          <dl class="ml-card-test-metrics" title="${escapeHtml(testHint)}">
-            ${metric('延迟', latency == null ? null : latency < 1000 ? latency : Number((latency / 1000).toFixed(2)), latency >= 1000 ? 's' : 'ms')}
-            ${metric('吞吐', tps, 't/s')}
-          </dl>
+          ${metricsHtml}
+          ${performanceMetaHtml}
           <div class="model-library-item-actions">
             ${this._renderLibraryMoveControls('model', teamId, providerId)}
             ${this._renderLibraryMoreMenuTrigger({ kind: 'model' })}

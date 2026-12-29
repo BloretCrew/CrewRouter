@@ -802,6 +802,7 @@
       const search = this.librarySearch.toLowerCase();
       const series = this.librarySeriesFilter;
       const testFilter = this.libraryTestFilter;
+      const performanceFilter = this.libraryPerformanceFilter || 'any';
       const sort = this.librarySort;
       const providerName = (provider.provider_name || '').toLowerCase();
 
@@ -813,6 +814,10 @@
           if (testFilter === 'pass' && m.test_ok !== true) return false;
           if (testFilter === 'fail' && m.test_ok !== false) return false;
           if (testFilter === 'untested' && (m.test_ok === true || m.test_ok === false)) return false;
+        }
+        if (performanceFilter !== 'all' && performanceFilter !== 'any') {
+          const state = m.performance?.state || 'no_data';
+          if (state !== performanceFilter) return false;
         }
         if (series !== 'all' && m.series !== series) return false;
         if (!search || providerMatch) return true;
@@ -832,6 +837,12 @@
           list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
         else if (sort === 'name_desc')
           list.sort((a, b) => (b.name || '').localeCompare(a.name || ''));
+        else if (sort === 'performance_ttft_asc')
+          this._sortPerformanceModels(list, 'ttft_ms', 'asc');
+        else if (sort === 'performance_total_asc')
+          this._sortPerformanceModels(list, 'total_ms', 'asc');
+        else if (sort === 'performance_tps_desc')
+          this._sortPerformanceModels(list, 'output_tps', 'desc');
         else if (sort === 'test_latency_asc')
           this._sortTestModels(list, 'latency', 'asc');
         else if (sort === 'test_latency_desc')
