@@ -141,6 +141,7 @@
       return new Set([
         'adminStats', 'adminUsers', 'adminPolicies', 'adminModels', 'adminProviders',
         'adminSettings', 'adminTeams', 'adminUserGroups',
+        'adminGateway',
         'adminErrorLogs',
         'adminAuditLogs'
       ]);
@@ -726,6 +727,9 @@
             this._initAdminTeamsStickyBar();
             this._syncAdminTeamModelsStickyVisibility?.(false);
           }
+          break;
+        case 'adminGateway':
+          await this.loadGatewayConsole();
           break;
         case 'adminErrorLogs':
           await this.loadErrorLogs(1);

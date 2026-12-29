@@ -165,6 +165,7 @@ async function fetchWithProxyRetry(request, provider, route, logPrefix, hookCtx 
     } catch (err) {
       lastError = err;
       response = null;
+      try { requestContext?.metrics?.noteRouteError?.(err); } catch (_) {}
       const nextProxy = retry < attempts - 1 && canRetryUpstreamError(err, requestContext) ? route.nextProxy() : null;
       Logger.warn(`[${logPrefix}] 上游尝试失败 ${retry + 1}/${attempts}: retry=${Boolean(nextProxy)}, code=${err.code || err.name || 'unknown'}`);
       if (!nextProxy) throw err;
@@ -254,6 +255,10 @@ function forwardUpstreamRetryAfter(res, status, response) {
  * @returns {null|{ __proxyError: true, status: number, body: any, retryable: boolean }}
  */
 function respondProxyError(res, status, body, options = {}) {
+  try {
+    const active = res?.req?._requestMetrics?.current;
+    if (active?.noteRouteHttpError) active.noteRouteHttpError(status, body);
+  } catch (_) { /* route tracing must never alter responses */ }
   forwardUpstreamRetryAfter(res, status);
   const retryable = options.retryable != null
     ? !!options.retryable

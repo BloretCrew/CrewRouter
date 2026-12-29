@@ -1,4 +1,5 @@
 'use strict';
+const routeTrace = require('../../utils/gateway-route-trace');
 
 // 网关实现：AUTO_MODE_SAFEGUARDS_BETA, autoModeSafeguardsRequested, sendSafeguardsUnsupported, handleAnthropicMessage
 
@@ -159,13 +160,17 @@ async function handleAnthropicMessage(req, res) {
   req._requestedModel = req._requestedModel ?? req.body?.model;
   const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'anthropic' });
   const modelQueue = resolved.queue;
+  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType: 'anthropic' });
   if (resolved.mappingDenied) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, retryable: false });
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });
   }
   if (req.apiUser.modelAuthorization?.deniedModelIds?.length) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: 'One or more API Key model bindings are no longer authorized.', retryable: false });
     return res.status(403).json({ error: { message: 'One or more API Key model bindings are no longer authorized.', type: 'permission_error', code: 'model_access_denied', model_ids: req.apiUser.modelAuthorization.deniedModelIds } });
   }
   if (!modelQueue.length) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 400, errorCode: 'no_model_selected', errorMessage: 'No model selected.', retryable: false });
     return res.status(400).json({ type: 'error', error: { type: 'invalid_request_error', message: 'No model selected. Please select a model from the model library first.' } });
   }
 
@@ -211,6 +216,7 @@ async function handleAnthropicMessage(req, res) {
         body: { type: 'error', error: { type: 'not_found_error', message: `Model '${queueModelId}' not found` } },
         retryable: false
       };
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: queueModelId, status: 'failed', httpStatus: 404, errorCode: 'model_not_found', errorMessage: lastError.body.error.message, retryable: false });
       if (hasMore && lastError.retryable) continue;
       return res.status(404).json(lastError.body);
     }
@@ -316,6 +322,7 @@ async function handleAnthropicMessage(req, res) {
     if (!provider) {
       Logger.warn(`[Anthropic] 供应商未配置 attempt=${i + 1}/${modelQueue.length}: ${modelConfig.provider}`);
       lastError = { status: 500, body: { type: 'error', error: { type: 'api_error', message: 'Provider not configured' } }, retryable: true };
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: modelConfig.id || queueModelId, upstreamModel: model, providerId: modelConfig.provider, status: 'failed', httpStatus: 500, errorCode: 'provider_not_configured', errorMessage: 'Provider not configured', retryable: true });
       if (hasMore && lastError.retryable) continue;
       return res.status(500).json(lastError.body);
     }
@@ -382,6 +389,7 @@ async function handleAnthropicMessage(req, res) {
       recordModelCall(modelConfig.id || model, false);
       recordLiveCallTest(modelConfig.id || model, { ok: false, latency_ms: Date.now() - liveCallStart, error: error.message });
       lastError = buildUpstreamExceptionError(error, 'anthropic');
+      routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: lastError.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: lastError.body?.error?.code || error?.code || null, errorMessage: lastError.body?.error?.message || error?.message || null });
       const willRetry = hasMore && !res.headersSent && canRetryUpstreamError(error, req._upstreamAttemptContext);
       captureCallError(req, {
         modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'anthropic',
@@ -399,6 +407,7 @@ async function handleAnthropicMessage(req, res) {
       recordModelCall(modelConfig.id || model, false);
       recordLiveCallTest(modelConfig.id || model, { ok: false, latency_ms: Date.now() - liveCallStart, error: `HTTP ${result.status}` });
       lastError = { status: result.status, body: result.body, retryable: result.retryable };
+      routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: result.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: routeTrace.errorCodeFromBody(result.body), errorMessage: routeTrace.errorMessageFromBody(result.body) });
       const willRetry = hasMore && result.retryable && !res.headersSent;
       captureCallError(req, {
         modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'anthropic',
@@ -475,6 +484,9 @@ async function handleAnthropicMessage(req, res) {
            pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, equivalentRequests, imageTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
+        routeTrace.attachRouteUsage(req, usageResult.id);
+        routeTrace.setRouteOutcome(req, { status: 'success', selectedModel: localModelId, providerId: provider?.id || null, usageRecordId: usageResult.id, ttftMs: result?.metrics?.ttftMs });
+        void require('../../utils/api-key-governance').settleGovernanceForRequest(req).catch(() => {});
         recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
       } catch (err) {
         Logger.error('[Anthropic 用量记录] 错误:', err);

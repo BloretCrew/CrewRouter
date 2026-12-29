@@ -146,6 +146,10 @@
             <blora-select id="usageLogRequestSourceFilter" placeholder="${t('全部客户端')}" data-i18n-placeholder="全部客户端" title="${t('客户端来源')}" data-i18n-title="客户端来源" ${selStyle(140)}>
               ${[['', '全部客户端'], ['grok', 'Grok'], ['codex', 'Codex'], ['claude_code', 'Claude Code'], ['opencode', 'OpenCode'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'], ['deepseek_harness', 'DeepSeek'], ['unknown', '未知/其他']].map(([v, l]) => `<blora-option value="${v}">${esc(t(l))}</blora-option>`).join('')}
             </blora-select>
+            <blora-select id="usageLogPurposeFilter" placeholder="${t('全部用途')}" data-i18n-placeholder="全部用途" title="${t('请求用途（request_semantics）')}" data-i18n-title="请求用途（request_semantics）" ${selStyle(140)}>
+              ${[['', '全部用途'], ['primary', '正常对话'], ['compaction', '上下文压缩'], ['review', '审查'], ['subagent', '子代理'], ['title', '会话标题'], ['plan', '计划'], ['heartbeat', '心跳/探活'], ['retry', '重试'], ['other_automation', '其他自动化']].map(([v, l]) => `<blora-option value="${v}">${esc(t(l))}</blora-option>`).join('')}
+            </blora-select>
+            ${ctx.isTeam ? `<label class="m-switch-row" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted-foreground);white-space:nowrap;cursor:pointer;"><input type="checkbox" id="usageLogIncludeInternal"><span>${esc(t('包含内部调用'))}</span></label>` : ''}
             <input type="date" id="usageLogStartDate" class="blora-input input" title="${t('开始日期')}" data-i18n-title="开始日期">
             <input type="date" id="usageLogEndDate" class="blora-input input" title="${t('结束日期')}" data-i18n-title="结束日期">
             <button type="button" class="blora-button" onclick="${appExpr}.loadUsageLogs(${ctx.isTeam ? '1' : ''})" data-variant="primary"><span data-i18n="查询">${t('查询')}</span></button>
@@ -172,6 +176,8 @@
           provider_q: ctx.isTeam ? ($('usageLogProviderFilter')?.value || '').trim() : '',
           request_type: ($('usageLogRequestTypeFilter')?.value || '').trim(),
           request_source: ($('usageLogRequestSourceFilter')?.value || '').trim(),
+          purpose: ($('usageLogPurposeFilter')?.value || '').trim(),
+          ...($('usageLogIncludeInternal')?.checked ? { include_internal: '1' } : {}),
           start_date: $('usageLogStartDate')?.value || '',
           end_date: $('usageLogEndDate')?.value || '',
           ...(ctx.isTeam ? (() => {
@@ -252,7 +258,7 @@
                 <td class="cell-clip-sm" title="${esc(log.username || String(log.user_id || ''))}">${esc(log.username || String(log.user_id || '-'))}</td>
                 <td style="white-space:normal;overflow-wrap:anywhere;" title="${esc(modelLabel(log))}"><div style="font-weight:500;">${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${seriesLine}${keyHint}</td>
                 <td class="cell-clip-sm" title="${esc(providerLabel)}">${global.renderProviderNameTag ? global.renderProviderNameTag(providerLabel) : esc(providerLabel)}</td>
-                <td>${typeBadge(log.request_type)}</td>
+                <td>${typeBadge(log.request_type)}${log.request_semantics?.type ? ` <span class="blora-badge" data-variant="neutral">${esc(log.request_semantics.type)}</span>` : ''}${log.call_purpose ? ` <span class="blora-badge" data-variant="info">${esc(log.call_purpose)}</span>` : ''}</td>
                 <td>${ui.sourceBadge(log.request_source)}</td>
                 <td style="white-space:nowrap;"><div style="font-variant-numeric:tabular-nums;" title="${totalTokens.toLocaleString()}">${bigNum(totalTokens)}</div><div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;">${tokenSub}</div></td>
                 <td style="white-space:nowrap;font-variant-numeric:tabular-nums;">${costDisplay(log)}</td>
@@ -263,9 +269,10 @@
             const cacheDisplay = cachedTokens > 0
               ? `<span style="color:var(--success);" title="${cachedTokens.toLocaleString()}">${bigNum(cachedTokens)}</span> <span style="font-size:11px;color:var(--muted-foreground);">(${cacheRate}%)</span>`
               : '<span style="color:var(--muted-foreground);">-</span>';
-            return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" onclick="app.showUsageDetail(${idx})">
+            const personalPurpose = `${log.request_semantics?.type ? `<span class="blora-badge" data-variant="neutral">${esc(log.request_semantics.type)}</span>` : ''}${log.call_purpose ? ` <span class="blora-badge" data-variant="info">${esc(log.call_purpose)}</span>` : ''}`;
+          return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" onclick="app.showUsageDetail(${idx})">
               <td style="white-space:nowrap;">${esc(fmtTime(log.created_at))}</td>
-              <td style="white-space:normal;overflow-wrap:anywhere;"><div>${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}</td>
+              <td style="white-space:normal;overflow-wrap:anywhere;"><div>${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${personalPurpose ? `<div style="margin-top:2px;">${personalPurpose}</div>` : ''}</td>
               <td>${esc(log.series || '-')}</td>
               <td>${ui.sourceBadge(log.request_source)}</td>
               <td><code style="font-size:12px;">${esc(log.key_prefix || '-')}****</code> ${log.key_name ? `<span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''}</td>
@@ -290,10 +297,12 @@
       }
 
       function clearUsageLogFilters() {
-        for (const id of ['usageLogUserFilter', 'usageLogModelFilter', 'usageLogProviderFilter', 'usageLogRequestTypeFilter', 'usageLogRequestSourceFilter', 'usageLogStartDate', 'usageLogEndDate']) {
+        for (const id of ['usageLogUserFilter', 'usageLogModelFilter', 'usageLogProviderFilter', 'usageLogRequestTypeFilter', 'usageLogRequestSourceFilter', 'usageLogPurposeFilter', 'usageLogStartDate', 'usageLogEndDate']) {
           const el = $(id);
           if (el) el.value = '';
         }
+        const internal = $('usageLogIncludeInternal');
+        if (internal) internal.checked = false;
         return loadUsageLogs(1);
       }
 
@@ -388,12 +397,21 @@
           ...(ctx.isTeam ? [[t('上游模型 ID'), esc(log.upstream_model_id || log.model_id || '-')]] : []),
           [t('供应商'), providerTag || '<span class="model-provider-missing">-</span>'],
           [t('请求类型'), typeBadge(log.request_type)],
+          [t('请求用途'), (() => {
+            const sem = log.request_semantics || log.plugin_meta?.request_semantics;
+            if (!sem || !sem.type) return '<span style="color:var(--muted-foreground);">-</span>';
+            const reasons = Array.isArray(sem.reason_codes) ? ` <span style="color:var(--muted-foreground);font-size:11px;">${esc(sem.reason_codes.join(', '))}</span>` : '';
+            return `<span class="blora-badge" data-variant="neutral">${esc(sem.type)}</span>${sem.confidence ? ` <span style="font-size:11px;color:var(--muted-foreground);">${esc(sem.confidence)}</span>` : ''}${reasons}`;
+          })()],
+          [t('调用来源'), esc(log.call_purpose || log.plugin_meta?.call_purpose || '-')],
           [t('客户端'), ui.sourceBadge(log.request_source) + (log.user_agent ? ` <span style="color:var(--muted-foreground);font-size:11px;word-break:break-all;">${esc(String(log.user_agent).slice(0, 120))}</span>` : '')],
           ['API Key', `<code style="font-size:12px;">${esc(log.key_prefix || '-')}****</code>${log.key_name ? ` <span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''}`],
           [t('总 Token'), bigNum(tokensVal)],
           [t('输入 Token'), bigNum(promptTokens)],
           [t('输出 Token'), bigNum(parseInt(log.completion_tokens || 0, 10))],
           [t('缓存命中 Token'), cacheDisplay],
+          [t('缓存写 Token'), bigNum(parseInt(log.cache_creation_tokens || 0, 10))],
+          [t('思考 Token'), bigNum(parseInt(log.reasoning_tokens || 0, 10))],
           [t('积分'), costDisplay],
           [t('记录延迟（服务端）'), log.latency_ms != null ? `${log.latency_ms}ms` : '-'],
           [t('请求模式'), log.is_stream == null ? '-' : (log.is_stream ? t('流式') : t('非流式'))],
@@ -404,6 +422,10 @@
           [t('输出速度'), log.output_tps == null ? '-' : `${Number(log.output_tps).toFixed(1)} t/s`],
           [t('端到端延迟'), fmtLatency(log.e2e_ms)],
           [t('上游处理时间'), fmtLatency(log.upstream_processing_ms)],
+          [t('排队耗时'), fmtLatency(log.queued_ms)],
+          [t('脱敏耗时'), fmtLatency(log.masking_ms)],
+          [t('连接发送耗时'), fmtLatency(log.connect_send_ms)],
+          ...(log.error_message ? [[t('错误信息'), esc(log.error_message)]] : []),
           [t('服务层级'), esc(log.service_tier || '-')],
           [t('限流状态'), esc(rateLimitSummary(log.rate_limit))],
           [t('IP 地址'), esc(log.ip_address || '-')]
@@ -464,7 +486,7 @@
       function bindEvents() {
         if (bound || !rootEl) return;
         bound = true;
-        ['usageLogRequestTypeFilter', 'usageLogRequestSourceFilter', 'usageLogStartDate', 'usageLogEndDate'].forEach(id => {
+        ['usageLogRequestTypeFilter', 'usageLogRequestSourceFilter', 'usageLogPurposeFilter', 'usageLogStartDate', 'usageLogEndDate'].forEach(id => {
           $(id)?.addEventListener('change', () => loadUsageLogs(1));
         });
         ['usageLogUserFilter', 'usageLogModelFilter', 'usageLogProviderFilter'].forEach(id => {

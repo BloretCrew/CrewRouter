@@ -18,13 +18,16 @@ function deferred() {
 function routes(pool, { baseline = false, invalidate = noop } = {}) {
   let code = source.slice(source.indexOf('async function getApiKeyAccess'), source.indexOf('// 生成 Claude Code 配置'));
   code += source.slice(source.indexOf("router.put('/api-keys/:id', requireAuth"), source.indexOf('const MAX_MODEL_QUEUE_SIZE'));
-  code += source.slice(source.indexOf('function validateSignatureSettings'), source.indexOf("router.put('/api-keys/:id/signature'"));
+  code += source.slice(source.indexOf('function validateSignatureSettings'), source.indexOf("router.put('/api-keys/:id/signature'"))
+    .replace("const routeParametersPath = '/api-keys/:id/route-parameters';", '');
   code += source.slice(source.indexOf("router.put('/api-keys/:id/tags'"), source.indexOf('// ========== 操作日志查询'));
   if (baseline) code = code.replace("    await client.query('SELECT id FROM api_keys WHERE id = $1 FOR UPDATE', [req.params.id]);", '');
   const handlers = new Map();
   const router = {};
   for (const method of ['get', 'put', 'post', 'delete']) router[method] = (route, ...callbacks) => handlers.set(`${method} ${route}`, callbacks.at(-1));
-  const context = { pool, router, ...require('../utils/route-parameters'), ACTIONS: {}, requireAuth: noop, auditMiddleware: noop,
+  const context = { pool, router, ...require('../utils/route-parameters'), ...require('../utils/virtual-models'),
+    require: name => /plugin-key-events$/.test(name) ? { emitKeyLifecycle: async () => {} } : require(name),
+    ACTIONS: {}, requireAuth: noop, auditMiddleware: noop,
     attachBenchmarkRankings: async () => {}, attachModelSeriesIcons: async () => {},
     HARNESS_SOURCES: ['codex'], isHarnessSource: h => h === 'codex', sourceLabel: h => h,
     invalidateApiKeyCacheByKeyId: invalidate, Logger: { info: noop, warn: noop, error: noop } };

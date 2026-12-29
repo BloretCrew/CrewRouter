@@ -120,7 +120,7 @@ const pPages = {
   balance: pick(pSet, ['/js/app/balance.js', '/js/quota-cycle-report.js', '/js/provider-quota-stats.js']),
   settings: pick(pSet, ['/js/app/settings.js', '/js/app/security.js', '/js/masking-config.js']),
   prompts: pick(pSet, ['/js/app/prompts.js', '/js/vendor/marked.min.js']),
-  sessions: pick(pSet, ['/js/app/sessions.js', '/js/app/session-summary.js', '/js/session-tool-groups.js', '/js/vendor/marked.min.js']),
+  sessions: pick(pSet, ['/js/app/sessions.js', '/js/app/session-summary.js', '/js/app/session-manage.js', '/js/session-tool-groups.js', '/js/vendor/marked.min.js']),
   suites: pick(pSet, ['/js/app/suites.js']),
   bloraAgent: pick(pSet, [
     '/js/blora-step-up.js', '/js/ba-pty.js', '/js/ba-right-panel.js',
@@ -158,6 +158,7 @@ const tPages = {
     '/js/admin-policies.js', '/js/admin-policies-data.js', '/js/admin-policies-editor.js',
     '/js/admin-policies-members.js', '/js/admin-policies-exceptions.js', '/js/admin-policies-notify.js',
   ]),
+  adminGateway: pick(tSet, ['/js/admin/gateway-console.js']),
   adminErrorLogs: pick(tSet, ['/js/admin/logs-00-error-logs.js']),
 };
 

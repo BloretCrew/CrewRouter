@@ -28,6 +28,7 @@ const {
 } = require('../../utils/provider-endpoints');
 
 const { ensureKeyModeColumn } = require('./shared');
+const routeTrace = require('../../utils/gateway-route-trace');
 
 // 获取近期 API 调用错误记录
 function buildErrorLogsFilter(query) {
@@ -186,6 +187,12 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
         u.is_stream,
         u.ttft_ms,
         u.upstream_first_byte_ms,
+        u.cache_creation_tokens,
+        u.reasoning_tokens,
+        u.queued_ms,
+        u.masking_ms,
+        u.connect_send_ms,
+        u.error_message,
         u.generation_ms,
         u.tpot_ms,
         u.output_tps,
@@ -197,6 +204,8 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
         u.messages,
         u.response,
         u.plugin_meta,
+        u.plugin_meta->'request_semantics' AS request_semantics,
+        u.plugin_meta->>'call_purpose' AS call_purpose,
         u.cost,
         u.created_at,
         us.username,
@@ -225,7 +234,10 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
     if (!result.rows.length) return res.status(404).json({ error: '记录不存在' });
     const [log] = await attachModelIcons(pool, result.rows);
     // 读取消息中实际存在的上下文字段/区块；不使用客户端识别结果替代原文分析。
-    res.json({ log: { ...log, message_analysis: analyzeMessages(log.messages) } });
+    let trace = null;
+    try { trace = await routeTrace.readTraceForUsage(log.id, { admin: true }); } catch (_) { trace = null; }
+    const attempts = trace?.attempts || [];
+    res.json({ log: { ...log, route_trace: trace, attempts, message_analysis: analyzeMessages(log.messages) }, route_trace: trace, attempts });
   } catch (error) {
     Logger.error('[获取用量详情] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

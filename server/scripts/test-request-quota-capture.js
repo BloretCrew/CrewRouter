@@ -14,7 +14,7 @@ async function main() {
   const identity = capture.bindIdentity(provider, 'secret-key-two');
   assert.equal(capture.resolveCredential(provider, identity.identity).api_key, 'secret-key-two');
   assert.equal(capture.resolveCredential({ ...provider, api_keys: [{ key: 'replacement' }] }, identity.identity), null);
-  assert.deepEqual(capture.usageValues({ input_tokens: 0, output_tokens: -1, points: '1.5' }), ['0', null, null, null, null, null, '1.5']);
+  assert.deepEqual(capture.usageValues({ input_tokens: 0, output_tokens: -1, points: '1.5' }), ['0', null, null, null, null, null, '1.5', null]);
   assert.notEqual(capture.configIdentity(provider, identity.identity), capture.configIdentity({ ...provider, quota_script: 'changed' }, identity.identity));
   console.log('request quota pure tests passed');
   if (!process.env.QUOTA_TEST_DATABASE_URL) return;

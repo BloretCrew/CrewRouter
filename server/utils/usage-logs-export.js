@@ -10,7 +10,15 @@ const COMMON_SELECT = `
   ak.key_prefix, ak.name AS key_name, u.oauth_client_id, u.oauth_authorization_id, u.request_type, u.request_source,
   u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms,
   u.is_stream, u.ttft_ms, u.tpot_ms, u.output_tps, u.e2e_ms, u.upstream_processing_ms,
-  u.service_tier, u.ip_address, u.requested_model, u.resolved_model, u.response_model
+  u.service_tier, u.ip_address, u.requested_model, u.resolved_model, u.response_model,
+  u.plugin_meta->'request_semantics' AS request_semantics, u.plugin_meta->>'call_purpose' AS call_purpose,
+  u.plugin_meta,
+  (to_jsonb(u)->>'cache_creation_tokens') AS cache_creation_tokens,
+  (to_jsonb(u)->>'reasoning_tokens') AS reasoning_tokens,
+  (to_jsonb(u)->>'queued_ms') AS queued_ms,
+  (to_jsonb(u)->>'masking_ms') AS masking_ms,
+  (to_jsonb(u)->>'connect_send_ms') AS connect_send_ms,
+  (to_jsonb(u)->>'error_message') AS error_message
 `;
 const ADMIN_SELECT = `${COMMON_SELECT}, us.username, u.user_id, u.plugin_meta`;
 const MAX_EXPORT_ROWS = 50000;
@@ -34,11 +42,19 @@ function usageExportColumns(admin) {
     ['OAuth 客户端', 'oauth_client_id'],
     ['OAuth 授权 ID', 'oauth_authorization_id'],
     ['请求类型', 'request_type'],
+    ['用途', 'request_semantics', function (value) { return value && typeof value === 'object' ? (value.type || '') : (value || ''); }],
+    ['调用来源', 'call_purpose'],
     ['客户端', 'request_source', sourceLabel],
     ['总Token', 'tokens_used', value => value || 0],
     ['输入Token', 'prompt_tokens', value => value || 0],
     ['输出Token', 'completion_tokens', value => value || 0],
     ['缓存Token', 'cached_tokens', value => value || 0],
+    ['缓存写Token', 'cache_creation_tokens', value => value || 0],
+    ['思考Token', 'reasoning_tokens', value => value || 0],
+    ['排队ms', 'queued_ms'],
+    ['脱敏ms', 'masking_ms'],
+    ['连接发送ms', 'connect_send_ms'],
+    ['错误信息', 'error_message'],
     ['积分', 'cost'],
     ['延迟ms', 'latency_ms'],
     ['流式', 'is_stream', value => value == null ? '' : (value ? '是' : '否')],

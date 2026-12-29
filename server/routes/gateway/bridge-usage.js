@@ -1,4 +1,5 @@
 'use strict';
+const routeTrace = require('../../utils/gateway-route-trace');
 
 // 网关实现：estimateBridgePromptTokens, sendBridgeError, recordBridgeUsage, runBridgeModelQueue
 
@@ -118,6 +119,9 @@ async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, res
       pointsCost: adjustedPointsCost });
     if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
     req._usageRecordId = usageResult.id || null;
+    routeTrace.attachRouteUsage(req, usageResult.id);
+    routeTrace.setRouteOutcome(req, { status: 'success', selectedModel: localModelId, providerId: provider?.id || null, usageRecordId: usageResult.id, ttftMs: result?.metrics?.ttftMs });
+    void require('../../utils/api-key-governance').settleGovernanceForRequest(req).catch(() => {});
     recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
   } catch (error) {
     Logger.error(`[Bridge/${requestType}] 用量记录错误:`, error);
@@ -131,24 +135,29 @@ async function runBridgeModelQueue({
 }) {
   const resolved = await resolveRequestModelQueue({ ...req, body: body || req.body }, req.apiUser, { requestType: 'bridge' });
   const modelQueue = resolved.queue;
+  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType });
   if (req.policyDecision?.modelQueueOverride?.length) {
     const policyAllowed = await getAuthorizedModelIds(req.apiUser.userId, modelQueue);
     if (modelQueue.some(id => !policyAllowed.has(id))) {
+      routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: 'One or more policy-selected models are no longer authorized.', retryable: false });
       sendBridgeError(res, clientDialect, 403, 'One or more policy-selected models are no longer authorized.', { reason: 'PERMISSION_DENIED', code: 'model_access_denied' });
       return null;
     }
   }
   if (resolved.mappingDenied) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, retryable: false });
     sendBridgeError(res, clientDialect, 403, `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, { reason: 'PERMISSION_DENIED', code: 'model_access_denied' });
     return null;
   }
   if (req.apiUser.modelAuthorization?.deniedModelIds?.length) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: 'One or more API Key model bindings are no longer authorized.', retryable: false });
     sendBridgeError(res, clientDialect, 403, 'One or more API Key model bindings are no longer authorized.', {
       reason: 'PERMISSION_DENIED'
     });
     return null;
   }
   if (!modelQueue.length) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 400, errorCode: 'no_model_selected', errorMessage: 'No model selected.', retryable: false });
     sendBridgeError(res, clientDialect, 400, 'No model selected. Please select a model from the model library first.', {
       reason: 'INVALID_ARGUMENT'
     });
@@ -165,12 +174,14 @@ async function runBridgeModelQueue({
     const modelConfig = await getModelConfig(queueModelId, req.apiUser.userId);
     if (!modelConfig) {
       lastError = { status: 404, message: `Model '${queueModelId}' not found` };
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: queueModelId, status: 'failed', httpStatus: 404, errorCode: 'model_not_found', errorMessage: lastError.message, retryable: false });
       if (hasMore) continue;
       break;
     }
     const upstreamModel = modelConfig.upstream_model_id || modelConfig.id;
     const rateLimited = checkModelRateLimit(modelConfig, upstreamModel);
     if (rateLimited) {
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: modelConfig.id || queueModelId, upstreamModel, providerId: modelConfig.provider, status: 'rejected', httpStatus: 429, errorClass: 'rate_limited', errorCode: 'rate_limit_exceeded', errorMessage: rateLimited, retryable: false });
       sendBridgeError(res, clientDialect, 429, rateLimited, { reason: 'RESOURCE_EXHAUSTED' });
       return null;
     }
@@ -183,6 +194,7 @@ async function runBridgeModelQueue({
     const provider = await getProviderForRequest(modelConfig.provider);
     if (!provider) {
       lastError = { status: 500, message: 'Provider not configured' };
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: modelConfig.id || queueModelId, upstreamModel, providerId: modelConfig.provider, status: 'failed', httpStatus: 500, errorCode: 'provider_not_configured', errorMessage: 'Provider not configured', retryable: true });
       if (hasMore) continue;
       break;
     }
@@ -218,6 +230,7 @@ async function runBridgeModelQueue({
 
       if (isProxyErrorResult(result)) {
         lastError = { status: result.status, body: result.body, retryable: result.retryable };
+        routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: result.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: routeTrace.errorCodeFromBody(result.body), errorMessage: routeTrace.errorMessageFromBody(result.body) });
         if (hasMore && result.retryable && !res.headersSent) continue;
         break;
       }
@@ -251,6 +264,7 @@ async function runBridgeModelQueue({
         ? error.status
         : (isUpstreamTimeoutError(error) ? 504 : 502);
       lastError = { status, message: error.message || 'upstream_error', error };
+      routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: error?.code || null, errorMessage: error?.message || 'upstream_error' });
       recordModelCall(modelConfig.id || queueModelId, false);
       captureCallError(req, {
         modelId: modelConfig.id || queueModelId,

@@ -571,6 +571,8 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     const metricsSnapshot = attempt.finish({
       promptTokens: normalized.promptTokens,
       completionTokens: normalized.completionTokens,
+      cacheCreationTokens: normalized.cacheCreationTokens ?? null,
+      reasoningTokens: normalized.reasoningTokens ?? null,
       completed: true
     });
     return { ...normalized, content: recordedContent, metrics: metricsSnapshot };

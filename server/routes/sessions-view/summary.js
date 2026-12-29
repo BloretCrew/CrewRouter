@@ -1,6 +1,8 @@
 'use strict';
 const express = require('express');
-const { readSummaryRecords } = require('./summary-records');
+const { readSummaryRecords, SUMMARY_PROMPT_VERSION } = require('./summary-records');
+const { readSessionOverview } = require('./detail-queries');
+const { pressureInfo } = require('../sessions-view-data');
 const router = express.Router();
 const { pool, requireAuth, Logger, resolveSummaryTarget, callInternalLLM, streamInternalLLM } = require('./shared');
 
@@ -9,7 +11,7 @@ router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
     const uid = req.authUser.id;
     const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
     if (!sessionKey) return res.status(400).json({ error: '缺少 sessionKey' });
-    const { recordCount, digest, keyRecords } = await readSummaryRecords(pool, uid, sessionKey);
+    const { recordCount, digest, keyRecords, latestRecordId, latestCreatedAt } = await readSummaryRecords(pool, uid, sessionKey);
     if (!recordCount) return res.status(404).json({ error: '会话不存在' });
     const summaryTarget = await resolveSummaryTarget(uid, keyRecords);
     const summaryApiKeyId = summaryTarget.apiKeyId;
@@ -25,12 +27,14 @@ router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
       '--- 会话记录结束 ---',
     ].join('\n');
     const persistSummary = (summary) => pool.query(
-      `INSERT INTO session_summaries (user_id, session_key, summary, model)
-       VALUES ($1,$2,$3,$4)
+      `INSERT INTO session_summaries (user_id, session_key, summary, model, through_record_id, through_created_at, record_count, prompt_version)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (user_id, session_key)
-       DO UPDATE SET summary = EXCLUDED.summary, model = EXCLUDED.model, created_at = CURRENT_TIMESTAMP
+       DO UPDATE SET summary = EXCLUDED.summary, model = EXCLUDED.model, created_at = CURRENT_TIMESTAMP,
+         through_record_id = EXCLUDED.through_record_id, through_created_at = EXCLUDED.through_created_at,
+         record_count = EXCLUDED.record_count, prompt_version = EXCLUDED.prompt_version
        RETURNING created_at`,
-      [uid, sessionKey, summary, summaryModelId]
+      [uid, sessionKey, summary, summaryModelId, latestRecordId || null, latestCreatedAt || null, recordCount, SUMMARY_PROMPT_VERSION]
     );
     const wantStream = req.query.stream === '1' || (req.headers.accept || '').includes('text/event-stream');
     if (!wantStream) {
@@ -91,12 +95,65 @@ router.get('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
   try {
     const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
     const r = await pool.query(
-      'SELECT summary, created_at FROM session_summaries WHERE user_id = $1 AND session_key = $2',
+      `SELECT summary, created_at, through_record_id, through_created_at, record_count, prompt_version
+       FROM session_summaries WHERE user_id = $1 AND session_key = $2`,
       [req.authUser.id, sessionKey]);
-    res.json({ sessionKey, summary: r.rows[0]?.summary || null, createdAt: r.rows[0]?.created_at || null });
+    const row = r.rows[0];
+    let stale = false;
+    let newRecords = 0;
+    if (row) {
+      try {
+        const latest = await pool.query(
+          `SELECT id, created_at FROM usage_records u WHERE u.user_id = $1 AND ${require('../../utils/usage-session-sql').sessionKeyFilter('u')}
+           AND ${require('../../utils/usage-session-sql').sessionVisibleFilterSql('u')}
+           ORDER BY ${require('../../utils/usage-session-sql').sessionOrderColumns('u', true)} LIMIT 1`,
+          [req.authUser.id, sessionKey]);
+        if (latest.rows[0]) {
+          const latestId = latest.rows[0].id;
+          if (row.through_record_id != null) stale = BigInt(latestId) > BigInt(row.through_record_id);
+          else if (row.created_at) stale = new Date(latest.rows[0].created_at).getTime() > new Date(row.created_at).getTime();
+          if (stale) {
+            const count = await pool.query(
+              `SELECT COUNT(*)::int AS n FROM usage_records u WHERE u.user_id = $1 AND ${require('../../utils/usage-session-sql').sessionKeyFilter('u')}
+               AND ${require('../../utils/usage-session-sql').sessionVisibleFilterSql('u')}
+               AND u.id > $3 AND u.created_at > $4`,
+              [req.authUser.id, sessionKey, row.through_record_id || 0, row.through_created_at || row.created_at || new Date(0)]);
+            newRecords = count.rows[0]?.n || 0;
+          }
+        }
+      } catch (_) { stale = false; }
+    }
+    res.json({
+      sessionKey,
+      summary: row?.summary || null,
+      createdAt: row?.created_at || null,
+      summaryStale: stale,
+      summaryNewRecords: newRecords,
+      throughRecordId: row?.through_record_id == null ? null : Number(row.through_record_id),
+      recordCount: row?.record_count == null ? null : Number(row.record_count),
+      promptVersion: row?.prompt_version || null,
+    });
   } catch (error) {
     Logger.error('[会话总结] 读取失败:', error);
     res.status(500).json({ error: '读取失败' });
+  }
+});
+
+router.get('/sessions/:sessionKey/overview', requireAuth, async (req, res) => {
+  try {
+    const userId = req.authUser.id;
+    const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
+    if (!sessionKey) return res.status(400).json({ error: '缺少 sessionKey' });
+    const overview = await readSessionOverview(pool, { userId, sessionKey });
+    let modelWindows = {};
+    try {
+      const windows = await pool.query(`SELECT id, context_window FROM models WHERE context_window IS NOT NULL AND context_window > 0`);
+      modelWindows = Object.fromEntries(windows.rows.map(row => [row.id, Number(row.context_window)]));
+    } catch (_) { modelWindows = {}; }
+    res.json({ sessionKey, overview, modelWindows });
+  } catch (error) {
+    Logger.error('[会话概览] 查询错误:', error);
+    res.status(500).json({ error: '服务器错误' });
   }
 });
 

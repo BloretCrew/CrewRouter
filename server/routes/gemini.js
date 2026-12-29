@@ -4,6 +4,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const { oauthBearer } = require('../middleware/oauth-bearer');
 const { policyGate } = require('../middleware/policy-gate');
+const { apiKeyGovernanceGate, attachGovernanceSettlement } = require('../utils/api-key-governance');
 const api = require('./api');
 const googleError = require('../utils/google-error');
 const { requestMiddleware: quotaRequestMiddleware } = require('../utils/quota-request-context');
@@ -34,6 +35,20 @@ router.use((req, res, next) => {
   req._clientMetaSnapshot = clientMetaFromReq(req);
   req._requestLifecycle = createRequestLifecycle(req, res);
   req._requestedModel = req.body?.model;
+  // 路由追踪：只记录 Gemini/Interactions 网关入口。
+  const isGatewayRoute = req.path === '/models' || req.path.startsWith('/models/')
+    || req.path === '/interactions' || req.path.startsWith('/interactions/');
+  if (isGatewayRoute) {
+    try {
+      const trace = require('../utils/gateway-route-trace');
+      trace.beginRouteTrace(req, { requestType: trace.requestTypeFor(req), startedAt: req._traceStartedAt });
+      trace.finalizeRouteTraceOnResponse(req, res);
+    } catch (_) { /* tracing unavailable */ }
+    try { attachGovernanceSettlement(req, res); } catch (_) {}
+    try {
+      req._runtimeMetricsRelease = require('../utils/gateway-runtime-metrics').beginRequest(`${process.pid}:${Date.now()}:${Math.random()}`);
+    } catch (_) {}
+  }
   const purpose = ['session_summary', 'provider_parse'].includes(req.headers?.['x-crewrouter-call-purpose'])
     ? req.headers['x-crewrouter-call-purpose'] : 'user_request';
   req._skipRequestModelMapping = purpose !== 'user_request';
@@ -44,7 +59,7 @@ router.use((req, res, next) => {
     requestId: crypto.randomUUID(),
     purpose
   };
-  const disposeLifecycle = () => req._requestLifecycle.dispose();
+  const disposeLifecycle = () => { req._runtimeMetricsRelease?.(); req._requestLifecycle.dispose(); };
   res.once('finish', disposeLifecycle);
   res.once('close', disposeLifecycle);
   next();
@@ -54,7 +69,7 @@ router.use((req, res, next) => {
 // `tunedModels/...` model names (including their `:` method suffix) intact.
 router.get('/models', oauthBearer, policyGate, api.handleGeminiModels);
 router.get('/models/*', oauthBearer, policyGate, api.handleGeminiModelGet);
-router.post('/models/*', oauthBearer, policyGate, async (req, res) => {
+router.post('/models/*', oauthBearer, policyGate, apiKeyGovernanceGate, async (req, res) => {
   const rawTarget = String(req.params[0] || '');
   let target = rawTarget;
   try { target = decodeURIComponent(rawTarget); } catch { /* keep raw */ }
@@ -72,7 +87,7 @@ router.post('/models/*', oauthBearer, policyGate, async (req, res) => {
 });
 
 // Interactions API (v1beta and the stable v1 alias both mount this router).
-router.post('/interactions', oauthBearer, policyGate, api.handleInteractionsCreate);
+router.post('/interactions', oauthBearer, policyGate, apiKeyGovernanceGate, api.handleInteractionsCreate);
 router.get('/interactions/:id', oauthBearer, policyGate, api.handleInteractionsGet);
 router.delete('/interactions/:id', oauthBearer, policyGate, api.handleInteractionsDelete);
 router.post('/interactions/:id/cancel', oauthBearer, policyGate, api.handleInteractionsCancel);

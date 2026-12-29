@@ -110,6 +110,7 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
   let completionTokens = 0;
   let cachedTokens = 0;
   let cacheCreationTokens = 0;
+  let reasoningTokens = 0;
 
   if (providerFormat === 'anthropic') {
     // Anthropic: input_tokens 只是未缓存的部分
@@ -118,6 +119,9 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     mergeAnthropicUsageCounts(counts, usage, normalizeTokenCount);
     promptTokens = normalizeTokenCount(anthropicInputTokens(counts), 'promptTokens');
     completionTokens = counts.output_tokens ?? 0;
+    reasoningTokens = observedTokenCount(usage.reasoning_tokens)
+      ?? observedTokenCount(usage.completion_tokens_details?.reasoning_tokens)
+      ?? observedTokenCount(usage.output_tokens_details?.reasoning_tokens) ?? 0;
     cachedTokens = counts.cache_read_input_tokens ?? 0;
     cacheCreationTokens = counts.cache_creation_input_tokens ?? 0;
   } else if (providerFormat === 'gemini') {
@@ -143,6 +147,7 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
       output,
       'completion_tokens'
     );
+    reasoningTokens = observedTokenCount(usage.thoughtsTokenCount) ?? 0;
     cachedTokens = normalizeTokenCount(
       usage.cachedContentTokenCount ?? usage.cached_content_token_count ?? usage.cached_tokens, 'cached_tokens'
     );
@@ -152,11 +157,13 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     completionTokens = normalizeTokenCount(usage.completion_tokens ?? usage.output_tokens, 'completion_tokens');
     cachedTokens = normalizeTokenCount(openAICacheRead(usage), 'cached_tokens');
     cacheCreationTokens = normalizeTokenCount(openAICacheWrite(usage), 'cache_creation_input_tokens');
+    reasoningTokens = observedTokenCount(usage.completion_tokens_details?.reasoning_tokens)
+      ?? observedTokenCount(usage.output_tokens_details?.reasoning_tokens) ?? 0;
   }
 
   const totalTokens = normalizeTokenCount(promptTokens + completionTokens, 'totalTokens');
 
-  return {
+  const result = {
     promptTokens,
     completionTokens,
     totalTokens,
@@ -164,6 +171,18 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     cacheCreationTokens,
     imageTokens: usageImageTokens(usage, providerFormat)
   };
+  Object.defineProperty(result, 'reasoningTokens', { value: reasoningTokensOf(usage, providerFormat), enumerable: false });
+  return result;
 }
 
-module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot, mergeOpenAIUsageFrame, mergeResponsesUsageEvent };
+function reasoningTokensOf(usage, providerFormat = 'openai') {
+  if (!usage || typeof usage !== 'object') return 0;
+  return observedTokenCount(usage.reasoning_tokens)
+    ?? observedTokenCount(usage.completion_tokens_details?.reasoning_tokens)
+    ?? observedTokenCount(usage.output_tokens_details?.reasoning_tokens)
+    ?? observedTokenCount(usage.thoughtsTokenCount)
+    ?? observedTokenCount(usage.thoughts_token_count)
+    ?? 0;
+}
+
+module.exports = { normalizeUsageTokens, reasoningTokensOf, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot, mergeOpenAIUsageFrame, mergeResponsesUsageEvent };

@@ -376,6 +376,25 @@
                 "GET"
               ],
               "path": "/api/user/sessions/*/summary"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/sessions/*/overview"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/sessions/*/export"
+            },
+            {
+              "methods": [
+                "GET",
+                "PUT"
+              ],
+              "path": "/api/user/sessions/*/metadata"
             }
           ]
         },
@@ -1612,6 +1631,12 @@
                 "GET"
               ],
               "path": "/api/admin/fusion-usage*"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/gateway-console*"
             }
           ]
         },

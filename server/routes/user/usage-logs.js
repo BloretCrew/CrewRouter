@@ -1,4 +1,5 @@
 'use strict';
+const routeTrace = require('../../utils/gateway-route-trace');
 
 // 用户端 子路由：usage-logs
 
@@ -55,6 +56,8 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         u.requested_model,
         u.resolved_model,
         u.response_model,
+        u.plugin_meta->'request_semantics' AS request_semantics,
+        u.plugin_meta->>'call_purpose' AS call_purpose,
         p.name as provider_name
     `, limit, offset);
 
@@ -106,6 +109,12 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
         u.is_stream,
         u.ttft_ms,
         u.upstream_first_byte_ms,
+        u.cache_creation_tokens,
+        u.reasoning_tokens,
+        u.queued_ms,
+        u.masking_ms,
+        u.connect_send_ms,
+        u.error_message,
         u.generation_ms,
         u.tpot_ms,
         u.output_tps,
@@ -117,6 +126,8 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
         u.messages,
         u.response,
         u.plugin_meta,
+        u.plugin_meta->'request_semantics' AS request_semantics,
+        u.plugin_meta->>'call_purpose' AS call_purpose,
         u.cost,
         u.created_at,
         ak.key_prefix,
@@ -143,7 +154,9 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
 
     if (!result.rows.length) return res.status(404).json({ error: '记录不存在' });
     const [log] = await attachModelIcons(pool, result.rows);
-    res.json({ log });
+    let trace = null;
+    try { trace = await routeTrace.readTraceForUsage(log.id, { userId }); } catch (_) { trace = null; }
+    res.json({ log: { ...log, route_trace: trace, attempts: trace?.attempts || [] }, route_trace: trace, attempts: trace?.attempts || [] });
   } catch (error) {
     Logger.error('[用户调用详情] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

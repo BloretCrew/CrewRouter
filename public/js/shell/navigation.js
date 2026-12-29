@@ -19,7 +19,7 @@
       { title: '偏好与管理', keys: ['policyCenter', 'settings'] },
     ],
     team: [
-      { title: '核心运营', keys: ['adminStats', 'adminUsers', 'adminPolicies', 'adminErrorLogs', 'adminAuditLogs'] },
+      { title: '核心运营', keys: ['adminStats', 'adminGateway', 'adminUsers', 'adminPolicies', 'adminErrorLogs', 'adminAuditLogs'] },
       { title: '模型与扩展', keys: ['adminModelLibrary', 'adminPrompts', 'adminPlugins'] },
       { title: '系统与设置', keys: ['adminSettings'] },
     ],

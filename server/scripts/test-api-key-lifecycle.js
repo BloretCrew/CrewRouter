@@ -75,6 +75,7 @@ function fixture() {
     invalidateApiKeyCacheByKeyId: key => { assert.equal(key, 17); state.cache = null; state.invalidations++; },
     pluginHooks: { hasSubscribers: () => false },
     Logger: { debug() {}, warn() {}, error() {} },
+    attachGatewayObserver() {},
     sha256Hex: () => 'synthetic-hash',
     buildInjectedPrompt: async () => { if (state.disableDuringColdLoad) state.enabled = false; return null; },
     canConsumePoints: isolatedPoints(state),
@@ -96,7 +97,7 @@ function fixture() {
     declarationFrom(signatureSource, 'resolveSignatureConfig'),
     declarationFrom(signatureSource, 'preloadSignatureData', 'async function'),
     declarationFrom(suspensionSource, 'suspensionState'),
-    ...['refreshApiUserModelAuthorization', 'refreshApiUserForRequest', 'validateApiKey',
+    ...['applyApiKeyAuthenticated', 'refreshApiUserModelAuthorization', 'refreshApiUserForRequest', 'validateApiKey',
       'handleChatCompletion', 'handleAnthropicMessage', 'handleResponses'].map(name => declaration(name, 'async function')),
     ...['isAnthropicApiPath', 'isGeminiApiPath', 'buildApiErrorBody', 'omitOpenAIOnly'].map(name => declaration(name)),
   ].join('\n');

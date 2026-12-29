@@ -60,6 +60,12 @@ async function persistResponsesUsage(req, usage) {
     const { usageResult, userId, localModelId, totalTokens, weightedTokens } = committed;
     req._usageRecordId = usageResult.id || null;
     try {
+      const routeTrace = require('../../utils/gateway-route-trace');
+      routeTrace.attachRouteUsage(req, usageResult.id);
+      routeTrace.setRouteOutcome(req, { status: 'success', selectedModel: localModelId, providerId: req._upstreamAttemptContext?.quotaModel?.provider || null, usageRecordId: usageResult.id });
+      void require('../../utils/api-key-governance').settleGovernanceForRequest(req).catch(() => {});
+    } catch (_) {}
+    try {
       recordQuotaData(userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
     } catch (error) {
       Logger.error('[Responses] 已结算用量的配额更新失败:', error);

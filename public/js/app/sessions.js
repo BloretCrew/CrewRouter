@@ -157,17 +157,20 @@
       const harnessMeta = this._usageRequestSourceMeta(item.harness);
       const cached = Number(item.totalCachedTokens || 0);
       const summaryBadge = item.summaryCreatedAt
-        ? `<span class="blora-badge" data-variant="success" title="${t('最近更新')} ${escapeHtml(CRTime.formatTime(item.summaryCreatedAt))}">${t('缓存摘要')} · ${escapeHtml(this.formatRelativeTime(item.summaryCreatedAt))}</span>`
+        ? (item.summaryStale
+          ? `<span class="blora-badge" data-variant="warning" title="${t('会话有新消息，点击查看并重新生成摘要')}">${t('摘要已过期')}${item.summaryNewRecords ? ` · +${item.summaryNewRecords}` : ''}</span>`
+          : `<span class="blora-badge" data-variant="success" title="${t('最近更新')} ${escapeHtml(CRTime.formatTime(item.summaryCreatedAt))}">${t('缓存摘要')} · ${escapeHtml(this.formatRelativeTime(item.summaryCreatedAt))}</span>`)
         : '';
       const previewSource = item.summary || item.lastMessagePreview || '';
       const previewText = String(previewSource).split(/[。.!！？?\n]/)[0].slice(0, 60);
       const preview = previewText ? `<div class="session-card__preview" title="${escapeHtml(previewSource)}">${escapeHtml(previewText)}</div>` : '';
       const heading = String(item.title || '').trim() || `${key.slice(0, 18)}…`;
       const headingHtml = `<span class="session-card__key" title="${escapeHtml(key)}">${escapeHtml(heading)}</span>`;
+      const pressureTitle = `${t('上下文压力')}${item.pressurePercent != null ? `: ${item.pressurePercent}%` : ''}${item.pressureWindow ? ` / ${item.pressureWindow}` : ''}${item.pressureWindowKnown === false ? ' (窗口未知，按默认值估算)' : ''}`;
       const pressureBadge = item.pressureLevel === 'critical'
-        ? `<span class="blora-badge" data-variant="danger" title="${t('上下文压力')}">${t('高压')}</span>`
+        ? `<span class="blora-badge" data-variant="danger" title="${escapeHtml(pressureTitle)}">${t('高压')}${item.pressurePercent != null ? ` ${item.pressurePercent}%` : ''}${item.pressureWindowKnown === false ? ` <span class="session-window-unknown">${t('窗口未知')}</span>` : ''}</span>`
         : item.pressureLevel === 'warning'
-          ? `<span class="blora-badge" data-variant="warning" title="${t('上下文压力')}">${t('注意')}</span>`
+          ? `<span class="blora-badge" data-variant="warning" title="${escapeHtml(pressureTitle)}">${t('注意')}${item.pressurePercent != null ? ` ${item.pressurePercent}%` : ''}${item.pressureWindowKnown === false ? ` <span class="session-window-unknown">${t('窗口未知')}</span>` : ''}</span>`
           : '';
       const range = `${escapeHtml(this.formatRelativeTime(item.firstSeen))} ${this._libIcon('arrow.right', 10)} ${escapeHtml(this.formatRelativeTime(item.lastSeen))}`;
       const cwdText = item.cwd ? `<div class="session-card__cwd" title="${escapeHtml(item.cwd)}">${this._libIcon('folder.fill', 12)} <span>${escapeHtml(String(item.cwd).slice(-80))}</span></div>` : '';
@@ -304,6 +307,7 @@
       this._summaryError = null;
       this._detailCursor = null;
       this._detailFirstRecord = null;
+      this._detailOverview = null;
       this._detailStats = { tokens: 0, cachedTokens: 0, firstTs: null, lastTs: null, harness: 'unknown', model: null };
       this._setSummaryRegenDisabled(false);
       // 清空上一会话的顶部内联总结容器，避免串会话
@@ -313,6 +317,7 @@
       this._applySummaryBtnText(this._detailSessionKey, this._summaryCachedKeys.has(this._detailSessionKey));
       this._renderInlineCachedSummary(this._detailSessionKey);
       this._probeSessionSummaryCache(this._detailSessionKey);
+      this.loadSessionMetadata?.(this._detailSessionKey);
       const listWrap = document.getElementById('sessionsListWrap');
       const detailWrap = document.getElementById('sessionDetailWrap');
       const detailTitle = document.getElementById('sessionDetailTitle');
@@ -363,16 +368,28 @@
     _renderDetailMetaBar(metaBar) {
       if (!metaBar || !this._detailStats) return;
       const stats = this._detailStats;
+      const overview = this._detailOverview || null;
       const harnessMeta = this._usageRequestSourceMeta(stats.harness || 'unknown');
-      const rangeHtml = stats.firstTs && stats.lastTs
-        ? `<span class="session-card__range">${escapeHtml(CRTime.formatTime(stats.firstTs))} ${this._libIcon('arrow.right', 10)} ${escapeHtml(CRTime.formatTime(stats.lastTs))}</span>`
+      const firstTs = overview?.firstSeen || stats.firstTs;
+      const lastTs = overview?.lastSeen || stats.lastTs;
+      const totalTokens = overview ? Number(overview.totalTokens || 0) : stats.tokens;
+      const cachedTokens = overview ? Number(overview.totalCachedTokens || 0) : stats.cachedTokens;
+      const totalRequests = overview ? Number(overview.requestCount || 0) : this._detailTotal;
+      const modelList = overview?.models?.length ? overview.models : (stats.model ? [stats.model] : []);
+      const cost = overview ? Number(overview.totalCost || 0) : null;
+      const rangeHtml = firstTs && lastTs
+        ? `<span class="session-card__range" title="服务端全会话首末时间">${escapeHtml(CRTime.formatTime(firstTs))} ${this._libIcon('arrow.right', 10)} ${escapeHtml(CRTime.formatTime(lastTs))}</span>`
         : '';
+      const modelsHtml = modelList.length
+        ? modelList.slice(0, 4).map(model => `<span class="blora-badge" data-variant="neutral">${escapeHtml(String(model).slice(0, 24))}</span>`).join('') + (modelList.length > 4 ? `<span class="blora-badge" data-variant="neutral">+${modelList.length - 4}</span>` : '')
+        : `<span class="blora-badge" data-variant="neutral">${t('未知模型')}</span>`;
       setHTML(metaBar, `
         <span>${this._harnessIconHtml(stats.harness || 'unknown', 14)} ${escapeHtml(harnessMeta.label)}</span>
-        <span class="blora-badge" data-variant="neutral">${stats.model ? escapeHtml(String(stats.model).slice(0, 24)) : t('未知模型')}</span>
-        <span>${this._detailTotal} ${t('次请求')}</span>
-        <span class="blora-badge" data-variant="neutral" title="${t('已加载请求 Token 合计')}">${t('Token')} ${this._formatBigNumber(stats.tokens)}</span>
-        ${stats.cachedTokens ? `<span class="blora-badge" data-variant="success">${t('缓存')} ${this._formatBigNumber(stats.cachedTokens)}</span>` : ''}
+        ${modelsHtml}
+        <span title="服务端全会话请求数">${totalRequests} ${t('次请求')}</span>
+        <span class="blora-badge" data-variant="neutral" title="全会话 Token 合计">${t('Token')} ${this._formatBigNumber(totalTokens)}</span>
+        ${cachedTokens ? `<span class="blora-badge" data-variant="success" title="全会话缓存命中 Token">${t('缓存')} ${this._formatBigNumber(cachedTokens)}</span>` : ''}
+        ${cost != null ? `<span class="blora-badge" data-variant="neutral" title="全会话积分成本">${t('成本')} ${cost.toFixed(4)}</span>` : ''}
         ${rangeHtml}
       `);
     },
@@ -401,13 +418,40 @@
           : '';
         const res = await fetch(`/api/user/sessions/${encodeURIComponent(sessionKey)}/messages?page=${encodeURIComponent(page)}&pageSize=40${cursorParams}`);
         const data = await res.json().catch(() => ({}));
+        if (page === 1) {
+          try {
+            const ovRes = await fetch(`/api/user/sessions/${encodeURIComponent(sessionKey)}/overview`);
+            if (ovRes.ok) {
+              const ov = await ovRes.json();
+              if (requestSeq === this._detailRequestSeq && sessionKey === this._detailSessionKey) {
+                this._detailOverview = ov.overview || null;
+                this._detailModelWindows = ov.modelWindows || {};
+              }
+            }
+          } catch (_) { /* overview optional */ }
+        }
         if (!res.ok) throw new Error(data.error || t('加载失败'));
 
         if (requestSeq !== this._detailRequestSeq || sessionKey !== this._detailSessionKey) return;
         this._detailMsgPage = page;
         this._detailTotal = Number(data.total || 0);
+        if (page === 1 && data.overview) this._detailOverview = data.overview;
 
         const records = Array.isArray(data.records) ? data.records : [];
+        if (this._detailModelWindows) {
+          for (const record of records) {
+            if (record.contextWindow == null && record.model && this._detailModelWindows[record.model]) {
+              record.contextWindow = Number(this._detailModelWindows[record.model]);
+              if (record.promptTokens != null) {
+                const pct = record.promptTokens / record.contextWindow * 100;
+                record.contextPercent = Math.round(pct * 10) / 10;
+                record.contextWindowKnown = true;
+                record.pressureLevel = pct >= 93 ? 'critical' : pct >= 85 ? 'warning' : 'ok';
+                record.contextPressure = { level: record.pressureLevel, percent: record.contextPercent, window: record.contextWindow, windowKnown: true };
+              }
+            }
+          }
+        }
         if (page === 1) {
           setHTML(timeline, '');
           // refresh / 首次加载都从空白时间线开始。
@@ -538,6 +582,18 @@
             ${Number(record.cachedTokens || 0) ? `<span class="timeline-record-cached">${t('缓存')} ${this._formatBigNumber(Number(record.cachedTokens || 0))}</span>` : ''}
             ${record.latencyMs != null ? `<span>${(record.latencyMs / 1000).toFixed(1)}s</span>` : ''}
             ${record.eventsTruncated ? `<span class="merged-tag">${t('已折叠 {count} 个旧事件', { count: suppressed })}</span>` : suppressed > 0 ? `<span class="merged-tag">${t('上下文重放')} +${suppressed}</span>` : `${evts.length} ${t('个事件')}`}${Number(record.repeatCount || 0) > 1 ? ` · <span class="merged-tag">${t('重复')} ×${record.repeatCount}</span>` : ''}
+          </div>
+          <div class="timeline-record-diagnostics">
+            ${record.cost != null ? `<span class="tl-diag" title="${t('成本')}">${t('成本')} ${Number(record.cost).toFixed(4)}</span>` : ''}
+            ${record.providerId || record.providerName ? `<span class="tl-diag" title="${t('供应商')}">${escapeHtml(record.providerName || record.providerId)}</span>` : ''}
+            ${record.requestType ? `<span class="tl-diag" title="${t('请求类型')}">${escapeHtml(record.requestType)}</span>` : ''}
+            ${record.ttftMs != null ? `<span class="tl-diag" title="${t('首字延迟')}">TTFT ${escapeHtml(String(record.ttftMs))}ms</span>` : ''}
+            ${Number(record.cacheCreationTokens || 0) ? `<span class="tl-diag" title="${t('缓存写')}">${t('缓存写')} ${this._formatBigNumber(Number(record.cacheCreationTokens))}</span>` : ''}
+            ${Number(record.reasoningTokens || 0) ? `<span class="tl-diag" title="${t('思考 Token')}">${t('思考')} ${this._formatBigNumber(Number(record.reasoningTokens))}</span>` : ''}
+            ${record.contextPressure || record.pressureLevel ? `<span class="tl-diag" title="${t('上下文压力')}">${record.contextPercent != null ? `${record.contextPercent}%` : ''}${record.contextWindowKnown === false ? ' (窗口未知)' : (record.contextWindow ? ` / ${this._formatBigNumber(record.contextWindow)}` : '')}</span>` : ''}
+            ${record.requestSemantics?.type ? `<span class="tl-diag purpose" title="${escapeHtml(record.requestSemantics.type)}">${escapeHtml(record.requestSemantics.type)}${record.requestSemantics.confidence ? ` · ${escapeHtml(record.requestSemantics.confidence)}` : ''}</span>` : ''}
+            ${record.callPurpose ? `<span class="tl-diag" title="${t('调用来源')}">${escapeHtml(record.callPurpose)}</span>` : ''}
+            ${record.errorMessage ? `<span class="tl-diag error" title="${escapeHtml(record.errorMessage)}">${t('错误')}: ${escapeHtml(record.errorMessage)}</span>` : ''}
           </div>
           ${ModelIdentity.session(record)}
           ${eventsHtml ? `<ul class="timeline-record-events">${eventsHtml}</ul>` : ''}

@@ -52,7 +52,7 @@ async function relayNativeResponses({ req, res, provider, modelConfig, model, up
     const usageEstimated = !streamUsage && totalContent.length > 0;
     const normalized = normalizeUsageTokens(streamUsage ?? (usageEstimated ? { output_tokens: Math.ceil(totalContent.length / 4) } : null));
     const { promptTokens, completionTokens } = normalized;
-    const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
+    const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, cacheCreationTokens: normalized.cacheCreationTokens ?? null, reasoningTokens: normalized.reasoningTokens ?? null, completed: true });
     const requestParams = usageEstimated
       ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
       : { estimated: false };

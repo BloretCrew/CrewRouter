@@ -20,6 +20,19 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
   const DETAIL_COLUMNS = `
     id, created_at, model_id, requested_model, resolved_model, response_model, tokens_used, cached_tokens, latency_ms,
            COALESCE(request_source, 'unknown') AS request_source,
+           (to_jsonb(usage_records)->>'prompt_tokens') AS prompt_tokens,
+           (to_jsonb(usage_records)->>'completion_tokens') AS completion_tokens,
+           (to_jsonb(usage_records)->>'cost') AS cost,
+           (to_jsonb(usage_records)->>'provider_id') AS provider_id,
+           (to_jsonb(usage_records)->>'request_type') AS request_type,
+           (to_jsonb(usage_records)->>'ttft_ms') AS ttft_ms,
+           (to_jsonb(usage_records)->>'e2e_ms') AS e2e_ms,
+           (to_jsonb(usage_records)->>'upstream_first_byte_ms') AS upstream_first_byte_ms,
+           (to_jsonb(usage_records)->>'cache_creation_tokens') AS cache_creation_tokens,
+           (to_jsonb(usage_records)->>'reasoning_tokens') AS reasoning_tokens,
+           (to_jsonb(usage_records)->>'error_message') AS error_message,
+           (to_jsonb(usage_records)->'plugin_meta'->'request_semantics') AS request_semantics,
+           (to_jsonb(usage_records)->'plugin_meta'->>'call_purpose') AS call_purpose,
            messages, storage_mode, delta_seq, delta_base, orig_ctx_msgs, orig_ctx_bytes
   `;
 
@@ -140,4 +153,32 @@ async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTim
   return { total, rows: clientRows.filter(row => row.id != null), hasMore };
 }
 
-module.exports = { readUsagePage, readClientEventPage };
+async function readSessionOverview(db, { userId, sessionKey }) {
+  const sessionWhere = `u.user_id = $1 AND ${sessionKeyFilter('u')} AND ${sessionVisibleFilterSql('u')}`;
+  const retention = "AND u.created_at >= NOW() - INTERVAL '90 days'";
+  const result = await db.query(`
+    SELECT COUNT(*)::int AS request_count,
+           COALESCE(SUM(NULLIF(to_jsonb(u)->>'tokens_used','')::bigint), 0)::bigint AS total_tokens,
+           COALESCE(SUM(NULLIF(to_jsonb(u)->>'cached_tokens','')::bigint), 0)::bigint AS total_cached_tokens,
+           COALESCE(SUM(NULLIF(to_jsonb(u)->>'cache_creation_tokens','')::bigint), 0)::bigint AS total_cache_creation_tokens,
+           COALESCE(SUM(NULLIF(to_jsonb(u)->>'cost','')::numeric), 0) AS total_cost,
+           MIN(u.created_at) AS first_seen, MAX(u.created_at) AS last_seen,
+           array_agg(DISTINCT u.model_id) FILTER (WHERE u.model_id IS NOT NULL AND u.model_id <> '') AS models,
+           array_agg(DISTINCT NULLIF(to_jsonb(u)->>'provider_id','')) FILTER (WHERE NULLIF(to_jsonb(u)->>'provider_id','') IS NOT NULL) AS providers
+    FROM usage_records u WHERE ${sessionWhere} ${retention}
+  `, [userId, sessionKey]);
+  const row = result.rows[0] || {};
+  return {
+    requestCount: Number(row.request_count || 0),
+    totalTokens: Number(row.total_tokens || 0),
+    totalCachedTokens: Number(row.total_cached_tokens || 0),
+    totalCacheCreationTokens: Number(row.total_cache_creation_tokens || 0),
+    totalCost: Number(row.total_cost || 0),
+    firstSeen: row.first_seen || null,
+    lastSeen: row.last_seen || null,
+    models: Array.isArray(row.models) ? row.models : [],
+    providers: Array.isArray(row.providers) ? row.providers : [],
+  };
+}
+
+module.exports = { readUsagePage, readClientEventPage, readSessionOverview };

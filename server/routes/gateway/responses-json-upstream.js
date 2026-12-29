@@ -70,7 +70,7 @@ function createNativeResponsesJsonProxy({ req, res, body, routeParameters, model
     const normalized = normalizeUsageTokens(responseData.usage, 'openai');
     const { promptTokens, completionTokens, cachedTokens } = normalized;
     if (responseData.service_tier) attempt.setServiceTier(responseData.service_tier);
-    const metrics = attempt.finish({ promptTokens, completionTokens, completed: true });
+    const metrics = attempt.finish({ promptTokens, completionTokens, cacheCreationTokens: normalized.cacheCreationTokens ?? null, reasoningTokens: normalized.reasoningTokens ?? null, completed: true });
     const result = { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics };
     forwardUpstreamHeaders(res, response.headers);
     try {

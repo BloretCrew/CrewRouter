@@ -38,11 +38,13 @@
             this._summaryCachedKeys.add(key);
             this._summaryCacheTextMap[key] = cj.summary;
             this._summaryCacheTimeMap[key] = cj.createdAt || null;
+            this._summaryStaleMap = this._summaryStaleMap || {};
+            this._summaryStaleMap[key] = { stale: cj.summaryStale === true, newRecords: Number(cj.summaryNewRecords || 0) };
             if (bodyEl) setHTML(bodyEl, this._renderSafeMarkdown(cj.summary));
             this._sessionSummaryText = cj.summary;
             this._summaryDoneFor = key;
-            this._applySummaryModalMeta(key, cj.createdAt);
-            this._renderSessionSummaryInline(key, cj.summary, 'done', null, cj.createdAt);
+            this._applySummaryModalMeta(key, cj.createdAt, this._summaryStaleMap?.[key] || null);
+            this._renderSessionSummaryInline(key, cj.summary, 'done', null, cj.createdAt, this._summaryStaleMap?.[key] || null);
             this._applySummaryBtnText(key, true);
             this.showModal('sessionSummaryModal');
             return;
@@ -135,6 +137,7 @@
         this._summaryCachedKeys.add(reqKey);
         this._summaryCacheTextMap[reqKey] = acc;
         this._summaryCacheTimeMap[reqKey] = createdAt || new Date().toISOString();
+        if (this._summaryStaleMap) delete this._summaryStaleMap[reqKey];
         if (this._detailSessionKey === reqKey) {
           this._summaryDoneFor = reqKey;
           this._sessionSummaryText = acc;
@@ -308,9 +311,11 @@
           this._summaryCachedKeys.add(sessionKey);
           this._summaryCacheTextMap[sessionKey] = data.summary;
           this._summaryCacheTimeMap[sessionKey] = data.createdAt || null;
+          this._summaryStaleMap = this._summaryStaleMap || {};
+          this._summaryStaleMap[sessionKey] = { stale: data.summaryStale === true, newRecords: Number(data.summaryNewRecords || 0) };
           if (sessionKey === this._detailSessionKey) {
             this._applySummaryBtnText(sessionKey, true);
-            this._renderSessionSummaryInline(sessionKey, data.summary, 'done', null, data.createdAt);
+            this._renderSessionSummaryInline(sessionKey, data.summary, 'done', null, data.createdAt, this._summaryStaleMap[sessionKey]);
           }
         }
       } catch (_) { /* 探测失败保持「生成总结」 */ }
@@ -327,16 +332,19 @@
       }
     },
 
-    _applySummaryModalMeta(sessionKey, createdAt) {
+    _applySummaryModalMeta(sessionKey, createdAt, staleInfo = null) {
       const title = document.getElementById('sessionSummaryTitle');
       const keyEl = document.getElementById('sessionSummaryKey');
       const timeEl = document.getElementById('sessionSummaryTime');
       if (title) title.textContent = t('会话总结');
       if (keyEl) keyEl.textContent = sessionKey ? String(sessionKey).slice(0, 18) + (String(sessionKey).length > 18 ? '…' : '') : '';
-      if (timeEl) timeEl.textContent = createdAt ? `${t('最近更新')} ${this.formatRelativeTime(createdAt)}` : '';
+      if (timeEl) {
+        const staleText = staleInfo?.stale ? ` · ${t('摘要已过期')}${staleInfo.newRecords ? ` (+${staleInfo.newRecords})` : ''}` : '';
+        timeEl.textContent = createdAt ? `${t('最近更新')} ${this.formatRelativeTime(createdAt)}${staleText}` : '';
+      }
     },
 
-    _renderSessionSummaryInline(sessionKey, text, state, errMsg, createdAt) {
+    _renderSessionSummaryInline(sessionKey, text, state, errMsg, createdAt, staleInfo = null) {
       if (sessionKey !== this._detailSessionKey) return;
       const el = document.getElementById('sessionSummaryInline');
       if (!el) return;
@@ -385,7 +393,9 @@
       el._label.textContent = state === 'done' ? t('会话总结') : t('正在生成会话总结...');
       el._spinner.style.display = state === 'done' ? 'none' : '';
       el._refresh.style.display = state === 'done' ? '' : 'none';
-      el._time.textContent = state === 'done' && createdAt ? `${t('最近更新')} ${this.formatRelativeTime(createdAt)}` : '';
+      const staleText = staleInfo?.stale ? ` · ${t('摘要已过期')}${staleInfo.newRecords ? ` (+${staleInfo.newRecords})` : ''}` : '';
+      el._time.textContent = state === 'done' && createdAt ? `${t('最近更新')} ${this.formatRelativeTime(createdAt)}${staleText}` : '';
+      el._time.style.color = staleInfo?.stale ? 'var(--warning)' : '';
       if (state === 'done') setHTML(el._body, this._renderSafeMarkdown(text || ''));
       else el._body.textContent = text || '';
     }

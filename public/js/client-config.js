@@ -613,7 +613,49 @@ try {
     throw new Error(t('未知客户端应用'));
   }
 
+  function connectExamples({ baseUrl, apiKey, model } = {}) {
+    const base = String(baseUrl || '').replace(/\/+$/, '');
+    const v1 = toV1(base);
+    const root = toAnthropicBase(base);
+    const key = String(apiKey || '');
+    const mdl = String(model || DEFAULT_MODEL);
+    const shell = shellQuote(key);
+    const safe = value => JSON.stringify(String(value));
+    const protocols = {
+      openai_chat: {
+        label: 'OpenAI Chat Completions',
+        endpoint: `${v1}/chat/completions`,
+        curl: `curl ${shellQuote(`${v1}/chat/completions`)} \\\n  -H ${shellQuote('Content-Type: application/json')} \\\n  -H ${shellQuote(`Authorization: Bearer ${key}`)} \\\n  -d ${shellQuote(JSON.stringify({ model: mdl, messages: [{ role: 'user', content: 'Hello' }] }))}`,
+        python: `import requests\nresp = requests.post(${safe(`${v1}/chat/completions`)}, headers={${safe('Authorization')}: ${safe(`Bearer ${key}`)}}, json={${safe('model')}: ${safe(mdl)}, ${safe('messages')}: [{${safe('role')}: ${safe('user')}, ${safe('content')}: ${safe('Hello')}}]})`,
+        node: `const res = await fetch(${safe(`${v1}/chat/completions`)}, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: ${safe(`Bearer ${key}`)} }, body: JSON.stringify({ model: ${safe(mdl)}, messages: [{ role: 'user', content: 'Hello' }] }) });`,
+      },
+      openai_responses: {
+        label: 'OpenAI Responses',
+        endpoint: `${v1}/responses`,
+        curl: `curl ${shellQuote(`${v1}/responses`)} \\\n  -H ${shellQuote('Content-Type: application/json')} \\\n  -H ${shellQuote(`Authorization: Bearer ${key}`)} \\\n  -d ${shellQuote(JSON.stringify({ model: mdl, input: 'Hello' }))}`,
+        python: `import requests\nresp = requests.post(${safe(`${v1}/responses`)}, headers={${safe('Authorization')}: ${safe(`Bearer ${key}`)}}, json={${safe('model')}: ${safe(mdl)}, ${safe('input')}: ${safe('Hello')}})`,
+        node: `const res = await fetch(${safe(`${v1}/responses`)}, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: ${safe(`Bearer ${key}`)} }, body: JSON.stringify({ model: ${safe(mdl)}, input: 'Hello' }) });`,
+      },
+      anthropic_messages: {
+        label: 'Anthropic Messages',
+        endpoint: `${root}/v1/messages`,
+        curl: `curl ${shellQuote(`${root}/v1/messages`)} \\\n  -H ${shellQuote('Content-Type: application/json')} \\\n  -H ${shellQuote(`x-api-key: ${key}`)} \\\n  -H ${shellQuote('anthropic-version: 2023-06-01')} \\\n  -d ${shellQuote(JSON.stringify({ model: mdl, max_tokens: 256, messages: [{ role: 'user', content: 'Hello' }] }))}`,
+        python: `import requests\nresp = requests.post(${safe(`${root}/v1/messages`)}, headers={${safe('x-api-key')}: ${safe(key)}, ${safe('anthropic-version')}: ${safe('2023-06-01')}}, json={${safe('model')}: ${safe(mdl)}, ${safe('max_tokens')}: 256, ${safe('messages')}: [{${safe('role')}: ${safe('user')}, ${safe('content')}: ${safe('Hello')}}]})`,
+        node: `const res = await fetch(${safe(`${root}/v1/messages`)}, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': ${safe(key)}, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: ${safe(mdl)}, max_tokens: 256, messages: [{ role: 'user', content: 'Hello' }] }) });`,
+      },
+      gemini: {
+        label: 'Gemini generateContent',
+        endpoint: `${root}/v1beta/models/${mdl}:generateContent`,
+        curl: `curl ${shellQuote(`${root}/v1beta/models/${mdl}:generateContent`)} \\\n  -H ${shellQuote('Content-Type: application/json')} \\\n  -H ${shellQuote(`x-goog-api-key: ${key}`)} \\\n  -d ${shellQuote(JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] }))}`,
+        python: `import requests\nresp = requests.post(${safe(`${root}/v1beta/models/${mdl}:generateContent`)}, headers={${safe('x-goog-api-key')}: ${safe(key)}}, json={${safe('contents')}: [{${safe('role')}: ${safe('user')}, ${safe('parts')}: [{${safe('text')}: ${safe('Hello')}}]}])`,
+        node: `const res = await fetch(${safe(`${root}/v1beta/models/${mdl}:generateContent`)}, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ${safe(key)} }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] }) });`,
+      },
+    };
+    return protocols;
+  }
+
   root.CrewRouterClientConfig = Object.freeze({
+    connectExamples,
     generate,
     generateShellCommand,
     ccSwitchConfig,

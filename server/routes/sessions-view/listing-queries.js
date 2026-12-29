@@ -44,13 +44,17 @@ async function readSessionListing(db, { userId, days, offset, pageSize, source }
       ORDER BY agg.last_seen DESC, agg.session_key ASC
       OFFSET $3::bigint LIMIT $4::int
     )
-    SELECT page_rows.*, metadata.grand_total, latest.id AS last_record_id, latest.prompt_tokens AS last_prompt_tokens,
-           ss.summary, ss.created_at AS summary_created_at
+    SELECT page_rows.*, metadata.grand_total, latest.id AS last_record_id, latest.last_prompt_tokens, latest.last_model_id,
+           ss.summary, ss.created_at AS summary_created_at,
+           (to_jsonb(ss)->>'through_record_id') AS summary_through_record_id,
+           (to_jsonb(ss)->>'record_count') AS summary_record_count,
+           page_rows.request_count AS session_record_count
     FROM (SELECT COUNT(*)::int AS grand_total FROM agg) metadata
     LEFT JOIN page_rows ON true
     LEFT JOIN LATERAL (
       -- 固定会话和时间后，按会话索引逆序取首条符合来源条件的记录。
-      SELECT u.id, u.prompt_tokens FROM usage_records u
+      SELECT u.id, u.prompt_tokens AS last_prompt_tokens, u.model_id AS last_model_id
+      FROM usage_records u
       WHERE page_rows.request_count > 0 AND u.user_id = $1
         AND md5(${SESSION_KEY_SQL}) = md5(page_rows.session_key) AND ${SESSION_KEY_SQL} = page_rows.session_key
         AND (u.created_at IS NULL) = false AND COALESCE(u.created_at, '-infinity') = page_rows.last_seen

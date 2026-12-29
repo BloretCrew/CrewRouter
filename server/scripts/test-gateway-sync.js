@@ -145,12 +145,12 @@ function makeEntries() {
   return [
     {
       upstream_provider: 'acme', kind: 'provider', upstream_model_id: 'acme/chat-a', name: 'Chat A',
-      model_kind: 'chat', reasoning: true, supports_images: true,
+      model_kind: 'chat', reasoning: true, supports_images: true, context_length: 200000,
       price_usd_per_million: { input: 3, output: 15, cached_read: 0.3 }, provider_label: 'Acme', native_endpoints: ['chat'],
     },
     {
       upstream_provider: 'acme', kind: 'provider', upstream_model_id: 'acme/chat-b', name: 'Chat B',
-      model_kind: 'chat', reasoning: false, supports_images: false,
+      model_kind: 'chat', reasoning: false, supports_images: false, context_length: 128000,
       price_usd_per_million: { input: 1, output: 2 }, provider_label: 'Acme', native_endpoints: ['chat'],
     },
     {
@@ -285,7 +285,7 @@ async function setupSchema(pool) {
       reference_output_price_per_1k_tokens numeric(12,6) DEFAULT 0,
       reference_cached_output_price_per_1k_tokens numeric(12,6) DEFAULT 0,
       upstream_model_id text DEFAULT '', output_kind text DEFAULT 'chat', model_kind text DEFAULT 'chat',
-      reasoning boolean, supports_images boolean,
+      reasoning boolean, supports_images boolean, context_window integer,
       thinking_model_id text DEFAULT '', non_thinking_model_id text DEFAULT ''
     );
     CREATE TABLE users (id int PRIMARY KEY, username text);
@@ -426,6 +426,7 @@ test('网关系统：预览、创建、同步、启停、删除与保护', async
       assert.equal(Number(chatA.reference_input_price_per_1k_tokens), 0.003);
       assert.equal(chatA.reasoning, true);
       assert.equal(chatA.supports_images, true);
+      assert.equal(Number(chatA.context_window), 200000, '目录 context_length 同步写入模型 context_window');
       assert.equal(chatA.model_kind, 'chat');
       assert.equal(chatA.output_kind, 'chat');
       const imageX = models.find(model => model.upstream_model_id === 'acme/image-x');
@@ -530,6 +531,8 @@ test('网关系统：预览、创建、同步、启停、删除与保护', async
       assert.equal(Number(chatAAfter.input_price_per_1k_tokens), 0.5, '非零实际价不覆盖');
       assert.equal(Number(chatAAfter.output_price_per_1k_tokens), 0.02, '零值实际价按参考价回填');
       assert.equal(chatAAfter.name, 'Chat A', '同步不覆盖本地模型名称');
+      const chatAAfterContext = (await pool.query('SELECT context_window FROM models WHERE id=$1', [chatA.id])).rows[0];
+      assert.equal(Number(chatAAfterContext.context_window), 200000, '更新同步保留/更新 context_window');
       assert.equal(chatAAfter.reasoning, false);
       const chatC = (await pool.query("SELECT * FROM models WHERE provider=$1 AND upstream_model_id='acme/chat-c'", [acme.id])).rows[0];
       assert.equal(chatC.enabled, true);
@@ -564,6 +567,19 @@ test('网关系统：预览、创建、同步、启停、删除与保护', async
       // 恢复启用的模型重新进入前沿 Team；但 Key 旧绑定不恢复
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM team_models WHERE team_id=1 AND model_id=$1', [chatB.id])).rows[0].n, 1);
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM api_key_models WHERE model_id=$1', [chatB.id])).rows[0].n, 0);
+    });
+
+    await t.test('同步：上游目录 context_length 变化更新模型 context_window', async () => {
+      const entries = makeEntries().map(entry => entry.upstream_model_id === 'acme/chat-a'
+        ? { ...entry, context_length: 400000 } : entry);
+      const sync = loadSync({ pool, fetchCatalog: async () => entries });
+      const result = await sync.syncGateway(gatewayId);
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const acme = (await providerRows(pool, gatewayId)).find(item => item.gateway_provider_key === 'acme');
+      const row = (await pool.query("SELECT context_window FROM models WHERE provider=$1 AND upstream_model_id='acme/chat-a'", [acme.id])).rows[0];
+      assert.equal(Number(row.context_window), 400000, 'context_window 按新目录更新');
+      const restore = loadSync({ pool, fetchCatalog: async () => makeEntries() });
+      assert.equal((await restore.syncGateway(gatewayId)).ok, true);
     });
 
     await t.test('同步并发：指纹变化返回 409 且不写数据，并发已完成跳过', async () => {

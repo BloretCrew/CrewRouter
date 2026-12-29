@@ -77,6 +77,8 @@ function modelMetadataUpdate(entry) {
   const kind = String(entry.model_kind || 'chat').toLowerCase();
   update.model_kind = ['chat', 'image', 'video', 'embedding', 'rerank', 'speech', 'transcription'].includes(kind) ? kind : 'chat';
   update.output_kind = kind === 'image' ? 'image' : 'chat';
+  const contextLength = Number(entry.context_length ?? entry.context_window ?? 0);
+  if (Number.isFinite(contextLength) && contextLength > 0) update.context_window = Math.round(contextLength);
   return update;
 }
 
@@ -111,6 +113,14 @@ function mergeModelUpdate(existing, entry) {
     }
   }
   return update;
+}
+
+async function modelsHaveContextWindow(client) {
+  try {
+    const res = await client.query(`SELECT 1 FROM information_schema.columns
+      WHERE table_schema = CURRENT_SCHEMA() AND table_name = 'models' AND column_name = 'context_window' LIMIT 1`);
+    return res.rows.length > 0;
+  } catch (_) { return false; }
 }
 
 async function applyCatalog(client, gateway, entries, options = {}) {
@@ -211,6 +221,7 @@ async function applyCatalog(client, gateway, entries, options = {}) {
       'SELECT * FROM models WHERE provider = $1 FOR UPDATE',
       [childId]
     );
+    const withContextWindow = await modelsHaveContextWindow(client);
     const existingModels = new Map();
     for (const row of existingModelsRes.rows) {
       existingModels.set(row.upstream_model_id || row.id, row);
@@ -223,6 +234,7 @@ async function applyCatalog(client, gateway, entries, options = {}) {
         const id = crypto.randomUUID();
         const prices = priceColumns(entry);
         const metadata = modelMetadataUpdate(entry);
+        if (!withContextWindow) delete metadata.context_window;
         const columns = ['id', 'name', 'provider', 'enabled', 'upstream_model_id', ...Object.keys(prices), ...Object.keys(metadata)];
         const values = [id, entry.name || entry.upstream_model_id, childId, true, entry.upstream_model_id, ...Object.values(prices), ...Object.values(metadata)];
         // 新模型实际价与参考价一致
@@ -252,6 +264,7 @@ async function applyCatalog(client, gateway, entries, options = {}) {
       }
 
       const update = mergeModelUpdate(existing, entry);
+      if (!withContextWindow) delete update.context_window;
       const modelKey = `${providerKey}\u241f${entry.upstream_model_id}`;
       if (existing.enabled === false && previouslyDisabledModels.has(modelKey)) {
         update.enabled = true;

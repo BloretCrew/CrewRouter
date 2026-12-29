@@ -42,6 +42,9 @@
       const chips = [
         this._renderApiKeyChip(status.text, status.class === 'active' ? 'ok' : status.class === 'expiring' ? 'warn' : status.class === 'expired' ? 'danger' : 'muted'),
         key.key_type === 'co_key' ? this._renderApiKeyChip('Co-Key', 'info') : '',
+        (Number(key.max_concurrency) > 0 || key.no_queue || Number(key.max_sessions) > 0)
+                    ? this._renderApiKeyChip([Number(key.max_concurrency) > 0 ? `${t('并发')} ${key.max_concurrency}` : '', key.no_queue ? t('不排队') : '', Number(key.max_sessions) > 0 ? `${t('会话')} ${key.max_sessions}` : ''].filter(Boolean).join(' · '), 'info')
+          : '',
         !isEnabled ? this._renderApiKeyChip(t('已禁用'), 'danger') : '',
         this._renderApiKeyChip(permissionCount ? `${t('权限')} ${permissionCount}` : t('无权限'), permissionCount ? 'info' : 'danger'),
         this._renderApiKeyChip(sigLabel, sigKind),
@@ -66,6 +69,7 @@
           { label: t('额度脚本'), onClick: `app.generateUsageScript(${key.id})` },
           { label: t('设置分组'), onClick: `app.editApiKeyGroup(${key.id})` },
         ] : []),
+        { label: t('限额与并发'), onClick: `app.showKeyGovernance(${key.id})` },
         { label: t('Fusion 配置'), onClick: `app.showKeyFusionConfig(${key.id})` },
         { label: t('选项'), onClick: `app.showKeyOptions(${key.id})` },
         { label: t('签名设置'), onClick: `app.showKeySignature(${key.id})` },

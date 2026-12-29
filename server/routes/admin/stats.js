@@ -235,6 +235,8 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.requested_model,
         u.resolved_model,
         u.response_model,
+        u.plugin_meta->'request_semantics' AS request_semantics,
+        u.plugin_meta->>'call_purpose' AS call_purpose,
         p.name as provider_name,
         p.base_url as provider_base_url
     `, limit, offset);

@@ -96,6 +96,36 @@
     async generateToolConfig(tool) {
       const keyId = this._configKey?.id;
       if (!keyId) return;
+      if (tool === 'connect_protocols') {
+        try {
+          const configRes = await fetch(`/api/user/api-keys/${keyId}/config`);
+          if (!configRes.ok) { alert(t('生成配置失败')); return; }
+          const configData = await configRes.json();
+          const baseUrl = configData.env?.ANTHROPIC_BASE_URL || location.origin;
+          const apiKey = configData.env?.ANTHROPIC_AUTH_TOKEN || '';
+          const model = window.CrewRouterClientConfig?.defaultModelFor ? window.CrewRouterClientConfig.defaultModelFor(tool) : 'claude-fable-5';
+          const examples = window.CrewRouterClientConfig?.connectExamples
+            ? window.CrewRouterClientConfig.connectExamples({ baseUrl, apiKey, model: 'claude-fable-5' })
+            : {};
+          this._connectExamplesData = examples;
+          const parts = Object.entries(examples).map(([key, item]) => `<section class="connect-example" data-protocol="${key}">
+            <h4>${escapeHtml(item.label)} <code>${escapeHtml(item.endpoint)}</code></h4>
+            <pre style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(item.curl)}</pre>
+            <pre style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(item.python)}</pre>
+            <pre style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(item.node)}</pre>
+          </section>`).join('');
+          const box = document.getElementById('gatewayRequestContent') || document.getElementById('configOutputContent');
+          if (box) {
+            if (box.tagName === 'TEXTAREA') box.value = parts;
+            else box.innerHTML = parts;
+            this.showModal('configOutputModal');
+            document.getElementById('configOutputTitle').textContent = t('协议接入示例');
+            document.getElementById('configOutputDesc').textContent = t('已生成 OpenAI Chat、Responses、Anthropic Messages 与 Gemini 四种协议示例，请勿分享包含密钥的内容。');
+            document.getElementById('configManualDetails').open = true;
+          }
+        } catch (error) { alert(error.message || t('生成配置失败')); }
+        return;
+      }
       this.closeModals();
       const configRequest = this._configRequestId = (this._configRequestId || 0) + 1;
 

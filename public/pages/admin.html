@@ -90,6 +90,7 @@
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/admin-model-library.css?v=ml-align-20261226d">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
+  <link rel="stylesheet" href="/css/admin-gateway-console.css?v=gateway-console-1">
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/provider-quota-stats.css?v=library-quota-20261220b">
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=cr-liquid-46">
@@ -187,6 +188,10 @@
           <div class="nav-item" data-page="adminStats" data-capability="adminStats">
             <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="统计信息">统计信息</span></span>
+          </div>
+          <div class="nav-item" data-page="adminGateway">
+            <span data-fluent-icon="pulse-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span><span data-i18n="网关运行台">网关运行台</span></span>
           </div>
           <div class="nav-item" data-page="adminErrorLogs">
             <span data-fluent-icon="warning-20-regular" data-fluent-size="20" aria-hidden="true"></span>
@@ -1385,7 +1390,66 @@
     </div>
       </div>
 
-      <!-- 调用错误记录页面 -->
+      <!-- 网关运行台：自身网关状态、Key 用量、最近请求与模型暴露 -->
+      <div id="adminGatewayPage" class="page lg-page blora-admin-gateway-page">
+        <div class="content-section">
+          <div class="section-header">
+            <div>
+              <h2><span data-i18n="网关运行台">网关运行台</span></h2>
+              <p class="gc-subtitle"><span data-i18n="查看 CrewRouter 自身网关的运行状态、API Key 用量、最近请求与模型暴露；外部 Magpie 目录同步仍在模型库的添加网关系统中管理。">查看 CrewRouter 自身网关的运行状态、API Key 用量、最近请求与模型暴露；外部 Magpie 目录同步仍在模型库的添加网关系统中管理。</span></p>
+            </div>
+            <div class="section-actions">
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.loadGatewayConsole()"><span data-i18n="刷新">刷新</span></button>
+            </div>
+          </div>
+          <div id="gatewayConsoleStatus" class="gc-status-grid" aria-busy="true"></div>
+          <div class="gc-panel">
+            <div class="gc-panel-head"><h3><span data-i18n="API Key 用量">API Key 用量</span></h3><span id="gatewayConsoleKeyCount" class="filter-info"></span></div>
+            <div id="gatewayConsoleKeys" class="gc-table-wrap"></div>
+          </div>
+          <div class="gc-panel">
+            <div class="gc-panel-head"><h3><span data-i18n="最近请求">最近请求</span></h3><span id="gatewayConsoleRequestCount" class="filter-info"></span></div>
+            <div class="gc-filter-bar">
+              <input type="text" id="gatewayConsoleFilterUser" class="blora-input input" placeholder="用户 ID 或用户名" data-i18n-placeholder="用户 ID 或用户名">
+              <input type="text" id="gatewayConsoleFilterModel" class="blora-input input" placeholder="请求模型或最终模型" data-i18n-placeholder="请求模型或最终模型">
+              <input type="text" id="gatewayConsoleFilterProvider" class="blora-input input" placeholder="供应商 ID" data-i18n-placeholder="供应商 ID">
+              <blora-select id="gatewayConsoleFilterStatus" placeholder="全部状态" data-i18n-placeholder="全部状态">
+                <blora-option value=""><span data-i18n="全部状态">全部状态</span></blora-option>
+                <blora-option value="success">success</blora-option>
+                <blora-option value="failed">failed</blora-option>
+                <blora-option value="rejected">rejected</blora-option>
+                <blora-option value="cancelled">cancelled</blora-option>
+                <blora-option value="timeout">timeout</blora-option>
+              </blora-select>
+              <blora-select id="gatewayConsoleFilterRetried" placeholder="是否重试" data-i18n-placeholder="是否重试">
+                <blora-option value=""><span data-i18n="全部">全部</span></blora-option>
+                <blora-option value="1"><span data-i18n="仅重试/回退">仅重试/回退</span></blora-option>
+                <blora-option value="0"><span data-i18n="无重试">无重试</span></blora-option>
+              </blora-select>
+              <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.loadGatewayConsole()"><span data-i18n="查询">查询</span></button>
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.clearGatewayConsoleFilters()"><span data-i18n="清除">清除</span></button>
+            </div>
+            <div id="gatewayConsoleRequests" class="gc-table-wrap"></div>
+          </div>
+          <div class="gc-panel">
+            <div class="gc-panel-head"><h3><span data-i18n="模型暴露">模型暴露</span></h3><span id="gatewayConsoleModelCount" class="filter-info"></span></div>
+            <div id="gatewayConsoleModels" class="gc-table-wrap"></div>
+          </div>
+          <div class="gc-panel">
+            <div class="gc-panel-head"><h3><span data-i18n="路由与回退统计">路由与回退统计</span></h3><span id="gatewayConsoleRouteStatsHint" class="filter-info"></span></div>
+            <div id="gatewayConsoleRouteStats" class="gc-table-wrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <blora-dialog id="gatewayRequestDetailModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="gatewayRequestDetailTitle">
+    <div class="modal-content gc-detail-modal">
+      <div class="modal-header"><h3 id="gatewayRequestDetailTitle"><span data-i18n="请求诊断">请求诊断</span></h3><button type="button" class="blora-button modal-close" onclick="adminApp.closeModals()">&times;</button></div>
+      <div class="modal-body" id="gatewayRequestDetailBody"></div>
+    </div>
+  </blora-dialog>
+
+  <!-- 调用错误记录页面 -->
       <div id="adminErrorLogsPage" class="page lg-page blora-admin-error-logs-page">
         <div class="content-section">
           <div class="section-header">
@@ -4004,6 +4068,7 @@
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/stats-04-chart-tables.js?v=refactor-20261129" defer></script>
   <script src="/js/traffic.js?v=stats-traffic-tab-20261219" defer></script>
+  <script src="/js/admin/gateway-console.js?v=gateway-console-1" defer></script>
   <script src="/js/admin/logs-00-error-logs.js?v=conversation-reports-20261220" defer></script>
   <script src="/js/shared/harness-icons.js?v=ui-polish-20261219" defer></script>
   <script src="/js/admin/billing-data.js?v=automatic-billing-simple-20261220" defer></script>
@@ -4052,7 +4117,7 @@
       const ADMIN_BROWSE_GROUPS = [
         {
           title: t('核心运营'),
-          keys: ['adminStats', 'adminUsers', 'adminPolicies', 'adminErrorLogs', 'adminAuditLogs'],
+          keys: ['adminStats', 'adminGateway', 'adminUsers', 'adminPolicies', 'adminErrorLogs', 'adminAuditLogs'],
         },
         {
           title: t('模型与扩展'),

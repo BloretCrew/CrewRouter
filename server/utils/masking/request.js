@@ -50,6 +50,7 @@ async function loadEffectiveMasking(apiUser, { getConfig = getMaskingConfig } = 
 // applyRequestMasking(req, res) 返回 { applied: boolean }。
 // 出错时它负责写错误响应并返回 { handled: true }。
 async function applyRequestMasking(req, res) {
+  const maskedStartedAt = Date.now();
   let effective;
   try {
     effective = await loadEffectiveMasking(req.apiUser);
@@ -99,6 +100,7 @@ async function applyRequestMasking(req, res) {
     maskedCount: hits.filter((h) => h.action !== 'warn').length,
     warnCount: hits.filter((h) => h.action === 'warn').length,
   };
+  req._masking.durationMs = Date.now() - maskedStartedAt;
   if (!res._maskingRestoreInstalled) {
     installResponseRestore(res, stats);
   }

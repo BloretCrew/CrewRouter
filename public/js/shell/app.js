@@ -299,7 +299,7 @@
 
     _knownAdminPages() {
       return ['adminStats', 'adminModelLibrary', 'adminUsers', 'adminPolicies', 'adminModels',
-        'adminProviders', 'adminSettings', 'adminTeams', 'adminErrorLogs', 'adminAuditLogs',
+        'adminProviders', 'adminSettings', 'adminTeams', 'adminGateway', 'adminErrorLogs', 'adminAuditLogs',
         'adminPrompts', 'adminPlugins'];
     },
 

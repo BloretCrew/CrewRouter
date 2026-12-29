@@ -440,6 +440,8 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     const metricsSnapshot = attempt.finish({
       promptTokens: normalized.promptTokens,
       completionTokens: normalized.completionTokens,
+      cacheCreationTokens: normalized.cacheCreationTokens ?? null,
+      reasoningTokens: normalized.reasoningTokens ?? null,
       completed: true
     });
     return { ...normalized, content: recordedContent, metrics: metricsSnapshot };
@@ -561,7 +563,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
     });
 
     const { promptTokens, completionTokens } = normalized;
-    const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
+    const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, cacheCreationTokens: normalized.cacheCreationTokens ?? null, reasoningTokens: normalized.reasoningTokens ?? null, completed: true });
     return { ...normalized, content, metrics: metricsSnapshot };
   }
 

@@ -83,7 +83,7 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
     Logger: { error(_message, error) { throw error; } },
   };
   let handler;
-  const dependencies = { express: { Router: () => ({ get(_path, _auth, callback) { handler = callback; } }) }, './shared': shared };
+  const dependencies = { express: { Router: () => ({ get(path, _auth, callback) { if (path === '/sessions') handler = callback; }, put() {} }) }, './shared': shared };
   const listingPath = require.resolve('../routes/sessions-view/listing');
   const localRequire = createRequire(listingPath);
   runInNewContext(readFileSync(listingPath, 'utf8'), {

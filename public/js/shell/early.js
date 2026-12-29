@@ -23,7 +23,7 @@
   const TEAM_PAGES = new Set([
     'adminDashboard', 'adminStats', 'adminModelLibrary', 'adminUsers', 'adminPolicies',
     'adminModels', 'adminProviders', 'adminSettings', 'adminTeams', 'adminUserGroups',
-    'adminErrorLogs', 'adminAuditLogs', 'adminPrompts', 'adminPlugins',
+    'adminGateway', 'adminErrorLogs', 'adminAuditLogs', 'adminPrompts', 'adminPlugins',
   ]);
 
   function resolveInitialScope() {

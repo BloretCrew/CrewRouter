@@ -97,9 +97,21 @@ function truncStr(value, max) {
   return str.length > max ? str.slice(0, max) : str;
 }
 
-function pressureLevel(promptTokens) {
-  const pct = (Number(promptTokens) || 0) / PRESSURE_WINDOW_TOKENS * 100;
-  return pct >= PRESSURE_CRITICAL_PCT ? 'critical' : pct >= PRESSURE_WARNING_PCT ? 'warning' : 'ok';
+function pressureInfo(promptTokens, contextWindow = null) {
+  const rawWindow = Number(contextWindow);
+  const windowKnown = Number.isFinite(rawWindow) && rawWindow > 0;
+  const windowTokens = windowKnown ? rawWindow : PRESSURE_WINDOW_TOKENS;
+  const pct = (Number(promptTokens) || 0) / windowTokens * 100;
+  return {
+    level: pct >= PRESSURE_CRITICAL_PCT ? 'critical' : pct >= PRESSURE_WARNING_PCT ? 'warning' : 'ok',
+    percent: Math.round(pct * 10) / 10,
+    window: windowTokens,
+    windowKnown,
+  };
+}
+
+function pressureLevel(promptTokens, contextWindow = null) {
+  return pressureInfo(promptTokens, contextWindow).level;
 }
 
 const HIDDEN_BLOCKS = /<\/(system-reminder|task-notification|local-command-stdout|local-command-stderr|bash-input|bash-stdout|bash-stderr)>[\s\S]*?/g;
@@ -643,6 +655,21 @@ function buildDetailRecords(rawRows) {
       modelIdentities: [{ id: row.id, requested_model: row.requested_model ?? null, resolved_model: row.resolved_model ?? null, response_model: row.response_model ?? null }],
       tokens: Number(row.tokens_used || 0),
       cachedTokens: Number(row.cached_tokens || 0),
+      cacheCreationTokens: Number(row.cache_creation_tokens || 0),
+      reasoningTokens: Number(row.reasoning_tokens || 0),
+      promptTokens: Number(row.prompt_tokens || 0),
+      completionTokens: Number(row.completion_tokens || 0),
+      cost: row.cost == null ? null : Number(row.cost),
+      providerId: row.provider_id || null,
+      providerName: row.provider_name || null,
+      requestType: row.request_type || null,
+      ttftMs: row.ttft_ms == null ? null : Number(row.ttft_ms),
+      e2eMs: row.e2e_ms == null ? null : Number(row.e2e_ms),
+      upstreamFirstByteMs: row.upstream_first_byte_ms == null ? null : Number(row.upstream_first_byte_ms),
+      errorMessage: row.error_message || null,
+      requestSemantics: row.request_semantics || null,
+      callPurpose: row.call_purpose || null,
+      contextWindow: row.context_window == null ? null : Number(row.context_window),
       latencyMs: row.latency_ms == null ? null : Number(row.latency_ms),
       harness: row.request_source,
       eventsCount: events.length,
@@ -654,6 +681,13 @@ function buildDetailRecords(rawRows) {
       origCtxMsgs: row.orig_ctx_msgs == null ? null : Number(row.orig_ctx_msgs),
       origCtxBytes: row.orig_ctx_bytes == null ? null : Number(row.orig_ctx_bytes),
     };
+    if ((row.context_window || row.prompt_tokens != null) && typeof pressureInfo === 'function') {
+      const info = pressureInfo(row.prompt_tokens, row.context_window);
+      record.contextPressure = info;
+      record.pressureLevel = info.level;
+      record.contextPercent = info.percent;
+      record.contextWindowKnown = info.windowKnown;
+    }
     const last = merged.at(-1);
     const sameRequest = last && lastMessageEvents !== null &&
       isSameMessageEvents(messageEvents, lastMessageEvents, serialized, lastMessageSerialized);
@@ -730,4 +764,4 @@ function buildSessionDigest(records) {
   return digest.finish();
 }
 
-module.exports = { DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, readMessagePreview, escapeLike, buildExcerpt, buildDetailRecords, createSessionDigest, buildSessionDigest, SESSION_KEY_SQL };
+module.exports = { DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, pressureInfo, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, readMessagePreview, escapeLike, buildExcerpt, buildDetailRecords, createSessionDigest, buildSessionDigest, SESSION_KEY_SQL };

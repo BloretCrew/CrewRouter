@@ -1,0 +1,38 @@
+.blora-admin-gateway-page .gc-subtitle { margin: 4px 0 0; font-size: 13px; color: var(--muted-foreground); }
+.blora-admin-gateway-page .gc-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.blora-admin-gateway-page .gc-stat { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--card); min-width: 0; }
+.blora-admin-gateway-page .gc-stat-label { font-size: 12px; color: var(--muted-foreground); }
+.blora-admin-gateway-page .gc-stat-value { margin-top: 4px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.blora-admin-gateway-page .gc-stat-sub { margin-top: 3px; font-size: 11px; color: var(--muted-foreground); }
+.blora-admin-gateway-page .gc-panel { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 16px; background: var(--card); }
+.blora-admin-gateway-page .gc-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.blora-admin-gateway-page .gc-panel-head h3 { margin: 0; font-size: 15px; }
+.blora-admin-gateway-page .gc-filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.blora-admin-gateway-page .gc-filter-bar input, .blora-admin-gateway-page .gc-filter-bar blora-select { min-width: 140px; flex: 1 1 140px; }
+.blora-admin-gateway-page .gc-table-wrap { overflow-x: auto; }
+.blora-admin-gateway-page table.gc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.blora-admin-gateway-page table.gc-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted-foreground); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.blora-admin-gateway-page table.gc-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.blora-admin-gateway-page table.gc-table tr.gc-clickable { cursor: pointer; }
+.blora-admin-gateway-page table.gc-table tr.gc-clickable:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-badge { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--muted-foreground) 14%, transparent); white-space: nowrap; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-badge.ok { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-badge.warn { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-badge.danger { background: color-mix(in srgb, var(--destructive) 15%, transparent); color: var(--destructive); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-badge.info { background: color-mix(in srgb, var(--info) 15%, transparent); color: var(--info); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-muted { color: var(--muted-foreground); font-size: 12px; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-empty { padding: 24px 12px; text-align: center; color: var(--muted-foreground); font-size: 13px; }
+.blora-admin-gateway-page .gc-ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blora-admin-gateway-page .gc-detail-modal, #gatewayRequestDetailModal .gc-detail-modal { max-width: 920px; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-timeline { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt-meta { margin-top: 5px; font-size: 12px; color: var(--muted-foreground); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-detail-grid { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; margin: 8px 0 12px; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-detail-grid .gc-k { color: var(--muted-foreground); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-body-pre { max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--background); }
+@media (max-width: 640px) {
+  :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-detail-grid { grid-template-columns: 1fr; }
+  .blora-admin-gateway-page .gc-panel { padding: 10px; }
+  .blora-admin-gateway-page .gc-filter-bar input, .blora-admin-gateway-page .gc-filter-bar blora-select { flex-basis: 100%; }
+}

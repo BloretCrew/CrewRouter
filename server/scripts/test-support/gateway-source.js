@@ -16,6 +16,7 @@ const ORDER = [
   'upstream',
   'model-queue',
   'key-fallback',
+  'observer',
   'api-key-cache',
   'billing-hook',
   'rate-limit',

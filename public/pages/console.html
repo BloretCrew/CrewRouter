@@ -1165,7 +1165,13 @@
               <h2 id="sessionDetailTitle"></h2>
               <button type="button" id="sessionDetailKeyBtn" class="session-key-chip" style="display:none;" onclick="app.copySessionDetailKey()" title="点击复制会话标识" data-i18n-title="点击复制会话标识"></button>
             </div>
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.generateSessionSummary()"><span data-i18n="生成总结">生成总结</span></button>
+            <div class="session-detail__actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.exportSessionDetail()"><span data-i18n="导出 Markdown">导出 Markdown</span></button>
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.renameSessionDetail()"><span data-i18n="重命名">重命名</span></button>
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.toggleSessionDetailStarred()"><span id="sessionDetailStarLabel" data-i18n="收藏">收藏</span></button>
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.toggleSessionDetailArchived()"><span id="sessionDetailArchiveLabel" data-i18n="归档">归档</span></button>
+              <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.generateSessionSummary()"><span data-i18n="生成总结">生成总结</span></button>
+            </div>
           </div>
           <div id="sessionDetailMetaBar" class="session-card-meta session-detail__meta"></div>
           <!-- 会话总结内联展示：生成时流式渲染；有缓存进入时也展示 -->
@@ -2741,6 +2747,13 @@
       <section class="cfg-tool-group" data-cfg-group>
         <h4 class="cfg-group-title"><span data-i18n="命令行与终端工具">命令行与终端工具</span></h4>
         <div class="config-tool-list config-tool-grid">
+          <button type="button" class="config-tool-option" data-keywords="openai responses anthropic gemini curl python node 协议 接入" onclick="app.generateToolConfig('connect_protocols')">
+            <img src="/icons/harness/claude.png" alt="" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">协议接入示例（OpenAI / Responses / Anthropic / Gemini）</span>
+              <span class="config-tool-option-path">curl · Python · Node</span>
+            </span>
+          </button>
           <button type="button" class="config-tool-option" data-keywords="claude code anthropic settings.json" onclick="app.generateToolConfig('claude')">
             <img src="/icons/harness/claude.png" alt="" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
@@ -3164,6 +3177,7 @@
   <script src="/js/app/api-keys-03-options-permissions.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/api-keys-04-members.js?v=github-oidc-per-key-20261227" defer></script>
   <script src="/js/app/api-keys-05-inline-rename.js?v=github-oidc-per-key-20261227" defer></script>
+  <script src="/js/app/api-keys-06-governance.js?v=gateway-console-1" defer></script>
   <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/stats-01-overview.js?v=stats-perf-20261226a" defer></script>
@@ -3177,6 +3191,7 @@
   <script src="/js/shared/harness-icons.js?v=ui-polish-20261219" defer></script>
   <script src="/js/app/usage-logs.js?v=unify-20261224n" defer></script>
   <script src="/js/app/sessions.js?v=blora-agent-source-20261210" defer></script>
+  <script src="/js/app/session-manage.js?v=gateway-console-1" defer></script>
   <script src="/js/app/session-summary.js?v=refactor-20261129" defer></script>
   <script src="/js/app/prompts.js?v=unify-20261224a" defer></script>
   <script src="/js/app/balance.js?v=refactor-20261129" defer></script>

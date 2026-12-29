@@ -20,6 +20,7 @@ const { toAnthropicError } = require('../../utils/error-mapper');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 const providerExtensionRegistry = require('../../utils/provider-extension-registry');
 
+const routeTrace = require('../../utils/gateway-route-trace');
 const { clientErrorBody } = require('./formats-ir');
 const { isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
 
@@ -63,6 +64,21 @@ async function resolveApiKeyAttempts(provider) {
  * @param {boolean} outerSuppress - 外层（如模型队列）是否还要 suppress
  * @param {(providerWithKey: object, opts: { suppressErrorResponse: boolean, keyIndex: number, keyTotal: number, apiKey: string }) => Promise<any>} runOnce
  */
+function endpointAttemptFields(endpoint) {
+  if (!endpoint) return {};
+  return { endpointLabel: endpoint.primary ? 'Primary' : (endpoint.label || null), endpointHost: routeTrace.endpointMeta(endpoint.url).host };
+}
+
+function startGatewayAttempt(req, { provider, endpoint, model }) {
+  return routeTrace.startRouteAttempt(req, {
+    stage: 'model',
+    modelId: provider?._routeTraceModelId || provider?.modelId || null,
+    upstreamModel: model || null,
+    providerId: provider?.id || null,
+    ...endpointAttemptFields(endpoint),
+  });
+}
+
 async function runWithProviderKeyFallback(provider, res, outerSuppress, runOnce) {
   const keys = await resolveApiKeyAttempts(provider);
   const requestContext = provider._requestContext || res.req?._upstreamAttemptContext;
@@ -84,6 +100,9 @@ async function runWithProviderKeyFallback(provider, res, outerSuppress, runOnce)
     const hasMoreKeys = i < keys.length - 1;
     const suppressErrorResponse = !!outerSuppress || hasMoreKeys;
     const apiKey = keys[i];
+    if (responseContext) {
+      try { responseContext.routeCredentialFingerprint = require('../../utils/gateway-route-trace').fingerprintSecret(apiKey); } catch (_) {}
+    }
     const providerWithKey = { ...provider, api_key: apiKey, _requestContext: requestContext };
     try {
       lastResult = await runOnce(providerWithKey, {
@@ -157,6 +176,10 @@ function beginEndpointAttempt(req, provider, endpoint, index, total, clientProto
   if (ctx) {
     ctx.modelIdentity = null;
     ctx.retryAfter = null;
+    try {
+      const trace = require('../../utils/gateway-route-trace');
+      ctx.routeEndpoint = { label: endpoint.primary ? 'Primary' : (endpoint.label || null), host: trace.endpointMeta(endpoint.url).host };
+    } catch (_) { ctx.routeEndpoint = null; }
   }
   Logger.info(
     `[EndpointFallback] provider=${provider.id} endpoint=${index + 1}/${total}` +

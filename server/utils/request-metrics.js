@@ -14,6 +14,17 @@ const MAX_HEADER_VALUE = 128;
 const MAX_FORWARDED_VALUE = 1024;
 const MAX_PROCESSING_MS = 24 * 60 * 60 * 1000;
 
+function sanitizeMetricError(message) {
+  let text = String(message || '').replace(/[\r\n\t]+/g, ' ').trim();
+  text = text.replace(/sk-[a-z0-9_-]{6,}/gi, '[redacted]')
+    .replace(/(?:bearer\s+)[^\s,;]+/gi, '[redacted]')
+    .replace(/(?:api[_-]?key|authorization|access[_-]?token|secret|password)\s*[=:]\s*[^\s,;]+/gi, '[redacted]')
+    .replace(/(?:x-api-key|x-goog-api-key)\s*[:=]\s*[^\s,;]+/gi, '[redacted]')
+    .replace(/https?:\/\/[^\s/@]+@/gi, 'https://[redacted]@')
+    .replace(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?/gi, '[local-upstream]');
+  return text.slice(0, 500);
+}
+
 const RATE_LIMIT_PREFIXES = ['x-ratelimit-', 'anthropic-ratelimit-', 'anthropic-fast-'];
 const FORWARDED_HEADERS = new Set(['openai-processing-ms']);
 
@@ -28,6 +39,12 @@ const METRIC_COLUMNS = [
   'upstream_processing_ms',
   'service_tier',
   'rate_limit',
+  'cache_creation_tokens',
+  'reasoning_tokens',
+  'queued_ms',
+  'masking_ms',
+  'connect_send_ms',
+  'error_message',
 ];
 
 const USAGE_METRIC_COLUMNS = METRIC_COLUMNS.join(', ');
@@ -176,6 +193,121 @@ class AttemptMetrics {
     this.requestId = null;
     this.serviceTier = normalizeServiceTier(options.serviceTier);
     this.snapshot = null;
+    this.routeAttempt = null;
+    this.routeStatus = null;
+    this.routeError = null;
+    this.routeRetryable = false;
+    this.routeEndpoint = null;
+    try {
+      const req = owner?.req;
+      const context = req?._upstreamAttemptContext;
+      if (req?._routeTrace && options.providerId) {
+        const routeTrace = require('./gateway-route-trace');
+        this.routeAttempt = routeTrace.startRouteAttempt(req, {
+          stage: 'model',
+          modelId: options.modelId || context?.quotaModel?.id || null,
+          upstreamModel: options.model || null,
+          providerId: options.providerId || null,
+          endpointLabel: context?.routeEndpoint?.label || null,
+          endpointHost: context?.routeEndpoint?.host || null,
+          credentialFingerprint: context?.routeCredentialFingerprint || null,
+          startedAt: this.startedAt,
+        });
+        if (this.routeAttempt) this.routeAttempt._metrics = this;
+      }
+    } catch (_) { /* tracing must never break metrics */ }
+  }
+
+  setRouteEndpoint(url) {
+    if (!this.routeAttempt) return;
+    try {
+      const meta = require('./gateway-route-trace').endpointMeta(url);
+      this.routeEndpoint = meta;
+      this.routeAttempt.endpointLabel = this.routeAttempt.endpointLabel || meta.label;
+      this.routeAttempt.endpointHost = this.routeAttempt.endpointHost || meta.host;
+    } catch (_) {}
+  }
+
+  noteRouteResponse(status) {
+    this.routeStatus = Number(status) || null;
+    if (this.routeAttempt) {
+      this.routeAttempt.httpStatus = this.routeStatus;
+      if (this.routeStatus >= 400) this.routeRetryable = [408, 429].includes(this.routeStatus) || this.routeStatus >= 500;
+    }
+  }
+
+  noteRouteError(error) {
+    this.routeError = error || new Error('upstream error');
+    if (!this.routeAttempt) return;
+    const status = Number.isInteger(error?.status) ? error.status : (error?.response?.status || null);
+    if (status) {
+      this.routeStatus = status;
+      this.routeAttempt.httpStatus = status;
+    }
+    this.routeRetryable = this.routeRetryable || !!(error && error.code && ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'].includes(error.code));
+  }
+
+  noteRouteHttpError(status, body) {
+    this.routeStatus = Number(status) || this.routeStatus;
+    let message = null;
+    let code = null;
+    if (body && typeof body === 'object') {
+      message = body.error?.message || body.message || body.error || null;
+      code = body.error?.code || body.error?.type || body.code || body.type || null;
+    } else if (typeof body === 'string') {
+      message = body;
+    }
+    this.routeError = Object.assign(new Error(message || `HTTP ${this.routeStatus || 502}`), { code: code || undefined });
+    this.routeRetryable = [408, 429].includes(Number(this.routeStatus)) || Number(this.routeStatus) >= 500;
+    if (this.routeAttempt) {
+      this.routeAttempt.httpStatus = this.routeStatus || null;
+    }
+    this.syncRouteAttempt();
+  }
+
+  setRouteRetryable(value) {
+    this.routeRetryable = this.routeRetryable || value === true;
+  }
+
+  syncRouteAttempt() {
+    if (!this.routeAttempt || this.routeAttempt.endedAt) return;
+    try {
+      const routeTrace = require('./gateway-route-trace');
+      const snapshot = this.snapshot || {};
+      let status = 'success';
+      let error = null;
+      if (this.routeError) {
+        const aborted = this.routeError?.name === 'AbortError' || this.routeError?.code === 'ERR_CANCELED';
+        const timedOut = routeTrace.errorClassFor(this.routeError, this.routeStatus) === 'timeout';
+        status = aborted ? 'cancelled' : (timedOut ? 'timeout' : 'failed');
+        error = this.routeError;
+      } else if (this.routeStatus && this.routeStatus >= 400) {
+        status = 'failed';
+      } else if (snapshot.completed === false) {
+        status = 'failed';
+      }
+      routeTrace.finishRouteAttempt(this.routeAttempt, {
+        status,
+        httpStatus: this.routeStatus,
+        errorClass: error ? routeTrace.errorClassFor(error, this.routeStatus) : (snapshot.completed === false ? 'stream_error' : null),
+        errorCode: error?.code || error?.name || null,
+        errorMessage: error?.message || null,
+        retryable: this.routeRetryable,
+        ttftMs: snapshot.ttftMs,
+        metrics: {
+          format: snapshot.format || null,
+          model: snapshot.model || null,
+          providerId: snapshot.providerId || null,
+          e2eMs: snapshot.e2eMs,
+          ttftMs: snapshot.ttftMs,
+          generationMs: snapshot.generationMs,
+          outputTps: snapshot.outputTps,
+          serviceTier: snapshot.serviceTier,
+          promptTokens: snapshot.promptTokens,
+          completionTokens: snapshot.completionTokens,
+        },
+      });
+    } catch (_) { /* tracing must never break metrics */ }
   }
 
   captureHeaders(headers) {
@@ -204,13 +336,21 @@ class AttemptMetrics {
     if (tier) this.serviceTier = tier;
   }
 
-  finish({ promptTokens = null, completionTokens = null, completed = true } = {}) {
+  finish({ promptTokens = null, completionTokens = null, completed = true, cacheCreationTokens = null, reasoningTokens = null } = {}) {
     if (this.snapshot) return this.snapshot;
+    if (cacheCreationTokens != null) this.cacheCreationTokens = Number(cacheCreationTokens) || 0;
+    if (reasoningTokens != null) this.reasoningTokens = Number(reasoningTokens) || 0;
 
     const endedAt = now();
     const prompt = toFiniteNumber(promptTokens);
     const completion = toFiniteNumber(completionTokens);
     const firstByteAt = this.firstByteAt != null ? this.firstByteAt : this.headersAt;
+    if (this.owner?.req) {
+      const mask = this.owner.req._masking?.durationMs;
+      if (mask != null && this.maskingMs == null) this.maskingMs = mask;
+      const queued = this.owner.req._apiKeyGovernance?.waitMs;
+      if (queued != null && this.queuedMs == null) this.queuedMs = queued;
+    }
 
     const ttftMs = this.firstTokenAt != null ? Math.max(0, this.firstTokenAt - this.owner.startedAt) : null;
     const generationMs = this.firstTokenAt != null && this.lastTokenAt != null
@@ -245,8 +385,15 @@ class AttemptMetrics {
       providerId: this.providerId,
       format: this.format,
       tokenKinds: Array.from(this.tokenKinds),
+      cacheCreationTokens: toFiniteNumber(this.cacheCreationTokens),
+      reasoningTokens: toFiniteNumber(this.reasoningTokens),
+      queuedMs: this.queuedMs != null ? roundInt(this.queuedMs) : null,
+      maskingMs: this.maskingMs != null ? roundInt(this.maskingMs) : null,
+      connectSendMs: this.connectSendMs != null ? roundInt(this.connectSendMs) : null,
+      errorMessage: this.routeError ? sanitizeMetricError(this.routeError.message) : null,
     };
     this.owner.lastSnapshot = this.snapshot;
+    this.syncRouteAttempt();
     return this.snapshot;
   }
 }
@@ -317,6 +464,12 @@ function usageMetricValues(snapshot) {
     roundInt(s.upstreamProcessingMs),
     normalizeServiceTier(s.serviceTier),
     s.rateLimit || null,
+    roundInt(s.cacheCreationTokens),
+    roundInt(s.reasoningTokens),
+    roundInt(s.queuedMs),
+    roundInt(s.maskingMs),
+    roundInt(s.connectSendMs),
+    s.errorMessage ? String(s.errorMessage).slice(0, 500) : null,
   ];
 }
 

@@ -211,7 +211,7 @@ css_scope_script = '''  <script>
         else if (q.has('settings')) scope = 'personal';
         else {
           var raw = h.replace(/^#/, '').split('/')[0];
-          var teamPages = /^(adminDashboard|adminStats|adminModelLibrary|adminUsers|adminPolicies|adminModels|adminProviders|adminSettings|adminTeams|adminUserGroups|adminErrorLogs|adminAuditLogs|adminPrompts|adminPlugins)$/;
+          var teamPages = /^(adminDashboard|adminStats|adminModelLibrary|adminUsers|adminPolicies|adminModels|adminProviders|adminSettings|adminTeams|adminUserGroups|adminGateway|adminErrorLogs|adminAuditLogs|adminPrompts|adminPlugins)$/;
           if (raw && teamPages.test(raw)) scope = 'team';
           else if (!raw && p.indexOf('/admin') === 0) scope = 'team';
         }

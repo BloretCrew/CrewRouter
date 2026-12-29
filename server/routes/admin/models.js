@@ -95,6 +95,15 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
   const upstreamModelId = req.body.upstream_model_id || modelId;
   const name = alias || upstreamModelId;
   const hasSeriesField = Object.prototype.hasOwnProperty.call(req.body, 'series');
+  let parsedContextWindow = null;
+  const hasContextWindow = Object.prototype.hasOwnProperty.call(req.body, 'context_window');
+  if (hasContextWindow) {
+    const parsedWindow = Number(req.body.context_window);
+    if (req.body.context_window !== null && req.body.context_window !== '' && !(Number.isFinite(parsedWindow) && parsedWindow > 0)) {
+      return res.status(400).json({ error: 'context_window 必须是正整数或空' });
+    }
+    parsedContextWindow = Number.isFinite(parsedWindow) && parsedWindow > 0 ? Math.round(parsedWindow) : null;
+  }
   let client;
   try {
     if (enabled === false) {
@@ -158,6 +167,12 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', fixed_billing_unit || '', thinking_model_id || '', non_thinking_model_id || '',
       normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, normalizeCacheMultiplier(cache_multiplier), upstreamModelId, forward_reasoning_effort === true, JSON.stringify(normalizeExternalRankings(benchmark_rankings)), hasSeriesField]);
+    if (hasContextWindow) {
+      await pool.query('ALTER TABLE models ADD COLUMN IF NOT EXISTS context_window INTEGER');
+      await (client || pool).query('UPDATE models SET context_window = $1 WHERE id = $2', [
+        parsedContextWindow, modelId,
+      ]);
+    }
     if (!series) {
       await fillMissingModelSeries(client || pool, [{ id: modelId, name, alias: alias || '', upstream_model_id: upstreamModelId, series: '' }], { inTransaction: !!client });
     }

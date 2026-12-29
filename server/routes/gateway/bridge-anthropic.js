@@ -152,7 +152,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     }
     const cacheHitRate = promptTokens > 0 ? (cachedTokens / promptTokens * 100).toFixed(1) : 0;
     Logger.info(`[proxyAnthropicToAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${promptTokens}, completion_tokens=${completionTokens}, cached_tokens=${cachedTokens}, cache_hit_rate=${cacheHitRate}%`);
-    const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
+    const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, cacheCreationTokens: normalized.cacheCreationTokens ?? null, reasoningTokens: normalized.reasoningTokens ?? null, completed: true });
     return { ...normalized, content: totalContent, metrics: metricsSnapshot };
   } else {
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
@@ -220,6 +220,8 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     const metricsSnapshot = attempt.finish({
       promptTokens: normalized.promptTokens,
       completionTokens: normalized.completionTokens,
+      cacheCreationTokens: normalized.cacheCreationTokens ?? null,
+      reasoningTokens: normalized.reasoningTokens ?? null,
       completed: true
     });
     return { ...normalized, content: recordedContent, metrics: metricsSnapshot };
@@ -409,6 +411,11 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   let heartbeatTimer;
   const readOrHeartbeat = async () => {
     pendingRead ||= reader.read();
+    if (typeof setTimeout !== 'function') {
+      const plain = await pendingRead;
+      if (plain) pendingRead = undefined;
+      return plain;
+    }
     const heartbeat = new Promise(resolve => {
       heartbeatTimer = setTimeout(() => resolve(null), Math.max(0, heartbeatIntervalMs - (Date.now() - lastDownstreamWrite)));
       heartbeatTimer.unref?.();
@@ -418,7 +425,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
       if (result) pendingRead = undefined;
       return result;
     } finally {
-      clearTimeout(heartbeatTimer);
+      if (typeof clearTimeout === 'function') clearTimeout(heartbeatTimer);
       heartbeatTimer = undefined;
     }
   };

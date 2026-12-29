@@ -1,4 +1,5 @@
 'use strict';
+const routeTrace = require('../../utils/gateway-route-trace');
 
 // 网关实现：handleResponses
 
@@ -100,13 +101,17 @@ async function handleResponses(req, res) {
   req._requestedModel = req._requestedModel ?? req.body?.model;
   const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'responses' });
   const modelQueue = resolved.queue;
+  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType: 'responses' });
   if (resolved.mappingDenied) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, retryable: false });
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });
   }
   if (req.apiUser.modelAuthorization?.deniedModelIds?.length) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: 'One or more API Key model bindings are no longer authorized.', retryable: false });
     return res.status(403).json({ error: { message: 'One or more API Key model bindings are no longer authorized.', type: 'permission_error', code: 'model_access_denied', model_ids: req.apiUser.modelAuthorization.deniedModelIds } });
   }
   if (!modelQueue.length) {
+    routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 400, errorCode: 'no_model_selected', errorMessage: 'No model selected.', retryable: false });
     return res.status(400).json({ error: { message: 'No model selected. Please select a model from the model library first.', type: 'invalid_request_error' } });
   }
 
@@ -142,6 +147,7 @@ async function handleResponses(req, res) {
     if (!cfg) {
       Logger.warn(`[Responses] 队列模型未找到 attempt=${i + 1}/${modelQueue.length}: ${queueModelId}`);
       lastError = { status: 404, body: { error: { message: `Model '${queueModelId}' not found`, type: 'not_found_error' } }, retryable: false };
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: queueModelId, status: 'failed', httpStatus: 404, errorCode: 'model_not_found', errorMessage: lastError.body.error.message, retryable: false });
       if (hasMore && lastError.retryable) continue;
       return res.status(404).json(lastError.body);
     }
@@ -150,17 +156,20 @@ async function handleResponses(req, res) {
     const upModel = cfg.upstream_model_id || cfg.id;
     const rateLimitReason = checkModelRateLimit(cfg, upModel);
     if (rateLimitReason) {
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: cfg.id || queueModelId, upstreamModel: upModel, providerId: cfg.provider, status: 'rejected', httpStatus: 429, errorClass: 'rate_limited', errorCode: 'rate_limit_exceeded', errorMessage: rateLimitReason, retryable: false });
       return res.status(429).json({ error: { message: rateLimitReason, type: 'rate_limit_error' } });
     }
     const pluginRateLimited = await checkPluginRateLimit(req, cfg, upModel);
     if (pluginRateLimited) {
       if (pluginRateLimited.retryAfter !== null) res.setHeader('Retry-After', String(pluginRateLimited.retryAfter));
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: cfg.id || queueModelId, upstreamModel: upModel, providerId: cfg.provider, status: 'rejected', httpStatus: pluginRateLimited.status, errorClass: 'rate_limited', errorCode: 'plugin_rate_limited', errorMessage: pluginRateLimited.reason, retryable: false });
       return res.status(pluginRateLimited.status).json({ error: { message: pluginRateLimited.reason, type: 'rate_limit_error' } });
     }
 
     const prov = await getProviderForRequest(cfg.provider);
     if (!prov) {
       lastError = { status: 500, body: { error: { message: 'Provider not configured', type: 'server_error' } }, retryable: true };
+      routeTrace.recordLocalAttempt(req, { stage: 'model', modelId: cfg.id || queueModelId, upstreamModel: upModel, providerId: cfg.provider, status: 'failed', httpStatus: 500, errorCode: 'provider_not_configured', errorMessage: 'Provider not configured', retryable: true });
       if (hasMore && lastError.retryable) continue;
       return res.status(500).json(lastError.body);
     }
@@ -241,6 +250,7 @@ async function handleResponses(req, res) {
           recordModelCall(modelConfig.id || model, false);
           recordLiveCallTest(modelConfig.id || model, { ok: false, latency_ms: Date.now() - liveCallStart, error: `HTTP ${result.status}` });
           lastError = { status: result.status, body: result.body, retryable: result.retryable };
+          routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: result.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: routeTrace.errorCodeFromBody(result.body), errorMessage: routeTrace.errorMessageFromBody(result.body) });
           const willRetry = hasMore && result.retryable;
           captureCallError(req, {
             modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
@@ -286,6 +296,7 @@ async function handleResponses(req, res) {
         recordModelCall(modelConfig.id || model, false);
         recordLiveCallTest(modelConfig.id || model, { ok: false, latency_ms: Date.now() - liveCallStart, error: error.message });
         lastError = buildUpstreamExceptionError(error, 'openai');
+        routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: lastError.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: lastError.body?.error?.code || error?.code || null, errorMessage: lastError.body?.error?.message || error?.message || null });
         const willRetry = hasMore && !res.headersSent && canRetryUpstreamError(error, req._upstreamAttemptContext);
         captureCallError(req, {
           modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',

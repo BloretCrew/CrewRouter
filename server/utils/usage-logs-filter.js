@@ -5,6 +5,9 @@
 const { usageSourceFilterSql } = require('./usage-request-source-sql');
 
 const ALLOWED_REQUEST_TYPES = new Set(['chat', 'anthropic', 'responses', 'fusion', 'playground', 'imagine', 'agent_manage', 'gemini', 'interactions', 'model_test', 'shortcut_classifier', 'shortcut', 'shortcut_generate', 'routing_group_classifier']);
+const ALLOWED_PURPOSES = new Set(['primary', 'compaction', 'review', 'subagent', 'title', 'plan', 'heartbeat', 'retry', 'other_automation']);
+const INTERNAL_CALL_PURPOSES = new Set(['session_summary', 'provider_parse', 'model_trace']);
+
 const ALLOWED_REQUEST_SOURCES = new Set([
   'grok',
   'codex',
@@ -127,6 +130,22 @@ async function attachModelIcons(db, rows) {
   return attachModelSeriesIcons(db, rows);
 }
 
+function normalizePurpose(raw) {
+  if (raw == null || raw === '') return null;
+  const value = String(raw).trim().toLowerCase();
+  return ALLOWED_PURPOSES.has(value) ? value : null;
+}
+
+function normalizeCallPurpose(raw) {
+  if (raw == null || raw === '') return null;
+  const value = String(raw).trim().toLowerCase();
+  return /^[a-z0-9_-]{1,64}$/.test(value) ? value : null;
+}
+
+function includeInternalCalls(query = {}) {
+  return query.include_internal === '1' || query.include_internal === 'true';
+}
+
 /**
  * 规范化 request_type 查询参数
  * @param {string|undefined|null} raw
@@ -182,8 +201,21 @@ function buildUsageLogsFilter(query) {
     where += ` AND ${usageSourceFilterSql('u.request_source', requestSource, idx++)}`;
     params.push(requestSource);
   }
+  const purpose = normalizePurpose(query.purpose);
+  if (purpose) {
+    where += ` AND COALESCE(u.plugin_meta->'request_semantics'->>'type','') = $${idx++}`;
+    params.push(purpose);
+  }
+  const callPurpose = normalizeCallPurpose(query.call_purpose);
+  if (callPurpose) {
+    where += ` AND COALESCE(u.plugin_meta->>'call_purpose','') = $${idx++}`;
+    params.push(callPurpose);
+  }
+  if (!includeInternalCalls(query)) {
+    where += ` AND COALESCE(u.plugin_meta->>'call_purpose','') NOT IN ('session_summary','provider_parse','model_trace')`;
+  }
 
-  return { where, params, idx, requestType, requestSource, ...usageLogsSources({ admin: true, userQ, modelQ, providerQ }) };
+  return { where, params, idx, requestType, requestSource, purpose, callPurpose, includeInternal: includeInternalCalls(query), ...usageLogsSources({ admin: true, userQ, modelQ, providerQ }) };
 }
 
 /**
@@ -233,8 +265,21 @@ function buildUserUsageLogsFilter(userId, query) {
     where += ` AND ${usageSourceFilterSql('u.request_source', requestSource, idx++)}`;
     params.push(requestSource);
   }
+  const purpose = normalizePurpose(query.purpose);
+  if (purpose) {
+    where += ` AND COALESCE(u.plugin_meta->'request_semantics'->>'type','') = $${idx++}`;
+    params.push(purpose);
+  }
+  const callPurpose = normalizeCallPurpose(query.call_purpose);
+  if (callPurpose) {
+    where += ` AND COALESCE(u.plugin_meta->>'call_purpose','') = $${idx++}`;
+    params.push(callPurpose);
+  }
+  if (!includeInternalCalls(query)) {
+    where += ` AND COALESCE(u.plugin_meta->>'call_purpose','') NOT IN ('session_summary','provider_parse','model_trace')`;
+  }
 
-  return { where, params, idx, requestType, requestSource, ...usageLogsSources({ modelQ }) };
+  return { where, params, idx, requestType, requestSource, purpose, callPurpose, includeInternal: includeInternalCalls(query), ...usageLogsSources({ modelQ }) };
 }
 
 module.exports = {
@@ -248,6 +293,9 @@ module.exports = {
   usageLogsPageParams,
   normalizeRequestType,
   normalizeRequestSource,
+  normalizePurpose,
+  normalizeCallPurpose,
+  ALLOWED_PURPOSES,
   buildUsageLogsFilter,
   buildUserUsageLogsFilter
 };

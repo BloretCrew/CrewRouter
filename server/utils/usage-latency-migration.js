@@ -11,6 +11,12 @@ const USAGE_LATENCY_COLUMNS = [
   { name: 'upstream_processing_ms', type: 'INTEGER' },
   { name: 'service_tier', type: 'VARCHAR(32)' },
   { name: 'rate_limit', type: 'JSONB' },
+  { name: 'cache_creation_tokens', type: 'INTEGER' },
+  { name: 'reasoning_tokens', type: 'INTEGER' },
+  { name: 'queued_ms', type: 'INTEGER' },
+  { name: 'masking_ms', type: 'INTEGER' },
+  { name: 'connect_send_ms', type: 'INTEGER' },
+  { name: 'error_message', type: 'TEXT' },
 ];
 
 // 调用者持有事务；局部超时不泄漏到连接池的后续请求。

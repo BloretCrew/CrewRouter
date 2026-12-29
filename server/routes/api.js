@@ -16,6 +16,8 @@ const {
 const { policyGate } = require('../middleware/policy-gate');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { oauthBearer } = require('../middleware/oauth-bearer');
+const { apiKeyGovernanceGate } = require('../utils/api-key-governance');
+const { attachGovernanceSettlement } = require('../utils/api-key-governance');
 const pluginHooks = require('../plugins/hooks');
 const crypto = require('crypto');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../utils/request-lifecycle');
@@ -59,12 +61,25 @@ router.use((req, res, next) => {
   req._clientMetaSnapshot = clientMetaFromReq(req);
   req._requestLifecycle = createRequestLifecycle(req, res);
   req._requestedModel = req.body?.model;
+  // 路由追踪：只记录网关入口，避免 /api 下其他路由污染运行台。
+  const isGatewayRoute = req.path === '/chat/completions' || req.path === '/messages' || req.path === '/responses';
+  if (isGatewayRoute) {
+    try {
+      const trace = require('../utils/gateway-route-trace');
+      trace.beginRouteTrace(req, { requestType: trace.requestTypeFor(req), startedAt: req._traceStartedAt });
+      trace.finalizeRouteTraceOnResponse(req, res);
+    } catch (_) { /* tracing unavailable */ }
+    try { attachGovernanceSettlement(req, res); } catch (_) {}
+    try {
+      req._runtimeMetricsRelease = require('../utils/gateway-runtime-metrics').beginRequest(req._upstreamAttemptContext?.requestId || `${process.pid}:${Date.now()}:${Math.random()}`);
+    } catch (_) {}
+  }
   const purpose = ['session_summary', 'provider_parse'].includes(req.headers?.['x-crewrouter-call-purpose'])
     ? req.headers?.['x-crewrouter-call-purpose'] : 'user_request';
   // 内部调用（会话总结、供应商解析）传入的是精确模型 id，不能命中面向客户端的请求名映射。
   req._skipRequestModelMapping = purpose !== 'user_request';
   req._upstreamAttemptContext = { upstreamAttempts: 0, signal: req._requestLifecycle.signal, requestedModel: req._requestedModel, requestId: crypto.randomUUID(), purpose };
-  const disposeLifecycle = () => req._requestLifecycle.dispose();
+  const disposeLifecycle = () => { req._runtimeMetricsRelease?.(); req._requestLifecycle.dispose(); };
   res.once('finish', disposeLifecycle);
   res.once('close', disposeLifecycle);
   next();
@@ -73,7 +88,7 @@ router.use((req, res, next) => {
 // OpenAI 兼容: /v1/chat/completions 和 /api/chat/completions
 // 双鉴权：Bearer crh_ 前缀走自有 OAuth access token（scope 需 gateway:invoke），
 // 其余凭证原样回落 validateApiKey，老路径零影响
-router.post('/chat/completions', oauthBearer, policyGate, handleChatCompletion);
+router.post('/chat/completions', oauthBearer, policyGate, apiKeyGovernanceGate, handleChatCompletion);
 
 // OpenAI 兼容: /v1/models (CrewRouter: 返回配置的模型列表 + fusion 固定)
 router.get('/models', oauthBearer, policyGate, async (req, res) => {
@@ -179,10 +194,10 @@ router.get('/models', oauthBearer, policyGate, async (req, res) => {
 });
 
 // Anthropic 兼容: /v1/messages 和 /api/messages
-router.post('/messages', oauthBearer, policyGate, handleAnthropicMessage);
+router.post('/messages', oauthBearer, policyGate, apiKeyGovernanceGate, handleAnthropicMessage);
 
 // OpenAI 兼容: /v1/responses 和 /api/responses
-router.post('/responses', oauthBearer, policyGate, handleResponses);
+router.post('/responses', oauthBearer, policyGate, apiKeyGovernanceGate, handleResponses);
 
 // 缓存状态 API
 router.get('/cache/status', requireAuth, requireAdmin, (req, res) => {

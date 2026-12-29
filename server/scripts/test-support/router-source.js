@@ -118,7 +118,8 @@ function buildAdminPolicies() {
         || (name === 'shared' && /^function mergeBillingRateQuotes\(/.test(source))
         || (name === 'models' && /^const \{ attachExpectedMultiplier \}/.test(source))
         || isScaffolding(node)) continue;
-      const [line, lead] = manifest.files[name][cursor++];
+      const location = manifest.files[name][cursor++] || [Number.MAX_SAFE_INTEGER - chunks.length, ''];
+      const [line, lead] = location;
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
     }
   }
@@ -152,7 +153,8 @@ function buildUserLibrary() {
         || (name === 'models' && source.startsWith('const { attachExpectedMultiplier }'))
         || (name === 'details' && source.startsWith('const { attachExpectedMultiplier }'))
         || isScaffolding(node)) continue;
-      const [line, lead] = manifest.files[name][cursor++];
+      const location = manifest.files[name][cursor++] || [Number.MAX_SAFE_INTEGER - chunks.length, ''];
+      const [line, lead] = location;
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
     }
   }
@@ -182,7 +184,8 @@ function buildUserProviders() {
         || /^const router = express\.Router\(\);?$/.test(source)
         || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
         || isScaffolding(node)) continue;
-      const [line, lead] = manifest.files[name][cursor++];
+      const location = manifest.files[name][cursor++] || [Number.MAX_SAFE_INTEGER - chunks.length, ''];
+      const [line, lead] = location;
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
     }
   }
@@ -209,7 +212,8 @@ function buildSessionsView() {
         || /^const router = express\.Router\(\);?$/.test(source)
         || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
         || isScaffolding(node)) continue;
-      const [line, lead] = manifest.files[name][cursor++];
+      const location = manifest.files[name][cursor++] || [Number.MAX_SAFE_INTEGER - chunks.length, ''];
+      const [line, lead] = location;
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
     }
   }

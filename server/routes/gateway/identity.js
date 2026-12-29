@@ -28,11 +28,26 @@ async function fetchWithModelIdentity(url, options, bodyMetadata = readUpstreamB
   const context = options.requestContext;
   const identity = createModelIdentity(context?.requestedModel, bodyMetadata.model);
   if (context) context.modelIdentity = identity;
-  const response = await proxyPool.proxyFetch(url, options, bodyMetadata);
+  if (context?.metrics?.routeAttempt && options.quotaKey) {
+    try {
+      const routeTrace = require('../../utils/gateway-route-trace');
+      context.metrics.routeAttempt.credentialFingerprint = routeTrace.fingerprintSecret(options.quotaKey);
+    } catch (_) {}
+  }
+  let response;
+  try {
+    response = await proxyPool.proxyFetch(url, options, bodyMetadata);
+  } catch (error) {
+    if (context?.metrics?.noteRouteError) context.metrics.noteRouteError(error);
+    throw error;
+  }
   if (context) {
     context.retryAfter = response.status === 429
       ? (response.headers?.get?.('retry-after') ?? response.headers?.['retry-after']) : null;
-    if (context.metrics) context.metrics.captureHeaders(response.headers);
+    if (context.metrics) {
+      context.metrics.captureHeaders(response.headers);
+      if (context.metrics.noteRouteResponse) context.metrics.noteRouteResponse(response?.status);
+    }
   }
   return observeModelResponse(response, identity);
 }
