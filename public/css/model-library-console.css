@@ -1386,3 +1386,14 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:has(.ml-key-choice-model) { max-width: 100%; }
   :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { max-width: none; }
 }
+
+/* 自动系统卡片 */
+.ml-auto-system-panel { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-raised, rgba(127,127,127,.06)); display: flex; flex-direction: column; gap: 8px; }
+.ml-auto-system-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.ml-auto-reason { color: var(--text-secondary, inherit); }
+.ml-auto-updated { color: var(--text-tertiary, inherit); margin-left: auto; }
+.ml-auto-system-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ml-auto-control { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.ml-auto-control select { font-size: 12px; padding: 3px 6px; border-radius: 6px; }
+.ml-auto-members { display: flex; flex-wrap: wrap; gap: 6px; }
+.ml-auto-member { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-muted, rgba(127,127,127,.12)); }
