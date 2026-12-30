@@ -640,6 +640,13 @@ async function handleAction(ctx, action, env) {
       let balance;
       if (typeof env.deps?.getBalance === 'function') balance = await env.deps.getBalance(ctx.userId);
       else if (ctx.input && ctx.input.balance !== undefined) balance = Number(ctx.input.balance);
+      else {
+        try {
+          const r = await ctx.db.query('SELECT balance, refund_balance FROM users WHERE id = $1 LIMIT 1', [ctx.userId]);
+          const row = r.rows?.[0];
+          if (row) balance = (Number(row.balance) || 0) + (Number(row.refund_balance) || 0);
+        } catch (_) { /* 余额读取失败时放行 */ }
+      }
       if (balance === undefined || balance === null || !Number.isFinite(Number(balance))) {
         return { ok: true, balance: null, action: cfg.action || 'reject', text: '未取得余额信息，放行', skipped: true };
       }

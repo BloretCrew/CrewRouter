@@ -504,6 +504,7 @@
     },
 
     async _scOpenVersionHistory(id) {
+      if (!id) return this.showToast(t('请先保存快捷指令'), 'info');
       try {
         const data = await this._scApi(`/api/user/shortcuts/${encodeURIComponent(id)}/versions`);
         const versions = Array.isArray(data.versions) ? data.versions : [];

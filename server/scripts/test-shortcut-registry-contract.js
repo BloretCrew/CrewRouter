@@ -85,6 +85,10 @@ test('注册表契约：AI 生成提示、MCP 工具与 i18n 同步', () => {
   for (const name of ['cr_list_shortcut_capabilities', 'cr_list_shortcut_templates', 'cr_validate_shortcut', 'cr_export_shortcut', 'cr_import_shortcut', 'cr_get_run', 'cr_cancel_run', 'cr_list_events', 'cr_emit_event']) {
     assert.ok(toolNames.has(name), `MCP tool ${name}`);
   }
+  const docs = fs.readFileSync(path.join(__dirname, '../../docs/shortcuts.md'), 'utf8');
+  for (const type of [...EXPECTED_ACTIONS, ...EXPECTED_TRIGGERS]) {
+    assert.ok(docs.includes(`\`${type}\``), `docs mention ${type}`);
+  }
   const zh = JSON.parse(fs.readFileSync(path.join(__dirname, '../../lang/zh.json'), 'utf8'));
   const en = JSON.parse(fs.readFileSync(path.join(__dirname, '../../lang/en.json'), 'utf8'));
   for (const [key, enValue] of Object.entries(i18nEntries())) {

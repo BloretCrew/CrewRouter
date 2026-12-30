@@ -64,6 +64,9 @@ async function callInternalLLM({
   messages = null,
   maxTokens = 1024,
   temperature = null,
+  tools = null,
+  toolChoice = undefined,
+  responseFormat = undefined,
   purpose = 'shortcut',
   timeoutMs = 60000,
   signal = null,
@@ -91,6 +94,9 @@ async function callInternalLLM({
     stream: false,
   };
   if (Number.isFinite(Number(temperature)) && temperature !== null) body.temperature = Number(temperature);
+  if (Array.isArray(tools) && tools.length) body.tools = tools.slice(0, 64);
+  if (toolChoice !== undefined && toolChoice !== null && toolChoice !== '') body.tool_choice = toolChoice;
+  if (responseFormat && typeof responseFormat === 'object') body.response_format = responseFormat;
 
   const timeout = AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 60000)));
   const combinedSignal = signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : timeout;

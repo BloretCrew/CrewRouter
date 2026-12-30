@@ -437,6 +437,10 @@ async function runAction(ctx, action, env) {
             system: systemText,
             maxTokens: cfg.max_tokens,
             temperature: cfg.temperature ?? null,
+            tools: cfg.tools || null,
+            responseFormat: wantsJson
+              ? (cfg.json_schema ? { type: 'json_schema', json_schema: { name: 'shortcut', schema: cfg.json_schema } } : { type: 'json_object' })
+              : undefined,
             purpose: 'shortcut',
             timeoutMs: Math.min(60000, Math.max(5000, ctx.deadline - Date.now())),
             signal: env.signal || null,
