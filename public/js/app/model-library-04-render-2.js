@@ -205,7 +205,7 @@ async _expandLibraryProvidersInitial(container) {
       const series = model.series && model.series !== (model.provider_name || model.provider) ? model.series : '';
       const testBadgeHtml = model.test_ok === false
         ? `<span class="blora-tag ml-model-test-badge fail" data-variant="danger" data-tested-at="${escapeHtml(model.test_tested_at || '')}">${escapeHtml(t('测试失败'))}</span>` : '';
-      const metric = (label, value, unit) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${escapeHtml(unit)}</span>`}</dd></div>`;
+      const metric = (label, value, unit, style = '') => `<div${style ? ` style="${style}"` : ''}><dt>${escapeHtml(t(label))}</dt><dd>${value == null ? '—' : `${escapeHtml(value)}<span class="ml-card-metric-unit"> ${escapeHtml(unit)}</span>`}</dd></div>`;
       const hasTestMetric = value => model.test_ok === true && value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
       const hasLatency = model.performance ? false : hasTestMetric(model.test_latency_ms);
       const latency = hasLatency ? Number(model.test_latency_ms) : null;
@@ -215,7 +215,7 @@ async _expandLibraryProvidersInitial(container) {
         : (this._formatTestTooltip(model.test_tested_at) || (model.test_ok == null ? t('未测试') : ''));
       const perf = model.performance && typeof model.performance === 'object' ? model.performance : null;
       let metricsHtml = '';
-      let performanceMetaHtml = '';
+      let performanceHint = testHint;
       if (perf) {
         const ok = perf.state === 'ok';
         const baseN = Number(perf.ttft_ms?.n) || 0;
@@ -239,11 +239,11 @@ async _expandLibraryProvidersInitial(container) {
             : (tpsN < minSamples
               ? `真实流式 · n=${baseN}（吞吐样本不足 ${tpsN}/${minSamples}）`
               : `真实流式 · n=${baseN}（吞吐 n=${tpsN}）`));
-        performanceMetaHtml = `<div class="ml-card-performance-meta" data-performance-state="${escapeHtml(perf.state || 'no_data')}">近 24 小时 · ${escapeHtml(sampleReason)}</div>`;
-        metricsHtml = `<dl class="ml-card-test-metrics" data-performance-state="${escapeHtml(perf.state || 'no_data')}" title="${escapeHtml(testHint)}">
-            ${metric('首 token', ttft?.value ?? null, ttft?.unit || 'ms')}
-            ${metric('总耗时', total?.value ?? null, total?.unit || 's')}
-            ${metric('持续吞吐', speed, 't/s')}
+        performanceHint = `${testHint} · ${sampleReason}`;
+        metricsHtml = `<dl class="ml-card-test-metrics" data-performance-state="${escapeHtml(perf.state || 'no_data')}" title="${escapeHtml(performanceHint)}" style="display:flex;flex:1 1 auto;flex-wrap:nowrap;align-items:flex-start;gap:8px;min-width:0;margin:0">
+            ${metric('首 token', ttft?.value ?? null, ttft?.unit || 'ms', 'flex:1 1 0;min-width:0')}
+            ${metric('总耗时', total?.value ?? null, total?.unit || 's', 'flex:1 1 0;min-width:0')}
+            ${metric('持续吞吐', speed, 't/s', 'flex:1 1 0;min-width:0')}
           </dl>`;
       } else {
         metricsHtml = `<dl class="ml-card-test-metrics" title="${escapeHtml(testHint)}">
@@ -276,10 +276,9 @@ async _expandLibraryProvidersInitial(container) {
           <div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>
           ${this._renderLibraryUptime(modelId, model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
         </div>
-        <div class="ml-card-footer">
+        <div class="ml-card-footer ${perf ? 'ml-card-footer--performance' : ''}"${perf ? ' style="flex-wrap:nowrap;align-items:flex-end;gap:8px"' : ''}>
           ${metricsHtml}
-          ${performanceMetaHtml}
-          <div class="model-library-item-actions">
+          <div class="model-library-item-actions"${perf ? ' style="flex:0 0 auto"' : ''}>
             ${this._renderLibraryMoveControls('model', teamId, providerId)}
             ${this._renderLibraryMoreMenuTrigger({ kind: 'model' })}
           </div>

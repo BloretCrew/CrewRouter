@@ -246,27 +246,47 @@ async function main() {
     }
 
     const texts = await page.js(`(() => Object.fromEntries([...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => [el.dataset.modelId, el.textContent])))()`);
+    const hints = await page.js(`(() => Object.fromEntries([...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => [el.dataset.modelId, el.querySelector('.ml-card-test-metrics')?.getAttribute('title') || ''])))()`);
     assert.match(texts.m1, /首 token\s*300\s*ms/);
     assert.match(texts.m1, /总耗时\s*1\.30\s*s/);
     assert.match(texts.m1, /持续吞吐\s*300\.0\s*t\/s/);
-    assert.match(texts.m1, /近 24 小时 · 真实流式 · n=5（吞吐 n=5）/);
-    assert.match(texts.m2, /样本不足（3\/5）/);
+    assert.ok(!texts.m1.includes('真实流式 · n=5'), 'sample explanation stays in the tooltip');
+    assert.match(hints.m1, /近 24 小时|2026-|T\d{2}:/);
+    assert.match(hints.m1, /真实流式 · n=5（吞吐 n=5）/);
+    assert.ok(!texts.m2.includes('样本不足（3/5）'), 'insufficient state stays in the tooltip');
+    assert.match(hints.m2, /样本不足（3\/5）/);
     assert.ok(!/首 token\s*\d/.test(texts.m2), 'insufficient card has no numeric values');
-    assert.match(texts.m3, /近 24 小时 · 无数据/);
+    assert.match(hints.m3, /无数据/);
     assert.ok(!texts.m3.includes('9999ms'), 'legacy test latency is not shown');
     assert.match(texts.m4, /测试失败/);
     assert.match(texts.m4, /首 token\s*800\s*ms/);
     assert.match(texts.m4, /持续吞吐\s*300\.0\s*t\/s/);
+    assert.equal(await page.js("document.querySelectorAll('.ml-card-performance-meta').length"), 0);
+    const layout = await page.js(`(() => {
+      const card = document.querySelector('.model-library-item[data-model-id="m1"]');
+      const dl = card.querySelector('.ml-card-test-metrics');
+      const actions = card.querySelector('.model-library-item-actions');
+      const footer = card.querySelector('.ml-card-footer');
+      const rect = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
+      return {
+        metrics: [...dl.children].map(rect),
+        dl: rect(dl), actions: rect(actions), footer: rect(footer),
+      };
+    })()`);
+    assert.equal(new Set(layout.metrics.map(rect => Math.round(rect.top))).size, 1, JSON.stringify(layout));
+    assert.ok(layout.actions.left >= layout.dl.right - 2, `actions share the row: ${JSON.stringify(layout)}`);
+    assert.ok(Math.abs(layout.actions.bottom - layout.dl.bottom) < 10, `actions align with metric values: ${JSON.stringify(layout)}`);
+    assert.ok(layout.footer.height < 70, `footer stays one compact row: ${JSON.stringify(layout)}`);
     await page.screenshot('model-card-performance.png');
 
     await page.js("app.librarySort = 'performance_ttft_asc'; app.filterAndRenderModelLibrary();");
-    await page.wait("[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId).join(',') === 'm1,m4,m2,m3'", 'performance sort order');
-    const order = await page.js(`[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId)`);
+    await page.wait("[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId).filter(id => ['m1','m2','m3','m4'].includes(id)).join(',') === 'm1,m4,m2,m3'", 'performance sort order');
+    const order = await page.js(`[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId).filter(id => ['m1','m2','m3','m4'].includes(id))`);
     assert.deepEqual(order, ['m1', 'm4', 'm2', 'm3']);
 
     await page.js("app.libraryPerformanceFilter = 'insufficient'; app.filterAndRenderModelLibrary();");
-    await page.wait("[...document.querySelectorAll('.model-library-item[data-model-id]')].every(el => ['m2'].includes(el.dataset.modelId))", 'performance filter isolates insufficient');
-    assert.deepEqual(await page.js(`[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId)`), ['m2']);
+    await page.wait("[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId).filter(id => ['m1','m2','m3','m4'].includes(id)).join(',') === 'm2'", 'performance filter isolates insufficient');
+    assert.deepEqual(await page.js(`[...document.querySelectorAll('.model-library-item[data-model-id]')].map(el => el.dataset.modelId).filter(id => ['m1','m2','m3','m4'].includes(id))`), ['m2']);
 
     // Legacy rollback still renders through the existing test fields.
     await page.js("app.libraryPerformanceFilter = 'any'; app.librarySort = 'default';");
