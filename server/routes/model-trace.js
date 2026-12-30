@@ -8,10 +8,14 @@ const { attachModelSeriesIcons } = require('../utils/model-series');
 
 function uuid(value) { return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value); }
 
-function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
+function createRouter({ pool, getKeys, loadCore, loadBank, loadActiveBank, loadBankData, loadAsset, transport, score }) {
   const router = express.Router();
   const store = createStore({ pool, getKeys });
-  const runner = createRunner({ store, loadCore, loadBank, transport, score });
+  const runner = createRunner({ store, loadCore, loadBank, loadBankData, transport, score });
+  const activeBank = loadActiveBank || (async () => {
+    const loaded = await loadBank();
+    return { ...loaded, version: loaded.version || loaded.metadata?.asset_version || 'bundled' };
+  });
   let ready = false;
   const action = fn => async (req, res) => {
     try { await fn(req, res); }
@@ -30,7 +34,8 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
   });
 
   router.get('/bank', action(async (req, res) => {
-    const { bank, metadata } = await loadBank();
+    const { bank, metadata, version, fallbackFrom } = await activeBank();
+    const assetVersion = version || metadata.asset_version || 'bundled';
     const candidates = bank.models.map(model => ({
       id: model.id,
       model_id: model.id,
@@ -44,8 +49,36 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
     }));
     await attachModelSeriesIcons(pool, candidates).catch(() => candidates);
     res.json({ ...metadata, version: metadata.algorithm_version, bank_version: metadata.bank_hash,
+      asset_version: assetVersion, asset_base_url: `/api/user/model-trace/assets/${encodeURIComponent(assetVersion)}`,
+      built_at: metadata.built_at || bank.built_at || null, source: metadata.source || 'bundled',
+      candidate_count: bank.models.length, fallback_from: fallbackFrom || null,
       candidates: candidates.map(model => ({ ...model, series_icon_url: model.series_icon_url || '' })),
       notice: '候选库内概率仅供实验参考；库外模型、系统提示词及采集环境会影响结果' });
+  }));
+
+  router.get('/assets/:version/metadata.json', action(async (req, res) => {
+    const asset = await (loadAsset || require('../utils/model-trace-core').loadAsset)(req.params.version, 'metadata.json', pool);
+    if (!asset) return res.status(404).json({ error: '资源不存在' });
+    res.setHeader('Content-Type', asset.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(asset.bytes);
+  }));
+  router.get('/assets/:version/:file(fingerprint-core\\.mjs|challenge-browser\\.mjs|LICENSE)', action(async (req, res) => {
+    const asset = await (loadAsset || require('../utils/model-trace-core').loadAsset)(req.params.version, req.params.file, pool);
+    if (!asset) return res.status(404).json({ error: '资源不存在' });
+    res.setHeader('Content-Type', asset.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(asset.bytes);
+  }));
+  router.get('/assets/:version/data/:file(unified_bank\\.json|shared_detector\\.bin)', action(async (req, res) => {
+    const asset = await (loadAsset || require('../utils/model-trace-core').loadAsset)(req.params.version, `data/${req.params.file}`, pool);
+    if (!asset) return res.status(404).json({ error: '资源不存在' });
+    res.setHeader('Content-Type', asset.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(asset.bytes);
   }));
 
   router.get('/targets', action(async (req, res) => {
@@ -62,8 +95,9 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
   }));
 
   router.post('/jobs', action(async (req, res) => {
-    const { metadata } = await loadBank();
-    const job = await store.create(req.session.user.id, req.body || {}, metadata);
+    const { metadata, version } = await activeBank();
+    const snapshot = { ...metadata, asset_version: version || metadata.asset_version || 'bundled' };
+    const job = await store.create(req.session.user.id, req.body || {}, snapshot);
     if (job.status === 'pending') runner.enqueue(job.id);
     res.status(202).json({ job: await store.get(req.session.user.id, job.id) });
   }));
@@ -98,9 +132,9 @@ function getRouter() {
   if (!singleton) {
     const { pool } = require('../models/database');
     const { normalizeProviderKeyEntries } = require('../utils/provider-keys');
-    const { loadCore, loadBank } = require('../utils/model-trace-core');
+    const { loadCore, loadBank, loadActiveBank, loadBankData, loadAsset } = require('../utils/model-trace-core');
     const { transport } = require('../utils/model-trace-transport');
-    singleton = createRouter({ pool, getKeys: normalizeProviderKeyEntries, loadCore, loadBank, transport });
+    singleton = createRouter({ pool, getKeys: normalizeProviderKeyEntries, loadCore, loadBank, loadActiveBank, loadBankData, loadAsset, transport });
   }
   return singleton;
 }

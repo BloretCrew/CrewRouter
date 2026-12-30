@@ -1926,6 +1926,37 @@
                                   <p role="status" id="benchmarkRankingsStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
                                 </form>
                               </div>
+                              <div class="content-section admin-settings-section admin-settings-category-models" id="modelTraceBankSettingsSection">
+                                <h2><span data-i18n="模型指纹库自动更新">模型指纹库自动更新</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="自动检查上游官方 lmfpd-data 数据包并热切换指纹库；只更新数据文件，不下载或执行远端脚本。">自动检查上游官方 lmfpd-data 数据包并热切换指纹库；只更新数据文件，不下载或执行远端脚本。</span></p>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px;">
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="当前版本">当前版本</span></small><div><code id="modelTraceBankActiveVersion">—</code></div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="候选数量">候选数量</span></small><div id="modelTraceBankCandidateCount">—</div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="数据更新时间">数据更新时间</span></small><div id="modelTraceBankBuiltAt">—</div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="来源">来源</span></small><div id="modelTraceBankSource">—</div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="上游版本">上游版本</span></small><div id="modelTraceBankUpstreamVersion">—</div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="最近检查">最近检查</span></small><div id="modelTraceBankLastChecked">—</div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="最近成功">最近成功</span></small><div id="modelTraceBankLastSuccess">—</div></div>
+                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="最近失败">最近失败</span></small><div id="modelTraceBankLastError">—</div></div>
+                                </div>
+                                <div class="form-group">
+                                  <label for="modelTraceBankAutoEnabled" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                    <input type="checkbox" id="modelTraceBankAutoEnabled" style="width:auto;"><span data-i18n="自动更新指纹库">自动更新指纹库</span>
+                                  </label>
+                                </div>
+                                <div class="form-group">
+                                  <label for="modelTraceBankIntervalInput"><span data-i18n="更新间隔（分钟）">更新间隔（分钟）</span></label>
+                                  <input type="number" id="modelTraceBankIntervalInput" class="input" min="1" max="1440" step="1" value="5" style="max-width:180px;">
+                                  <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="范围 1–1440 分钟，默认 5 分钟；失败时自动退避重试。">范围 1–1440 分钟，默认 5 分钟；失败时自动退避重试。</span></small>
+                                </div>
+                                <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                  <button type="button" id="modelTraceBankSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存指纹库设置">保存指纹库设置</span></button>
+                                  <button type="button" id="modelTraceBankCheckBtn" class="blora-button" data-variant="secondary"><span data-i18n="立即检查更新">立即检查更新</span></button>
+                                </div>
+                                <p role="status" id="modelTraceBankStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
+                                <h3 style="margin:16px 0 8px;"><span data-i18n="版本历史">版本历史</span></h3>
+                                <div id="modelTraceBankVersions"></div>
+                              </div>
                     </section>
                     <section class="settings-panel admin-settings-panel settings-category-appearance" data-admin-settings-panel="appearance" aria-labelledby="admin-settings-heading-appearance" tabindex="-1">
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-appearance">外观</h2></header>
@@ -4075,6 +4106,7 @@
   <script src="/js/admin/settings.js?v=github-oidc-20261227" defer></script>
   <script src="/js/admin/cloud-agent-host.js?v=cloud-agent-wizard-1" defer></script>
   <script src="/js/benchmark-ranking-config.js?v=unify-shell-20261225a" defer></script>
+  <script src="/js/model-trace-bank-config.js?v=model-trace-bank-20261230a" defer></script>
   <script src="/js/masking-config.js?v=masking-ui-20261224a" defer></script>
   <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
   <script src="/js/admin/update.js?v=github-update-20261228" defer></script>

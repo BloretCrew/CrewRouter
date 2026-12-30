@@ -36,6 +36,29 @@ async function ensureModelTraceTables(db) {
   await db.query(`CREATE INDEX IF NOT EXISTS model_trace_probes_active_quota
     ON model_trace_probes (job_id, created_at) INCLUDE (reserved_weight)
     WHERE status = 'reserved' AND quota_covered = TRUE`);
+  await db.query(`CREATE TABLE IF NOT EXISTS model_trace_banks (
+    version TEXT PRIMARY KEY,
+    built_at TIMESTAMPTZ,
+    source TEXT NOT NULL,
+    source_meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    bank_hash TEXT NOT NULL,
+    detector_hash TEXT NOT NULL,
+    algorithm_version TEXT NOT NULL,
+    candidate_count INTEGER NOT NULL DEFAULT 0,
+    manifest JSONB NOT NULL,
+    bank JSONB NOT NULL,
+    bank_text TEXT NOT NULL,
+    detector BYTEA NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ready' CHECK (status IN ('ready','active','superseded')),
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    activated_at TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS model_trace_banks_single_active
+    ON model_trace_banks (is_active) WHERE is_active = TRUE`);
+  await db.query(`CREATE INDEX IF NOT EXISTS model_trace_banks_created
+    ON model_trace_banks (created_at DESC)`);
 }
 
 async function ensureModelTraceUsageIndex(client) {

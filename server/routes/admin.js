@@ -31,6 +31,7 @@ router.use(require('./admin/claude-login'));
 router.use(require('./admin/federated-login'));
 router.use(require('./admin/agent-web'));
 router.use(require('./admin/benchmark-ranking-settings'));
+router.use(require('./admin/model-trace-bank'));
 router.use(require('./admin/retention'));
 router.use(require('./admin/feishu'));
 router.use(require('./admin/redemption'));

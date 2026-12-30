@@ -18,8 +18,13 @@ function waitForRetry(delay, signal) {
   });
 }
 
-async function analyze(outputs) {
-  const worker = new Worker(path.join(__dirname, 'model-trace-worker.js'), { workerData: { outputs }, resourceLimits: { maxOldGenerationSizeMb: 128 } });
+async function analyze(outputs, version = 'bundled', bankData = null) {
+  const workerData = { outputs, version };
+  if (bankData?.bankText && bankData?.detectorBytes) {
+    workerData.bankText = bankData.bankText;
+    workerData.detectorBytes = Buffer.from(bankData.detectorBytes);
+  }
+  const worker = new Worker(path.join(__dirname, 'model-trace-worker.js'), { workerData, resourceLimits: { maxOldGenerationSizeMb: 128 } });
   let timer;
   try {
     return await new Promise((resolve, reject) => {
@@ -34,7 +39,7 @@ async function analyze(outputs) {
   }
 }
 
-function createRunner({ store, loadCore, transport, score = analyze }) {
+function createRunner({ store, loadCore, loadBankData, transport, score = analyze }) {
   const queue = [];
   const running = new Map();
   let stopped = false;
@@ -78,8 +83,9 @@ function createRunner({ store, loadCore, transport, score = analyze }) {
     const job = await store.claim(id);
     if (!job) return;
     const outputs = [];
+    const versionSnapshot = job.version || 'bundled';
     try {
-      const core = await loadCore();
+      const core = await loadCore(versionSnapshot);
       const challenges = core.generateChallenges(3);
       for (let index = 0; index < challenges.length; index++) {
         if (stopped || controller.signal.aborted) break;
@@ -123,7 +129,11 @@ function createRunner({ store, loadCore, transport, score = analyze }) {
         if (settlement.recovered || controller.signal.aborted || diagnostic.definite_rejection) break;
       }
       if (stopped) return;
-      let result = outputs.length ? await score(outputs) : null;
+      let result = null;
+      if (outputs.length) {
+        const bankData = typeof loadBankData === 'function' ? await loadBankData(versionSnapshot) : null;
+        result = await score(outputs, versionSnapshot, bankData);
+      }
       if (result) result = { ...result, model_ranking: result.results, bank_version: job.version.algorithm_version, version: job.version };
       const status = controller.signal.aborted ? 'interrupted' : outputs.length === 3 ? 'completed' : outputs.length ? 'partial' : 'failed';
       await retrySettlement(id, () => store.finish(id, status, result, outputs.length ? null : '没有可用回答'));

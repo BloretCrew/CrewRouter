@@ -8,8 +8,8 @@
   "license": "MIT",
   "files": {
     "fingerprint-core.mjs": {
-      "sha256": "41f781085d56d66022d228c25e6c0077b3c7321c9ba8d16c1b8f5195fb1ed453",
-      "bytes": 21100
+      "sha256": "cc44ae1e446f7d1ebde9c63aab9853b80f2cd618d45ce6e42da1c02532be2099",
+      "bytes": 21101
     },
     "challenge-browser.mjs": {
       "sha256": "a497e6a6817524feda485c642ab2cd0b042225eb00160455d430553ffc7427ea",

@@ -14,11 +14,15 @@ async function main() {
   const metadata = JSON.parse(fs.readFileSync(path.join(vendor, 'metadata.json'), 'utf8'));
   let bankText = fs.readFileSync(path.join(vendor, 'data/unified_bank.json'), 'utf8');
   const detector = fs.readFileSync(path.join(vendor, 'data/shared_detector.bin'));
+  let currentAssetVersion = 'v1';
+  let currentMetadata = { ...metadata, source_commit: '', source: 'npm:lmfpd-data@fixture' };
+  const requested = [];
   const nodes = [{ value: Array(300).fill('123').join(' ') }, { value: '' }, { value: '' }];
   const counts = Array.from({ length: 3 }, () => ({ textContent: '' }));
   const resultNode = {};
   const context = vm.createContext({
-    sharedFingerprint: fingerprint, sharedGenerator: generator, metadata, bankSummary: undefined, corePromise: undefined,
+    API: '/api/user/model-trace',
+    sharedFingerprint: fingerprint, sharedGenerator: generator, metadata, bankSummary: undefined, corePromise: undefined, corePromiseVersion: '',
     Uint8Array, TextEncoder, crypto: require('node:crypto').webcrypto,
     challenges: Array.from({ length: 3 }, () => ({ expected_count: 300 })),
     tr: value => value,
@@ -28,7 +32,13 @@ async function main() {
       getElementById: () => resultNode,
       querySelectorAll: selector => selector === '[data-trace-answer]' ? nodes : counts,
     },
-    fetch: async url => ({ ok: true, text: async () => url.endsWith('metadata.json') ? JSON.stringify(metadata) : bankText, arrayBuffer: async () => detector.buffer.slice(detector.byteOffset, detector.byteOffset + detector.byteLength) }),
+    fetch: async url => {
+      requested.push(String(url));
+      if (String(url) === '/api/user/model-trace/bank') {
+        return { ok: true, json: async () => ({ asset_version: currentAssetVersion, asset_base_url: `/api/user/model-trace/assets/${currentAssetVersion}`, candidates: [], candidate_count: 83 }) };
+      }
+      return { ok: true, text: async () => url.endsWith('metadata.json') ? JSON.stringify(currentMetadata) : bankText, arrayBuffer: async () => detector.buffer.slice(detector.byteOffset, detector.byteOffset + detector.byteLength) };
+    },
   });
   function extract(start, end) {
     const from = source.indexOf(start);
@@ -36,22 +46,41 @@ async function main() {
     assert.ok(from >= 0 && to > from, `Missing contract function: ${start}`);
     return source.slice(from, to);
   }
-  const coreSource = extract('async function core()', 'let corePromise;')
-    .replace("import('/vendor/modeltrace/fingerprint-core.mjs')", 'Promise.resolve(sharedFingerprint)')
-    .replace("import('/vendor/modeltrace/challenge-browser.mjs')", 'Promise.resolve(sharedGenerator)');
+  const coreSource = extract('async function traceRuntime()', 'async function generate()')
+    .replace(/import\(\/\* webpackIgnore: true \*\/ `\$\{base\}\/fingerprint-core\.mjs`\)/g, 'Promise.resolve(sharedFingerprint)')
+    .replace(/import\(\/\* webpackIgnore: true \*\/ `\$\{base\}\/challenge-browser\.mjs`\)/g, 'Promise.resolve(sharedGenerator)');
   vm.runInContext(extract('function ranking(', 'function best(') + extract('function resultHTML(', 'function taskHTML(') + coreSource + extract('async function analyze()', 'async function page()'), context);
   const library = await vm.runInContext('core()', context);
   assert.equal(library.analyzeGlobalOutputs, fingerprint.analyzeGlobalOutputs);
   assert.equal(library.metadata.bank_hash, metadata.bank_hash);
+  assert.equal(library.assetVersion, 'v1');
+  assert.ok(requested.includes('/api/user/model-trace/assets/v1/data/unified_bank.json'));
+  assert.ok(requested.includes('/api/user/model-trace/assets/v1/metadata.json'));
+  assert.ok(requested.includes('/api/user/model-trace/assets/v1/data/shared_detector.bin'));
+  assert.equal(requested.includes('/vendor/modeltrace/data/unified_bank.json'), false, 'uses versioned asset URL');
+
+  // 活动版本切换后重新获取版本信息并加载新版本资源。
+  currentAssetVersion = 'v2';
+  const switched = await vm.runInContext('core()', context);
+  assert.equal(switched.assetVersion, 'v2');
+  assert.ok(requested.includes('/api/user/model-trace/assets/v2/data/unified_bank.json'));
+  assert.ok(requested.includes('/api/user/model-trace/assets/v2/metadata.json'));
+
+  const resetCore = () => vm.runInContext('corePromise = undefined; corePromiseVersion = "";', context);
   bankText = '{}';
+  resetCore();
   await assert.rejects(vm.runInContext('core()', context), /schema/);
   bankText = fs.readFileSync(path.join(vendor, 'data/unified_bank.json'), 'utf8');
   bankText += ' ';
+  resetCore();
   await assert.rejects(vm.runInContext('core()', context), /校验失败/);
   bankText = bankText.slice(0, -1);
   detector[detector.length - 1] ^= 1;
+  resetCore();
   await assert.rejects(vm.runInContext('core()', context), /校验失败/);
   detector[detector.length - 1] ^= 1;
+  currentMetadata = metadata;
+  resetCore();
   await vm.runInContext('analyze()', context);
   assert.match(resultNode.html, /候选模型排行/);
   assert.match(resultNode.html, /未生成排名/);
@@ -90,7 +119,18 @@ async function main() {
   assert.match(styles, /\.trace-dialog-head/, 'model trace dialog has a structured header');
   assert.match(styles, /\.trace-progress/, 'model trace dialog styles the progress track');
   assert.match(styles, /\.trace-probe\b/, 'model trace dialog styles probe rows');
-  console.log('ModelTrace UI contract: PASS; shared core, validated bank loading, manual analyze argument order, results/display_name/profile_similarity, metadata/summary versions, input bounds, UUID fallback and glass dialog structure; no model calls.');
+  const adminHtml = fs.readFileSync(path.resolve(__dirname, '../../public/pages/admin.html'), 'utf8');
+  const bankConfig = fs.readFileSync(path.resolve(__dirname, '../../public/js/model-trace-bank-config.js'), 'utf8');
+  for (const id of ['modelTraceBankSettingsSection', 'modelTraceBankActiveVersion', 'modelTraceBankCandidateCount', 'modelTraceBankAutoEnabled', 'modelTraceBankIntervalInput', 'modelTraceBankSaveBtn', 'modelTraceBankCheckBtn', 'modelTraceBankVersions', 'modelTraceBankStatus']) {
+    assert.ok(adminHtml.includes(`id="${id}"`), `admin settings contains #${id}`);
+  }
+  assert.ok(adminHtml.includes('/js/model-trace-bank-config.js'), 'admin loads fingerprint bank settings script');
+  assert.match(bankConfig, /\/api\/admin\/model-trace\/bank\/status/);
+  assert.match(bankConfig, /\/api\/admin\/model-trace\/bank\/config/);
+  assert.match(bankConfig, /\/api\/admin\/model-trace\/bank\/check/);
+  assert.match(bankConfig, /\/api\/admin\/model-trace\/bank\/activate/);
+  assert.match(bankConfig, /data-model-trace-bank-activate/);
+  console.log('ModelTrace UI contract: PASS; versioned asset loading, active version switch, hash validation failure, manual analyze, results/display_name/profile_similarity, metadata/summary versions, input bounds, UUID fallback, glass dialog and admin bank settings controls; no model calls.');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -40,6 +40,7 @@ try {
 } catch (_) { /* Storage may be unavailable. */ }
 let timer, syncPromise, syncError = '', dialog, dialogState, epoch = 0, targets = [], bankSummary;
 let pageNumber = 1, historyEpoch = 0, challenges = [], manualDirty = false, pageInitialized = false;
+let corePromise, corePromiseVersion = '';
 
 async function request(path, body) {
   const headers = {};
@@ -401,28 +402,62 @@ async function history(page = pageNumber) {
     put(root, `${rows.map(taskHTML).join('') || `<p>${esc(tr('暂无检测历史。打开目标不会自动创建任务。'))}</p>`}<div class="trace-actions">${button('previous', t('上一页'), pageNumber === 1 ? 'disabled' : '')}<span>${pageNumber}</span>${button('next', t('下一页'), more ? '' : 'disabled')}${button('history', t('刷新历史'))}</div>`);
   } catch (error) { if (seq === historyEpoch) put(root, `<p class="trace-error">${esc(error.message)}</p>${button('history', t('重新查询'))}`); }
 }
-async function core() {
-  const [fingerprint, generator, response, metadataResponse, detectorResponse] = await Promise.all([import('/vendor/modeltrace/fingerprint-core.mjs'), import('/vendor/modeltrace/challenge-browser.mjs'), fetch('/vendor/modeltrace/data/unified_bank.json', { credentials: 'same-origin' }), fetch('/vendor/modeltrace/metadata.json', { credentials: 'same-origin' }), fetch('/vendor/modeltrace/data/shared_detector.bin', { credentials: 'same-origin' })]);
-  if (!response.ok || !metadataResponse.ok || !detectorResponse.ok) throw new Error(tr('指纹库加载失败'));
-  const bankText = await response.text();
-  const bank = fingerprint.parseBankJson(bankText);
-  const metadataText = await metadataResponse.text();
-  if (metadataText.length > 16384) throw new Error(tr('无效指纹库版本信息'));
-  const metadata = JSON.parse(metadataText);
-  if (metadata.schema !== 'crewrouter-modeltrace-metadata-v1' || typeof metadata.algorithm_version !== 'string' || !metadata.algorithm_version || metadata.algorithm_version.length > 256 || !/^[a-f0-9]{40}$/.test(metadata.source_commit || '') || !/^[a-f0-9]{64}$/.test(metadata.bank_hash || '')) throw new Error(tr('无效指纹库版本信息'));
-  const detectorBytes = new Uint8Array(await detectorResponse.arrayBuffer());
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', detectorBytes)), byte => byte.toString(16).padStart(2, '0')).join('');
-  const bankDigest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bankText))), byte => byte.toString(16).padStart(2, '0')).join('');
-  if (digest !== metadata.detector_hash || bankDigest !== metadata.bank_hash) throw new Error(tr('指纹库校验失败'));
-  fingerprint.attachDetector(bank, detectorBytes);
-  return { ...fingerprint, ...generator, bank, metadata };
+async function traceRuntime() {
+  try {
+    const response = await fetch(`${API}/bank`, { credentials: 'same-origin', cache: 'no-store' });
+    if (response.ok) {
+      const summary = await response.json();
+      if (summary && typeof summary.asset_base_url === 'string' && summary.asset_base_url) {
+        return {
+          version: String(summary.asset_version || 'bundled'),
+          base: summary.asset_base_url.replace(/\/+$/, ''),
+          summary
+        };
+      }
+    }
+  } catch (_) { /* 资源接口不可用时回退到同源内置静态资源 */ }
+  return { version: 'bundled', base: '/vendor/modeltrace', summary: null };
 }
-let corePromise;
+async function core() {
+  const runtime = await traceRuntime();
+  if (corePromise && corePromiseVersion === runtime.version) return corePromise;
+  const base = runtime.base;
+  corePromiseVersion = runtime.version;
+  corePromise = (async () => {
+    const [fingerprint, generator, response, metadataResponse, detectorResponse] = await Promise.all([
+      import(/* webpackIgnore: true */ `${base}/fingerprint-core.mjs`),
+      import(/* webpackIgnore: true */ `${base}/challenge-browser.mjs`),
+      fetch(`${base}/data/unified_bank.json`, { credentials: 'same-origin' }),
+      fetch(`${base}/metadata.json`, { credentials: 'same-origin' }),
+      fetch(`${base}/data/shared_detector.bin`, { credentials: 'same-origin' })
+    ]);
+    if (!response.ok || !metadataResponse.ok || !detectorResponse.ok) throw new Error(tr('指纹库加载失败'));
+    const bankText = await response.text();
+    const bank = fingerprint.parseBankJson(bankText);
+    const metadataText = await metadataResponse.text();
+    if (metadataText.length > 16384) throw new Error(tr('无效指纹库版本信息'));
+    const metadata = JSON.parse(metadataText);
+    if (metadata.schema !== 'crewrouter-modeltrace-metadata-v1' || typeof metadata.algorithm_version !== 'string' || !metadata.algorithm_version || metadata.algorithm_version.length > 256
+        || !/^[a-f0-9]{64}$/.test(metadata.bank_hash || '') || !/^[a-f0-9]{64}$/.test(metadata.detector_hash || '')
+        || (metadata.source_commit !== undefined && metadata.source_commit !== '' && !/^[a-f0-9]{40}$/.test(metadata.source_commit))) throw new Error(tr('无效指纹库版本信息'));
+    const detectorBytes = new Uint8Array(await detectorResponse.arrayBuffer());
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', detectorBytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+    const bankDigest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bankText))), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (digest !== metadata.detector_hash || bankDigest !== metadata.bank_hash) throw new Error(tr('指纹库校验失败'));
+    fingerprint.attachDetector(bank, detectorBytes);
+    return { ...fingerprint, ...generator, bank, metadata, assetVersion: runtime.version };
+  })().catch(error => {
+    corePromise = undefined;
+    corePromiseVersion = '';
+    throw error;
+  });
+  return corePromise;
+}
 async function generate() {
   if (manualDirty && !await Dialog.confirm(tr('重新生成挑战'), tr('这会清空已粘贴的回答，是否继续？'))) return;
   const root = document.getElementById('modelTraceChallenges');
   try {
-    const library = await (corePromise ||= core().catch(error => { corePromise = null; throw error; }));
+    const library = await core();
     challenges = library.generateChallenges();
     if (!Array.isArray(challenges)) challenges = challenges.challenges || [];
     put(root, challenges.slice(0, 3).map((challenge, index) => `<section class="blora-card trace-challenge" data-variant="flat"><h3>${esc(tr('挑战'))} ${index + 1} · ${esc(tr('目标数字数量'))} ${esc(challenge.expected_count ?? challenge.target_count ?? challenge.count ?? '—')}</h3><pre>${esc(challenge.prompt || challenge.text || challenge)}</pre>${button('copy', t('复制挑战'), `data-index="${index}"`)}<label>${esc(tr('完整回答'))}<textarea class="blora-textarea" data-trace-answer="${index}" maxlength="65536" rows="6" placeholder="${esc(tr('粘贴模型的完整原始回答，支持代码块与文字'))}"></textarea></label><small data-trace-count="${index}"></small></section>`).join(''));
@@ -433,7 +468,7 @@ async function generate() {
 async function analyze() {
   const root = document.getElementById('modelTraceManualResult');
   try {
-    const library = await (corePromise ||= core().catch(error => { corePromise = null; throw error; }));
+    const library = await core();
     const outputs = [...document.querySelectorAll('[data-trace-answer]')].map(node => node.value);
     if (outputs.some(text => text.length > 65536)) throw new Error(tr('单份回答不得超过 65536 字符'));
     if (!outputs.some(text => text.trim())) throw new Error(tr('请先粘贴至少一份完整回答'));
@@ -458,7 +493,7 @@ async function page() {
     bankSummary = await request('/bank');
     const summary = bankSummary;
     const readable = (value) => value == null ? '—' : typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key}: ${typeof item === 'object' ? JSON.stringify(item) : item}`).join('\n') : String(value);
-    put(document.getElementById('modelTraceBank'), `<p>${esc(tr('候选覆盖范围'))}：${esc(summary.model_count ?? summary.candidate_count ?? summary.candidates?.length ?? (Array.isArray(summary.models) ? summary.models.length : '—'))} · ${esc(tr('指纹库版本'))}：${esc(summary.bank_version || summary.version || summary.bank_hash || '—')}<br>${esc(tr('数据来源'))}：${esc(readable(summary.source_repository || summary.source || 'ModelTrace'))}</p><pre class="trace-bank-declaration">${esc(tr('采集环境'))}：${esc(readable(summary.environment || summary.collection_declaration || tr('见上游元数据')))}</pre>`);
+    put(document.getElementById('modelTraceBank'), `<p>${esc(tr('候选覆盖范围'))}：${esc(summary.model_count ?? summary.candidate_count ?? summary.candidates?.length ?? (Array.isArray(summary.models) ? summary.models.length : '—'))} · ${esc(tr('指纹库版本'))}：${esc(summary.bank_version || summary.version || summary.bank_hash || '—')}${summary.built_at ? ` · ${esc(tr('数据更新时间'))}：${esc(summary.built_at)}` : ''}<br>${esc(tr('数据来源'))}：${esc(readable(summary.source_repository || summary.source || 'ModelTrace'))}</p><pre class="trace-bank-declaration">${esc(tr('采集环境'))}：${esc(readable(summary.environment || summary.collection_declaration || tr('见上游元数据')))}</pre>`);
   } catch (error) { put(document.getElementById('modelTraceBank'), `<p class="trace-error">${esc(error.message)} ${button('bank', t('重新查询'))}</p>`); }
 }
 async function dispatch(event) {

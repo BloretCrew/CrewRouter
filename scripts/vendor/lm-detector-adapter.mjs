@@ -2,7 +2,7 @@ import { parseNumbers as parse } from './fingerprint-core.js';
 import { decodeDetector } from './detector-codec.ts';
 import { analyzeSharedOutputs, supportsSharedDetector } from './shared-detector.ts';
 
-export const LIMITS = Object.freeze({ maxTextChars: 65536, maxBankBytes: 262144, maxDetectorBytes: 8388608 });
+export const LIMITS = Object.freeze({ maxTextChars: 65536, maxBankBytes: 262144, maxDetectorBytes: 33554432 });
 const detectors = new WeakMap();
 
 export function parseNumbers(text) {

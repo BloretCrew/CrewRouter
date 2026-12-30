@@ -382,7 +382,7 @@ function analyzeSharedOutputs(outputs, bank, artifact, options = {}) {
 }
 
 // <stdin>
-var LIMITS = Object.freeze({ maxTextChars: 65536, maxBankBytes: 262144, maxDetectorBytes: 8388608 });
+var LIMITS = Object.freeze({ maxTextChars: 65536, maxBankBytes: 262144, maxDetectorBytes: 33554432 });
 var detectors = /* @__PURE__ */ new WeakMap();
 function parseNumbers2(text) {
   if (typeof text !== "string" || text.length > LIMITS.maxTextChars) throw new TypeError("\u56DE\u7B54\u5FC5\u987B\u662F\u6709\u754C\u5B57\u7B26\u4E32");

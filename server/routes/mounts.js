@@ -41,6 +41,7 @@ const REAL_MOUNTS = [
   { id: 'api', mount: '/api', module: './api', feature: 'gateway', runtime: 'index', sameInstance: 'api-core' },
   { id: 'admin', mount: '/api/admin', module: './admin', feature: 'management', runtime: 'index' },
   { id: 'admin-model-library', mount: '/api/admin', module: './admin-model-library', feature: 'management', runtime: 'nested', parent: 'admin' },
+  { id: 'admin-model-trace-bank', mount: '/api/admin', module: './admin/model-trace-bank', feature: 'management', runtime: 'nested', parent: 'admin' },
   { id: 'admin-oauth-clients', mount: '/api/admin/oauth-clients', module: './admin-oauth-clients', feature: 'management', runtime: 'index' },
   { id: 'admin-popup-notices', mount: '/api/admin', module: './admin-popup-notices', feature: 'management', runtime: 'index' },
   { id: 'admin-custom-instructions', mount: '/api/admin', module: './admin-custom-instructions', feature: 'management', runtime: 'index' },

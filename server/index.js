@@ -857,6 +857,11 @@ async function startServer(options = {}) {
       } catch (err) {
         Logger.warn(`[插件商店更新检测] 启动失败: ${err.message}`);
       }
+      try {
+        require('./utils/model-trace-bank-sync').startBankSyncScheduler();
+      } catch (err) {
+        Logger.warn(`[模型指纹库自动更新] 调度器启动失败: ${err.message}`);
+      }
 
       try {
         const { startQuotaScheduler } = require('./utils/provider-quota');
@@ -1025,6 +1030,7 @@ function stopServer() {
     stopLoadedModule('./utils/message-analysis-store', 'stopMessageAnalysisWorker'),
     stopLoadedModule('./utils/stats-reporter', 'stopStatsReporter'),
     stopLoadedModule('./utils/plugin-store-updater', 'stop'),
+    stopLoadedModule('./utils/model-trace-bank-sync', 'stopBankSyncScheduler'),
     stopLoadedModule('./utils/updater', 'stop'),
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
     stopLoadedModule('./utils/hook-notify', 'stopHookNotifyDigestScheduler'),
