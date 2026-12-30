@@ -617,7 +617,7 @@ router.get('/me', async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `SELECT password_hash, suspended_at, suspended_until, suspended_reason, suspended_scope,
+      `SELECT password_hash, is_admin, suspended_at, suspended_until, suspended_reason, suspended_scope,
               policy_bypass, policy_bypass_until, api_signature_enabled, api_signature_template,
               cloud_agent_enabled, cloud_agent_mode
          FROM users WHERE id = $1`,
@@ -627,6 +627,10 @@ router.get('/me', async (req, res) => {
       return res.status(401).json({ error: '未登录' });
     }
     const row = result.rows[0];
+    // 每次请求都从数据库刷新管理员身份，避免会话中缓存旧角色。
+    req.session.user.isAdmin = row.is_admin === true;
+    const { resolveProviderManagerAccess } = require('../middleware/auth');
+    const providerAccess = await resolveProviderManagerAccess(req.session.user.isAdmin);
     const needsPasswordSetup = process.env.CR_RUNTIME === 'desktop-local'
       ? false
       : isPasswordMissing(row.password_hash);
@@ -650,10 +654,12 @@ router.get('/me', async (req, res) => {
       // 云端 Agent 授权：管理员开通后控制台才允许展示云端 Agent 入口。
       cloudAgentEnabled: row.cloud_agent_enabled === true,
       cloudAgentMode: row.cloud_agent_mode === 'sandbox' ? 'sandbox' : 'light',
+      // 系统供应商管理能力（Team 管理员或 personal/desktop-local provider manager）
+      providerManager: providerAccess.providerManager === true,
     });
   } catch (error) {
     Logger.error('[me] 错误:', error);
-    res.json({ ...req.session.user, needsPasswordSetup: !!req.session.user.needsPasswordSetup });
+    res.json({ ...req.session.user, needsPasswordSetup: !!req.session.user.needsPasswordSetup, providerManager: false });
   }
 });
 

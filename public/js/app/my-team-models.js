@@ -425,51 +425,347 @@
       }
     },
 
+    _canManageSystemProviders() {
+      if (this.user?.providerManager === true) return true;
+      if (this.user?.providerManager === false) return false;
+      return !!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local');
+    },
+
+    async refreshProviderManagerCapability() {
+      try {
+        const res = await fetch('/auth/me', { credentials: 'same-origin' });
+        if (res.ok) {
+          this.user = await res.json();
+          this.checkAdminStatus?.();
+        }
+      } catch (_) { /* keep previous state */ }
+    },
+
+    async _ensureProviderEditorLogic() {
+      if (window.ProviderEditorLogic) return;
+      await new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-provider-editor-script="/js/provider-editor/logic.js"]');
+        if (existing) {
+          if (existing.dataset.loaded === 'true') return resolve();
+          existing.addEventListener('load', resolve, { once: true });
+          existing.addEventListener('error', reject, { once: true });
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = '/js/provider-editor/logic.js?v=provider-editor-1';
+        script.dataset.providerEditorScript = '/js/provider-editor/logic.js';
+        script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+        script.onerror = () => reject(new Error('加载失败: /js/provider-editor/logic.js'));
+        document.body.appendChild(script);
+      });
+    },
+
+    async _ensureProviderEditorAssets() {
+      if (window.ProviderEditor && window.ProviderEditorLogic) return;
+      if (!document.querySelector('link[data-provider-editor-css]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = '/css/provider-editor.css?v=provider-editor-1';
+        link.dataset.providerEditorCss = 'true';
+        document.head.appendChild(link);
+      }
+      if (window.CrewShell?.ensurePageAssets) {
+        try { await window.CrewShell.ensurePageAssets('personal', 'providerEditor'); } catch (_) { /* fallback below */ }
+      }
+      const loadScript = src => new Promise((resolve, reject) => {
+        const existing = document.querySelector(`script[data-provider-editor-script="${src}"]`);
+        if (existing) {
+          if (existing.dataset.loaded === 'true') return resolve();
+          existing.addEventListener('load', resolve, { once: true });
+          existing.addEventListener('error', reject, { once: true });
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = src;
+        script.dataset.providerEditorScript = src;
+        script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+        script.onerror = () => reject(new Error(`加载失败: ${src}`));
+        document.body.appendChild(script);
+      });
+      if (!window.ProviderEditorLogic) await loadScript('/js/provider-editor/logic.js');
+      if (!window.ProviderEditor) await loadScript('/js/provider-editor/index.js');
+    },
+
+    async openSystemProviderEditor(options = {}) {
+      if (!this._canManageSystemProviders()) {
+        this.showToast(t('无权限编辑系统供应商'), 'error');
+        return null;
+      }
+      try {
+        await this._ensureProviderEditorAssets();
+      } catch (error) {
+        this.showToast(t('编辑器加载失败，请刷新重试'), 'error');
+        return null;
+      }
+      if (!window.ProviderEditor) {
+        this.showToast(t('编辑器加载失败，请刷新重试'), 'error');
+        return null;
+      }
+      const refresh = async () => {
+        await Promise.allSettled([
+          this.loadModelLibrary?.(),
+          this.loadMyProvidersPage?.(),
+          this.loadMyTeamModels?.(),
+        ]);
+      };
+      return window.ProviderEditor.open({
+        providerId: options.providerId,
+        draft: options.draft,
+        getHeaders: (extra) => typeof this._csrfHeaders === 'function' ? this._csrfHeaders(extra) : Promise.resolve(extra),
+        showToast: (message, type) => this.showToast(message, type),
+        onAuthError: async (status) => {
+          await this.refreshProviderManagerCapability();
+          this.showToast(status === 401 ? t('登录已失效，请重新登录') : t('无权限操作供应商'), 'error');
+        },
+        onSaved: async (providerId, data, meta) => {
+          await refresh();
+          if (meta?.created && typeof options.onCreated === 'function') await options.onCreated(providerId, data, meta);
+          else if (typeof options.onUpdated === 'function') await options.onUpdated(providerId, data, meta);
+        },
+      });
+    },
+
     async showQuickAddSystemProviderDialog() {
-      if (!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') || this._quickAddSystemProviderDialog) return;
+      if (!this._canManageSystemProviders() || this._quickAddSystemProviderDialog) return;
+      if (!document.querySelector('link[data-provider-editor-css]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = '/css/provider-editor.css?v=provider-editor-1';
+        link.dataset.providerEditorCss = 'true';
+        document.head.appendChild(link);
+      }
+      try { await this._ensureProviderEditorLogic(); } catch (_) { /* duplicate hint is best effort */ }
       const clipboardPromise = navigator.clipboard?.readText
         ? navigator.clipboard.readText().catch(() => '')
         : Promise.resolve('');
       const modal = Dialog.showModal({
         title: t('快速添加供应商到系统'),
         content: `
-          <p style="color:var(--muted-foreground);font-size:13px;line-height:1.5;">${escapeHtml(t(this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local' ? t('粘贴供应商接入信息。继续后会用你的 CrewRouter Key 当前模型解析，并添加供应商。') : t('粘贴供应商接入信息。继续后会用你的 CrewRouter Key 当前模型解析，并添加为系统供应商。')))}</p>
-          <textarea id="quickAddProviderText" class="blora-input" rows="8" placeholder="${escapeHtml(t('例如名称、Base URL、API Key，或一段配置、curl、环境变量'))}" style="width:100%;box-sizing:border-box;resize:vertical;min-height:160px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px;line-height:1.5;"></textarea>
-          <p id="quickAddProviderError" role="alert" style="display:none;color:var(--destructive);font-size:13px;"></p>
+          <div class="qa-wizard" data-qa-root>
+            <div class="qa-tabs" role="tablist">
+              <button type="button" class="blora-button" data-variant="primary" data-qa-mode="paste" role="tab">${escapeHtml(t('粘贴解析'))}</button>
+              <button type="button" class="blora-button" data-variant="secondary" data-qa-mode="lookup" role="tab">${escapeHtml(t('从列表选择'))}</button>
+              <button type="button" class="blora-button" data-variant="secondary" data-qa-mode="manual" role="tab">${escapeHtml(t('手动填写'))}</button>
+            </div>
+            <div data-qa-pane="paste">
+              <p style="color:var(--muted-foreground);font-size:13px;line-height:1.5;">${escapeHtml(t(this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local' ? t('粘贴供应商接入信息，先解析预览再保存。') : t('粘贴供应商接入信息，先解析预览再保存为系统供应商。')))}</p>
+              <textarea id="quickAddProviderText" class="blora-input" rows="8" placeholder="${escapeHtml(t('例如名称、Base URL、API Key，或一段配置、curl、环境变量'))}" style="width:100%;box-sizing:border-box;resize:vertical;min-height:150px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px;line-height:1.5;"></textarea>
+              <p id="quickAddProviderError" role="alert" style="display:none;color:var(--destructive);font-size:13px;"></p>
+            </div>
+            <div data-qa-pane="lookup" hidden>
+              <input type="search" id="quickAddProviderSearch" class="input" placeholder="${escapeHtml(t('搜索供应商名称或 Base URL...'))}" style="width:100%;box-sizing:border-box;">
+              <div id="quickAddProviderList" class="qa-lookup-list"></div>
+            </div>
+            <div data-qa-pane="preview" hidden>
+              <div id="quickAddDuplicates" class="qa-duplicates" hidden></div>
+              <div class="qa-form-grid">
+                <label class="qa-field qa-span-2"><span>${escapeHtml(t('供应商名称'))}</span><input type="text" id="quickAddName" class="input"></label>
+                <label class="qa-field qa-span-2"><span>Base URL</span><input type="text" id="quickAddBaseUrl" class="input" placeholder="https://api.openai.com/v1"></label>
+                <label class="qa-field"><span>${escapeHtml(t('API 格式'))}</span><select id="quickAddFormat" class="input"><option value="openai">Chat Completions</option><option value="responses">Responses</option><option value="anthropic">Anthropic Messages</option><option value="gemini">Gemini (generateContent)</option></select></label>
+                <label class="qa-field"><span>API Key</span><input type="password" id="quickAddApiKey" class="input" autocomplete="new-password" placeholder="${escapeHtml(t('可留空，保存后稍后补全'))}"></label>
+                <label class="qa-field qa-span-2"><span>${escapeHtml(t('模型列表 URL（可选）'))}</span><input type="text" id="quickAddModelsUrl" class="input" placeholder="/v1/models"></label>
+                <label class="qa-field qa-span-2"><span>${escapeHtml(t('备注（可选）'))}</span><input type="text" id="quickAddNotes" class="input"></label>
+              </div>
+              <p id="quickAddPreviewError" role="alert" style="display:none;color:var(--destructive);font-size:13px;"></p>
+            </div>
+          </div>
         `,
         footer: `
           <button type="button" class="blora-button" data-variant="outline" id="quickAddProviderCancel">${escapeHtml(t('取消'))}</button>
-          <button type="button" class="blora-button" data-variant="primary" id="quickAddProviderContinue">${escapeHtml(t('继续'))}</button>
+          <button type="button" class="blora-button" data-variant="secondary" id="quickAddProviderBack" hidden>${escapeHtml(t('上一步'))}</button>
+          <button type="button" class="blora-button" data-variant="secondary" id="quickAddProviderAdvanced" hidden>${escapeHtml(t('高级编辑'))}</button>
+          <button type="button" class="blora-button" data-variant="primary" id="quickAddProviderContinue">${escapeHtml(t('解析并预览'))}</button>
+          <button type="button" class="blora-button" data-variant="primary" id="quickAddProviderSave" hidden>${escapeHtml(t('保存并选择模型'))}</button>
         `,
-        width: 560
+        width: 640
       });
       this._quickAddSystemProviderDialog = modal;
       modal.promise.finally(() => {
         if (this._quickAddSystemProviderDialog === modal) this._quickAddSystemProviderDialog = null;
       });
       const root = modal.element;
-      const input = root.querySelector('#quickAddProviderText');
-      const errorEl = root.querySelector('#quickAddProviderError');
-      const cancelBtn = root.querySelector('#quickAddProviderCancel');
-      const continueBtn = root.querySelector('#quickAddProviderContinue');
+      const find = id => root.querySelector(`#${id}`);
+      const input = find('quickAddProviderText');
+      const errorEl = find('quickAddProviderError');
+      const previewErrorEl = find('quickAddPreviewError');
+      const cancelBtn = find('quickAddProviderCancel');
+      const backBtn = find('quickAddProviderBack');
+      const advancedBtn = find('quickAddProviderAdvanced');
+      const continueBtn = find('quickAddProviderContinue');
+      const saveBtn = find('quickAddProviderSave');
+      const duplicatesEl = find('quickAddDuplicates');
+      const searchInput = find('quickAddProviderSearch');
+      const listEl = find('quickAddProviderList');
+      const fields = {
+        name: find('quickAddName'),
+        base_url: find('quickAddBaseUrl'),
+        format: find('quickAddFormat'),
+        api_key: find('quickAddApiKey'),
+        models_url: find('quickAddModelsUrl'),
+        notes: find('quickAddNotes'),
+      };
       let busy = false;
       let activeController = null;
-      root.addEventListener('blora-before-close', (event) => {
-        if (busy) event.preventDefault();
-      });
+      let mode = 'paste';
+      let step = 'input';
+      let lookupLoaded = false;
+      let lookupProviders = [];
+      let uncertain = false;
       const setModalLock = (locked) => {
         root.setAttribute('close-on-outside-click', locked ? 'false' : 'true');
         root.setAttribute('close-on-escape', locked ? 'false' : 'true');
       };
-      const showError = (message) => {
-        if (!errorEl.isConnected) {
+      const showError = (message, target = errorEl) => {
+        if (!target?.isConnected) {
           if (message) this.showToast(message, 'error');
           return;
         }
-        errorEl.textContent = message || '';
-        errorEl.style.display = message ? 'block' : 'none';
+        target.textContent = message || '';
+        target.style.display = message ? 'block' : 'none';
       };
-      // 先聚焦输入框，再异步回填剪贴板内容（Safari 剪贴板授权提示会挂起 readText Promise）
+      const readPreviewValues = () => ({
+        name: fields.name.value.trim(),
+        base_url: fields.base_url.value.trim(),
+        format: fields.format.value,
+        api_key: fields.api_key.value.trim(),
+        models_url: fields.models_url.value.trim(),
+        notes: fields.notes.value.trim(),
+      });
+      const writePreviewValues = (draft = {}) => {
+        fields.name.value = draft.name || '';
+        fields.base_url.value = draft.base_url || '';
+        fields.format.value = draft.format || 'openai';
+        fields.api_key.value = draft.api_key || '';
+        fields.models_url.value = draft.models_url || '';
+        fields.notes.value = draft.notes || '';
+      };
+      const setMode = (next) => {
+        mode = next;
+        root.querySelectorAll('[data-qa-mode]').forEach(btn => {
+          const active = btn.dataset.qaMode === next;
+          btn.dataset.variant = active ? 'primary' : 'secondary';
+          btn.setAttribute('aria-selected', String(active));
+        });
+        root.querySelectorAll('[data-qa-pane]').forEach(pane => { pane.hidden = pane.dataset.qaPane !== next; });
+        if (next === 'manual') {
+          writePreviewValues({});
+          setStep('preview');
+        } else {
+          setStep('input');
+        }
+      };
+      const setStep = (next) => {
+        step = next;
+        root.querySelectorAll('[data-qa-pane]').forEach(pane => {
+          pane.hidden = pane.dataset.qaPane !== (next === 'preview' ? 'preview' : mode);
+        });
+        backBtn.hidden = next !== 'preview';
+        advancedBtn.hidden = next !== 'preview';
+        continueBtn.hidden = next === 'preview';
+        saveBtn.hidden = next !== 'preview';
+        if (next === 'input') {
+          continueBtn.textContent = mode === 'paste' ? t('解析并预览') : t('下一步');
+          continueBtn.disabled = busy;
+          saveBtn.disabled = false;
+        } else {
+          saveBtn.disabled = busy || uncertain;
+        }
+        showError('', previewErrorEl);
+      };
+      const renderDuplicates = (duplicates = []) => {
+        const items = Array.isArray(duplicates) ? duplicates : [];
+        if (!items.length) {
+          duplicatesEl.hidden = true;
+          duplicatesEl.innerHTML = '';
+          return;
+        }
+        duplicatesEl.hidden = false;
+        duplicatesEl.innerHTML = `<strong>${escapeHtml(t('发现已有相同名称或 Base URL 的供应商'))}</strong><div class="qa-duplicate-list">${items.map(item => `
+          <div class="qa-duplicate-row">
+            <span>${escapeHtml(item.name || item.id)}${item.base_url ? ` · ${escapeHtml(item.base_url)}` : ''}</span>
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-qa-edit-existing="${escapeHtml(String(item.id))}">${escapeHtml(t('编辑已有供应商'))}</button>
+          </div>`).join('')}</div><p class="qa-hint">${escapeHtml(t('继续保存会创建新供应商，不会覆盖已有配置。'))}</p>`;
+      };
+      const checkDuplicates = async () => {
+        if (!window.ProviderEditorLogic) return;
+        try {
+          const res = await fetch('/api/admin/providers?page=1&limit=200', { credentials: 'same-origin' });
+          if (!res.ok) return;
+          const data = await res.json().catch(() => ({}));
+          const providers = Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : []);
+          const found = window.ProviderEditorLogic.findDuplicateProviders(readPreviewValues(), providers);
+          renderDuplicates(found);
+        } catch (_) { /* duplicate hint is best effort */ }
+      };
+      const showPreview = async (draft, duplicates = []) => {
+        writePreviewValues(draft);
+        renderDuplicates(duplicates);
+        setStep('preview');
+        if (!duplicates.length) await checkDuplicates();
+      };
+      const request = async (url, options = {}) => {
+        const method = String(options.method || 'GET').toUpperCase();
+        let headers = options.headers || {};
+        if (method !== 'GET') {
+          headers = typeof this._csrfHeaders === 'function'
+            ? await this._csrfHeaders({ 'Content-Type': 'application/json', ...headers })
+            : { 'Content-Type': 'application/json', ...headers };
+        }
+        return fetch(url, { credentials: 'same-origin', ...options, method, headers });
+      };
+      const renderLookup = (keyword = '') => {
+        const kw = String(keyword || '').trim().toLowerCase();
+        const items = lookupProviders.filter(p => !kw || String(p.name || '').toLowerCase().includes(kw) || String(p.base_url || '').toLowerCase().includes(kw));
+        if (!items.length) {
+          listEl.innerHTML = `<p class="qa-hint">${escapeHtml(t('未找到匹配的供应商，可切换手动填写。'))}</p>`;
+          return;
+        }
+        listEl.innerHTML = items.map(p => `<button type="button" class="qa-lookup-item" data-qa-lookup="${escapeHtml(String(p.id))}"><strong>${escapeHtml(p.name || p.id)}</strong><span>${escapeHtml(p.base_url || '')}</span></button>`).join('');
+      };
+      const loadLookup = async () => {
+        if (lookupLoaded) return;
+        listEl.innerHTML = `<p class="qa-hint">${escapeHtml(t('加载中...'))}</p>`;
+        try {
+          const res = await fetch('/api/admin/providers/lookup-index', { credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || t('加载失败'));
+          lookupProviders = Array.isArray(data.providers) ? data.providers : [];
+          lookupLoaded = true;
+          renderLookup(searchInput.value);
+        } catch (error) {
+          listEl.innerHTML = `<p class="qa-hint" style="color:var(--destructive);">${escapeHtml(error.message || t('加载失败'))}</p>`;
+        }
+      };
+      root.addEventListener('blora-before-close', (event) => {
+        if (busy) event.preventDefault();
+      });
+      root.addEventListener('click', (event) => {
+        const modeBtn = event.target.closest?.('[data-qa-mode]');
+        if (modeBtn && !busy) {
+          setMode(modeBtn.dataset.qaMode);
+          if (modeBtn.dataset.qaMode === 'lookup') loadLookup();
+          return;
+        }
+        const lookupBtn = event.target.closest?.('[data-qa-lookup]');
+        if (lookupBtn && !busy) {
+          const provider = lookupProviders.find(p => String(p.id) === lookupBtn.dataset.qaLookup);
+          if (provider) showPreview({ name: provider.name, base_url: provider.base_url, format: provider.format || 'openai' });
+          return;
+        }
+        const editExisting = event.target.closest?.('[data-qa-edit-existing]');
+        if (editExisting && !busy) {
+          const providerId = editExisting.dataset.qaEditExisting;
+          modal.close();
+          this.openSystemProviderEditor({ providerId });
+        }
+      });
+      fields.name.addEventListener('change', () => { if (step === 'preview') checkDuplicates(); });
+      fields.base_url.addEventListener('change', () => { if (step === 'preview') checkDuplicates(); });
       input.focus();
       clipboardPromise.then((pasted) => {
         if (input.isConnected && !input.value && typeof pasted === 'string' && pasted) input.value = pasted;
@@ -482,8 +778,14 @@
         }
         modal.close();
       });
-      continueBtn.addEventListener('click', async () => {
-        if (busy || continueBtn.disabled) return;
+      backBtn.addEventListener('click', () => {
+        if (busy) return;
+        setMode(mode === 'manual' ? 'paste' : mode);
+        if (mode === 'manual') setMode('paste');
+        else setStep('input');
+      });
+      searchInput.addEventListener('input', () => renderLookup(searchInput.value));
+      const parsePaste = async () => {
         const text = input.value.trim();
         if (!text) {
           showError(t('请粘贴供应商信息'));
@@ -493,7 +795,7 @@
         showError('');
         busy = true;
         setModalLock(true);
-        setButtonLoading(continueBtn, t('解析并添加中...'));
+        setButtonLoading(continueBtn, t('解析中...'));
         input.disabled = true;
         cancelBtn.textContent = t('取消并关闭');
         const controller = new AbortController();
@@ -501,27 +803,18 @@
         let timedOut = false;
         const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 100000);
         try {
-          const headers = typeof this._csrfHeaders === 'function'
-            ? await this._csrfHeaders({ 'Content-Type': 'application/json' })
-            : { 'Content-Type': 'application/json' };
-          const response = await fetch('/api/admin/providers/quick-add', {
+          const response = await request('/api/admin/providers/quick-add', {
             method: 'POST',
-            credentials: 'same-origin',
-            headers,
-            body: JSON.stringify({ text }),
+            body: JSON.stringify({ text, previewOnly: true }),
             signal: controller.signal
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || `${t('添加失败')}（HTTP ${response.status}）`);
-          if (!data.id) throw new Error(t('添加失败'));
-          busy = false;
-          setModalLock(false);
-          modal.close();
-          this.showToast(`${data.name || t('供应商')}${t('已添加到系统')}`, 'success');
-          this.showQuickAddedProviderModels(data.id, data.name);
+          if (!response.ok) throw new Error(data.error || `${t('解析失败')}（HTTP ${response.status}）`);
+          if (!data.draft) throw new Error(t('解析失败'));
+          await showPreview(data.draft, data.duplicates || []);
         } catch (error) {
           if (controller.signal.aborted && !timedOut) return;
-          showError(timedOut ? t('解析超时，请稍后重试') : (error.message || t('添加失败')));
+          showError(timedOut ? t('解析超时，请稍后重试') : (error.message || t('解析失败')));
         } finally {
           clearTimeout(timeoutId);
           if (activeController === controller) activeController = null;
@@ -531,19 +824,111 @@
             clearButtonLoading(continueBtn);
             cancelBtn.textContent = t('取消');
             input.disabled = false;
+            continueBtn.disabled = false;
           }
         }
+      };
+      const validatePreview = () => {
+        const values = readPreviewValues();
+        const errors = [];
+        if (!values.name) errors.push(t('请输入供应商名称'));
+        if (!values.base_url) errors.push(t('请输入 Base URL'));
+        else if (window.ProviderEditorLogic && !window.ProviderEditorLogic.isHttpUrl(values.base_url)) errors.push(t('Base URL 必须是有效的 HTTP(S) 地址'));
+        if (errors.length) {
+          showError(errors[0], previewErrorEl);
+          return null;
+        }
+        return values;
+      };
+      const savePreview = async () => {
+        if (busy || uncertain) return;
+        const values = validatePreview();
+        if (!values) return;
+        const body = window.ProviderEditorLogic
+          ? window.ProviderEditorLogic.buildQuickAddCreateBody(values)
+          : { name: values.name, base_url: values.base_url, format: values.format, ...(values.api_key ? { api_key: values.api_key } : {}) };
+        showError('', previewErrorEl);
+        busy = true;
+        setModalLock(true);
+        setButtonLoading(saveBtn, t('保存中...'));
+        saveBtn.disabled = true;
+        advancedBtn.disabled = true;
+        backBtn.disabled = true;
+        const controller = new AbortController();
+        activeController = controller;
+        let timedOut = false;
+        const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 100000);
+        try {
+          const response = await request('/api/admin/providers', {
+            method: 'POST',
+            body: JSON.stringify(body),
+            signal: controller.signal
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || `${t('添加失败')}（HTTP ${response.status}）`);
+          if (!data.id) throw new Error(t('添加失败'));
+          busy = false;
+          setModalLock(false);
+          modal.close();
+          this.showToast(`${data.name || values.name || t('供应商')}${t('已添加到系统')}`, 'success');
+          await Promise.allSettled([this.loadModelLibrary?.(), this.loadMyProvidersPage?.(), this.loadMyTeamModels?.()]);
+          this.showQuickAddedProviderModels(data.id, data.name);
+        } catch (error) {
+          if (controller.signal.aborted && !timedOut) return;
+          if (timedOut) {
+            uncertain = true;
+            showError(t('保存结果不确定，请刷新模型库确认后再操作，避免重复创建。'), previewErrorEl);
+          } else {
+            showError(error.message || t('添加失败'), previewErrorEl);
+          }
+        } finally {
+          clearTimeout(timeoutId);
+          if (activeController === controller) activeController = null;
+          if (busy) busy = false;
+          setModalLock(false);
+          if (saveBtn.isConnected) {
+            clearButtonLoading(saveBtn);
+            saveBtn.disabled = busy || uncertain;
+            advancedBtn.disabled = false;
+            backBtn.disabled = false;
+          }
+        }
+      };
+      continueBtn.addEventListener('click', async () => {
+        if (busy || continueBtn.disabled) return;
+        if (mode === 'paste') return parsePaste();
+        if (mode === 'manual') return showPreview({});
+        if (mode === 'lookup') {
+          if (!lookupLoaded) await loadLookup();
+          return;
+        }
       });
+      advancedBtn.addEventListener('click', async () => {
+        if (busy) return;
+        const values = validatePreview();
+        if (!values) return;
+        modal.close();
+        await this.openSystemProviderEditor({
+          draft: values,
+          onCreated: (providerId, data) => {
+            const name = data?.name || values.name;
+            this.showToast(`${name}${t('已添加到系统')}`, 'success');
+            this.showQuickAddedProviderModels(providerId, name);
+          },
+        });
+      });
+      saveBtn.addEventListener('click', savePreview);
       input.addEventListener('keydown', (event) => {
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
           event.preventDefault();
           continueBtn.click();
         }
       });
+      setMode('paste');
     },
 
     showQuickAddedProviderModels(providerId, providerName) {
-      if (!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local')) return;
+      if (!this._canManageSystemProviders()) return;
       return ProviderModelPicker.open({
         providerId,
         providerName,
@@ -551,7 +936,8 @@
         showToast: (message, type) => this.showToast(message, type),
         getHeaders: (extra) => typeof this._csrfHeaders === 'function' ? this._csrfHeaders(extra) : Promise.resolve(extra),
         onChanged: () => this.loadModelLibrary(),
-        onAddedModels: models => this.showQuickAddedModelsTeams(models)
+        onAddedModels: models => this.showQuickAddedModelsTeams(models),
+        onEditProvider: () => this.openSystemProviderEditor({ providerId }),
       });
     },
 
@@ -576,10 +962,11 @@
       const save = find('quickAddedTeamsSave'), retry = find('quickAddedTeamsRetry'), skip = find('quickAddedTeamsSkip');
       find('quickAddedTeamsModels').textContent = `${t('本次新增')}: ${addedModels.map(model => model.upstream_model_id).join('、') || t('无')}`;
       let busy = false;
+      let saving = false;
       const succeeded = new Set();
-      root.addEventListener('blora-before-close', event => { if (busy) event.preventDefault(); });
-      const update = () => { save.disabled = busy || !modelIds.length || ![...list.querySelectorAll('blora-checkbox')].some(el => el.checked && !el.disabled); };
-      skip.addEventListener('click', () => { if (!busy) modal.close(); });
+      root.addEventListener('blora-before-close', event => { if (saving) event.preventDefault(); });
+      const update = () => { save.disabled = busy || saving || !modelIds.length || ![...list.querySelectorAll('blora-checkbox')].some(el => el.checked && !el.disabled); };
+      skip.addEventListener('click', () => { if (!saving) modal.close(); });
       list.addEventListener('change', update);
       const load = async () => {
         if (busy) return;
@@ -607,7 +994,7 @@
       save.addEventListener('click', async () => {
         if (busy || save.disabled) return;
         const targets = [...list.querySelectorAll('blora-checkbox')].filter(el => el.checked && !succeeded.has(el.getAttribute('value')));
-        busy = true; skip.disabled = true; setButtonLoading(save, t('添加中...'));
+        busy = true; saving = true; skip.disabled = true; setButtonLoading(save, t('添加中...'));
         list.querySelectorAll('blora-checkbox').forEach(el => { el.disabled = true; });
         let failed = 0;
         for (const checkbox of targets) {
@@ -623,7 +1010,7 @@
             succeeded.add(checkbox.getAttribute('value')); result.textContent = t('已添加');
           } catch (error) { failed++; result.textContent = `${t('添加失败')}: ${error.message}`; }
         }
-        busy = false; skip.disabled = false;
+        busy = false; saving = false; skip.disabled = false;
         list.querySelectorAll('blora-checkbox').forEach(el => { el.disabled = succeeded.has(el.getAttribute('value')); });
         clearButtonLoading(save, failed ? t('重试失败的 Team') : t('添加到所选 Team'));
         skip.textContent = failed ? t('跳过其余 Team') : t('完成');

@@ -26,6 +26,7 @@ function authContext(options = {}) {
     if (name === '../models/database') return { pool };
     if (name === '../config-loader') return config;
     if (name === '../utils/instance-edition') return editionUtils;
+    if (name === '../utils/plugin-auth') return { applyAuthSession: async () => ({}) };
     throw new Error(name);
   } };
   vm.runInNewContext(read('middleware/auth.js'), context);
@@ -79,10 +80,11 @@ function testRouteScope() {
   const source = read('routes/admin.js');
   let scoped = 0;
   for (const match of source.matchAll(/router\.(get|post|put|delete)\('([^']+)',([^\n]*)/g)) {
-    const [, , route, registration] = match;
+    const [, method, route, registration] = match;
     const providerRoute = /^\/(providers|models|provider-tags)(\/|$)/.test(route)
       || /^\/(series-icons|fetch-proxies-url)(\/|$)/.test(route)
-      || /^\/stats\/provider-quota(\/|$)/.test(route);
+      || /^\/stats\/provider-quota(\/|$)/.test(route)
+      || (method === 'get' && ['/model-benchmarks', '/series-icon-options'].includes(route));
     if (providerRoute) {
       assert(registration.includes('requireProviderManager'), route);
       assert(!registration.includes('requireAdmin'), route);
@@ -94,7 +96,8 @@ function testRouteScope() {
   }
   assert(scoped > 50);
   assert(read('routes/teams.js').includes('requireAuth, requireAdmin'));
-  assert(source.includes('SELECT p.*, u.username FROM providers p LEFT JOIN users u ON p.created_by = u.id'));
+  assert(source.includes('SELECT p.*, u.username'));
+  assert(source.includes('FROM providers p LEFT JOIN users u ON p.created_by = u.id'));
   const createSql = source.match(/INSERT INTO providers \(id, name, base_url,[\s\S]*?ON CONFLICT \(id\) DO UPDATE SET[\s\S]*?`, \[providerId/)[0];
   assert(!createSql.includes('created_by'), 'system creation defaults to NULL and updates preserve legacy ownership');
   assert(read('routes/user.js').includes("router.use(['/providers', '/my-providers', '/models'], requireProviderAccessContext)"));

@@ -48,10 +48,10 @@ a_paths = [u.split('?')[0] for u in as_]
 ver_map = {}
 for u in cs + as_:
     ver_map.setdefault(u.split('?')[0], u)
-personal_all = [u.split('?')[0] for u in cs]
+personal_all = [u.split('?')[0] for u in cs] + ['/js/provider-editor/logic.js', '/js/provider-editor/index.js']
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'admin-lazy-team-20261230c'
+V = 'provider-editor-20261230a'
 
 
 def with_v(u, keep_vendor=True):

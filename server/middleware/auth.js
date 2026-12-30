@@ -128,6 +128,11 @@ async function requireProviderAccessContext(req, res, next) {
   return next();
 }
 
+async function resolveProviderManagerAccess(isAdmin) {
+  const personalProviderManager = await isPersonalProviderInstance();
+  return { personalProviderManager, providerManager: personalProviderManager || isAdmin === true };
+}
+
 async function requireProviderManager(req, res, next) {
   return requireProviderAccessContext(req, res, () => {
     if (req.personalProviderManager) return next();
@@ -135,4 +140,10 @@ async function requireProviderManager(req, res, next) {
   });
 }
 
-module.exports = { requireAuth, requireAdmin, requireProviderManager, requireProviderAccessContext };
+module.exports = {
+  requireAuth,
+  requireAdmin,
+  requireProviderManager,
+  requireProviderAccessContext,
+  resolveProviderManagerAccess
+};

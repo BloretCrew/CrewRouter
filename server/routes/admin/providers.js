@@ -37,21 +37,31 @@ router.get('/providers/lookup-index', requireAuth, requireProviderManager, async
 });
 
 // 用当前管理员的 CrewRouter Key 绑定模型解析粘贴内容，并创建系统供应商
-router.post('/providers/quick-add', requireAuth, requireProviderManager, auditMiddleware(ACTIONS.ADMIN_PROVIDER_CREATE, {
+const quickAddAudit = auditMiddleware(ACTIONS.ADMIN_PROVIDER_CREATE, {
   resourceType: 'provider',
   resourceIdFrom: (req) => req.quickAddProviderId || null,
   descriptionFrom: (req) => `快速添加供应商「${req.quickAddProviderName || '-'}」`,
   detailsFrom: (req) => req.quickAddProviderDetails || null,
-}), async (req, res) => {
+});
+router.post('/providers/quick-add', requireAuth, requireProviderManager, (req, res, next) => {
+  if (req.body?.previewOnly === true) return next();
+  return quickAddAudit(req, res, next);
+}, async (req, res) => {
   const abortController = new AbortController();
   const onClose = () => { if (!res.writableFinished) abortController.abort(); };
   req.on('close', onClose);
+  const previewOnly = req.body?.previewOnly === true;
   try {
     const result = await quickAddSystemProvider({
       userId: req.authUser.id,
       text: req.body?.text,
       signal: abortController.signal,
+      previewOnly,
     });
+    if (previewOnly) {
+      res.set('Cache-Control', 'no-store');
+      return res.json(result);
+    }
     req.quickAddProviderId = result.id;
     req.quickAddProviderName = result.name;
     req.quickAddProviderDetails = {

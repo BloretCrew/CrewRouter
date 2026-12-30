@@ -638,6 +638,7 @@ router.get('/providers/:id', requireAuth, requireProviderManager, async (req, re
       } catch (_) { /* 网关表可能尚未创建 */ }
     }
     const { cpa_management_key, magpie_gateway_key, ...publicProvider } = p;
+    res.set('Cache-Control', 'no-store');
     res.json({
       ...publicProvider,
       gateway_locked: gatewayLocked,

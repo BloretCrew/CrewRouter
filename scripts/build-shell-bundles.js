@@ -56,6 +56,8 @@ const LAZY_NON_PART_P = new Set([
   '/js/masking-config.js',
   '/js/client-config.js',
   '/js/shared/benchmark-rankings.js',
+  '/js/provider-editor/logic.js',
+  '/js/provider-editor/index.js',
 ]);
 const LAZY_NON_PART_T = new Set([
   '/js/quota-cycle-report.js',
@@ -128,6 +130,7 @@ const pPages = {
   ]),
   policyCenter: pick(pSet, ['/js/app/policy-audit.js']),
   auditLogs: pick(pSet, ['/js/app/usage-logs.js']),
+  providerEditor: pick(pSet, ['/js/provider-editor/logic.js', '/js/provider-editor/index.js']),
 };
 
 const tPages = {

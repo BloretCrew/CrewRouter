@@ -356,7 +356,27 @@ async function insertSystemProvider(draft) {
   return providerId;
 }
 
-async function quickAddSystemProvider({ userId, text, signal }) {
+async function findProviderDuplicates(draft) {
+  const name = String(draft?.name || '').trim().toLowerCase();
+  const baseUrl = String(draft?.base_url || '').trim().replace(/\/+$/, '').toLowerCase();
+  if (!name && !baseUrl) return [];
+  const result = await pool.query('SELECT id, name, base_url, format FROM providers ORDER BY name');
+  return result.rows
+    .filter(row => {
+      const rowName = String(row.name || '').trim().toLowerCase();
+      const rowUrl = String(row.base_url || '').trim().replace(/\/+$/, '').toLowerCase();
+      return (name && rowName === name) || (baseUrl && rowUrl === baseUrl);
+    })
+    .slice(0, 5)
+    .map(row => ({
+      id: row.id,
+      name: row.name || '',
+      base_url: row.base_url || '',
+      format: row.format || 'openai',
+    }));
+}
+
+async function quickAddSystemProvider({ userId, text, signal, previewOnly = false }) {
   const input = String(text || '').replace(/\u0000/g, '').trim();
   if (!input) throw new QuickAddError('请粘贴供应商信息');
   if (input.length > MAX_INPUT_CHARS) {
@@ -364,6 +384,21 @@ async function quickAddSystemProvider({ userId, text, signal }) {
   }
   const content = await completeWithCrewRouterKey(userId, buildQuickAddPrompt(input), signal);
   const draft = normalizeProviderDraft(extractProviderPayload(content));
+  if (previewOnly) {
+    return {
+      preview: true,
+      draft: {
+        name: draft.name,
+        base_url: draft.base_url,
+        api_key: draft.api_key,
+        format: draft.format,
+        models_url: draft.models_url,
+        notes: draft.notes,
+        has_api_key: !!draft.api_key,
+      },
+      duplicates: await findProviderDuplicates(draft),
+    };
+  }
   const id = await insertSystemProvider(draft);
   return {
     id,
@@ -382,5 +417,6 @@ module.exports = {
   buildQuickAddPrompt,
   extractProviderPayload,
   normalizeProviderDraft,
+  findProviderDuplicates,
   quickAddSystemProvider,
 };

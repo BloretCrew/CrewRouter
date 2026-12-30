@@ -20,7 +20,7 @@ const ProviderModelPicker = (() => {
   };
   let active = null;
 
-  async function open({ providerId, providerName = '', addOnly = false, onAddedModels, onChanged, showToast, getHeaders }) {
+  async function open({ providerId, providerName = '', addOnly = false, onAddedModels, onChanged, onEditProvider, showToast, getHeaders }) {
     await customElements.whenDefined('blora-dialog');
     if (active && !active.close()) return;
     const modal = Dialog.showModal({
@@ -35,7 +35,7 @@ const ProviderModelPicker = (() => {
         <div role="status" data-model-status></div>
         <div class="model-picker-scroll model-picker-flat" data-model-list></div>
       </div>`,
-      footer: `<div class="provider-model-picker-footer"><button type="button" class="blora-button" data-variant="secondary" data-cleanup hidden>${escape(t('清理已下架模型'))}</button><div><button type="button" class="blora-button" data-variant="secondary" data-retry>${escape(t('重新获取'))}</button><button type="button" class="blora-button" data-variant="primary" data-save disabled>${escape(t('保存'))}</button></div></div>`,
+      footer: `<div class="provider-model-picker-footer"><button type="button" class="blora-button" data-variant="secondary" data-cleanup hidden>${escape(t('清理已下架模型'))}</button><div><button type="button" class="blora-button" data-variant="secondary" data-edit-provider ${onEditProvider ? '' : 'hidden'}>${escape(t('编辑供应商'))}</button><button type="button" class="blora-button" data-variant="secondary" data-retry>${escape(t('重新获取'))}</button><button type="button" class="blora-button" data-variant="primary" data-save disabled>${escape(t('保存'))}</button></div></div>`,
       width: 1120
     });
     const root = modal.element;
@@ -50,6 +50,7 @@ const ProviderModelPicker = (() => {
     const save = find('[data-save]');
     const retry = find('[data-retry]');
     const cleanup = find('[data-cleanup]');
+    const editProvider = find('[data-edit-provider]');
     let rows = [], selected = new Set(), filter = 'all', busy = false, loaded = false, savedWithoutIds = false, initialExistingIds = null;
     let builtRows = null, rowItems = [], searchTimer = 0;
     const controller = new AbortController();
@@ -129,6 +130,7 @@ const ProviderModelPicker = (() => {
       cleanup.textContent = `${t('清理已下架模型')} (${countsStale})`;
       cleanup.disabled = busy;
       retry.disabled = busy || savedWithoutIds;
+      if (editProvider) editProvider.disabled = busy || savedWithoutIds;
       search.disabled = busy || !loaded;
       updateSelection();
     }
@@ -288,6 +290,13 @@ const ProviderModelPicker = (() => {
       }, 90);
     });
     retry.addEventListener('click', load);
+    editProvider?.addEventListener('click', async () => {
+      if (busy || savedWithoutIds || typeof onEditProvider !== 'function') return;
+      try {
+        await onEditProvider();
+        await load();
+      } catch (_) { /* editor reports its own errors */ }
+    });
     save.addEventListener('click', persist);
     cleanup.addEventListener('click', clean);
     await load();

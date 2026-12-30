@@ -193,10 +193,15 @@
         const providerId = providerEl?.getAttribute('data-provider-id') || '';
         const { provider } = this._findLibraryTeamProvider(teamId, providerId);
         const isHidden = provider ? !!provider.is_hidden : false;
-        return [
+        const items = [];
+        if (this._canManageSystemProviders?.()) {
+          items.push({ label: t('编辑供应商'), icon: 'edit', onClick: `app.openSystemProviderEditor({ providerId: '${this._jsString(providerId)}' })` });
+        }
+        items.push(
           { label: t('测试'), icon: 'test', onClick: `app.testProviderModels('${this._jsString(teamId)}', '${this._jsString(providerId)}')` },
           { label: isHidden ? t('取消隐藏') : t('隐藏此供应商'), icon: isHidden ? 'eye' : 'eye-off', onClick: `app.hideLibraryProvider('${this._jsString(teamId)}', '${this._jsString(providerId)}', ${isHidden ? 'false' : 'true'})` }
-        ];
+        );
+        return items;
       }
       if (kind === 'team') {
         const teamId = button.closest('.model-library-team')?.getAttribute('data-team-id') || '';

@@ -241,9 +241,15 @@
       window.syncMobileSidebarUserInfo?.();
     },
 
+    _canManageSystemProviders() {
+      if (this.user?.providerManager === true) return true;
+      if (this.user?.providerManager === false) return false;
+      return !!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local');
+    },
+
     checkAdminStatus() {
       const quickAdd = document.getElementById('libraryQuickAddSystemProvider');
-      if (quickAdd) quickAdd.hidden = !(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local');
+      if (quickAdd) quickAdd.hidden = !this._canManageSystemProviders();
       const adminLink = document.getElementById('adminLink');
       // Personal Edition 将个人管理能力收进控制台，不再把用户带到另一套后台。
       if (adminLink && this.instance?.edition === 'personal') {
