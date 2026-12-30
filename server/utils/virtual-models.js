@@ -47,6 +47,7 @@ function entryFromRow(row) {
   const icon = String(row.trigger_icon || '').trim() || row.icon || 'flash-20-regular';
   const isAuto = row.managed_by === 'auto_system';
   const autoSystem = isAuto && row.auto_meta && typeof row.auto_meta === 'object' ? row.auto_meta : null;
+  const autoVariant = isAuto ? (String(autoSystem?.variant || 'main')) : '';
   const autoMemberCount = Array.isArray(autoSystem?.members) ? autoSystem.members.length : null;
   return {
     id: ref,
@@ -68,6 +69,7 @@ function entryFromRow(row) {
     managed_by: row.managed_by || 'user',
     is_auto_system: isAuto,
     auto_system: autoSystem,
+    auto_variant: autoVariant,
     virtual_model: {
       id: row.id,
       shortcut_id: row.id,
@@ -81,6 +83,7 @@ function entryFromRow(row) {
       template: route?.config?.template || '',
       managed_by: row.managed_by || 'user',
       auto_system: autoSystem,
+      auto_variant: autoVariant,
     },
   };
 }

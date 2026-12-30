@@ -8,6 +8,8 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { ensureShortcutSchema } = require('../utils/shortcut-schema');
 const {
   rankUsageCandidates,
+  rankThriftyCandidates,
+  comboAttributionRows,
   deriveAutoRules,
   buildAutoRouteConfig,
   refreshAutoGroup,
@@ -15,6 +17,7 @@ const {
   updateAutoPreferences,
   copyAutoGroup,
   autoShortcutId,
+  isAutoShortcutId,
 } = require('../utils/auto-group');
 const { groupFromRow, expandRoute } = require('../utils/shortcut-route-engine');
 
@@ -41,7 +44,8 @@ async function setupSchema(db) {
     CREATE TABLE user_model_library_hidden_models (user_id int, team_id int, provider_id varchar(100), model_id varchar(100));
     CREATE TABLE usage_records (
       id serial PRIMARY KEY, user_id int, model_id varchar(100), tokens_used bigint DEFAULT 0,
-      request_type varchar(50) DEFAULT 'chat', created_at timestamp DEFAULT CURRENT_TIMESTAMP
+      request_type varchar(50) DEFAULT 'chat', created_at timestamp DEFAULT CURRENT_TIMESTAMP,
+      plugin_meta jsonb
     );
     CREATE TABLE usage_daily_agg (
       agg_date date, user_id int, model_id varchar(100) DEFAULT '', api_key_id int DEFAULT 0,
@@ -168,6 +172,26 @@ test('真实刷新：Top3、权重、规则、系统快捷指令与触发器', a
   assert.ok(state.rules.some(r => r.images && r.use === 'm1'));
   assert.ok(state.rules.some(r => r.compact && r.use === 'm2'));
 
+  // 极速/省钱变体按最近使用候选池生成；没有最近组合用量时 combo 变体为空态
+  const fast = state.variants.fast;
+  assert.equal(fast.id, autoShortcutId(1, 'fast'));
+  assert.equal(fast.ref, 'virtual/auto-1-fast');
+  assert.equal(fast.name, '自动组合·极速');
+  assert.equal(fast.status, 'ready');
+  assert.equal(fast.preferences.strategy, 'fastest');
+  assert.deepEqual(fast.members.map(m => m.model_id), ['m1', 'm2', 'm5']);
+  const thrifty = state.variants.thrifty;
+  assert.equal(thrifty.id, autoShortcutId(1, 'thrifty'));
+  assert.equal(thrifty.name, '自动组合·省钱');
+  assert.equal(thrifty.status, 'ready');
+  assert.equal(thrifty.preferences.strategy, 'order');
+  assert.deepEqual(thrifty.members.map(m => m.model_id), ['m2', 'm5', 'm1']);
+  assert.ok(thrifty.rules.some(r => r.effort === 'high' && r.use === 'm1'));
+  const combo = state.variants.combo;
+  assert.equal(combo.status, 'empty');
+  assert.equal(combo.callable, false);
+  assert.deepEqual(combo.members, []);
+
   const row = (await pool.query('SELECT * FROM shortcuts WHERE id = $1', [autoShortcutId(1)])).rows[0];
   assert.ok(row);
   assert.equal(row.managed_by, 'auto_system');
@@ -180,6 +204,15 @@ test('真实刷新：Top3、权重、规则、系统快捷指令与触发器', a
   const trigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(1)])).rows[0];
   assert.ok(trigger);
   assert.equal(trigger.enabled, true);
+  const fastRow = (await pool.query('SELECT * FROM shortcuts WHERE id = $1', [autoShortcutId(1, 'fast')])).rows[0];
+  assert.equal(fastRow.config.actions[0].config.routing, 'fastest');
+  const thriftyRow = (await pool.query('SELECT * FROM shortcuts WHERE id = $1', [autoShortcutId(1, 'thrifty')])).rows[0];
+  assert.equal(thriftyRow.config.actions[0].config.routing, 'order');
+  const fastTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(1, 'fast')])).rows[0];
+  assert.ok(fastTrigger);
+  assert.equal(fastTrigger.id, 'auto-vm-1-fast');
+  const comboTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(1, 'combo')])).rows[0];
+  assert.equal(comboTrigger, undefined);
 });
 
 test('用户偏好刷新不覆盖，缺额 1 个成员降级', async () => {
@@ -206,6 +239,10 @@ test('用户偏好刷新不覆盖，缺额 1 个成员降级', async () => {
   assert.equal(state.callable, true);
   assert.deepEqual(state.members.map(m => m.model_id), ['m1']);
   assert.equal(state.members.length, 1);
+  // 极速/省钱变体同样独立降级为单成员
+  assert.equal(state.variants.fast.status, 'degraded');
+  assert.deepEqual(state.variants.fast.members.map(m => m.model_id), ['m1']);
+  assert.equal(state.variants.thrifty.status, 'degraded');
   const trigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(1)])).rows[0];
   assert.ok(trigger);
 });
@@ -217,6 +254,9 @@ test('全部不可用：保留快照、标记不可用且展开不路由到无�
   assert.equal(state.callable, false);
   assert.ok(Array.isArray(state.snapshot_members));
   assert.deepEqual(state.snapshot_members.map(m => m.model_id), ['m1']);
+  assert.equal(state.variants.fast.status, 'unavailable');
+  assert.equal(state.variants.thrifty.status, 'unavailable');
+  assert.equal(state.variants.combo.status, 'empty');
   const row = (await pool.query('SELECT config, auto_meta FROM shortcuts WHERE id = $1', [autoShortcutId(1)])).rows[0];
   assert.ok(Array.isArray(row.config.actions) && row.config.actions[0]);
   const trigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(1)])).rows[0];
@@ -237,8 +277,14 @@ test('达标才生成：1 个模型为空态；日聚合补齐也能达标', asy
   assert.equal(empty.status, 'empty');
   assert.equal(empty.callable, false);
   assert.deepEqual(empty.members, []);
+  assert.equal(empty.variants.fast.status, 'empty');
+  assert.equal(empty.variants.thrifty.status, 'empty');
+  assert.equal(empty.variants.combo.status, 'empty');
+  assert.equal(empty.variants.combo.callable, false);
   const emptyTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(2)])).rows[0];
   assert.equal(emptyTrigger, undefined);
+  const comboEmptyTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(2, 'combo')])).rows[0];
+  assert.equal(comboEmptyTrigger, undefined);
 
   // 清空明细，改用 usage_daily_agg 两个模型 -> 达标
   await pool.query('DELETE FROM usage_records WHERE user_id = 2');
@@ -246,6 +292,11 @@ test('达标才生成：1 个模型为空态；日聚合补齐也能达标', asy
   const ready = await refreshAutoGroup(pool, 2, { force: true });
   assert.equal(ready.status, 'ready');
   assert.deepEqual(ready.members.map(m => m.model_id), ['m1', 'm2']);
+  assert.equal(ready.variants.fast.status, 'ready');
+  assert.deepEqual(ready.variants.fast.members.map(m => m.model_id), ['m1', 'm2']);
+  assert.equal(ready.variants.thrifty.status, 'ready');
+  assert.deepEqual(ready.variants.thrifty.members.map(m => m.model_id), ['m2', 'm1']);
+  assert.equal(ready.variants.combo.status, 'empty');
 });
 
 test('刷新计算失败保留上一份快照', async () => {
@@ -281,4 +332,156 @@ test('复制为我的路由组：生成普通快捷指令且不影响系统组',
   assert.ok(trigger);
   const auto = (await pool.query('SELECT managed_by FROM shortcuts WHERE id = $1', [autoShortcutId(1)])).rows[0];
   assert.equal(auto.managed_by, 'auto_system');
+});
+
+test('纯函数：变体标识、省钱排序与组合归因', () => {
+  assert.equal(autoShortcutId(7), 'auto-7');
+  assert.equal(autoShortcutId(7, 'main'), 'auto-7');
+  assert.equal(autoShortcutId(7, 'fast'), 'auto-7-fast');
+  assert.equal(autoShortcutId(7, 'thrifty'), 'auto-7-thrifty');
+  assert.equal(autoShortcutId(7, 'combo'), 'auto-7-combo');
+  assert.equal(isAutoShortcutId('auto-7'), true);
+  assert.equal(isAutoShortcutId('auto-7-combo'), true);
+  assert.equal(isAutoShortcutId('auto-copy-7'), false);
+  assert.equal(isAutoShortcutId('virtual/auto-7'), false);
+
+  const ordered = rankThriftyCandidates([
+    { model_id: 'a', out_price: 0.01 },
+    { model_id: 'b', out_price: 0 },
+    { model_id: 'c', out_price: 0.002 },
+  ]);
+  assert.deepEqual(ordered.map(x => x.model_id), ['c', 'a', 'b']);
+
+  const rows = comboAttributionRows([
+    { requests: 4, tokens: 400, last_used: '2026-12-01T00:00:00Z', members: ['a', 'b'] },
+    { requests: 2, tokens: 200, last_used: '2026-12-02T00:00:00Z', members: ['b', 'c'] },
+  ]);
+  const byId = Object.fromEntries(rows.map(row => [row.model_id, row]));
+  assert.equal(byId.a.requests, 2);
+  assert.equal(byId.b.requests, 3);
+  assert.equal(byId.c.requests, 1);
+  assert.equal(byId.b.tokens, 300);
+});
+
+test('多组合：最近组合识别、成员归因、独立偏好/复制、关闭重开与用量消失', async () => {
+  await pool.query("INSERT INTO users (id, username) VALUES (3, 'u3') ON CONFLICT (id) DO NOTHING");
+  await pool.query("INSERT INTO teams (id, name) VALUES (3, '个人3') ON CONFLICT (id) DO NOTHING");
+  await pool.query('INSERT INTO user_teams (team_id, user_id) VALUES (3, 3) ON CONFLICT DO NOTHING');
+  await pool.query("INSERT INTO team_models (team_id, model_id, enabled) SELECT 3, id, TRUE FROM models WHERE id IN ('m1','m2','m5') ON CONFLICT DO NOTHING");
+
+  const routeConfig = (members) => JSON.stringify({
+    version: 1,
+    variables: {},
+    actions: [{
+      id: 'route', type: 'route',
+      config: {
+        routing: 'order',
+        members: members.map(id => ({ model_id: id, enabled: true, weight: 1 })),
+        rules: [], classifier: '', template: '', stays: 'off',
+      },
+    }],
+    output: {},
+  });
+  await pool.query(
+    `INSERT INTO shortcuts (id, user_id, name, description, enabled, config, draft, managed_by)
+     VALUES ('combo-a', 3, '手工组合A', 'manual', TRUE, $1::jsonb, FALSE, 'user'),
+            ('combo-b', 3, '手工组合B', 'manual', TRUE, $2::jsonb, FALSE, 'user'),
+            ($3, 3, '自动组合', 'auto', TRUE, $4::jsonb, FALSE, 'auto_system')
+     ON CONFLICT (id) DO NOTHING`,
+    [routeConfig(['m1', 'm2']), routeConfig(['m2', 'm5']), autoShortcutId(3), routeConfig(['m5'])]
+  );
+
+  // 直接模型用量（保持主/极速/省钱组合可用）
+  for (let i = 0; i < 3; i += 1) {
+    await pool.query("INSERT INTO usage_records (user_id, model_id, tokens_used, request_type, created_at) VALUES (3, $1, 100, 'chat', NOW() - INTERVAL '1 hour')", [i % 2 === 0 ? 'm1' : 'm2']);
+  }
+  // 最近使用的自建组合：combo-a 4 次（m1/m2），combo-b 2 次（m2/m5）
+  for (let i = 0; i < 4; i += 1) {
+    await pool.query(
+      "INSERT INTO usage_records (user_id, model_id, tokens_used, request_type, created_at, plugin_meta) VALUES (3, $1, 100, 'chat', NOW() - INTERVAL '1 hour', $2::jsonb)",
+      [i % 2 === 0 ? 'm1' : 'm2', JSON.stringify({ shortcut: { shortcut_id: 'combo-a' } })]
+    );
+  }
+  for (let i = 0; i < 2; i += 1) {
+    await pool.query(
+      "INSERT INTO usage_records (user_id, model_id, tokens_used, request_type, created_at, plugin_meta) VALUES (3, $1, 100, 'chat', NOW() - INTERVAL '1 hour', $2::jsonb)",
+      [i % 2 === 0 ? 'm2' : 'm5', JSON.stringify({ shortcut: { shortcut_id: 'combo-b' } })]
+    );
+  }
+  // 自动系统自身的用量不计入最近组合（否则 m5 会被 100 次调用推到第一）
+  for (let i = 0; i < 100; i += 1) {
+    await pool.query(
+      "INSERT INTO usage_records (user_id, model_id, tokens_used, request_type, created_at, plugin_meta) VALUES (3, 'm5', 10, 'chat', NOW() - INTERVAL '1 hour', $1::jsonb)",
+      [JSON.stringify({ shortcut: { shortcut_id: autoShortcutId(3) } })]
+    );
+  }
+
+  const state = await refreshAutoGroup(pool, 3, { force: true });
+  assert.equal(state.enabled, true);
+  assert.equal(state.status, 'ready');
+  assert.equal(state.groups.length, 4);
+  assert.equal(state.variants.fast.status, 'ready');
+  assert.equal(state.variants.thrifty.status, 'ready');
+  const combo = state.variants.combo;
+  assert.equal(combo.status, 'ready');
+  assert.equal(combo.callable, true);
+  assert.equal(combo.name, '自动组合·最近组合');
+  assert.equal(combo.preferences.strategy, 'weighted');
+  assert.deepEqual(combo.members.map(m => m.model_id), ['m2', 'm1', 'm5']);
+  assert.equal(combo.members[0].share, 50);
+  assert.ok(combo.members[0].requests === 3);
+  const comboRow = (await pool.query('SELECT config, auto_meta FROM shortcuts WHERE id = $1', [autoShortcutId(3, 'combo')])).rows[0];
+  assert.equal(comboRow.config.actions[0].config.routing, 'weighted');
+  assert.deepEqual(comboRow.config.actions[0].config.members.map(m => m.model_id), ['m2', 'm1', 'm5']);
+
+  // 按变体更新偏好，不影响主组合
+  const patched = await updateAutoPreferences(pool, 3, { strategy: 'order', rules_enabled: false, stays: false }, { variant: 'fast' });
+  assert.equal(patched.variants.fast.preferences.strategy, 'order');
+  assert.equal(patched.variants.fast.preferences.rules_enabled, false);
+  assert.equal(patched.variants.fast.preferences.stays, false);
+  assert.equal(patched.preferences.strategy, 'weighted');
+  assert.equal(patched.preferences.rules_enabled, true);
+  const fastRow = (await pool.query('SELECT config FROM shortcuts WHERE id = $1', [autoShortcutId(3, 'fast')])).rows[0];
+  assert.equal(fastRow.config.actions[0].config.routing, 'order');
+  assert.equal(fastRow.config.actions[0].config.stays, 'off');
+  assert.deepEqual(fastRow.config.actions[0].config.rules, []);
+
+  // 按变体复制
+  const copied = await copyAutoGroup(pool, 3, { variant: 'fast', now: new Date('2026-12-30T00:00:00Z') });
+  assert.equal(copied.status, 200);
+  assert.equal(copied.variant, 'fast');
+  assert.equal(copied.name, '自动组合·极速（副本）');
+  assert.deepEqual(copied.members.map(m => m.model_id), patched.variants.fast.members.map(m => m.model_id));
+  const copiedRow = (await pool.query('SELECT managed_by, config FROM shortcuts WHERE id = $1', [copied.id])).rows[0];
+  assert.equal(copiedRow.managed_by, 'user');
+  assert.equal(copiedRow.config.actions[0].config.routing, 'order');
+
+  // 关闭：所有变体一起禁用，触发器移除
+  const off = await updateAutoPreferences(pool, 3, { enabled: false });
+  assert.equal(off.enabled, false);
+  for (const def of ['main', 'fast', 'thrifty', 'combo']) {
+    assert.equal(off.variants[def].status, 'disabled');
+    assert.equal(off.variants[def].callable, false);
+    const trigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(3, def)])).rows[0];
+    assert.equal(trigger, undefined);
+  }
+
+  // 重新开启：立即重算，保留各变体偏好
+  const on = await updateAutoPreferences(pool, 3, { enabled: true });
+  assert.equal(on.enabled, true);
+  assert.equal(on.status, 'ready');
+  assert.equal(on.variants.fast.preferences.strategy, 'order');
+  assert.equal(on.variants.combo.status, 'ready');
+
+  // 组合用量消失：combo 变体保留快照并标记不可用，其他组合不受影响
+  await pool.query("DELETE FROM usage_records WHERE user_id = 3 AND plugin_meta ? 'shortcut'");
+  const after = await refreshAutoGroup(pool, 3, { force: true });
+  assert.equal(after.status, 'ready');
+  assert.equal(after.variants.fast.status, 'ready');
+  assert.equal(after.variants.thrifty.status, 'ready');
+  assert.equal(after.variants.combo.status, 'unavailable');
+  assert.equal(after.variants.combo.callable, false);
+  assert.deepEqual(after.variants.combo.snapshot_members.map(m => m.model_id), ['m2', 'm1', 'm5']);
+  const comboTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(3, 'combo')])).rows[0];
+  assert.ok(comboTrigger);
 });

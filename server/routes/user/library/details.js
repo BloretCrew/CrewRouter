@@ -49,6 +49,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
         is_virtual_model: true,
         managed_by: vm.managed_by || 'user',
         is_auto_system: !!vm.is_auto_system,
+        auto_variant: vm.auto_variant || (vm.is_auto_system ? 'main' : ''),
         auto_system: vm.auto_system || null,
         virtual_model: vm.virtual_model,
         benchmark_rankings: []

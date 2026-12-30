@@ -1445,91 +1445,45 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice:has(.ml-key-choice-model) { max-width: 100%; }
   :is(#modelLibraryPage, #adminModelLibraryPage) .ml-key-choice-model { max-width: none; }
 }
-/* ---------- 自动系统：玻璃面板（与 Team/模型卡同一材质层级） ---------- */
+/* ---------- 自动系统：模型库紧凑摘要 + 设置弹窗（与 Team/模型卡同一玻璃材质） ---------- */
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-panel-host {
-  padding: 0 12px 12px;
+  padding: 0 12px 10px;
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-panel {
-  position: relative;
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-summary {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 8px 12px;
   border: 1px solid var(--lg-glass-border);
   border-radius: var(--lg-radius-card);
   background-color: var(--lg-card-bg);
   background-image: var(--lg-sheen);
   box-shadow: var(--lg-rim), var(--lg-shadow-card);
   color: var(--lg-fg);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-head {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-summary__main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
   min-width: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-reason {
-  min-width: 0;
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-summary__count {
   color: var(--lg-fg-secondary);
+  font-variant-numeric: tabular-nums;
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-updated {
-  margin-inline-start: auto;
   color: var(--lg-fg-tertiary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-block-size: 30px;
-  padding: 3px 10px;
-  border: 1px solid var(--lg-glass-border);
-  border-radius: var(--lg-radius-pill);
-  background-color: var(--lg-chip-bg);
-  color: var(--lg-fg-secondary);
-  font-size: 12px;
-  line-height: 1.3;
-  cursor: pointer;
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-control:hover {
-  border-color: var(--lg-glass-border-strong);
-  background-color: var(--lg-chip-hover);
-  color: var(--lg-fg);
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-control select {
-  max-width: 150px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--lg-fg);
-  font: inherit;
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-control select option {
-  background-color: var(--lg-bg);
-  color: var(--lg-fg);
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-check input[type="checkbox"] {
-  inline-size: 14px;
-  block-size: 14px;
-  margin: 0;
-  accent-color: var(--lg-accent);
-  cursor: pointer;
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-controls .blora-button {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-summary__settings {
   --blora-button-height: 30px;
   --blora-button-bg: var(--lg-chip-bg);
   --blora-button-bd: var(--lg-glass-border);
@@ -1544,18 +1498,171 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   font-size: 12px;
   font-weight: 500;
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-controls .blora-button:hover {
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-system-summary__settings:hover {
   border-color: var(--lg-glass-border-strong);
   background-color: var(--lg-chip-hover);
   color: var(--lg-fg);
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-members {
+
+.ml-auto-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px 2px;
+  color: var(--lg-fg);
+}
+.ml-auto-settings__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--lg-glass-border);
+  border-radius: var(--lg-radius-card);
+  background-color: var(--lg-card-bg);
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim), var(--lg-shadow-card);
+}
+.ml-auto-settings__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ml-auto-settings__meta {
+  color: var(--lg-fg-secondary);
+}
+.ml-auto-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ml-auto-settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--lg-glass-border);
+  border-radius: var(--lg-radius-card);
+  background-color: var(--lg-card-bg);
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim), var(--lg-shadow-card);
+}
+.ml-auto-settings__group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ml-auto-settings__group-name {
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ml-auto-settings__reason {
+  min-width: 0;
+  color: var(--lg-fg-secondary);
+}
+.ml-auto-settings__members {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-block-start: 2px;
 }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-member {
+.ml-auto-settings__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ml-auto-settings__empty {
+  padding: 18px 14px;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  text-align: center;
+}
+.ml-auto-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 30px;
+  padding: 3px 10px;
+  border: 1px solid var(--lg-glass-border);
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-chip-bg);
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.ml-auto-control:hover {
+  border-color: var(--lg-glass-border-strong);
+  background-color: var(--lg-chip-hover);
+  color: var(--lg-fg);
+}
+.ml-auto-control select {
+  max-width: 150px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lg-fg);
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+.ml-auto-control select:disabled {
+  cursor: default;
+  opacity: .6;
+}
+.ml-auto-control select option {
+  background-color: var(--lg-bg);
+  color: var(--lg-fg);
+}
+.ml-auto-check input[type="checkbox"] {
+  inline-size: 14px;
+  block-size: 14px;
+  margin: 0;
+  accent-color: var(--lg-accent);
+  cursor: pointer;
+}
+.ml-auto-check input[type="checkbox"]:disabled {
+  cursor: default;
+  opacity: .6;
+}
+.ml-auto-settings__controls .blora-button {
+  --blora-button-height: 30px;
+  --blora-button-bg: var(--lg-chip-bg);
+  --blora-button-bd: var(--lg-glass-border);
+  --blora-button-fg: var(--lg-fg);
+  min-block-size: 30px;
+  padding-inline: 12px;
+  border: 1px solid var(--lg-glass-border);
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-chip-bg);
+  color: var(--lg-fg);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+}
+.ml-auto-settings__controls .blora-button:hover:not(:disabled) {
+  border-color: var(--lg-glass-border-strong);
+  background-color: var(--lg-chip-hover);
+  color: var(--lg-fg);
+}
+.ml-auto-settings__actions .blora-button,
+.ml-auto-settings .blora-button {
+  min-block-size: 30px;
+  font-size: 12px;
+}
+.ml-auto-member {
   display: inline-flex;
   align-items: center;
   min-block-size: 24px;
@@ -1567,4 +1674,31 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
+}
+@media (max-width: 640px) {
+  .ml-auto-settings__head {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 10px 12px;
+  }
+  .ml-auto-settings__actions {
+    width: 100%;
+  }
+  .ml-auto-settings__group {
+    padding: 10px 12px;
+  }
+  .ml-auto-settings__controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .ml-auto-control {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .ml-auto-settings__controls .blora-button {
+    width: 100%;
+  }
+  .ml-auto-member {
+    max-width: 100%;
+  }
 }

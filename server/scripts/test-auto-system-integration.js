@@ -13,6 +13,9 @@ let base;
 let userId;
 let teamId;
 let autoRef;
+let fastRef;
+let thriftyRef;
+let comboRef;
 let autoShortcutId;
 let keyId;
 let manualRef;
@@ -51,6 +54,7 @@ before(async () => {
   pool = dbModule.pool;
   await require('../utils/shortcut-schema').ensureShortcutSchema(pool);
   await pool.query('ALTER TABLE providers ADD COLUMN IF NOT EXISTS models_dev_provider_id TEXT');
+  await pool.query('ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS plugin_meta JSONB');
   const mig = require('../db/migrations');
   for (const name of [
     'ensureUserModelLibraryOrderTables', 'ensureUserModelLibraryHiddenTables', 'ensureUserModelLibraryStarredTables',
@@ -110,6 +114,9 @@ before(async () => {
   assert.equal(state.status, 'ready');
   autoRef = state.ref;
   autoShortcutId = autoGroup.autoShortcutId(userId);
+  fastRef = `virtual/${autoGroup.autoShortcutId(userId, 'fast')}`;
+  thriftyRef = `virtual/${autoGroup.autoShortcutId(userId, 'thrifty')}`;
+  comboRef = `virtual/${autoGroup.autoShortcutId(userId, 'combo')}`;
   // 手动虚拟模型，用于验证 __virtual__ 分组不混入自动组
   await pool.query(
     `INSERT INTO shortcuts (id, user_id, name, description, enabled, config, managed_by)
@@ -126,6 +133,8 @@ before(async () => {
   const oauth = require('../middleware/oauth-bearer');
   oauth.oauthBearer = (request, _res, next) => {
     const bindAuto = request.headers['x-test-bind-auto'] === '1';
+    const bindModel = String(request.headers['x-test-bind-model'] || '').trim();
+    const model = bindModel || (bindAuto ? autoRef : 'm1');
     request.apiUser = {
       userId,
       keyId,
@@ -133,8 +142,8 @@ before(async () => {
       teamId,
       balance: 100,
       permissions: ['gateway.chat'],
-      currentModelId: bindAuto ? autoRef : 'm1',
-      modelQueue: bindAuto ? [autoRef] : ['m1'],
+      currentModelId: model,
+      modelQueue: [model],
       harnessModels: {},
       requestModelBindings: [],
       fusionEnabled: false,
@@ -176,19 +185,39 @@ test('模型库：自动系统独立分组，虚拟模型分组不混入自动�
   assert.equal(autoProvider.provider_name, '自动系统');
   assert.equal(autoProvider.is_auto_system, true);
   assert.equal(autoProvider.auto_system.status, 'ready');
-  assert.equal(autoProvider.models.length, 1);
-  assert.equal(autoProvider.models[0].name, '自动组合');
-  assert.equal(autoProvider.models[0].model_id, autoRef);
+  assert.equal(autoProvider.auto_system.groups.length, 4);
+  assert.equal(autoProvider.auto_system.variants.main.status, 'ready');
+  assert.equal(autoProvider.auto_system.variants.fast.status, 'ready');
+  assert.equal(autoProvider.auto_system.variants.thrifty.status, 'ready');
+  assert.equal(autoProvider.auto_system.variants.combo.status, 'empty');
+  assert.equal(autoProvider.models.length, 3);
+  assert.deepEqual(
+    autoProvider.models.map(m => m.name).sort(),
+    ['自动组合', '自动组合·极速', '自动组合·省钱'].sort()
+  );
+  assert.ok(autoProvider.models.some(m => m.model_id === autoRef && m.auto_variant === 'main'));
+  assert.ok(autoProvider.models.some(m => m.model_id === fastRef && m.auto_variant === 'fast'));
+  assert.ok(autoProvider.models.some(m => m.model_id === thriftyRef && m.auto_variant === 'thrifty'));
+  assert.equal(autoProvider.models.find(m => m.model_id === fastRef).auto_system.variant, 'fast');
+  assert.equal(autoProvider.models.find(m => m.model_id === thriftyRef).auto_system.variant, 'thrifty');
   assert.deepEqual(autoProvider.auto_system.members.map(m => m.model_id), ['m1', 'm2', 'm3']);
   assert.ok(virtualProvider, '手动虚拟模型分组存在');
   assert.deepEqual(virtualProvider.models.map(m => m.model_id), [manualRef]);
   assert.ok(!virtualProvider.models.some(m => m.model_id === autoRef));
+  assert.ok(!virtualProvider.models.some(m => m.model_id === fastRef));
 
   const autoModels = await req(`/api/user/team/${teamId}/provider/__auto__/models`);
   assert.equal(autoModels.status, 200);
   assert.equal(autoModels.body.provider_name, '自动系统');
-  assert.equal(autoModels.body.models.length, 1);
-  assert.equal(autoModels.body.models[0].model_id, autoRef);
+  assert.equal(autoModels.body.models.length, 3);
+  assert.ok(autoModels.body.models.some(m => m.model_id === autoRef));
+  assert.ok(autoModels.body.models.some(m => m.model_id === fastRef));
+  assert.ok(autoModels.body.models.some(m => m.model_id === thriftyRef));
+  const paged = await req(`/api/user/team/${teamId}/provider/__auto__/models?page=1&limit=2`);
+  assert.equal(paged.status, 200);
+  assert.equal(paged.body.models.length, 2);
+  assert.equal(paged.body.pagination.total, 3);
+  assert.equal(paged.body.pagination.has_next, true);
 });
 
 test('API Key 绑定选择器包含自动组合，可绑定到队列/客户端/请求名', async () => {
@@ -198,6 +227,14 @@ test('API Key 绑定选择器包含自动组合，可绑定到队列/客户端/�
   assert.ok(autoOption, '可绑定选项中包含自动组合');
   assert.equal(autoOption.provider_name, '自动系统');
   assert.equal(autoOption.is_auto_system, true);
+  const fastOption = beforeModels.body.models.find(m => m.id === fastRef);
+  assert.ok(fastOption, '可绑定选项中包含自动组合·极速');
+  assert.equal(fastOption.provider_name, '自动系统');
+  assert.equal(fastOption.is_auto_system, true);
+  assert.equal(fastOption.auto_variant, 'fast');
+  const thriftyOption = beforeModels.body.models.find(m => m.id === thriftyRef);
+  assert.ok(thriftyOption, '可绑定选项中包含自动组合·省钱');
+  assert.equal(thriftyOption.auto_variant, 'thrifty');
 
   const putQueue = await req(`/api/user/api-keys/${keyId}/models`, {
     method: 'PUT', body: { modelIds: [autoRef, 'm1'] },
@@ -221,6 +258,20 @@ test('API Key 绑定选择器包含自动组合，可绑定到队列/客户端/�
   const binding = bindings.body.bindings.find(b => b.request_model_name === 'auto-fast');
   assert.ok(binding);
   assert.equal(binding.provider_name, '自动系统');
+
+  const putVariantBindings = await req(`/api/user/api-keys/${keyId}/request-model-bindings`, {
+    method: 'PUT', body: { bindings: [
+      { requestModelName: 'auto-fast', modelId: autoRef },
+      { requestModelName: 'auto-fast-variant', modelId: fastRef },
+      { requestModelName: 'auto-thrifty-variant', modelId: thriftyRef },
+    ] },
+  });
+  assert.equal(putVariantBindings.status, 200, JSON.stringify(putVariantBindings.body || {}));
+  const variantBindings = await req(`/api/user/api-keys/${keyId}/request-model-bindings`);
+  assert.equal(variantBindings.status, 200);
+  assert.ok(variantBindings.body.models.some(m => m.id === fastRef));
+  assert.ok(variantBindings.body.models.some(m => m.id === thriftyRef));
+  assert.equal(variantBindings.body.bindings.find(b => b.request_model_name === 'auto-fast-variant').provider_name, '自动系统');
 });
 
 test('/v1/models 默认列表不因自动组合变化；绑定后按 Key 既有发现逻辑出现', async () => {
@@ -236,6 +287,18 @@ test('自动系统接口：偏好不覆盖、刷新、复制、关闭与重新�
   const get1 = await req('/api/user/auto-system');
   assert.equal(get1.status, 200);
   assert.equal(get1.body.auto_system.status, 'ready');
+  assert.equal(get1.body.auto_system.groups.length, 4);
+
+  const patchedVariant = await req('/api/user/auto-system', {
+    method: 'PATCH', body: { variant: 'fast', strategy: 'rotate', stays: false },
+  });
+  assert.equal(patchedVariant.status, 200);
+  assert.equal(patchedVariant.body.auto_system.variants.fast.preferences.strategy, 'rotate');
+  assert.equal(patchedVariant.body.auto_system.variants.fast.preferences.stays, false);
+  assert.equal(patchedVariant.body.auto_system.preferences.strategy, 'weighted');
+  const fastRow = (await pool.query('SELECT config FROM shortcuts WHERE id = $1', [`${autoShortcutId}-fast`])).rows[0];
+  assert.equal(fastRow.config.actions[0].config.routing, 'rotate');
+  assert.equal(fastRow.config.actions[0].config.stays, 'off');
 
   const patched = await req('/api/user/auto-system', {
     method: 'PATCH', body: { strategy: 'order', rules_enabled: false, stays: false },
@@ -260,30 +323,52 @@ test('自动系统接口：偏好不覆盖、刷新、复制、关闭与重新�
   const copiedRow = (await pool.query('SELECT managed_by FROM shortcuts WHERE id = $1', [copied.body.id])).rows[0];
   assert.equal(copiedRow.managed_by, 'user');
 
-  // 系统托管快捷指令不被普通列表/编辑/删除覆盖
+  const copiedVariant = await req('/api/user/auto-system/copy', {
+    method: 'POST', body: { variant: 'fast' },
+  });
+  assert.equal(copiedVariant.status, 200, JSON.stringify(copiedVariant.body));
+  assert.equal(copiedVariant.body.variant, 'fast');
+  assert.equal(copiedVariant.body.name, '自动组合·极速（副本）');
+
+  // 系统托管快捷指令不被普通列表/编辑/删除覆盖（含带后缀变体）
   const list = await req('/api/user/shortcuts');
   assert.equal(list.status, 200);
   assert.ok(!list.body.shortcuts.some(s => s.id === autoShortcutId));
+  assert.ok(!list.body.shortcuts.some(s => s.id === `${autoShortcutId}-fast`));
   assert.ok(list.body.shortcuts.some(s => s.id === copied.body.id));
   const edit = await req(`/api/user/shortcuts/${autoShortcutId}`, { method: 'PUT', body: { name: '篡改' } });
   assert.equal(edit.status, 409);
   const del = await req(`/api/user/shortcuts/${autoShortcutId}`, { method: 'DELETE' });
   assert.equal(del.status, 409);
+  const editVariant = await req(`/api/user/shortcuts/${autoShortcutId}-fast`, { method: 'PUT', body: { name: '篡改' } });
+  assert.equal(editVariant.status, 409);
+  const delVariant = await req(`/api/user/shortcuts/${autoShortcutId}-fast`, { method: 'DELETE' });
+  assert.equal(delVariant.status, 409);
+
+  // 将 Key 当前模型切到带后缀的极速变体，验证关闭后的网关不可用判断
+  const putFastQueue = await req(`/api/user/api-keys/${keyId}/models`, {
+    method: 'PUT', body: { modelIds: [fastRef, 'm1'] },
+  });
+  assert.equal(putFastQueue.status, 200, JSON.stringify(putFastQueue.body));
+  assert.equal(putFastQueue.body.current_model_id, fastRef);
 
   // 关闭：模型库与绑定选择器隐藏
   const off = await req('/api/user/auto-system', { method: 'PATCH', body: { enabled: false } });
   assert.equal(off.status, 200);
   assert.equal(off.body.auto_system.enabled, false);
+  assert.equal(off.body.auto_system.variants.fast.status, 'disabled');
   const libOff = await req('/api/user/model-library');
   const teamOff = libOff.body.teams.find(t => t.team_id === teamId);
   assert.ok(!teamOff.providers.some(p => p.provider_id === '__auto__'));
   const keyModelsOff = await req(`/api/user/api-keys/${keyId}/models`);
   assert.ok(!keyModelsOff.body.models.some(m => m.id === autoRef));
-  // 已绑定 Key 调用返回明确不可用错误（真实 /v1/chat/completions 在鉴权阶段拦截）
+  assert.ok(!keyModelsOff.body.models.some(m => m.id === fastRef));
+  assert.ok(!keyModelsOff.body.models.some(m => m.id === thriftyRef));
+  // 已绑定带后缀变体的 Key 调用返回明确不可用错误（真实 /v1/chat/completions 在鉴权阶段拦截）
   const chatOff = await req('/v1/chat/completions', {
     method: 'POST',
-    headers: { 'x-test-bind-auto': '1' },
-    body: { model: autoRef, messages: [{ role: 'user', content: 'hi' }] },
+    headers: { 'x-test-bind-model': fastRef },
+    body: { model: fastRef, messages: [{ role: 'user', content: 'hi' }] },
   });
   assert.equal(chatOff.status, 403);
   assert.equal(chatOff.body.error.code, 'auto_system_unavailable');
@@ -292,8 +377,13 @@ test('自动系统接口：偏好不覆盖、刷新、复制、关闭与重新�
   const on = await req('/api/user/auto-system', { method: 'PATCH', body: { enabled: true } });
   assert.equal(on.status, 200);
   assert.equal(on.body.auto_system.status, 'ready');
+  assert.equal(on.body.auto_system.variants.fast.status, 'ready');
   const libOn = await req('/api/user/model-library');
   assert.ok(libOn.body.teams.find(t => t.team_id === teamId).providers.some(p => p.provider_id === '__auto__'));
+  const restoreQueue = await req(`/api/user/api-keys/${keyId}/models`, {
+    method: 'PUT', body: { modelIds: [autoRef, 'm1'] },
+  });
+  assert.equal(restoreQueue.status, 200, JSON.stringify(restoreQueue.body));
 });
 
 test('绑定后通过现有虚拟模型路由动作展开成员并保留回退队列', async () => {
@@ -313,6 +403,21 @@ test('绑定后通过现有虚拟模型路由动作展开成员并保留回退�
   });
   assert.deepEqual(expanded.members, ['m1', 'm2', 'm3']);
   assert.equal(expanded.meta.strategy, 'order');
+
+  const fastShortcut = await loadShortcutWithTriggers(pool, `${autoShortcutId}-fast`, { userId });
+  assert.ok(fastShortcut);
+  const fastAction = fastShortcut.config.actions[0].config;
+  const fastGroup = groupFromRow({
+    id: fastShortcut.id, user_id: userId, name: fastShortcut.name, enabled: true,
+    routing: fastAction.routing, members: fastAction.members, rules: fastAction.rules,
+    classifier: fastAction.classifier, template: fastAction.template, stays: fastAction.stays,
+  });
+  const fastExpanded = await expandRoute({
+    db: pool, group: fastGroup, userId, requestBody: { messages: [{ role: 'user', content: 'hello' }] },
+    apiKeyId: keyId, sessionKey: 'auto-fast-session',
+  });
+  assert.deepEqual([...fastExpanded.members].sort(), ['m1', 'm2', 'm3']);
+  assert.equal(fastExpanded.meta.strategy, 'rotate');
 });
 
 test('用户没有个人 Team 时，自动系统仍出现在其可用 Team 中', async () => {
@@ -323,11 +428,68 @@ test('用户没有个人 Team 时，自动系统仍出现在其可用 Team 中',
     const team = lib.body.teams.find(t => t.team_id === teamId);
     const autoProvider = team.providers.find(p => p.provider_id === '__auto__');
     assert.ok(autoProvider, '无个人 Team 时仍注入自动系统');
-    assert.equal(autoProvider.models.length, 1);
+    assert.equal(autoProvider.models.length, 3);
     const models = await req(`/api/user/team/${teamId}/provider/__auto__/models`);
     assert.equal(models.status, 200);
-    assert.equal(models.body.models.length, 1);
+    assert.equal(models.body.models.length, 3);
   } finally {
     await pool.query('UPDATE teams SET is_personal = TRUE WHERE id = $1', [teamId]);
   }
+});
+
+test('最近使用的自建组合生成「自动组合·最近组合」并出现在模型库与 Key 绑定中', async () => {
+  await pool.query(
+    `INSERT INTO shortcuts (id, user_id, name, description, enabled, config, draft, managed_by)
+     VALUES ('combo-manual', $1, '常用手工组合', 'manual', TRUE, $2::jsonb, FALSE, 'user')
+     ON CONFLICT (id) DO NOTHING`,
+    [userId, JSON.stringify({
+      version: 1,
+      variables: {},
+      actions: [{
+        id: 'route', type: 'route',
+        config: {
+          routing: 'weighted',
+          members: [{ model_id: 'm1', enabled: true, weight: 1 }, { model_id: 'm2', enabled: true, weight: 1 }],
+          rules: [], classifier: '', template: '', stays: 'off',
+        },
+      }],
+      output: {},
+    })]
+  );
+  await pool.query(
+    `INSERT INTO shortcut_triggers (id, shortcut_id, type, enabled, config)
+     VALUES ('combo-manual-vm', 'combo-manual', 'virtual_model', TRUE, '{"name":"常用手工组合","description":"manual"}'::jsonb)
+     ON CONFLICT (id) DO NOTHING`
+  );
+  for (let i = 0; i < 4; i += 1) {
+    await pool.query(
+      `INSERT INTO usage_records (user_id, model_id, tokens_used, request_type, created_at, plugin_meta)
+       VALUES ($1, $2, 100, 'chat', NOW() - INTERVAL '1 hour', $3::jsonb)`,
+      [userId, i % 2 === 0 ? 'm1' : 'm2', JSON.stringify({ shortcut: { shortcut_id: 'combo-manual' } })]
+    );
+  }
+
+  const refreshed = await req('/api/user/auto-system/refresh', { method: 'POST' });
+  assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
+  assert.equal(refreshed.body.auto_system.variants.combo.status, 'ready');
+  const lib = await req('/api/user/model-library');
+  assert.equal(lib.status, 200, JSON.stringify(lib.body));
+  const team = lib.body.teams.find(t => t.team_id === teamId);
+  const autoProvider = team.providers.find(p => p.provider_id === '__auto__');
+  assert.ok(autoProvider);
+  assert.equal(autoProvider.models.length, 4);
+  const comboModel = autoProvider.models.find(m => m.model_id === comboRef);
+  assert.ok(comboModel, '模型库包含自动组合·最近组合');
+  assert.equal(comboModel.name, '自动组合·最近组合');
+  assert.equal(comboModel.auto_variant, 'combo');
+  assert.equal(comboModel.auto_system.status, 'ready');
+  assert.deepEqual(comboModel.auto_system.members.map(m => m.model_id).sort(), ['m1', 'm2']);
+  assert.ok(autoProvider.auto_system.variants.combo.callable);
+
+  const keyModels = await req(`/api/user/api-keys/${keyId}/models`);
+  assert.equal(keyModels.status, 200);
+  const comboOption = keyModels.body.models.find(m => m.id === comboRef);
+  assert.ok(comboOption, 'Key 绑定选择器包含自动组合·最近组合');
+  assert.equal(comboOption.auto_variant, 'combo');
+  assert.equal(comboOption.is_auto_system, true);
 });

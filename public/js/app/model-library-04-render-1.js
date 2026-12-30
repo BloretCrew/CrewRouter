@@ -183,59 +183,26 @@
 
     _renderAutoSystemPanel(provider) {
       if (!provider?.is_auto_system) return '';
-      const s = provider.auto_system && typeof provider.auto_system === 'object' ? provider.auto_system : {};
-      const status = s.status || 'empty';
-      const statusText = {
-        ready: t('运行中'),
-        degraded: t('降级可用'),
-        empty: t('等待数据'),
-        unavailable: t('暂不可用'),
-        disabled: t('已关闭'),
-      }[status] || status;
-      const prefs = s.preferences || {};
-      const strategy = prefs.strategy || s.strategy || 'weighted';
-      const rulesEnabled = prefs.rules_enabled !== false;
-      const staysEnabled = prefs.stays !== false;
-      const options = [
-        ['weighted', t('按使用占比')],
-        ['order', t('最常用优先')],
-        ['rotate', t('轮流使用')],
-        ['fastest', t('速度优先')],
-        ['smart', t('套餐额度优先')],
-        ['pace', t('消耗节奏优先')],
-      ];
-      const members = (Array.isArray(s.members) && s.members.length ? s.members : (s.snapshot_members || []));
-      const membersHtml = members.length
-        ? members.map(m => `<span class="ml-auto-member" title="${escapeHtml(m.provider_name || '')}">${escapeHtml(m.name || m.model_id)}${m.share != null ? ` · ${escapeHtml(String(m.share))}%` : (m.requests != null ? ` · ${escapeHtml(String(m.requests))} ${t('次')}` : '')}</span>`).join('')
-        : '';
-      const updatedAt = s.computed_at ? new Date(s.computed_at).toLocaleString() : '';
+      const state = provider.auto_system && typeof provider.auto_system === 'object' ? provider.auto_system : {};
+      const groups = this._autoSystemGroups ? this._autoSystemGroups(state) : (state.groups || []);
+      const statusInfo = this._autoSystemStatusInfo
+        ? this._autoSystemStatusInfo(groups, state)
+        : { key: state.status || 'empty', text: state.status || 'empty', variant: 'neutral' };
+      const comboCount = groups.filter(group => ['ready', 'degraded', 'unavailable'].includes(group?.status)).length;
+      const computedTimes = groups.map(group => group?.computed_at).filter(Boolean)
+        .map(value => new Date(value).getTime()).filter(Number.isFinite);
+      const updatedAt = computedTimes.length ? new Date(Math.max(...computedTimes)).toLocaleString() : '';
       return `
-        <div class="ml-auto-system-panel" data-auto-system-status="${escapeHtml(status)}">
-          <div class="ml-auto-system-head">
-            <span class="blora-tag" data-variant="${status === 'ready' ? 'success' : status === 'degraded' ? 'warning' : 'neutral'}">${escapeHtml(statusText)}</span>
-            ${s.reason ? `<span class="ml-auto-reason">${escapeHtml(s.reason)}</span>` : ''}
+        <div class="ml-auto-system-summary" data-auto-system-status="${escapeHtml(statusInfo.key)}">
+          <div class="ml-auto-system-summary__main">
+            <span class="blora-tag" data-variant="${escapeHtml(statusInfo.variant)}">${escapeHtml(statusInfo.text)}</span>
+            <span class="ml-auto-system-summary__count">${escapeHtml(String(comboCount))} ${t('个组合')}</span>
             ${updatedAt ? `<span class="ml-auto-updated">${escapeHtml(t('刷新于'))} ${escapeHtml(updatedAt)}</span>` : ''}
           </div>
-          <div class="ml-auto-system-controls">
-            <label class="ml-auto-control">
-              <span>${t('策略')}</span>
-              <select onchange="event.stopPropagation();app.setAutoSystemStrategy(this.value)">
-                ${options.map(([value, label]) => `<option value="${value}" ${value === strategy ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
-              </select>
-            </label>
-            <label class="ml-auto-control ml-auto-check">
-              <input type="checkbox" ${rulesEnabled ? 'checked' : ''} onchange="event.stopPropagation();app.setAutoSystemRules(this.checked)">
-              <span>${t('自动任务规则')}</span>
-            </label>
-            <label class="ml-auto-control ml-auto-check">
-              <input type="checkbox" ${staysEnabled ? 'checked' : ''} onchange="event.stopPropagation();app.setAutoSystemSession(this.checked)">
-              <span>${t('会话保持')}</span>
-            </label>
-            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="event.stopPropagation();app.refreshAutoSystem()">${t('立即刷新')}</button>
-            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="event.stopPropagation();app.copyAutoSystem()">${t('复制为我的路由组')}</button>
-            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="event.stopPropagation();app.disableAutoSystem()">${t('关闭自动系统')}</button>
-          </div>
-          ${membersHtml ? `<div class="ml-auto-members">${membersHtml}</div>` : ''}
+          <button type="button" class="blora-button ml-auto-system-summary__settings" data-variant="secondary" data-size="sm" onclick="event.stopPropagation();app.openAutoSystemSettings()">
+            <span data-fluent-icon="settings-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span>${t('设置')}</span>
+          </button>
         </div>`;
     },
 
@@ -244,12 +211,18 @@
       const host = providerEl.querySelector(':scope > .ml-auto-system-panel-host');
       if (!host) return;
       const state = provider.auto_system && typeof provider.auto_system === 'object' ? provider.auto_system : {};
+      const groups = Array.isArray(state.groups) ? state.groups : [];
       const sig = JSON.stringify([
-        state.status, state.reason, state.computed_at, state.preferences, state.members, state.snapshot_members,
+        state.enabled, state.status, state.reason, state.computed_at,
+        groups.map(group => [
+          group.variant, group.status, group.reason, group.computed_at,
+          group.members, group.snapshot_members, group.preferences,
+        ]),
         provider.provider_notes, document.documentElement?.lang,
       ]);
       if (host._mlAutoSig === sig) return;
       setHTML(host, this._renderAutoSystemPanel(provider));
+      if (window.FluentIcons?.mount) window.FluentIcons.mount(host);
       host._mlAutoSig = sig;
     },
 

@@ -8,16 +8,19 @@
         .some(permission => permissions.includes(permission));
     },
 
-    async _patchAutoSystem(patch) {
+    async _patchAutoSystem(patch, variant = 'main') {
       try {
+        const body = { ...(patch || {}) };
+        if (variant && variant !== 'main') body.variant = variant;
         const res = await fetch('/api/user/auto-system', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch || {}),
+          body: JSON.stringify(body),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || t('自动系统更新失败'));
         await this.loadModelLibrary();
+        this._syncAutoSystemSettingsDialog?.();
         return data.auto_system;
       } catch (error) {
         this.showToast?.(error.message || t('自动系统更新失败'), 'error');
@@ -25,24 +28,28 @@
       }
     },
 
-    async setAutoSystemStrategy(strategy) {
-      return this._patchAutoSystem({ strategy });
+    async setAutoSystemStrategy(strategy, variant = 'main') {
+      return this._patchAutoSystem({ strategy }, variant);
     },
 
-    async setAutoSystemRules(enabled) {
-      return this._patchAutoSystem({ rules_enabled: enabled !== false });
+    async setAutoSystemRules(enabled, variant = 'main') {
+      return this._patchAutoSystem({ rules_enabled: enabled !== false }, variant);
     },
 
-    async setAutoSystemSession(enabled) {
-      return this._patchAutoSystem({ stays: enabled !== false });
+    async setAutoSystemSession(enabled, variant = 'main') {
+      return this._patchAutoSystem({ stays: enabled !== false }, variant);
     },
 
     async disableAutoSystem() {
-      return this._patchAutoSystem({ enabled: false });
+      const result = await this._patchAutoSystem({ enabled: false });
+      this._syncAutoSystemSettingsDialog?.();
+      return result;
     },
 
     async enableAutoSystem() {
-      return this._patchAutoSystem({ enabled: true });
+      const result = await this._patchAutoSystem({ enabled: true });
+      this._syncAutoSystemSettingsDialog?.();
+      return result;
     },
 
     async refreshAutoSystem() {
@@ -51,6 +58,7 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || t('自动系统刷新失败'));
         await this.loadModelLibrary();
+        this._syncAutoSystemSettingsDialog?.();
         this.showToast?.(t('自动组合已刷新'));
         return data.auto_system;
       } catch (error) {
@@ -59,18 +67,185 @@
       }
     },
 
-    async copyAutoSystem() {
+    async copyAutoSystem(variant = 'main') {
       try {
-        const res = await fetch('/api/user/auto-system/copy', { method: 'POST' });
+        const res = await fetch('/api/user/auto-system/copy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ variant }),
+        });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || t('复制失败'));
         await this.loadModelLibrary();
+        this._syncAutoSystemSettingsDialog?.();
         this.showToast?.(t('已复制为我的路由组'));
         return data;
       } catch (error) {
         this.showToast?.(error.message || t('复制失败'), 'error');
         return null;
       }
+    },
+
+    _autoSystemGroups(state) {
+      if (Array.isArray(state?.groups) && state.groups.length) return state.groups;
+      if (state && typeof state === 'object' && state.status) return [state];
+      return [];
+    },
+
+    _autoSystemStatusInfo(groups, state) {
+      const enabled = state ? state.enabled !== false && state.status !== 'disabled' : true;
+      if (!enabled) return { key: 'disabled', text: t('已关闭'), variant: 'neutral' };
+      const statuses = (groups || []).map(group => group?.status);
+      if (statuses.includes('ready')) return { key: 'ready', text: t('运行中'), variant: 'success' };
+      if (statuses.includes('degraded')) return { key: 'degraded', text: t('降级可用'), variant: 'warning' };
+      if (statuses.includes('unavailable')) return { key: 'unavailable', text: t('暂不可用'), variant: 'warning' };
+      return { key: 'empty', text: t('等待数据'), variant: 'neutral' };
+    },
+
+    _autoSystemGroupStatusText(status) {
+      return {
+        ready: t('运行中'),
+        degraded: t('降级可用'),
+        empty: t('等待数据'),
+        unavailable: t('暂不可用'),
+        disabled: t('已关闭'),
+      }[status] || status || t('等待数据');
+    },
+
+    _autoSystemGroupStatusVariant(status) {
+      if (status === 'ready') return 'success';
+      if (status === 'degraded' || status === 'unavailable') return 'warning';
+      return 'neutral';
+    },
+
+    _renderAutoSystemSettingsBody() {
+      const state = this._libraryData?.auto_system || null;
+      const groups = this._autoSystemGroups(state);
+      const enabled = state ? state.enabled !== false && state.status !== 'disabled' : true;
+      const statusInfo = this._autoSystemStatusInfo(groups, state);
+      const computedTimes = groups.map(group => group?.computed_at).filter(Boolean)
+        .map(value => new Date(value).getTime()).filter(Number.isFinite);
+      const updatedAt = computedTimes.length ? new Date(Math.max(...computedTimes)).toLocaleString() : '';
+      const options = [
+        ['weighted', t('按使用占比')],
+        ['order', t('最常用优先')],
+        ['rotate', t('轮流使用')],
+        ['fastest', t('速度优先')],
+        ['smart', t('套餐额度优先')],
+        ['pace', t('消耗节奏优先')],
+      ];
+      const groupCards = groups.map(group => {
+        const variant = group.variant || 'main';
+        const status = group.status || 'empty';
+        const prefs = group.preferences || {};
+        const strategy = prefs.strategy || group.strategy || 'weighted';
+        const rulesEnabled = prefs.rules_enabled !== undefined ? prefs.rules_enabled !== false : group.rules_enabled !== false;
+        const staysEnabled = prefs.stays !== undefined ? prefs.stays !== false : group.stays !== false;
+        const members = Array.isArray(group.members) && group.members.length
+          ? group.members
+          : (Array.isArray(group.snapshot_members) ? group.snapshot_members : []);
+        const membersHtml = members.length
+          ? `<div class="ml-auto-settings__members">${members.map(m => `<span class="ml-auto-member" title="${escapeHtml(m.provider_name || '')}">${escapeHtml(m.name || m.model_id)}${m.share != null ? ` · ${escapeHtml(String(m.share))}%` : (m.requests != null ? ` · ${escapeHtml(String(m.requests))} ${t('次')}` : '')}</span>`).join('')}</div>`
+          : '';
+        return `<section class="ml-auto-settings__group" data-auto-variant="${escapeHtml(variant)}" data-status="${escapeHtml(status)}">
+          <header class="ml-auto-settings__group-head">
+            <span class="ml-auto-settings__group-name">${escapeHtml(group.name || variant)}</span>
+            <span class="blora-tag" data-variant="${this._autoSystemGroupStatusVariant(status)}">${escapeHtml(this._autoSystemGroupStatusText(status))}</span>
+            ${group.reason ? `<span class="ml-auto-settings__reason">${escapeHtml(group.reason)}</span>` : ''}
+          </header>
+          ${membersHtml}
+          <div class="ml-auto-settings__controls">
+            <label class="ml-auto-control">
+              <span>${t('策略')}</span>
+              <select data-auto-field="strategy" data-auto-variant="${escapeHtml(variant)}" ${enabled ? '' : 'disabled'}>
+                ${options.map(([value, label]) => `<option value="${value}" ${value === strategy ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="ml-auto-control ml-auto-check">
+              <input type="checkbox" data-auto-field="rules" data-auto-variant="${escapeHtml(variant)}" ${rulesEnabled ? 'checked' : ''} ${enabled ? '' : 'disabled'}>
+              <span>${t('自动任务规则')}</span>
+            </label>
+            <label class="ml-auto-control ml-auto-check">
+              <input type="checkbox" data-auto-field="stays" data-auto-variant="${escapeHtml(variant)}" ${staysEnabled ? 'checked' : ''} ${enabled ? '' : 'disabled'}>
+              <span>${t('会话保持')}</span>
+            </label>
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-auto-action="copy" data-auto-variant="${escapeHtml(variant)}" ${members.length && enabled ? '' : 'disabled'}>${t('复制为我的路由组')}</button>
+          </div>
+        </section>`;
+      }).join('');
+
+      return `<div class="ml-auto-settings">
+        <div class="ml-auto-settings__head">
+          <div class="ml-auto-settings__state">
+            <span class="blora-tag" data-variant="${statusInfo.variant}">${escapeHtml(statusInfo.text)}</span>
+            <span class="ml-auto-settings__meta">${escapeHtml(enabled ? t('自动系统已开启') : t('自动系统已关闭'))}${updatedAt ? ` · ${escapeHtml(t('刷新于'))} ${escapeHtml(updatedAt)}` : ''}</span>
+          </div>
+          <div class="ml-auto-settings__actions">
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-auto-action="refresh">${t('立即刷新')}</button>
+            <button type="button" class="blora-button" data-variant="${enabled ? 'ghost' : 'primary'}" data-size="sm" data-auto-action="toggle">${escapeHtml(enabled ? t('关闭自动系统') : t('开启自动系统'))}</button>
+          </div>
+        </div>
+        ${groupCards || `<div class="ml-auto-settings__empty">${escapeHtml(t('暂无自动组合'))}</div>`}
+      </div>`;
+    },
+
+    _attachAutoSystemSettingsEvents(bodyEl) {
+      if (!bodyEl || bodyEl._autoSettingsBound) return;
+      bodyEl._autoSettingsBound = true;
+      bodyEl.addEventListener('click', async (event) => {
+        const button = event.target?.closest?.('[data-auto-action]');
+        if (!button || button.disabled) return;
+        event.preventDefault();
+        const action = button.getAttribute('data-auto-action');
+        const variant = button.getAttribute('data-auto-variant') || 'main';
+        if (action === 'refresh') {
+          button.disabled = true;
+          await this.refreshAutoSystem();
+        } else if (action === 'toggle') {
+          button.disabled = true;
+          const current = this._libraryData?.auto_system;
+          const enabled = current ? current.enabled !== false && current.status !== 'disabled' : true;
+          if (enabled) await this.disableAutoSystem();
+          else await this.enableAutoSystem();
+        } else if (action === 'copy') {
+          button.disabled = true;
+          await this.copyAutoSystem(variant);
+        }
+      });
+      bodyEl.addEventListener('change', async (event) => {
+        const field = event.target?.getAttribute?.('data-auto-field');
+        if (!field) return;
+        const variant = event.target.getAttribute('data-auto-variant') || 'main';
+        if (field === 'strategy') await this.setAutoSystemStrategy(event.target.value, variant);
+        else if (field === 'rules') await this.setAutoSystemRules(event.target.checked, variant);
+        else if (field === 'stays') await this.setAutoSystemSession(event.target.checked, variant);
+      });
+    },
+
+    openAutoSystemSettings() {
+      if (typeof Dialog === 'undefined' || typeof Dialog.showModal !== 'function') return;
+      const dialog = Dialog.showModal({
+        title: escapeHtml(t('自动系统设置')),
+        width: 'min(760px, 96vw)',
+        content: this._renderAutoSystemSettingsBody(),
+        footer: `<button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()">${escapeHtml(t('关闭'))}</button>`,
+      });
+      const root = dialog.element;
+      root?.classList?.add('lg-scope');
+      const bodyEl = root?.querySelector?.('.ml-auto-settings')?.parentElement;
+      if (bodyEl) {
+        this._autoSystemDialog = { dialog, bodyEl };
+        this._attachAutoSystemSettingsEvents(bodyEl);
+      }
+      dialog.promise?.finally?.(() => {
+        if (this._autoSystemDialog?.dialog === dialog) this._autoSystemDialog = null;
+      });
+    },
+
+    _syncAutoSystemSettingsDialog() {
+      const current = this._autoSystemDialog;
+      if (!current || !current.bodyEl || !current.bodyEl.isConnected) return;
+      setHTML(current.bodyEl, this._renderAutoSystemSettingsBody());
     },
 
     // ==================== CrewRouter 模型库 ====================
@@ -236,9 +411,10 @@
       }).join('');
       const detail = document.createElement('div');
       detail.className = 'trace-report-modal lg-scope';
-      detail.innerHTML = `${'<div class="trace-report-dialog"><div class="trace-report-dialog-head"><h3>' + t('跟踪报告')}${escapeHtml(session.public_id)}${'</h3><button class="blora-button" onclick="this.closest(\'.trace-report-modal\').remove()" data-variant="secondary" data-size="sm">' + t('关闭')}</button></div><p>${t('请求')}${Number(session.summary?.requests || events.length)}${t('项 · 成功')}${Number(session.summary?.succeeded || 0)}${t('· 失败')}${Number(session.summary?.failed || 0)} · ${this._formatBigNumber(Number(session.summary?.tokens || 0))} tokens</p><div class="trace-report-actions"><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=json">${t('下载 JSON')}</a><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=csv">${t('下载 CSV')}</a></div><div class="trace-report-table-wrap"><table><thead><tr><th>${t('时间')}</th><th>${t('类型')}</th><th>${t('语义')}</th><th>${t('模型')}</th><th>${t('状态')}</th><th>Tokens</th><th>${t('延迟')}</th></tr></thead><tbody>${rows || `<tr><td colspan="7">${t('暂无事件')}</td></tr>`}</tbody></table></div></div>`;
+      detail.innerHTML = `${'<div class="trace-report-dialog"><div class="trace-report-dialog-head"><h3>' + t('跟踪报告')}${escapeHtml(session.public_id)}${'</h3><button class="blora-button" onclick="this.closest(\'.trace-report-modal\')?.remove();window.CrewRouterLiquid?.scan?.()" data-variant="secondary" data-size="sm">' + t('关闭')}</button></div><p>${t('请求')}${Number(session.summary?.requests || events.length)}${t('项 · 成功')}${Number(session.summary?.succeeded || 0)}${t('· 失败')}${Number(session.summary?.failed || 0)} · ${this._formatBigNumber(Number(session.summary?.tokens || 0))} tokens</p><div class="trace-report-actions"><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=json">${t('下载 JSON')}</a><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=csv">${t('下载 CSV')}</a></div><div class="trace-report-table-wrap"><table><thead><tr><th>${t('时间')}</th><th>${t('类型')}</th><th>${t('语义')}</th><th>${t('模型')}</th><th>${t('状态')}</th><th>Tokens</th><th>${t('延迟')}</th></tr></thead><tbody>${rows || `<tr><td colspan="7">${t('暂无事件')}</td></tr>`}</tbody></table></div></div>`;
       document.body.appendChild(detail);
-      detail.addEventListener('click', e => { if (e.target === detail) detail.remove(); });
+      window.CrewRouterLiquid?.scan?.(detail);
+      detail.addEventListener('click', e => { if (e.target === detail) { detail.remove(); window.CrewRouterLiquid?.scan?.(); } });
       this.loadTraceReports().catch(() => {});
     },
 

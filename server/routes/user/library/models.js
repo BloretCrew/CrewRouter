@@ -27,8 +27,8 @@ function virtualModelToLibraryModel(vm, team) {
     provider_format: '',
     provider_notes: '',
     provider_enabled: true,
-    series: vm.series || VIRTUAL_SERIES,
-    series_name: vm.provider_name || VIRTUAL_PROVIDER_NAME,
+    series: vm.is_auto_system ? '' : (vm.series || VIRTUAL_SERIES),
+    series_name: vm.is_auto_system ? AUTO_PROVIDER_NAME : (vm.provider_name || VIRTUAL_PROVIDER_NAME),
     description: vm.description || '',
     icon_url: '',
     series_icon_url: '',
@@ -56,6 +56,7 @@ function virtualModelToLibraryModel(vm, team) {
     is_virtual_model: true,
     managed_by: vm.managed_by || 'user',
     is_auto_system: !!vm.is_auto_system,
+    auto_variant: vm.auto_variant || (vm.is_auto_system ? 'main' : ''),
     auto_system: vm.auto_system || null,
     virtual_model: vm.virtual_model,
     team_id: team?.id ?? null,
@@ -298,15 +299,22 @@ router.get('/model-library', requireAuth, async (req, res) => {
         }
       }
       if (autoTeam && String(team.id) === String(autoTeam.id) && personalAutoState && personalAutoState.enabled !== false) {
-        const showModel = autoVirtual.length > 0 && ['ready', 'degraded', 'unavailable'].includes(personalAutoState.status);
-        const autoModels = showModel
-          ? autoVirtual.map(vm => {
-            const model = virtualModelToLibraryModel(vm, team);
-            model.auto_system = personalAutoState;
-            model.description = personalAutoState.reason || model.description;
-            return model;
-          })
-          : [];
+        const autoVariantState = (vm) => {
+          const kind = vm.auto_variant || 'main';
+          return personalAutoState.variants?.[kind] || personalAutoState;
+        };
+        const isVariantCallable = (vm) => {
+          const state = autoVariantState(vm);
+          return state && state.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(state.status);
+        };
+        const visibleAutoVirtual = autoVirtual.filter(isVariantCallable);
+        const autoModels = visibleAutoVirtual.map(vm => {
+          const model = virtualModelToLibraryModel(vm, team);
+          const state = autoVariantState(vm);
+          model.auto_system = state;
+          model.description = state.reason || model.description;
+          return model;
+        });
         teamProviders.push({
           provider_id: AUTO_PROVIDER_ID,
           provider_name: AUTO_PROVIDER_NAME,
@@ -441,8 +449,11 @@ router.get('/model-library', requireAuth, async (req, res) => {
       await attachModelPerformance(starredModels, pool);
     }
 
-    const autoModelCount = personalAutoState && personalAutoState.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(personalAutoState.status)
-      ? personalVirtual.filter(vm => vm.is_auto_system).length
+    const autoModelCount = personalAutoState && personalAutoState.enabled !== false
+      ? personalVirtual.filter(vm => vm.is_auto_system).filter(vm => {
+        const state = personalAutoState.variants?.[vm.auto_variant || 'main'] || personalAutoState;
+        return state && state.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(state.status);
+      }).length
       : 0;
     const totalModels = (Number(metaRow.total_models) || 0)
       + personalVirtual.filter(vm => !vm.is_auto_system).length + autoModelCount;
@@ -821,15 +832,22 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
           pagination: { page, limit, total: 0, total_pages: 1, has_prev: false, has_next: false }
         });
       }
-      const showModel = ['ready', 'degraded', 'unavailable'].includes(autoState.status);
-      let autoModels = showModel
-        ? (await listVirtualModels(pool, userId)).filter(vm => vm.is_auto_system)
-        : [];
+      const variantStateOf = (vm) => {
+        const kind = vm.auto_variant || 'main';
+        return autoState.variants?.[kind] || autoState;
+      };
+      let autoModels = (await listVirtualModels(pool, userId))
+        .filter(vm => vm.is_auto_system)
+        .filter(vm => {
+          const state = variantStateOf(vm);
+          return state && state.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(state.status);
+        });
       autoModels = autoModels.filter(vm => matchesVirtualFilters(vm, { search, series }));
       const paged = autoModels.slice(offset, offset + limit).map(vm => {
         const model = virtualModelToLibraryModel(vm, team);
-        model.auto_system = autoState;
-        model.description = autoState.reason || model.description;
+        const state = variantStateOf(vm);
+        model.auto_system = state;
+        model.description = state.reason || model.description;
         return model;
       });
       if (sort === 'name_desc') paged.reverse();

@@ -125,7 +125,7 @@ async function handleChatCompletion(req, res) {
   }
   if (req.apiUser.modelAuthorization?.deniedModelIds?.length) {
     const deniedIds = req.apiUser.modelAuthorization.deniedModelIds;
-    const autoDisabled = deniedIds.some(id => /^virtual\/auto-\d+$/.test(String(id)));
+    const autoDisabled = deniedIds.some(id => /^virtual\/auto-\d+(?:-[a-z0-9-]+)?$/.test(String(id)));
     if (autoDisabled) {
       routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'auto_system_unavailable', errorMessage: '自动组合当前不可用', retryable: false });
       return res.status(403).json({ error: { message: '自动组合当前不可用：自动系统可能已关闭或暂无可路由成员，请重新开启自动系统或调整 API Key 绑定。', type: 'permission_error', code: 'auto_system_unavailable', model_ids: deniedIds } });
