@@ -2,6 +2,21 @@
 
 const { Worker } = require('worker_threads');
 const path = require('path');
+const MAX_PROBE_ATTEMPTS = 3;
+const RETRY_BASE_DELAY_MS = 1000;
+
+function waitForRetry(delay, signal) {
+  return new Promise(resolve => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(done, delay);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
 
 async function analyze(outputs) {
   const worker = new Worker(path.join(__dirname, 'model-trace-worker.js'), { workerData: { outputs }, resourceLimits: { maxOldGenerationSizeMb: 128 } });
@@ -67,27 +82,41 @@ function createRunner({ store, loadCore, transport, score = analyze }) {
       const core = await loadCore();
       const challenges = core.generateChallenges(3);
       for (let index = 0; index < challenges.length; index++) {
-        if (controller.signal.aborted) break;
+        if (stopped || controller.signal.aborted) break;
         const challenge = challenges[index];
         const reserved = await store.reserve(id, index + 1, challenge.expected_count);
         if (!reserved) break;
-        const timeout = setTimeout(() => controller.abort(), job.target.timeout_ms);
         let diagnostic;
-        let knownUsage = null;
-        try {
-          const response = await transport({ ...reserved, target: job.target, prompt: challenge.prompt, signal: controller.signal,
-            beforeSend: () => store.markSent(id, index + 1) });
-          knownUsage = response.usage;
-          const text = response.text || '';
-          // Responses are only retained in this bounded in-memory scoring input.
-          const numbers = core.parseNumbers(text);
-          const valid = !response.error && numbers.length >= Math.max(80, Math.ceil(challenge.expected_count * 0.55));
-          diagnostic = { usage: response.usage, definite_rejection: response.definite_rejection, response_model: response.response_model, number_count: numbers.length, valid,
-            error: response.error || (valid ? null : '回答拒绝、截断或有效数字不足') };
-          if (valid) outputs.push({ text, expected_count: challenge.expected_count });
-        } catch (_) {
-          diagnostic = { usage: knownUsage, error: controller.signal.aborted ? '检测已取消或超时，上游可能仍在生成' : '上游传输或响应失败，用量可能未知' };
-        } finally { clearTimeout(timeout); }
+        let sentMarked = false;
+        for (let attempt = 1; attempt <= MAX_PROBE_ATTEMPTS; attempt++) {
+          if (stopped || controller.signal.aborted) break;
+          const timeout = setTimeout(() => controller.abort(), job.target.timeout_ms);
+          let knownUsage = null;
+          let retryable = false;
+          try {
+            const response = await transport({ ...reserved, target: job.target, prompt: challenge.prompt, signal: controller.signal,
+              beforeSend: async () => {
+                if (controller.signal.aborted) return false;
+                if (!sentMarked) sentMarked = await store.markSent(id, index + 1);
+                return sentMarked;
+              } });
+            knownUsage = response.usage;
+            const text = response.text || '';
+            // Responses are only retained in this bounded in-memory scoring input.
+            const numbers = core.parseNumbers(text);
+            const valid = !response.error && numbers.length >= Math.max(80, Math.ceil(challenge.expected_count * 0.55));
+            diagnostic = { usage: response.usage, definite_rejection: response.definite_rejection, response_model: response.response_model, number_count: numbers.length, valid,
+              error: response.error || (valid ? null : '回答拒绝、截断或有效数字不足') };
+            if (valid) outputs.push({ text, expected_count: challenge.expected_count });
+            // Retries stay inside the single probe reservation; known usage is never discarded by a resend.
+            retryable = response.retryable === true && !response.usage;
+          } catch (error) {
+            diagnostic = { usage: knownUsage, error: controller.signal.aborted ? '检测已取消或超时，上游可能仍在生成' : '上游传输或响应失败，用量可能未知' };
+            retryable = !controller.signal.aborted && error?.retryable !== false;
+          } finally { clearTimeout(timeout); }
+          if (!retryable || attempt >= MAX_PROBE_ATTEMPTS || stopped || controller.signal.aborted) break;
+          await waitForRetry(RETRY_BASE_DELAY_MS * (2 ** (attempt - 1)), controller.signal);
+        }
         const settlement = await retrySettlement(id, () => store.settle(id, index + 1, diagnostic));
         if (!settlement.done) return;
         // A settlement outage ends generation even after the database recovers.

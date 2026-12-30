@@ -3,6 +3,17 @@
 const { upstreamUrl, validateUrl } = require('./url-validator');
 const { normalizeUsageTokens } = require('./token-normalize');
 const MAX_BODY = 256 * 1024;
+const REJECT_STATUSES = [400, 401, 403, 404, 405, 413, 415, 422, 429];
+
+function retryableStatus(status) {
+  return status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+}
+
+function markedError(message, retryable) {
+  const error = new Error(message);
+  error.retryable = retryable;
+  return error;
+}
 
 function requestSpec(target, prompt, key, options = {}) {
   const format = target.protocol;
@@ -162,9 +173,9 @@ async function transport({ target, model, key, prompt, signal, beforeSend }) {
   if (userAgent) spec.headers['User-Agent'] = userAgent;
   const url = /^https?:\/\//i.test(spec.path) ? spec.path : upstreamUrl(model.base_url, spec.path, spec.version || '/v1');
   const checked = await validateUrl(url, { allowPrivate: false });
-  if (!checked.ok) throw new Error('供应商 URL 未通过安全校验');
+  if (!checked.ok) throw markedError('供应商 URL 未通过安全校验', false);
   const proxy = await proxyPool.getProxyAgent(model);
-  if (!await beforeSend()) throw new Error('检测已取消');
+  if (!await beforeSend()) throw markedError('检测已取消', false);
   const response = await proxyPool.proxyFetch(checked.url.toString(), {
     method: 'POST', headers: spec.headers, body: JSON.stringify(spec.body), signal, agent: proxy?.agent,
     requestContext: { requestId: require('crypto').randomUUID(), purpose: 'model_trace', upstreamAttempts: 0, signal }
@@ -177,7 +188,7 @@ async function transport({ target, model, key, prompt, signal, beforeSend }) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BODY) throw new Error('上游响应超过体积限制');
+      if (size > MAX_BODY) throw markedError('上游响应超过体积限制', false);
       chunks.push(Buffer.from(value));
     }
   } finally {
@@ -188,14 +199,15 @@ async function transport({ target, model, key, prompt, signal, beforeSend }) {
   try { data = JSON.parse(raw); }
   catch (_) {
     if (!response.ok) return { text: '', usage: null, error: `上游 HTTP ${response.status}`, response_model: null,
-      definite_rejection: [400, 401, 403, 404, 405, 413, 415, 422, 429].includes(response.status) };
-    throw new Error('上游响应不是有效 JSON');
+      definite_rejection: REJECT_STATUSES.includes(response.status), retryable: retryableStatus(response.status) };
+    throw markedError('上游响应不是有效 JSON', true);
   }
   const parsed = parseResponse(data, target.protocol, [key]);
   if (!response.ok) {
     parsed.text = '';
     parsed.error = `上游 HTTP ${response.status}`;
-    parsed.definite_rejection = !parsed.usage && [400, 401, 403, 404, 405, 413, 415, 422, 429].includes(response.status);
+    parsed.definite_rejection = !parsed.usage && REJECT_STATUSES.includes(response.status);
+    parsed.retryable = !parsed.usage && retryableStatus(response.status);
   }
   if (parsed.usage && (parsed.usage.promptTokens > 4096 || parsed.usage.completionTokens > target.max_output_tokens)) {
     parsed.usage = null;

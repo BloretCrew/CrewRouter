@@ -35,10 +35,12 @@ async function main() {
       CREATE TABLE user_teams(user_id INTEGER,team_id INTEGER);
       CREATE TABLE providers(id TEXT PRIMARY KEY,name TEXT,base_url TEXT,format TEXT,api_key TEXT,api_keys JSONB,key_mode TEXT,
         proxy_pool JSONB,proxy_subscription_url TEXT,test_user_agent TEXT,created_by INTEGER,enabled BOOLEAN);
-      CREATE TABLE models(id TEXT PRIMARY KEY,name TEXT,upstream_model_id TEXT,model_multiplier NUMERIC,provider TEXT,enabled BOOLEAN);
+      CREATE TABLE models(id TEXT PRIMARY KEY,name TEXT,upstream_model_id TEXT,alias TEXT,series TEXT,model_series TEXT,icon_url TEXT,model_multiplier NUMERIC,cache_multiplier NUMERIC,provider TEXT,enabled BOOLEAN);
       CREATE TABLE team_models(team_id INTEGER,model_id TEXT,enabled BOOLEAN);
+      CREATE TABLE series(name TEXT,icon_url TEXT);
       CREATE TABLE usage_records(id SERIAL PRIMARY KEY,user_id INTEGER,model_id TEXT,provider_id TEXT,request_type TEXT,
         request_source TEXT,tokens_used INTEGER,prompt_tokens INTEGER,completion_tokens INTEGER,cached_tokens INTEGER,
+        image_tokens INTEGER DEFAULT 0,equivalent_requests NUMERIC DEFAULT 1,
         weighted_tokens BIGINT,cost NUMERIC(10,6),history_hidden BOOLEAN,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE quota_data(user_id INTEGER,model_name TEXT,created_at TIMESTAMP,token_used INTEGER,weighted_tokens BIGINT,count INTEGER,quota NUMERIC,
         UNIQUE(user_id,model_name,created_at));
@@ -46,7 +48,7 @@ async function main() {
       INSERT INTO teams VALUES(1,'[]'),(2,'[]');
       INSERT INTO user_teams VALUES(1,1),(2,2),(3,1),(4,2);
       INSERT INTO providers VALUES('p','Provider','https://example.com','openai','top-secret',NULL,'fixed',NULL,NULL,NULL,NULL,TRUE);
-      INSERT INTO models VALUES('m','Model','fixed-model',1,'p',TRUE);
+      INSERT INTO models(id,name,upstream_model_id,model_multiplier,provider,enabled) VALUES('m','Model','fixed-model',1,'p',TRUE);
       INSERT INTO team_models VALUES(1,'m',TRUE);`);
     await pool.query('ALTER TABLE providers ADD COLUMN proxy_enabled BOOLEAN, ADD COLUMN proxy_mode TEXT, ADD COLUMN proxy_url TEXT, ADD COLUMN proxy_use_system BOOLEAN');
     await ensureModelTraceTables(pool);
@@ -201,9 +203,12 @@ async function main() {
     const partial = await store.create(1, body(), version);
     partialRunner.enqueue(partial.id);
     while (!partialRunner.idle()) await new Promise(resolve => setTimeout(resolve, 5));
-    assert.equal((await store.get(1, partial.id)).status, 'partial');
-    assert.equal((await store.get(1, partial.id)).valid_outputs, 1);
-    assert.equal(partialCalls, 3);
+    const partialView = await store.get(1, partial.id);
+    assert.equal(partialView.status, 'partial');
+    assert.equal(partialView.valid_outputs, 1);
+    assert.equal(partialView.attempted, 3);
+    assert.equal(partialCalls, 4);
+    assert.equal(partialView.probes[2].error, '回答拒绝、截断或有效数字不足');
 
     await resetLimits();
     const timeoutRunner = createRunner({ store, loadCore, score, transport: async options => {

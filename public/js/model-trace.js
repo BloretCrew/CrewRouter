@@ -266,7 +266,7 @@ function renderSelection(state, modelId, providerId, parentJobId) {
     const iconAttr = traceModelIconOptionAttr(target);
     return `<blora-option value="${esc(targetId(target))}"${iconAttr}>${esc(target.model_name || target.name)} · ${esc(target.provider_name)}</blora-option>`;
   }).join('');
-  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p>${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><label>${esc(tr('目标模型'))}<blora-select class="trace-select" data-trace-model aria-label="${esc(tr('目标模型'))}" value="${esc(selected ? targetId(selected) : '')}">${modelOptions}</blora-select></label><label>${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；无自动重试。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p>${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'))}${button('close', t('关闭'))}</div>`);
+  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p>${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><label>${esc(tr('目标模型'))}<blora-select class="trace-select" data-trace-model aria-label="${esc(tr('目标模型'))}" value="${esc(selected ? targetId(selected) : '')}">${modelOptions}</blora-select></label><label>${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；网络异常、限流或服务端错误等瞬态失败会在同一探针内自动重试，不额外占用请求预算。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p>${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'))}${button('close', t('关闭'))}</div>`);
   const modelControl = state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]');
   modelControl.addEventListener('change', () => updateKeys(state));
   window.BloraSelectIcons?.scan?.(state.body);
@@ -300,7 +300,7 @@ async function start(state) {
   const modelId = modelControl?.value;
   const keyId = state.body.querySelector('[data-trace-key]').value;
   if (!modelId || !keyId) return;
-  const confirmed = await Dialog.confirm(tr('确认模型归因'), tr('此操作最多发送 3 次真实挑战请求，并消耗积分及上游额度。补测也是独立付费任务。是否继续？'));
+  const confirmed = await Dialog.confirm(tr('确认模型归因'), tr('此操作最多预留 3 次真实挑战请求费用，并消耗积分及上游额度；瞬态失败会在同一探针内自动重试。补测也是独立付费任务。是否继续？'));
   if (!confirmed || dialogState !== state || state.submitting) return;
   if (state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]')?.value !== modelId || state.body.querySelector('[data-trace-key]').value !== keyId) return;
   state.submitting = true;

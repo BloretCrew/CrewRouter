@@ -14,10 +14,11 @@ async function main() {
   const validator = require('../utils/url-validator');
   // Only this process permits its own loopback fixture; production validation is unchanged.
   let origin;
-  mock('../utils/url-validator', { ...validator, validateUrl: async input => {
+  const allowFixtureOrigin = async input => {
     const url = new URL(input);
     return { ok: url.origin === origin, url };
-  } });
+  };
+  mock('../utils/url-validator', { ...validator, validateUrl: allowFixtureOrigin, validateProviderUrl: allowFixtureOrigin });
   mock('../models/database', { pool: { query: async () => { throw new Error('Transport test must not query any database'); } } });
   mock('../logger', { info() {}, warn() {}, error() {} });
   const proxyPool = require('../proxy-pool');
@@ -37,6 +38,7 @@ async function main() {
     if (mode === 'wait') return;
     res.writeHead(status, { 'Content-Type': 'application/json' });
     if (mode === 'oversize') return res.end('x'.repeat(256 * 1024 + 1));
+    if (mode === 'badjson') return res.end('{');
     if (mode === 'disconnect') { res.write('{'); res.destroy(); return; }
     res.end(JSON.stringify(reply));
   });
@@ -108,6 +110,7 @@ async function main() {
       assert.equal(result.error, `上游 HTTP ${code}`);
       assert.equal(result.text, '');
       assert.equal(result.usage.completionTokens, 300);
+      assert.equal(result.retryable, false);
       assert.equal(JSON.stringify(result).includes(key), false);
     }
     for (const code of [401, 429, 500]) {
@@ -115,6 +118,7 @@ async function main() {
       reply = { error: { message: key } };
       const rejected = await send();
       assert.equal(rejected.definite_rejection, code !== 500);
+      assert.equal(rejected.retryable, code === 429 || code === 500);
       assert.equal(rejected.usage, null);
     }
     status = 200;
@@ -129,10 +133,14 @@ async function main() {
     const exceeded = await send('responses');
     assert.ok(exceeded.error);
     assert.equal(exceeded.usage, null);
+    status = 200;
     mode = 'oversize';
     const beforeOversize = requests.length;
-    await assert.rejects(send(), /体积限制/);
+    await assert.rejects(send(), error => /体积限制/.test(error.message) && error.retryable === false);
     assert.equal(requests.length, beforeOversize + 1);
+    mode = 'badjson';
+    await assert.rejects(send(), error => /不是有效 JSON/.test(error.message) && error.retryable === true);
+    mode = 'json';
     mode = 'wait';
     const controller = new AbortController();
     const started = new Promise(resolve => { began = resolve; });
@@ -147,7 +155,7 @@ async function main() {
     await assert.rejects(send());
     assert.equal(marks, requests.length);
     assert.equal((await validator.validateUrl(origin, { allowPrivate: false })).ok, false);
-    console.log('PASS ModelTrace real loopback HTTP/Axios: three fixed protocols/Key/UA, cached usage, truncation/refusal diagnostics with known billing, redacted bounded model identity, body cap, 401/429/500 single attempts, cancellation and disconnect; no database or real upstream.');
+    console.log('PASS ModelTrace real loopback HTTP/Axios: three fixed protocols/Key/UA, cached usage, truncation/refusal diagnostics with known billing, redacted bounded model identity, body cap, 401/429/500 single attempts with retryable classification, cancellation and disconnect; no database or real upstream.');
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

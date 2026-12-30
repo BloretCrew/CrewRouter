@@ -9,14 +9,14 @@ async function flush() {
   for (let i = 0; i < 100; i++) await Promise.resolve();
 }
 
-function fixture(t, { failures = 0, valid = true, hang = false, markerHang = false, finishFailures = 0 } = {}) {
+function fixture(t, { failures = 0, valid = true, hang = false, markerHang = false, finishFailures = 0, transport: customTransport = null } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = { status: 'pending', error: null, reserved: false, calls: 0, settlements: 0,
+  const state = { status: 'pending', error: null, reserved: false, calls: 0, reserves: 0, marks: 0, settlements: 0,
     charged: 0, canceled: false, finishes: 0, markers: 0, diagnostics: [] };
   const store = {
     claim: async () => { state.status = 'running'; return { target: { timeout_ms: 60000 }, version: {} }; },
-    reserve: async () => { state.reserved = true; return {}; },
-    markSent: async () => true,
+    reserve: async () => { state.reserves++; state.reserved = true; return {}; },
+    markSent: async () => { state.marks++; return true; },
     settle: async (_id, _ordinal, diagnostic) => {
       state.settlements++;
       state.diagnostics.push(diagnostic);
@@ -40,7 +40,11 @@ function fixture(t, { failures = 0, valid = true, hang = false, markerHang = fal
   const runner = createRunner({ store,
     loadCore: async () => ({ generateChallenges: () => Array.from({ length: 3 }, () => ({ prompt: 'challenge', expected_count: 100 })),
       parseNumbers: () => valid ? Array(100).fill(2) : [] }),
-    transport: async options => {
+    transport: customTransport ? async options => {
+      assert.ok(await options.beforeSend());
+      state.calls++;
+      return customTransport(options, state);
+    } : async options => {
       assert.ok(await options.beforeSend());
       state.calls++;
       return { text: valid ? 'numbers' : '', usage: { promptTokens: 100, completionTokens: 200 }, response_model: 'fixed-model' };
@@ -141,6 +145,84 @@ test('terminal persistence also retries without new generation', async t => {
   assert.equal(state.charged, 1);
   assert.equal(state.calls, 1);
   assert.equal(runner.idle(), true);
+});
+
+test('transient probe failure retries within the same reservation and settles once', async t => {
+  let calls = 0;
+  const { runner, state } = fixture(t, { transport: () => {
+    calls++;
+    if (calls === 1) return { text: '', usage: null, error: '上游 HTTP 503', retryable: true };
+    return { text: 'numbers', usage: { promptTokens: 100, completionTokens: 200 }, response_model: 'fixed-model' };
+  } });
+  runner.enqueue('job'); await flush();
+  assert.equal(state.calls, 1);
+  assert.equal(state.reserves, 1);
+  t.mock.timers.tick(1000); await flush();
+  assert.equal(state.calls, 4);
+  assert.equal(state.reserves, 3);
+  assert.equal(state.marks, 3);
+  assert.equal(state.settlements, 3);
+  assert.equal(state.status, 'completed');
+  assert.equal(state.diagnostics[0].valid, true);
+  assert.equal(state.diagnostics[0].error, null);
+  assert.equal(runner.idle(), true);
+});
+
+test('network failures retry up to three attempts per probe then continue to the next challenge', async t => {
+  const { runner, state } = fixture(t, { transport: () => { throw new Error('network disconnected'); } });
+  runner.enqueue('job'); await flush();
+  for (const delay of [1000, 2000, 1000, 2000, 1000, 2000]) { t.mock.timers.tick(delay); await flush(); }
+  assert.equal(state.calls, 9);
+  assert.equal(state.reserves, 3);
+  assert.equal(state.marks, 3);
+  assert.equal(state.settlements, 3);
+  assert.equal(state.status, 'failed');
+  assert.ok(state.diagnostics.every(diagnostic => diagnostic.error === '上游传输或响应失败，用量可能未知'));
+  assert.equal(runner.idle(), true);
+});
+
+test('non-retryable transport errors are not resent', async t => {
+  const { runner, state } = fixture(t, { transport: () => { throw Object.assign(new Error('bad url'), { retryable: false }); } });
+  runner.enqueue('job'); await flush();
+  assert.equal(state.calls, 3);
+  assert.equal(state.reserves, 3);
+  assert.equal(state.status, 'failed');
+  assert.equal(runner.idle(), true);
+});
+
+test('responses with known usage are never resent even when marked retryable', async t => {
+  const { runner, state } = fixture(t, { transport: () => ({ text: '', usage: { promptTokens: 100, completionTokens: 200 }, error: '上游 HTTP 500', retryable: true }) });
+  runner.enqueue('job'); await flush();
+  assert.equal(state.calls, 3);
+  assert.equal(state.settlements, 3);
+  assert.equal(state.status, 'failed');
+  assert.equal(runner.idle(), true);
+});
+
+test('cancel during retry backoff stops without another send', async t => {
+  const { runner, state } = fixture(t, { transport: () => ({ text: '', usage: null, error: '上游 HTTP 503', retryable: true }) });
+  runner.enqueue('job'); await flush();
+  assert.equal(state.calls, 1);
+  state.canceled = true;
+  runner.cancel('job');
+  t.mock.timers.tick(1000); await flush();
+  assert.equal(state.calls, 1);
+  assert.equal(state.reserves, 1);
+  assert.equal(state.settlements, 1);
+  assert.equal(state.status, 'canceled');
+  assert.equal(runner.idle(), true);
+});
+
+test('shutdown during retry backoff leaves the reservation for recover', async t => {
+  const { runner, state } = fixture(t, { transport: () => ({ text: '', usage: null, error: '上游 HTTP 503', retryable: true }) });
+  runner.enqueue('job'); await flush();
+  await runner.stop();
+  assert.equal(runner.idle(), true);
+  assert.equal(state.calls, 1);
+  assert.equal(state.reserves, 1);
+  assert.equal(state.settlements, 0);
+  assert.equal(state.reserved, true);
+  assert.equal(state.finishes, 0);
 });
 
 test('store settlement pending update exposes a safe error only on running jobs', async () => {
