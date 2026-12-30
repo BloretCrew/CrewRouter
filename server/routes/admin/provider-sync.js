@@ -383,6 +383,8 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
         const added = {
           id,
           model_id: id,
+          systemId: id,
+          enabled: true,
           upstream_model_id: modelId,
           name: modelId,
           alias: '',
@@ -426,17 +428,21 @@ router.post('/providers/:id/sync-models', requireAuth, requireProviderManager, a
         Logger.warn('[同步模型] 新模型自动倍率调度失败: ' + rateErr.message);
       }
     }
-    const selectedModels = selectedIds.map(upstreamId => ({
-      id: existingByUpstream.get(upstreamId).systemId,
-      model_id: existingByUpstream.get(upstreamId).systemId,
-      upstream_model_id: upstreamId,
-      name: existingByUpstream.get(upstreamId).name || upstreamId,
-      alias: existingByUpstream.get(upstreamId).alias || '',
-      series: existingByUpstream.get(upstreamId).series || '',
-      icon_url: existingByUpstream.get(upstreamId).icon_url || '',
-      provider_name: existingByUpstream.get(upstreamId).provider_name || provider.name || '',
-      provider_base_url: existingByUpstream.get(upstreamId).provider_base_url || provider.base_url || ''
-    }));
+    const selectedModels = selectedIds.map(upstreamId => {
+      const model = existingByUpstream.get(upstreamId);
+      const systemId = model?.systemId || model?.id;
+      return {
+        id: systemId,
+        model_id: systemId,
+        upstream_model_id: upstreamId,
+        name: model?.name || upstreamId,
+        alias: model?.alias || '',
+        series: model?.series || '',
+        icon_url: model?.icon_url || '',
+        provider_name: model?.provider_name || provider.name || '',
+        provider_base_url: model?.provider_base_url || provider.base_url || ''
+      };
+    });
     await attachModelSeriesIcons(pool, addedModels);
     await attachModelSeriesIcons(pool, selectedModels);
     for (const model of addedModels) model.series_icon_url = model.series_icon_url || '';

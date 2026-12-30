@@ -125,6 +125,10 @@ test('供应商同步原子提交、并发和隔离清理', async t => {
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM team_models tm JOIN models m ON m.id=tm.model_id WHERE m.upstream_model_id='claude-new'")).rows[0].n, 1);
       assert.equal((await pool.query("SELECT series FROM models WHERE upstream_model_id='claude-new'")).rows[0].series, 'Claude');
       const selectedNew = result.body.selectedModels.find(model => model.upstream_model_id === 'claude-new');
+      assert.ok(result.body.selectedModels.every(model => model.id && model.model_id), 'selectedModels 必须包含本地模型 ID');
+      const addedRow = (await pool.query("SELECT id FROM models WHERE upstream_model_id='claude-new'")).rows[0];
+      assert.equal(selectedNew.id, addedRow.id);
+      assert.equal(selectedNew.model_id, addedRow.id);
       assert.equal(selectedNew.series_icon_url, '/icons/series/claude.svg');
     });
     await t.test('上游失败/畸形/选择已失效及输入非法均不进入事务', async () => {
