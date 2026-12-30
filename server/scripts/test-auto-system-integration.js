@@ -314,3 +314,20 @@ test('绑定后通过现有虚拟模型路由动作展开成员并保留回退�
   assert.deepEqual(expanded.members, ['m1', 'm2', 'm3']);
   assert.equal(expanded.meta.strategy, 'order');
 });
+
+test('用户没有个人 Team 时，自动系统仍出现在其可用 Team 中', async () => {
+  await pool.query('UPDATE teams SET is_personal = FALSE WHERE id = $1', [teamId]);
+  try {
+    const lib = await req('/api/user/model-library');
+    assert.equal(lib.status, 200, JSON.stringify(lib.body));
+    const team = lib.body.teams.find(t => t.team_id === teamId);
+    const autoProvider = team.providers.find(p => p.provider_id === '__auto__');
+    assert.ok(autoProvider, '无个人 Team 时仍注入自动系统');
+    assert.equal(autoProvider.models.length, 1);
+    const models = await req(`/api/user/team/${teamId}/provider/__auto__/models`);
+    assert.equal(models.status, 200);
+    assert.equal(models.body.models.length, 1);
+  } finally {
+    await pool.query('UPDATE teams SET is_personal = TRUE WHERE id = $1', [teamId]);
+  }
+});

@@ -173,6 +173,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
 
     const teamIds = teams.map(t => t.id);
     const personalTeam = teams.find(team => team.is_personal);
+    const autoTeam = personalTeam || teams.find(team => team.is_default) || teams[0];
 
     // 单次批量查询所有 Team 的供应商聚合（替代逐 Team 循环查询）
     const providersSql = `
@@ -220,8 +221,8 @@ router.get('/model-library', requireAuth, async (req, res) => {
     const [providersResult, tagsResult, personalVirtual, personalAutoState] = await Promise.all([
       pool.query(providersSql, [teamIds, userId]),
       pool.query(tagsSql, [teamIds]).catch(() => ({ rows: [] })),
-      personalTeam ? listVirtualModels(pool, userId).catch(() => []) : Promise.resolve([]),
-      personalTeam ? getAutoGroupState(pool, userId, { refresh: true }).catch(() => null) : Promise.resolve(null)
+      autoTeam ? listVirtualModels(pool, userId).catch(() => []) : Promise.resolve([]),
+      autoTeam ? getAutoGroupState(pool, userId, { refresh: true }).catch(() => null) : Promise.resolve(null)
     ]);
 
     const tagMap = new Map();
@@ -273,9 +274,9 @@ router.get('/model-library', requireAuth, async (req, res) => {
           models_loaded: false
         };
       });
+      const autoVirtual = personalVirtual.filter(vm => vm.is_auto_system);
       if (team.is_personal) {
         const manualVirtual = personalVirtual.filter(vm => !vm.is_auto_system);
-        const autoVirtual = personalVirtual.filter(vm => vm.is_auto_system);
         if (manualVirtual.length > 0) {
           teamProviders.push({
             provider_id: VIRTUAL_PROVIDER_ID,
@@ -295,36 +296,36 @@ router.get('/model-library', requireAuth, async (req, res) => {
             models_loaded: true
           });
         }
-        if (personalAutoState && personalAutoState.enabled !== false) {
-          const showModel = autoVirtual.length > 0 && ['ready', 'degraded', 'unavailable'].includes(personalAutoState.status);
-          const autoModels = showModel
-            ? autoVirtual.map(vm => {
-              const model = virtualModelToLibraryModel(vm, team);
-              model.auto_system = personalAutoState;
-              model.description = personalAutoState.reason || model.description;
-              return model;
-            })
-            : [];
-          teamProviders.push({
-            provider_id: AUTO_PROVIDER_ID,
-            provider_name: AUTO_PROVIDER_NAME,
-            provider_notes: personalAutoState.reason || '根据最近 14 天使用较多的模型自动生成的合并模型',
-            provider_enabled: true,
-            is_hidden: false,
-            is_virtual_provider: true,
-            is_auto_system: true,
-            auto_system: personalAutoState,
-            model_count: autoModels.length,
-            visible_model_count: autoModels.length,
-            hidden_model_count: 0,
-            series_count: 1,
-            custom_order: false,
-            test_summary: { total: autoModels.length, tested: 0, success: 0, failed: 0, untested: autoModels.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
-            tags: [],
-            models: autoModels,
-            models_loaded: true
-          });
-        }
+      }
+      if (autoTeam && String(team.id) === String(autoTeam.id) && personalAutoState && personalAutoState.enabled !== false) {
+        const showModel = autoVirtual.length > 0 && ['ready', 'degraded', 'unavailable'].includes(personalAutoState.status);
+        const autoModels = showModel
+          ? autoVirtual.map(vm => {
+            const model = virtualModelToLibraryModel(vm, team);
+            model.auto_system = personalAutoState;
+            model.description = personalAutoState.reason || model.description;
+            return model;
+          })
+          : [];
+        teamProviders.push({
+          provider_id: AUTO_PROVIDER_ID,
+          provider_name: AUTO_PROVIDER_NAME,
+          provider_notes: personalAutoState.reason || '根据最近 14 天使用较多的模型自动生成的合并模型',
+          provider_enabled: true,
+          is_hidden: false,
+          is_virtual_provider: true,
+          is_auto_system: true,
+          auto_system: personalAutoState,
+          model_count: autoModels.length,
+          visible_model_count: autoModels.length,
+          hidden_model_count: 0,
+          series_count: 1,
+          custom_order: false,
+          test_summary: { total: autoModels.length, tested: 0, success: 0, failed: 0, untested: autoModels.length, avg_latency_ms: null, avg_tokens_per_second: null, latest_tested_at: null },
+          tags: [],
+          models: autoModels,
+          models_loaded: true
+        });
       }
       return {
         team_id: team.id,
@@ -807,7 +808,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
     if (providerId === AUTO_PROVIDER_ID) {
       const teamInfo = await pool.query('SELECT id, name, is_personal, is_default FROM teams WHERE id = $1', [teamId]);
       const team = teamInfo.rows[0];
-      if (!team?.is_personal) return res.status(403).json({ error: '自动系统仅在个人 Team 可见' });
+      if (!team) return res.status(404).json({ error: 'Team 不存在' });
       const autoState = await getAutoGroupState(pool, userId, { refresh: true }).catch(() => null);
       if (!autoState || autoState.enabled === false) {
         return res.json({
