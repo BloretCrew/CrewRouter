@@ -277,6 +277,31 @@ async function main() {
     assert.ok(layout.actions.left >= layout.dl.right - 2, `actions share the row: ${JSON.stringify(layout)}`);
     assert.ok(Math.abs(layout.actions.bottom - layout.dl.bottom) < 10, `actions align with metric values: ${JSON.stringify(layout)}`);
     assert.ok(layout.footer.height < 70, `footer stays one compact row: ${JSON.stringify(layout)}`);
+    const glass = await page.js(`(() => {
+      const card = document.querySelector('.model-library-item[data-model-id="m1"]');
+      const footer = card.querySelector('.ml-card-footer');
+      const metrics = card.querySelector('.ml-card-test-metrics');
+      const cs = el => getComputedStyle(el);
+      return {
+        cardBackground: cs(card).backgroundColor,
+        cardBackgroundImage: cs(card).backgroundImage,
+        cardBoxShadow: cs(card).boxShadow,
+        cardBackdrop: cs(card).backdropFilter,
+        footerBackground: cs(footer).backgroundColor,
+        footerBackgroundImage: cs(footer).backgroundImage,
+        footerBackdrop: cs(footer).backdropFilter,
+        metricsBackground: cs(metrics).backgroundColor,
+        metricsBackdrop: cs(metrics).backdropFilter,
+      };
+    })()`);
+    assert.notEqual(glass.cardBoxShadow, 'none', 'card keeps its glass rim and shadow');
+    assert.ok(!['rgba(0, 0, 0, 0)', 'transparent'].includes(glass.cardBackground), 'card keeps its translucent material');
+    assert.equal(glass.cardBackdrop, 'none', 'content cards keep the project no-nested-blur rule');
+    assert.ok(['rgba(0, 0, 0, 0)', 'transparent'].includes(glass.footerBackground), JSON.stringify(glass));
+    assert.equal(glass.footerBackgroundImage, 'none', 'footer adds no material layer');
+    assert.equal(glass.footerBackdrop, 'none', 'footer adds no nested blur');
+    assert.ok(['rgba(0, 0, 0, 0)', 'transparent'].includes(glass.metricsBackground), JSON.stringify(glass));
+    assert.equal(glass.metricsBackdrop, 'none', 'metrics add no nested blur');
     await page.screenshot('model-card-performance.png');
 
     await page.js("app.librarySort = 'performance_ttft_asc'; app.filterAndRenderModelLibrary();");

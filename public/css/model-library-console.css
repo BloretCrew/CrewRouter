@@ -808,14 +808,21 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 8px;
 }
+/* Metrics sit directly on the card's glass surface; no extra fill or nested blur. */
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-footer--performance {
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: 8px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-footer--performance .ml-card-test-metrics[data-performance-state] {
   flex: 1 1 auto;
   min-width: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-card-footer--performance .ml-card-test-metrics dt {
   font-size: 10.5px;
