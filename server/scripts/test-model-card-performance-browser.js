@@ -181,6 +181,9 @@ async function main() {
       await pool.query(`INSERT INTO model_test_results (model_id,ok,latency_ms,tokens_per_second,total_tokens,tested_at)
         VALUES ($1,$2,9999,1,16,NOW())`, [id, testOk]);
     }
+    await pool.query(`INSERT INTO model_benchmark_rankings
+      (model_id, model_name, source, source_label, category, score_label, score, rank, config, updated_at, url)
+      VALUES ('alpha-normal','Alpha Normal Pro (High)','arena','Arena','AI WebDev','分数',1817.67,2,'High','2026-12-13','https://lmarena.ai/leaderboard/webdev')`);
     const now = new Date();
     const insertSample = async (model, idx, ttft, total, decodeMs, decodeTokens, eligible) => {
       const created = new Date(now.getTime() - (idx + 1) * 60000);
@@ -206,6 +209,7 @@ async function main() {
     assert.deepEqual(apiModels[0].performance.ttft_ms, { p50: 300, n: 5 });
     assert.equal(apiModels[0].performance.total_ms.p50, 1300);
     assert.equal(apiModels[0].performance.output_tps.p50, 300);
+    assert.equal(apiModels[0].benchmark_rankings[0].matched_model_name, 'Alpha Normal Pro (High)');
     assert.equal(apiModels[2].performance.state, 'insufficient');
 
     const debugPort = await freePort();
@@ -261,6 +265,48 @@ async function main() {
     assert.match(texts.m4, /测试失败/);
     assert.match(texts.m4, /首 token\s*800\s*ms/);
     assert.match(texts.m4, /持续吞吐\s*300\.0\s*t\/s/);
+    const nameState = await page.js(`(() => {
+      const read = id => {
+        const card = document.querySelector('.model-library-item[data-model-id="' + id + '"]');
+        const wrap = card.querySelector('.ml-model-name-wrap');
+        const name = card.querySelector('.ml-model-name');
+        return {
+          text: name?.textContent || '',
+          matched: !!wrap?.classList.contains('is-matched'),
+          borderStyle: name ? getComputedStyle(name).borderBottomStyle : '',
+          hasBubble: !!wrap?.querySelector('.ml-model-info-tip'),
+        };
+      };
+      return { m1: read('m1'), m2: read('m2') };
+    })()`);
+    assert.equal(nameState.m1.text, 'Alpha Normal Pro (High)');
+    assert.equal(nameState.m1.matched, true);
+    assert.equal(nameState.m1.borderStyle, 'dashed');
+    assert.equal(nameState.m1.hasBubble, true);
+    assert.equal(nameState.m2.text, 'Beta Insufficient');
+    assert.equal(nameState.m2.matched, false);
+    const nameRect = await page.js(`(() => {
+      const rect = document.querySelector('.model-library-item[data-model-id="m1"] .ml-model-name-wrap').getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    })()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: nameRect.x, y: nameRect.y });
+    await page.wait("(() => { const wrap = document.querySelector('.model-library-item[data-model-id=\"m1\"] .ml-model-name-wrap'); const tip = wrap?.querySelector('.ml-model-info-tip'); return !!wrap && wrap.matches(':hover') && !!tip && getComputedStyle(tip).display !== 'none'; })()", 'hovered matched model detail bubble');
+    const modelTip = await page.js(`(() => {
+      const tip = document.querySelector('.model-library-item[data-model-id="m1"] .ml-model-info-tip');
+      const style = getComputedStyle(tip);
+      return { text: tip.textContent, display: style.display, backdrop: style.backdropFilter, background: style.backgroundColor };
+    })()`);
+    assert.match(modelTip.text, /Alpha Normal Pro \(High\)/);
+    assert.match(modelTip.text, /模型详细信息/);
+    assert.match(modelTip.text, /模型调用名/);
+    assert.match(modelTip.text, /Alpha Normal/);
+    assert.match(modelTip.text, /Arena · AI WebDev/);
+    assert.match(modelTip.text, /#2/);
+    assert.notEqual(modelTip.backdrop, 'none', 'detail bubble keeps liquid glass blur');
+    assert.ok(!['rgba(0, 0, 0, 0)', 'transparent'].includes(modelTip.background), 'detail bubble has glass fill');
+    await page.screenshot('model-card-matched-name-tip.png');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+    await page.wait("(() => { const tip = document.querySelector('.model-library-item[data-model-id=\"m1\"] .ml-model-info-tip'); return !tip || getComputedStyle(tip).display === 'none'; })()", 'hover bubble closes');
     assert.equal(await page.js("document.querySelectorAll('.ml-card-performance-meta').length"), 0);
     const layout = await page.js(`(() => {
       const card = document.querySelector('.model-library-item[data-model-id="m1"]');

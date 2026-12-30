@@ -159,7 +159,9 @@ function normalizeExternalRankings(value) {
       updated_at: normalizeText(entry.updated_at, 64),
       url: /^https?:\/\//i.test(url) ? url : '',
       model_id: modelId,
-      model_name: modelName
+      model_name: modelName,
+      matched_model_id: normalizeText(entry.matched_model_id || entry.model_id, 255),
+      matched_model_name: normalizeText(entry.matched_model_name || entry.model_name, 255)
     });
   }
   return result;
@@ -203,6 +205,10 @@ function resolveRankingsForModel(model, records = []) {
       config: recordConfig || record.config,
       updated_at: record.updated_at,
       url: record.url,
+      model_id: record.model_id,
+      model_name: record.model_name,
+      matched_model_id: record.model_id,
+      matched_model_name: record.model_name,
       _matchPriority: matchPriority
     });
   }

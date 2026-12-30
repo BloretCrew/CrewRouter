@@ -47,6 +47,8 @@ test('模型 ID、名称与别名可匹配外部榜单，且保留配置', () =>
   assert.equal(matched[0].rank, 2);
   assert.equal(matched[0].config, 'Max');
   assert.equal(matched[0].source_icon_url, '/icons/Arena.ico');
+  assert.equal(matched[0].matched_model_name, 'Claude Opus 5.5 (Max)');
+  assert.equal(matched[0].matched_model_id, 'Claude Opus 5.5');
 });
 
 test('带推理配置后缀的模型名可匹配榜单', () => {
@@ -347,6 +349,43 @@ test('浏览器端榜单卡面不显示 Max，气泡保留完整配置信息', (
   assert.match(html, /Arena · AI WebDev/);
 });
 
+test('浏览器端匹配模型数据后提供规范模型名与详细信息气泡', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../../public/js/shared/benchmark-rankings.js'), 'utf8'), { window });
+  const model = {
+    id: 'local-id',
+    name: 'provider-call-name',
+    alias: 'my-alias',
+    upstream_model_id: 'vendor/model-id',
+    provider_name: 'Provider One',
+    series: 'Claude',
+    description: 'A detailed model description',
+    benchmark_rankings: [{
+      source: 'arena', source_label: 'Arena', category: 'AI WebDev', score_label: '分数',
+      score: 1817.67, rank: 2, config: 'Max', updated_at: '2026-12-13',
+      matched_model_id: 'claude-opus-5.5', matched_model_name: 'Claude Opus 5.5 (Max)',
+      url: 'https://lmarena.ai/leaderboard/webdev'
+    }]
+  };
+  const matched = window.BenchmarkRankings.matchedModel(model);
+  assert.equal(matched.name, 'Claude Opus 5.5 (Max)');
+  const html = window.BenchmarkRankings.renderModelInfo(model);
+  assert.match(html, /Claude Opus 5\.5 \(Max\)/);
+  assert.match(html, /模型详细信息/);
+  assert.match(html, /模型调用名/);
+  assert.match(html, /provider-call-name/);
+  assert.match(html, /Arena · AI WebDev/);
+  assert.match(html, /#2/);
+  assert.match(html, /Provider One/);
+  assert.match(html, /A detailed model description/);
+  assert.equal(window.BenchmarkRankings.matchedModel({
+    name: 'unmatched',
+    benchmark_rankings: [{ source: 'arena', category: 'AI WebDev', rank: 3 }]
+  }), null);
+});
+
 test('密钥模型队列场景会返回榜单与系列图标字段', async () => {
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../routes/user/keys-models.js'), 'utf8');
   const start = source.indexOf("router.get('/api-keys/:id/models',");
@@ -369,6 +408,8 @@ test('密钥模型队列场景会返回榜单与系列图标字段', async () =>
     router: { get(_route, ...handlers) { handler = handlers.at(-1); } },
     requireAuth() {}, pool, Logger: { error() {} },
     getApiKeyAccess: async () => ({ owner_user_id: 1 }),
+    listVirtualModelsForKey: async () => [],
+    virtualModelIdFromRef: () => null,
     attachBenchmarkRankings: require('../utils/benchmark-rankings').attachBenchmarkRankings,
     normalizeExternalRankings: require('../utils/benchmark-rankings').normalizeExternalRankings,
     attachModelSeriesIcons: require('../utils/model-series').attachModelSeriesIcons,

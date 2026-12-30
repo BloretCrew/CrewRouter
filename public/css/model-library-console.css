@@ -608,6 +608,46 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  min-width: 0;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap > .ml-model-name { flex: 1 1 auto; min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched { cursor: help; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched > .ml-model-name {
+  border-block-end: 1px dashed currentColor;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched > .blora-tooltip__bubble { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched:hover > .blora-tooltip__bubble,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched:focus-visible > .blora-tooltip__bubble,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched:focus-within > .blora-tooltip__bubble {
+  display: grid;
+  gap: 4px;
+  opacity: 1;
+  pointer-events: auto;
+  inline-size: max-content;
+  min-inline-size: min(17rem, calc(100vw - 32px));
+  max-inline-size: min(22rem, calc(100vw - 32px));
+  max-block-size: min(24rem, 60vh);
+  overflow: auto;
+  inset-block: calc(100% + 8px) auto;
+  inset-inline: 0 auto;
+  transform: translateY(0);
+  white-space: normal;
+  z-index: var(--blora-z-dropdown);
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched > .blora-tooltip__bubble::before,
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched > .blora-tooltip__bubble::after { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-title { color: var(--lg-tooltip-fg); font-size: 12.5px; font-weight: 700; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-subtitle { color: var(--lg-tooltip-fg); font-size: 11px; opacity: .68; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-row { display: flex; justify-content: space-between; gap: 14px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-row > span { flex: 0 0 auto; color: var(--lg-tooltip-fg); opacity: .72; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-row > b { min-width: 0; color: var(--lg-tooltip-fg); font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-note { color: var(--lg-tooltip-fg); font-size: 11px; line-height: 1.45; opacity: .76; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-info-link { color: var(--lg-tooltip-fg); font-size: 11px; text-decoration: underline; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-series-icon { inline-size: 20px; block-size: 20px; border-radius: 5px; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-star-btn {
   --blora-button-height: 28px;

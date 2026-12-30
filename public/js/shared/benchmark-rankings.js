@@ -64,7 +64,11 @@
         rank: number('rank'),
         config: displayConfig(entry.config),
         updated_at: String(entry.updated_at || ''),
-        url: /^https?:\/\//i.test(String(entry.url || '')) ? String(entry.url) : ''
+        url: /^https?:\/\//i.test(String(entry.url || '')) ? String(entry.url) : '',
+        model_id: String(entry.model_id || ''),
+        model_name: String(entry.model_name || ''),
+        matched_model_id: String(entry.matched_model_id || ''),
+        matched_model_name: String(entry.matched_model_name || ''),
       };
       const modelKey = matchKey(entry.model_id || entry.model_name);
       if (modelKey) {
@@ -97,6 +101,49 @@
 
   function escape(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  }
+
+  function matchedModel(model) {
+    const rankings = normalize(model?.benchmark_rankings);
+    const record = rankings.find(item => item.matched_model_name);
+    if (!record) return null;
+    return {
+      name: record.matched_model_name,
+      record,
+      rankings: rankings.filter(item => item.matched_model_name)
+    };
+  }
+
+  function renderModelInfo(model, options = {}) {
+    const match = matchedModel(model);
+    if (!match) return '';
+    const translate = typeof options.t === 'function' ? options.t : value => String(value ?? '');
+    const locale = options.locale || (typeof document !== 'undefined' ? document.documentElement?.lang : undefined) || undefined;
+    const callName = String(model?.name || model?.id || model?.model_id || '');
+    const rows = [];
+    if (callName) rows.push(['模型调用名', callName]);
+    if (model?.alias && model.alias !== callName) rows.push(['别名', String(model.alias)]);
+    if (model?.upstream_model_id && model.upstream_model_id !== callName) rows.push(['上游模型 ID', String(model.upstream_model_id)]);
+    if (model?.provider_name) rows.push(['供应商', String(model.provider_name)]);
+    if (model?.series) rows.push(['系列', String(model.series)]);
+    for (const item of match.rankings) {
+      const summary = [];
+      if (item.rank != null) summary.push(`#${Number(item.rank).toLocaleString(locale)}`);
+      if (item.score != null) {
+        const score = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(item.score);
+        summary.push(`${translate(item.score_label)} ${score}`);
+      }
+      if (item.config) summary.push(`${translate('配置')} ${item.config}`);
+      rows.push([`${item.source_label} · ${item.category}`, summary.join(' · ') || '—']);
+    }
+    const updated = match.record.updated_at;
+    if (updated) rows.push(['更新时间', updated]);
+    if (model?.description) rows.push(['描述', String(model.description)]);
+    const rowsHtml = rows.map(([label, value]) => `<span class="ml-benchmark-tip-row ml-model-info-row"><span>${escape(translate(label))}</span><b>${escape(value)}</b></span>`).join('');
+    const link = match.record.url
+      ? `<a class="ml-benchmark-source-link ml-model-info-link" href="${escape(match.record.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escape(translate('查看榜单'))}</a>`
+      : '';
+    return `<span class="ml-benchmark-tip-title ml-model-info-title">${escape(match.name)}</span><span class="ml-benchmark-tip-row ml-model-info-subtitle"><span>${escape(translate('模型详细信息'))}</span></span>${rowsHtml}${link}`;
   }
 
   function render(model, options = {}) {
@@ -153,5 +200,5 @@
     return `<div class="ml-model-benchmarks" aria-label="${escape(translate('模型榜单'))}">${rows}</div>`;
   }
 
-  window.BenchmarkRankings = { normalize, parse, render, icons: ICONS };
+  window.BenchmarkRankings = { normalize, parse, render, matchedModel, renderModelInfo, icons: ICONS };
 })();

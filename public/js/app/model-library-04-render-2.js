@@ -251,7 +251,14 @@ async _expandLibraryProvidersInitial(container) {
             ${metric('吞吐', tps, 't/s')}
           </dl>`;
       }
-      const modelName = escapeHtml(model.name || model.id || '');
+      const matchedModelInfo = window.BenchmarkRankings?.matchedModel?.(model) || null;
+      const modelName = escapeHtml(matchedModelInfo?.name || model.name || model.id || '');
+      const modelNameHtml = matchedModelInfo
+        ? `<span class="ml-model-name-wrap is-matched blora-tooltip ml-benchmark-rank-wrap" tabindex="0" style="display:flex;flex:1 1 auto;align-items:flex-start;min-width:0">
+            <span class="ml-model-name" title="${modelName}" style="border-block-end:1px dashed currentColor">${modelName}</span>
+            <span class="blora-tooltip__bubble ml-benchmark-tip ml-model-info-tip" role="tooltip">${window.BenchmarkRankings.renderModelInfo(model, { t, locale: document.documentElement?.lang || undefined })}</span>
+          </span>`
+        : `<span class="ml-model-name" title="${modelName}">${modelName}</span>`;
 
       return `
       <div class="model-library-item ml-model-detail-card ${isCurrent ? 'selected' : ''} ${isProviderDisabled ? 'model-disabled' : ''} ${isModelHidden ? 'model-hidden' : ''} ${isStarred ? 'model-starred' : ''}" data-model-id="${escapeHtml(modelId)}" data-team-id="${escapeHtml(teamId)}" data-provider-id="${escapeHtml(providerId)}" data-variant="hover" ${isProviderDisabled ? '' : `onclick="${onClick}"`}>
@@ -259,7 +266,7 @@ async _expandLibraryProvidersInitial(container) {
           <div class="model-library-item-name">
             <button type="button" class="blora-button ml-model-star-btn ${isStarred ? 'starred' : ''}" data-variant="ghost" data-size="icon" title="${isStarred ? t('取消星标') : t('星标此模型')}" aria-label="${isStarred ? t('取消星标') : t('星标此模型')}" aria-pressed="${isStarred ? 'true' : 'false'}" onclick="event.stopPropagation();app.toggleLibraryStar('${this._jsString(teamId)}', '${this._jsString(providerId)}', '${this._jsString(modelId)}', ${isStarred ? 'false' : 'true'})">${isStarred ? '<span data-fluent-icon="star-16-filled" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="star-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</button>
             ${window.ModelIcon?.modelIconHtml(model, { className: 'ml-model-series-icon', escape: escapeHtml }) || (safeHttpUrl(model.series_icon_url) ? `<img class="ml-model-series-icon" src="${escapeHtml(safeHttpUrl(model.series_icon_url))}" alt="" onerror="window.ModelIcon&&window.ModelIcon.handleImageError?window.ModelIcon.handleImageError(this):this.remove()">` : '')}
-            <span class="ml-model-name" title="${modelName}">${modelName}</span>
+            ${modelNameHtml}
             ${this._renderModelMultiplierTip(model, { showPrices: true })}
           </div>
           ${testBadgeHtml || providerTagHtml || subtitleHtml || series || isOwner || isModelHidden || isProviderDisabled ? `<div class="ml-model-item-badges">
