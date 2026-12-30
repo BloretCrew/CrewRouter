@@ -140,6 +140,83 @@ async function ensureShortcutSchema(db) {
   await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS managed_by VARCHAR(32) NOT NULL DEFAULT 'user'`);
   await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS auto_meta JSONB`);
   await db.query(`CREATE INDEX IF NOT EXISTS idx_shortcuts_managed_by ON shortcuts(managed_by)`);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS folder_id VARCHAR(100)`);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]'::jsonb`);
+  await db.query(`ALTER TABLE shortcuts ADD COLUMN IF NOT EXISTS favorite BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_shortcuts_folder ON shortcuts(user_id, folder_id)`);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS shortcut_folders (
+      id VARCHAR(100) PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(200) NOT NULL,
+      icon VARCHAR(64) NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_shortcut_folders_user ON shortcut_folders(user_id, sort_order);
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS shortcut_secrets (
+      id BIGSERIAL PRIMARY KEY,
+      shortcut_id VARCHAR(100) NOT NULL REFERENCES shortcuts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL,
+      name VARCHAR(100) NOT NULL,
+      value_encrypted TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (shortcut_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS idx_shortcut_secrets_shortcut ON shortcut_secrets(shortcut_id);
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS shortcut_state (
+      shortcut_id VARCHAR(100) NOT NULL REFERENCES shortcuts(id) ON DELETE CASCADE,
+      key VARCHAR(200) NOT NULL,
+      value JSONB,
+      expires_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (shortcut_id, key)
+    );
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS shortcut_webhook_logs (
+      id BIGSERIAL PRIMARY KEY,
+      shortcut_id VARCHAR(100) NOT NULL,
+      trigger_id VARCHAR(100),
+      status VARCHAR(16) NOT NULL DEFAULT 'success',
+      status_code INTEGER NOT NULL DEFAULT 200,
+      input JSONB,
+      output JSONB,
+      error TEXT,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      ip VARCHAR(128) NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_shortcut_webhook_logs_shortcut ON shortcut_webhook_logs(shortcut_id, created_at DESC);
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS shortcut_events (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      event VARCHAR(100) NOT NULL,
+      event_key VARCHAR(300) NOT NULL UNIQUE,
+      payload JSONB,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_shortcut_events_user ON shortcut_events(user_id, created_at DESC);
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS shortcut_versions (
+      id BIGSERIAL PRIMARY KEY,
+      shortcut_id VARCHAR(100) NOT NULL REFERENCES shortcuts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      payload JSONB NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_shortcut_versions_shortcut ON shortcut_versions(shortcut_id, id DESC);
+  `);
   await db.query(`
     CREATE TABLE IF NOT EXISTS shortcut_triggers (
       id VARCHAR(100) PRIMARY KEY,

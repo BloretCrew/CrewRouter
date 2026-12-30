@@ -70,6 +70,9 @@ function shortcutFromRow(row, triggers = []) {
     draftPayload: row.draft_payload && typeof row.draft_payload === 'object' ? row.draft_payload : null,
     managedBy: row.managed_by || 'user',
     autoMeta: row.auto_meta && typeof row.auto_meta === 'object' ? row.auto_meta : null,
+    folderId: row.folder_id || null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    favorite: row.favorite === true,
     triggers,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,
@@ -114,9 +117,39 @@ async function listUserShortcuts(db, userId, { includeDisabled = false } = {}) {
   return s.rows.map(row => shortcutFromRow(row, map.get(row.id) || []));
 }
 
+function extractSystemText(body) {
+  if (!body || typeof body !== 'object') return '';
+  if (typeof body.system === 'string') return body.system;
+  if (Array.isArray(body.system)) {
+    return body.system.map(part => (typeof part === 'string' ? part : (part?.text || ''))).join('\n');
+  }
+  const msgs = Array.isArray(body.messages) ? body.messages : [];
+  return msgs.filter(m => m && m.role === 'system')
+    .map(m => (typeof m.content === 'string' ? m.content : (Array.isArray(m.content) ? m.content.map(p => p?.text || '').join('') : '')))
+    .join('\n');
+}
+
+function extractToolNames(body) {
+  if (!body || typeof body !== 'object') return [];
+  const list = Array.isArray(body.tools) ? body.tools : [];
+  return list.map(t => {
+    if (typeof t === 'string') return t;
+    return String(t?.function?.name || t?.name || '').trim();
+  }).filter(Boolean);
+}
+
 /** 构造网关条件上下文（复用路由规则上下文 + 用户消息文本）。 */
-function buildGatewayContext(body, { agent = '', intent = '', at = new Date(), tokens } = {}) {
+function buildGatewayContext(body, {
+  agent = '', intent = '', at = new Date(), tokens, headers = {}, protocol = '', stream,
+  apiKeyId = '', responseFormat = '', newTurn = false,
+} = {}) {
   const ctx = buildRuleContext({ body }, body, { agent, intent, at, tokens });
+  const lowerHeaders = {};
+  for (const [k, v] of Object.entries(headers || {})) lowerHeaders[String(k).toLowerCase()] = String(v);
+  const toolNames = extractToolNames(body);
+  const rf = body?.response_format && typeof body.response_format === 'object'
+    ? (body.response_format.type || body.response_format.format || '')
+    : (body?.response_format || '');
   return {
     ...ctx,
     agent: String(agent || '').trim().toLowerCase(),
@@ -129,6 +162,15 @@ function buildGatewayContext(body, { agent = '', intent = '', at = new Date(), t
         : (Array.isArray(body?.input) ? body.input : (Array.isArray(body?.contents) ? body.contents : []))
     ),
     tokens: tokens != null ? tokens : estimateTokens(body),
+    headers: lowerHeaders,
+    protocol: String(protocol || '').trim().toLowerCase(),
+    stream: stream !== undefined ? stream === true : body?.stream === true,
+    apiKeyId: String(apiKeyId || ''),
+    tools: toolNames,
+    responseFormat: String(responseFormat || rf || '').trim().toLowerCase(),
+    newTurn: newTurn === true,
+    systemText: extractSystemText(body),
+    model: String(body?.model || '').trim(),
   };
 }
 
@@ -153,6 +195,46 @@ function matchGatewayTrigger(triggerConfig, ctx, requestedModel = '') {
     const hay = `${ctx?.userText || ''}\n${ctx?.bodyText || ''}`.toLowerCase();
     if (!cond.keywords.some(k => hay.includes(String(k || '').toLowerCase()))) return false;
   }
+  if (cond.headers && typeof cond.headers === 'object') {
+    const headers = ctx?.headers || {};
+    for (const [k, expected] of Object.entries(cond.headers)) {
+      const actual = headers[String(k).toLowerCase()];
+      if (actual === undefined) return false;
+      const wanted = Array.isArray(expected) ? expected.map(String) : [String(expected)];
+      if (!wanted.includes(String(actual))) return false;
+    }
+  }
+  if (Array.isArray(cond.api_keys) && cond.api_keys.length) {
+    if (!cond.api_keys.map(String).includes(String(ctx?.apiKeyId || ''))) return false;
+  }
+  if (Array.isArray(cond.protocols) && cond.protocols.length) {
+    if (!cond.protocols.map(p => String(p).toLowerCase()).includes(String(ctx?.protocol || '').toLowerCase())) return false;
+  }
+  if (typeof cond.stream === 'boolean') {
+    if (!!ctx?.stream !== cond.stream) return false;
+  }
+  if (typeof cond.new_turn === 'boolean') {
+    if (!!ctx?.newTurn !== cond.new_turn) return false;
+  }
+  if (cond.tools === true) {
+    if (!Array.isArray(ctx?.tools) || !ctx.tools.length) return false;
+  } else if (Array.isArray(cond.tools) && cond.tools.length) {
+    const have = new Set((ctx?.tools || []).map(String));
+    if (!cond.tools.some(t => have.has(String(t)))) return false;
+  }
+  if (cond.response_format) {
+    if (String(ctx?.responseFormat || '').toLowerCase() !== String(cond.response_format).toLowerCase()) return false;
+  }
+  if (cond.model_prefix) {
+    if (!requested.startsWith(String(cond.model_prefix).toLowerCase())) return false;
+  }
+  if (cond.model_regex) {
+    try { if (!new RegExp(cond.model_regex, 'i').test(requested)) return false; } catch (_) { return false; }
+  }
+  if (Array.isArray(cond.system_keywords) && cond.system_keywords.length) {
+    const sys = String(ctx?.systemText || '').toLowerCase();
+    if (!cond.system_keywords.some(k => sys.includes(String(k || '').toLowerCase()))) return false;
+  }
   // 其余条件（compact/images/effort/tokens/intent/time）交给路由规则匹配器。
   const hasRuleCond = cond.compact || cond.images || cond.effort || cond.tokens || cond.intent || cond.time;
   if (!hasRuleCond) return true;
@@ -160,8 +242,29 @@ function matchGatewayTrigger(triggerConfig, ctx, requestedModel = '') {
   delete pseudo.models;
   delete pseudo.keywords;
   delete pseudo.agents;
+  delete pseudo.headers;
+  delete pseudo.api_keys;
+  delete pseudo.protocols;
+  delete pseudo.stream;
+  delete pseudo.new_turn;
+  delete pseudo.tools;
+  delete pseudo.response_format;
+  delete pseudo.model_prefix;
+  delete pseudo.model_regex;
+  delete pseudo.system_keywords;
   if (!ruleMatches(pseudo, ctx || {})) return false;
   return true;
+}
+
+/** 对话指令触发器匹配：返回 { matched, args }。 */
+function matchChatCommandTrigger(triggerConfig, ctx) {
+  const command = String(triggerConfig?.command || '').trim();
+  if (!command) return { matched: false, args: '' };
+  const text = String(ctx?.userText || '').trim();
+  if (!text.startsWith(command)) return { matched: false, args: '' };
+  const next = text.slice(command.length, command.length + 1);
+  if (next && !/\s/.test(next)) return { matched: false, args: '' };
+  return { matched: true, args: text.slice(command.length).trim() };
 }
 
 function parseCronLike() { return null; }
@@ -177,5 +280,6 @@ module.exports = {
   listUserShortcuts,
   buildGatewayContext,
   matchGatewayTrigger,
+  matchChatCommandTrigger,
   parseCronLike,
 };

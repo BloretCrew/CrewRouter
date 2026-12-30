@@ -48,6 +48,7 @@ const PUBLIC_PREFIXES = [
   /^\/api\/login-report(?:\/|$)/,
   /^\/api\/stats-report(?:\/|$)/,
   /^\/api\/shortcuts\/hooks(?:\/|$)/,
+  /^\/api\/shortcuts\/forms(?:\/|$)/,
   /^\/api\/user\/docs-content(?:\/|$)/,
   /^\/oauth\/token(?:\/|$)/,
   /^\/oauth\/register(?:\/|$)/,

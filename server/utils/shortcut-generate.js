@@ -6,7 +6,8 @@
 const { pool } = require('../models/database');
 const { callInternalLLM, resolveDefaultModel, messageText } = require('./internal-llm');
 const { loadUserCatalog } = require('./shortcut-route-engine');
-const { templatesOf } = require('./shortcut-route-templates');
+const { allTemplates } = require('./shortcut-templates');
+const { aiPromptLines, actionMetadataList, triggerMetadataList } = require('./shortcut-registry');
 const { normalizeShortcutInput, ACTION_META, TRIGGER_LABELS } = require('./shortcut-validation');
 const pluginToolRegistry = require('./plugin-tool-registry');
 
@@ -22,35 +23,20 @@ function extractJson(text) {
 
 function buildGeneratePrompt({ prompt, catalog, templates, pluginTools }) {
   const modelLines = catalog.slice(0, 120).map(m => `- ${m.id} | ${m.model || m.id} | ${m.providerName || ''}`).join('\n');
-  const templateLines = templates.map(t => `- ${t.kind}: ${t.name}（${t.desc}）${t.need ? ` [当前不可用: ${t.why || t.need}]` : ''}`).join('\n');
+  const templateLines = templates.map(t => `- ${t.id || t.kind}: ${t.name}（${t.category || 'model-routing'}）${t.need ? ` [当前不可用: ${t.why || t.need}]` : ''}`).join('\n');
   const toolLines = pluginTools.slice(0, 60).map(t => `- ${t.name}: ${t.description}`).join('\n');
-  const actionLines = Object.entries(ACTION_META).map(([type, meta]) => `- ${type}: ${meta.label}。${meta.description}`).join('\n');
-  const triggerLines = Object.entries(TRIGGER_LABELS).map(([type, label]) => `- ${type}: ${label}`).join('\n');
+  const registryLines = aiPromptLines();
   return [
     '你是 CrewRouter 的快捷指令生成助手。根据用户需求输出一个 JSON 草稿，只输出 JSON，不要 Markdown，不要解释。',
     '顶层字段：name、description、icon、config、triggers。',
-    'config: { "variables": {}, "actions": [ { "id": "a1", "type": "...", "config": {...} } ], "output": { "source": "", "format": "auto|text|json" } }',
-    '可用动作类型：',
-    actionLines,
-    '主要动作 config 字段：',
-    '- route: { routing: "order|fastest|rotate|weighted", members: [{model_id,enabled,weight}], rules: [{use,more,useEffort,compact,images,effort,tokens,agents,intent,time}], classifier, template }',
-    '- generate: { model_id, prompt, system, max_tokens, temperature }，prompt/system 可用 {{input}}、{{vars.xx}}、{{last}}、{{steps.<actionId>.text}} 模板',
-    '- if: { condition: { value, op: "equals|not_equals|contains|not_contains|gt|gte|lt|lte|exists|empty", compare }, then: [...], else: [...] }',
-    '- set_variable: { name, value }',
-    '- format_text: { template }',
-    '- delay: { ms }',
-    '- http: { method, url, headers, body, timeout_ms }',
-    '- notify: { title, body, channel: "inapp|bark|all" }',
-    '- plugin_tool: { name, args }',
-    '- modify_request: { model?, system?, system_append?, reasoning_effort?, temperature?, max_tokens? }（仅网关/虚拟模型触发使用）',
-    '可用触发器类型：\n' + triggerLines,
-    '触发器 config：',
-    '- schedule: { type: "interval|daily|weekly|monthly", minutes?, time?, days?, day_of_month?, timezone? }',
-    '- gateway: { conditions: { models?, agents?, keywords?, compact?, images?, effort?, tokens?, intent?, time? }, priority?, delivery?: "auto|sidecar" }',
-    '- virtual_model: { name?, description?, icon? }（会发布为 virtual/<id> 并显示在个人 Team 模型库）',
-    '- manual / webhook: {}',
-    '路由模板：\n' + (templateLines || '（无）'),
-    '当前用户可用模型（route/generate/classifier 只能使用这些 id）：\n' + (modelLines || '（无可用模型）'),
+    'config: { "variables": {}, "actions": [ { "id": "a1", "type": "...", "config": {...} } ], "output": { "source": "", "format": "auto|text|json" }, "limits": { "max_steps": 100, "max_duration_ms": 120000 } }',
+    '可用动作类型（来自统一能力注册表）：',
+    registryLines.actions,
+    '可用触发器类型（来自统一能力注册表）：',
+    registryLines.triggers,
+    '模板变量：{{input.text}}、{{vars.xx}}、{{last}}、{{steps.<actionId>.text}}、{{trigger.type}}；支持管道过滤器如 {{input.text | trim | truncate:200}}。',
+    '路由模板与自动化模板：\n' + (templateLines || '（无）'),
+    '当前用户可用模型（route/generate/classifier/ai 动作只能使用这些 id）：\n' + (modelLines || '（无可用模型）'),
     '可用插件工具：\n' + (toolLines || '（无）'),
     '要求：只使用上面列出的模型 id 和插件工具名；不要编造。需求不明确时选择最小可用方案。',
     '--- 用户需求开始 ---',
@@ -64,7 +50,7 @@ async function generateShortcutDraft({ db = pool, userId, prompt, modelId = '', 
   if (!text) throw new Error('请输入快捷指令需求');
   if (text.length > 4000) throw new Error('需求描述最多 4000 个字符');
   const { catalog, models } = await loadUserCatalog(db, userId);
-  const templates = templatesOf(catalog);
+  const templates = allTemplates(catalog);
   const pluginTools = pluginToolRegistry.listForContext({ isAdmin }).filter(t => !t.adminOnly || isAdmin);
   const chosenModel = String(modelId || '').trim() || await resolveDefaultModel(db, userId);
   const promptText = buildGeneratePrompt({ prompt: text, catalog, templates, pluginTools });
@@ -97,6 +83,15 @@ async function generateShortcutDraft({ db = pool, userId, prompt, modelId = '', 
       }
       if (action.type === 'generate' && !availableIds.has(action.config.model_id)) {
         warnings.push(`生成模型不可用: ${action.config.model_id}`);
+      }
+      if (['classify', 'extract', 'summarize', 'translate', 'embed'].includes(action.type)
+          && action.config.model_id && !availableIds.has(action.config.model_id)) {
+        warnings.push(`AI 动作模型不可用: ${action.config.model_id}`);
+      }
+      if (action.type === 'compare') {
+        for (const id of action.config.model_ids || []) {
+          if (!availableIds.has(id)) warnings.push(`对比模型不可用: ${id}`);
+        }
       }
       if (action.type === 'plugin_tool' && !toolNames.has(action.config.name)) {
         warnings.push(`插件工具不可用: ${action.config.name}`);

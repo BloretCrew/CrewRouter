@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
 const { loadShortcutWithTriggers, buildGatewayContext, matchGatewayTrigger } = require('../../utils/shortcut-triggers');
+const { isNewTurn } = require('../../utils/shortcut-route-engine');
 const { runShortcut } = require('../../utils/shortcut-runner');
 const { loadUserCatalog, lastUserText } = require('../../utils/shortcut-route-engine');
 const { findVirtualModel, virtualModelIdFromRef, virtualModelRef } = require('../../utils/virtual-models');
@@ -88,6 +89,7 @@ function isInterceptResult(result, shortcut) {
   if (typeof output === 'string') return true;
   if (typeof output === 'object') {
     if (typeof output.text === 'string') return true;
+    if (output.status !== undefined && (output.body !== undefined || output.error !== undefined || output.format !== undefined)) return true;
     if (output.response !== undefined) return true;
     if (output.tool !== undefined) return true;
     if (output.status !== undefined && output.text !== undefined) return true;
@@ -133,6 +135,47 @@ function applyBodyPatch(body, patch, protocol) {
     body.max_tokens = patch.max_tokens;
     if (protocol === 'responses') body.max_output_tokens = patch.max_tokens;
   }
+  if (patch.top_p !== undefined) body.top_p = patch.top_p;
+  if (patch.stop !== undefined) body.stop = patch.stop;
+  if (patch.tools !== undefined) body.tools = patch.tools;
+  if (patch.tool_choice !== undefined) body.tool_choice = patch.tool_choice;
+  if (patch.response_format !== undefined) body.response_format = patch.response_format;
+  if (patch.metadata !== undefined) body.metadata = patch.metadata;
+  if (patch.headers !== undefined && patch.headers && typeof patch.headers === 'object') {
+    // 请求头改写由调用方在请求进入上游前合并
+    if (!body._shortcutHeaders || typeof body._shortcutHeaders !== 'object') body._shortcutHeaders = {};
+    Object.assign(body._shortcutHeaders, patch.headers);
+  }
+  if (patch.messages_mode === 'trim' && Array.isArray(body.messages)) {
+    const max = Math.max(1, Math.min(1000, Number(patch.max_messages) || 20));
+    if (body.messages.length > max) {
+      const systemMsgs = body.messages.filter(m => m && m.role === 'system');
+      const rest = body.messages.filter(m => !m || m.role !== 'system');
+      body.messages = [...systemMsgs, ...rest.slice(-Math.max(1, max - systemMsgs.length))];
+    }
+  }
+  if (Array.isArray(patch.redact_patterns) && patch.redact_patterns.length) {
+    const patterns = [];
+    for (const p of patch.redact_patterns) {
+      try { patterns.push(new RegExp(String(p), 'gi')); } catch (_) { /* 忽略无效正则 */ }
+    }
+    const scrub = (value) => {
+      if (typeof value === 'string') {
+        let out = value;
+        for (const re of patterns) out = out.replace(re, '[redacted]');
+        return out;
+      }
+      if (Array.isArray(value)) return value.map(scrub);
+      if (value && typeof value === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) out[k] = scrub(v);
+        return out;
+      }
+      return value;
+    };
+    if (Array.isArray(body.messages)) body.messages = scrub(body.messages);
+    if (typeof body.input === 'string') body.input = scrub(body.input);
+  }
 }
 
 function applyModelPatch(body, patch, protocol, req, meta) {
@@ -147,6 +190,25 @@ function applyModelPatch(body, patch, protocol, req, meta) {
 
 function sendShortcutResponse(req, res, output, meta = {}) {
   const protocol = String(meta.protocol || 'openai').toLowerCase();
+  if (output && typeof output === 'object' && output.status !== undefined
+      && (output.format !== undefined || output.response !== undefined || output.error !== undefined)) {
+    const status = Math.max(100, Math.min(599, Number(output.status) || 200));
+    if (output.headers && typeof output.headers === 'object') {
+      for (const [k, v] of Object.entries(output.headers)) {
+        try { res.setHeader(k, String(v)); } catch (_) { /* 忽略非法响应头 */ }
+      }
+    }
+    if (output.error !== undefined && output.format === undefined) {
+      res.status(status).json({ error: { message: String(output.error), type: 'shortcut_reject' } });
+      return;
+    }
+    if (output.format === 'json' || (output.body && typeof output.body === 'object')) {
+      res.status(status).json(output.body !== undefined ? output.body : output.response);
+      return;
+    }
+    res.status(status).send(output.body !== undefined ? String(output.body) : String(output.response ?? ''));
+    return;
+  }
   const text = extractOutputText(output);
   const model = String(meta.requestedModel || requestedModelOf(req, meta) || 'shortcut');
   const now = Math.floor(Date.now() / 1000);
@@ -276,6 +338,22 @@ async function applyShortcutEntry(req, res, meta = {}) {
 
   const applyResult = async (result, shortcut, triggerType, trigger) => {
     let applied = false;
+    if (result.reject && result.reject.status) {
+      req._shortcutMeta = {
+        ...entryMeta,
+        shortcut_id: shortcut.id,
+        trigger_type: triggerType,
+        trigger_id: trigger?.id || '',
+        action: result.routeMeta?.action_id || shortcut.config?.actions?.[0]?.id || '',
+        meta: result.routeMeta || null,
+      };
+      await finishShortcutMeta(req, entryMeta, shortcut.id, triggerType, trigger, result);
+      res.status(Math.max(400, Math.min(599, Number(result.reject.status) || 403))).json({
+        error: { message: String(result.reject.message || '请求已被快捷指令拒绝'), type: 'shortcut_reject' },
+      });
+      return true;
+    }
+    if (result.responseTransform) req._shortcutResponseTransform = result.responseTransform;
     // 1. 路由队列
     if (Array.isArray(result.queue) && result.queue.length) {
       const allowed = await authorizedModelIds(db, userId);
@@ -373,7 +451,7 @@ async function applyShortcutEntry(req, res, meta = {}) {
       `SELECT s.*, t.id AS trigger_row_id, t.type AS trigger_row_type, t.config AS trigger_row_config
          FROM shortcuts s
          JOIN shortcut_triggers t ON t.shortcut_id = s.id
-        WHERE s.user_id = $1 AND s.enabled = TRUE AND s.draft = FALSE AND t.enabled = TRUE AND t.type = 'gateway'
+        WHERE s.user_id = $1 AND s.enabled = TRUE AND s.draft = FALSE AND t.enabled = TRUE AND t.type IN ('gateway', 'chat_command')
         ORDER BY COALESCE(NULLIF(t.config->>'priority', '')::int, 100) ASC, s.id ASC
         LIMIT 100`,
       [userId]
@@ -384,9 +462,24 @@ async function applyShortcutEntry(req, res, meta = {}) {
   }
   if (!rows.length) return { handled: false };
 
-  const baseCtx = buildGatewayContext(req.body || {}, { agent: requestSource });
+  const baseCtx = buildGatewayContext(req.body || {}, {
+    agent: requestSource,
+    headers: req.headers || {},
+    protocol,
+    stream: req.body?.stream === true,
+    apiKeyId: req.apiUser?.keyId || '',
+    newTurn: isNewTurn(req.body || {}),
+  });
   for (const row of rows) {
     const triggerConfig = row.trigger_row_config && typeof row.trigger_row_config === 'object' ? row.trigger_row_config : {};
+    const triggerType = row.trigger_row_type || 'gateway';
+    let chatArgs = '';
+    if (triggerType === 'chat_command') {
+      const { matchChatCommandTrigger } = require('../../utils/shortcut-triggers');
+      const chat = matchChatCommandTrigger(triggerConfig, baseCtx);
+      if (!chat.matched) continue;
+      chatArgs = chat.args;
+    }
     let matchCtx = baseCtx;
     if (triggerConfig.conditions?.intent && triggerConfig.classifier) {
       try {
@@ -403,25 +496,25 @@ async function applyShortcutEntry(req, res, meta = {}) {
         Logger.warn(`[Shortcut] 网关触发意图分类失败 ${row.id}: ${error.message}`);
       }
     }
-    if (!matchGatewayTrigger(triggerConfig, matchCtx, requestedModel)) continue;
+    if (triggerType === 'gateway' && !matchGatewayTrigger(triggerConfig, matchCtx, requestedModel)) continue;
     const shortcut = await loadShortcutWithTriggers(db, row.id, { userId });
     if (!shortcut || shortcut.enabled === false || shortcut.draft === true) continue;
     const trigger = (shortcut.triggers || []).find(t => t.id === row.trigger_row_id);
     if (!trigger || trigger.enabled === false) continue;
     const delivery = String(triggerConfig.delivery || 'auto').toLowerCase();
-    const input = { text: ctx.userText, model: requestedModel, request_type: meta.requestType || protocol };
+    const input = { text: baseCtx.userText, model: requestedModel, request_type: meta.requestType || protocol, ...(chatArgs ? { args: chatArgs, command: triggerConfig.command || '' } : {}) };
 
     if (delivery === 'sidecar') {
       const run = async () => {
         try {
-          await runOneShortcut({ db, userId, shortcut, trigger, triggerType: 'gateway', req, input, meta: { ...meta, agent: requestSource }, isAdmin, sessionKey });
+          await runOneShortcut({ db, userId, shortcut, trigger, triggerType, req, input, meta: { ...meta, agent: requestSource }, isAdmin, sessionKey });
         } catch (error) {
           Logger.warn(`[Shortcut] 网关旁路快捷指令 ${shortcut.id} 失败: ${error.message}`);
         }
       };
       setImmediate(() => { void run(); });
       entryMeta.shortcut_id = entryMeta.shortcut_id || shortcut.id;
-      entryMeta.trigger_type = entryMeta.trigger_type || 'gateway';
+      entryMeta.trigger_type = entryMeta.trigger_type || triggerType;
       entryMeta.trigger_id = entryMeta.trigger_id || trigger.id;
       req._shortcutMeta = { ...entryMeta, delivery: 'sidecar' };
       continue;
@@ -429,9 +522,9 @@ async function applyShortcutEntry(req, res, meta = {}) {
 
     try {
       const result = await runOneShortcut({
-        db, userId, shortcut, trigger, triggerType: 'gateway', req, input, meta: { ...meta, agent: requestSource }, isAdmin, sessionKey,
+        db, userId, shortcut, trigger, triggerType, req, input, meta: { ...meta, agent: requestSource }, isAdmin, sessionKey,
       });
-      const handled = await applyResult(result, shortcut, 'gateway', trigger);
+      const handled = await applyResult(result, shortcut, triggerType, trigger);
       if (handled) return { handled: true };
     } catch (error) {
       Logger.warn(`[Shortcut] 网关快捷指令 ${shortcut.id} 执行失败: ${error.message}`);

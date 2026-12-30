@@ -123,13 +123,22 @@ async function findVirtualModel(db, userId, refOrId) {
   if (!id) return null;
   const runner = db || pool;
   try {
-    const r = await runner.query(
+    let r = await runner.query(
       `${SELECT_VIRTUAL}
         WHERE s.id = $1 AND s.user_id = $2 AND s.draft = FALSE
         LIMIT 1`,
       [id, userId]
     );
-    const row = r.rows[0];
+    let row = r.rows[0];
+    if (!row) {
+      r = await runner.query(
+        `${SELECT_VIRTUAL}
+          WHERE t.config->'aliases' ? $1 AND s.user_id = $2 AND s.draft = FALSE
+          LIMIT 1`,
+        [id, userId]
+      );
+      row = (r.rows || []).find(item => item && (item.user_id == null || Number(item.user_id) === Number(userId))) || null;
+    }
     if (!row) return null;
     return { row, model: entryFromRow(row) };
   } catch (_) {

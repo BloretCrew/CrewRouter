@@ -53,7 +53,8 @@ async function main() {
     for (const c of ['release_date', 'reasoning', 'supports_images']) assert.ok(modelCols.includes(c), `models.${c} added`);
 
     const tables = (await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")).rows.map(r => r.table_name);
-    for (const t of ['shortcuts', 'shortcut_triggers', 'shortcut_runs', 'shortcut_run_steps', 'shortcut_run_artifacts', 'shortcut_runtime_state']) {
+    for (const t of ['shortcuts', 'shortcut_triggers', 'shortcut_runs', 'shortcut_run_steps', 'shortcut_run_artifacts', 'shortcut_runtime_state',
+      'shortcut_folders', 'shortcut_secrets', 'shortcut_state', 'shortcut_webhook_logs', 'shortcut_events', 'shortcut_versions']) {
       assert.ok(tables.includes(t), `${t} exists`);
     }
     assert.ok(!tables.includes('routing_groups'), 'legacy routing_groups dropped');
@@ -61,6 +62,7 @@ async function main() {
     const shortcutCols = await cols('shortcuts');
     assert.ok(shortcutCols.includes('draft'), 'shortcuts.draft added');
     assert.ok(shortcutCols.includes('draft_payload'), 'shortcuts.draft_payload added');
+    for (const c of ['folder_id', 'tags', 'favorite']) assert.ok(shortcutCols.includes(c), `shortcuts.${c} added`);
 
     const shortcut = (await pool.query("SELECT * FROM shortcuts WHERE id = 'g1'")).rows[0];
     assert.ok(shortcut, 'legacy group migrated to shortcut');

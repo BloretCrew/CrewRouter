@@ -713,6 +713,135 @@ const TOOL_DEFINITIONS = [
     },
   },
 
+  {
+    name: 'cr_list_shortcut_capabilities',
+    description: '列出快捷指令能力注册表（全部触发器/动作的配置 Schema、默认值、分组与干跑元数据）。',
+    requiredScope: 'console:read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async handler(_args, { req }) {
+      return forwardApi({ req, method: 'GET', path: '/api/user/shortcuts/capabilities' });
+    },
+  },
+  {
+    name: 'cr_list_shortcut_templates',
+    description: '列出快捷指令模板库（模型路由、自动化、集成、运维），含分类、前置条件、预览与配置。',
+    requiredScope: 'console:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: '模板分类：model-routing / automation / integration / operations' },
+        search: { type: 'string', description: '按名称或描述搜索' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      const query = {};
+      if (args.category) query.category = args.category;
+      if (args.search) query.search = args.search;
+      return forwardApi({ req, method: 'GET', path: '/api/user/shortcuts/templates', query });
+    },
+  },
+  {
+    name: 'cr_validate_shortcut',
+    description: '校验并干跑快捷指令草稿，返回校验错误或预览输出。',
+    requiredScope: 'console:read',
+    inputSchema: {
+      type: 'object',
+      required: ['draft'],
+      properties: {
+        draft: { type: 'object', description: '快捷指令草稿' },
+        input: { type: 'object', description: '预览输入' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: '/api/user/shortcuts/preview', body: { draft: args.draft, input: args.input || {} } });
+    },
+  },
+  {
+    name: 'cr_export_shortcut',
+    description: '导出快捷指令为可移植 JSON（不含密钥）。',
+    requiredScope: 'console:read',
+    inputSchema: {
+      type: 'object',
+      required: ['shortcutId'],
+      properties: { shortcutId: { type: 'string', description: '快捷指令 ID' } },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'GET', path: `/api/user/shortcuts/${encodeId(args.shortcutId)}/export` });
+    },
+  },
+  {
+    name: 'cr_import_shortcut',
+    description: '导入快捷指令 JSON 并创建为新快捷指令。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      required: ['shortcut'],
+      properties: { shortcut: { type: 'object', description: '导出的 shortcut 对象或完整 JSON' } },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: '/api/user/shortcuts/import', body: args.shortcut });
+    },
+  },
+  {
+    name: 'cr_get_run',
+    description: '获取快捷指令运行记录、步骤与产物。',
+    requiredScope: 'console:read',
+    inputSchema: {
+      type: 'object',
+      required: ['runId'],
+      properties: { runId: { type: 'integer', description: '运行 ID' } },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'GET', path: `/api/user/shortcuts/runs/${encodeId(args.runId)}` });
+    },
+  },
+  {
+    name: 'cr_cancel_run',
+    description: '取消正在运行的快捷指令。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      required: ['runId'],
+      properties: { runId: { type: 'integer', description: '运行 ID' } },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: `/api/user/shortcuts/runs/${encodeId(args.runId)}/cancel`, body: {} });
+    },
+  },
+  {
+    name: 'cr_list_events',
+    description: '列出快捷指令可订阅的站内事件类型。',
+    requiredScope: 'console:read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    async handler(_args, { req }) {
+      return forwardApi({ req, method: 'GET', path: '/api/user/shortcuts/events/types' });
+    },
+  },
+  {
+    name: 'cr_emit_event',
+    description: '手动触发一个站内事件（幂等），用于测试事件触发器。',
+    requiredScope: 'shortcuts:manage',
+    inputSchema: {
+      type: 'object',
+      required: ['event'],
+      properties: {
+        event: { type: 'string', description: '事件类型' },
+        payload: { type: 'object', description: '事件负载' },
+        dedupeKey: { type: 'string', description: '幂等键' },
+      },
+      additionalProperties: false,
+    },
+    async handler(args, { req }) {
+      return forwardApi({ req, method: 'POST', path: '/api/user/shortcuts/events/emit', body: { event: args.event, payload: args.payload || {}, dedupe_key: args.dedupeKey || '' } });
+    },
+  },
+
   // 8. 全量契约兜底引擎（覆盖 475+ CR 操作）
   {
     name: 'cr_list_operations',

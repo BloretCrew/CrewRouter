@@ -27,6 +27,12 @@ const {
   invalidateTurnLocksForGroup,
 } = require('../../utils/shortcut-route-engine');
 const { templateNeeds, templatesFromCatalog } = require('../../utils/shortcut-route-views');
+const { templateById, instantiateTemplate, TEMPLATE_CATEGORIES, allTemplates } = require('../../utils/shortcut-templates');
+const { actionMetadataList, triggerMetadataList, TRIGGER_TYPES: REG_TRIGGER_TYPES } = require('../../utils/shortcut-registry');
+const { EVENT_TYPES } = require('../../utils/shortcut-validation');
+const { encryptSecret } = require('../../utils/secret-crypto');
+const { dispatchEvent, dispatchIncomingTrigger } = require('../../utils/shortcut-events');
+const { cancelShortcutRun } = require('../../utils/shortcut-runner');
 const {
   normalizeShortcutInput,
   normalizeShortcutConfig,
@@ -96,6 +102,9 @@ function shortcutView(shortcut, { lastRun = null } = {}) {
     draft_payload: draftPayload,
     managed_by: shortcut.managedBy || 'user',
     auto_system: shortcut.managedBy === 'auto_system',
+    folder_id: shortcut.folderId || null,
+    tags: Array.isArray(shortcut.tags) ? shortcut.tags : [],
+    favorite: shortcut.favorite === true,
     virtual_model: vm && !draft ? {
       ref: virtualModelRef(shortcut.id),
       name: String(vm.config?.name || shortcut.name || shortcut.id),
@@ -331,7 +340,9 @@ async function persistShortcut(db, { userId, id, shortcut, existingTriggers = []
     }
   }
   invalidateTurnLocksForGroup(id);
-  return (await loadShortcutWithTriggers(db, id, { userId })) || { id, userId, ...shortcut, triggers };
+  const saved = (await loadShortcutWithTriggers(db, id, { userId })) || { id, userId, ...shortcut, triggers };
+  await persistShortcutVersion(db, { shortcutId: id, userId, shortcut: saved });
+  return saved;
 }
 
 async function lastRunsByShortcut(db, ids) {
@@ -367,6 +378,43 @@ function routeActionFromTemplate(template) {
   };
 }
 
+function buildShortcutMetadataPayload(catalog) {
+  const templates = templatesFromCatalog(catalog || []);
+  return {
+    templates,
+    template_categories: TEMPLATE_CATEGORIES,
+    template_needs: templateNeeds(),
+    action_types: actionMetadataList(),
+    trigger_types: triggerMetadataList(),
+    events: EVENT_TYPES,
+  };
+}
+
+function shortcutExportPayload(shortcut) {
+  const payload = draftPayloadOf(shortcut);
+  for (const tr of payload.triggers || []) {
+    if (tr.config && typeof tr.config === 'object') delete tr.config.signature_secret;
+  }
+  return {
+    schema_version: 1,
+    exported_at: new Date().toISOString(),
+    secrets_included: false,
+    shortcut: payload,
+  };
+}
+
+async function persistShortcutVersion(db, { shortcutId, userId, shortcut }) {
+  try {
+    const payload = draftPayloadOf(shortcut);
+    const r = await db.query('SELECT COALESCE(MAX(version), 0) AS v FROM shortcut_versions WHERE shortcut_id = $1', [shortcutId]);
+    const version = Number(r.rows?.[0]?.v || 0) + 1;
+    await db.query(
+      'INSERT INTO shortcut_versions (shortcut_id, user_id, version, payload) VALUES ($1, $2, $3, $4::jsonb)',
+      [shortcutId, userId, version, JSON.stringify(payload)]
+    );
+  } catch (_) { /* 版本表可选 */ }
+}
+
 // 列表 + 模板 + 元数据
 router.get('/shortcuts', requireAuth, async (req, res) => {
   try {
@@ -376,9 +424,9 @@ router.get('/shortcuts', requireAuth, async (req, res) => {
     const visibleShortcuts = shortcuts.filter(s => s.managedBy !== 'auto_system');
     const lastRuns = await lastRunsByShortcut(pool, visibleShortcuts.map(s => s.id));
     const views = visibleShortcuts.map(s => shortcutView(s, { lastRun: lastRuns.get(s.id) || null }));
-    const templates = templatesFromCatalog(catalog);
+    const metadata = buildShortcutMetadataPayload(catalog);
     const modelById = new Map(models.map(m => [m.id, m]));
-    const templatesWithNames = templates.map(t => ({
+    const templatesWithNames = metadata.templates.map(t => ({
       ...t,
       group: t.group ? {
         ...t.group,
@@ -419,7 +467,8 @@ router.get('/shortcuts', requireAuth, async (req, res) => {
     res.json({
       shortcuts: views,
       templates: templatesWithNames,
-      template_needs: templateNeeds(),
+      template_categories: metadata.template_categories,
+      template_needs: metadata.template_needs,
       strategies: ROUTINGS.map(r => ({ value: r, label: ROUTING_LABELS[r] })),
       classifier_options: classifierOptions,
       catalog: catalogOptions,
@@ -428,8 +477,9 @@ router.get('/shortcuts', requireAuth, async (req, res) => {
         { value: INTENT_HARD, label: '难题（复杂任务）' },
         { value: INTENT_EASY, label: '简单任务' },
       ],
-      trigger_types: TRIGGER_TYPES.map(type => ({ value: type, label: TRIGGER_LABELS[type] })),
-      action_types: ACTION_TYPES.map(type => ({ value: type, ...(ACTION_META[type] || {}) })),
+      trigger_types: metadata.trigger_types,
+      action_types: metadata.action_types,
+      events: metadata.events,
       plugin_tools: pluginTools,
       catalog_size: catalog.length,
     });
@@ -534,39 +584,19 @@ router.post('/shortcuts', requireAuth, auditMiddleware(ACTIONS.SHORTCUT_CREATE, 
     const taken = await takenIdsAndNames(pool, userId);
 
     if (req.body?.fromTemplate) {
-      let template;
-      try {
-        template = makeTemplate(String(req.body.fromTemplate), catalog);
-      } catch (error) {
-        return res.status(400).json({ error: error.message });
-      }
-      if (!template.group || !template.group.members || template.group.members.length === 0) {
+      const template = templateById(String(req.body.fromTemplate), catalog);
+      if (!template) return res.status(400).json({ error: '模板不存在' });
+      if (!template.ready) {
         return res.status(400).json({ error: template.why || '该模板当前无法生成' });
       }
-      const input = {
-        name: String(req.body.name || '').trim() || template.name,
-        description: template.desc || '',
-        icon: 'flash-20-regular',
-        enabled: true,
-        config: {
-          version: 1,
-          variables: {},
-          actions: [routeActionFromTemplate(template)],
-          output: { source: '', format: 'auto' },
-        },
-        triggers: [{
-          type: 'virtual_model',
-          enabled: true,
-          config: { name: String(req.body.name || '').trim() || template.name, description: template.desc || '' },
-        }],
-      };
+      const input = instantiateTemplate(template, { name: String(req.body.name || '').trim() || template.name });
       const normalized = normalizeShortcutInput(input);
       if (normalized.error) return res.status(400).json({ error: normalized.error });
       const errors = validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
       if (errors.length) return res.status(400).json({ error: errors[0] });
       const shortcut = normalized.shortcut;
       shortcut.name = uniqueShortcutName(shortcut.name, taken.names);
-      const id = uniqueShortcutId(slugify(template.group.id || template.kind) || template.kind, taken.ids);
+      const id = uniqueShortcutId(slugify(template.id || template.kind) || template.kind, taken.ids);
       const saved = await persistShortcut(pool, { userId, id, shortcut, isNew: true });
       return res.json({ success: true, shortcut: shortcutView(saved), id, display: { catalog: displayById.size } });
     }
@@ -709,6 +739,413 @@ router.post('/shortcuts/:id/triggers/:triggerId/rotate-webhook', requireAuth, au
   }
 });
 
+router.get('/shortcuts/capabilities', requireAuth, async (_req, res) => {
+  res.json({
+    success: true,
+    action_types: actionMetadataList(),
+    trigger_types: triggerMetadataList(),
+    events: EVENT_TYPES,
+    template_categories: TEMPLATE_CATEGORIES,
+  });
+});
+
+// ---------- 模板中心 ----------
+router.get('/shortcuts/templates', requireAuth, async (req, res) => {
+  try {
+    const { catalog } = await loadDisplayModels(pool, req.authUser.id);
+    const category = String(req.query.category || '').trim();
+    const search = String(req.query.search || '').trim().toLowerCase();
+    let templates = allTemplates(catalog);
+    if (category) templates = templates.filter(t => t.category === category);
+    if (search) templates = templates.filter(t => `${t.name} ${t.desc} ${t.id} ${t.category}`.toLowerCase().includes(search));
+    res.json({ success: true, templates, categories: TEMPLATE_CATEGORIES });
+  } catch (error) {
+    Logger.error('[快捷指令] 获取模板失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.get('/shortcuts/templates/:templateId', requireAuth, async (req, res) => {
+  try {
+    const { catalog } = await loadDisplayModels(pool, req.authUser.id);
+    const template = templateById(req.params.templateId, catalog);
+    if (!template) return res.status(404).json({ error: '模板不存在' });
+    res.json({ success: true, template });
+  } catch (error) {
+    Logger.error('[快捷指令] 获取模板详情失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 事件 ----------
+router.get('/shortcuts/events/types', requireAuth, async (_req, res) => {
+  res.json({ success: true, events: EVENT_TYPES });
+});
+
+router.post('/shortcuts/events/emit', requireAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await dispatchEvent(pool, {
+      userId: req.authUser.id,
+      event: body.event,
+      payload: body.payload && typeof body.payload === 'object' ? body.payload : {},
+      dedupeKey: body.dedupe_key || body.dedupeKey || '',
+      isAdmin: req.authUser.isAdmin === true,
+    });
+    res.json({ success: true, ...result });
+  } catch (error) {
+    Logger.warn('[快捷指令] 触发事件失败:', error.message);
+    res.status(400).json({ error: error.message || '触发事件失败' });
+  }
+});
+
+router.post('/shortcuts/triggers/incoming', requireAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await dispatchIncomingTrigger(pool, {
+      userId: req.authUser.id,
+      type: body.type,
+      payload: body.payload && typeof body.payload === 'object' ? body.payload : {},
+      isAdmin: req.authUser.isAdmin === true,
+    });
+    res.json({ success: true, ...result });
+  } catch (error) {
+    res.status(400).json({ error: error.message || '触发推送事件失败' });
+  }
+});
+
+// ---------- 导入 ----------
+router.post('/shortcuts/import', requireAuth, async (req, res) => {
+  try {
+    const userId = req.authUser.id;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const raw = body.shortcut && typeof body.shortcut === 'object' ? body.shortcut : body;
+    const { catalog } = await loadDisplayModels(pool, userId);
+    const taken = await takenIdsAndNames(pool, userId);
+    const normalized = normalizeShortcutInput({ ...raw, name: raw.name || '导入的快捷指令' });
+    if (normalized.error) return res.status(400).json({ error: normalized.error });
+    const errors = validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
+    if (errors.length) return res.status(400).json({ error: errors[0] });
+    const shortcut = normalized.shortcut;
+    shortcut.name = uniqueShortcutName(shortcut.name, taken.names);
+    shortcut.triggers = (shortcut.triggers || []).map(tr => ({ ...tr, id: '' }));
+    const id = uniqueShortcutId(slugify(body.id || shortcut.name), taken.ids);
+    const saved = await persistShortcut(pool, { userId, id, shortcut, isNew: true });
+    res.json({ success: true, shortcut: shortcutView(saved), id });
+  } catch (error) {
+    Logger.error('[快捷指令] 导入错误:', error);
+    res.status(500).json({ error: error.message || '服务器错误' });
+  }
+});
+
+// ---------- 取消运行 ----------
+router.post('/shortcuts/runs/:runId/cancel', requireAuth, async (req, res) => {
+  try {
+    const runId = Number(req.params.runId);
+    if (!Number.isInteger(runId) || runId <= 0) return res.status(400).json({ error: '无效的运行 ID' });
+    const r = await pool.query('SELECT id, status FROM shortcut_runs WHERE id = $1 AND user_id = $2', [runId, req.authUser.id]);
+    if (!r.rows[0]) return res.status(404).json({ error: '运行记录不存在' });
+    const cancelled = cancelShortcutRun(runId);
+    if (r.rows[0].status === 'running') {
+      await pool.query("UPDATE shortcut_runs SET status = 'cancelled', finished_at = NOW() WHERE id = $1 AND user_id = $2 AND status = 'running'", [runId, req.authUser.id]).catch(() => {});
+    }
+    res.json({ success: true, cancelled: cancelled || r.rows[0].status === 'running' });
+  } catch (error) {
+    Logger.error('[快捷指令] 取消运行错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 文件夹 ----------
+router.get('/shortcuts/folders', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query('SELECT * FROM shortcut_folders WHERE user_id = $1 ORDER BY sort_order ASC, created_at ASC', [req.authUser.id]).catch(() => ({ rows: [] }));
+    res.json({ success: true, folders: r.rows });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.post('/shortcuts/folders', requireAuth, async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    if (!name) return res.status(400).json({ error: '文件夹名称不能为空' });
+    const id = `folder-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const r = await pool.query(
+      'INSERT INTO shortcut_folders (id, user_id, name, icon, sort_order) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [id, req.authUser.id, name.slice(0, 200), String(req.body?.icon || '').slice(0, 64), Math.floor(Number(req.body?.sort_order) || 0)]
+    );
+    res.json({ success: true, folder: r.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.patch('/shortcuts/folders/:folderId', requireAuth, async (req, res) => {
+  try {
+    const name = req.body?.name !== undefined ? String(req.body.name).trim().slice(0, 200) : null;
+    if (name !== null && !name) return res.status(400).json({ error: '文件夹名称不能为空' });
+    const r = await pool.query(
+      `UPDATE shortcut_folders SET name = COALESCE($3, name), icon = COALESCE($4, icon), sort_order = COALESCE($5, sort_order), updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND user_id = $2 RETURNING *`,
+      [req.params.folderId, req.authUser.id, name, req.body?.icon !== undefined ? String(req.body.icon).slice(0, 64) : null, req.body?.sort_order !== undefined ? Math.floor(Number(req.body.sort_order) || 0) : null]
+    );
+    if (!r.rows[0]) return res.status(404).json({ error: '文件夹不存在' });
+    res.json({ success: true, folder: r.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.delete('/shortcuts/folders/:folderId', requireAuth, async (req, res) => {
+  try {
+    await pool.query('UPDATE shortcuts SET folder_id = NULL WHERE user_id = $1 AND folder_id = $2', [req.authUser.id, req.params.folderId]).catch(() => {});
+    const r = await pool.query('DELETE FROM shortcut_folders WHERE id = $1 AND user_id = $2 RETURNING id', [req.params.folderId, req.authUser.id]);
+    if (!r.rows[0]) return res.status(404).json({ error: '文件夹不存在' });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 批量操作 ----------
+router.post('/shortcuts/bulk', requireAuth, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).filter(Boolean).slice(0, 500) : [];
+    if (!ids.length) return res.status(400).json({ error: '请选择快捷指令' });
+    const action = String(req.body?.action || '').trim().toLowerCase();
+    let updated = 0;
+    if (action === 'enable' || action === 'disable') {
+      const r = await pool.query(
+        'UPDATE shortcuts SET enabled = $3, updated_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND id = ANY($2::text[]) AND managed_by <> \'auto_system\'',
+        [req.authUser.id, ids, action === 'enable']
+      );
+      updated = r.rowCount || 0;
+    } else if (action === 'delete') {
+      const r = await pool.query(
+        'DELETE FROM shortcuts WHERE user_id = $1 AND id = ANY($2::text[]) AND managed_by <> \'auto_system\'',
+        [req.authUser.id, ids]
+      );
+      updated = r.rowCount || 0;
+    } else if (action === 'move') {
+      const folderId = req.body?.folder_id ? String(req.body.folder_id) : null;
+      const r = await pool.query(
+        'UPDATE shortcuts SET folder_id = $3, updated_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND id = ANY($2::text[])',
+        [req.authUser.id, ids, folderId]
+      );
+      updated = r.rowCount || 0;
+    } else if (action === 'tag' || action === 'untag') {
+      const tags = Array.isArray(req.body?.tags) ? req.body.tags.map(t => String(t).trim()).filter(Boolean).slice(0, 30) : [];
+      const rows = await pool.query('SELECT id, tags FROM shortcuts WHERE user_id = $1 AND id = ANY($2::text[])', [req.authUser.id, ids]);
+      for (const row of rows.rows) {
+        const current = new Set(Array.isArray(row.tags) ? row.tags : []);
+        for (const tag of tags) { if (action === 'tag') current.add(tag); else current.delete(tag); }
+        await pool.query('UPDATE shortcuts SET tags = $3::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2', [row.id, req.authUser.id, JSON.stringify([...current])]);
+        updated += 1;
+      }
+    } else {
+      return res.status(400).json({ error: '不支持的批量操作' });
+    }
+    res.json({ success: true, updated });
+  } catch (error) {
+    Logger.error('[快捷指令] 批量操作错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 导出 ----------
+router.get('/shortcuts/:id/export', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    res.json({ success: true, ...shortcutExportPayload(owned.shortcut) });
+  } catch (error) {
+    Logger.error('[快捷指令] 导出错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 重放 ----------
+router.post('/shortcuts/:id/replay', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    let input = req.body?.input;
+    if (req.body?.run_id) {
+      const r = await pool.query('SELECT input FROM shortcut_runs WHERE id = $1 AND shortcut_id = $2 AND user_id = $3', [req.body.run_id, req.params.id, req.authUser.id]);
+      if (!r.rows[0]) return res.status(404).json({ error: '运行记录不存在' });
+      input = r.rows[0].input;
+    }
+    const result = await runShortcut({
+      db: pool,
+      userId: req.authUser.id,
+      shortcut: owned.shortcut,
+      trigger: null,
+      triggerType: 'replay',
+      input: input === undefined ? null : input,
+      dryRun: req.body?.dry_run === true,
+      isAdmin: req.authUser.isAdmin === true,
+    });
+    res.json({ success: true, run: result });
+  } catch (error) {
+    res.status(400).json({ error: error.message || '重放失败', run_id: error.runId || null });
+  }
+});
+
+// ---------- Webhook 日志 ----------
+router.get('/shortcuts/:id/webhook-logs', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+    const r = await pool.query(
+      'SELECT * FROM shortcut_webhook_logs WHERE shortcut_id = $1 ORDER BY id DESC LIMIT $2',
+      [req.params.id, limit]
+    ).catch(() => ({ rows: [] }));
+    res.json({ success: true, logs: r.rows });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 版本历史 ----------
+router.get('/shortcuts/:id/versions', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const r = await pool.query(
+      'SELECT id, version, payload, created_at FROM shortcut_versions WHERE shortcut_id = $1 AND user_id = $2 ORDER BY id DESC LIMIT 50',
+      [req.params.id, req.authUser.id]
+    ).catch(() => ({ rows: [] }));
+    res.json({ success: true, versions: r.rows });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.post('/shortcuts/:id/versions/:version/restore', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const version = Number(req.params.version);
+    if (!Number.isInteger(version) || version <= 0) return res.status(400).json({ error: '无效的版本号' });
+    const r = await pool.query(
+      'SELECT payload FROM shortcut_versions WHERE shortcut_id = $1 AND user_id = $2 AND version = $3 LIMIT 1',
+      [req.params.id, req.authUser.id, version]
+    );
+    if (!r.rows[0]) return res.status(404).json({ error: '版本不存在' });
+    const { catalog } = await loadDisplayModels(pool, req.authUser.id);
+    const normalized = normalizeShortcutInput(r.rows[0].payload);
+    if (normalized.error) return res.status(400).json({ error: normalized.error });
+    const errors = validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
+    if (errors.length) return res.status(400).json({ error: errors[0] });
+    const saved = await persistShortcut(pool, {
+      userId: req.authUser.id,
+      id: owned.shortcut.id,
+      shortcut: normalized.shortcut,
+      existingTriggers: owned.shortcut.triggers,
+      isNew: false,
+    });
+    res.json({ success: true, shortcut: shortcutView(saved) });
+  } catch (error) {
+    Logger.error('[快捷指令] 恢复版本错误:', error);
+    res.status(500).json({ error: error.message || '服务器错误' });
+  }
+});
+
+// ---------- 密钥 ----------
+router.get('/shortcuts/:id/secrets', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const r = await pool.query(
+      'SELECT name, created_at, updated_at FROM shortcut_secrets WHERE shortcut_id = $1 AND user_id = $2 ORDER BY name ASC',
+      [req.params.id, req.authUser.id]
+    ).catch(() => ({ rows: [] }));
+    res.json({ success: true, secrets: r.rows });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.post('/shortcuts/:id/secrets', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const name = String(req.body?.name || '').trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)) return res.status(400).json({ error: '密钥名只能包含字母、数字、下划线' });
+    const value = req.body?.value === undefined || req.body?.value === null ? '' : String(req.body.value);
+    await pool.query(
+      `INSERT INTO shortcut_secrets (shortcut_id, user_id, name, value_encrypted, updated_at)
+       VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
+       ON CONFLICT (shortcut_id, name) DO UPDATE SET value_encrypted = EXCLUDED.value_encrypted, updated_at = CURRENT_TIMESTAMP`,
+      [req.params.id, req.authUser.id, name, encryptSecret(value)]
+    );
+    res.json({ success: true, name });
+  } catch (error) {
+    Logger.error('[快捷指令] 保存密钥错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.delete('/shortcuts/:id/secrets/:name', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    await pool.query('DELETE FROM shortcut_secrets WHERE shortcut_id = $1 AND user_id = $2 AND name = $3', [req.params.id, req.authUser.id, req.params.name]);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// ---------- 复制与元信息 ----------
+router.post('/shortcuts/:id/duplicate', requireAuth, async (req, res) => {
+  try {
+    const userId = req.authUser.id;
+    const owned = await loadOwnedShortcut(pool, req.params.id, userId);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const { catalog } = await loadDisplayModels(pool, userId);
+    const taken = await takenIdsAndNames(pool, userId);
+    const payload = draftPayloadOf(owned.shortcut);
+    payload.name = uniqueShortcutName(`${payload.name} 副本`, taken.names);
+    payload.triggers = (payload.triggers || []).map(tr => ({ ...tr, id: '' }));
+    const normalized = normalizeShortcutInput(payload);
+    if (normalized.error) return res.status(400).json({ error: normalized.error });
+    const errors = validateModelReferences(normalized.shortcut, catalog, { isAdmin: req.authUser.isAdmin === true });
+    if (errors.length) return res.status(400).json({ error: errors[0] });
+    const id = uniqueShortcutId(slugify(normalized.shortcut.name), taken.ids);
+    const saved = await persistShortcut(pool, { userId, id, shortcut: normalized.shortcut, isNew: true });
+    res.json({ success: true, shortcut: shortcutView(saved), id });
+  } catch (error) {
+    Logger.error('[快捷指令] 复制错误:', error);
+    res.status(500).json({ error: error.message || '服务器错误' });
+  }
+});
+
+router.patch('/shortcuts/:id/meta', requireAuth, async (req, res) => {
+  try {
+    const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    if (owned.error) return res.status(owned.status).json({ error: owned.error });
+    const tags = Array.isArray(req.body?.tags) ? req.body.tags.map(t => String(t).trim()).filter(Boolean).slice(0, 30) : null;
+    const favorite = req.body?.favorite !== undefined ? req.body.favorite === true : null;
+    const folderId = req.body?.folder_id !== undefined ? (req.body.folder_id ? String(req.body.folder_id) : null) : undefined;
+    await pool.query(
+      `UPDATE shortcuts SET
+         tags = COALESCE($3::jsonb, tags),
+         favorite = COALESCE($4, favorite),
+         folder_id = CASE WHEN $5::boolean THEN $6 ELSE folder_id END,
+         updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND user_id = $2`,
+      [req.params.id, req.authUser.id, tags ? JSON.stringify(tags) : null, favorite, folderId !== undefined, folderId === undefined ? null : folderId]
+    );
+    const refreshed = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
+    res.json({ success: true, shortcut: shortcutView(refreshed.shortcut) });
+  } catch (error) {
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
 router.get('/shortcuts/:id', requireAuth, async (req, res) => {
   try {
     const owned = await loadOwnedShortcut(pool, req.params.id, req.authUser.id);
@@ -803,6 +1240,9 @@ module.exports = {
   validateModelReferences,
   persistShortcut,
   routeConfigFromTemplate: routeActionFromTemplate,
+  buildShortcutMetadataPayload,
+  shortcutExportPayload,
+  TEMPLATE_CATEGORIES,
   buildRuleContext,
   normalizeShortcutConfig,
   TEMPLATE_NAMES,
