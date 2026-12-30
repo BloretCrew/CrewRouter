@@ -84,7 +84,13 @@ async function main() {
   assert.equal(typeof shimCrypto.randomUUID, 'function');
   assert.equal(new Set(ids).size, 16);
   for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  console.log('ModelTrace UI contract: PASS; shared core, validated bank loading, manual analyze argument order, results/display_name/profile_similarity, metadata/summary versions, input bounds and UUID fallback; no model calls.');
+  const styles = fs.readFileSync(path.resolve(__dirname, '../../public/css/model-trace.css'), 'utf8');
+  assert.match(source, /trace-dialog-host/, 'model trace dialog uses the dedicated glass host');
+  assert.match(source, /CrewRouterLiquid\?\.scan\?\.\(dialog\)/, 'model trace dialog joins the liquid lens scan after opening');
+  assert.match(styles, /\.trace-dialog-head/, 'model trace dialog has a structured header');
+  assert.match(styles, /\.trace-progress/, 'model trace dialog styles the progress track');
+  assert.match(styles, /\.trace-probe\b/, 'model trace dialog styles probe rows');
+  console.log('ModelTrace UI contract: PASS; shared core, validated bank loading, manual analyze argument order, results/display_name/profile_similarity, metadata/summary versions, input bounds, UUID fallback and glass dialog structure; no model calls.');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

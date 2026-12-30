@@ -25,9 +25,9 @@ const put = (node, content) => {
   window.setHTML(node, content);
 };
 const active = (job) => ['pending', 'running'].includes(job.status);
-const states = { pending: t('等待执行'), running: t('正在检测模型指纹'), completed: t('检测完成'), partial: t('部分有效'), failed: t('检测失败'), canceled: t('已取消'), interrupted: t('执行中断') };
-const notice = t('指纹归因（实验性）：候选库外模型也会归入已有候选；系统提示词、采集环境及配置变化可能影响结果。候选库内概率不代表真实身份认证，不用于认定模型造假。');
-const button = (action, label, attrs = '') => `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-trace-action="${action}" ${attrs}>${esc(tr(label))}</button>`;
+const states = { pending: tr('等待执行'), running: tr('正在检测模型指纹'), completed: tr('检测完成'), partial: tr('部分有效'), failed: tr('检测失败'), canceled: tr('已取消'), interrupted: tr('执行中断') };
+const notice = tr('指纹归因（实验性）：候选库外模型也会归入已有候选；系统提示词、采集环境及配置变化可能影响结果。候选库内概率不代表真实身份认证，不用于认定模型造假。');
+const button = (action, label, attrs = '', variant = 'secondary') => `<button type="button" class="blora-button" data-variant="${variant}" data-size="sm" data-trace-action="${action}" ${attrs}>${esc(tr(label))}</button>`;
 let jobs = new Map();
 let dismissed = new Set();
 try {
@@ -159,6 +159,32 @@ function taskHTML(job) {
   const attribution = result ? `<p>${esc(tr('家族归因'))}：${esc(familyName || '—')} · ${percent(result.family_probability ?? family?.probability)}<br>${esc(tr('最近候选'))}：${esc(best(job) || result.prediction_name || result.prediction || '—')} · ${percent(first?.probability ?? result.probability)} (${esc(tr('候选库内概率'))})</p>` : '';
   return `<article class="blora-card trace-task" data-variant="flat"><div><strong>${esc(tr(states[job.status] || job.status))}</strong><p class="trace-task-model">${taskIcon}<span>${esc(label(job))}</span></p><small>${esc(usage(job))}</small>${attribution}</div><div class="trace-actions">${button('view', active(job) ? t('查看进度') : t('查看结果'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('dismiss', t('关闭通知'), `data-job-id="${esc(job.id)}"`)}</div></article>`;
 }
+function usageTiles(job) {
+  return [
+    [tr('有效挑战'), `${Number(job.valid_outputs) || 0}/3`],
+    [tr('已尝试'), `${Number(job.attempted) || 0}/3`],
+    [tr('已知用量'), `${Number(job.total_tokens) || 0} token`],
+    [tr('费用'), job.cost == null ? tr('未知') : String(job.cost)]
+  ];
+}
+function probeState(status) {
+  const key = String(status || '').toLowerCase();
+  if (['completed', 'done', 'success'].includes(key)) return { key: 'completed', label: tr('已完成'), glyph: '✓' };
+  if (['reserved', 'pending', 'queued', 'waiting'].includes(key)) return { key: 'reserved', label: tr('已预留'), glyph: '…' };
+  if (['running', 'in_progress', 'active'].includes(key)) return { key: 'running', label: tr('执行中'), glyph: '…' };
+  if (['failed', 'error'].includes(key)) return { key: 'failed', label: tr('失败'), glyph: '!' };
+  if (['canceled', 'cancelled'].includes(key)) return { key: 'canceled', label: tr('已取消'), glyph: '–' };
+  return { key: key || 'unknown', label: status ? String(status) : tr('状态'), glyph: '·' };
+}
+function probeHTML(probe, index) {
+  const state = probeState(probe?.status);
+  const valid = probe?.valid_numbers ?? probe?.number_count ?? probe?.numbers_count ?? '—';
+  const error = probe?.error ? (typeof probe.error === 'object' ? probe.error.message : probe.error) : '';
+  return `<li class="trace-probe" data-state="${esc(state.key)}"><span class="trace-probe-mark" aria-hidden="true">${esc(state.glyph)}</span><span class="trace-probe-copy"><strong>${esc(tr('挑战'))} ${index + 1}</strong><span>${esc(state.label)}</span></span><span class="trace-probe-metric"><span>${esc(tr('有效数字'))}</span><strong>${esc(valid)}</strong></span>${error ? `<p class="trace-probe-error">${esc(error)}</p>` : ''}</li>`;
+}
+function loadingHTML(label) {
+  return `<div class="trace-loading" role="status"><span class="trace-spinner" aria-hidden="true"></span><span>${esc(label)}</span></div>`;
+}
 function updateBar() {
   const root = document.getElementById('modelTraceTaskBar');
   if (root) {
@@ -233,7 +259,7 @@ function makeDialog() {
   epoch++;
   dialog?.remove();
   dialog = document.createElement('blora-dialog');
-  dialog.classList.add('lg-scope');
+  dialog.classList.add('lg-scope', 'trace-dialog-host');
   dialog.style.setProperty('--blora-dialog-max-width', '760px');
   dialog.setAttribute('close-on-outside-click', 'true');
   const title = document.createElement('span');
@@ -249,6 +275,7 @@ function makeDialog() {
   document.body.append(dialog);
   dialogState = { node: dialog, body, epoch };
   dialog.show();
+  window.CrewRouterLiquid?.scan?.(dialog);
   return dialogState;
 }
 async function loadTargets() {
@@ -266,7 +293,7 @@ function renderSelection(state, modelId, providerId, parentJobId) {
     const iconAttr = traceModelIconOptionAttr(target);
     return `<blora-option value="${esc(targetId(target))}"${iconAttr}>${esc(target.model_name || target.name)} · ${esc(target.provider_name)}</blora-option>`;
   }).join('');
-  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p>${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><label>${esc(tr('目标模型'))}<blora-select class="trace-select" data-trace-model aria-label="${esc(tr('目标模型'))}" value="${esc(selected ? targetId(selected) : '')}">${modelOptions}</blora-select></label><label>${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；网络异常、限流或服务端错误等瞬态失败会在同一探针内自动重试，不额外占用请求预算。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p>${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'))}${button('close', t('关闭'))}</div>`);
+  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><p class="trace-lead">${esc(tr('供应商直连诊断，不等同于客户端路由、Fusion 或插件链路。'))}</p><div class="trace-form"><label class="trace-field">${esc(tr('目标模型'))}<blora-select class="trace-select" data-trace-model aria-label="${esc(tr('目标模型'))}" value="${esc(selected ? targetId(selected) : '')}">${modelOptions}</blora-select></label><label class="trace-field">${esc(tr('脱敏 Key'))}<select class="blora-input trace-select" data-trace-key></select></label></div><p class="trace-notice">${esc(tr('仅手动启动。默认最多 3 次独立挑战请求，会消耗积分和上游额度；网络异常、限流或服务端错误等瞬态失败会在同一探针内自动重试，不额外占用请求预算。关闭对话框后后台继续，补测将创建新任务并再次确认费用。'))}</p><p class="trace-budget-note">${esc(tr('输出上限与超时由服务端固定预算控制；实际费用按供应商价格和返回用量结算，用量缺失时标注未知。'))}</p><p data-trace-budget class="trace-notice"></p><div data-trace-error role="alert"></div><div class="trace-actions">${button('close', t('关闭'), '', 'ghost')}${button('start', parentJobId ? t('确认补测并创建新任务') : t('确认费用并开始检测'), '', 'primary')}</div>`);
   const modelControl = state.body.querySelector('blora-select[data-trace-model], select[data-trace-model]');
   modelControl.addEventListener('change', () => updateKeys(state));
   window.BloraSelectIcons?.scan?.(state.body);
@@ -286,13 +313,13 @@ function updateKeys(state) {
 }
 async function open(modelId, options = {}) {
   const state = makeDialog();
-  put(state.body, `<p>${esc(tr('正在加载授权目标…'))}</p>`);
+  put(state.body, loadingHTML(tr('正在加载授权目标…')));
   try {
     await loadTargets();
     if (dialogState !== state) return;
     if (modelId && !targets.some(target => targetId(target) === String(modelId))) throw new Error(tr('目标已不可用或无访问权限'));
     renderSelection(state, modelId, options.providerId, options.parentJobId);
-  } catch (error) { if (dialogState === state) put(state.body, `<p class="trace-error">${esc(error.message)}</p>${button('close', t('关闭'))}`); }
+  } catch (error) { if (dialogState === state) put(state.body, `<p class="trace-error" role="alert">${esc(error.message)}</p><div class="trace-actions">${button('close', t('关闭'), '', 'ghost')}</div>`); }
 }
 async function start(state) {
   if (state.submitting || state.jobId) return;
@@ -328,13 +355,29 @@ function renderJob(job) {
   if (!state || state.jobId !== String(job.id)) return;
   const target = jobTarget(job);
   const jobIcon = traceModelIconHtml(target, { lazy: false });
-  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><h3 class="trace-task-model">${jobIcon}<span>${esc(label(job))}</span></h3><p><strong>${esc(tr(states[job.status] || job.status))}</strong> · ${esc(job.created_at)}</p><p>${esc(usage(job))}</p>${active(job) ? `<progress max="3" value="${Math.min(3, Number(job.attempted) || 0)}"></progress><p>${esc(tr('关闭只隐藏对话框，后台继续执行。取消可停止后续挑战，但远端是否停止推理由上游决定。'))}</p>` : resultHTML(job.result ? { ...job.result, bank_version: job.version || job.result.bank_version } : null, job.valid_outputs)}<ul class="trace-probes">${(job.probes || []).map((probe, index) => `<li>${index + 1}. ${esc(probe.status || '')} · ${esc(tr('有效数字'))} ${esc(probe.valid_numbers ?? probe.number_count ?? probe.numbers_count ?? '—')}${probe.error ? ` · ${esc(typeof probe.error === 'object' ? probe.error.message : probe.error)}` : ''}</li>`).join('')}</ul>${job.error ? `<p class="trace-error">${esc(typeof job.error === 'object' ? job.error.message : job.error)}</p>` : ''}<div class="trace-actions">${button('refresh-job', t('刷新状态'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('retest', t('补测（新任务）'), `data-job-id="${esc(job.id)}"`)}${button('close', t('关闭'))}</div><div data-trace-error role="alert"></div>`);
+  const isActive = active(job);
+  const statusKey = String(job.status || '').toLowerCase();
+  const statusLabel = tr(states[job.status] || job.status || '');
+  const progressValue = Math.min(3, Math.max(0, Number(job.attempted) || 0));
+  const probes = Array.isArray(job.probes) ? job.probes : [];
+  const metrics = usageTiles(job).map(([name, value]) => `<div class="trace-metric"><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('');
+  const progress = isActive ? `<div class="trace-progress-block"><div class="trace-progress-head"><span>${esc(tr('检测进度'))}</span><strong>${progressValue} / 3</strong></div><progress class="trace-progress" max="3" value="${progressValue}" aria-label="${esc(tr('检测进度'))}"></progress><p class="trace-progress-note">${esc(tr('关闭只隐藏对话框，后台继续执行。取消可停止后续挑战，但远端是否停止推理由上游决定。'))}</p></div>` : '';
+  const result = isActive ? '' : resultHTML(job.result ? { ...job.result, bank_version: job.version || job.result.bank_version } : null, job.valid_outputs);
+  const probeList = probes.length ? `<ul class="trace-probes">${probes.map((probe, index) => probeHTML(probe, index)).join('')}</ul>` : '';
+  const jobError = job.error ? `<p class="trace-error" role="alert">${esc(typeof job.error === 'object' ? job.error.message : job.error)}</p>` : '';
+  const secondaryAction = isActive
+    ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`)
+    : button('refresh-job', t('刷新状态'), `data-job-id="${esc(job.id)}"`);
+  const primaryAction = isActive
+    ? button('refresh-job', t('刷新状态'), `data-job-id="${esc(job.id)}"`, 'primary')
+    : button('retest', t('补测（新任务）'), `data-job-id="${esc(job.id)}"`, 'primary');
+  put(state.body, `<p class="trace-notice">${esc(tr(notice))}</p><div class="trace-dialog-head"><span class="trace-model-tile">${jobIcon}</span><div class="trace-dialog-heading"><h3 class="trace-task-model"><span>${esc(label(job))}</span></h3><div class="trace-dialog-meta"><span class="trace-status" data-state="${esc(statusKey)}"><span class="trace-status-dot" aria-hidden="true"></span>${esc(statusLabel)}</span><span class="trace-meta-time">${esc(job.created_at || '')}</span></div></div></div><div class="trace-metrics">${metrics}</div>${job.usage_unknown ? `<p class="trace-usage-warning">${esc(tr('部分用量未知，不能视为零费用'))}</p>` : ''}${progress}${result}${probeList}${jobError}<div class="trace-actions">${button('close', t('关闭'), '', 'ghost')}${secondaryAction}${primaryAction}</div><div data-trace-error role="alert"></div>`);
 }
 async function view(id) {
   const state = makeDialog(); state.jobId = String(id);
-  put(state.body, `<p>${esc(tr('正在读取任务…'))}</p>`);
+  put(state.body, loadingHTML(tr('正在读取任务…')));
   try { const job = unwrap(await request(`/jobs/${encodeURIComponent(id)}`)); remember(job); }
-  catch (error) { if (dialogState === state) put(state.body, `<p class="trace-error">${esc(error.message)}</p>${button('refresh-job', t('重新查询'), `data-job-id="${esc(id)}"`)}${button('close', t('关闭'))}`); }
+  catch (error) { if (dialogState === state) put(state.body, `<p class="trace-error" role="alert">${esc(error.message)}</p><div class="trace-actions">${button('close', t('关闭'), '', 'ghost')}${button('refresh-job', t('重新查询'), `data-job-id="${esc(id)}"`, 'primary')}</div>`); }
 }
 async function cancel(id) {
   const state = dialogState;

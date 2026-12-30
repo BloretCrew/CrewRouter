@@ -668,6 +668,13 @@
 }
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(close-button) { border: 0; box-shadow: none; background: var(--hover); }
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(close-button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:root[data-skin="liquid"] blora-dialog.trace-dialog-host.lg-scope::part(panel) {
+  width: min(760px, calc(100vw - 28px));
+  max-height: min(820px, calc(100dvh - 28px));
+  border-radius: 32px;
+}
+:root[data-skin="liquid"] blora-dialog.trace-dialog-host.lg-scope::part(header) { padding: 20px 24px 10px 26px; }
+:root[data-skin="liquid"] blora-dialog.trace-dialog-host.lg-scope::part(body) { padding: 4px 26px 22px; }
 :root[data-skin="liquid"] blora-dialog.lg-scope > .modal-content :is(.modal-header, .modal-footer) { border: 0; background: transparent; }
 :root[data-skin="liquid"] blora-dialog.lg-scope :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):not(.blora-search *) { background: var(--g-field-glass); box-shadow: inset 0 0 0 .5px var(--line-strong); border: 0; }
 :root[data-skin="liquid"] blora-dialog.lg-scope :is(input, textarea):focus-visible:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .blora-search *) { outline: 0; background: var(--g-field-glass-focus); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent); }
