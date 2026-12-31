@@ -954,3 +954,70 @@
   :root[data-skin="liquid"] .blora-switch__track { outline: 1px solid ButtonText; }
   :root[data-skin="liquid"] .blora-switch > input:focus-visible + .blora-switch__track { outline: 2px solid Highlight; }
 }
+
+/* 生成配置搜索栏：吸顶工具条不叠第二层实时滤镜，输入框聚焦只留一条内描边、不刷纯白底 */
+:root[data-skin="liquid"] #configToolSelectModal [data-cfg-page-panel="list"] .cfg-toolbar {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-skin="liquid"] #configToolSelectModal .cfg-search-input,
+:root[data-skin="liquid"] #configToolSelectModal .cfg-search-input:hover {
+  border: 0;
+  border-radius: var(--lg-radius-pill, 999px);
+  background: var(--field);
+  box-shadow: inset 0 0 0 .5px var(--line-strong, var(--line));
+  outline: 0;
+}
+:root[data-skin="liquid"] #configToolSelectModal .cfg-search-input:focus,
+:root[data-skin="liquid"] #configToolSelectModal .cfg-search-input:focus-visible {
+  background: var(--field-hover);
+  box-shadow: inset 0 0 0 1.5px var(--lg-accent, var(--focus));
+  outline: 0;
+}
+
+/* 会话列表：嵌在玻璃板上的会话行卡用安静的内嵌字段填充，不用接近纸白的卡面色 */
+:root[data-skin="liquid"] :is(#sessionsPage, .blora-sessions-page) .session-card.session-card {
+  background-color: var(--field);
+  background-image: none;
+  border-color: transparent;
+  box-shadow: var(--lg-inset-rim);
+}
+:root[data-skin="liquid"] :is(#sessionsPage, .blora-sessions-page) .session-card.session-card:hover {
+  background-color: var(--field-hover);
+  box-shadow: var(--lg-inset-rim);
+}
+
+/* 个人资料：嵌在设置玻璃板内的资料/账户块属于内层卡片，不走 content-section 的实白纸面 */
+:root[data-skin="liquid"] .settings-panel .content-section.settings-section {
+  border: 0;
+  background: var(--lg-inset-surface);
+  background-image: none;
+  box-shadow: var(--lg-inset-rim);
+}
+
+/* 注入条目编辑弹窗：textarea 与 Key 列表跟随晶液字段/内嵌材质，行分隔用轻分隔线 */
+:root[data-skin="liquid"] #injectPromptModal #injectPromptContent {
+  border: 0;
+  border-radius: var(--lg-radius-field, 12px);
+  background: var(--field);
+  color: var(--lg-fg);
+  box-shadow: inset 0 0 0 .5px var(--line-strong, var(--line));
+}
+:root[data-skin="liquid"] #injectPromptModal #injectPromptContent:focus {
+  background: var(--field-hover);
+  box-shadow: inset 0 0 0 1px var(--lg-accent, var(--focus));
+  outline: 0;
+}
+:root[data-skin="liquid"] #injectPromptModal #injectPromptKeyList {
+  border: 0;
+  border-radius: var(--lg-radius-group, 16px);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+}
+:root[data-skin="liquid"] #injectPromptModal #injectPromptKeyList > label {
+  border-bottom: 1px solid var(--lg-divider, var(--line)) !important;
+}
+:root[data-skin="liquid"] #injectPromptModal #injectPromptKeyList > label:last-child {
+  border-bottom: 0 !important;
+}

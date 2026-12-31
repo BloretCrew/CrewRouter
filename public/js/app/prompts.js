@@ -82,7 +82,7 @@
         setHTML(keyListEl, `
           <p style="font-size:12px;color:var(--muted-foreground);margin:0 0 4px;">${t('不勾选任何 Key 时对所有 Key 全局生效；勾选后仅对所选 Key 生效')}</p>
           ${keys.map(k => `
-            <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--border);">
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;">
               <blora-checkbox class="inject-key-check" aria-label="${escapeHtml(k.name)}" value="${escapeHtml(k.id)}" ${bound.has(String(k.id)) ? 'checked' : ''}></blora-checkbox>
               <span>${escapeHtml(k.name)}${k.key_prefix ? `&nbsp;<code style="font-size:11px;color:var(--muted-foreground);">${escapeHtml(k.key_prefix)}…</code>` : ''}</span>
             </label>`).join('')}

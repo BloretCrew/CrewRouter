@@ -109,7 +109,7 @@
   <link rel="stylesheet" href="/css/harness-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=unify-shell-20261225a">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-liquid-20261231a">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=notifications-glass-20261231b">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=surfaces-glass-20261231d">
   <!-- 2. Deferred core & skin scripts -->
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
   <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
@@ -3234,7 +3234,7 @@
   <script src="/js/app/sessions.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/session-manage.js?v=gateway-console-1" defer></script>
   <script src="/js/app/session-summary.js?v=task-bar-glass-20261231a" defer></script>
-  <script src="/js/app/prompts.js?v=unify-20261224a" defer></script>
+  <script src="/js/app/prompts.js?v=prompt-modal-glass-20261231a" defer></script>
   <script src="/js/app/balance.js?v=refactor-20261129" defer></script>
   <script src="/js/app/suites.js?v=suites-20261206b" defer></script>
   <script src="/js/masking-config.js?v=settings-liquid-20261231a" defer></script>
@@ -4168,10 +4168,10 @@
         <label style="display:block;font-size:13px;font-weight:500;margin-bottom:6px;"><span data-i18n="名称">名称</span></label>
         <input type="text" id="injectPromptName" class="blora-input input" style="width:100%;margin-bottom:14px;" placeholder="例如：项目代码规范" data-i18n-placeholder="例如：项目代码规范">
         <label style="display:block;font-size:13px;font-weight:500;margin-bottom:6px;"><span data-i18n="内容">内容</span></label>
-        <textarea id="injectPromptContent" rows="12" style="width:100%;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12.5px;line-height:1.5;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--background);color:var(--foreground);resize:vertical;" placeholder="输入提示词正文，转发时按顺序拼接到 system 末尾" data-i18n-placeholder="输入提示词正文，转发时按顺序拼接到 system 末尾"></textarea>
+        <textarea id="injectPromptContent" rows="12" style="width:100%;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12.5px;line-height:1.5;padding:10px 12px;resize:vertical;box-sizing:border-box;" placeholder="输入提示词正文，转发时按顺序拼接到 system 末尾" data-i18n-placeholder="输入提示词正文，转发时按顺序拼接到 system 末尾"></textarea>
         <p style="font-size:12px;color:var(--muted-foreground);margin:6px 0 14px;"><span data-i18n="单条上限 32KB；启用的条目按顺序拼接，总量超 64KB 会截断">单条上限 32KB；启用的条目按顺序拼接，总量超 64KB 会截断</span></p>
         <label style="display:block;font-size:13px;font-weight:500;margin-bottom:6px;"><span data-i18n="生效范围">生效范围</span></label>
-        <div id="injectPromptKeyList" style="max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:10px 12px;"></div>
+        <div id="injectPromptKeyList" style="max-height:220px;overflow-y:auto;padding:6px 12px;"></div>
       </div>
       <div class="modal-footer">
         <button type="button" class="blora-button" onclick="app.closeModals()" data-variant="secondary"><span data-i18n="取消">取消</span></button>
