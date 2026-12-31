@@ -1577,7 +1577,7 @@ blora-dialog.lg-scope[id^="blora-dialog-"] > div:not([slot]) > strong:first-chil
 }
 :root[data-reduce-motion="true"] .lg-page.page.active,
 :root[data-reduce-motion="true"] :is(.aml-skeleton, .blora-skeleton, [aria-busy="true"] .skeleton),
-:root[data-reduce-motion="true"] :is(.status-chip[data-status="pending"] i, .blora-badge[data-pulse], .blora-progress__bar::after, .progress i::after, .cr-pn-hero-gradient, .cr-pn-hero-blob) {
+:root[data-reduce-motion="true"] :is(.status-chip[data-status="pending"] i, .blora-badge[data-pulse], .cr-pn-hero-gradient, .cr-pn-hero-blob) {
   animation: none !important;
 }
 :root[data-reduce-motion="true"] :is(.blora-button, .blora-tag, .blora-tabs__tab, .settings-category-card):active:not(:disabled) {
@@ -1902,7 +1902,7 @@ blora-command[open] {
   background: linear-gradient(180deg, oklch(.82 .15 80), oklch(.7 .15 70));
   box-shadow: inset 0 1px 1px oklch(1 0 0 / .45), 0 3px 8px -2px oklch(.7 .15 70 / .6);
 }
-.toast-symbol .ico { width: 16px; height: 16px; stroke-width: 2.2; }
+.toast-symbol svg, .toast-symbol .ico { width: 16px; height: 16px; display: block; }
 .toast-body { min-width: 0; }
 .toast-body strong { display: block; font: 650 13.5px var(--font-display); color: var(--text); letter-spacing: -.2px; }
 .toast-body p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
@@ -1919,7 +1919,7 @@ blora-command[open] {
   padding: 0;
 }
 .toast-close:hover { background: var(--hover); color: var(--text); }
-.toast-close .ico { width: 14px; height: 14px; }
+.toast-close svg, .toast-close .ico { width: 14px; height: 14px; display: block; }
 
 /* 公开页悬浮导航：掀掉 vendor ::before 的 blur(20px)，胶囊透镜 */
 .lg-scope blora-navbar.public-navbar,
@@ -2054,14 +2054,6 @@ blora-dialog.lg-scope::part(close):active,
 :is(.lg-page, .lg-scope) .status-chip[data-status="pending"] i,
 :is(.lg-page, .lg-scope) .blora-badge[data-pulse] {
   animation: liquid-pulse 1.6s ease-in-out infinite;
-}
-:is(.lg-page, .lg-scope) :is(.blora-progress__bar, .progress i)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 30%, oklch(1 0 0 / .5) 50%, transparent 70%);
-  background-size: 200% 100%;
-  animation: liquid-sheen 1.8s linear infinite;
 }
 .toast-close { transition: background .15s, scale .3s var(--spring); }
 .toast-close:active { scale: .86; }
@@ -2217,7 +2209,6 @@ blora-dialog.lg-scope::part(close):active,
     animation: none;
     scale: none;
   }
-  :is(.lg-page, .lg-scope) :is(.blora-progress__bar, .progress i)::after,
   :is(.lg-page, .lg-scope) .status-chip[data-status="pending"] i { animation: none; }
   .blora-page .sidebar { transition: none; }
 }

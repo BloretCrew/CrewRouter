@@ -566,10 +566,10 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   transform: translateY(-2px);
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) { transform: scale(0.985); transition-duration: 0.12s; }
-/* 当前绑定：强调色描边 + 光晕 + 右上角对勾（HTML-Clock .font-card.active / .check） */
+/* 当前绑定：统一内描边环 + 右上角对勾。环画在边框盒内部，折叠容器 overflow: hidden 也不会裁掉某一侧。 */
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected {
-  border-color: var(--lg-accent);
-  box-shadow: var(--lg-rim), 0 0 0 1px var(--lg-accent), 0 12px 30px var(--lg-accent-glow);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--lg-accent);
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected::after {
   content: "";
@@ -617,8 +617,11 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap > .ml-model-name { flex: 1 1 auto; min-width: 0; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched { cursor: help; }
+/* 下划线只随文字排印，不画在撑满整行的 flex 盒子边框上（否则看起来像分隔线）。 */
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched > .ml-model-name {
-  border-block-end: 1px dashed currentColor;
+  text-decoration: underline dashed color-mix(in oklch, currentColor 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched > .blora-tooltip__bubble { display: none; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-name-wrap.is-matched:hover > .blora-tooltip__bubble,
@@ -719,14 +722,15 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   padding: 2px 0;
   background: none;
   border: 0;
-  border-block-end: 1px dashed currentColor;
   cursor: help;
 }
 .ml-card-pricing { margin-block-start: 4px; font-weight: 600; }
 /* 预期倍率：卡面唯一露出的计费数字，虚线下划线提示可悬停 */
 .ml-mult-wrap { cursor: help; }
 .ml-mult-value {
-  border-block-end: 1px dashed currentColor;
+  text-decoration: underline dashed color-mix(in oklch, currentColor 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
   font-variant-numeric: tabular-nums;
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-detail-card .ml-mult-value,
@@ -799,7 +803,9 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-score { color: var(--lg-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank-wrap { position: relative; display: inline-flex; align-self: flex-start; cursor: help; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-benchmark-rank {
-  border-block-end: 1px dashed currentColor;
+  text-decoration: underline dashed color-mix(in oklch, currentColor 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
   color: var(--lg-fg);
   font-size: 12px;
   font-weight: 600;

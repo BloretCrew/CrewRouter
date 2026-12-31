@@ -938,11 +938,11 @@ function renderDeviceShell(body, title = '设备授权', options = {}) {
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <link rel="stylesheet" href="/css/auth-shell.css?v=claude-login-20261217">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-53">
   <script src="/js/theme-runtime.js?v=cr-liquid-52" defer></script>
   <script src="/js/liquid-optics.js?v=cr-liquid-52" defer></script>
   <script src="/js/liquid-switch.js?v=cr-liquid-52" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-56" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-59" defer></script>
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-52">
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css?v=icons-stats-20261228a">

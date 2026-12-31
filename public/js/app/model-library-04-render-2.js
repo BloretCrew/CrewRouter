@@ -255,7 +255,7 @@ async _expandLibraryProvidersInitial(container) {
       const modelName = escapeHtml(matchedModelInfo?.name || model.name || model.id || '');
       const modelNameHtml = matchedModelInfo
         ? `<span class="ml-model-name-wrap is-matched blora-tooltip ml-benchmark-rank-wrap" tabindex="0" style="display:flex;flex:1 1 auto;align-items:flex-start;min-width:0">
-            <span class="ml-model-name" title="${modelName}" style="border-block-end:1px dashed currentColor">${modelName}</span>
+            <span class="ml-model-name" title="${modelName}">${modelName}</span>
             <span class="blora-tooltip__bubble ml-benchmark-tip ml-model-info-tip" role="tooltip">${window.BenchmarkRankings.renderModelInfo(model, { t, locale: document.documentElement?.lang || undefined })}</span>
           </span>`
         : `<span class="ml-model-name" title="${modelName}">${modelName}</span>`;

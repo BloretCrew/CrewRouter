@@ -274,6 +274,8 @@ async function main() {
           text: name?.textContent || '',
           matched: !!wrap?.classList.contains('is-matched'),
           borderStyle: name ? getComputedStyle(name).borderBottomStyle : '',
+          decorationStyle: name ? getComputedStyle(name).textDecorationStyle : '',
+          decorationLine: name ? getComputedStyle(name).textDecorationLine : '',
           hasBubble: !!wrap?.querySelector('.ml-model-info-tip'),
         };
       };
@@ -281,7 +283,9 @@ async function main() {
     })()`);
     assert.equal(nameState.m1.text, 'Alpha Normal Pro (High)');
     assert.equal(nameState.m1.matched, true);
-    assert.equal(nameState.m1.borderStyle, 'dashed');
+    assert.equal(nameState.m1.borderStyle, 'none', 'matched name uses text decoration, not a full-width border line');
+    assert.equal(nameState.m1.decorationLine, 'underline');
+    assert.equal(nameState.m1.decorationStyle, 'dashed');
     assert.equal(nameState.m1.hasBubble, true);
     assert.equal(nameState.m2.text, 'Beta Insufficient');
     assert.equal(nameState.m2.matched, false);

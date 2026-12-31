@@ -2203,13 +2203,25 @@
 
   /* ---------- Toast: copied from scaffold.js + liquid.css .app-toast ---------- */
   const TOAST_TITLE = { info: t('提示'), success: t('已完成'), warning: t('需要注意'), error: t('操作结果尚未确认') };
-  const TOAST_ICO = {
-    success: window.FluentIcons ? FluentIcons.svg('checkmark-circle-20-regular', 20) : '',
-    info: window.FluentIcons ? FluentIcons.svg('info-20-regular', 20) : '',
-    warning: window.FluentIcons ? FluentIcons.svg('warning-20-regular', 20) : '',
-    error: window.FluentIcons ? FluentIcons.svg('error-circle-20-regular', 20) : '',
-    x: window.FluentIcons ? FluentIcons.svg('dismiss-20-regular', 20) : '',
+  /* defer 脚本执行时 readyState 已是 interactive，晶液挂载早于后面的 fluent-icons.js；
+     因此图标必须在弹出时惰性取值，并准备内联兜底，避免只画出一个空色块圆点。 */
+  const TOAST_FALLBACK_SVG = {
+    success: '<path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Zm3.6 5.6a.6.6 0 0 1 0 .85l-4 4a.6.6 0 0 1-.85 0l-1.7-1.7a.6.6 0 0 1 .85-.85l1.28 1.28 3.57-3.58a.6.6 0 0 1 .85 0Z" fill="currentColor"/>',
+    info: '<path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM10 8a.9.9 0 0 1 .9.9v3.6a.9.9 0 1 1-1.8 0V8.9A.9.9 0 0 1 10 8Zm0-3.2a1.05 1.05 0 1 1 0 2.1 1.05 1.05 0 0 1 0-2.1Z" fill="currentColor"/>',
+    warning: '<path d="M10 2.5 18 16H2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="13.8" r="1" fill="currentColor"/>',
+    error: '<path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM6.8 6.8a.7.7 0 0 1 1 0L10 9l2.2-2.2a.7.7 0 1 1 1 1L11 10l2.2 2.2a.7.7 0 1 1-1 1L10 11l-2.2 2.2a.7.7 0 0 1-1-1L9 10 6.8 7.8a.7.7 0 0 1 0-1Z" fill="currentColor"/>',
+    x: '<path d="M4.2 4.2a.8.8 0 0 1 1.13 0L10 8.87l4.67-4.67a.8.8 0 0 1 1.13 1.13L11.13 10l4.67 4.67a.8.8 0 0 1-1.13 1.13L10 11.13l-4.67 4.67a.8.8 0 0 1-1.13-1.13L8.87 10 4.2 5.33a.8.8 0 0 1 0-1.13Z" fill="currentColor"/>',
   };
+  const TOAST_Fluent_KEY = { success: 'checkmark-20-regular', info: 'info-20-regular', warning: 'warning-20-regular', error: 'error-circle-20-regular', x: 'dismiss-20-regular' };
+  function toastIco(kind, size) {
+    const k = Object.prototype.hasOwnProperty.call(TOAST_FALLBACK_SVG, kind) ? kind : 'info';
+    const px = size || 16;
+    if (window.FluentIcons?.svg) {
+      const svg = window.FluentIcons.svg(TOAST_Fluent_KEY[k], px, 'ico');
+      if (svg) return svg;
+    }
+    return `<svg class="ico" width="${px}" height="${px}" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${TOAST_FALLBACK_SVG[k]}</svg>`;
+  }
   function escToast(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -2270,7 +2282,7 @@
     card.className = 'app-toast';
     card.dataset.kind = k;
     card.setAttribute('role', k === 'error' ? 'alert' : 'status');
-    card.innerHTML = `<span class="toast-symbol">${TOAST_ICO[k] || TOAST_ICO.info}</span><div class="toast-body"><strong>${escToast(opts.title || TOAST_TITLE[k])}</strong><p>${escToast(message)}</p></div><button type="button" class="toast-close" aria-label="${t('关闭提示')}">${TOAST_ICO.x}</button>`;
+    card.innerHTML = `<span class="toast-symbol">${toastIco(k, 16)}</span><div class="toast-body"><strong>${escToast(opts.title || TOAST_TITLE[k])}</strong><p>${escToast(message)}</p></div><button type="button" class="toast-close" aria-label="${t('关闭提示')}">${toastIco('x', 14)}</button>`;
     const dismiss = () => {
       if (!card.isConnected || card.classList.contains('leaving')) return;
       card.classList.add('leaving');

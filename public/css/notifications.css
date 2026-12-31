@@ -194,12 +194,12 @@
 }
 
 .notification-card.is-unread {
-  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 88%, var(--lg-accent, var(--primary, #1456f0)) 12%);
-  box-shadow: inset 3px 0 0 var(--lg-accent, var(--primary, #1456f0)), var(--lg-inset-rim, var(--lg-shadow-control, none));
+  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 90%, var(--lg-accent, var(--primary, #1456f0)) 10%);
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-control, none));
 }
 
 .notification-card.is-unread:hover {
-  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 82%, var(--lg-accent, var(--primary, #1456f0)) 18%);
+  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 85%, var(--lg-accent, var(--primary, #1456f0)) 15%);
 }
 
 .notification-card.is-read {
