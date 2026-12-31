@@ -988,12 +988,15 @@
   box-shadow: var(--lg-inset-rim);
 }
 
-/* 个人资料：嵌在设置玻璃板内的资料/账户块属于内层卡片，不走 content-section 的实白纸面 */
-:root[data-skin="liquid"] .settings-panel .content-section.settings-section {
+/* 设置分组：与玻璃侧栏配套的是半透明冷调纸面分组（--sheet-2 / --lg-inset-surface），
+ * 不走 content-section 的实白 --sheet 纸面与浮起投影。 */
+:root[data-skin="liquid"] .settings-panel .content-section:is(.settings-section, .admin-settings-section) {
   border: 0;
   background: var(--lg-inset-surface);
   background-image: none;
   box-shadow: var(--lg-inset-rim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* 注入条目编辑弹窗：textarea 与 Key 列表跟随晶液字段/内嵌材质，行分隔用轻分隔线 */

@@ -6,20 +6,20 @@
 
 .cr-notification-badge {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: -4px;
+  right: -4px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #ff6b6b, #e5484d);
+  background: #e5484d;
   color: #fff;
   font-size: 10.5px;
   font-weight: 700;
   line-height: 18px;
   text-align: center;
   letter-spacing: -0.02em;
-  box-shadow: 0 0 0 2px var(--background, #fff), 0 4px 10px -4px rgba(229, 72, 77, 0.65);
+  box-shadow: 0 0 0 1px rgba(20, 30, 40, 0.08), 0 3px 8px -3px rgba(229, 72, 77, 0.45);
   pointer-events: none;
   z-index: 2;
 }
@@ -44,14 +44,7 @@
   color: var(--blora-color-action-primary-default, var(--primary, #1456f0));
 }
 
-.cr-notification-trigger.has-unread::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border-radius: var(--blora-radius-sm, 8px);
-  pointer-events: none;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--blora-color-action-primary-default, #1456f0) 22%, transparent);
-}
+/* 未读提示由角标承担，不再给圆/方玻璃按钮额外叠一圈 ::after 描边，避免双环与圆角不一致。 */
 
 .cr-notifications-dialog {
   --cr-notif-accent: var(--blora-color-action-primary-default, var(--primary, #1456f0));
@@ -472,7 +465,7 @@
 :root[data-theme="dark"] .cr-notification-badge,
 :root.dark .cr-notification-badge,
 :root[data-blora-color-scheme="dark"] .cr-notification-badge {
-  box-shadow: 0 0 0 2px #161a20, 0 4px 10px -4px rgba(229, 72, 77, 0.7);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 3px 8px -3px rgba(229, 72, 77, 0.5);
 }
 
 

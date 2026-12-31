@@ -48,9 +48,56 @@
 }
 
 .blora-admin-error-logs-page #errorLogsList table {
-  min-width: 64rem;
+  min-width: 62.5rem;
   border-collapse: separate;
   border-spacing: 0;
+}
+
+/* 固定列宽，避免自动布局在窄容器/WebKit 下把模型等列压成逐字竖排。 */
+.blora-admin-error-logs-page .admin-log-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 62.5rem;
+}
+
+.blora-admin-error-logs-page .error-logs-table .col-time { width: 152px; }
+.blora-admin-error-logs-page .error-logs-table .col-user { width: 96px; }
+.blora-admin-error-logs-page .error-logs-table .col-model { width: 152px; }
+.blora-admin-error-logs-page .error-logs-table .col-provider { width: 118px; }
+.blora-admin-error-logs-page .error-logs-table .col-status { width: 68px; }
+.blora-admin-error-logs-page .error-logs-table .col-type { width: 100px; }
+.blora-admin-error-logs-page .error-logs-table .col-latency { width: 80px; }
+.blora-admin-error-logs-page .error-logs-table .col-action { width: 78px; }
+
+.blora-admin-error-logs-page .agent-reports-table .col-time { width: 152px; }
+.blora-admin-error-logs-page .agent-reports-table .col-user { width: 96px; }
+.blora-admin-error-logs-page .agent-reports-table .col-agent-type { width: 100px; }
+.blora-admin-error-logs-page .agent-reports-table .col-tool { width: 120px; }
+.blora-admin-error-logs-page .agent-reports-table .col-session { width: 124px; }
+.blora-admin-error-logs-page .agent-reports-table .col-action { width: 78px; }
+
+.blora-admin-error-logs-page .admin-log-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.blora-admin-error-logs-page .admin-log-table td.cell-model {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.blora-admin-error-logs-page .admin-log-table td .model-name-with-icon {
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.blora-admin-error-logs-page .admin-log-table td .model-name-with-icon > span,
+.blora-admin-error-logs-page .admin-log-table td .model-provider-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .blora-admin-error-logs-page #errorLogsList th {
@@ -128,7 +175,7 @@
 .lg-page.blora-admin-error-logs-page .admin-filter-bar label { color: var(--lg-fg-secondary); font-size: 12.5px; }
 .lg-page.blora-admin-error-logs-page #errorLogRetentionHint { color: var(--lg-fg-secondary) !important; font-size: 12px; }
 .lg-page.blora-admin-error-logs-page #errorLogsList { border-radius: 20px; }
-.lg-page.blora-admin-error-logs-page #errorLogsList table { min-inline-size: 64rem; }
+.lg-page.blora-admin-error-logs-page #errorLogsList table { min-inline-size: 62.5rem; }
 .lg-page.blora-admin-error-logs-page #errorLogPrevBtn,
 .lg-page.blora-admin-error-logs-page #errorLogNextBtn { --blora-button-height: 34px; min-height: 34px; }
 .lg-page.blora-admin-error-logs-page #errorLogPageInfo { color: var(--lg-fg-secondary); font-size: 12.5px; }

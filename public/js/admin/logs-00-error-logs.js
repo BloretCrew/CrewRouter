@@ -75,7 +75,18 @@
         };
 
         setHTML(container, `
-          <table>
+          <table class="admin-log-table error-logs-table">
+            <colgroup>
+              <col class="col-time">
+              <col class="col-user">
+              <col class="col-model">
+              <col class="col-provider">
+              <col class="col-status">
+              <col class="col-type">
+              <col class="col-message">
+              <col class="col-latency">
+              <col class="col-action">
+            </colgroup>
             <thead>
               <tr>
                 <th>${t('时间')}</th>
@@ -101,14 +112,14 @@
                 return `
                 <tr style="cursor:pointer;" onclick="adminApp.showErrorDetail(${idx})">
                   <td style="white-space:nowrap;">${CRTime.formatTime(log.created_at)}</td>
-                  <td>${escapeHtml(log.username || String(log.user_id || '-'))}</td>
-                  <td>${modelHtml}${finalTag}</td>
-                  <td>${renderProviderNameTag(log.provider_name || log.provider_id) || '<span class="model-provider-missing">-</span>'}</td>
+                  <td class="cell-ellipsis" title="${escapeHtml(log.username || '')}">${escapeHtml(log.username || String(log.user_id || '-'))}</td>
+                  <td class="cell-model">${modelHtml}${finalTag}</td>
+                  <td class="cell-ellipsis" title="${escapeHtml(log.provider_name || String(log.provider_id || ''))}">${renderProviderNameTag(log.provider_name || log.provider_id) || '<span class="model-provider-missing">-</span>'}</td>
                   <td>${statusBadge(log.status_code)}</td>
-                  <td style="font-size:12px;">${escapeHtml(log.error_type || '-')}</td>
-                  <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(msg)}">${escapeHtml(shortMsg || '-')}</td>
+                  <td class="cell-ellipsis" style="font-size:12px;" title="${escapeHtml(log.error_type || '')}">${escapeHtml(log.error_type || '-')}</td>
+                  <td class="cell-ellipsis" title="${escapeHtml(msg)}">${escapeHtml(shortMsg || '-')}</td>
                   <td style="white-space:nowrap;">${log.latency_ms != null ? log.latency_ms + 'ms' : '-'}</td>
-                  <td><button class="blora-button" onclick="event.stopPropagation();adminApp.showErrorDetail(${idx})" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
+                  <td style="white-space:nowrap;"><button class="blora-button" onclick="event.stopPropagation();adminApp.showErrorDetail(${idx})" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
                 </tr>`;
               }).join('')}
             </tbody>
@@ -267,7 +278,16 @@
         }
 
         setHTML(listEl, `
-          <table>
+          <table class="admin-log-table agent-reports-table">
+            <colgroup>
+              <col class="col-time">
+              <col class="col-user">
+              <col class="col-agent-type">
+              <col class="col-tool">
+              <col class="col-message">
+              <col class="col-session">
+              <col class="col-action">
+            </colgroup>
             <thead>
               <tr>
                 <th>${t('时间')}</th>
@@ -294,10 +314,10 @@
                 return `
                 <tr style="cursor:pointer;" onclick="adminApp.showAgentReportDetail(${idx})">
                   <td style="white-space:nowrap;">${CRTime.formatTime(report.created_at)}</td>
-                  <td>${escapeHtml(report.username || String(report.user_id || '-'))}</td>
-                  <td style="font-size:12px;">${escapeHtml(isConversation ? t('完整会话报告') : t('工具失败'))}</td>
-                  <td style="font-size:12px;">${escapeHtml(isConversation ? (meta.source || '-') : (report.tool_name || '-'))}</td>
-                  <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(summary)}">${escapeHtml(shortSummary || '-')}</td>
+                  <td class="cell-ellipsis" title="${escapeHtml(report.username || '')}">${escapeHtml(report.username || String(report.user_id || '-'))}</td>
+                  <td class="cell-ellipsis" style="font-size:12px;">${escapeHtml(isConversation ? t('完整会话报告') : t('工具失败'))}</td>
+                  <td class="cell-ellipsis" style="font-size:12px;" title="${escapeHtml(isConversation ? (meta.source || '') : (report.tool_name || ''))}">${escapeHtml(isConversation ? (meta.source || '-') : (report.tool_name || '-'))}</td>
+                  <td class="cell-ellipsis" title="${escapeHtml(summary)}">${escapeHtml(shortSummary || '-')}</td>
                   <td style="white-space:nowrap;">${sourceId != null ? `#${sourceId} · ` : ''}${transcriptCount} ${t('条消息')}</td>
                   <td><button class="blora-button" onclick="event.stopPropagation();adminApp.showAgentReportDetail(${idx})" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
                 </tr>`;
