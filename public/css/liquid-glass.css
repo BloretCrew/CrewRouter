@@ -1225,6 +1225,21 @@ blora-dialog.lg-scope > .modal-content .modal-close {
 blora-dialog.lg-scope > .modal-content .modal-close:hover { background: var(--lg-chip-hover); color: var(--lg-fg); transform: rotate(90deg); }
 
 /* 对话框：晶液玻璃面板。遮罩只有淡色，没有 blur（blur 会变成 backdrop root）。 */
+:is(.lg-page, .lg-scope) .modal .modal-content {
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--lg-radius-sheet);
+  background: var(--g-tint-menu);
+  background-image: none;
+  -webkit-backdrop-filter: var(--g-fallback-menu);
+  backdrop-filter: var(--lens, var(--g-fallback-menu));
+  box-shadow: var(--g-depth), var(--shadow-float);
+  color: var(--lg-fg);
+}
+:is(.lg-page, .lg-scope) .modal .modal-content :is(.modal-header, .modal-footer) {
+  background: transparent;
+  border-color: var(--lg-divider);
+}
 blora-dialog.lg-scope::part(backdrop) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -2161,7 +2176,7 @@ blora-dialog.lg-scope::part(close):active,
     width: min(100vw - 16px, 100%);
     max-width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    border-radius: 22px;
+    border-radius: 32px;
   }
   blora-drawer.lg-scope::part(panel),
   blora-drawer.mobile-sidebar-drawer::part(panel) {

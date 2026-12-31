@@ -534,6 +534,7 @@
   function register(el, profile) {
     if (compactSuspended || !el || lenses.has(el) || profileDisabled(el, profile)) return;
     if (profile !== 'rim' && !isVisibleGlass(el)) return;
+    if (el.matches?.('blora-dialog, blora-drawer')) neutralizeDialogMask(el);
     if (pageViewport && observedPagePanels.has(el) && !visiblePagePanels.has(el)) return;
     const box = lensBox(el);
     if (!box) return;
@@ -593,6 +594,12 @@
 
   function pageWantsGlass() {
     return !!(document.querySelector('.page.active.lg-page, .lg-page, body.lg-scope') || document.body?.classList.contains('lg-scope'));
+  }
+  function neutralizeDialogMask(host) {
+    const mask = host?.shadowRoot?.querySelector('.blora-dialog__mask, .blora-drawer__mask');
+    if (!mask) return;
+    mask.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
+    mask.style.setProperty('backdrop-filter', 'none', 'important');
   }
   // JS 动态 createElement('blora-dialog') 不会带 lg-scope，透镜和面板皮肤都对不上。
   function adoptGlassHosts() {
@@ -2044,6 +2051,21 @@
     scope.listen(document, 'transitionend', e => {
       if (e.target.matches?.('.ind-rim') && ['width', 'height'].includes(e.propertyName)) updateLens(e.target);
       if (e.target.matches?.('blora-dialog, blora-drawer, .blora-dropdown__menu, .blora-popover__panel')) scheduleScan(e.target);
+    }, true);
+    // Blora dialogs emit lifecycle events for static and dynamically created hosts.
+    // Open joins the existing scoped scan; close releases the host lens immediately.
+    scope.listen(document, 'blora-open', e => {
+      const target = e.target;
+      if (target?.matches?.('blora-dialog, blora-drawer, blora-command')) {
+        neutralizeDialogMask(target);
+        scheduleScan(target);
+      }
+    }, true);
+    scope.listen(document, 'blora-close', e => {
+      const target = e.target;
+      if (!target?.matches?.('blora-dialog, blora-drawer, blora-command')) return;
+      scanQueue.delete(target);
+      if (lenses.has(target)) unregister(target);
     }, true);
     window.CrewRouterLiquidSwitch?.mount(scope,
       () => !reduced() && ROOT.dataset.translucency !== 'off' && !perf('droplet'),

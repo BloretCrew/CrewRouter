@@ -1008,7 +1008,7 @@
   blora-dialog.lg-scope:not(:has(> .modal-content))::part(panel) {
     width: calc(100% - 16px);
     margin: 0 auto 8px;
-    border-radius: 34px;
+    border-radius: 32px;
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 20px);
     transition: translate 0.46s var(--m-ease-spring), opacity 0.2s ease;
   }

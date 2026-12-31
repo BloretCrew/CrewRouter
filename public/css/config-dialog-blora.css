@@ -9,18 +9,15 @@
 
 /* High-legibility Liquid Glass surface & backdrop scrim */
 :is(#configToolSelectModal, #ccSwitchSubmenuModal, #ccSwitchResultModal, #configOutputModal)::part(backdrop) {
-  background: oklch(0.14 0.02 var(--hue, 200) / 0.32);
+  background: var(--lg-scrim, oklch(0.25 0.04 var(--hue, 200) / 0.18));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :is(#configToolSelectModal, #ccSwitchSubmenuModal, #ccSwitchResultModal, #configOutputModal)::part(panel) {
-  background: color-mix(in oklab, var(--sheet, #f7f9fa) 86%, transparent);
-  -webkit-backdrop-filter: var(--g-fallback-menu, blur(22px) saturate(1.8));
-  backdrop-filter: var(--g-fallback-menu, blur(22px) saturate(1.8));
-}
-
-:root.dark :is(#configToolSelectModal, #ccSwitchSubmenuModal, #ccSwitchResultModal, #configOutputModal)::part(panel),
-[data-blora-color-scheme="dark"] :is(#configToolSelectModal, #ccSwitchSubmenuModal, #ccSwitchResultModal, #configOutputModal)::part(panel) {
-  background: color-mix(in oklab, var(--sheet, #16191e) 88%, transparent);
+  background: var(--g-tint-menu, color-mix(in oklab, var(--sheet, #f7f9fa) 86%, transparent));
+  -webkit-backdrop-filter: var(--g-fallback-menu);
+  backdrop-filter: var(--lens, var(--g-fallback-menu));
 }
 
 .cfg-stack {

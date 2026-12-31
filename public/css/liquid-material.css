@@ -675,6 +675,26 @@
 }
 :root[data-skin="liquid"] blora-dialog.trace-dialog-host.lg-scope::part(header) { padding: 20px 24px 10px 26px; }
 :root[data-skin="liquid"] blora-dialog.trace-dialog-host.lg-scope::part(body) { padding: 4px 26px 22px; }
+/* Dialog chrome stays on the glass sheet; page-level solid header/footer rules
+ * must not punch opaque bars into a Blora dialog. */
+:root[data-skin="liquid"] :is(blora-dialog.lg-scope, .modal) :is(.modal-header, .modal-footer, .provider-editor-header, .provider-editor-footer) {
+  background: transparent !important;
+  border-color: var(--lg-divider) !important;
+}
+:root[data-skin="liquid"] #addProviderModal::part(panel) { border-radius: 32px !important; }
+:root[data-skin="liquid"] #addProviderModal .provider-editor-pages {
+  background: var(--lg-group-bg) !important;
+  border-right-color: var(--lg-divider) !important;
+}
+:root[data-skin="liquid"] #addProviderModal .provider-editor-body { background: transparent !important; }
+:root[data-skin="liquid"] #addProviderModal :is(.provider-form-basics, .provider-form-section[open] .provider-form-section-body) {
+  background: var(--lg-inset-surface) !important;
+  border: 0 !important;
+  box-shadow: var(--lg-shadow-control) !important;
+}
+@media (max-width: 900px) {
+  :root[data-skin="liquid"] #addProviderModal::part(panel) { border-radius: 0 !important; }
+}
 :root[data-skin="liquid"] blora-dialog.lg-scope > .modal-content :is(.modal-header, .modal-footer) { border: 0; background: transparent; }
 :root[data-skin="liquid"] blora-dialog.lg-scope :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):not(.blora-search *) { background: var(--g-field-glass); box-shadow: inset 0 0 0 .5px var(--line-strong); border: 0; }
 :root[data-skin="liquid"] blora-dialog.lg-scope :is(input, textarea):focus-visible:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .blora-search *) { outline: 0; background: var(--g-field-glass-focus); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent); }

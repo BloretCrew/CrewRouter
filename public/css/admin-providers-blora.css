@@ -122,7 +122,7 @@
   min-height: 0;
   max-width: none;
   max-height: 100% !important;
-  border-radius: 0;
+  border-radius: var(--lg-radius-sheet, 32px);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -312,6 +312,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas: "header" "nav" "body" "footer";
+    border-radius: 0;
   }
   #addProviderModal .provider-editor-pages {
     flex-direction: row;

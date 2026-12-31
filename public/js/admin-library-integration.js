@@ -141,6 +141,7 @@
     document.body.classList.add('admin-library-manager-open');
     document.querySelector('.app-container')?.setAttribute('inert', '');
     document.getElementById('adminLibraryManagerClose').focus();
+    window.CrewRouterLiquid?.scan?.(dialog);
     this._libraryManagerKeydown = event => {
       if (document.querySelector('blora-dialog[open]')) return;
       if (event.key === 'Escape') { event.preventDefault(); this.closeLibraryManager(); }
@@ -169,6 +170,7 @@
     dialog.removeEventListener('keydown', this._libraryManagerKeydown);
     document.body.classList.remove('admin-library-manager-open');
     document.querySelector('.app-container')?.removeAttribute('inert');
+    window.CrewRouterLiquid?.scan?.();
     const saved = this._libraryManagerPages?.get(this._libraryManagerKind);
     if (saved) {
       saved.page.classList.remove('active');

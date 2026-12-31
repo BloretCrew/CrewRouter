@@ -1306,53 +1306,20 @@
 /* ============================================
    History Modal
    ============================================ */
-.pg-history-modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pg-history-modal-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
-}
-
-.pg-history-modal-content {
-  position: relative;
-  width: 90%;
-  max-width: 800px;
-  max-height: 85vh;
-  background: var(--card);
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
 .pg-history-modal-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--lg-divider, var(--border));
 }
 
 .pg-history-modal-header h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--foreground);
+  color: var(--lg-fg, var(--foreground));
 }
 
 .pg-modal-close {
@@ -1361,17 +1328,17 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: none;
+  background: var(--lg-chip-bg, none);
   border: none;
-  border-radius: 8px;
-  color: var(--muted-foreground);
+  border-radius: 50%;
+  color: var(--lg-fg-secondary, var(--muted-foreground));
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .pg-modal-close:hover {
-  background: var(--accent);
-  color: var(--foreground);
+  background: var(--lg-chip-hover, var(--accent));
+  color: var(--lg-fg, var(--foreground));
 }
 
 .pg-history-modal-body {

@@ -4152,7 +4152,7 @@
     width: calc(100vw - 20px) !important;
     max-width: calc(100vw - 20px) !important;
     max-height: calc(100dvh - 28px) !important;
-    border-radius: 22px !important;
+    border-radius: 32px !important;
   }
 
   .blora-admin-page blora-dialog:not(#addProviderModal) .modal-body {

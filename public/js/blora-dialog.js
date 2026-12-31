@@ -214,6 +214,7 @@ const Dialog = (() => {
         if (event.target === dialog) finish(false);
       });
       dialog.show();
+      window.CrewRouterLiquid?.scan?.(dialog);
     });
   }
 
@@ -256,6 +257,7 @@ const Dialog = (() => {
     };
     dialog.addEventListener('blora-close', onClose);
     dialog.show();
+    window.CrewRouterLiquid?.scan?.(dialog);
     return { close, promise, element: dialog };
   }
 

@@ -186,7 +186,7 @@ async function main() {
           toast.remove();
           const dialogRule = [...document.styleSheets].flatMap(sheet => {
             try { return [...sheet.cssRules]; } catch { return []; }
-          }).some(r => r instanceof CSSMediaRule && /390px|640px/.test(r.conditionText) && [...r.cssRules].some(x => /blora-dialog/.test(x.selectorText || '') && /22px/.test(x.cssText)));
+          }).some(r => r instanceof CSSMediaRule && /390px|640px/.test(r.conditionText) && [...r.cssRules].some(x => /blora-dialog/.test(x.selectorText || '') && /32px/.test(x.cssText)));
           return {
             btnScale: cs ? cs.transition : '',
             toastLeft: left,
@@ -195,7 +195,7 @@ async function main() {
         })()`);
         assert.match(mobileMotion.btnScale, /scale/, '390 按钮仍有 scale 弹簧');
         assert.notEqual(mobileMotion.toastLeft, 'auto', '390 toast 铺满宽度');
-        assert.ok(mobileMotion.dialogMobile, '640/390 对话框圆角 22px');
+        assert.ok(mobileMotion.dialogMobile, '640/390 对话框圆角 32px');
       }
     } finally {
       await closeTab(debug, session);

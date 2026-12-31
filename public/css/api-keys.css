@@ -394,32 +394,27 @@
   :is(#hookNotifySelectModal) .ak-check-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* 签名模板是阅读/编辑密集内容，仅本弹窗使用实底，避免底层 Key 文本穿透。
-   Blora 2.1 的 panel/backdrop 均是公开 part；不依赖私有 shadow class。 */
+/* 签名模板是阅读/编辑密集内容：使用更密的玻璃着色保证可读性，同时保留晶液透镜与统一圆角。 */
 #keySignatureModal {
-  --signature-panel-bg: #f7fafb;
   --signature-panel-fg: #172a2e;
   --signature-panel-secondary: #4c6065;
-  --signature-backdrop: rgb(10 25 31 / 48%);
   --lg-fg: var(--signature-panel-fg);
   --lg-fg-secondary: var(--signature-panel-secondary);
 }
 :root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) #keySignatureModal {
-  --signature-panel-bg: #202b30;
   --signature-panel-fg: #f1f6f7;
   --signature-panel-secondary: #c1ced2;
-  --signature-backdrop: rgb(0 7 12 / 68%);
 }
 #keySignatureModal::part(panel) {
-  background: var(--signature-panel-bg);
+  background: var(--g-tint-menu-dense, var(--g-tint-menu));
   background-image: none;
   color: var(--signature-panel-fg);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  -webkit-backdrop-filter: var(--g-fallback-menu);
+  backdrop-filter: var(--lens, var(--g-fallback-menu));
   opacity: 1;
 }
 #keySignatureModal::part(backdrop) {
-  background: var(--signature-backdrop);
+  background: var(--lg-scrim);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

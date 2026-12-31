@@ -583,6 +583,7 @@
         if (typeof dialog.close === 'function' && dialog.open) dialog.close();
       } catch (_) { /* ignore */ }
       if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
+      refreshLiquidGlass();
     }
     unlockScroll();
     if (opener && typeof opener.focus === 'function') {

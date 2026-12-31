@@ -1144,7 +1144,7 @@
   max-height: 82vh;
   display: flex;
   flex-direction: column;
-  border-radius: 28px;
+  border-radius: var(--lg-radius-sheet, 32px);
   background: var(--g-tint-menu, var(--card, #ffffff));
   color: var(--lg-fg, var(--foreground, #0f172a));
   border: 0;

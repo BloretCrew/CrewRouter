@@ -84,7 +84,8 @@
 
     async _openScriptAiModelPicker(onSelect) {
       // 移除已有选择器
-      document.getElementById('scriptAiModelPickerOverlay')?.remove();
+      const existingPicker = document.getElementById('scriptAiModelPickerOverlay');
+      if (existingPicker) { existingPicker.remove(); window.CrewRouterLiquid?.scan?.(); }
 
       const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const selected = this._scriptAiModel || this._getScriptAiModel();
@@ -116,7 +117,7 @@
       document.body.appendChild(overlay);
       window.CrewRouterLiquid?.scan?.(overlay);
 
-      const close = () => overlay.remove();
+      const close = () => { overlay.remove(); window.CrewRouterLiquid?.scan?.(); };
       overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
       document.getElementById('scriptAiModelPickerClose').onclick = close;
       document.getElementById('scriptAiModelClear').onclick = () => {

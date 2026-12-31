@@ -25,12 +25,12 @@
 .blora-admin-gateway-page .gc-ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .blora-admin-gateway-page .gc-detail-modal, #gatewayRequestDetailModal .gc-detail-modal { max-width: 920px; }
 :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-timeline { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
-:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt { padding: 10px 12px; border: 0; border-radius: var(--lg-radius-card, 12px); background: var(--lg-inset-surface, transparent); box-shadow: var(--lg-shadow-control, inset 0 0 0 .5px var(--border)); }
 :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-attempt-meta { margin-top: 5px; font-size: 12px; color: var(--muted-foreground); display: flex; flex-wrap: wrap; gap: 4px 12px; }
 :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-detail-grid { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; margin: 8px 0 12px; }
 :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-detail-grid .gc-k { color: var(--muted-foreground); }
-:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-body-pre { max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--background); }
+:is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-body-pre { max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; border: 0; border-radius: var(--lg-radius-field, 12px); padding: 10px; background: var(--lg-inset-surface, var(--background)); box-shadow: var(--lg-shadow-control, inset 0 0 0 .5px var(--border)); }
 @media (max-width: 640px) {
   :is(.blora-admin-gateway-page, #gatewayRequestDetailModal) .gc-detail-grid { grid-template-columns: 1fr; }
   .blora-admin-gateway-page .gc-panel { padding: 10px; }
