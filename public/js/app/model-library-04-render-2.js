@@ -174,6 +174,7 @@ async _expandLibraryProvidersInitial(container) {
           model.performance.total_ms?.p50, model.performance.total_ms?.n, model.performance.output_tps?.p50, model.performance.output_tps?.n,
         ]) : '',
         model.expected_multiplier ?? '', model.model_multiplier ?? '', model.cache_multiplier ?? '', model.image_ratio ?? '',
+        model.provider_multiplier_factor ?? '', model.provider_multiplier_rule ? JSON.stringify(model.provider_multiplier_rule) : '',
         model.automatic_billing_rates_enabled ? 1 : 0, model.billing_rate_source || '', model.billing_rate_updated_at || '',
         model.billing_rate_zero_preserved ? 1 : 0, model.cache_hit_rate ?? '',
         model.reference_input_price_per_1k_tokens ?? '', model.reference_output_price_per_1k_tokens ?? '', model.reference_cached_output_price_per_1k_tokens ?? '',
@@ -316,8 +317,18 @@ async _expandLibraryProvidersInitial(container) {
     _renderMultiplierBubbleHtml(model, text, baseText, rate, cacheMultiplier, showPrices) {
       const row = (label, value) => `<span class="ml-mult-tip-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`;
       const rows = [];
-      if (text !== baseText) rows.push(row('预期倍率', text));
-      rows.push(row('计费倍率', baseText));
+      const promo = window.ModelMultiplier.promotion?.(model);
+      if (promo) rate = window.ModelMultiplier.number(model.expected_multiplier ?? model.model_multiplier);
+      if (promo) {
+        rows.push(row('当前计费倍率', text));
+        rows.push(row('原模型倍率', baseText));
+        rows.push(row('临时倍率系数', promo.factorText));
+        const promoNote = [promo.windowText, promo.note].filter(Boolean).join(' · ');
+        if (promoNote) rows.push(`<span class="ml-mult-tip-note">${escapeHtml(promoNote)}</span>`);
+      } else {
+        if (text !== baseText) rows.push(row('预期倍率', text));
+        rows.push(row('计费倍率', baseText));
+      }
       if (cacheMultiplier !== 1) rows.push(row('缓存命中倍率', window.ModelMultiplier.format(cacheMultiplier)));
       if (model.billing_rate_zero_preserved) {
         rows.push(row('计费说明', '零倍率（不扣积分），自动更新会保留'));

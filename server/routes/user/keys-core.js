@@ -65,10 +65,12 @@ router.get('/models', requireAuth, async (req, res) => {
         m.provider,
         p.name AS provider_name,
         p.base_url AS provider_base_url,
+        p.multiplier_rules AS provider_multiplier_rules,
         m.input_price_per_1k_tokens,
         m.output_price_per_1k_tokens,
         m.model_multiplier,
         m.cache_multiplier,
+        m.billing_mode,
         COALESCE(m.output_kind, 'chat') AS output_kind
        FROM models m
        JOIN providers p ON m.provider = p.id AND p.enabled = TRUE

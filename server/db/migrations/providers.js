@@ -307,6 +307,17 @@ async function ensureProviderHeaderFields() {
   }
 }
 
+// 为 providers 添加临时倍率调整规则字段（时段 × 系数，不改动模型原倍率）
+async function ensureProviderMultiplierRulesColumn() {
+  try {
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS multiplier_rules JSONB DEFAULT '[]'::jsonb`);
+    Logger.info('[迁移] providers.multiplier_rules 字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] providers.multiplier_rules 字段迁移跳过: ${err.message}`);
+    throw err;
+  }
+}
+
 // 插件供应商扩展字段：模型列表来源 / 价格目录解析 / 代理解析，以及插件密钥模式所需的 key_mode 宽度
 async function ensureProviderExtensionColumns() {
   try {
@@ -327,4 +338,4 @@ async function ensureProviderExtensionColumns() {
   }
 }
 
-module.exports = { ensureProviderQuotaScript, ensureProviderGrokOAuthColumns, ensureProviderQuotaMode, ensureProviderQuotaEnabled, ensureProviderArkUsageColumns, ensureProviderNotes, ensureProviderTestUserAgent, ensureProviderQuotaSchedule, ensureProviderModelSyncColumns, ensureProviderApiKeyLength, ensureProviderKeyScript, ensureProviderKeyEncryption, ensureProviderMultiApiKeyColumns, ensureProviderEndpointsColumn, ensureProviderProxyPool, ensureProviderHeaderFields, ensureProviderExtensionColumns };
+module.exports = { ensureProviderQuotaScript, ensureProviderGrokOAuthColumns, ensureProviderQuotaMode, ensureProviderQuotaEnabled, ensureProviderArkUsageColumns, ensureProviderNotes, ensureProviderTestUserAgent, ensureProviderQuotaSchedule, ensureProviderModelSyncColumns, ensureProviderApiKeyLength, ensureProviderKeyScript, ensureProviderKeyEncryption, ensureProviderMultiApiKeyColumns, ensureProviderEndpointsColumn, ensureProviderProxyPool, ensureProviderHeaderFields, ensureProviderExtensionColumns, ensureProviderMultiplierRulesColumn };

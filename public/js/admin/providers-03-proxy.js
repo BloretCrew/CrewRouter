@@ -202,6 +202,25 @@
       if (!baseUrl) add('providerBaseUrl', 0, t('请填写 Base URL'));
       else if (!this._isHttpUrl(baseUrl)) add('providerBaseUrl', 0, t('Base URL 需以 http:// 或 https:// 开头'));
       if (modelsUrl && !modelsUrl.startsWith('/') && !this._isHttpUrl(modelsUrl)) add('providerModelsUrl', 2, t('模型列表 URL 需为完整地址或以 / 开头'));
+      const promoRules = this._readProviderMultiplierRulesFromDom();
+      for (let i = 0; i < promoRules.length; i++) {
+        const r = promoRules[i];
+        const factor = Number(r.factor);
+        if (r.factor === '' || !Number.isFinite(factor) || factor < 0.01 || factor > 100) {
+          add('providerMultiplierRulesList', 0, t('临时倍率的系数须在 0.01–100 之间'));
+          break;
+        }
+        const startDate = String(r.start_date || '').trim();
+        const endDate = String(r.end_date || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+          add('providerMultiplierRulesList', 0, t('请填写完整的临时倍率起止日期'));
+          break;
+        }
+        if (endDate < startDate) {
+          add('providerMultiplierRulesList', 0, t('临时倍率的结束日期不能早于开始日期'));
+          break;
+        }
+      }
 
       // 附加端点校验
       const primaryFormat = document.getElementById('providerFormat')?.value || 'openai';
@@ -319,6 +338,15 @@
       if (addKeyBtn) addKeyBtn.hidden = locked;
       const addEndpointBtn = document.getElementById('addProviderEndpointBtn');
       if (addEndpointBtn) addEndpointBtn.hidden = locked;
+      const addRuleBtn = document.getElementById('addProviderMultiplierRuleBtn');
+      if (addRuleBtn) addRuleBtn.disabled = locked;
+      const rulesList = document.getElementById('providerMultiplierRulesList');
+      if (rulesList) {
+        rulesList.querySelectorAll('input, button').forEach(el => {
+          if (locked) { el.setAttribute('disabled', ''); if ('disabled' in el) el.disabled = true; }
+          else { el.removeAttribute('disabled'); if ('disabled' in el) el.disabled = false; }
+        });
+      }
       const endpointsList = document.getElementById('providerEndpointsList');
       if (endpointsList) {
         endpointsList.querySelectorAll('input, button, blora-switch').forEach(el => {
@@ -333,6 +361,47 @@
         el.removeAttribute('disabled');
         if ('disabled' in el) el.disabled = false;
       }
+    },
+
+    renderProviderMultiplierRules(rules = []) {
+      const host = document.getElementById('providerMultiplierRulesList');
+      if (!host) return;
+      const list = Array.isArray(rules) ? rules : [];
+      host.innerHTML = list.length ? list.map((item, index) => `
+        <div data-provider-rule-index="${index}" style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-bottom:8px;">
+          <label style="display:flex;flex-direction:column;gap:4px;"><span style="font-size:12px;color:var(--muted-foreground);">${t('系数')}</span><input type="number" step="0.05" min="0.01" max="100" class="input provider-rule-factor" value="${escapeHtml(String(item.factor ?? '0.5'))}" placeholder="0.5" style="width:92px;"></label>
+          <label style="display:flex;flex-direction:column;gap:4px;"><span style="font-size:12px;color:var(--muted-foreground);">${t('开始日期')}</span><input type="date" class="input provider-rule-start" value="${escapeHtml(String(item.start_date || '').slice(0, 10))}"></label>
+          <label style="display:flex;flex-direction:column;gap:4px;"><span style="font-size:12px;color:var(--muted-foreground);">${t('结束日期')}</span><input type="date" class="input provider-rule-end" value="${escapeHtml(String(item.end_date || '').slice(0, 10))}"></label>
+          <label style="display:flex;flex-direction:column;gap:4px;flex:1 1 150px;"><span style="font-size:12px;color:var(--muted-foreground);">${t('说明（可选）')}</span><input type="text" maxlength="120" class="input provider-rule-note" value="${escapeHtml(item.note || '')}" placeholder="${t('如：限时优惠')}"></label>
+          <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.removeProviderMultiplierRuleRow(${index})" aria-label="${t('删除')}">×</button>
+        </div>`).join('') : `<div style="font-size:12px;color:var(--muted-foreground);">${t('未设置临时倍率')}</div>`;
+    },
+
+    _readProviderMultiplierRulesFromDom() {
+      return [...document.querySelectorAll('#providerMultiplierRulesList [data-provider-rule-index]')].map(row => ({
+        factor: (row.querySelector('.provider-rule-factor')?.value || '').trim(),
+        start_date: row.querySelector('.provider-rule-start')?.value || '',
+        end_date: row.querySelector('.provider-rule-end')?.value || '',
+        note: (row.querySelector('.provider-rule-note')?.value || '').trim(),
+      }));
+    },
+
+    addProviderMultiplierRuleRow() {
+      const rules = this._readProviderMultiplierRulesFromDom();
+      if (rules.length >= 50) return;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      rules.push({ factor: '0.5', start_date: day(now), end_date: day(new Date(now.getTime() + 86400000)), note: '' });
+      this.renderProviderMultiplierRules(rules);
+      this._markProviderEditorDirty?.();
+    },
+
+    removeProviderMultiplierRuleRow(index) {
+      const rules = this._readProviderMultiplierRulesFromDom();
+      rules.splice(Number(index), 1);
+      this.renderProviderMultiplierRules(rules);
+      this._markProviderEditorDirty?.();
     },
 
     showAddProviderModal(source = 'panel') {
@@ -410,6 +479,7 @@
       this._setProviderKeySelectMode('order');
       this.renderProviderApiKeysEditor([{ key: '', weight: 1, label: this._defaultKeyLabel(0) }]);
       this.renderProviderEndpointsEditor([]);
+      this.renderProviderMultiplierRules([]);
       this.toggleKeyMode();
       for (const id of ['providerModelSource', 'providerBillingRatesParser', 'providerProxyResolver']) {
         const el = document.getElementById(id);
@@ -478,6 +548,7 @@
       document.getElementById('providerApiKey').value = '';
       document.getElementById('providerModelsUrl').value = provider.models_url || '';
       document.getElementById('providerBillingRatesUrl').value = provider.billing_rates_url || '';
+      this.renderProviderMultiplierRules(provider.multiplier_rules || []);
       const billingKindEl = document.getElementById('providerBillingKind');
       if (billingKindEl) billingKindEl.value = provider.billing_kind || '';
       const modelSourceEl = document.getElementById('providerModelSource');
@@ -682,6 +753,9 @@
         body.models_url = models_url || '';
         body.billing_rates_url = document.getElementById('providerBillingRatesUrl')?.value.trim() || '';
         body.billing_kind = document.getElementById('providerBillingKind')?.value || '';
+        if (!existingGatewayLocked) {
+          body.multiplier_rules = this._readProviderMultiplierRulesFromDom().map(r => ({ factor: Number(r.factor), start_date: r.start_date, end_date: r.end_date, note: r.note }));
+        }
 
         // 端点：只有实际改动过才提交，避免覆盖其他会话的并发修改；显式 [] 表示清空附加端点
         if (!existingGatewayLocked) {

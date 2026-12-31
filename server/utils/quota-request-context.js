@@ -9,6 +9,7 @@ const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-l
 const { readUpstreamBodyMetadata } = require('./upstream-body-metadata');
 const { validateProviderUrl } = require('./url-validator');
 const { resolveModelSeriesIcon } = require('./model-series');
+const { getActiveMultiplierRule } = require('./provider-multiplier-rules');
 const storage = new AsyncLocalStorage();
 
 function recordSkip(state, reason, metadata = {}) {
@@ -254,6 +255,7 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
       image_ratio: quotaModel.image_ratio,
       image_token_estimate: quotaModel.image_token_estimate,
       automatic_billing_rates_enabled: quotaModel.automatic_billing_rates_enabled,
+      provider_multiplier_factor: getActiveMultiplierRule(provider)?.factor ?? 1,
     } : null,
     metadata: { usage_quality: 'unknown' },
     ended: false,

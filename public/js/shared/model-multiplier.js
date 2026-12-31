@@ -24,5 +24,30 @@
     return expValue === null || expValue === undefined || expValue === '' ? baseValue : expValue;
   }
 
-  window.ModelMultiplier = { number, label, format, expected };
+  function formatFactor(value) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return '';
+    const rounded = Math.round(parsed * 10000) / 10000;
+    return `×${String(rounded)}`;
+  }
+
+  // 供应商临时倍率信息：生效时返回 { factor, factorText, windowText, note }，否则 null。
+  function promotion(model) {
+    const factor = Number(model?.provider_multiplier_factor);
+    const rule = model?.provider_multiplier_rule;
+    if (!rule || !Number.isFinite(factor) || factor === 1) return null;
+    const startDate = String(rule.start_date || '');
+    const endDate = String(rule.end_date || '');
+    const windowText = startDate && endDate
+      ? (startDate === endDate ? startDate : `${startDate} ~ ${endDate}`)
+      : '';
+    return {
+      factor,
+      factorText: formatFactor(factor),
+      windowText,
+      note: rule.note || '',
+    };
+  }
+
+  window.ModelMultiplier = { number, label, format, expected, formatFactor, promotion };
 })();

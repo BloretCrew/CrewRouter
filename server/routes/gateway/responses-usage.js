@@ -2,6 +2,7 @@
 
 const Logger = require('../../logger');
 const { calculateCost } = require('../../utils/billing');
+const { withProviderMultiplier } = require('../../utils/provider-multiplier-rules');
 const { recordUsageAndDeduct } = require('../../utils/balance');
 const { clientIp } = require('../../utils/error-records');
 const { redactMediaForStorage } = require('../../utils/media-redact');
@@ -25,7 +26,7 @@ async function writeResponsesUsage(req, { modelConfig, model, provider, input, r
   const localModelId = modelConfig.id || model;
   const providerId = provider?.id || null;
   const { userId, teamId, keyId } = req.apiUser;
-  const { weightedTokens, pointsCost, equivalentRequests, imageTokens } = calculateCost(modelConfig, result, req.body);
+  const { weightedTokens, pointsCost, equivalentRequests, imageTokens } = calculateCost(withProviderMultiplier(modelConfig, provider), result, req.body);
   const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
     userId, teamId, model: localModelId, provider: providerId, requestType: 'responses',
   });

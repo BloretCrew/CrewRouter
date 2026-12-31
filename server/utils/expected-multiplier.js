@@ -15,6 +15,7 @@
  */
 
 const { normalizeModelMultiplier, normalizeCacheMultiplier } = require('./billing');
+const { getActiveMultiplierRule } = require('./provider-multiplier-rules');
 const { cachedStatsQuery } = require('./stats-cache');
 const Logger = require('../logger');
 
@@ -74,16 +75,51 @@ function computeExpectedMultiplier(modelMultiplier, cacheMultiplier, hitRate) {
 async function attachExpectedMultiplier(db, rows, idOf = row => row.model_id ?? row.id) {
   if (!Array.isArray(rows) || rows.length === 0) return rows;
   const rates = await getModelCacheHitRates(db);
+  const providerFactors = await getActiveProviderMultiplierFactors(db, rows);
   for (const row of rows) {
     const id = idOf(row);
     const hitRate = rates.get(id);
     const { expected, cache, rate } = computeExpectedMultiplier(
       row.model_multiplier, row.cache_multiplier, hitRate);
-    row.expected_multiplier = expected;
+    const rule = providerFactors.get(String(row.provider_id ?? row.provider ?? ''));
+    const factor = rule && row.billing_mode !== 'fixed' ? rule.factor : 1;
+    row.expected_multiplier = factor === 1 ? expected : Math.round(expected * factor * 1e6) / 1e6;
+    row.provider_multiplier_factor = factor;
+    row.provider_multiplier_rule = factor !== 1 ? rule : null;
     row.cache_hit_rate = hitRate === undefined ? null : rate;
     row.cache_multiplier = cache;
   }
   return rows;
+}
+
+async function getActiveProviderMultiplierFactors(db, rows) {
+  const map = new Map();
+  const pendingIds = new Set();
+  for (const row of rows) {
+    const pid = row?.provider_id ?? row?.provider;
+    if (pid == null || pid === '') continue;
+    const key = String(pid);
+    if (row.provider_multiplier_rules !== undefined) {
+      const rule = getActiveMultiplierRule({ multiplier_rules: row.provider_multiplier_rules });
+      if (rule) map.set(key, rule);
+      else map.set(key, null);
+    } else {
+      pendingIds.add(key);
+    }
+  }
+  if (!pendingIds.size || typeof db?.query !== 'function') return map;
+  const providerIds = [...pendingIds];
+  try {
+    const result = await db.query('SELECT id, multiplier_rules FROM providers WHERE id = ANY($1::text[])', [providerIds]);
+    for (const provider of result.rows) {
+      const rule = getActiveMultiplierRule(provider);
+      map.set(String(provider.id), rule || null);
+    }
+    return map;
+  } catch (err) {
+    Logger.warn(`[预期倍率] 供应商临时倍率读取失败，按原倍率展示: ${err.message}`);
+    return map;
+  }
 }
 
 module.exports = {

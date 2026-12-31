@@ -12,6 +12,7 @@ const { runJudge } = require('./judge-analyzer');
 const { synthesize } = require('./synthesizer');
 const { createFusionClientStream } = require('./client-stream');
 const { billingModel, summarizeFusionUsage } = require('./billing');
+const { withProviderMultiplier } = require('../utils/provider-multiplier-rules');
 const { callBufferedModel } = require('./model-upstream');
 const Logger = require('../logger');
 const pluginHooks = require('../plugins/hooks');
@@ -130,7 +131,7 @@ async function callModel(modelId, messages, options = {}) {
   if (response_format) requestBody.response_format = response_format;
 
   const result = await callBufferedModel({ ...provider, _quotaModel: modelConfig }, requestBody, requestContext, signal);
-  return { ...result, [billingModel]: modelConfig };
+  return { ...result, [billingModel]: withProviderMultiplier(modelConfig, provider) };
 }
 
 // 发送 Anthropic 流式响应头：发送 message_start 并开启 index 0 的 text block

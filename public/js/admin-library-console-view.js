@@ -196,8 +196,18 @@
     const cache = model.cache_multiplier == null || model.cache_multiplier === '' ? 1 : window.ModelMultiplier.number(model.cache_multiplier);
     const row = (k, v) => `<span class="ml-mult-tip-row"><span>${html(k)}</span><b>${esc(v)}</b></span>`;
     const rows = [];
-    if (label !== baseText) rows.push(row('预期倍率', label));
-    rows.push(row('计费倍率', baseText));
+    const promo = window.ModelMultiplier.promotion?.(model);
+    const effectiveRate = promo ? window.ModelMultiplier.number(model.expected_multiplier ?? model.model_multiplier) : rate;
+    if (promo) {
+      rows.push(row('当前计费倍率', label));
+      rows.push(row('原模型倍率', baseText));
+      rows.push(row('临时倍率系数', window.ModelMultiplier.formatFactor(promo.factor)));
+      const promoNote = [promo.windowText, promo.note].filter(Boolean).join(' · ');
+      if (promoNote) rows.push(`<span class="ml-mult-tip-note">${esc(promoNote)}</span>`);
+    } else {
+      if (label !== baseText) rows.push(row('预期倍率', label));
+      rows.push(row('计费倍率', baseText));
+    }
     if (cache !== 1) rows.push(row('缓存命中倍率', fmt(cache)));
     if (showPrices) {
       const locale = document.documentElement?.lang || undefined;
@@ -205,8 +215,8 @@
         cachedPriceFormatter = new Intl.NumberFormat(locale, { maximumSignificantDigits: 8 });
         cachedPriceFormatterLocale = locale;
       }
-      const formattedRate = cachedPriceFormatter.format(rate);
-      rows.push(`<span class="ml-card-pricing">${html('积分 / 百万 Token')}</span>`, row('普通输入', formattedRate), row('输出', formattedRate), row('缓存读取', cachedPriceFormatter.format(rate * cache)));
+      const formattedRate = cachedPriceFormatter.format(effectiveRate);
+      rows.push(`<span class="ml-card-pricing">${html('积分 / 百万 Token')}</span>`, row('普通输入', formattedRate), row('输出', formattedRate), row('缓存读取', cachedPriceFormatter.format(effectiveRate * cache)));
     }
     return `<span class="blora-tooltip ml-mult-wrap" ${showPrices ? 'data-placement="bottom"' : 'tabindex="-1"'}>${showPrices ? `<button type="button" class="ml-mult-value">${esc(label)}</button>` : `<span class="ml-mult-value">${esc(label)}</span>`}<span class="blora-tooltip__bubble ml-mult-tip" role="tooltip">${rows.join('')}</span></span>`;
   }

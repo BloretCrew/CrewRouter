@@ -45,6 +45,7 @@ function library({ personal = false, admin = true, edition = 'team', missingTeam
     if (name === 'express') return { Router: () => ({ get(route, ...handlers) { routes.push({ route, handlers }); } }) };
     if (name === '../models/database') return { pool };
     if (name === '../logger') return logger;
+    if (name === '../utils/provider-multiplier-rules') return require('../utils/provider-multiplier-rules');
     if (name === '../middleware/auth') return {
       requireAuth(req, res, next) { return req.session?.user ? next() : res.status(401).json({ error: 'auth' }); },
       requireProviderManager(req, res, next) { req.personalProviderManager = personal; return personal || admin ? next() : res.status(403).json({ error: 'admin' }); },

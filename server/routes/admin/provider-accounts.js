@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
+const { normalizeMultiplierRulesInput } = require('../../utils/provider-multiplier-rules');
 const keyRefresher = require('../../key-refresher');
 const proxyPool = require('../../proxy-pool');
 const { validateUrl, validateProviderUrl, upstreamUrl } = require('../../utils/url-validator');
@@ -103,7 +104,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
           content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
           model_sync_enabled, models_dev_provider_id, billing_kind,
           ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
-          magpie_gateway_url, magpie_gateway_key } = req.body;
+          magpie_gateway_url, magpie_gateway_key, multiplier_rules } = req.body;
   // 网关子供应商：连接与继承字段只读，仅允许改名称/启用/备注/计费方式等本地字段
   let gatewayChild = null;
   if (id) {
@@ -196,6 +197,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_rates_parser VARCHAR(64) DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_resolver VARCHAR(64) DEFAULT ''`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS billing_kind VARCHAR(16) NOT NULL DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS multiplier_rules JSONB DEFAULT '[]'::jsonb`);
       await pool.query(`ALTER TABLE providers ALTER COLUMN key_mode TYPE VARCHAR(64)`);
     } catch (_) { /* 迁移可能已完成 */ }
 
@@ -297,6 +299,16 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
     const rawBillingKind = String(billing_kind || '').trim().toLowerCase();
     const finalBillingKind = ['plan', 'payg'].includes(rawBillingKind) ? rawBillingKind : '';
 
+    const multiplierRulesProvided = Object.prototype.hasOwnProperty.call(req.body, 'multiplier_rules');
+    let finalMultiplierRules = null;
+    if (multiplierRulesProvided) {
+      const normalizedRules = normalizeMultiplierRulesInput(req.body.multiplier_rules);
+      if (!normalizedRules.ok) {
+        return res.status(400).json({ error: normalizedRules.error, errors: normalizedRules.errors });
+      }
+      finalMultiplierRules = JSON.stringify(normalizedRules.rules);
+    }
+
     // 多端点：仅在请求体显式包含 endpoints 时校验并写入，未触碰则保留原配置
     const endpointsProvided = !gatewayChild && Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
     let finalEndpoints = null;
@@ -340,8 +352,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
                              key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
                              content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
                              quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints,
-                             model_sync_enabled, models_dev_provider_id,billing_rates_url,magpie_gateway_url,magpie_gateway_key,billing_kind)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41, $44, $46, $47, $49)
+                             model_sync_enabled, models_dev_provider_id,billing_rates_url,magpie_gateway_url,magpie_gateway_key,billing_kind,multiplier_rules)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41, $44, $46, $47, $49, COALESCE($51::jsonb, '[]'::jsonb))
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         base_url = EXCLUDED.base_url,
@@ -388,7 +400,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         magpie_gateway_url = CASE WHEN $48 THEN EXCLUDED.magpie_gateway_url ELSE providers.magpie_gateway_url END,
         magpie_gateway_key = CASE WHEN EXCLUDED.magpie_gateway_key <> '' THEN EXCLUDED.magpie_gateway_key ELSE providers.magpie_gateway_key END,
         endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END,
-        billing_kind = CASE WHEN $50 THEN EXCLUDED.billing_kind ELSE providers.billing_kind END
+        billing_kind = CASE WHEN $50 THEN EXCLUDED.billing_kind ELSE providers.billing_kind END,
+        multiplier_rules = CASE WHEN $52 THEN EXCLUDED.multiplier_rules ELSE providers.multiplier_rules END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, normalizedFormat || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
         proxy_enabled === true, finalProxyMode, finalProxyUrl, finalProxyUseSystem,
@@ -398,7 +411,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
         finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided,
         finalBillingRatesUrl, billingRatesUrlProvided, finalMagpieUrl, encryptedMagpieKey, magpieUrlProvided,
-        finalBillingKind, billingKindProvided]);
+        finalBillingKind, billingKindProvided, finalMultiplierRules, multiplierRulesProvided]);
 
     if (pluginQuotaScript !== null) {
       await pool.query('UPDATE providers SET quota_script = $1 WHERE id = $2', [pluginQuotaScript, providerId]);

@@ -58,6 +58,25 @@
     return out.slice(0, 16);
   }
 
+  function normalizeMultiplierRulesInput(entries) {
+    if (!Array.isArray(entries)) return [];
+    return entries.slice(0, 50).map(entry => ({
+      factor: entry?.factor === '' || entry?.factor === null || entry?.factor === undefined ? '' : String(entry.factor),
+      start_date: String(entry?.start_date || '').slice(0, 10),
+      end_date: String(entry?.end_date || '').slice(0, 10),
+      note: String(entry?.note || '').slice(0, 120),
+    }));
+  }
+
+  function normalizeRulesForPayload(rules) {
+    return normalizeMultiplierRulesInput(rules).map(rule => ({
+      factor: Number(rule.factor),
+      start_date: rule.start_date,
+      end_date: rule.end_date,
+      note: String(rule.note || '').trim(),
+    }));
+  }
+
   function defaultFormValues() {
     return {
       id: '',
@@ -105,6 +124,7 @@
       forward_headers: true,
       endpoints: [],
       tags: [],
+      multiplier_rules: [],
     };
   }
 
@@ -122,6 +142,7 @@
     values.enabled = draft.enabled !== false;
     if (draft.id) values.id = String(draft.id);
     if (draft.endpoints) values.endpoints = normalizeEndpoints(draft.endpoints);
+    if (draft.multiplier_rules) values.multiplier_rules = normalizeMultiplierRulesInput(draft.multiplier_rules);
     if (Array.isArray(draft.tags)) values.tags = draft.tags.map(tag => typeof tag === 'object' ? tag.id : tag).filter(tag => tag != null);
     return values;
   }
@@ -184,6 +205,7 @@
     values.content_type_mode = String(detail.content_type_mode || 'hardcoded');
     values.forward_headers = detail.forward_headers !== false;
     values.endpoints = normalizeEndpoints(detail.endpoints);
+    values.multiplier_rules = normalizeMultiplierRulesInput(detail.multiplier_rules);
     values.tags = Array.isArray(detail.tags) ? detail.tags.map(tag => typeof tag === 'object' ? tag.id : tag).filter(tag => tag != null) : [];
     return values;
   }
@@ -218,6 +240,29 @@
         if (quotaMode !== 'script') errors.push({ field: 'providerQuotaScript', page: 2, message: '插件额度配置必须是有效 JSON' });
       }
     }
+    const rules = Array.isArray(values?.multiplier_rules) ? values.multiplier_rules : [];
+    for (let i = 0; i < rules.length; i++) {
+      const rule = rules[i];
+      const factor = Number(rule.factor);
+      if (rule.factor === '' || rule.factor === null || !Number.isFinite(factor) || factor < 0.01 || factor > 100) {
+        errors.push({ field: 'providerMultiplierFactor', page: 0, message: `第 ${i + 1} 条临时倍率的系数须在 0.01–100 之间` });
+        break;
+      }
+      const startDate = String(rule.start_date || '').trim();
+      const endDate = String(rule.end_date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+        errors.push({ field: 'providerMultiplierRules', page: 0, message: `第 ${i + 1} 条临时倍率请填写完整的开始与结束日期` });
+        break;
+      }
+      if (endDate < startDate) {
+        errors.push({ field: 'providerMultiplierRules', page: 0, message: `第 ${i + 1} 条临时倍率的结束日期不能早于开始日期` });
+        break;
+      }
+      if (String(rule.note || '').trim().length > 120) {
+        errors.push({ field: 'providerMultiplierRules', page: 0, message: `第 ${i + 1} 条临时倍率的备注最多 120 个字符` });
+        break;
+      }
+    }
     return errors;
   }
 
@@ -239,6 +284,7 @@
       // connection/credential/quota fields must never be submitted as overrides.
       return body;
     }
+    body.multiplier_rules = normalizeRulesForPayload(values?.multiplier_rules);
     body.base_url = baseUrl;
     body.format = format;
     body.models_url = String(values?.models_url || '').trim();
@@ -337,6 +383,8 @@
     normalizeBaseUrl,
     isHttpUrl,
     toBool,
+    normalizeMultiplierRulesInput,
+    normalizeRulesForPayload,
     normalizeKeyEntries,
     normalizeEndpoints,
     defaultFormValues,

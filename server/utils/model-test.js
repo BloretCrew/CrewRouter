@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { pool } = require('../models/database');
 const { calculateCost } = require('./billing');
+const { getActiveMultiplierRule } = require('./provider-multiplier-rules');
 const { recordUsageAndDeduct } = require('./balance');
 const { recordQuotaData } = require('./quota-data');
 const Logger = require('../logger');
@@ -196,7 +197,7 @@ async function testModel(modelId, userId, options = {}) {
             m.image_ratio, m.automatic_billing_rates_enabled, m.series, m.icon_url,
             p.id AS provider_id, p.name AS provider_name, p.enabled AS provider_enabled,
             p.base_url, p.api_key, p.api_keys, p.api_key_select_mode, p.format, p.key_mode,
-            p.test_user_agent, p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system, p.proxy_pool, p.proxy_resolver
+            p.test_user_agent, p.multiplier_rules, p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system, p.proxy_pool, p.proxy_resolver
      FROM models m
      LEFT JOIN providers p ON m.provider = p.id
      WHERE m.id = $1`,
@@ -453,6 +454,7 @@ async function testModel(modelId, userId, options = {}) {
 
   const modelConfig = {
     model_multiplier: model.model_multiplier,
+    provider_multiplier_factor: getActiveMultiplierRule({ multiplier_rules: model.multiplier_rules })?.factor ?? 1,
     cache_multiplier: model.cache_multiplier,
     image_ratio: model.image_ratio,
     automatic_billing_rates_enabled: model.automatic_billing_rates_enabled,

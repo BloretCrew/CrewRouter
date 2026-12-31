@@ -3205,6 +3205,15 @@
           </div>
         </div>
 
+        <div class="form-group" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <label style="margin:0;"><span data-i18n="临时倍率调整">临时倍率调整</span></label>
+            <button type="button" id="addProviderMultiplierRuleBtn" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.addProviderMultiplierRuleRow()" data-i18n="+ 添加规则">+ 添加规则</button>
+          </div>
+          <div id="providerMultiplierRulesList"></div>
+          <small style="color:var(--muted-foreground);margin-top:6px;display:block;line-height:1.5;" data-i18n="在指定日期区间内按 原模型倍率 × 系数 扣费（如系数 0.5 即打五折），到期自动恢复，不修改模型原倍率。">在指定日期区间内按 原模型倍率 × 系数 扣费（如系数 0.5 即打五折），到期自动恢复，不修改模型原倍率。</small>
+        </div>
+
         <!-- 高级：密钥模式 -->
         <details class="provider-form-section" id="providerSectionKeyMode">
           <summary><span data-i18n="密钥模式">密钥模式 </span><span class="provider-form-section-hint"><span data-i18n="固定密钥 / 脚本刷新">固定密钥 / 脚本刷新</span></span></summary>

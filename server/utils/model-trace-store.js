@@ -2,6 +2,7 @@
 
 const { randomUUID, createHash } = require('crypto');
 const { calculateCost, normalizeModelMultiplier, normalizeCacheMultiplier } = require('./billing');
+const { getActiveMultiplierRule } = require('./provider-multiplier-rules');
 const { moneyToString } = require('./money');
 const { checkQuotaRules } = require('./points-deduct');
 const { attachModelSeriesIcons } = require('./model-series');
@@ -56,7 +57,7 @@ function createStore({ pool, getKeys }) {
       p.id AS provider_id, p.name AS provider_name, p.base_url, p.format,
       p.api_key, p.api_keys, p.key_mode, p.proxy_pool, p.proxy_subscription_url,
       p.proxy_enabled, p.proxy_mode, p.proxy_url, p.proxy_use_system,
-      p.test_user_agent, ut.team_id
+      p.test_user_agent, p.multiplier_rules, ut.team_id
       FROM models m JOIN providers p ON p.id = m.provider
       JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
       JOIN user_teams ut ON ut.team_id = tm.team_id
@@ -92,7 +93,7 @@ function createStore({ pool, getKeys }) {
   }
 
   async function checkFunds(db, user, model, teamId) {
-    const estimate = calculateCost(model, { promptTokens: MAX_INPUT_TOKENS, completionTokens: MAX_OUTPUT_TOKENS });
+    const estimate = calculateCost({ ...model, provider_multiplier_factor: getActiveMultiplierRule({ multiplier_rules: model.multiplier_rules })?.factor ?? 1 }, { promptTokens: MAX_INPUT_TOKENS, completionTokens: MAX_OUTPUT_TOKENS });
     if (teamId) await db.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
     const rules = await checkQuotaRules(user.id, teamId, db);
     const covered = rules?.some(rule => ['requests', 'equivalent_requests', 'tokens'].includes(rule.rule_type) && rule.duration_hours > 0 && !rule.exceeded) ?? false;
@@ -181,7 +182,7 @@ function createStore({ pool, getKeys }) {
       if (!probe || probe.status !== 'reserved') return;
       const usage = diagnostic.usage;
       const unknown = probe.sent && !usage && !diagnostic.definite_rejection;
-      const billing = usage ? calculateCost(job.target, usage) : { weightedTokens: 0, pointsCost: 0 };
+      const billing = usage ? calculateCost({ ...job.target, provider_multiplier_factor: getActiveMultiplierRule({ multiplier_rules: job.target.multiplier_rules })?.factor ?? 1 }, usage) : { weightedTokens: 0, pointsCost: 0 };
       // Unknown generation retains its pre-reserved amount; it is never reported as known zero cost.
       const cost = unknown ? Number(probe.reserved_cost) : (probe.quota_covered ? 0 : Math.min(Number(probe.reserved_cost), billing.pointsCost));
       const delta = Number(probe.reserved_cost) - cost;

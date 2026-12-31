@@ -13,6 +13,7 @@ const gatewayPluginPipeline = require('./gateway/plugin-pipeline');
 const { loadPersistedEdition } = require('../utils/instance-edition');
 const { logAction, ACTIONS } = require('../utils/audit-log');
 const { ensureAgentSchema } = require('../utils/agent-schema');
+const { getActiveMultiplierRule } = require('../utils/provider-multiplier-rules');
 const {
   executeTool,
   validateToolCall,
@@ -97,7 +98,8 @@ async function loadUsableModel(userId, modelId) {
             p.name AS provider_name, p.base_url AS provider_base_url,
             COALESCE(m.output_kind, 'chat') AS output_kind,
             COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
-            m.model_multiplier, m.billing_mode, m.model_price, m.fixed_billing_unit
+            m.model_multiplier, m.billing_mode, m.model_price, m.fixed_billing_unit,
+            p.multiplier_rules
      FROM models m
      JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
      JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
@@ -107,7 +109,13 @@ async function loadUsableModel(userId, modelId) {
     [userId, modelId]
   );
   await attachModelSeriesIcons(pool, result.rows);
-  return result.rows[0] || null;
+  const model = result.rows[0] || null;
+  if (model) {
+    const active = getActiveMultiplierRule({ multiplier_rules: model.multiplier_rules });
+    model.provider_multiplier_factor = active ? active.factor : 1;
+    delete model.multiplier_rules;
+  }
+  return model;
 }
 
 async function loadProvider(model) {

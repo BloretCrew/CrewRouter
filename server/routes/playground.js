@@ -11,6 +11,7 @@ const Logger = require('../logger');
 const config = require('../config-loader');
 const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageFrame } = require('../utils/token-normalize');
 const { calculateCost } = require('../utils/billing');
+const { withProviderMultiplier } = require('../utils/provider-multiplier-rules');
 const { redactMediaForStorage } = require('../utils/media-redact');
 const { recordQuotaData } = require('../utils/quota-data');
 const { recordModelCall } = require('../utils/model-uptime');
@@ -553,7 +554,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       let imageTokens = 0;
       let pointsCost = 0;
       if (totalTokens > 0) {
-        const calculated = calculateCost(modelConfig, normalized, req.body);
+        const calculated = calculateCost(withProviderMultiplier(modelConfig, provider), normalized, req.body);
         weightedTokens = calculated.weightedTokens;
         equivalentRequests = calculated.equivalentRequests;
         imageTokens = calculated.imageTokens;
@@ -643,7 +644,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       let imageTokens = 0;
       let pointsCost = 0;
       if (totalTokens > 0) {
-        const calculated = calculateCost(modelConfig, normalized, req.body);
+        const calculated = calculateCost(withProviderMultiplier(modelConfig, provider), normalized, req.body);
         weightedTokens = calculated.weightedTokens;
         equivalentRequests = calculated.equivalentRequests;
         imageTokens = calculated.imageTokens;

@@ -6,6 +6,7 @@ const routeTrace = require('../../utils/gateway-route-trace');
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
 const { calculateCost } = require('../../utils/billing');
+const { withProviderMultiplier } = require('../../utils/provider-multiplier-rules');
 const { recordQuotaData } = require('../../utils/quota-data');
 const { recordModelCall } = require('../../utils/model-uptime');
 const { recordLiveCallTest } = require('../../utils/model-test');
@@ -456,7 +457,7 @@ async function handleAnthropicMessage(req, res) {
     let imageTokens = 0;
     let pointsCost = 0;
     if (totalTokens > 0) {
-      const calculated = calculateCost(modelConfig, result, req.body);
+      const calculated = calculateCost(withProviderMultiplier(modelConfig, provider), result, req.body);
       weightedTokens = calculated.weightedTokens;
       equivalentRequests = calculated.equivalentRequests;
       imageTokens = calculated.imageTokens;

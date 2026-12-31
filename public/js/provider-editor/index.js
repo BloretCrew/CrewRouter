@@ -140,6 +140,14 @@
               <label class="pe-field"><span>${esc(tr('启用状态'))}</span><select class="input" data-pe-field="enabled"><option value="true"${values.enabled ? ' selected' : ''}>${esc(tr('启用'))}</option><option value="false"${!values.enabled ? ' selected' : ''}>${esc(tr('禁用'))}</option></select></label>
               <label class="pe-field pe-span-2"><span>${esc(tr('备注'))}</span><textarea class="input" rows="3" data-pe-field="notes">${esc(values.notes)}</textarea></label>
             </div>
+            <div class="pe-subsection" data-pe-field-wrap="multiplier_rules">
+              <div class="pe-section-head">
+                <strong>${esc(tr('临时倍率调整'))}</strong>
+                <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-pe-add-rule${gatewayLocked ? ' disabled' : ''}>${esc(tr('+ 添加规则'))}</button>
+              </div>
+              <div data-pe-multiplier-rules></div>
+              <p class="pe-hint">${esc(tr('在指定日期区间内（含首尾两天，按 Asia/Shanghai 时区），该供应商所有模型的实际扣费倍率 = 原模型倍率 × 系数（例如 0.5 即打五折）。到期自动恢复原倍率，不影响原模型倍率配置；多段同时生效时取开始日期最晚的一段。'))}</p>
+            </div>
           </section>
 
           <section class="pe-panel" data-pe-panel="1" hidden>
@@ -278,6 +286,28 @@
       </div>`).join('') : `<p class="pe-hint" data-pe-no-endpoints>${esc(tr('暂无附加端点'))}</p>`;
   }
 
+  function renderMultiplierRules(root, state) {
+    const container = root.querySelector('[data-pe-multiplier-rules]');
+    if (!container) return;
+    const locked = state.gatewayLocked ? ' disabled' : '';
+    const items = Array.isArray(state.values.multiplier_rules) ? state.values.multiplier_rules : [];
+    container.innerHTML = items.length ? items.map((item, index) => `
+      <div class="pe-rule-row" data-pe-rule-index="${index}">
+        <label class="pe-rule-field"><span>${esc(tr('系数'))}</span><input type="number" step="0.05" min="0.01" max="100" class="input pe-rule-factor" data-pe-rule-factor="${index}" value="${esc(item.factor)}" placeholder="0.5"${locked}></label>
+        <label class="pe-rule-field pe-rule-time"><span>${esc(tr('开始日期'))}</span><input type="date" class="input" data-pe-rule-start="${index}" value="${esc(item.start_date)}"${locked}></label>
+        <label class="pe-rule-field pe-rule-time"><span>${esc(tr('结束日期'))}</span><input type="date" class="input" data-pe-rule-end="${index}" value="${esc(item.end_date)}"${locked}></label>
+        <label class="pe-rule-field pe-rule-note"><span>${esc(tr('说明（可选）'))}</span><input type="text" maxlength="120" class="input" data-pe-rule-note="${index}" value="${esc(item.note)}" placeholder="${esc(tr('如：新春限时优惠'))}"${locked}></label>
+        <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-pe-rule-remove="${index}"${locked} aria-label="${esc(tr('删除'))}">×</button>
+      </div>`).join('') : `<p class="pe-hint" data-pe-no-rules>${esc(tr('未设置临时倍率，全部按模型原倍率计费。'))}</p>`;
+  }
+
+  function defaultRuleDraft() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const datePart = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return { factor: '0.5', start_date: datePart(now), end_date: datePart(now), note: '' };
+  }
+
   function renderTags(root, state) {
     const container = root.querySelector('[data-pe-tags]');
     if (!container) return;
@@ -342,6 +372,15 @@
       };
     }).filter(item => item.url);
     values.tags = [...root.querySelectorAll('[data-pe-tag]:checked')].map(el => Number(el.value) || el.value);
+    values.multiplier_rules = [...root.querySelectorAll('[data-pe-rule-index]')].map(row => {
+      const index = row.dataset.peRuleIndex;
+      return {
+        factor: String(root.querySelector(`[data-pe-rule-factor="${index}"]`)?.value ?? '').trim(),
+        start_date: String(root.querySelector(`[data-pe-rule-start="${index}"]`)?.value || '').trim(),
+        end_date: String(root.querySelector(`[data-pe-rule-end="${index}"]`)?.value || '').trim(),
+        note: String(root.querySelector(`[data-pe-rule-note="${index}"]`)?.value || '').trim(),
+      };
+    });
     return values;
   }
 
@@ -493,9 +532,11 @@
         renderKeys(contentRoot, state);
         renderEndpoints(contentRoot, state);
         renderTags(contentRoot, state);
+        renderMultiplierRules(contentRoot, state);
         updateConditional(contentRoot, state);
         updateSummary(contentRoot, state);
       };
+      renderMultiplierRules(contentRoot, state);
       renderKeys(contentRoot, state);
       renderEndpoints(contentRoot, state);
       renderTags(contentRoot, state);
@@ -512,7 +553,7 @@
       };
       dialog.addEventListener('input', event => {
         if (!event.target.closest?.('[data-pe-root]')) return;
-        if (event.target.matches?.('[data-pe-field], [data-pe-key-input], [data-pe-key-weight], [data-pe-endpoint-url], [data-pe-endpoint-label]')) markDirty();
+        if (event.target.matches?.('[data-pe-field], [data-pe-key-input], [data-pe-key-weight], [data-pe-endpoint-url], [data-pe-endpoint-label], [data-pe-rule-factor], [data-pe-rule-start], [data-pe-rule-end], [data-pe-rule-note]')) markDirty();
       });
       dialog.addEventListener('change', event => {
         const target = event.target;
@@ -573,6 +614,23 @@
           state.values.endpoints.splice(Number(target.dataset.peEndpointRemove), 1);
           state.dirty = true;
           renderEndpoints(contentRoot, state);
+          return;
+        }
+        if (target.matches('[data-pe-add-rule]')) {
+          if (state.gatewayLocked) return;
+          readForm(contentRoot, state);
+          if ((state.values.multiplier_rules || []).length >= 50) return;
+          state.values.multiplier_rules = [...(state.values.multiplier_rules || []), defaultRuleDraft()];
+          state.dirty = true;
+          renderMultiplierRules(contentRoot, state);
+          return;
+        }
+        if (target.dataset.peRuleRemove != null) {
+          if (state.gatewayLocked) return;
+          readForm(contentRoot, state);
+          state.values.multiplier_rules.splice(Number(target.dataset.peRuleRemove), 1);
+          state.dirty = true;
+          renderMultiplierRules(contentRoot, state);
           return;
         }
         if (target.matches('[data-pe-save]')) save().catch(() => {});

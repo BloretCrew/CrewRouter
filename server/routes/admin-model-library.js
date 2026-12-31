@@ -4,6 +4,7 @@ const { requireAuth, requireAdmin, requireProviderManager } = require('../middle
 const { requireTeamEdition, loadPersistedEdition } = require('../utils/instance-edition');
 const { attachBenchmarkRankings, normalizeExternalRankings } = require('../utils/benchmark-rankings');
 const { attachModelSeriesIcons } = require('../utils/model-series');
+const { getActiveMultiplierRule } = require('../utils/provider-multiplier-rules');
 const Logger = require('../logger');
 const router = express.Router();
 const teamEdition = requireTeamEdition(() => loadPersistedEdition(pool));
@@ -66,6 +67,7 @@ function buildLibraryQuery(options) {
   if (options.test) modelWhere.push(`mtr.ok IS ${options.test === 'pass' ? 'TRUE' : options.test === 'fail' ? 'FALSE' : 'NULL'}`);
   const cte = `WITH visible_providers AS (
     SELECT p.id, p.name, p.base_url, p.format, p.enabled AS provider_enabled, p.created_at,
+           p.multiplier_rules,
            p.gateway_id, p.gateway_provider_key, p.gateway_kind,
            g.name AS gateway_name, g.type AS gateway_type,
            COALESCE((SELECT jsonb_agg(jsonb_build_object('id', pt.id, 'name', pt.name, 'color', pt.color) ORDER BY pt.sort_order, pt.id)
@@ -75,9 +77,10 @@ function buildLibraryQuery(options) {
   ), filtered_models AS (
     SELECT m.id AS model_id, m.name, m.provider AS provider_id, p.name AS provider_name,
            p.base_url AS provider_base_url,
+           p.multiplier_rules AS provider_multiplier_rules,
            m.upstream_model_id, m.alias, COALESCE(s.name, TRIM(m.series)) AS series, m.description,
            m.icon_url, s.icon_url AS series_icon_url,
-           m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.model_multiplier,
+           m.input_price_per_1k_tokens, m.output_price_per_1k_tokens, m.billing_mode, m.model_multiplier,
            m.rate_limit_rpm, m.rate_limit_tpm,
            COALESCE(m.enabled AND p.provider_enabled AND (${team}::int IS NULL OR tm.enabled), FALSE) AS effective_available,
            m.created_at, m.enabled AS system_enabled, p.provider_enabled,
@@ -132,6 +135,15 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
     let total;
     if (options.view === 'models') {
       items = await pool.query(`${cte} SELECT * FROM filtered_models ORDER BY ${modelSort[options.sort]} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
+      for (const row of items.rows) {
+        const active = row.billing_mode === 'fixed' ? null : getActiveMultiplierRule({ multiplier_rules: row.provider_multiplier_rules });
+        const factor = active ? active.factor : 1;
+        const base = row.model_multiplier == null || row.model_multiplier === '' ? 1 : Number(row.model_multiplier);
+        row.expected_multiplier = Math.round(base * factor * 1e6) / 1e6;
+        row.provider_multiplier_factor = factor;
+        row.provider_multiplier_rule = active ? { factor: active.factor, start_date: active.start_date, end_date: active.end_date, note: active.note } : null;
+        delete row.provider_multiplier_rules;
+      }
       await attachBenchmarkRankings(pool, items.rows);
       await attachModelSeriesIcons(pool, items.rows);
     } else {

@@ -41,6 +41,7 @@ function harness({ realIdentity = false } = {}) {
       if (name === '../logger') return { info() {}, warn() {} };
       if (name === './request-source') return { clientMetaFromReq: () => ({ requestSource: 'test' }) };
       if (name === './model-series') return require('../utils/model-series');
+      if (name === './provider-multiplier-rules') return require('../utils/provider-multiplier-rules');
       if (name === './session-identity' && realIdentity) return require('../utils/session-identity');
       if (name === './session-identity') return { extractRequestIdentity: () => ({ project: 'project', sessionId: 'session' }) };
       return require(name);

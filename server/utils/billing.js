@@ -226,8 +226,13 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
     };
   }
 
-  // 唯一倍率系数；0 表示无限制（不消耗积分）
-  const multiplier = normalizeModelMultiplier(modelConfig.model_multiplier);
+  // 唯一倍率系数；0 表示无限制（不消耗积分）。供应商临时系数只在显式传入时生效。
+  const baseMultiplier = normalizeModelMultiplier(modelConfig.model_multiplier);
+  const rawProviderFactor = modelConfig.provider_multiplier_factor;
+  const providerFactor = rawProviderFactor === undefined || rawProviderFactor === null || rawProviderFactor === ''
+    ? 1
+    : (Number.isFinite(Number(rawProviderFactor)) && Number(rawProviderFactor) >= 0 ? Number(rawProviderFactor) : 1);
+  const multiplier = baseMultiplier * providerFactor;
   // 缓存命中倍率按模型配置，缺失回退 1.0（标准倍率，不打折）
   const cacheMultiplier = normalizeCacheMultiplier(modelConfig.cache_multiplier);
 
@@ -278,6 +283,8 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
       pointsCost,
       equivalentRequests,
       multiplier,
+      baseMultiplier,
+      providerMultiplierFactor: providerFactor,
       cacheMultiplier,
       cacheHitRate: promptTokens > 0 ? (cachedInputTokens / promptTokens * 100).toFixed(1) : 0
     }
