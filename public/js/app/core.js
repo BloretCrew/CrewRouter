@@ -252,17 +252,21 @@
       if (quickAdd) quickAdd.hidden = !this._canManageSystemProviders();
       const adminLink = document.getElementById('adminLink');
       // Personal Edition 将个人管理能力收进控制台，不再把用户带到另一套后台。
-      if (adminLink && this.instance?.edition === 'personal') {
-        adminLink.style.display = 'none';
-      } else if (adminLink && this.user.isAdmin) {
-        adminLink.style.display = 'flex';
-        adminLink.onclick = () => window.location.href = '/admin';
+      if (adminLink) {
+        if (this.instance?.edition === 'personal' || !this.user?.isAdmin) {
+          adminLink.style.display = 'none';
+        } else {
+          adminLink.style.display = 'flex';
+          adminLink.onclick = () => window.location.href = '/admin';
+        }
       }
       // 「提示词」页读取全局聚合数据（/api/admin/*），仅对管理员显示入口
       const promptsNav = document.getElementById('promptsNav');
       if (promptsNav && this.user.isAdmin) {
         promptsNav.style.display = 'flex';
       }
+      // 单壳侧边栏由源 nav 渲染为 Blora 组件，显隐变更后立即同步，避免等待防抖期间入口暂时缺失
+      window.CrewShellNav?.syncNavigation?.();
     },
 
     // 统计上报授权：仅管理员首次进入控制台时，且从未做过决定（stats_report_enabled 未设置）时弹窗

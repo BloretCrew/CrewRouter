@@ -16,7 +16,7 @@
     personal: [
       { title: '常用功能', keys: ['shortcuts', 'sessions', 'bloraAgent', 'myUpstream', 'balance', 'leaderboard'] },
       { title: '工作与记录', keys: ['projectWork', 'auditLogs', 'prompts'] },
-      { title: '偏好与管理', keys: ['policyCenter', 'settings'] },
+      { title: '偏好与管理', keys: ['policyCenter', 'settings', 'adminLink'] },
     ],
     team: [
       { title: '核心运营', keys: ['adminStats', 'adminGateway', 'adminUsers', 'adminPolicies', 'adminErrorLogs', 'adminAuditLogs'] },
@@ -39,6 +39,24 @@
 
   function sourceNav() { return document.querySelector('.sidebar-nav'); }
   function sourceItems() { return [...(sourceNav()?.querySelectorAll('.nav-item') || [])]; }
+  function crossScopeTarget(item) {
+    if (!item) return '';
+    if (item.dataset?.crCrossScope) return item.dataset.crCrossScope;
+    if (item.id === 'adminLink') return 'team';
+    const oc = item.getAttribute('onclick') || '';
+    if (oc.includes("location.href='/admin'") || oc.includes('location.href="/admin"')) return 'team';
+    if (oc.includes("location.href='/console'") || oc.includes('location.href="/console"')) return 'personal';
+    return '';
+  }
+
+  function normalizeCrossItem(item, target) {
+    const cs = target || crossScopeTarget(item);
+    if (!cs) return;
+    item.removeAttribute('onclick');
+    item.dataset.crCrossScope = cs;
+    if (cs === 'team' && !item.id) item.id = 'adminLink';
+  }
+
   function getSourceItemKey(item, idx) {
     if (item.dataset.page) return item.dataset.page;
     if (item.id) return item.id;
@@ -107,17 +125,31 @@
     const tpl = document.createElement('template');
     tpl.innerHTML = (tplNavHtml || '').trim();
     const tplNav = tpl.content.querySelector('.sidebar-nav') || tpl.content.firstElementChild;
+    const sectionLabelOf = node => (node?.querySelector('.nav-section-title')?.textContent || '').trim();
     if (src && tplNav) {
       const desiredPages = new Set([...tplNav.querySelectorAll('.nav-item[data-page]')].map(el => el.dataset.page));
-      const existingByPage = new Map();
-      [...src.querySelectorAll('.nav-item[data-page]')].forEach(el => existingByPage.set(el.dataset.page, el));
-      const desiredIds = new Set([...tplNav.querySelectorAll('.nav-item')].map((el, i) => getSourceItemKey(el, i)));
+      const desiredCrossScopes = new Set();
+      [...tplNav.querySelectorAll('.nav-item')].forEach(el => {
+        const cs = crossScopeTarget(el);
+        if (cs) desiredCrossScopes.add(cs);
+      });
+      const desiredIds = new Set([...tplNav.querySelectorAll('.nav-item')]
+        .filter(el => !crossScopeTarget(el))
+        .map((el, i) => getSourceItemKey(el, i)));
 
-      // 移除只属于另一作用域的 data-page 项；非 data-page 的跨作用域/外链项按 key 去留
+      src.querySelectorAll('.nav-item').forEach(el => {
+        const cs = crossScopeTarget(el);
+        if (cs) normalizeCrossItem(el, cs);
+      });
+
+      // 跨作用域入口与 data-page 项原地保留、仅切换 crScopeHidden，避免来回切换丢失已绑定监听
+      // 与 checkAdminStatus 写入的内联显隐状态；普通外链项按当前模板去留
       [...src.querySelectorAll('.nav-item')].forEach(el => {
-        if (el.dataset.page) {
-          // 不物理移除已绑定监听的页面项，仅通过 display:none 标记为当前作用域不可用；
-          // buildBloraNav 只渲染 display 可见项，因此隐藏项不会出现在渲染导航中
+        const cs = crossScopeTarget(el);
+        if (cs) {
+          if (desiredCrossScopes.has(cs)) delete el.dataset.crScopeHidden;
+          else el.dataset.crScopeHidden = '1';
+        } else if (el.dataset.page) {
           if (!desiredPages.has(el.dataset.page)) el.dataset.crScopeHidden = '1';
           else delete el.dataset.crScopeHidden;
         } else {
@@ -125,27 +157,29 @@
           if (!desiredIds.has(key)) el.remove();
         }
       });
-      // 按模板顺序补齐新增项（新增的只对未绑定过的项生效，在导航统一用委托监听）
+      // 按模板顺序补齐新增项并归位到对应 section（移动已有节点保留监听器）
+      const orderedSections = [];
       tplNav.querySelectorAll('.nav-section').forEach(tplSec => {
-        const secLabel = tplSec.querySelector('.nav-section-title')?.textContent?.trim();
-        let targetSec = [...src.querySelectorAll('.nav-section')].find(s =>
-          s.querySelector('.nav-section-title')?.textContent?.trim() === secLabel
-        );
+        const secLabel = sectionLabelOf(tplSec);
+        let targetSec = [...src.querySelectorAll('.nav-section')].find(s => sectionLabelOf(s) === secLabel);
         if (!targetSec) {
-          targetSec = tplSec.cloneNode(false);
-          // clone without children, fill below
           targetSec = document.createElement('div');
           targetSec.className = tplSec.className;
           const title = tplSec.querySelector('.nav-section-title');
           if (title) targetSec.append(title.cloneNode(true));
           src.appendChild(targetSec);
         }
+        orderedSections.push(targetSec);
         for (const item of tplSec.querySelectorAll('.nav-item')) {
+          const cs = crossScopeTarget(item);
           const key = getSourceItemKey(item, [...tplNav.querySelectorAll('.nav-item')].indexOf(item));
           const page = item.dataset.page;
-          let existing = page ? [...src.querySelectorAll(`.nav-item[data-page="${CSS.escape(page)}"]`)] : [];
-          let match = existing[0];
-          if (!match) {
+          let match;
+          if (cs) {
+            match = [...src.querySelectorAll('.nav-item')].find(el => crossScopeTarget(el) === cs);
+          } else if (page) {
+            match = [...src.querySelectorAll(`.nav-item[data-page="${CSS.escape(page)}"]`)][0];
+          } else {
             match = [...src.querySelectorAll('.nav-item:not([data-page])')].find(el => {
               const k = getSourceItemKey(el, -1);
               return k === key || (item.id && el.id === item.id);
@@ -155,42 +189,22 @@
             match = item.cloneNode(true);
             match.dataset.crSynthetic = '1';
             match.__crSyntheticFresh = true;
-            targetSec.appendChild(match);
           }
+          if (cs) normalizeCrossItem(match, cs);
+          targetSec.appendChild(match);
         }
       });
-      // 重新按模板顺序整理 section 顺序与位置（通过移动已有节点保留监听器）
-      for (const item of tplNav.querySelectorAll('.nav-item')) {
-        const page = item.dataset.page;
-        const match = page ? src.querySelector(`.nav-item[data-page="${CSS.escape(page)}"]`) : null;
-        if (match) {
-          // 找到对应的 section 并 append（移动已有节点不丢监听器）
-          const tplSec = item.closest('.nav-section');
-          const secLabel = tplSec?.querySelector('.nav-section-title')?.textContent?.trim();
-          const targetSec = [...src.querySelectorAll('.nav-section')].find(s =>
-            s.querySelector('.nav-section-title')?.textContent?.trim() === secLabel
-          ) || src.querySelector('.nav-section');
-          if (targetSec && match.parentNode !== targetSec) targetSec.appendChild(match);
-        }
-      }
-      src.hidden = true;
+      // 当前作用域 section 按模板顺序排在前面；其它作用域残留 section（仅含 crScopeHidden 项）排在后面
+      [...new Set(orderedSections)].reverse().forEach(sec => {
+        src.insertBefore(sec, src.firstChild);
+      });
     }
     if (!src) return;
     src.hidden = true;
-    // 接管跨作用域入口：外链 /admin、/console 改为 SPA 内切换
+    // 接管跨作用域入口：外链 /admin、/console 改为 SPA 内切换（不写入 data-page，避免被控制器 bindEvents 当页签处理）
     src.querySelectorAll('.nav-item').forEach(item => {
-      const oc = item.getAttribute('onclick') || '';
-      if (oc.includes("location.href='/admin'") || oc.includes('location.href="/admin"')) {
-        item.removeAttribute('onclick');
-        item.dataset.crCrossScope = 'team';
-        if (!item.id) item.id = 'adminLink';
-      } else if (oc.includes("location.href='/console'") || oc.includes('location.href="/console"')) {
-        item.removeAttribute('onclick');
-        item.dataset.crCrossScope = 'personal';
-        item.dataset.page = 'personalConsole';
-      } else if (item.id === 'adminLink') {
-        item.dataset.crCrossScope = 'team';
-      }
+      const cs = crossScopeTarget(item);
+      if (cs) normalizeCrossItem(item, cs);
     });
   }
 
@@ -426,6 +440,11 @@
   function activateSecondaryPage(item) {
     if (!item) return;
     closeBrowseOverlay();
+    if (item.dataset?.crCrossScope) {
+      item.click();
+      drawerEl()?.close?.();
+      return;
+    }
     document.body.dataset.mobileNavDepth = 'sub';
     document.body.dataset.mobileNavDir = 'push';
     if (item.dataset.page) item.click();
@@ -449,7 +468,7 @@
     const signature = defs.flatMap(g => g.keys)
       .map(key => {
         const item = itemMap.get(key);
-        const visible = Boolean(item && !item.hidden && item.style.display !== 'none');
+        const visible = Boolean(item && !item.dataset.crScopeHidden && !item.hidden && item.style.display !== 'none');
         return `${key}:${visible ? '1' : '0'}:${item ? item.textContent.trim() : ''}`;
       }).join('|');
     if (signature === lastBrowseSignature) return;
@@ -458,7 +477,7 @@
     for (const groupDef of defs) {
       const visibleItems = groupDef.keys
         .map(key => ({ key, item: itemMap.get(key) }))
-        .filter(({ item }) => item && !item.hidden && item.style.display !== 'none');
+        .filter(({ item }) => item && !item.dataset.crScopeHidden && !item.hidden && item.style.display !== 'none');
       if (!visibleItems.length) continue;
       const section = document.createElement('section');
       section.className = 'mobile-browse-group';
@@ -511,6 +530,22 @@
     }
   }
 
+  function renderLinkContent(link, item) {
+    const label = document.createElement('span');
+    label.className = 'business-nav-label';
+    label.textContent = item.textContent.trim();
+    const iconHost = item.querySelector('[data-fluent-icon]');
+    const icon = iconHost ? document.createElement('span') : item.querySelector('.sf-icon, svg')?.cloneNode(true);
+    if (iconHost && icon) {
+      icon.setAttribute('data-fluent-icon', iconHost.getAttribute('data-fluent-icon'));
+      icon.setAttribute('data-fluent-size', iconHost.getAttribute('data-fluent-size') || '20');
+    }
+    link.replaceChildren();
+    if (icon) link.append(icon);
+    link.append(label);
+    if (iconHost && icon) window.FluentIcons?.mount?.(icon);
+  }
+
   function _syncNavigationInner() {
     const src = sourceNav();
     if (!src) return;
@@ -548,15 +583,12 @@
         } else {
           a = document.createElement('a');
           a.className = 'blora-sidebar-nav__link';
-          a.innerHTML = '<span class="business-nav-label"></span>';
         }
         a.dataset.value = value;
         a.setAttribute('href', item.dataset.page ? `#${item.dataset.page}` : '#');
-        const labelEl = a.querySelector('.business-nav-label');
-        if (labelEl) labelEl.textContent = item.textContent.trim();
-        else a.textContent = item.textContent.trim();
         a.hidden = false;
         a.style.display = '';
+        renderLinkContent(a, item);
         a.addEventListener('click', (ev) => {
           ev.preventDefault();
           item.click();
@@ -571,21 +603,7 @@
         const item = items.find((c, idx) => getSourceItemKey(c, idx) === value);
         const hidden = !item || !!item.dataset.crScopeHidden || item.hidden || item.style.display === 'none';
         if (link.hidden !== hidden) link.hidden = hidden;
-        if (item && !link.querySelector('.business-nav-label')) {
-          const label = document.createElement('span');
-          label.className = 'business-nav-label';
-          label.textContent = item.textContent.trim();
-          const iconHost = item.querySelector('[data-fluent-icon]');
-          let icon = iconHost ? document.createElement('span') : item.querySelector('.sf-icon, svg')?.cloneNode(true);
-          if (iconHost && icon) {
-            icon.setAttribute('data-fluent-icon', iconHost.getAttribute('data-fluent-icon'));
-            icon.setAttribute('data-fluent-size', iconHost.getAttribute('data-fluent-size') || '20');
-          }
-          link.replaceChildren();
-          if (icon) link.append(icon);
-          link.append(label);
-          if (iconHost && icon) window.FluentIcons?.mount?.(icon);
-        }
+        if (item && !link.querySelector('.business-nav-label')) renderLinkContent(link, item);
       });
     });
   }
@@ -739,8 +757,11 @@
   }
 
   function bindCrossScopeLinks() {
-    // 委托到 sourceNav（每次替换，只绑新节点）
-    sourceNav()?.addEventListener('click', (event) => {
+    // 委托到常驻的 sourceNav，每次会话只绑一次，避免多次 mount 后单次点击触发多次 switchTo
+    const src = sourceNav();
+    if (!src || src.dataset.crCrossScopeBound) return;
+    src.dataset.crCrossScopeBound = '1';
+    src.addEventListener('click', (event) => {
       const item = event.target?.closest?.('.nav-item');
       if (!item) return;
       if (item.dataset.crCrossScope) {

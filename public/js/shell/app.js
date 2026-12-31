@@ -239,6 +239,7 @@
             this._patchPluginRuntimeAdmin?.();
           }
           // 恢复侧栏折叠状态与新作用域头像
+          ctrl?.checkAdminStatus?.();
           ctrl?.restoreSidebarCollapse?.();
           window.CrewRouterConsoleBoot?.updateAvatar?.(ctrl?.user);
           window.syncMobileSidebarUserInfo?.();
