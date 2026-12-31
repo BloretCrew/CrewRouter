@@ -255,8 +255,12 @@
       await this._libraryTeamRules.load(teamId);
     }
   };
+  // _notifyModelsCatalogChanged 定义在懒加载的 models-00-list.js 中，核心脚本执行时可能尚未挂载；
+  // 调用时从 parts 解析，避免包装器固化 undefined 引用。
   proto._notifyModelsCatalogChanged = function () {
-    catalogChanged.call(this);
+    const original = window.__CR_ADMIN_PARTS?.['_notifyModelsCatalogChanged'];
+    if (typeof original === 'function') original.call(this);
+    else if (typeof catalogChanged === 'function' && !catalogChanged.__crLazyStub) catalogChanged.call(this);
     this.modelLibrary?.catalogChanged();
   };
   document.addEventListener('DOMContentLoaded', () => {
