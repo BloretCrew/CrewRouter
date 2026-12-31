@@ -1512,23 +1512,6 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
 
 /* ---------- 自动路由：独立分类面板（位于供应商额度下方，非供应商卡） ---------- */
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-header { margin-block-end: 14px; }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  min-width: 0;
-  padding-inline: 4px;
-}
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-heading h3 { flex: none; }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-summary { min-width: 0; }
-:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-width: 0;
-}
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-actions {
   display: flex;
   flex: none;

@@ -41,7 +41,6 @@ function buildApp({ includeStaticSection = true } = {}) {
   register(createNode('providerQuotaSection'));
   if (includeStaticSection) {
     register(createNode('autoRouteSection'));
-    register(createNode('autoRouteSummary'));
     register(createNode('autoRouteGrid'));
     register(createNode('autoRouteEmpty'));
   }
@@ -158,8 +157,7 @@ function buildApp({ includeStaticSection = true } = {}) {
   app.filterAndRenderModelLibrary();
   const section = byId.get('autoRouteSection');
   assert.equal(section.style.display, 'block', '默认视图展示自动路由独立分类');
-  assert.match(byId.get('autoRouteSummary').innerHTML, /运行中/);
-  assert.match(byId.get('autoRouteSummary').innerHTML, /3 个组合/);
+  assert.doesNotMatch(app._autoRouteSectionMarkup(), /autoRouteSummary|运行中|个组合|刷新于/, '自动路由标题旁不再显示运行状态、组合数或刷新时间');
   const gridHtml = byId.get('autoRouteGrid').innerHTML;
   for (const m of models) assert.ok(gridHtml.includes(m.name), `卡片包含 ${m.name}`);
   assert.equal((gridHtml.match(/ml-model-detail-card/g) || []).length, 3, '渲染 3 张模型卡');

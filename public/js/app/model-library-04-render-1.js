@@ -244,27 +244,10 @@
       }
     },
 
-    _renderAutoRouteSummaryHtml(state) {
-      const groups = this._autoSystemGroups(state || {});
-      const statusInfo = this._autoSystemStatusInfo(groups, state || {});
-      const comboCount = groups.filter(group => ['ready', 'degraded', 'unavailable'].includes(group?.status)).length;
-      const computedTimes = groups.map(group => group?.computed_at).filter(Boolean)
-        .map(value => new Date(value).getTime()).filter(Number.isFinite);
-      const updatedAt = computedTimes.length ? new Date(Math.max(...computedTimes)).toLocaleString() : '';
-      return `<div class="ml-auto-route-status">
-        <span class="blora-tag" data-variant="${escapeHtml(statusInfo.variant)}">${escapeHtml(statusInfo.text)}</span>
-        <span class="ml-auto-system-summary__count">${escapeHtml(String(comboCount))} ${t('个组合')}</span>
-        ${updatedAt ? `<span class="ml-auto-updated">${escapeHtml(t('刷新于'))} ${escapeHtml(updatedAt)}</span>` : ''}
-      </div>`;
-    },
-
     _autoRouteSectionMarkup() {
       return `<section id="autoRouteSection" class="ml-model-quota-section ml-auto-route-section" data-liquid-surface="panel" aria-labelledby="autoRouteSectionTitle" style="display:none;">
           <div class="ml-model-quota-section-header ml-auto-route-header">
-            <div class="ml-auto-route-heading" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;padding-inline:4px;">
-              <h3 id="autoRouteSectionTitle" style="flex:none;margin:0;"><span data-i18n="自动路由">${escapeHtml(t('自动路由'))}</span></h3>
-              <div id="autoRouteSummary" class="ml-auto-route-summary" style="min-width:0;"></div>
-            </div>
+            <div><h3 id="autoRouteSectionTitle"><span data-i18n="自动路由">${escapeHtml(t('自动路由'))}</span></h3></div>
             <div class="ml-auto-route-actions" style="display:flex;flex:none;align-items:center;gap:8px;">
               <button type="button" id="autoRouteRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshAutoRoute(this)" title="${escapeHtml(t('刷新'))}" aria-label="${escapeHtml(t('刷新'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
               <button type="button" class="blora-button ml-auto-system-summary__settings ml-auto-route-settings" data-variant="secondary" data-size="sm" onclick="app.openAutoSystemSettings()">
@@ -316,15 +299,9 @@
       }
 
       section.style.display = 'block';
+      // 清理旧壳模板中可能残留的状态摘要节点（运行状态 / 组合数 / 刷新时间不再展示）
+      section.querySelector?.('#autoRouteSummary')?.remove?.();
       const provider = this._autoRouteProvider || { is_auto_system: true, provider_id: '__auto__', auto_system: state || {}, models: [] };
-      const summaryHost = document.getElementById('autoRouteSummary');
-      if (summaryHost) {
-        const summaryHtml = this._renderAutoRouteSummaryHtml(provider.auto_system || state);
-        if (summaryHost._mlAutoRouteSummaryHtml !== summaryHtml) {
-          setHTML(summaryHost, summaryHtml);
-          summaryHost._mlAutoRouteSummaryHtml = summaryHtml;
-        }
-      }
 
       const models = (Array.isArray(provider.models) ? provider.models : []).filter(m => this.libraryShowHidden || !m.is_hidden);
       const grid = document.getElementById('autoRouteGrid');
