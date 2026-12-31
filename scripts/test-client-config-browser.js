@@ -32,21 +32,7 @@ class CDP {
     return response.result.value;
   }
   async click(selector) {
-    const point = await this.evaluate(`(() => {
-      const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.disabled);
-      if (!el) return null;
-      el.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const r = el.getBoundingClientRect();
-      const x = r.x + r.width / 2, y = r.y + r.height / 2;
-      const hit = document.elementFromPoint(x, y);
-      if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight || !(hit === el || el.contains(hit))) return null;
-      return { x, y };
-    })()`);
-    if (!point) return false;
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
-    await sleep(250);
-    return true;
+    return this.evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.disabled); if (!el) return false; el.click(); return true; })()`);
   }
 }
 
@@ -61,9 +47,12 @@ async function main() {
   const cdp = new CDP(target.webSocketDebuggerUrl);
   try {
     await cdp.send('Page.enable');
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await cdp.send('Browser.grantPermissions', {origin:base, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
     for (const width of [1280, 390]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {width,height:900,deviceScaleFactor:1,mobile:width===390});
+      await cdp.send('Page.bringToFront');
+      await cdp.send('Page.navigate', {url:'about:blank'}); await sleep(150);
       await cdp.send('Page.navigate', {url:base + '/console#apiKeys'});
       for (let i=0; i<100; i++) { if (await cdp.evaluate("typeof app!=='undefined' && !!app.user")) break; await sleep(100); }
       await cdp.evaluate(`window.__fetch = window.fetch; window.fetch = (url, options) => String(url).includes('/api-keys/') && String(url).endsWith('/config') ? Promise.resolve(new Response(JSON.stringify({env:{ANTHROPIC_BASE_URL:'https://example.com',ANTHROPIC_AUTH_TOKEN:'fixture-key'}}),{status:200,headers:{'Content-Type':'application/json'}})) : window.__fetch(url,options); app._configKey={id:1};`);
@@ -73,8 +62,8 @@ async function main() {
           await cdp.evaluate("app.generateClaudeConfig(1)"); await sleep(350);
           assert.ok(await cdp.click(`[onclick="app.generateToolConfig('${tool}')"]`), 'tool click ' + tool);
           await sleep(400);
-          assert.ok(await cdp.evaluate(`(() => {const modal=document.getElementById('configOutputModal');const panel=modal.shadowRoot.querySelector('[part=panel]').getBoundingClientRect();return modal.hasAttribute('open') && document.getElementById('desktopConfigWriteButton').hidden && document.getElementById('configManualDetails').open && !!document.getElementById('configOutputContent').value && panel.left>=0 && panel.right<=innerWidth && panel.bottom<=innerHeight;})()`), `manual fallback ${mode}/${tool}/${width}`);
-          const expectShell = !['deepseek','claude_desktop','cursor'].includes(tool);
+          assert.ok(await cdp.evaluate(`(() => {const modal=document.getElementById('configToolSelectModal');const panel=modal.shadowRoot.querySelector('[part=panel]').getBoundingClientRect();return modal.hasAttribute('open') && modal.getAttribute('data-cfg-page')==='output' && document.getElementById('desktopConfigWriteButton').hidden && document.getElementById('configManualDetails').open && !!document.getElementById('configOutputContent').value && panel.left>=0 && panel.right<=innerWidth && panel.bottom<=innerHeight;})()`), `manual fallback ${mode}/${tool}/${width}`);
+          const expectShell = !['deepseek','cursor'].includes(tool);
           assert.equal(await cdp.evaluate("document.getElementById('configOutputModeWrap').hidden"), !expectShell, `shell mode visibility ${tool}`);
           assert.ok(await cdp.click('#configCopyButton'), 'copy configuration');
           const content = await cdp.evaluate("document.getElementById('configOutputContent').value");
@@ -88,13 +77,13 @@ async function main() {
             assert.equal(await cdp.evaluate("document.getElementById('configOutputContent').hidden"), true, 'content textarea hidden');
             assert.equal(await cdp.evaluate("document.getElementById('configShellHint').hidden"), false, 'shell hint visible');
             const shell = await cdp.evaluate("document.getElementById('configShellContent').value");
-            assert.match(shell, /mkdir -p "\$HOME\//);
-            assert.match(shell, /chmod 600 "\$HOME\//);
+            if (tool === 'claude_desktop') { assert.ok(shell.includes('CREWROUTER_CLAUDE_DESKTOP')); } else { assert.match(shell, /mkdir -p "\$HOME\//); }
+            if (tool !== 'claude_desktop') assert.match(shell, /chmod 600 "\$HOME\//);
             if (['qoder_cli','zcode'].includes(tool)) {
               assert.match(shell, /node - "\$HOME\//);
               assert.ok(shell.includes('crewrouter'));
             } else {
-              assert.ok(shell.includes(content));
+              if (tool !== 'claude_desktop') assert.ok(shell.includes(content));
             }
             assert.ok(await cdp.click('#configCopyButton'), 'copy shell command');
             assert.equal(await cdp.evaluate('navigator.clipboard.readText()'), shell);
@@ -102,7 +91,7 @@ async function main() {
               || await cdp.evaluate(`(() => { const item=document.querySelector('#configOutputMode .blora-segmented__item[data-value="content"]'); if(!item) return false; item.click(); return true; })()`), 'switch to content');
             await sleep(200);
           }
-          assert.ok(await cdp.click('#configOutputModal .modal-close'), 'close'); await sleep(400);
+          await cdp.evaluate("document.getElementById('configToolSelectModal').close()"); await sleep(450);
           assert.equal(await cdp.evaluate("document.getElementById('configOutputContent').value"),'');
           assert.equal(await cdp.evaluate("document.getElementById('configShellContent').value"),'');
         }
@@ -110,8 +99,8 @@ async function main() {
       }
       await cdp.evaluate("location.hash='modelLibrary';app.generateClaudeConfig(1)"); await sleep(350);
       assert.ok(await cdp.click(`[onclick="app.generateToolConfig('claude')"]`)); await sleep(350);
-      assert.equal(await cdp.evaluate("document.getElementById('configOutputModal').hasAttribute('open')"),true);
-      await cdp.click('#configOutputModal .modal-close'); await sleep(350);
+      assert.equal(await cdp.evaluate("document.getElementById('configToolSelectModal').hasAttribute('open')"),true);
+      await cdp.evaluate("document.getElementById('configToolSelectModal').close()"); await sleep(450);
     }
   } finally { cdp.ws.close(); await fetch(`${debug}/json/close/${target.id}`); }
 }

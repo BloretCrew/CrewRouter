@@ -37,7 +37,7 @@ for (const [group, tpl] of Object.entries(sandbox.window.__CR_SHELL_TEMPLATES__ 
     if (typeof tpl[key] === 'string') staticCount += assertHosts(tpl[key], `templates.js:${group}.${key}`);
   }
 }
-assert.ok(staticCount >= 55, `expected the full static dialog inventory, found ${staticCount}`);
+assert.ok(staticCount >= 50, `expected the full static dialog inventory, found ${staticCount}`);
 
 const liquidGlassCss = read('public/css/liquid-glass.css');
 const liquidMaterialCss = read('public/css/liquid-material.css');

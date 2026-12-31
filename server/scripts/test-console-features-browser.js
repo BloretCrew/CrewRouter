@@ -342,25 +342,18 @@ async function main() {
       await page.screenshot('console-usage-logs-detail.png');
       await page.js("document.querySelector('#usageDetailModal')?.close?.() || document.querySelector('#usageDetailModal')?.removeAttribute('open')");
 
-      // 3) 四协议接入示例入口
+      // 3) 客户端配置向导：单弹窗分页导航，协议接入示例入口已移除
       await page.js("document.querySelector('.sidebar .blora-sidebar-nav__link[data-value=\"apiKeys\"]')?.click()");
       await page.wait("document.querySelector('#apiKeysPage')?.classList.contains('active')", 'apiKeys page active again');
       await page.wait(`document.querySelector('.api-key-card[data-key-id="${key.id}"]') !== null`, 'key card present again');
-      await page.js(`document.querySelector('#keyMoreMenu-${key.id} [data-dropdown-trigger]')?.click()`);
-      await page.wait(`(() => [...document.querySelectorAll('#keyMoreMenu-${key.id} .blora-dropdown__item')].some(b => b.textContent.includes('客户端配置')))()`, 'client config menu item');
-      await page.js(`(() => { const b = [...document.querySelectorAll('#keyMoreMenu-${key.id} .blora-dropdown__item')].find(x => x.textContent.includes('客户端配置')); b?.click(); })()`);
+      await page.js("app.generateClaudeConfig(" + key.id + ")");
       await page.wait("document.querySelector('#configToolSelectModal[open]') !== null", 'config tool modal open');
-      await page.wait("(() => [...document.querySelectorAll('.config-tool-option')].some(b => b.textContent.includes('协议接入示例')))()", 'connect protocols option exists');
-      await page.js("(() => { const b = [...document.querySelectorAll('.config-tool-option')].find(x => x.textContent.includes('协议接入示例')); b?.click(); })()");
-      await page.wait("document.querySelector('#configOutputModal[open]') !== null", 'config output modal open');
-      await page.wait("document.querySelector('#configOutputContent')?.value.includes('openai_chat')", 'protocol examples generated');
-      const protocolsValue = await page.js("document.querySelector('#configOutputContent').value");
-      for (const protocol of ['openai_chat', 'openai_responses', 'anthropic_messages', 'gemini']) {
-        assert(protocolsValue.includes(`data-protocol="${protocol}"`), `protocol ${protocol} rendered`);
-      }
-      assert(protocolsValue.includes('OpenAI Chat Completions') && protocolsValue.includes('OpenAI Responses') && protocolsValue.includes('Anthropic Messages') && protocolsValue.includes('Gemini generateContent'));
-      assert(protocolsValue.includes('curl') && protocolsValue.includes('requests.post') && protocolsValue.includes('fetch('), 'three snippet types present');
-      await page.screenshot('console-connect-examples.png');
+      await page.wait(`document.querySelector('#configToolSelectModal [data-cfg-page-panel="list"]:not([hidden])') !== null`, 'list page active');
+      const hasProtocolEntry = await page.js("[...document.querySelectorAll('#configToolSelectModal .config-tool-option')].some(b => b.textContent.includes('协议接入示例'))");
+      assert(!hasProtocolEntry, 'protocol example entry removed');
+      await page.js("app.generateToolConfig('claude')");
+      await page.wait("document.querySelector('#configToolSelectModal[data-cfg-page=\"output\"]') !== null && document.getElementById('configOutputContent')?.value.length > 0", 'config output page generated in same dialog');
+      await page.screenshot('console-config-wizard-output.png');
 
       assert.equal(page.errors.length, 0, `runtime exceptions: ${JSON.stringify(page.errors)}`);
       console.log('PASS console features browser: per-key governance config & progress, usage purpose filter/detail breakdown, four-protocol connect examples');

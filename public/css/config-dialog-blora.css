@@ -1,23 +1,62 @@
-/* Liquid Glass styling for API Key client configuration & CC Switch dialogs. */
+/* Liquid Glass styling for API Key client configuration wizard dialog. */
 
-#configToolSelectModal [hidden],
-#ccSwitchSubmenuModal [hidden],
-#ccSwitchResultModal [hidden],
-#configOutputModal [hidden] {
+#configToolSelectModal [hidden] {
   display: none !important;
 }
 
+#configToolSelectModal[data-cfg-page="list"] { --cfg-dialog-width: 840px; }
+#configToolSelectModal[data-cfg-page="output"] { --cfg-dialog-width: 680px; }
+#configToolSelectModal[data-cfg-page="ccswitch"] { --cfg-dialog-width: 640px; }
+#configToolSelectModal[data-cfg-page="ccswitch-result"] { --cfg-dialog-width: 540px; }
+
 /* High-legibility Liquid Glass surface & backdrop scrim */
-:is(#configToolSelectModal, #ccSwitchSubmenuModal, #ccSwitchResultModal, #configOutputModal)::part(backdrop) {
+#configToolSelectModal::part(backdrop) {
   background: var(--lg-scrim, oklch(0.25 0.04 var(--hue, 200) / 0.18));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-:is(#configToolSelectModal, #ccSwitchSubmenuModal, #ccSwitchResultModal, #configOutputModal)::part(panel) {
+#configToolSelectModal::part(panel) {
   background: var(--g-tint-menu, color-mix(in oklab, var(--sheet, #f7f9fa) 86%, transparent));
   -webkit-backdrop-filter: var(--g-fallback-menu);
   backdrop-filter: var(--lens, var(--g-fallback-menu));
+  display: flex !important;
+  flex-direction: column;
+  overflow: hidden !important;
+  max-height: min(860px, calc(100dvh - 32px)) !important;
+  width: min(var(--cfg-dialog-width, 840px), calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  transition-property: opacity, transform, width !important;
+  transition-duration: 0.2s, 0.24s, 0.34s !important;
+  transition-timing-function: var(--lg-ease, ease), var(--lg-ease, ease), cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+
+#configToolSelectModal::part(header),
+#configToolSelectModal::part(footer) {
+  flex: 0 0 auto;
+}
+
+#configToolSelectModal::part(body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#configToolSelectModal [data-cfg-page-panel="list"] .cfg-toolbar {
+  position: sticky;
+  top: calc(-1 * var(--blora-space-6, 24px));
+  z-index: 4;
+  padding-block: 6px;
+  background: var(--g-tint-menu, color-mix(in oklab, var(--sheet, #f7f9fa) 92%, transparent));
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.cfg-footer-bar {
+  display: block;
+  width: 100%;
 }
 
 .cfg-stack {

@@ -6,12 +6,119 @@
     async generateClaudeConfig(keyId) {
       this.closeModals();
       this._configKey = { id: keyId };
+      const modal = document.getElementById('configToolSelectModal');
+      this._ensureConfigWizardBound(modal);
       this.filterConfigTools('');
+      this._goConfigWizardPage('list', { immediate: true });
       this.showModal('configToolSelectModal');
-      this._repairBrokenToolIcons(document.getElementById('configToolSelectModal'));
+      this._repairBrokenToolIcons(modal);
       if (window.innerWidth > 640) {
         requestAnimationFrame(() => document.getElementById('configToolSearch')?.focus());
       }
+    },
+
+    _ensureConfigWizardBound(modal) {
+      if (!modal || modal._configWizardBound) return;
+      modal._configWizardBound = true;
+      modal.addEventListener('blora-before-close', () => {
+        this._configRequestId = (this._configRequestId || 0) + 1;
+        this._desktopClientConfig = null;
+      });
+      modal.addEventListener('blora-close', () => {
+        if (modal.hasAttribute('open')) return;
+        this._desktopClientConfig = null;
+        this._configOutput = null;
+        this._configOutputMode = '';
+        this._ccSwitchDeepLink = '';
+        document.getElementById('configOutputContent').value = '';
+        document.getElementById('configShellContent').value = '';
+        const linkEl = document.getElementById('ccSwitchResultLink');
+        if (linkEl) linkEl.value = '';
+        this._goConfigWizardPage('list', { immediate: true });
+      });
+      window.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !modal.hasAttribute('open')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (modal.getAttribute('data-cfg-page') === 'list') modal.close('escape');
+        else this._goConfigWizardBack();
+      }, true);
+    },
+
+    _goConfigWizardPage(page, { title, direction = 'next', immediate = false } = {}) {
+      const modal = document.getElementById('configToolSelectModal');
+      if (!modal) return;
+      const pages = ['list', 'output', 'ccswitch', 'ccswitch-result'];
+      if (!pages.includes(page)) page = 'list';
+
+      const prevPanel = modal.querySelector('[data-cfg-page-panel]:not([hidden])');
+      const nextPanel = modal.querySelector(`[data-cfg-page-panel="${page}"]`);
+      const samePage = modal.getAttribute('data-cfg-page') === page && prevPanel === nextPanel;
+
+      if (title) {
+        const titleEl = document.getElementById('configToolSelectTitle');
+        if (titleEl) {
+          titleEl.removeAttribute('data-i18n');
+          titleEl.textContent = title;
+        }
+      } else if (page === 'list' || page === 'ccswitch' || page === 'ccswitch-result') {
+        const titles = {
+          list: t('生成配置'),
+          ccswitch: t('CC Switch 一键导入'),
+          'ccswitch-result': t('CC Switch 导入链接'),
+        };
+        const titleEl = document.getElementById('configToolSelectTitle');
+        if (titleEl) {
+          titleEl.textContent = titles[page];
+          if (page === 'list') titleEl.setAttribute('data-i18n', '生成配置');
+        }
+      }
+
+      modal.setAttribute('data-cfg-page', page);
+      modal.querySelectorAll('[data-cfg-footer-page]').forEach((el) => {
+        el.hidden = el.getAttribute('data-cfg-footer-page') !== page;
+      });
+
+      if (samePage || prevPanel === nextPanel || !nextPanel) {
+        modal.querySelectorAll('[data-cfg-page-panel]').forEach((el) => { el.hidden = el !== nextPanel; });
+        return;
+      }
+
+      const wizard = document.getElementById('configWizard');
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const animate = !immediate && !reduceMotion && wizard && modal.hasAttribute('open');
+      const oldHeight = animate ? wizard.offsetHeight : 0;
+
+      prevPanel.hidden = true;
+      nextPanel.hidden = false;
+      this._configRequestId = direction === 'back' ? (this._configRequestId || 0) + 1 : this._configRequestId;
+
+      if (!animate) return;
+
+      const newHeight = wizard.offsetHeight;
+      wizard.style.overflow = 'hidden';
+      const anim = wizard.animate(
+        [{ height: `${oldHeight}px` }, { height: `${newHeight}px` }],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+      const clearOverflow = () => { wizard.style.overflow = ''; };
+      anim.addEventListener('finish', clearOverflow, { once: true });
+      anim.addEventListener('cancel', clearOverflow, { once: true });
+
+      const offset = direction === 'back' ? -28 : 28;
+      nextPanel.animate(
+        [
+          { opacity: 0, transform: `translateX(${offset}px)` },
+          { opacity: 1, transform: 'translateX(0)' },
+        ],
+        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    },
+
+    _goConfigWizardBack() {
+      const page = document.getElementById('configToolSelectModal')?.getAttribute('data-cfg-page');
+      if (page === 'ccswitch-result') this.showCcSwitchSubmenu({ direction: 'back' });
+      else if (page === 'output' || page === 'ccswitch') this.backToConfigToolSelect();
     },
 
     _handleToolIconError(img) {
@@ -86,21 +193,26 @@
     },
 
     backToConfigToolSelect() {
-      this.closeModals();
-      if (this._configKey?.id) {
-        this.showModal('configToolSelectModal');
-        this._repairBrokenToolIcons(document.getElementById('configToolSelectModal'));
+      const modal = document.getElementById('configToolSelectModal');
+      if (!modal) return;
+      this._ensureConfigWizardBound(modal);
+      this.showModal('configToolSelectModal');
+      this._goConfigWizardPage('list', { direction: 'back' });
+      this._repairBrokenToolIcons(modal);
+      if (window.innerWidth > 640) {
+        requestAnimationFrame(() => document.getElementById('configToolSearch')?.focus());
       }
     },
 
     async generateToolConfig(tool) {
       const keyId = this._configKey?.id;
       if (!keyId) return;
+      const modal = document.getElementById('configToolSelectModal');
+      this._ensureConfigWizardBound(modal);
       if (tool === 'blora_agent') {
-        this.closeModals();
         this._configOutput = { content: '', shell: '', hasShell: false, path: '' };
         this._configOutputMode = '';
-        document.getElementById('configOutputTitle').textContent = t('Blora Agent 连接');
+        this._desktopClientConfig = null;
         document.getElementById('configOutputDesc').textContent = t('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter');
         document.getElementById('configOutputContent').value = '';
         document.getElementById('configShellContent').value = '';
@@ -112,52 +224,10 @@
         document.getElementById('configManualCopy').hidden = true;
         document.getElementById('configCopyButton').hidden = true;
         document.getElementById('desktopConfigWriteButton').hidden = true;
-        this.showModal('configOutputModal');
+        this.showModal('configToolSelectModal');
+        this._goConfigWizardPage('output', { title: t('Blora Agent 连接') });
         return;
       }
-      if (tool === 'connect_protocols') {
-        try {
-          const configRes = await fetch(`/api/user/api-keys/${keyId}/config`);
-          if (!configRes.ok) { alert(t('生成配置失败')); return; }
-          const configData = await configRes.json();
-          const baseUrl = configData.env?.ANTHROPIC_BASE_URL || location.origin;
-          const apiKey = configData.env?.ANTHROPIC_AUTH_TOKEN || '';
-          const model = window.CrewRouterClientConfig?.defaultModelFor ? window.CrewRouterClientConfig.defaultModelFor(tool) : 'claude-fable-5';
-          const examples = window.CrewRouterClientConfig?.connectExamples
-            ? window.CrewRouterClientConfig.connectExamples({ baseUrl, apiKey, model: 'claude-fable-5' })
-            : {};
-          this._connectExamplesData = examples;
-          const parts = Object.entries(examples).map(([key, item]) => `<section class="connect-example" data-protocol="${key}">
-            <h4>${escapeHtml(item.label)} <code>${escapeHtml(item.endpoint)}</code></h4>
-            <pre style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(item.curl)}</pre>
-            <pre style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(item.python)}</pre>
-            <pre style="white-space:pre-wrap;word-break:break-all;">${escapeHtml(item.node)}</pre>
-          </section>`).join('');
-          const box = document.getElementById('gatewayRequestContent') || document.getElementById('configOutputContent');
-          if (box) {
-            if (box.tagName === 'TEXTAREA') box.value = parts;
-            else box.innerHTML = parts;
-            this.showModal('configOutputModal');
-            document.getElementById('configOutputTitle').textContent = t('协议接入示例');
-            document.getElementById('configOutputDesc').textContent = t('已生成 OpenAI Chat、Responses、Anthropic Messages 与 Gemini 四种协议示例，请勿分享包含密钥的内容。');
-            document.getElementById('desktopConfigWrite').hidden = true;
-            document.getElementById('desktopConfigWriteButton').hidden = true;
-            document.getElementById('configOutputModeWrap').hidden = true;
-            document.getElementById('configOutputMetaBar').hidden = true;
-            document.getElementById('configOutputContent').hidden = false;
-            document.getElementById('configShellContent').hidden = true;
-            document.getElementById('configShellHint').hidden = true;
-            document.getElementById('configManualDetails').hidden = false;
-            document.getElementById('configManualDetails').open = true;
-            document.getElementById('configManualCopy').hidden = false;
-            document.getElementById('configCopyButton').hidden = false;
-            this._configOutput = null;
-            this._configOutputMode = '';
-          }
-        } catch (error) { alert(error.message || t('生成配置失败')); }
-        return;
-      }
-      this.closeModals();
       const configRequest = this._configRequestId = (this._configRequestId || 0) + 1;
 
       try {
@@ -187,7 +257,7 @@
         const hasShell = !!(generated.supported && generated.shell);
         this._desktopClientConfig = desktop ? { tool, baseUrl, apiKey, model } : null;
         this._configOutput = { content: generated.content || '', shell: generated.shell || '', hasShell, path: generated.path || '' };
-        document.getElementById('configOutputTitle').textContent = desktop ? t('写入') + ' ' + generated.title + '？' : generated.title;
+        const outputTitle = desktop ? t('写入') + ' ' + generated.title + '？' : generated.title;
         const configOutputDesc = document.getElementById('configOutputDesc');
         configOutputDesc.textContent = tool === 'claude_desktop'
           ? t('Claude Desktop 将使用 CrewRouter 原生 gateway profile。完成写入后请完全退出并重新打开 Claude Desktop。')
@@ -226,24 +296,9 @@
         document.getElementById('configOutputModeWrap').hidden = !hasShell;
         this._setConfigOutputMode('content');
         this._bindConfigOutputMode();
-        this.showModal('configOutputModal');
+        this.showModal('configToolSelectModal');
+        this._goConfigWizardPage('output', { title: outputTitle });
         if (hasShell) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
-        const modal = document.getElementById('configOutputModal');
-        if (!modal._clientConfigCleanup) {
-          modal._clientConfigCleanup = true;
-          modal.addEventListener('blora-before-close', () => {
-            this._configRequestId = (this._configRequestId || 0) + 1;
-            this._desktopClientConfig = null;
-            this._configOutput = null;
-          });
-          modal.addEventListener('blora-close', () => {
-            if (modal.hasAttribute('open')) return;
-            this._desktopClientConfig = null;
-            this._configOutput = null;
-            document.getElementById('configOutputContent').value = '';
-            document.getElementById('configShellContent').value = '';
-          });
-        }
       } catch (e) {
         if (configRequest === this._configRequestId) alert(t('生成配置失败'));
       }
@@ -318,16 +373,19 @@
       }
     },
 
-    showCcSwitchSubmenu() {
-      this.closeModals();
-      this.showModal('ccSwitchSubmenuModal');
-      this._repairBrokenToolIcons(document.getElementById('ccSwitchSubmenuModal'));
+    showCcSwitchSubmenu(opts = {}) {
+      const modal = document.getElementById('configToolSelectModal');
+      this._ensureConfigWizardBound(modal);
+      this.showModal('configToolSelectModal');
+      this._repairBrokenToolIcons(modal);
+      this._goConfigWizardPage('ccswitch', { direction: opts.direction || 'next' });
     },
 
     async generateCcSwitchLink(app) {
       const keyId = this._configKey?.id;
       if (!keyId) return;
-      this.closeModals();
+      const wizardModal = document.getElementById('configToolSelectModal');
+      this._ensureConfigWizardBound(wizardModal);
 
       try {
         const res = await fetch(`/api/user/api-keys/${keyId}/config`);
@@ -354,7 +412,7 @@
           if (['gemini', 'claude-desktop', 'pi', 'kimi'].includes(app)) deepLink += `&model=${encodeURIComponent(model)}`;
         }
 
-        // 直接跳转并展示可复制的兜底结果弹窗
+        // 直接跳转并展示可复制的兜底结果（留在同一向导弹窗内）
         window.location.href = deepLink;
         this.showToast(t('正在调起 CC Switch...'), 'info');
         if (typeof document !== 'undefined') {
@@ -368,31 +426,16 @@
             kimi: 'Kimi Code',
           };
           this._ccSwitchDeepLink = deepLink;
-          const titleEl = document.getElementById('ccSwitchResultTitle');
           const chipEl = document.getElementById('ccSwitchResultAppChip');
           const descEl = document.getElementById('ccSwitchResultDesc');
           const linkEl = document.getElementById('ccSwitchResultLink');
           const copyBtnSpan = document.querySelector('#ccSwitchCopyBtn span');
-          const modal = document.getElementById('ccSwitchResultModal');
           const appName = appLabels[app] || app;
-          if (titleEl) titleEl.textContent = t('CC Switch 导入链接');
           if (chipEl) chipEl.textContent = appName;
           if (descEl) descEl.textContent = t('已尝试调起 CC Switch 导入配置。若未自动打开，可点击下方按钮重试或复制链接。');
           if (linkEl) linkEl.value = deepLink;
           if (copyBtnSpan) copyBtnSpan.textContent = t('复制链接');
-          if (modal && !modal._ccSwitchCleanup) {
-            modal._ccSwitchCleanup = true;
-            modal.addEventListener('blora-before-close', () => {
-              this._ccSwitchDeepLink = '';
-            });
-            modal.addEventListener('blora-close', () => {
-              if (modal.hasAttribute('open')) return;
-              this._ccSwitchDeepLink = '';
-              const el = document.getElementById('ccSwitchResultLink');
-              if (el) el.value = '';
-            });
-          }
-          if (typeof this.showModal === 'function') this.showModal('ccSwitchResultModal');
+          this._goConfigWizardPage('ccswitch-result', { title: t('CC Switch 导入链接') });
         }
       } catch (e) {
         alert(t('生成链接失败: ') + e.message);
