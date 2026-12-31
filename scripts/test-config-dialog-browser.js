@@ -76,6 +76,13 @@ async function main(){
    await check(`document.getElementById('configOutputModal').shadowRoot.querySelector('.blora-dialog__panel').getBoundingClientRect().width<=714`,'配置结果宽度');
    assert.ok(await cdp.click('#configOutputModal .modal-close'),'关闭结果');await sleep(300);
   }
+  await cdp.evaluate('app.generateClaudeConfig(1)');await sleep(350);
+  await check(`document.querySelector('#configToolSelectModal .config-tool-option').getAttribute('onclick')==="app.generateToolConfig('blora_agent')"`,'Blora Agent 排在第一位');
+  await check(`(()=>{const img=document.querySelector('#configToolSelectModal .config-tool-option img');if(!img)return false;const r=img.getBoundingClientRect();return r.width<=32&&r.height<=32&&img.complete&&img.naturalWidth>0;})()`,'Blora Agent 图标');
+  await check(`['kimi','hermes','qoder','zcode'].every(name=>{const img=document.querySelector('#configToolSelectModal img[src="/icons/harness/'+name+'.png"]');return img&&img.complete&&img.naturalWidth>0;})()`,'新图标加载');
+  assert.ok(await cdp.click(`#configToolSelectModal button[onclick="app.generateToolConfig('blora_agent')"]`),'选择 Blora Agent');await sleep(400);
+  await check(`document.getElementById('configOutputModal').hasAttribute('open')&&document.getElementById('configOutputDesc').textContent.includes('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter')&&document.getElementById('configManualDetails').hidden&&document.getElementById('configCopyButton').hidden`,'Blora Agent 提示');
+  assert.ok(await cdp.click('#configOutputModal .modal-close'),'关闭 Blora Agent 提示');await sleep(300);
   await cdp.evaluate('app.generateClaudeConfig(1)');await sleep(300);
   await cdp.evaluate(`document.querySelector('#configToolSelectModal button[onclick="app.showCcSwitchSubmenu()"]').scrollIntoView({block:'center',behavior:'instant'})`);await sleep(300);
   assert.ok(await cdp.click('#configToolSelectModal button[onclick="app.showCcSwitchSubmenu()"]'),'打开CC Switch子菜单');await sleep(300);

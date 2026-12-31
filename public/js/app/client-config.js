@@ -96,6 +96,25 @@
     async generateToolConfig(tool) {
       const keyId = this._configKey?.id;
       if (!keyId) return;
+      if (tool === 'blora_agent') {
+        this.closeModals();
+        this._configOutput = { content: '', shell: '', hasShell: false, path: '' };
+        this._configOutputMode = '';
+        document.getElementById('configOutputTitle').textContent = t('Blora Agent 连接');
+        document.getElementById('configOutputDesc').textContent = t('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter');
+        document.getElementById('configOutputContent').value = '';
+        document.getElementById('configShellContent').value = '';
+        document.getElementById('desktopConfigWrite').hidden = true;
+        document.getElementById('desktopConfigStatus').textContent = '';
+        document.getElementById('configOutputModeWrap').hidden = true;
+        document.getElementById('configOutputMetaBar').hidden = true;
+        document.getElementById('configManualDetails').hidden = true;
+        document.getElementById('configManualCopy').hidden = true;
+        document.getElementById('configCopyButton').hidden = true;
+        document.getElementById('desktopConfigWriteButton').hidden = true;
+        this.showModal('configOutputModal');
+        return;
+      }
       if (tool === 'connect_protocols') {
         try {
           const configRes = await fetch(`/api/user/api-keys/${keyId}/config`);
@@ -121,7 +140,19 @@
             this.showModal('configOutputModal');
             document.getElementById('configOutputTitle').textContent = t('协议接入示例');
             document.getElementById('configOutputDesc').textContent = t('已生成 OpenAI Chat、Responses、Anthropic Messages 与 Gemini 四种协议示例，请勿分享包含密钥的内容。');
+            document.getElementById('desktopConfigWrite').hidden = true;
+            document.getElementById('desktopConfigWriteButton').hidden = true;
+            document.getElementById('configOutputModeWrap').hidden = true;
+            document.getElementById('configOutputMetaBar').hidden = true;
+            document.getElementById('configOutputContent').hidden = false;
+            document.getElementById('configShellContent').hidden = true;
+            document.getElementById('configShellHint').hidden = true;
+            document.getElementById('configManualDetails').hidden = false;
             document.getElementById('configManualDetails').open = true;
+            document.getElementById('configManualCopy').hidden = false;
+            document.getElementById('configCopyButton').hidden = false;
+            this._configOutput = null;
+            this._configOutputMode = '';
           }
         } catch (error) { alert(error.message || t('生成配置失败')); }
         return;
@@ -184,6 +215,7 @@
           : t('将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。');
         document.getElementById('desktopConfigProjectOption').hidden = !desktop || tool !== 'opencode';
         document.getElementById('desktopConfigProject').checked = false;
+        document.getElementById('configManualDetails').hidden = false;
         document.getElementById('configManualDetails').open = !desktop;
         document.getElementById('configManualSummary').hidden = !desktop;
         document.getElementById('configManualCopy').hidden = !desktop;

@@ -277,6 +277,8 @@
           auth: { method: 'api-key', apiKey },
           models: [model]
         }), false, t('在 VS Code 命令面板运行 Unify Chat Provider: Import Config From Other Applications，选择 Import From Config Content 并粘贴此 JSON。配置包含 API Key，请妥善保管。'));
+      case 'blora_agent':
+        return result(t('Blora Agent 连接'), t('Web/TUI 界面'), t('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter'), false, t('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter'));
       case 'zcode':
         return result(t('ZCode 配置'), '~/.zcode/v2/provider_config.json', json(zcodeProviderConfig(v1, apiKey, model)));
       case 'deepseek':

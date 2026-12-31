@@ -2775,12 +2775,19 @@
           <input type="search" id="configToolSearch" class="blora-input cfg-search-input" placeholder="搜索客户端或配置文件路径…" data-i18n-placeholder="搜索客户端或配置文件路径…" oninput="app.filterConfigTools(this.value)" onkeydown="app._onConfigSearchKeydown(event)" autocomplete="off" spellcheck="false">
           <button type="button" id="configToolSearchClear" class="cfg-search-clear" onclick="app.filterConfigTools('')" aria-label="清除搜索" hidden data-i18n-aria-label="清除搜索">×</button>
         </div>
-        <span id="configToolCount" class="cfg-count-pill">17</span>
+        <span id="configToolCount" class="cfg-count-pill">20</span>
       </div>
 
       <section class="cfg-tool-group" data-cfg-group>
         <h4 class="cfg-group-title"><span data-i18n="命令行与终端工具">命令行与终端工具</span></h4>
         <div class="config-tool-list config-tool-grid">
+          <button type="button" class="config-tool-option" data-keywords="blora agent connect /connect 连接 crewrouter" onclick="app.generateToolConfig('blora_agent')">
+            <img src="/icons/harness/blora-agent.png" alt="Blora Agent" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Blora Agent</span>
+              <span class="config-tool-option-path">Web/TUI · /connect</span>
+            </span>
+          </button>
           <button type="button" class="config-tool-option" data-keywords="openai responses anthropic gemini curl python node 协议 接入" onclick="app.generateToolConfig('connect_protocols')">
             <img src="/icons/harness/claude.png" alt="" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
@@ -2824,7 +2831,7 @@
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="kimi code moonshot config.toml" onclick="app.generateToolConfig('kimi_code')">
-            <img src="/icons/kimi-code.svg" alt="Kimi Code" class="config-tool-option-icon">
+            <img src="/icons/harness/kimi.png" alt="Kimi Code" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Kimi Code</span>
               <span class="config-tool-option-path">~/.kimi-code/config.toml</span>
@@ -2845,7 +2852,7 @@
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="hermes agent config.yaml" onclick="app.generateToolConfig('hermes')">
-            <span class="config-tool-option-badge" data-fluent-icon="code-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <img src="/icons/harness/hermes.png" alt="Hermes" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Hermes</span>
               <span class="config-tool-option-path">~/.hermes/config.yaml</span>
@@ -2866,14 +2873,14 @@
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="qoder cli settings.json" onclick="app.generateToolConfig('qoder_cli')">
-            <img src="/icons/qoder.svg" alt="Qoder CLI" class="config-tool-option-icon">
+            <img src="/icons/harness/qoder.png" alt="Qoder CLI" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Qoder CLI</span>
               <span class="config-tool-option-path">~/.qoder/settings.json</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="zcode provider_config.json" onclick="app.generateToolConfig('zcode')">
-            <img src="/icons/zcode.svg" alt="ZCode" class="config-tool-option-icon">
+            <img src="/icons/harness/zcode.png" alt="ZCode" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">ZCode</span>
               <span class="config-tool-option-path">~/.zcode/v2/provider_config.json</span>
@@ -2987,7 +2994,7 @@
           </span>
         </button>
         <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('kimi')">
-          <img src="/icons/kimi-code.svg" alt="" class="config-tool-option-icon">
+          <img src="/icons/harness/kimi.png" alt="" class="config-tool-option-icon">
           <span class="config-tool-option-meta">
             <span class="config-tool-option-label">Kimi Code</span>
             <span class="config-tool-option-path">OpenAI Compatible</span>

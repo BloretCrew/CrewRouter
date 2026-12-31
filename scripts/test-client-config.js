@@ -10,7 +10,7 @@ const YAML = require('../CrewRouter-Desktop/node_modules/yaml');
 const context = vm.createContext({ window: {} });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/client-config.js'), 'utf8'), context);
 const { generate, generateShellCommand, ccSwitchConfig } = context.window.CrewRouterClientConfig;
-const tools = ['claude', 'claude_desktop', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek', 'gemini_cli', 'agy', 'pi', 'kimi_code', 'qoder_cli', 'zcode', 'cursor', 'unify_chat_provider'];
+const tools = ['claude', 'claude_desktop', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek', 'gemini_cli', 'agy', 'pi', 'kimi_code', 'qoder_cli', 'zcode', 'cursor', 'unify_chat_provider', 'blora_agent'];
 const mergeOnly = new Set(['qoder_cli', 'zcode']);
 const parse = (tool, content) => ['codex', 'grok', 'kimi_code'].includes(tool)
   ? TOML.parse(content)
@@ -67,12 +67,12 @@ function checkConfigs(options) {
     assert.deepEqual(Object.keys(output).sort(), ['content', 'path', 'reason', 'supported', 'title']);
     assert.ok(output.title && output.content);
     if (tool !== 'deepseek') assert.ok(output.path);
-    assert.equal(output.supported, !['deepseek', 'claude_desktop', 'cursor', 'unify_chat_provider'].includes(tool));
-    assert.equal(output.reason.length > 0, ['deepseek', 'agy', 'claude_desktop', 'cursor', 'unify_chat_provider'].includes(tool));
+    assert.equal(output.supported, !['deepseek', 'claude_desktop', 'cursor', 'unify_chat_provider', 'blora_agent'].includes(tool));
+    assert.equal(output.reason.length > 0, ['deepseek', 'agy', 'claude_desktop', 'cursor', 'unify_chat_provider', 'blora_agent'].includes(tool));
     if (tool === 'deepseek') assert.equal(output.path, '无需 CrewRouter 配置');
     checkShellCommand(tool, options, output);
     const shellOutput = generateShellCommand(tool, options);
-    const config = ['cursor', 'deepseek'].includes(tool) ? null : ['gemini_cli'].includes(tool) ? parseEnv(output.content) : parse(tool, output.content);
+    const config = ['cursor', 'deepseek', 'blora_agent'].includes(tool) ? null : ['gemini_cli'].includes(tool) ? parseEnv(output.content) : parse(tool, output.content);
     switch (tool) {
       case 'claude':
         assert.deepEqual(config, {
@@ -237,6 +237,11 @@ function checkConfigs(options) {
         assert.deepEqual(config.config.providerOrder, ['crewrouter']);
         assert.deepEqual(config.config.defaultModelSelection, { providerId: 'crewrouter', modelId: model });
         assert.match(shellOutput.shell, /doc\.config\.providerConfigRules/);
+        break;
+      case 'blora_agent':
+        assert.equal(output.path, 'Web/TUI 界面');
+        assert.equal(output.content, '在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter');
+        assert.equal(output.reason, '在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter');
         break;
     }
   }
