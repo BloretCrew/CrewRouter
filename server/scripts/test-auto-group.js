@@ -18,6 +18,10 @@ const {
   copyAutoGroup,
   autoShortcutId,
   isAutoShortcutId,
+  normalizeVariant,
+  sameModelKey,
+  computeMergedModelGroups,
+  computeTemplateAutoGroups,
 } = require('../utils/auto-group');
 const { groupFromRow, expandRoute } = require('../utils/shortcut-route-engine');
 
@@ -344,6 +348,64 @@ test('纯函数：变体标识、省钱排序与组合归因', () => {
   assert.equal(isAutoShortcutId('auto-7-combo'), true);
   assert.equal(isAutoShortcutId('auto-copy-7'), false);
   assert.equal(isAutoShortcutId('virtual/auto-7'), false);
+  assert.equal(normalizeVariant('merge-glm-4-6'), 'merge-glm-4-6');
+  assert.equal(normalizeVariant('tpl-smart'), 'tpl-smart');
+  assert.equal(normalizeVariant('../bad'), 'main');
+  assert.equal(autoShortcutId(7, 'merge-glm-4-6'), 'auto-7-merge-glm-4-6');
+  assert.equal(isAutoShortcutId('auto-7-merge-glm-4-6'), true);
+
+  // magpie SameModel 归一化规则
+  assert.equal(sameModelKey('anthropic/claude-opus-5.5'), 'claude-opus-5-5');
+  assert.equal(sameModelKey('claude-opus-5-5-20260801'), 'claude-opus-5-5');
+  assert.equal(sameModelKey('deepseek-v4p1'), 'deepseek-v4-1');
+  assert.equal(sameModelKey('GPT-6 Sol'), 'gpt-6-sol');
+  assert.equal(sameModelKey('glm-4.6@1m'), 'glm-4-6');
+  assert.equal(sameModelKey('claude-opus-4-6:batch'), 'claude-opus-4-6:batch');
+  assert.equal(sameModelKey('qwen-2507'), 'qwen-2507');
+
+  // 合并组：同一供应商只取 1 个成员，至少 2 个不同供应商才成组；隐藏模型不计入
+  const merged = computeMergedModelGroups({
+    catalog: [
+      { id: 'a1', model: 'glm-4.6', name: 'GLM-4.6', providerId: 'p1', providerName: 'P1', out: 2, billingKind: 'plan' },
+      { id: 'b1', model: 'glm-4-6-20260910', name: 'GLM-4.6', providerId: 'p2', providerName: 'P2', out: 3 },
+      { id: 'b2', model: 'glm-4.6@1m', name: 'GLM-4.6 1M', providerId: 'p2', providerName: 'P2', out: 3 },
+      { id: 'h1', model: 'solo-x', name: 'SoloX', providerId: 'p1', providerName: 'P1', out: 1 },
+      { id: 'h2', model: 'solo-x', name: 'SoloX', providerId: 'p2', providerName: 'P2', out: 1 },
+      { id: 'e1', model: 'text-embedding-3', name: 'Embed', providerId: 'p1', providerName: 'P1' },
+      { id: 'e2', model: 'text-embedding-3', name: 'Embed', providerId: 'p2', providerName: 'P2' },
+    ],
+    hiddenModelIds: new Set(['h1']),
+  });
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].variant, 'merge-glm-4-6');
+  assert.deepEqual(merged[0].candidates.map(m => m.model_id).sort(), ['a1', 'b1']);
+
+  // 常用组合模板：只有满足条件的模板产出
+  const tpls = computeTemplateAutoGroups([
+    { id: 's1', model: 'strong-x', name: 'Strong', providerId: 'p1', providerName: 'P1', out: 20, billingKind: 'plan', released: 100 },
+    { id: 'c1', model: 'cheap-x', name: 'Cheap', providerId: 'p2', providerName: 'P2', out: 1, small: true, billingKind: 'payg', released: 90 },
+  ]);
+  assert.ok(tpls.some(t => t.variant === 'tpl-smart' && t.useTemplateRules && t.rules.some(r => r.intent)));
+  assert.ok(tpls.some(t => t.variant === 'tpl-plan'));
+  assert.ok(!tpls.some(t => t.variant === 'tpl-even'));
+
+  // 全为占位默认价（out=1000）时模板仍能按 small 型号与厂商推导；通用 auto 别名不合并
+  const pricedPlaceholder = computeTemplateAutoGroups([
+    { id: 'a1', model: 'vendor-alpha-pro', name: 'vendor-alpha-pro', providerId: 'p1', out: 1000, released: 100 },
+    { id: 'a2', model: 'vendor-beta-flash', name: 'vendor-beta-flash', providerId: 'p2', out: 1000, small: true, released: 90 },
+    { id: 'b2', model: 'other-gamma-flash', name: 'other-gamma-flash', providerId: 'p2', out: 1000, small: true, released: 80 },
+  ]);
+  assert.ok(pricedPlaceholder.some(t => t.variant === 'tpl-smart'));
+  assert.ok(pricedPlaceholder.some(t => t.variant === 'tpl-steady'));
+  const aliasMerged = computeMergedModelGroups({
+    catalog: [
+      { id: 'al1', model: 'copilot/auto', name: 'auto', providerId: 'p1', providerName: 'P1' },
+      { id: 'al2', model: 'workbuddy/auto', name: 'Fast', providerId: 'p2', providerName: 'P2' },
+      { id: 'ds1', model: 'deepseek-v3.2', name: 'deepseek-v3.2', providerId: 'p1', providerName: 'P1' },
+      { id: 'ds2', model: 'deepseek/deepseek-v3-2-20260901', name: 'deepseek-v3-2', providerId: 'p2', providerName: 'P2' },
+    ],
+  });
+  assert.deepEqual(aliasMerged.map(g => [g.variant, g.name]), [['merge-deepseek-v3-2', '合并·DeepSeek-v3.2']]);
 
   const ordered = rankThriftyCandidates([
     { model_id: 'a', out_price: 0.01 },
@@ -419,7 +481,8 @@ test('多组合：最近组合识别、成员归因、独立偏好/复制、关�
   const state = await refreshAutoGroup(pool, 3, { force: true });
   assert.equal(state.enabled, true);
   assert.equal(state.status, 'ready');
-  assert.equal(state.groups.length, 4);
+  assert.ok(state.groups.length >= 4);
+  for (const kind of ['main', 'fast', 'thrifty', 'combo']) assert.ok(state.variants[kind], `包含 ${kind} 变体`);
   assert.equal(state.variants.fast.status, 'ready');
   assert.equal(state.variants.thrifty.status, 'ready');
   const combo = state.variants.combo;
@@ -484,4 +547,70 @@ test('多组合：最近组合识别、成员归因、独立偏好/复制、关�
   assert.deepEqual(after.variants.combo.snapshot_members.map(m => m.model_id), ['m2', 'm1', 'm5']);
   const comboTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [autoShortcutId(3, 'combo')])).rows[0];
   assert.ok(comboTrigger);
+});
+
+test('动态自动组：跨供应商合并组与常用组合落库、偏好、复制与失效下架', async () => {
+  await pool.query(`
+    INSERT INTO models (id, name, provider, upstream_model_id, enabled, output_price_per_1k_tokens, release_date, reasoning, supports_images) VALUES
+    ('mg1','GLM-4.6','p1','glm-4.6',TRUE,0.002,'2026-08-01',TRUE,TRUE),
+    ('mg2','GLM-4.6','p2','glm-4-6-20260910',TRUE,0.003,'2026-08-01',TRUE,TRUE),
+    ('mg3','GLM-4.6 Extra','p2','glm-4.6@1m',TRUE,0.003,'2026-08-01',TRUE,TRUE)
+    ON CONFLICT (id) DO NOTHING
+  `);
+  await pool.query("INSERT INTO team_models (team_id, model_id, enabled) VALUES (1,'mg1',TRUE),(1,'mg2',TRUE),(1,'mg3',TRUE) ON CONFLICT DO NOTHING");
+
+  const state = await refreshAutoGroup(pool, 1, { force: true });
+  const mergeEntry = Object.values(state.variants).find(g => g.variant.startsWith('merge-') && g.members.some(m => m.model_id === 'mg1'));
+  assert.ok(mergeEntry, '跨供应商同款模型生成合并组');
+  assert.equal(mergeEntry.status, 'ready');
+  assert.ok(mergeEntry.name.startsWith('合并·'));
+  assert.ok(mergeEntry.members.some(m => m.model_id === 'mg2'), '另一供应商同款模型也在合并组中');
+  const providerIds = mergeEntry.members.map(m => m.provider_id);
+  assert.equal(new Set(providerIds).size, providerIds.length, '每个供应商只占一个成员名额');
+  assert.equal(mergeEntry.preferences.strategy, 'smart');
+  assert.equal(mergeEntry.callable, true);
+
+  const tplSmart = state.variants['tpl-smart'];
+  assert.ok(tplSmart, '常用组合模板生成难易分流组');
+  assert.equal(tplSmart.name, '常用组合·难易分流');
+  assert.equal(tplSmart.status, 'ready');
+  assert.equal(tplSmart.preferences.rules_enabled, true);
+  assert.ok(tplSmart.rules.some(r => r.intent), '模板意图规则已写入');
+
+  const mergeRow = (await pool.query('SELECT name, enabled FROM shortcuts WHERE id = $1', [mergeEntry.id])).rows[0];
+  assert.equal(mergeRow.name, mergeEntry.name);
+  assert.equal(mergeRow.enabled, true);
+  const mergeTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [mergeEntry.id])).rows[0];
+  assert.ok(mergeTrigger);
+  assert.equal(mergeTrigger.config.name, mergeEntry.name);
+
+  // 动态组独立偏好持久化，不影响主组合
+  const prevMainStrategy = (await getAutoGroupState(pool, 1, { refresh: false })).variants.main.preferences.strategy;
+  const patched = await updateAutoPreferences(pool, 1, { strategy: 'rotate', rules_enabled: true, stays: false }, { variant: mergeEntry.variant });
+  assert.equal(patched.variants[mergeEntry.variant].preferences.strategy, 'rotate');
+  assert.equal(patched.variants[mergeEntry.variant].preferences.stays, false);
+  assert.equal(patched.variants.main.preferences.strategy, prevMainStrategy);
+  const patchedRow = (await pool.query('SELECT config FROM shortcuts WHERE id = $1', [mergeEntry.id])).rows[0];
+  assert.equal(patchedRow.config.actions[0].config.routing, 'rotate');
+  assert.equal(patchedRow.config.actions[0].config.stays, 'off');
+
+  const nonRefresh = await getAutoGroupState(pool, 1, { refresh: false });
+  assert.ok(nonRefresh.variants[mergeEntry.variant]);
+  assert.ok(nonRefresh.groups.some(g => g.variant === mergeEntry.variant));
+
+  const copied = await copyAutoGroup(pool, 1, { variant: mergeEntry.variant, now: new Date('2026-12-31T00:00:00Z') });
+  assert.equal(copied.status, 200);
+  assert.equal(copied.name, `${mergeEntry.name}（副本）`);
+
+  // 另一供应商下架同款模型后：合并组不再生成，旧快捷指令停用且虚拟触发器移除
+  await pool.query("DELETE FROM team_models WHERE team_id = 1 AND model_id IN ('mg2','mg3')");
+  const after = await refreshAutoGroup(pool, 1, { force: true });
+  assert.equal(after.variants[mergeEntry.variant], undefined);
+  const staleRow = (await pool.query('SELECT enabled FROM shortcuts WHERE id = $1', [mergeEntry.id])).rows[0];
+  assert.equal(staleRow.enabled, false);
+  const staleTrigger = (await pool.query("SELECT * FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [mergeEntry.id])).rows[0];
+  assert.equal(staleTrigger, undefined);
+
+  await pool.query("DELETE FROM team_models WHERE team_id = 1 AND model_id = 'mg1'");
+  await refreshAutoGroup(pool, 1, { force: true });
 });

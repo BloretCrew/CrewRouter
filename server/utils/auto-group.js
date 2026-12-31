@@ -5,9 +5,16 @@
 // 计算函数保持纯函数，I/O 集中在 refresh/get/update 服务中，便于测试。
 
 const { loadUserCatalog } = require('./shortcut-route-engine');
-const { NON_CHAT_RE } = require('./shortcut-route-templates');
+const { NON_CHAT_RE, TEMPLATE_DESCS } = require('./shortcut-route-templates');
 const { normalizeRule } = require('./shortcut-route-rules');
 const { INTENT_HARD, INTENT_EASY, strongest } = require('./shortcut-route-templates');
+const {
+  MERGE_DEFAULT_PREFERENCES,
+  TEMPLATE_GROUP_SPECS,
+  sameModelKey,
+  computeTemplateAutoGroups,
+  computeMergedModelGroups,
+} = require('./auto-group-discover');
 const { loadQuotaSignals, QUOTA_ROUTINGS } = require('./auto-quota');
 
 const AUTO_WINDOW_DAYS = 14;
@@ -20,6 +27,9 @@ const AUTO_DESCRIPTION = '根据最近 14 天使用较多的模型自动合并';
 const AUTO_TRIGGER_ID_PREFIX = 'auto-vm-';
 const AUTO_STRATEGIES = Object.freeze(['order', 'weighted', 'rotate', 'fastest', ...QUOTA_ROUTINGS]);
 const DEFAULT_PREFERENCES = Object.freeze({ strategy: 'weighted', rules_enabled: true, stays: true });
+const AUTO_META_VERSION = 2;
+const DYNAMIC_VARIANT_RE = /^(?:merge|tpl)-[a-z0-9][a-z0-9-]{0,64}$/;
+const TEMPLATE_GROUP_BY_VARIANT = new Map(TEMPLATE_GROUP_SPECS.map(spec => [spec.variant, spec]));
 
 const AUTO_VARIANTS = Object.freeze([
   Object.freeze({
@@ -59,13 +69,46 @@ const AUTO_VARIANTS = Object.freeze([
 const VARIANT_BY_KIND = new Map(AUTO_VARIANTS.map(def => [def.variant, def]));
 const AUTO_VARIANT_KINDS = Object.freeze(AUTO_VARIANTS.map(def => def.variant));
 
-function normalizeVariant(value) {
+function isDynamicVariantKind(value) {
   const v = String(value || '').trim().toLowerCase();
-  return VARIANT_BY_KIND.has(v) ? v : 'main';
+  return DYNAMIC_VARIANT_RE.test(v);
 }
 
-function variantDef(variant) {
-  return VARIANT_BY_KIND.get(normalizeVariant(variant)) || VARIANT_BY_KIND.get('main');
+function isValidAutoVariant(value) {
+  const v = String(value || '').trim().toLowerCase();
+  return VARIANT_BY_KIND.has(v) || DYNAMIC_VARIANT_RE.test(v);
+}
+
+function normalizeVariant(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (VARIANT_BY_KIND.has(v)) return v;
+  return DYNAMIC_VARIANT_RE.test(v) ? v : 'main';
+}
+
+function variantDef(variant, meta = null) {
+  const kind = normalizeVariant(variant);
+  const fixed = VARIANT_BY_KIND.get(kind);
+  if (fixed) return fixed;
+  const tplSpec = TEMPLATE_GROUP_BY_VARIANT.get(kind);
+  if (tplSpec) {
+    return {
+      variant: kind,
+      name: tplSpec.name,
+      description: TEMPLATE_DESCS[tplSpec.kind] || tplSpec.name,
+      defaults: tplSpec.defaults,
+      emptyReason: `当前模型目录暂不满足「${tplSpec.name}」的生成条件`,
+    };
+  }
+  const defaults = meta && meta.defaults && typeof meta.defaults === 'object'
+    ? normalizePreferences(meta.defaults, MERGE_DEFAULT_PREFERENCES)
+    : MERGE_DEFAULT_PREFERENCES;
+  return {
+    variant: kind,
+    name: String((meta && meta.name) || kind),
+    description: String((meta && meta.description) || '同款模型跨供应商自动合并'),
+    defaults,
+    emptyReason: '同款模型至少需要 2 个不同供应商提供后自动合并',
+  };
 }
 
 function autoShortcutId(userId, variant = 'main') {
@@ -81,7 +124,8 @@ function isAutoShortcutId(id) {
 function autoVariantOfId(id) {
   const m = /^auto-\d+(?:-([a-z0-9-]+))?$/.exec(String(id || ''));
   if (!m) return '';
-  return m[1] ? normalizeVariant(m[1]) : 'main';
+  if (!m[1]) return 'main';
+  return isValidAutoVariant(m[1]) ? m[1] : '';
 }
 
 function parseJsonObject(value) {
@@ -294,12 +338,13 @@ async function loadAutoRow(db, userId, variant = 'main') {
 
 async function loadAutoRows(db, userId) {
   const map = new Map();
-  const ids = AUTO_VARIANTS.map(def => autoShortcutId(userId, def.variant));
+  const base = autoShortcutId(userId, 'main');
   try {
     const r = await db.query(
       `SELECT id, user_id, name, description, icon, enabled, config, managed_by, auto_meta, draft
-         FROM shortcuts WHERE id = ANY($1::text[]) AND user_id = $2`,
-      [ids, userId]
+         FROM shortcuts
+        WHERE user_id = $2 AND managed_by = 'auto_system' AND (id = $1 OR id LIKE $3)`,
+      [base, userId, `${base}-%`]
     );
     for (const row of r.rows || []) {
       const variant = autoVariantOfId(row.id);
@@ -310,12 +355,12 @@ async function loadAutoRows(db, userId) {
 }
 
 async function saveAutoShortcut(db, userId, { variant = 'main', enabled, actions, autoMeta, trigger, now }) {
-  const def = variantDef(variant);
+  const meta = autoMeta && typeof autoMeta === 'object' ? autoMeta : {};
+  const def = variantDef(variant, meta);
   const id = autoShortcutId(userId, def.variant);
   const config = shortcutConfig(actions);
-  const meta = autoMeta && typeof autoMeta === 'object' ? autoMeta : {};
-  const name = def.name;
-  const description = String(meta.reason || def.description).slice(0, 2000);
+  const name = String(meta.name || def.name);
+  const description = String(meta.reason || meta.description || def.description || '').slice(0, 2000);
   const icon = 'flash-20-regular';
   try {
     await db.query(
@@ -341,8 +386,8 @@ async function saveAutoShortcut(db, userId, { variant = 'main', enabled, actions
          VALUES ($1, $2, 'virtual_model', TRUE, $3::jsonb, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
          ON CONFLICT (id) DO UPDATE SET enabled = TRUE, config = EXCLUDED.config, updated_at = CURRENT_TIMESTAMP`,
         [triggerId, id, JSON.stringify({
-          name: def.name,
-          description: def.description,
+          name: meta.name || def.name,
+          description: meta.description || def.description,
           icon: 'flash-20-regular',
           ...(trigger || {}),
         })]
@@ -559,7 +604,7 @@ function quotaStateForMembers(memberIds, signals) {
 
 function stateFromMeta(meta, row, extra = {}) {
   const variant = normalizeVariant(extra.variant || meta.variant);
-  const def = variantDef(variant);
+  const def = variantDef(variant, meta);
   const prefs = normalizePreferences(meta.preferences, def.defaults);
   const status = row?.enabled === false ? 'disabled' : (meta.status || (meta.members?.length ? 'ready' : 'empty'));
   const members = Array.isArray(meta.members) ? meta.members : [];
@@ -568,8 +613,8 @@ function stateFromMeta(meta, row, extra = {}) {
     id,
     ref: `virtual/${id}`,
     variant,
-    name: def.name,
-    description: meta.reason || def.description,
+    name: meta.name || def.name,
+    description: meta.reason || meta.description || def.description,
     enabled: row ? row.enabled !== false : true,
     status,
     callable: status === 'ready' || status === 'degraded',
@@ -663,10 +708,14 @@ function variantStatusResult({ variant, candidates, limit, existingMeta, emptyRe
   return { status: 'empty', members: [], reason: emptyReason || def.emptyReason };
 }
 
-function buildVariantMeta({ variant, status, reason, members, availableMembers, rules, generatedRules, classifier, totalRequests, preferences, computedAt, stale, lastError }) {
+function buildVariantMeta({ variant, status, reason, members, availableMembers, rules, generatedRules, classifier, totalRequests, preferences, computedAt, stale, lastError, name, description, defaults, priority }) {
   return {
-    version: 1,
+    version: AUTO_META_VERSION,
     variant,
+    ...(name ? { name } : {}),
+    ...(description ? { description } : {}),
+    ...(defaults && typeof defaults === 'object' ? { defaults } : {}),
+    ...(priority != null && Number.isFinite(Number(priority)) ? { priority: Number(priority) } : {}),
     status,
     reason,
     window_days: AUTO_WINDOW_DAYS,
@@ -704,10 +753,21 @@ function buildVariantActions({ status, members, preferences, rules, classifier }
   })];
 }
 
-function variantTrigger(variant, status) {
+function variantTrigger(variant, status, meta = null) {
   if (status !== 'ready' && status !== 'degraded' && status !== 'unavailable') return null;
-  const def = variantDef(variant);
-  return { name: def.name, description: def.description };
+  const def = variantDef(variant, meta);
+  return { name: (meta && meta.name) || def.name, description: (meta && meta.description) || def.description };
+}
+
+function normalizeTemplateRules(rawRules, members, fallbackClassifier) {
+  const memberIds = (members || []).map(m => m.model_id);
+  const rules = [];
+  for (const raw of rawRules || []) {
+    if (!raw || !raw.use) continue;
+    const normalized = normalizeRule(raw, memberIds);
+    if (!normalized.error) rules.push(normalized.rule);
+  }
+  return { rules, classifier: rules.some(r => r.intent) ? String(fallbackClassifier || '') : '' };
 }
 
 /**
@@ -723,7 +783,8 @@ async function refreshAutoGroup(db, userId, { force = false, now = new Date() } 
   const mainMeta = rowMeta(mainRow);
   const allRowsPresent = AUTO_VARIANTS.every(def => rows.has(def.variant));
 
-  if (!force && mainRow && mainRow.enabled !== false && allRowsPresent && isFresh(mainMeta, nowMs)) {
+  if (!force && mainRow && mainRow.enabled !== false && allRowsPresent
+      && Number(mainMeta.version) === AUTO_META_VERSION && isFresh(mainMeta, nowMs)) {
     return getAutoGroupState(db, userId, { refresh: false, now });
   }
 
@@ -743,6 +804,11 @@ async function refreshAutoGroup(db, userId, { force = false, now = new Date() } 
       };
       await saveAutoShortcut(db, userId, { variant: def.variant, enabled: false, actions: [], autoMeta: meta, trigger: null, now });
       groups.push(stateFromMeta(meta, { ...(existing || {}), enabled: false }, { userId, variant: def.variant }));
+    }
+    for (const [variant, row] of rows) {
+      if (!isDynamicVariantKind(variant) || !row) continue;
+      const meta = { ...rowMeta(row), variant, status: 'disabled' };
+      await saveAutoShortcut(db, userId, { variant, enabled: false, actions: [], autoMeta: meta, trigger: null, now });
     }
     return aggregateState(userId, groups);
   }
@@ -787,6 +853,10 @@ async function refreshAutoGroup(db, userId, { force = false, now = new Date() } 
         now,
       });
       groups.push(stateFromMeta(previous, existing || { enabled: true }, { userId, variant: def.variant }));
+    }
+    for (const [variant, row] of rows) {
+      if (!isDynamicVariantKind(variant) || !row || row.enabled === false) continue;
+      groups.push(stateFromMeta(rowMeta(row), row, { userId, variant }));
     }
     return aggregateState(userId, groups);
   }
@@ -868,11 +938,54 @@ async function refreshAutoGroup(db, userId, { force = false, now = new Date() } 
     built.push({ def, meta, preferences });
   }
 
-  const allMemberIds = [...new Set(built.flatMap(item => (item.meta.members || []).map(m => m.model_id)))];
+  const hiddenSet = hiddenIds instanceof Set ? hiddenIds : new Set(hiddenIds || []);
+  const tplGroups = computeTemplateAutoGroups(catalog, attributedRows);
+  const mergeGroups = computeMergedModelGroups({ catalog, usageRows: attributedRows, hiddenModelIds: hiddenSet });
+  const dynamicBuilt = [];
+  for (const g of [...tplGroups, ...mergeGroups]) {
+    const existingMeta = rowMeta(rows.get(g.variant));
+    const preferences = normalizePreferences(existingMeta.preferences, g.defaults);
+    const members = attachWeights(g.candidates);
+    let rules = [];
+    let classifier = '';
+    if (preferences.rules_enabled) {
+      if (g.useTemplateRules) {
+        const normalized = normalizeTemplateRules(g.rules, members, g.classifier);
+        rules = normalized.rules;
+        classifier = normalized.classifier;
+      } else {
+        const derived = deriveAutoRules(members, catalog);
+        rules = derived.rules;
+        classifier = derived.classifier;
+      }
+    }
+    const meta = buildVariantMeta({
+      variant: g.variant,
+      status: 'ready',
+      reason: '',
+      members,
+      availableMembers: g.availableCandidates || g.candidates,
+      rules,
+      generatedRules: rules,
+      classifier,
+      totalRequests: g.totalRequests,
+      preferences,
+      computedAt: now.toISOString(),
+      name: g.name,
+      description: g.description,
+      defaults: g.defaults,
+      priority: g.priority,
+    });
+    dynamicBuilt.push({ def: variantDef(g.variant, meta), meta, preferences });
+  }
+  const allBuilt = [...built, ...dynamicBuilt];
+  const activeVariants = new Set(allBuilt.map(item => item.meta.variant));
+
+  const allMemberIds = [...new Set(allBuilt.flatMap(item => (item.meta.members || []).map(m => m.model_id)))];
   const signals = await loadQuotaSignals(db, allMemberIds, nowMs).catch(() => new Map());
 
   const groups = [];
-  for (const { def, meta, preferences } of built) {
+  for (const { def, meta, preferences } of allBuilt) {
     const memberIds = (meta.members || []).map(m => m.model_id);
     meta.quota = quotaStateForMembers(memberIds, signals);
     const actions = buildVariantActions({
@@ -887,12 +1000,17 @@ async function refreshAutoGroup(db, userId, { force = false, now = new Date() } 
       enabled: true,
       actions,
       autoMeta: meta,
-      trigger: variantTrigger(def.variant, meta.status),
+      trigger: variantTrigger(def.variant, meta.status, meta),
       now,
     });
     const state = stateFromMeta(meta, { enabled: true }, { userId, variant: def.variant });
     state.quota = meta.quota;
     groups.push(state);
+  }
+  for (const [variant, row] of rows) {
+    if (!isDynamicVariantKind(variant) || activeVariants.has(variant)) continue;
+    await db.query("DELETE FROM shortcut_triggers WHERE shortcut_id = $1 AND type = 'virtual_model'", [row.id]).catch(() => {});
+    await db.query('UPDATE shortcuts SET enabled = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2', [row.id, userId]).catch(() => {});
   }
   return aggregateState(userId, groups);
 }
@@ -913,6 +1031,19 @@ async function getAutoGroupState(db, userId, { refresh = true, force = false, no
     if (state.enabled) allMemberIds.push(...(meta.members || []).map(m => m.model_id));
     groups.push(state);
   }
+  const dynamicEntries = [];
+  for (const [variant, row] of rows) {
+    if (!isDynamicVariantKind(variant) || !row || row.enabled === false) continue;
+    const meta = rowMeta(row);
+    if (!meta.name) continue;
+    dynamicEntries.push({ variant, row, meta, priority: Number(meta.priority) || 999 });
+  }
+  dynamicEntries.sort((a, b) => a.priority - b.priority || a.variant.localeCompare(b.variant));
+  for (const item of dynamicEntries) {
+    const state = stateFromMeta(item.meta, item.row, { userId, variant: item.variant });
+    if (state.enabled) allMemberIds.push(...(item.meta.members || []).map(m => m.model_id));
+    groups.push(state);
+  }
   if (allMemberIds.length) {
     const signals = await loadQuotaSignals(db, [...new Set(allMemberIds)], now.getTime()).catch(() => new Map());
     for (const group of groups) {
@@ -926,9 +1057,9 @@ async function getAutoGroupState(db, userId, { refresh = true, force = false, no
 
 async function updateAutoPreferences(db, userId, patch = {}, { now = new Date(), variant = 'main' } = {}) {
   const kind = normalizeVariant(patch.variant || variant);
-  const def = variantDef(kind);
   const existing = await loadAutoRow(db, userId, kind);
   const existingMeta = rowMeta(existing);
+  const def = variantDef(kind, existingMeta);
   const preferences = normalizePreferences({
     ...normalizePreferences(existingMeta.preferences, def.defaults),
     ...(patch.strategy !== undefined ? { strategy: patch.strategy } : {}),
@@ -954,6 +1085,15 @@ async function updateAutoPreferences(db, userId, patch = {}, { now = new Date(),
       await saveAutoShortcut(db, userId, { variant: item.variant, enabled: false, actions: [], autoMeta: nextMeta, trigger: null, now });
       groups.push(stateFromMeta(nextMeta, { ...(row || {}), enabled: false }, { userId, variant: item.variant }));
     }
+    for (const [variant, row] of rows) {
+      if (!isDynamicVariantKind(variant) || !row || row.enabled === false) continue;
+      const meta = rowMeta(row);
+      await saveAutoShortcut(db, userId, {
+        variant, enabled: false, actions: [],
+        autoMeta: { ...meta, variant, status: 'disabled', computed_at: meta.computed_at || now.toISOString() },
+        trigger: null, now,
+      });
+    }
     return aggregateState(userId, groups);
   }
 
@@ -975,7 +1115,7 @@ async function updateAutoPreferences(db, userId, patch = {}, { now = new Date(),
           'UPDATE shortcuts SET auto_meta = $2::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $3',
           [rowShortcutId(userId, kind), JSON.stringify({ ...rowMeta(variantRow), variant: kind, preferences }), userId]
         ).catch(() => {});
-      } else {
+      } else if (!isDynamicVariantKind(kind)) {
         await saveAutoShortcut(db, userId, {
           variant: kind,
           enabled: true,
@@ -1032,7 +1172,8 @@ async function copyAutoGroup(db, userId, { now = new Date(), variant = 'main' } 
     if (!exists.rows?.length) break;
     id = `${baseId}-${suffix++}`;
   }
-  const nameBase = kind === 'main' ? '自动组合（副本）' : `${def.name}（副本）`;
+  const label = target.name || def.name;
+  const nameBase = kind === 'main' ? '自动组合（副本）' : `${label}（副本）`;
   let name = nameBase;
   let nameSuffix = 2;
   for (;;) {
@@ -1049,12 +1190,12 @@ async function copyAutoGroup(db, userId, { now = new Date(), variant = 'main' } 
   await db.query(
     `INSERT INTO shortcuts (id, user_id, name, description, icon, enabled, config, draft, managed_by, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, TRUE, $6::jsonb, FALSE, 'user', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-    [id, userId, name, `从${def.name}复制，可自由编辑`, 'flash-20-regular', JSON.stringify(config)]
+    [id, userId, name, `从${label}复制，可自由编辑`, 'flash-20-regular', JSON.stringify(config)]
   );
   await db.query(
     `INSERT INTO shortcut_triggers (id, shortcut_id, type, enabled, config)
      VALUES ($1, $2, 'virtual_model', TRUE, $3::jsonb)`,
-    [triggerId, id, JSON.stringify({ name, description: `从${def.name}复制`, icon: 'flash-20-regular' })]
+    [triggerId, id, JSON.stringify({ name, description: `从${label}复制`, icon: 'flash-20-regular' })]
   );
   return { status: 200, id, ref: `virtual/${id}`, name, members, variant: kind };
 }
@@ -1070,7 +1211,13 @@ module.exports = {
   AUTO_STRATEGIES,
   AUTO_VARIANTS,
   AUTO_VARIANT_KINDS,
+  AUTO_META_VERSION,
   DEFAULT_PREFERENCES,
+  isValidAutoVariant,
+  isDynamicVariantKind,
+  sameModelKey,
+  computeTemplateAutoGroups,
+  computeMergedModelGroups,
   autoShortcutId,
   isAutoShortcutId,
   autoVariantOfId,

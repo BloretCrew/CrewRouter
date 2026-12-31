@@ -185,16 +185,15 @@ test('模型库：自动系统独立分组，虚拟模型分组不混入自动�
   assert.equal(autoProvider.provider_name, '自动系统');
   assert.equal(autoProvider.is_auto_system, true);
   assert.equal(autoProvider.auto_system.status, 'ready');
-  assert.equal(autoProvider.auto_system.groups.length, 4);
+  assert.ok(autoProvider.auto_system.groups.length >= 4);
   assert.equal(autoProvider.auto_system.variants.main.status, 'ready');
   assert.equal(autoProvider.auto_system.variants.fast.status, 'ready');
   assert.equal(autoProvider.auto_system.variants.thrifty.status, 'ready');
   assert.equal(autoProvider.auto_system.variants.combo.status, 'empty');
-  assert.equal(autoProvider.models.length, 3);
-  assert.deepEqual(
-    autoProvider.models.map(m => m.name).sort(),
-    ['自动组合', '自动组合·极速', '自动组合·省钱'].sort()
-  );
+  assert.ok(autoProvider.models.length >= 3, '除基础自动组合外还应有动态生成的常用组合');
+  const baseNames = autoProvider.models.map(m => m.name);
+  for (const n of ['自动组合', '自动组合·极速', '自动组合·省钱']) assert.ok(baseNames.includes(n), `模型库包含 ${n}`);
+  assert.ok(autoProvider.models.some(m => m.name.startsWith('常用组合·')), '模型库包含常用组合模板卡片');
   assert.ok(autoProvider.models.some(m => m.model_id === autoRef && m.auto_variant === 'main'));
   assert.ok(autoProvider.models.some(m => m.model_id === fastRef && m.auto_variant === 'fast'));
   assert.ok(autoProvider.models.some(m => m.model_id === thriftyRef && m.auto_variant === 'thrifty'));
@@ -209,14 +208,14 @@ test('模型库：自动系统独立分组，虚拟模型分组不混入自动�
   const autoModels = await req(`/api/user/team/${teamId}/provider/__auto__/models`);
   assert.equal(autoModels.status, 200);
   assert.equal(autoModels.body.provider_name, '自动系统');
-  assert.equal(autoModels.body.models.length, 3);
+  assert.equal(autoModels.body.models.length, autoProvider.models.length);
   assert.ok(autoModels.body.models.some(m => m.model_id === autoRef));
   assert.ok(autoModels.body.models.some(m => m.model_id === fastRef));
   assert.ok(autoModels.body.models.some(m => m.model_id === thriftyRef));
   const paged = await req(`/api/user/team/${teamId}/provider/__auto__/models?page=1&limit=2`);
   assert.equal(paged.status, 200);
   assert.equal(paged.body.models.length, 2);
-  assert.equal(paged.body.pagination.total, 3);
+  assert.equal(paged.body.pagination.total, autoProvider.models.length);
   assert.equal(paged.body.pagination.has_next, true);
 });
 
@@ -287,7 +286,7 @@ test('自动系统接口：偏好不覆盖、刷新、复制、关闭与重新�
   const get1 = await req('/api/user/auto-system');
   assert.equal(get1.status, 200);
   assert.equal(get1.body.auto_system.status, 'ready');
-  assert.equal(get1.body.auto_system.groups.length, 4);
+  assert.ok(get1.body.auto_system.groups.length >= 4);
 
   const patchedVariant = await req('/api/user/auto-system', {
     method: 'PATCH', body: { variant: 'fast', strategy: 'rotate', stays: false },
@@ -428,10 +427,10 @@ test('用户没有个人 Team 时，自动系统仍出现在其可用 Team 中',
     const team = lib.body.teams.find(t => t.team_id === teamId);
     const autoProvider = team.providers.find(p => p.provider_id === '__auto__');
     assert.ok(autoProvider, '无个人 Team 时仍注入自动系统');
-    assert.equal(autoProvider.models.length, 3);
+    assert.ok(autoProvider.models.length >= 3);
     const models = await req(`/api/user/team/${teamId}/provider/__auto__/models`);
     assert.equal(models.status, 200);
-    assert.equal(models.body.models.length, 3);
+    assert.equal(models.body.models.length, autoProvider.models.length);
   } finally {
     await pool.query('UPDATE teams SET is_personal = TRUE WHERE id = $1', [teamId]);
   }
@@ -477,7 +476,7 @@ test('最近使用的自建组合生成「自动组合·最近组合」并出现
   const team = lib.body.teams.find(t => t.team_id === teamId);
   const autoProvider = team.providers.find(p => p.provider_id === '__auto__');
   assert.ok(autoProvider);
-  assert.equal(autoProvider.models.length, 4);
+  assert.ok(autoProvider.models.length >= 4);
   const comboModel = autoProvider.models.find(m => m.model_id === comboRef);
   assert.ok(comboModel, '模型库包含自动组合·最近组合');
   assert.equal(comboModel.name, '自动组合·最近组合');
@@ -492,4 +491,79 @@ test('最近使用的自建组合生成「自动组合·最近组合」并出现
   assert.ok(comboOption, 'Key 绑定选择器包含自动组合·最近组合');
   assert.equal(comboOption.auto_variant, 'combo');
   assert.equal(comboOption.is_auto_system, true);
+});
+
+test('合并的模型组：跨供应商同款模型出现在模型库与 Key 绑定中，支持单独调策略与复制', async () => {
+  await pool.query(`
+    INSERT INTO models (id, name, provider, upstream_model_id, enabled, output_price_per_1k_tokens, release_date, reasoning, supports_images)
+    VALUES
+      ('cs-p1', 'Claude Sonnet 4.6', 'p1', 'claude-sonnet-4.6', TRUE, 0.006, '2026-08-01', TRUE, TRUE),
+      ('cs-p2', 'Claude Sonnet 4.6', 'p2', 'anthropic/claude-sonnet-4-6-20260215', TRUE, 0.007, '2026-08-01', TRUE, TRUE)
+    ON CONFLICT (id) DO NOTHING
+  `);
+  await pool.query("INSERT INTO team_models (team_id, model_id, enabled) VALUES ($1, 'cs-p1', TRUE), ($1, 'cs-p2', TRUE) ON CONFLICT DO NOTHING", [teamId]);
+  for (let i = 0; i < 6; i += 1) {
+    await pool.query(
+      "INSERT INTO usage_records (user_id, model_id, tokens_used, request_type, created_at) VALUES ($1, $2, 100, 'chat', NOW() - INTERVAL '30 minutes')",
+      [userId, 'cs-p1']
+    );
+  }
+
+  const refreshed = await req('/api/user/auto-system/refresh', { method: 'POST' });
+  assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
+  const tplGroups = Object.values(refreshed.body.auto_system.variants).filter(g => g.variant.startsWith('tpl-') && g.status === 'ready');
+  assert.ok(tplGroups.length >= 4, '常用组合模板组批量生成');
+
+  const lib = await req('/api/user/model-library');
+  assert.equal(lib.status, 200, JSON.stringify(lib.body));
+  const autoProvider = lib.body.teams.find(t => t.team_id === teamId).providers.find(p => p.provider_id === '__auto__');
+  const mergedCard = autoProvider.models.find(m => m.auto_variant?.startsWith('merge-')
+    && m.auto_system.members.some(x => x.model_id === 'cs-p1')
+    && m.auto_system.members.some(x => x.model_id === 'cs-p2'));
+  assert.ok(mergedCard, '模型库出现包含两家供应商模型的合并卡片');
+  assert.equal(mergedCard.name, '合并·Claude Sonnet 4.6');
+  assert.equal(mergedCard.auto_system.status, 'ready');
+  const variant = mergedCard.auto_variant;
+  const mergeRef = mergedCard.model_id;
+
+  // 与 auto_system.groups 顺序一致（常用组合在前、合并组在后）
+  const groupOrder = autoProvider.auto_system.groups.map(g => g.variant);
+  const cardVariants = autoProvider.models.map(m => m.auto_variant);
+  const groupIndices = cardVariants.map(v => groupOrder.indexOf(v));
+  assert.deepEqual(groupIndices, [...groupIndices].sort((a, b) => a - b), '自动路由卡片按分组顺序稳定排列');
+
+  // Key 绑定选择器可选中合并组
+  const keyModels = await req(`/api/user/api-keys/${keyId}/models`);
+  assert.equal(keyModels.status, 200);
+  const mergeOption = keyModels.body.models.find(m => m.id === mergeRef);
+  assert.ok(mergeOption, 'Key 绑定选择器包含合并模型');
+  assert.equal(mergeOption.is_auto_system, true);
+  assert.equal(mergeOption.auto_variant, variant);
+
+  // 单独修改合并组策略（走真实 PATCH 路由校验）
+  const patched = await req('/api/user/auto-system', { method: 'PATCH', body: { variant, strategy: 'rotate' } });
+  assert.equal(patched.status, 200, JSON.stringify(patched.body));
+  assert.equal(patched.body.auto_system.variants[variant].preferences.strategy, 'rotate');
+  assert.equal(patched.body.auto_system.variants.main.preferences.strategy, refreshed.body.auto_system.variants.main.preferences.strategy);
+
+  const badVariant = await req('/api/user/auto-system', { method: 'PATCH', body: { variant: 'invalid variant!!', strategy: 'rotate' } });
+  assert.equal(badVariant.status, 400);
+
+  const copied = await req('/api/user/auto-system/copy', { method: 'POST', body: { variant } });
+  assert.equal(copied.status, 200, JSON.stringify(copied.body));
+  assert.ok(copied.body.name.startsWith('合并·Claude Sonnet 4.6'));
+
+  // 网关展开合并组路由：成员来自两个不同供应商的真实模型
+  const shortcutId = mergeRef.startsWith('virtual/') ? mergeRef.slice('virtual/'.length) : mergeRef;
+  const row = (await pool.query('SELECT id, user_id, name, enabled, config FROM shortcuts WHERE id = $1', [shortcutId])).rows[0];
+  const { groupFromRow, expandRoute } = require('../utils/shortcut-route-engine');
+  const routeCfg = row.config.actions.find(a => a.type === 'route').config;
+  const group = groupFromRow({
+    id: row.id, user_id: row.user_id, name: row.name, enabled: row.enabled,
+    routing: routeCfg.routing, members: routeCfg.members, rules: routeCfg.rules || [],
+    classifier: routeCfg.classifier || '', stays: routeCfg.stays,
+  });
+  const expanded = await expandRoute({ db: pool, group, userId, requestBody: { messages: [{ role: 'user', content: 'hi' }] } });
+  assert.ok(expanded.members.includes('cs-p1') || expanded.members.includes('cs-p2'), '展开成员来自合并组模型');
+  assert.ok(expanded.members.every(id => id !== 'm2' && id !== 'judge'), '合并组不路由到无关模型');
 });

@@ -307,7 +307,12 @@ router.get('/model-library', requireAuth, async (req, res) => {
           const state = autoVariantState(vm);
           return state && state.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(state.status);
         };
-        const visibleAutoVirtual = autoVirtual.filter(isVariantCallable);
+        const variantOrder = new Map((personalAutoState.groups || []).map((g, index) => [g.variant, index]));
+        const visibleAutoVirtual = autoVirtual.filter(isVariantCallable).sort((a, b) => {
+          const ai = variantOrder.has(a.auto_variant || 'main') ? variantOrder.get(a.auto_variant || 'main') : Number.MAX_SAFE_INTEGER;
+          const bi = variantOrder.has(b.auto_variant || 'main') ? variantOrder.get(b.auto_variant || 'main') : Number.MAX_SAFE_INTEGER;
+          return ai - bi;
+        });
         const autoModels = visibleAutoVirtual.map(vm => {
           const model = virtualModelToLibraryModel(vm, team);
           const state = autoVariantState(vm);
@@ -841,6 +846,12 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
         .filter(vm => {
           const state = variantStateOf(vm);
           return state && state.enabled !== false && ['ready', 'degraded', 'unavailable'].includes(state.status);
+        })
+        .sort((a, b) => {
+          const order = new Map((autoState.groups || []).map((g, index) => [g.variant, index]));
+          const ai = order.has(a.auto_variant || 'main') ? order.get(a.auto_variant || 'main') : Number.MAX_SAFE_INTEGER;
+          const bi = order.has(b.auto_variant || 'main') ? order.get(b.auto_variant || 'main') : Number.MAX_SAFE_INTEGER;
+          return ai - bi;
         });
       autoModels = autoModels.filter(vm => matchesVirtualFilters(vm, { search, series }));
       const paged = autoModels.slice(offset, offset + limit).map(vm => {

@@ -9,7 +9,7 @@ const { requireAuth } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const {
   AUTO_STRATEGIES,
-  AUTO_VARIANT_KINDS,
+  isValidAutoVariant,
   normalizeVariant,
   getAutoGroupState,
   updateAutoPreferences,
@@ -23,7 +23,7 @@ function validStrategy(value) {
 
 function validVariant(value) {
   if (value === undefined || value === null || value === '') return true;
-  return AUTO_VARIANT_KINDS.includes(String(value).trim().toLowerCase());
+  return isValidAutoVariant(String(value).trim().toLowerCase());
 }
 
 router.get('/auto-system', requireAuth, async (req, res) => {
@@ -41,7 +41,7 @@ router.patch('/auto-system', requireAuth, async (req, res) => {
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     if (body.variant !== undefined && !validVariant(body.variant)) {
-      return res.status(400).json({ error: `自动组合类型必须是 ${AUTO_VARIANT_KINDS.join(' / ')} 之一` });
+      return res.status(400).json({ error: '自动组合类型不合法（支持内置类型或自动合并/常用组合分组标识）' });
     }
     if (body.strategy !== undefined && !validStrategy(body.strategy)) {
       return res.status(400).json({ error: `路由策略必须是 ${AUTO_STRATEGIES.join(' / ')} 之一` });
@@ -75,7 +75,7 @@ router.post('/auto-system/copy', requireAuth, async (req, res) => {
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     if (body.variant !== undefined && !validVariant(body.variant)) {
-      return res.status(400).json({ error: `自动组合类型必须是 ${AUTO_VARIANT_KINDS.join(' / ')} 之一` });
+      return res.status(400).json({ error: '自动组合类型不合法（支持内置类型或自动合并/常用组合分组标识）' });
     }
     const result = await copyAutoGroup(pool, req.authUser.id, { variant: body.variant ? normalizeVariant(body.variant) : 'main' });
     if (result.status && result.status !== 200) {
