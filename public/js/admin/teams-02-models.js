@@ -432,6 +432,18 @@
                 <span>${t('隐藏供应商额度（本 Team 成员在模型库不显示供应商额度区块）')}</span>
               </label>
             </div>
+            <div class="form-group" style="border-top:1px solid var(--border);padding-top:12px;">
+              <label style="display:block;font-weight:600;margin-bottom:4px;">${t('临时额度福利（限额翻倍 / 自定义倍率）')}</label>
+              <p style="margin:0 0 8px;font-size:12px;color:var(--muted-foreground);">${t('在指定日期区间（含首尾两天）内，本 Team 的限额额度按倍率放大；如 1月1日 到 1月3日 设置 2.5 倍，积分页会在原进度条下多显示 1.5 根进度条。')}</p>
+              <div id="editTeamBonusesList" style="display:grid;gap:8px;margin-bottom:8px;"></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="date" id="bonusStartDate" class="form-input" style="flex:1;min-width:140px;" aria-label="${t('开始日期')}">
+                <span style="color:var(--muted-foreground);">~</span>
+                <input type="date" id="bonusEndDate" class="form-input" style="flex:1;min-width:140px;" aria-label="${t('结束日期')}">
+                <input type="number" id="bonusMultiplier" class="form-input" min="0.1" max="100" step="0.1" placeholder="${t('倍率 如 2 或 2.5')}" style="width:130px;" aria-label="${t('福利倍率')}">
+                <button type="button" class="blora-button" id="addTeamBonusBtn" data-variant="secondary" data-size="sm">${t('添加福利')}</button>
+              </div>
+            </div>
           </div>
         `;
         const modal = Dialog.showModal({
@@ -439,11 +451,46 @@
           content: content,
           footer: `<button class="blora-button" id="confirmEditTeam" data-variant="primary">${t('保存')}</button>`
         });
+
+        let draftBonuses = Array.isArray(team.quota_bonuses)
+          ? team.quota_bonuses.map(b => ({ ...b }))
+          : (typeof team.quota_bonuses === 'string' ? (() => { try { const p = JSON.parse(team.quota_bonuses); return Array.isArray(p) ? p : []; } catch { return []; } })() : []);
+        const bonusesListEl = document.getElementById('editTeamBonusesList');
+        const renderBonuses = () => {
+          if (!bonusesListEl) return;
+          bonusesListEl.innerHTML = draftBonuses.length ? draftBonuses.map((b, idx) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;">
+              <span style="font-size:13px;">${escapeHtml(b.start_date)} ~ ${escapeHtml(b.end_date)} <strong style="margin-left:6px;">×${b.multiplier}</strong></span>
+              <button type="button" class="blora-button" data-variant="danger" data-size="sm" data-bonus-idx="${idx}">${t('移除')}</button>
+            </div>
+          `).join('') : `<span style="font-size:12px;color:var(--muted-foreground);">${t('暂未配置临时福利')}</span>`;
+          bonusesListEl.querySelectorAll('[data-bonus-idx]').forEach(btn => {
+            btn.onclick = () => {
+              draftBonuses.splice(Number(btn.dataset.bonusIdx), 1);
+              renderBonuses();
+            };
+          });
+        };
+        renderBonuses();
+
+        document.getElementById('addTeamBonusBtn').onclick = () => {
+          const start_date = document.getElementById('bonusStartDate').value;
+          const end_date = document.getElementById('bonusEndDate').value;
+          const multiplier = Number(document.getElementById('bonusMultiplier').value);
+          if (!start_date || !end_date || start_date > end_date) { alert(t('请选择有效的开始与结束日期')); return; }
+          if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 100) { alert(t('福利倍率需大于 0 且不超过 100')); return; }
+          draftBonuses.push({ start_date, end_date, multiplier: Math.round(multiplier * 10000) / 10000 });
+          draftBonuses.sort((a, b) => a.start_date.localeCompare(b.start_date));
+          document.getElementById('bonusMultiplier').value = '';
+          renderBonuses();
+        };
+
         document.getElementById('confirmEditTeam').onclick = async () => {
           const name = document.getElementById('editTeamNameInput').value.trim();
           const description = document.getElementById('editTeamDescInput').value.trim();
           const is_default = document.getElementById('editTeamDefaultInput').checked;
           const hide_provider_quota = document.getElementById('editTeamHideQuotaInput').checked;
+          const quota_bonuses = draftBonuses;
           if (!name) { alert(t('名称不能为空')); return; }
           const saveBtn = document.getElementById('confirmEditTeam');
           saveBtn.disabled = true;
@@ -451,7 +498,7 @@
             const response = await fetch(`/api/admin/teams/${teamId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name, description, is_default, hide_provider_quota })
+              body: JSON.stringify({ name, description, is_default, hide_provider_quota, quota_bonuses })
             });
             if (!response.ok) {
               const error = await response.json().catch(() => ({}));

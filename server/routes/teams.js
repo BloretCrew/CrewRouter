@@ -69,9 +69,16 @@ router.put('/teams/:id', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMI
   resourceIdFrom: (req) => req.params.id,
   descriptionFrom: (req) => `更新 Team #${req.params.id}`,
 }), async (req, res) => {
-  const { name, description, is_default, is_frontier, hide_provider_quota } = req.body;
+  const { name, description, is_default, is_frontier, hide_provider_quota, quota_bonuses } = req.body;
   if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) {
     return res.status(400).json({ error: 'Team 名称需为 1 至 100 个字符' });
+  }
+  let normalizedBonuses = null;
+  if (quota_bonuses !== undefined) {
+    const { validateQuotaBonusesInput } = require('../utils/team-quota-bonus');
+    const checked = validateQuotaBonusesInput(quota_bonuses);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    normalizedBonuses = JSON.stringify(checked.bonuses);
   }
   try {
     // 如果设置为默认 Team，先取消其他默认
@@ -86,9 +93,10 @@ router.put('/teams/:id', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMI
         is_default = COALESCE($3, is_default),
         is_frontier = COALESCE($4, is_frontier),
         hide_provider_quota = COALESCE($5, hide_provider_quota),
+        quota_bonuses = CASE WHEN $6::jsonb IS NULL THEN quota_bonuses ELSE $6::jsonb END,
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $6 RETURNING *`,
-      [name === undefined ? null : name.trim(), description, is_default !== undefined ? is_default : null, is_frontier !== undefined ? is_frontier : null, hide_provider_quota !== undefined ? hide_provider_quota : null, req.params.id]
+       WHERE id = $7 RETURNING *`,
+      [name === undefined ? null : name.trim(), description, is_default !== undefined ? is_default : null, is_frontier !== undefined ? is_frontier : null, hide_provider_quota !== undefined ? hide_provider_quota : null, normalizedBonuses, req.params.id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Team 不存在' });

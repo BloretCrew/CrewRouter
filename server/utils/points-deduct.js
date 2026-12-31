@@ -52,8 +52,12 @@ async function readQuotaTotals(db, client, userId, windows) {
 async function checkQuotaRules(userId, teamId, client = null) {
   if (!teamId) return null;
   const db = client || pool;
-  const result = await db.query('SELECT quota_rules FROM teams WHERE id = $1', [teamId]);
-  const rules = await evaluateQuotaRules(userId, result.rows[0]?.quota_rules, client);
+  const result = await db.query('SELECT quota_rules, quota_bonuses FROM teams WHERE id = $1', [teamId]);
+  const team = result.rows[0];
+  if (!team) return null;
+  const { getActiveQuotaBonus } = require('./team-quota-bonus');
+  const bonus = getActiveQuotaBonus(team.quota_bonuses);
+  const rules = await evaluateQuotaRules(userId, team.quota_rules, client, bonus.active ? bonus.multiplier : 1);
   return rules.length ? rules : null;
 }
 
@@ -69,7 +73,7 @@ async function getTeamQuotaRulesForSettlement(userId, teamId, client) {
   return checkQuotaRules(userId, teamId, client);
 }
 
-async function evaluateQuotaRules(userId, raw, client = null) {
+async function evaluateQuotaRules(userId, raw, client = null, bonusMultiplier = 1) {
   const rules = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (rules == null) return [];
   if (!Array.isArray(rules)) throw new TypeError('团队配额规则必须为数组');
@@ -91,15 +95,17 @@ async function evaluateQuotaRules(userId, raw, client = null) {
   });
 
   const totals = windows.length ? await readQuotaTotals(client || pool, client, userId, windows) : {};
+  const multiplier = Number(bonusMultiplier) > 1 ? Number(bonusMultiplier) : 1;
   return normalized.map(({ rule_type, limit, duration_hours, windowIndex }) => {
     const parsedUsed = Number(totals[`total_${windowIndex}`]);
     const used = Number.isFinite(parsedUsed) ? parsedUsed : 0;
+    const effectiveLimit = limit * multiplier;
     return {
       rule_type,
-      limit,
+      limit: effectiveLimit,
       used,
-      remaining: Math.max(0, limit - used),
-      exceeded: used >= limit,
+      remaining: Math.max(0, effectiveLimit - used),
+      exceeded: used >= effectiveLimit,
       duration_hours,
     };
   });

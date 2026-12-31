@@ -95,7 +95,7 @@ async function verifyUserQuotaRoutes() {
   ], records: [record(10)], probes: [probe()] });
   vm.runInNewContext(source.slice(start, end + 4), {
     router: { get: (route, _auth, handler) => routes.set(route, handler), post: (route, _auth, handler) => routes.set(route, handler) },
-    requireAuth() {}, evaluateQuotaRules, Logger: { error() {} },
+    requireAuth() {}, getActiveQuotaBonus: require('../utils/team-quota-bonus').getActiveQuotaBonus, evaluateQuotaRules, Logger: { error() {} },
     pool: { async query(sql, values) {
       if (sql.includes('FROM users')) return { rows: [{ id: 1, username: 'tester', team_id: 2, balance: '1.5' }] };
       if (sql.includes('FROM teams')) {
@@ -115,10 +115,17 @@ async function verifyUserQuotaRoutes() {
     });
     return result;
   }
-  assert.deepEqual((await invoke('/balance')).body.group,
-    { ...team, rules: [{ ...state.rules[0], current: 2 }, { ...state.rules[1], current: 30 }] });
+  assert.deepEqual((await invoke('/balance')).body.group, {
+    ...team,
+    rules: [
+      { ...state.rules[0], current: 2, effective_limit: 3, remaining: 1, exceeded: false },
+      { ...state.rules[1], current: 30, effective_limit: 100, remaining: 70, exceeded: false },
+    ],
+    quota_bonus: { active: false, multiplier: 1 },
+  });
   const usage = await invoke('/usage');
   assert.equal(usage.body.total_requests, 1, 'reservations are not settled usage');
+  assert.equal(usage.body.group.bonus_multiplier, 1);
   assert.deepEqual(usage.body.group.rules, [
     { type: 'requests', limit: 3, used: 2, remaining: 1, window: '1小时' },
     { type: 'tokens', limit: 100, used: 30, remaining: 70, window: '1天' },

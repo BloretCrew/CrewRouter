@@ -964,6 +964,9 @@ async function ensureTeamsTables() {
       Logger.info('[迁移] 已为 teams 表添加 hide_provider_quota 字段');
     }
 
+    // 为 teams 添加 quota_bonuses 字段（临时额度福利倍率）
+    await pool.query(`ALTER TABLE teams ADD COLUMN IF NOT EXISTS quota_bonuses JSONB NOT NULL DEFAULT '[]'::jsonb`);
+
 
     // 为 users 添加 team_id 字段（保留兼容）
     const teamIdCol = await pool.query(`

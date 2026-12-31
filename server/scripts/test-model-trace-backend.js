@@ -31,7 +31,7 @@ async function main() {
   const runners = [];
   try {
     await pool.query(`CREATE TABLE users(id INTEGER PRIMARY KEY,balance NUMERIC(18,6),is_admin BOOLEAN DEFAULT FALSE);
-      CREATE TABLE teams(id INTEGER PRIMARY KEY,quota_rules JSONB);
+      CREATE TABLE teams(id INTEGER PRIMARY KEY,quota_rules JSONB,quota_bonuses JSONB DEFAULT '[]'::jsonb);
       CREATE TABLE user_teams(user_id INTEGER,team_id INTEGER);
       CREATE TABLE providers(id TEXT PRIMARY KEY,name TEXT,base_url TEXT,format TEXT,api_key TEXT,api_keys JSONB,key_mode TEXT,
         proxy_pool JSONB,proxy_subscription_url TEXT,test_user_agent TEXT,created_by INTEGER,enabled BOOLEAN);

@@ -11,6 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { compareMoney } = require('../../utils/money');
 const { evaluateQuotaRules } = require('../../utils/points-deduct');
+const { getActiveQuotaBonus } = require('../../utils/team-quota-bonus');
 const { normalizeEmail, isUniqueViolation } = require('../../utils/user-identity');
 const { invalidateApiKeyCacheByKeyId, invalidateUserApiKeyCache } = require('../api');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
@@ -67,16 +68,28 @@ router.get('/balance', requireAuth, async (req, res) => {
     let group = null;
     if (row.team_id) {
       const teamResult = await pool.query(
-        'SELECT id, name, description, quota_rules AS rules FROM teams WHERE id = $1',
+        'SELECT id, name, description, quota_rules AS rules, quota_bonuses FROM teams WHERE id = $1',
         [row.team_id]
       );
       if (teamResult.rows.length > 0) {
         const team = teamResult.rows[0];
-        const rawRules = typeof team.rules === 'string' ? JSON.parse(team.rules) : team.rules;
-        const rules = await evaluateQuotaRules(req.authUser.id, rawRules);
+        const rawRules = typeof team.rules === 'string' ? JSON.parse(team.rules) : (team.rules || []);
+        const bonus = getActiveQuotaBonus(team.quota_bonuses);
+        const rules = await evaluateQuotaRules(req.authUser.id, rawRules, null, bonus.active ? bonus.multiplier : 1);
         group = {
-          ...team,
-          rules: rules.map(({ used }, index) => ({ ...rawRules[index], current: used })),
+          id: team.id,
+          name: team.name,
+          description: team.description,
+          rules: rules.map((rule, index) => ({
+            ...rawRules[index],
+            current: rule.used,
+            effective_limit: rule.limit,
+            remaining: rule.remaining,
+            exceeded: rule.exceeded,
+          })),
+          quota_bonus: bonus.active
+            ? { active: true, multiplier: bonus.multiplier, bonuses: bonus.bonuses }
+            : { active: false, multiplier: 1 },
         };
       }
     }
@@ -110,19 +123,25 @@ router.post('/usage', requireAuth, async (req, res) => {
     let groupInfo = null;
     if (user.team_id) {
       const teamResult = await pool.query(
-        'SELECT id, name, description, quota_rules FROM teams WHERE id = $1',
+        'SELECT id, name, description, quota_rules, quota_bonuses FROM teams WHERE id = $1',
         [user.team_id]
       );
       if (teamResult.rows.length > 0) {
         const team = teamResult.rows[0];
-        const rules = await evaluateQuotaRules(user.id, team.quota_rules);
-        groupInfo = { id: team.id, name: team.name, rules: rules.map(rule => ({
-          type: rule.rule_type,
-          limit: rule.limit,
-          used: rule.used,
-          remaining: rule.remaining,
-          window: rule.duration_hours >= 24 ? `${rule.duration_hours / 24}天` : `${rule.duration_hours}小时`,
-        })) };
+        const bonus = getActiveQuotaBonus(team.quota_bonuses);
+        const rules = await evaluateQuotaRules(user.id, team.quota_rules, null, bonus.active ? bonus.multiplier : 1);
+        groupInfo = {
+          id: team.id,
+          name: team.name,
+          bonus_multiplier: bonus.active ? bonus.multiplier : 1,
+          rules: rules.map(rule => ({
+            type: rule.rule_type,
+            limit: rule.limit,
+            used: rule.used,
+            remaining: rule.remaining,
+            window: rule.duration_hours >= 24 ? `${rule.duration_hours / 24}天` : `${rule.duration_hours}小时`,
+          })),
+        };
       }
     }
 

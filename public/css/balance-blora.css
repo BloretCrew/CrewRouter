@@ -101,6 +101,55 @@
 }
 #balancePage .blora-progress__bar::after { content: none; }
 
+/* 临时额度福利：原进度条下按倍率叠加的福利进度条（1 整根或按比例宽度的部分根） */
+#balancePage .quota-bonus-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--lg-accent) 28%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--lg-accent) 8%, var(--lg-card-bg));
+  color: var(--lg-fg);
+  font-size: 13px;
+}
+#balancePage .quota-bonus-banner span { color: var(--lg-fg-secondary); font-size: 12.5px; }
+#balancePage .limit-bonus-pill {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lg-accent) 14%, transparent);
+  color: var(--lg-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+#balancePage .limit-bonus-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block-start: 2px;
+}
+#balancePage .limit-bonus-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#balancePage .limit-bonus-track { min-width: 0; }
+#balancePage .limit-bonus-bar-row .blora-progress { display: block; }
+#balancePage .limit-bonus-bar-row .blora-progress__fill {
+  background: color-mix(in srgb, var(--lg-accent) 68%, var(--lg-card-bg));
+}
+#balancePage .limit-bonus-tag {
+  flex: none;
+  color: var(--lg-fg-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 640px) {
   #balancePage > .content-section { padding: 18px; }
   #balancePage .balance-info { padding: 4px 16px; }

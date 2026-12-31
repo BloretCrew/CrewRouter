@@ -56,7 +56,7 @@ async function main() {
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
       amount NUMERIC(18,6) NOT NULL, fee_rate NUMERIC(10,4) NOT NULL DEFAULT 0,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ); CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB); INSERT INTO users(id, balance) VALUES (1, 10)`);
+    ); CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB, quota_bonuses JSONB DEFAULT '[]'::jsonb); INSERT INTO users(id, balance) VALUES (1, 10)`);
     const notifications = [];
     const fixture = loadBalance(pool, notifications);
     await fixture.ready();
