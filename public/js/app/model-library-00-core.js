@@ -277,6 +277,48 @@
         if (!libraryRes.ok) throw new Error(t('模型库接口异常'));
         const libraryData = await libraryRes.json();
 
+        // 自动路由作为独立分类展示，不再作为供应商混在 Team 的供应商树中
+        const prevAutoModels = new Map((this._autoRouteProvider?.models || []).map(m => [String(m.model_id || m.id), m]));
+        let autoRouteProvider = null;
+        let autoRouteTeam = null;
+        for (const team of libraryData.teams || []) {
+          const providers = Array.isArray(team.providers) ? team.providers : [];
+          const autoIdx = providers.findIndex(p => p?.is_auto_system || p?.provider_id === '__auto__');
+          if (autoIdx === -1) continue;
+          if (!autoRouteProvider) {
+            autoRouteProvider = { ...providers[autoIdx] };
+            autoRouteTeam = {
+              team_id: team.team_id,
+              team_name: team.team_name,
+              is_personal: team.is_personal,
+              is_default: team.is_default
+            };
+          }
+          team.providers = providers.filter((_, i) => i !== autoIdx);
+        }
+        if (autoRouteProvider) {
+          autoRouteProvider.models = (autoRouteProvider.models || []).map(m => {
+            const prev = prevAutoModels.get(String(m.model_id || m.id));
+            if (!prev) return m;
+            const next = { ...m, is_starred: !!prev.is_starred };
+            if (prev.test_ok !== null && prev.test_ok !== undefined) {
+              next.test_ok = prev.test_ok;
+              next.test_latency_ms = prev.test_latency_ms;
+              next.test_tokens_per_second = prev.test_tokens_per_second;
+              next.test_tested_at = prev.test_tested_at;
+            }
+            return next;
+          });
+        }
+        const fallbackAutoTeam = (libraryData.teams || []).find(t => t.is_personal) || (libraryData.teams || [])[0] || null;
+        this._autoRouteProvider = autoRouteProvider;
+        this._autoRouteTeam = autoRouteTeam || (fallbackAutoTeam ? {
+          team_id: fallbackAutoTeam.team_id,
+          team_name: fallbackAutoTeam.team_name,
+          is_personal: fallbackAutoTeam.is_personal,
+          is_default: fallbackAutoTeam.is_default
+        } : null);
+
         let currentModel = null;
         if (currentModelRes?.ok) {
           try {
@@ -326,7 +368,7 @@
         this.loadTraceReports().catch(() => {});
 
         // 显示筛选控件
-        const hasModels = libraryData.teams && libraryData.teams.some(t => t.providers && t.providers.length > 0);
+        const hasModels = (libraryData.teams && libraryData.teams.some(t => t.providers && t.providers.length > 0)) || Boolean(autoRouteProvider?.models?.length);
         const filtersEl = document.getElementById('modelLibraryFilters');
         if (filtersEl) filtersEl.style.display = hasModels ? 'flex' : 'none';
 

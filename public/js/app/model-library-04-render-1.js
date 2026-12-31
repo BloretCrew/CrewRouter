@@ -226,6 +226,153 @@
       host._mlAutoSig = sig;
     },
 
+    async refreshAutoRoute(button) {
+      const btn = button || document.getElementById('autoRouteRefreshBtn');
+      if (btn) {
+        btn.classList.add('is-loading');
+        btn.setAttribute('aria-busy', 'true');
+        btn.disabled = true;
+      }
+      try {
+        await this.refreshAutoSystem();
+      } finally {
+        if (btn) {
+          btn.classList.remove('is-loading');
+          btn.removeAttribute('aria-busy');
+          btn.disabled = false;
+        }
+      }
+    },
+
+    _renderAutoRouteSummaryHtml(state) {
+      const groups = this._autoSystemGroups(state || {});
+      const statusInfo = this._autoSystemStatusInfo(groups, state || {});
+      const comboCount = groups.filter(group => ['ready', 'degraded', 'unavailable'].includes(group?.status)).length;
+      const computedTimes = groups.map(group => group?.computed_at).filter(Boolean)
+        .map(value => new Date(value).getTime()).filter(Number.isFinite);
+      const updatedAt = computedTimes.length ? new Date(Math.max(...computedTimes)).toLocaleString() : '';
+      return `<div class="ml-auto-route-status">
+        <span class="blora-tag" data-variant="${escapeHtml(statusInfo.variant)}">${escapeHtml(statusInfo.text)}</span>
+        <span class="ml-auto-system-summary__count">${escapeHtml(String(comboCount))} ${t('个组合')}</span>
+        ${updatedAt ? `<span class="ml-auto-updated">${escapeHtml(t('刷新于'))} ${escapeHtml(updatedAt)}</span>` : ''}
+      </div>`;
+    },
+
+    _autoRouteSectionMarkup() {
+      return `<section id="autoRouteSection" class="ml-model-quota-section ml-auto-route-section" data-liquid-surface="panel" aria-labelledby="autoRouteSectionTitle" style="display:none;">
+          <div class="ml-model-quota-section-header ml-auto-route-header">
+            <div class="ml-auto-route-heading" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;padding-inline:4px;">
+              <h3 id="autoRouteSectionTitle" style="flex:none;margin:0;"><span data-i18n="自动路由">${escapeHtml(t('自动路由'))}</span></h3>
+              <div id="autoRouteSummary" class="ml-auto-route-summary" style="min-width:0;"></div>
+            </div>
+            <div class="ml-auto-route-actions" style="display:flex;flex:none;align-items:center;gap:8px;">
+              <button type="button" id="autoRouteRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshAutoRoute(this)" title="${escapeHtml(t('刷新'))}" aria-label="${escapeHtml(t('刷新'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
+              <button type="button" class="blora-button ml-auto-system-summary__settings ml-auto-route-settings" data-variant="secondary" data-size="sm" onclick="app.openAutoSystemSettings()">
+                <span data-fluent-icon="settings-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+                <span>${escapeHtml(t('设置'))}</span>
+              </button>
+            </div>
+          </div>
+          <div class="ml-auto-route-content">
+            <div id="autoRouteGrid" class="ml-auto-route-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ml-card-min,264px),1fr));gap:12px;padding-inline:4px;"></div>
+            <div id="autoRouteEmpty" class="ml-auto-route-empty" style="display:none;padding:24px 16px;border:1px dashed var(--lg-glass-border);border-radius:16px;color:var(--lg-fg-secondary);text-align:center;"></div>
+          </div>
+        </section>`;
+    },
+
+    _ensureAutoRouteSection() {
+      const existing = document.getElementById('autoRouteSection');
+      if (existing) return existing;
+      const quotaSection = document.getElementById('providerQuotaSection');
+      if (!quotaSection?.parentNode || typeof document.createElement !== 'function') return null;
+      const tpl = document.createElement('template');
+      tpl.innerHTML = this._autoRouteSectionMarkup();
+      const section = tpl.content?.firstElementChild || tpl.firstElementChild;
+      if (!section) return null;
+      quotaSection.insertAdjacentElement('afterend', section);
+      window.FluentIcons?.mount?.(section);
+      return section;
+    },
+
+    _renderAutoRouteSection() {
+      const state = this._libraryData?.auto_system || this._autoRouteProvider?.auto_system || null;
+      const existing = document.getElementById('autoRouteSection');
+      if (!state && !this._autoRouteProvider) {
+        if (existing) existing.style.display = 'none';
+        return;
+      }
+      const section = this._ensureAutoRouteSection();
+      if (!section) return;
+
+      // 搜索或定向筛选时聚焦下方筛选结果，避免独立分类与搜索结果重复或干扰筛选
+      const directoryFilterActive =
+        (this.libraryTeamFilter && this.libraryTeamFilter !== 'all') ||
+        (this.libraryProviderFilter && this.libraryProviderFilter !== 'all') ||
+        (this.libraryProviderTagFilter && this.libraryProviderTagFilter !== 'all') ||
+        (this.libraryFormatFilter && this.libraryFormatFilter !== 'all');
+      if (directoryFilterActive || this._shouldUseLibraryGlobalSearch?.()) {
+        section.style.display = 'none';
+        return;
+      }
+
+      section.style.display = 'block';
+      const provider = this._autoRouteProvider || { is_auto_system: true, provider_id: '__auto__', auto_system: state || {}, models: [] };
+      const summaryHost = document.getElementById('autoRouteSummary');
+      if (summaryHost) {
+        const summaryHtml = this._renderAutoRouteSummaryHtml(provider.auto_system || state);
+        if (summaryHost._mlAutoRouteSummaryHtml !== summaryHtml) {
+          setHTML(summaryHost, summaryHtml);
+          summaryHost._mlAutoRouteSummaryHtml = summaryHtml;
+        }
+      }
+
+      const models = (Array.isArray(provider.models) ? provider.models : []).filter(m => this.libraryShowHidden || !m.is_hidden);
+      const grid = document.getElementById('autoRouteGrid');
+      const emptyEl = document.getElementById('autoRouteEmpty');
+      const team = this._autoRouteTeam || { team_id: '', is_personal: true };
+      const currentModel = this._libraryCurrentModel;
+
+      if (grid) grid.style.display = models.length ? 'grid' : 'none';
+      if (emptyEl) {
+        emptyEl.style.display = models.length ? 'none' : 'block';
+        if (!models.length) {
+          const enabled = state ? state.enabled !== false && state.status !== 'disabled' : true;
+          const message = enabled
+            ? (state?.reason || t('最近 14 天使用较多的模型达到 2 个后自动生成'))
+            : (state?.reason || t('自动系统已关闭'));
+          const emptyHtml = `<div class="ml-auto-route-empty-inner"><p>${escapeHtml(message)}</p>${
+            enabled ? '' : `<button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.enableAutoSystem()">${t('开启自动系统')}</button>`
+          }</div>`;
+          if (emptyEl._mlAutoRouteEmptyHtml !== emptyHtml) {
+            setHTML(emptyEl, emptyHtml);
+            emptyEl._mlAutoRouteEmptyHtml = emptyHtml;
+            window.FluentIcons?.mount?.(emptyEl);
+          }
+        }
+      }
+
+      if (grid && models.length) {
+        const opts = { showProvider: false };
+        const cardSig = this._mlCardSig
+          ? (m) => this._mlCardSig(m, team, currentModel, false, opts)
+          : (m) => JSON.stringify(m);
+        if (typeof this._mlReconcileList === 'function' && typeof grid.insertBefore === 'function') {
+          const specs = models.map(m => ({
+            key: `m:${m.model_id || m.id}`,
+            sig: cardSig(m),
+            html: () => this._renderModelLibraryItem(m, team, currentModel, false, opts)
+          }));
+          this._mlReconcileList(grid, specs);
+        } else if (typeof setHTML === 'function') {
+          setHTML(grid, models.map(m => this._renderModelLibraryItem(m, team, currentModel, false, opts)).join(''));
+        }
+        grid.querySelectorAll?.('.library-drag-handle').forEach(el => el.remove());
+        this._scheduleIdleMultiplierBubbles?.();
+        this._loadModelUptimeForIds?.(models.map(m => m.model_id || m.id));
+        this.refreshModelTestResults?.();
+      }
+    },
+
     _renderLibraryProviderTitleHtml(provider, isProviderDisabled, isProviderHidden, team) {
       return `
                     <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>

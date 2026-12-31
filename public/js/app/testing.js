@@ -349,7 +349,7 @@
       const data = this._libraryData;
       const starred = data?.starred_models || [];
       const searchModels = this._libraryGlobalSearchResults?.models || [];
-      const providerEntryRefs = [];
+      const providerEntryRefs = [[this._autoRouteProvider?.models || null, this._autoRouteProvider?.models?.length || 0]];
       for (const team of data?.teams || []) {
         for (const provider of team.providers || []) {
           providerEntryRefs.push([provider.models, provider.models?.length || 0]);
@@ -385,6 +385,8 @@
           for (const model of provider.models || []) addModel(model, 'team', team, provider);
         }
       }
+      const autoModels = this._autoRouteProvider?.models || [];
+      for (const model of autoModels) addModel(model, 'auto', this._autoRouteTeam || null, this._autoRouteProvider);
       for (const model of starred) addModel(model, 'starred');
       for (const model of searchModels) addModel(model, 'search');
       this._libraryModelTestLookup = { data, starred, searchModels, providerEntryRefs, index };
@@ -404,6 +406,9 @@
       await this._ensureAllProviderModelsLoaded();
       const modelIds = [];
       if (this._libraryData) {
+        for (const m of this._autoRouteProvider?.models || []) {
+          if (m.model_id) modelIds.push(m.model_id);
+        }
         for (const team of this._libraryData.teams || []) {
           for (const provider of team.providers || []) {
             for (const model of provider.models || []) {

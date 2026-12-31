@@ -213,7 +213,7 @@
     if (!syncApp?._libraryData || jobs.size === 0) return;
     const latestByModel = latestJobResults();
     const cardsByModel = new Map();
-    for (const card of document.querySelectorAll('#modelLibraryContent .ml-model-detail-card[data-model-id]')) {
+    for (const card of document.querySelectorAll('#modelLibraryContent .ml-model-detail-card[data-model-id], #autoRouteSection .ml-model-detail-card[data-model-id]')) {
       const modelId = String(card.getAttribute('data-model-id') || '');
       if (!modelId) continue;
       let cards = cardsByModel.get(modelId);

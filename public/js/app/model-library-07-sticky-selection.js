@@ -963,6 +963,7 @@
       const signature = [
         data?.teams?.length || 0,
         data?.starred_models?.length || 0,
+        this._autoRouteProvider?.models?.length || 0,
         search?.models?.length || 0,
         this._libraryDataGeneration || 0,
         this._libraryProviderModelsGeneration || 0,
@@ -983,6 +984,7 @@
           for (const model of provider.models || []) addModel(model, provider.provider_name || '');
         }
       }
+      (this._autoRouteProvider?.models || []).forEach(model => addModel(model, model.provider_name || ''));
       (data?.starred_models || []).forEach(model => addModel(model, model.provider_name || ''));
       this._libraryModelInfoLookup = { signature, index };
       return index;

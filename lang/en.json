@@ -311,6 +311,7 @@
   "当前 Key": "Current Key",
   "切换 Key": "Switch Key",
   "供应商额度": "Provider quota",
+  "自动路由": "Auto routing",
   "拖拽手柄调整顺序，或一键按测试结果写入自定义排序": "Drag the handle to reorder, or apply a custom order from test results in one click",
   "延迟快→慢": "Latency fast→slow",
   "延迟慢→快": "Latency slow→fast",

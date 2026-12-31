@@ -308,9 +308,14 @@
         return;
       }
 
-      // 按 Team 分组展示，保持跨供应商排序结果顺序
+      // 自动路由模型归入独立的「自动路由」分组，普通模型仍按 Team 分组
+      const autoModels = [];
       const teamMap = new Map();
       for (const model of models) {
+        if (model.is_auto_system) {
+          autoModels.push(model);
+          continue;
+        }
         const tid = model.team_id;
         if (!teamMap.has(tid)) {
           teamMap.set(tid, {
@@ -323,23 +328,39 @@
         }
         teamMap.get(tid).models.push(model);
       }
+      const groups = [];
+      if (autoModels.length) {
+        groups.push({
+          searchKey: '__auto_route__',
+          title: t('自动路由'),
+          isAutoRoute: true,
+          is_personal: false,
+          is_default: false,
+          models: autoModels
+        });
+      }
+      for (const team of teamMap.values()) {
+        groups.push({ ...team, searchKey: `team:${team.team_id}`, title: team.team_name, isAutoRoute: false });
+      }
 
-      const groupsHtml = [...teamMap.values()].map(team => {
-        const items = team.models.map(model => {
+      const groupHeaderInner = group => `
+              <h3>${escapeHtml(group.title)}</h3>
+              ${group.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
+              ${group.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
+              <div style="flex:1;"></div>
+              <span class="ml-provider-model-count">${group.models.length} ${t('个结果')}</span>`;
+      const groupCardOptions = (group, model) => group.isAutoRoute
+        ? { showProvider: false }
+        : { subtitle: model.provider_name ? `${t('供应商')}: ${model.provider_name}` : '' };
+
+      const groupsHtml = groups.map(group => {
+        const items = group.models.map(model => {
           const isDisabled = model.provider_enabled === false;
-          return this._renderModelLibraryItem(model, team, currentModel, isDisabled, {
-            subtitle: model.provider_name ? `${t('供应商')}: ${model.provider_name}` : ''
-          });
+          return this._renderModelLibraryItem(model, group, currentModel, isDisabled, groupCardOptions(group, model));
         }).join('');
         return `
-          <div class="model-library-team model-search-team" data-search-team-id="${escapeHtml(String(team.team_id))}">
-            <div class="model-library-team-header ml-starred-header">
-              <h3>${escapeHtml(team.team_name)}</h3>
-              ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
-              ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
-              <div style="flex:1;"></div>
-              <span class="ml-provider-model-count">${team.models.length} ${t('个结果')}</span>
-            </div>
+          <div class="model-library-team model-search-team" data-search-team-id="${escapeHtml(String(group.searchKey))}">
+            <div class="model-library-team-header ml-starred-header">${groupHeaderInner(group)}</div>
             <div class="model-library-list ml-model-search-list">${items}</div>
           </div>`;
       }).join('');
@@ -364,23 +385,15 @@
       }
 
       // 增量协调分组和卡片，保留未变化的搜索结果节点，避免输入时全列表闪烁重排
-      const groups = [...teamMap.values()];
-      const specs = groups.map(team => {
-        const teamSig = `${team.team_name}|${team.is_personal ? 1 : 0}|${team.is_default ? 1 : 0}|${team.models.length}`;
+      const specs = groups.map(group => {
+        const teamSig = `${group.title}|${group.isAutoRoute ? 1 : 0}|${group.is_personal ? 1 : 0}|${group.is_default ? 1 : 0}|${group.models.length}`;
         return {
-          key: `search-team:${team.team_id}`,
+          key: `search-group:${group.searchKey}`,
           sig: '__search_team_outer__',
           teamSig,
-          team,
           html: () => `
-          <div class="model-library-team model-search-team" data-search-team-id="${escapeHtml(String(team.team_id))}">
-            <div class="model-library-team-header ml-starred-header">
-              <h3>${escapeHtml(team.team_name)}</h3>
-              ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
-              ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
-              <div style="flex:1;"></div>
-              <span class="ml-provider-model-count">${team.models.length} ${t('个结果')}</span>
-            </div>
+          <div class="model-library-team model-search-team" data-search-team-id="${escapeHtml(String(group.searchKey))}">
+            <div class="model-library-team-header ml-starred-header">${groupHeaderInner(group)}</div>
             <div class="model-library-list ml-model-search-list"></div>
           </div>`
         };
@@ -390,28 +403,24 @@
       const resolved = this._mlReconcileList(container, specs);
       for (let i = 0; i < groups.length; i++) {
         const groupEl = resolved[i];
-        const team = groups[i];
+        const group = groups[i];
         if (!groupEl || !groupEl.classList?.contains('model-search-team')) continue;
         if (groupEl._mlTeamHeaderSig !== specs[i].teamSig) {
           const header = groupEl.querySelector('.model-library-team-header');
           if (header) {
-            setHTML(header, `<h3>${escapeHtml(team.team_name)}</h3>
-              ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
-              ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
-              <div style="flex:1;"></div>
-              <span class="ml-provider-model-count">${team.models.length} ${t('个结果')}</span>`);
+            setHTML(header, groupHeaderInner(group));
             groupEl._mlTeamHeaderSig = specs[i].teamSig;
           }
         }
         const listEl = groupEl.querySelector('.model-library-list');
         if (listEl) {
-          const cardSpecs = team.models.map(model => {
+          const cardSpecs = group.models.map(model => {
             const isDisabled = model.provider_enabled === false;
-            const subtitle = model.provider_name ? `${t('供应商')}: ${model.provider_name}` : '';
+            const options = groupCardOptions(group, model);
             return {
               key: `m:${model.model_id || model.id}`,
-              sig: this._mlCardSig(model, team, currentModel, isDisabled, { subtitle }),
-              html: () => this._renderModelLibraryItem(model, team, currentModel, isDisabled, { subtitle })
+              sig: this._mlCardSig(model, group, currentModel, isDisabled, options),
+              html: () => this._renderModelLibraryItem(model, group, currentModel, isDisabled, options)
             };
           });
           this._mlReconcileList(listEl, cardSpecs);
@@ -429,6 +438,7 @@
 
     filterAndRenderModelLibrary() {
       if (!this._libraryData) return;
+      this._renderAutoRouteSection?.();
       if (this.libraryReorderMode && !this._canUseLibraryReorderMode()) {
         this.libraryReorderMode = false;
         this._updateLibraryReorderButtons();
@@ -587,21 +597,25 @@
     _syncLibraryModelSelectionDom() {
       const currentId = this._libraryCurrentModel?.id;
       const hasCurrent = currentId != null && String(currentId) !== '';
-      const container = document.getElementById('modelLibraryContent');
-      if (!container) return;
+      const roots = [document.getElementById('modelLibraryContent'), document.getElementById('autoRouteSection')].filter(Boolean);
+      if (!roots.length) return;
       const nextId = hasCurrent ? String(currentId) : '';
       const cssEscape = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
         ? CSS.escape.bind(CSS)
         : value => String(value).replace(/["\\]/g, '\\$&');
 
-      container.querySelectorAll('.model-library-item.selected').forEach(item => {
-        if (nextId && String(item.dataset.modelId || '') === nextId) return;
-        item.classList.remove('selected');
-      });
+      for (const root of roots) {
+        root.querySelectorAll('.model-library-item.selected').forEach(item => {
+          if (nextId && String(item.dataset.modelId || '') === nextId) return;
+          item.classList.remove('selected');
+        });
+      }
       if (!nextId) return;
-      container.querySelectorAll(`.model-library-item[data-model-id="${cssEscape(nextId)}"]`).forEach(item => {
-        item.classList.add('selected');
-      });
+      for (const root of roots) {
+        root.querySelectorAll(`.model-library-item[data-model-id="${cssEscape(nextId)}"]`).forEach(item => {
+          item.classList.add('selected');
+        });
+      }
     },
 
     _sortPerformanceModels(list, field, direction) {

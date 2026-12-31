@@ -1510,6 +1510,51 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   color: var(--lg-fg);
 }
 
+/* ---------- 自动路由：独立分类面板（位于供应商额度下方，非供应商卡） ---------- */
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-header { margin-block-end: 14px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  padding-inline: 4px;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-heading h3 { flex: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-summary { min-width: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--ml-card-min), 1fr));
+  gap: 12px;
+  padding-inline: 4px;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-section .library-drag-handle { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-empty {
+  padding: 24px 16px;
+  border: 1px dashed var(--lg-glass-border);
+  border-radius: var(--lg-radius-card);
+  color: var(--lg-fg-secondary);
+  text-align: center;
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-empty-inner p { margin: 0 0 12px; font-size: 13px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-empty-inner p:last-child { margin-bottom: 0; }
+@media (max-width: 640px) {
+  :is(#modelLibraryPage, #adminModelLibraryPage) .ml-auto-route-grid { padding-inline: 0; }
+}
+
 .ml-auto-settings {
   display: flex;
   flex-direction: column;

@@ -212,6 +212,9 @@
           }
         }
       }
+      for (const m of this._autoRouteProvider?.models || []) {
+        if (String(m.model_id || m.id) === String(modelId)) m.is_starred = !!starred;
+      }
 
       if (this._libraryGlobalSearchResults?.models) {
         for (const m of this._libraryGlobalSearchResults.models) {
@@ -247,7 +250,8 @@
       let snapshot = null;
       const team = (this._libraryData?.teams || []).find(t => String(t.team_id) === String(teamId));
       const provider = team?.providers?.find(p => String(p.provider_id) === String(providerId));
-      const cached = provider?.models?.find(m => String(m.model_id || m.id) === String(modelId));
+      const cached = provider?.models?.find(m => String(m.model_id || m.id) === String(modelId))
+        || (this._autoRouteProvider?.models || []).find(m => String(m.model_id || m.id) === String(modelId));
       const searched = this._libraryGlobalSearchResults?.models?.find(m =>
         String(m.model_id || m.id) === String(modelId)
         && String(m.team_id || teamId) === String(teamId)
