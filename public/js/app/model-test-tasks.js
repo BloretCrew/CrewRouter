@@ -78,7 +78,7 @@
     if (!parent || !root) return;
     const visible = [...jobs.values()].filter(job => active(job) || !dismissed.has(job.id));
     const ordered = [...visible.filter(active), ...visible.filter(job => !active(job))];
-    setHTML(root, `${syncError ? `<div class="trace-error" role="status">${escapeHtml(tr('状态暂不可用'))}：${escapeHtml(syncError)}</div>` : ''}${ordered.map(job => {
+    const html = `${syncError ? `<div class="trace-error" role="status">${escapeHtml(tr('状态暂不可用'))}：${escapeHtml(syncError)}</div>` : ''}${ordered.map(job => {
       const { results, passed, failed } = resultSummary(job);
       const finished = !active(job);
       return `<article class="blora-card session-task-bar model-test-task" data-variant="flat" data-status="${escapeHtml(job.status)}" aria-live="polite">
@@ -91,11 +91,17 @@
           ${button('openModelTestTask', finished ? '查看结果' : '查看进度', finished && results.length ? 'primary' : 'secondary', job.id)}
           ${active(job) ? button('cancelModelTestTask', '取消测试', 'secondary', job.id) : button('dismissModelTestTask', '关闭通知', 'secondary', job.id)}
         </div></article>`;
-    }).join('')}`);
+    }).join('')}`;
+    const changed = root._crTaskBarHtml !== html;
+    if (changed) {
+      root._crTaskBarHtml = html;
+      setHTML(root, html);
+    }
     root.hidden = !root.childElementCount;
     parent.style.display = (root.childElementCount
       || document.getElementById('modelTraceTaskBar')?.childElementCount
       || document.getElementById('sessionSummaryTaskBar')?.childElementCount) ? '' : 'none';
+    if (changed) window.CrewRouterLiquid?.requestScan?.(root);
   }
 
   function announceCompletion(job, previous) {

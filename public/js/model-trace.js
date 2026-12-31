@@ -20,9 +20,10 @@ const tr = (text) => window.t ? window.t(text) : text;
 const esc = (value) => window.escapeHtml(String(value ?? ''));
 const lastHtmlByNode = new WeakMap();
 const put = (node, content) => {
-  if (lastHtmlByNode.get(node) === content) return;
+  if (lastHtmlByNode.get(node) === content) return false;
   lastHtmlByNode.set(node, content);
   window.setHTML(node, content);
+  return true;
 };
 const active = (job) => ['pending', 'running'].includes(job.status);
 const states = { pending: tr('等待执行'), running: tr('正在检测模型指纹'), completed: tr('检测完成'), partial: tr('部分有效'), failed: tr('检测失败'), canceled: tr('已取消'), interrupted: tr('执行中断') };
@@ -157,8 +158,8 @@ function taskHTML(job) {
   const family = families.reduce((best, entry) => !best || Number(entry.probability) > Number(best.probability) ? entry : best, null);
   const percent = (value) => value != null && Number.isFinite(Number(value)) ? `${(Number(value) * 100).toFixed(2)}%` : '—';
   const familyName = result?.family_prediction_name || family?.display_name || family?.name || family?.family || result?.family_prediction;
-  const attribution = result ? `<p>${esc(tr('家族归因'))}：${esc(familyName || '—')} · ${percent(result.family_probability ?? family?.probability)}<br>${esc(tr('最近候选'))}：${esc(best(job) || result.prediction_name || result.prediction || '—')} · ${percent(first?.probability ?? result.probability)} (${esc(tr('候选库内概率'))})</p>` : '';
-  return `<article class="blora-card trace-task" data-variant="flat"><div><strong>${esc(tr(states[job.status] || job.status))}</strong><p class="trace-task-model">${taskIcon}<span>${esc(label(job))}</span></p><small>${esc(usage(job))}</small>${attribution}</div><div class="trace-actions">${button('view', active(job) ? t('查看进度') : t('查看结果'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('dismiss', t('关闭通知'), `data-job-id="${esc(job.id)}"`)}</div></article>`;
+  const attribution = result ? `<p class="trace-task-attribution">${esc(tr('家族归因'))}：${esc(familyName || '—')} · ${percent(result.family_probability ?? family?.probability)}<br>${esc(tr('最近候选'))}：${esc(best(job) || result.prediction_name || result.prediction || '—')} · ${percent(first?.probability ?? result.probability)} (${esc(tr('候选库内概率'))})</p>` : '';
+  return `<article class="blora-card trace-task" data-variant="flat"><div class="trace-task__body"><strong>${esc(tr(states[job.status] || job.status))}</strong><p class="trace-task-model">${taskIcon}<span>${esc(label(job))}</span></p><small>${esc(usage(job))}</small>${attribution}</div><div class="trace-actions">${button('view', active(job) ? t('查看进度') : t('查看结果'), `data-job-id="${esc(job.id)}"`)}${active(job) ? button('cancel', t('取消检测'), `data-job-id="${esc(job.id)}"`) : button('dismiss', t('关闭通知'), `data-job-id="${esc(job.id)}"`)}</div></article>`;
 }
 function usageTiles(job) {
   return [
@@ -189,7 +190,7 @@ function loadingHTML(label) {
 function updateBar() {
   const root = document.getElementById('modelTraceTaskBar');
   if (root) {
-    put(root, `${syncError ? `<div class="trace-error" role="status">${esc(tr('状态暂不可用'))}：${esc(syncError)} ${button('sync', t('重新查询'))}</div>` : ''}${[...jobs.values()].filter(job => active(job) || !dismissed.has(String(job.id))).map(taskHTML).join('')}`);
+    const changed = put(root, `${syncError ? `<div class="trace-error" role="status">${esc(tr('状态暂不可用'))}：${esc(syncError)} ${button('sync', t('重新查询'))}</div>` : ''}${[...jobs.values()].filter(job => active(job) || !dismissed.has(String(job.id))).map(taskHTML).join('')}`);
     const hidden = !root.childElementCount;
     if (root.hidden !== hidden) root.hidden = hidden;
     const parent = document.getElementById('modelLibraryTaskBar');
@@ -199,6 +200,7 @@ function updateBar() {
         || document.getElementById('modelTestTaskBar')?.childElementCount) ? '' : 'none';
       if (parent.style.display !== nextDisplay) parent.style.display = nextDisplay;
     }
+    if (changed) window.CrewRouterLiquid?.requestScan?.(root);
   }
   updateLatest();
 }

@@ -338,6 +338,7 @@
       '.blora-tooltip__bubble',
       '.app-toast',
       '.cr-pn-bubble',
+      '#modelLibraryTaskBar :is(.trace-task, .session-task-bar)',
     ].join(', ')],
   ];
   let serial = 0;

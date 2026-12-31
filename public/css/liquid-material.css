@@ -570,6 +570,28 @@
   box-shadow: var(--g-depth), var(--shadow-win);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
+/* Background job notices at the top of the model library (session summary,
+ * model tests, fingerprint trace) are notification cards, not paper content:
+ * they share the toast glass recipe and register as live lenses. */
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) #modelLibraryTaskBar :is(.trace-task, .session-task-bar) {
+  isolation: isolate;
+  border: 0;
+  border-radius: 22px;
+  background: var(--g-tint-menu);
+  background-image: none;
+  box-shadow: var(--g-depth), var(--shadow-float);
+  -webkit-backdrop-filter: var(--g-fallback-menu);
+  backdrop-filter: var(--lens, var(--g-fallback-menu));
+}
+:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(#modelLibraryPage, #adminModelLibraryPage) #modelLibraryTaskBar :is(.trace-task, .session-task-bar),
+:root[data-skin="liquid"][data-translucency="off"] :is(#modelLibraryPage, #adminModelLibraryPage) #modelLibraryTaskBar :is(.trace-task, .session-task-bar),
+:root[data-skin="liquid"] .page:not(.active) :is(#modelLibraryPage, #adminModelLibraryPage) #modelLibraryTaskBar :is(.trace-task, .session-task-bar) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(#modelLibraryPage, #adminModelLibraryPage) #modelLibraryTaskBar :is(.trace-task, .session-task-bar) {
+  background-color: var(--sheet) !important;
+}
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 18px 24px; }
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .quota-analysis .blora-button) {
   min-height: 30px; border: 0; border-radius: 999px; background: var(--hover); color: var(--lg-fg); box-shadow: none;

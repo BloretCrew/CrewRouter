@@ -199,6 +199,7 @@
             <span class="session-task-bar__text">${t('正在生成会话总结...')}<small>${t('可离开此页，完成后在此查看')}</small></span>
             ${sessionKey ? `<button type="button" class="blora-button" onclick="app.openSessionSummaryModal('${this._jsString(sessionKey)}')" data-variant="secondary" data-size="sm">${t('查看总结')}</button>` : ''}
           </div>`);
+        window.CrewRouterLiquid?.requestScan?.(bar);
         return;
       }
       if (state === 'done') {
@@ -221,6 +222,7 @@
               <button type="button" class="blora-button" onclick="app.copySessionSummary('${this._jsString(sessionKey)}')" data-variant="secondary" data-size="sm">${t('复制')}</button>
             </div>
           </div>`);
+        window.CrewRouterLiquid?.requestScan?.(bar);
         return;
       }
     },

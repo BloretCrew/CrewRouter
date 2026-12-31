@@ -35,7 +35,7 @@ for (const name of pages) {
     ['theme-runtime.js', /theme-runtime\.js\?v=([^"']+)/, 'cr-liquid-52'],
     ['liquid-optics.js', /liquid-optics\.js\?v=([^"']+)/, 'cr-liquid-52'],
     ['liquid-switch.js', /liquid-switch\.js\?v=([^"']+)/, 'cr-liquid-52'],
-    ['liquid-glass.js', /liquid-glass\.js\?v=([^"']+)/, 'cr-liquid-56'],
+    ['liquid-glass.js', /liquid-glass\.js\?v=([^"']+)/, 'cr-liquid-57'],
     ['liquid-glass.css', /liquid-glass\.css\?v=([^"']+)/, null],
     ['liquid-material.css', /liquid-material\.css\?v=([^"']+)/, null],
   ]) {
