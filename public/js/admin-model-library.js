@@ -255,7 +255,7 @@
         </section>
         <section class="ml-model-quota-section aml-quota-overview" data-liquid-surface="panel" aria-label="${html(tr('供应商额度'))}" data-quota-section style="display:block;">
           <div class="ml-model-quota-section-header">
-            <div><h3>${html(tr('供应商额度'))}</h3></div>
+            <div class="ml-model-quota-title" role="button" tabindex="0" aria-expanded="true" data-action="toggle-quota-section" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"><span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span><h3>${html(tr('供应商额度'))}</h3></div>
             <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html(tr('刷新额度'))}" aria-label="${html(tr('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
           </div>
           <div class="ml-model-quota-grid" data-quota-grid data-blora-state="loading"><p class="ml-model-quota-empty-note">${html(tr('正在加载供应商额度...'))}</p></div>
@@ -1202,6 +1202,13 @@
         else if (action === 'quota-provider') { await this.app.checkProviderQuota(id); }
         else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
         else if (action === 'refresh-quotas') await this.refreshProviderQuota();
+        else if (action === 'toggle-quota-section') {
+          const section = control.closest('.ml-model-quota-section');
+          if (section) {
+            const collapsed = section.classList.toggle('collapsed');
+            control.setAttribute('aria-expanded', String(!collapsed));
+          }
+        }
         else if (action === 'toggle-provider') {
           if (this._toggleLock) { this.syncProviderSwitches(); return; }
           if (this.teamId && this.canManageTeams()) {

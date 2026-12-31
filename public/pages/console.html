@@ -78,7 +78,7 @@
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-53">
   <link rel="stylesheet" href="/css/popup-notices.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/notifications.css?v=notifications-glass-20261231b">
-  <link rel="stylesheet" href="/css/model-library-console.css?v=auto-route-simple-header-20261231a">
+  <link rel="stylesheet" href="/css/model-library-console.css?v=ml-section-collapse-20270101a">
   <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-4">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
@@ -341,7 +341,8 @@
         <!-- 供应商额度概览 -->
         <div id="providerQuotaSection" class="ml-model-quota-section" data-liquid-surface="panel" style="display:none;">
           <div class="ml-model-quota-section-header">
-            <div>
+            <div class="ml-model-quota-title" role="button" tabindex="0" aria-expanded="true" onclick="app.toggleModelLibrarySection(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();app.toggleModelLibrarySection(this);}">
+              <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <h3><span data-i18n="供应商额度">供应商额度</span></h3>
             </div>
             <button type="button" id="providerQuotaRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshProviderQuota()" title="刷新额度" data-i18n-title="刷新额度" aria-label="刷新额度" data-i18n-aria-label="刷新额度"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
@@ -352,7 +353,10 @@
         <!-- 自动路由：独立分类，位于供应商额度下方（不作为单独供应商挂在 Team 下） -->
         <section id="autoRouteSection" class="ml-model-quota-section ml-auto-route-section" data-liquid-surface="panel" aria-labelledby="autoRouteSectionTitle" style="display:none;">
           <div class="ml-model-quota-section-header ml-auto-route-header">
-            <div><h3 id="autoRouteSectionTitle"><span data-i18n="自动路由">自动路由</span></h3></div>
+            <div class="ml-model-quota-title" role="button" tabindex="0" aria-expanded="true" onclick="app.toggleModelLibrarySection(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();app.toggleModelLibrarySection(this);}">
+              <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+              <h3 id="autoRouteSectionTitle"><span data-i18n="自动路由">自动路由</span></h3>
+            </div>
             <div class="ml-auto-route-actions" style="display:flex;flex:none;align-items:center;gap:8px;">
               <button type="button" id="autoRouteRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshAutoRoute(this)" title="刷新" data-i18n-title="刷新" aria-label="刷新" data-i18n-aria-label="刷新"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
               <button type="button" class="blora-button ml-auto-system-summary__settings ml-auto-route-settings" data-variant="secondary" data-size="sm" onclick="app.openAutoSystemSettings()">
@@ -3259,11 +3263,11 @@
   <script src="/js/app/model-library-02-order.js?v=ml-perf-20261225a" defer></script>
   <script src="/js/app/model-library-03-quota.js?v=ml-perf-20261225a" defer></script>
   <script src="/js/app/model-library-04-render.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/model-library-04-render-1.js?v=auto-route-simple-header-20261231a" defer></script>
+  <script src="/js/app/model-library-04-render-1.js?v=ml-section-collapse-20270101a" defer></script>
   <script src="/js/shared/benchmark-rankings.js?v=ui-polish-20261219" defer></script>
   <script src="/js/app/model-library-04-render-2.js?v=ml-name-tip-20261231a" defer></script>
   <script src="/js/app/model-library-04-render-3.js?v=ml-perf-20261225a" defer></script>
-  <script src="/js/app/model-library-05-provider-key-picker.js?v=ml-auto-20261230a" defer></script>
+  <script src="/js/app/model-library-05-provider-key-picker.js?v=ml-section-collapse-20270101a" defer></script>
   <script src="/js/app/model-library-06-key-binding.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/model-library-07-sticky-selection.js?v=model-card-click-20261222d" defer></script>
   <script src="/js/app/model-library-08-batch-bind.js?v=model-series-icons-20261219d" defer></script>

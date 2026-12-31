@@ -247,7 +247,10 @@
     _autoRouteSectionMarkup() {
       return `<section id="autoRouteSection" class="ml-model-quota-section ml-auto-route-section" data-liquid-surface="panel" aria-labelledby="autoRouteSectionTitle" style="display:none;">
           <div class="ml-model-quota-section-header ml-auto-route-header">
-            <div><h3 id="autoRouteSectionTitle"><span data-i18n="自动路由">${escapeHtml(t('自动路由'))}</span></h3></div>
+            <div class="ml-model-quota-title" role="button" tabindex="0" aria-expanded="true" onclick="app.toggleModelLibrarySection(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();app.toggleModelLibrarySection(this);}">
+              <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+              <h3 id="autoRouteSectionTitle"><span data-i18n="自动路由">${escapeHtml(t('自动路由'))}</span></h3>
+            </div>
             <div class="ml-auto-route-actions" style="display:flex;flex:none;align-items:center;gap:8px;">
               <button type="button" id="autoRouteRefreshBtn" class="ml-model-quota-refresh" onclick="app.refreshAutoRoute(this)" title="${escapeHtml(t('刷新'))}" aria-label="${escapeHtml(t('刷新'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span class="ml-loading-spinner sm" aria-hidden="true"></span></button>
               <button type="button" class="blora-button ml-auto-system-summary__settings ml-auto-route-settings" data-variant="secondary" data-size="sm" onclick="app.openAutoSystemSettings()">

@@ -980,6 +980,19 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 14px; padding-inline: 4px; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header h3 { margin: 0; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section-header p { margin: 2px 0 0; color: var(--lg-fg-secondary); font-size: 12.5px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: var(--lg-radius-pill);
+}
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-title:hover .ml-collapse-icon { background: var(--lg-chip-bg); color: var(--lg-fg); }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-title:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section.collapsed .ml-model-quota-section-header { margin-block-end: 0; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section.collapsed > :not(.ml-model-quota-section-header) { display: none !important; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-section.collapsed .ml-model-quota-title .ml-collapse-icon { transform: rotate(-90deg); }
 :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-refresh {
   display: inline-grid;
   flex: none;

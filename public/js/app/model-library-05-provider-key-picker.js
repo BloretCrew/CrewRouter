@@ -431,6 +431,16 @@
       else this._collapseLibrarySection(teamEl, 'team');
     },
 
+    toggleModelLibrarySection(trigger) {
+      const section = trigger?.closest?.('.ml-model-quota-section');
+      if (!section) return;
+      const collapsed = section.classList.toggle('collapsed');
+      trigger.setAttribute('aria-expanded', String(!collapsed));
+      section.querySelectorAll('.ml-model-quota-title').forEach(el => {
+        if (el !== trigger) el.setAttribute('aria-expanded', String(!collapsed));
+      });
+    },
+
     _findLibraryTeamProvider(teamId, providerId) {
       const team = (this._libraryData?.teams || []).find(t => String(t.team_id) === String(teamId));
       const provider = team?.providers?.find(p => String(p.provider_id) === String(providerId));
