@@ -719,7 +719,7 @@
               </label>
             </div>
             ${state.error ? `<div class="sc-inline-error">${esc(state.error)}</div>` : ''}
-            <section class="sc-content" id="scGridHost">${contentHtml}</section>
+            <section class="sc-content" id="scGridHost" data-liquid-surface="panel">${contentHtml}</section>
             ${state.selectMode ? '' : `<button type="button" class="sc-fab" title="${esc(t('新建快捷指令'))}" aria-label="${esc(t('新建快捷指令'))}" onclick="app.openShortcutEditor(null)">${PLUS_SVG}</button>`}
             ${selectBar}
           </main>

@@ -67,10 +67,10 @@
     @media (prefers-reduced-motion: reduce) { .cr-console-loading__bar::after { animation: none; } }
   </style>
   <script src="/js/console-startup.js?v=console-perf-20261227a"></script>
-  <script src="/js/shell/templates.js?v=task-bar-glass-20261231a"></script>
-  <link rel="stylesheet" data-cr-css-group="shared" href="/css/shell-shared.min.css?v=task-bar-glass-20261231a">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-glass.css?v=task-bar-glass-20261231a">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-material.css?v=task-bar-glass-20261231a">
+  <script src="/js/shell/templates.js?v=shortcuts-notif-glass-20261231a"></script>
+  <link rel="stylesheet" data-cr-css-group="shared" href="/css/shell-shared.min.css?v=shortcuts-notif-glass-20261231a">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-glass.css?v=shortcuts-notif-glass-20261231a">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" data-cr-css-group="shared" href="/css/liquid-material.css?v=shortcuts-notif-glass-20261231a">
   <script>
     (function () {
       var scope = 'personal';
@@ -86,7 +86,7 @@
         }
       } catch (e) {}
       window.__CR_INITIAL_SCOPE__ = scope;
-      var groupCss = { personal: ["  <link rel=\"stylesheet\" data-cr-css-group=\"personal\" href=\"/css/shell-personal.min.css?v=task-bar-glass-20261231a\">"], team: ["  <link rel=\"stylesheet\" data-cr-css-group=\"team\" href=\"/css/shell-team.min.css?v=task-bar-glass-20261231a\">"] };
+      var groupCss = { personal: ["  <link rel=\"stylesheet\" data-cr-css-group=\"personal\" href=\"/css/shell-personal.min.css?v=shortcuts-notif-glass-20261231a\">"], team: ["  <link rel=\"stylesheet\" data-cr-css-group=\"team\" href=\"/css/shell-team.min.css?v=shortcuts-notif-glass-20261231a\">"] };
       document.write((groupCss[scope] || []).join(''));
     }());
   </script>
@@ -228,9 +228,9 @@
 </nav>
 </div>
   <div id="crScopeModals"></div>
-  <script src="/js/shell/bundles.js?v=task-bar-glass-20261231a"></script>
-  <script src="/js/shell/early.js?v=task-bar-glass-20261231a"></script>
-  <script type="module" src="/js/model-trace.js?v=task-bar-glass-20261231a"></script>
+  <script src="/js/shell/bundles.js?v=shortcuts-notif-glass-20261231a"></script>
+  <script src="/js/shell/early.js?v=shortcuts-notif-glass-20261231a"></script>
+  <script type="module" src="/js/model-trace.js?v=shortcuts-notif-glass-20261231a"></script>
   <script>
     (function () {
       function apply() { if (window.I18N) I18N.applyDom(); }

@@ -1472,7 +1472,7 @@
       if (!editor) return '';
       const category = editor.libraryCategory || 'all';
       const isInfo = editor.tab === 'info';
-      return `<aside class="sc-editor-panel${editor.panelMobileOpen ? ' is-mobile-open' : ''}">
+      return `<aside class="sc-editor-panel${editor.panelMobileOpen ? ' is-mobile-open' : ''}" data-liquid-surface="panel">
         <div class="sc-panel-head">
           <div class="sc-panel-seg" role="group" aria-label="${esc(t('面板'))}" data-liquid-droplet="horizontal">
             <button type="button" class="${!isInfo ? 'is-active' : ''}" aria-pressed="${!isInfo ? 'true' : 'false'}" title="${esc(t('操作库'))}" aria-label="${esc(t('操作库'))}" onclick="app._scSetEditorTab('library')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 8h9M7.5 12h9M7.5 16h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
@@ -1597,7 +1597,7 @@
           </header>
           <div class="sc-editor-error" id="scEditorError" role="alert"${editor.error ? '' : ' hidden'}>${esc(editor.error || '')}</div>
           <div class="sc-editor-body">
-            <main class="sc-editor-canvas">
+            <main class="sc-editor-canvas" data-liquid-surface="panel">
               <div class="sc-canvas-inner">
                 <div class="sc-comment-card">
                   <div class="sc-comment-card__head">

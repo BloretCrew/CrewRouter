@@ -424,7 +424,7 @@ async function main() {
   assert.ok(appHtml.includes(`/js/shell/bundles.js?v=${shellVersion}`), `app.html bundles.js 版本应为 ${shellVersion}`);
   assert.ok(appHtml.includes(`/js/shell/early.js?v=${shellVersion}`), `app.html early.js 版本应为 ${shellVersion}`);
   assert.ok(!appHtml.includes('admin-lazy-team-20261228a') || shellVersion !== 'admin-lazy-team-20261228b', 'app.html 不应残留旧版 shell 版本号');
-  assert.ok(consoleHtml.includes('shortcuts.css?v=shortcuts-autosave-20261229a'), 'console.html 应引用新的快捷指令样式版本');
+  assert.ok(consoleHtml.includes('shortcuts.css?v=shortcuts-glass-20261231a'), 'console.html 应引用新的快捷指令样式版本');
   assert.ok(templatesJs.includes(`/js/app/shortcuts-00-core.js?v=${shellVersion}`), 'templates.js 快捷指令脚本版本应与单壳版本一致');
 
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'shortcuts-liquid-chrome-'));

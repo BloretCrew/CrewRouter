@@ -58,28 +58,36 @@
 }
 
 .cr-notifications-dialog .notifications-modal-body {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   max-height: min(68vh, 620px);
+  overflow: hidden;
+  padding: 2px 2px 4px;
+}
+
+/* 列表独立滚动，工具栏留在玻璃面板内，不再用实色 sticky 条 */
+.cr-notifications-dialog #notificationsList {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 2px 6px;
+  padding: 2px;
 }
 
 .notifications-toolbar {
-  position: sticky;
-  top: -4px;
-  z-index: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 12px;
-  padding: 8px 4px 10px;
-  margin: -4px -2px 0;
-  background: color-mix(in srgb, var(--background, #fff) 88%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 72%, transparent);
+  padding: 2px 4px 10px;
+  margin: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--lg-divider, var(--border, #cbd5e1));
 }
 
 .notifications-tabs {
@@ -88,7 +96,8 @@
   gap: 4px;
   padding: 3px;
   border-radius: 999px;
-  background: var(--muted, rgba(148, 163, 184, 0.14));
+  background: var(--field, var(--muted, rgba(148, 163, 184, 0.14)));
+  box-shadow: inset 0 1px 2px var(--line, transparent);
 }
 
 .notifications-tab {
@@ -100,7 +109,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--muted-foreground, #64748b);
+  color: var(--lg-fg-secondary, var(--muted-foreground, #64748b));
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -108,13 +117,13 @@
 }
 
 .notifications-tab:hover {
-  color: var(--foreground, #111827);
+  color: var(--lg-fg, var(--foreground, #111827));
 }
 
 .notifications-tab.is-active {
-  background: var(--card, #fff);
-  color: var(--foreground, #111827);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  background: var(--selection-glass, var(--card, #fff));
+  color: var(--lg-fg, var(--foreground, #111827));
+  box-shadow: var(--selection-glass-shadow, 0 2px 8px rgba(15, 23, 42, 0.12));
 }
 
 .notifications-tab-count {
@@ -122,7 +131,7 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground, #111827) 8%, transparent);
+  background: color-mix(in srgb, var(--lg-fg, var(--foreground, #111827)) 8%, transparent);
   color: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -131,8 +140,8 @@
 }
 
 .notifications-tab.is-active .notifications-tab-count {
-  background: color-mix(in srgb, var(--primary, #1456f0) 14%, transparent);
-  color: var(--primary, #1456f0);
+  background: var(--accent-soft, color-mix(in srgb, var(--primary, #1456f0) 14%, transparent));
+  color: var(--accent-ink, var(--primary, #1456f0));
 }
 
 .notifications-toolbar-actions {
@@ -143,7 +152,7 @@
 }
 
 .notifications-unread-summary {
-  color: var(--muted-foreground, #64748b);
+  color: var(--lg-fg-secondary, var(--muted-foreground, #64748b));
   font-size: 12px;
   font-weight: 600;
 }
@@ -173,20 +182,24 @@
   display: grid;
   gap: 8px;
   padding: 14px 16px 13px;
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 78%, transparent);
-  border-radius: 16px;
-  background: var(--card, #fff);
-  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  border: 0;
+  border-radius: var(--lg-radius-group, 16px);
+  background: var(--lg-inset-surface, var(--card, #fff));
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-control, 0 0 0 0.5px var(--border, #cbd5e1)));
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .notification-card:hover {
-  border-color: color-mix(in srgb, var(--primary, #1456f0) 28%, var(--border, #cbd5e1));
+  background: var(--lg-inset-hover, var(--field, #f8fafc));
 }
 
 .notification-card.is-unread {
-  border-color: color-mix(in srgb, var(--primary, #1456f0) 34%, var(--border, #cbd5e1) 66%);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--primary, #1456f0) 5%, var(--card, #fff)), var(--card, #fff));
-  box-shadow: inset 3px 0 0 var(--primary, #1456f0), 0 8px 22px -18px color-mix(in srgb, var(--primary, #1456f0) 48%, transparent);
+  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 88%, var(--lg-accent, var(--primary, #1456f0)) 12%);
+  box-shadow: inset 3px 0 0 var(--lg-accent, var(--primary, #1456f0)), var(--lg-inset-rim, var(--lg-shadow-control, none));
+}
+
+.notification-card.is-unread:hover {
+  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 82%, var(--lg-accent, var(--primary, #1456f0)) 18%);
 }
 
 .notification-card.is-read {
@@ -206,33 +219,33 @@
   height: 34px;
   flex: none;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--primary, #1456f0) 12%, transparent);
-  color: var(--primary, #1456f0);
+  background: var(--lg-accent-tint, color-mix(in srgb, var(--primary, #1456f0) 12%, transparent));
+  color: var(--lg-accent-ink, var(--primary, #1456f0));
 }
 
 .notification-icon--amber {
-  background: color-mix(in srgb, #d97706 14%, transparent);
-  color: #b45309;
+  background: color-mix(in oklch, var(--lg-orange, #d97706) 16%, transparent);
+  color: var(--lg-orange-ink, #b45309);
 }
 
 .notification-icon--red {
-  background: color-mix(in srgb, #dc2626 13%, transparent);
-  color: #b91c1c;
+  background: color-mix(in oklch, var(--lg-red, #dc2626) 14%, transparent);
+  color: var(--lg-red-ink, #b91c1c);
 }
 
 .notification-icon--violet {
-  background: color-mix(in srgb, #7c3aed 13%, transparent);
-  color: #6d28d9;
+  background: color-mix(in oklch, var(--lg-purple, #7c3aed) 14%, transparent);
+  color: var(--lg-purple-ink, #6d28d9);
 }
 
 .notification-icon--cyan {
-  background: color-mix(in srgb, #0891b2 13%, transparent);
-  color: #0e7490;
+  background: color-mix(in oklch, var(--lg-cyan, #0891b2) 14%, transparent);
+  color: var(--lg-cyan-ink, #0e7490);
 }
 
 .notification-icon--green {
-  background: color-mix(in srgb, #16a34a 13%, transparent);
-  color: #15803d;
+  background: color-mix(in oklch, var(--lg-green, #16a34a) 14%, transparent);
+  color: var(--lg-green-ink, #15803d);
 }
 
 .notification-heading {
@@ -242,7 +255,7 @@
 
 .notification-title {
   display: block;
-  color: var(--foreground, #111827);
+  color: var(--lg-fg, var(--foreground, #111827));
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.45;
@@ -263,39 +276,39 @@
   min-height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--primary, #1456f0) 9%, transparent);
-  color: var(--primary, #1456f0);
+  background: var(--lg-accent-tint, color-mix(in srgb, var(--primary, #1456f0) 9%, transparent));
+  color: var(--lg-accent-ink, var(--primary, #1456f0));
   font-size: 11px;
   font-weight: 700;
 }
 
 .notification-type-pill.is-amber {
-  background: color-mix(in srgb, #d97706 11%, transparent);
-  color: #b45309;
+  background: color-mix(in oklch, var(--lg-orange, #d97706) 14%, transparent);
+  color: var(--lg-orange-ink, #b45309);
 }
 
 .notification-type-pill.is-red {
-  background: color-mix(in srgb, #dc2626 10%, transparent);
-  color: #b91c1c;
+  background: color-mix(in oklch, var(--lg-red, #dc2626) 12%, transparent);
+  color: var(--lg-red-ink, #b91c1c);
 }
 
 .notification-type-pill.is-violet {
-  background: color-mix(in srgb, #7c3aed 10%, transparent);
-  color: #6d28d9;
+  background: color-mix(in oklch, var(--lg-purple, #7c3aed) 12%, transparent);
+  color: var(--lg-purple-ink, #6d28d9);
 }
 
 .notification-type-pill.is-cyan {
-  background: color-mix(in srgb, #0891b2 10%, transparent);
-  color: #0e7490;
+  background: color-mix(in oklch, var(--lg-cyan, #0891b2) 12%, transparent);
+  color: var(--lg-cyan-ink, #0e7490);
 }
 
 .notification-type-pill.is-green {
-  background: color-mix(in srgb, #16a34a 10%, transparent);
-  color: #15803d;
+  background: color-mix(in oklch, var(--lg-green, #16a34a) 12%, transparent);
+  color: var(--lg-green-ink, #15803d);
 }
 
 .notification-time {
-  color: var(--muted-foreground, #64748b);
+  color: var(--lg-fg-secondary, var(--muted-foreground, #64748b));
   font-size: 11.5px;
   white-space: nowrap;
 }
@@ -306,8 +319,8 @@
   margin-top: 4px;
   flex: none;
   border-radius: 50%;
-  background: var(--primary, #1456f0);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary, #1456f0) 14%, transparent);
+  background: var(--lg-accent, var(--primary, #1456f0));
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--lg-accent, var(--primary, #1456f0)) 16%, transparent);
 }
 
 .notification-card.is-read .notification-unread-dot {
@@ -322,14 +335,14 @@
 
 .notification-body-text {
   margin: 0;
-  color: var(--muted-foreground, #475569);
+  color: var(--lg-fg-secondary, var(--muted-foreground, #475569));
   font-size: 12.5px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
 .notification-card.is-unread .notification-body-text {
-  color: var(--foreground, #334155);
+  color: var(--lg-fg, var(--foreground, #334155));
 }
 
 .notification-actions {
@@ -364,18 +377,18 @@
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--primary, #1456f0) 10%, transparent);
-  color: var(--primary, #1456f0);
+  background: var(--lg-accent-tint, color-mix(in srgb, var(--primary, #1456f0) 10%, transparent));
+  color: var(--lg-accent-ink, var(--primary, #1456f0));
 }
 
 .notifications-empty strong {
-  color: var(--foreground, #111827);
+  color: var(--lg-fg, var(--foreground, #111827));
   font-size: 14px;
 }
 
 .notifications-empty p {
   margin: 0;
-  color: var(--muted-foreground, #64748b);
+  color: var(--lg-fg-secondary, var(--muted-foreground, #64748b));
   font-size: 12px;
   line-height: 1.5;
 }
@@ -386,15 +399,15 @@
   justify-content: center;
   gap: 9px;
   padding: 32px 12px;
-  color: var(--muted-foreground, #64748b);
+  color: var(--lg-fg-secondary, var(--muted-foreground, #64748b));
   font-size: 12.5px;
 }
 
 .notifications-loading__spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid color-mix(in srgb, var(--primary, #1456f0) 20%, transparent);
-  border-top-color: var(--primary, #1456f0);
+  border: 2px solid color-mix(in oklch, var(--lg-accent, var(--primary, #1456f0)) 22%, transparent);
+  border-top-color: var(--lg-accent, var(--primary, #1456f0));
   border-radius: 50%;
   animation: cr-notification-spin 0.8s linear infinite;
 }
@@ -501,8 +514,8 @@
   border-radius: 10px;
   font-size: 11.5px;
   line-height: 1.2;
-  background: color-mix(in srgb, var(--primary, #1456f0) 9%, transparent);
-  color: var(--primary, #1456f0);
+  background: var(--lg-accent-tint, color-mix(in srgb, var(--primary, #1456f0) 9%, transparent));
+  color: var(--lg-accent-ink, var(--primary, #1456f0));
 }
 
 .notification-digest-chip strong {
@@ -511,10 +524,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.notification-digest-chip.is-amber { background: color-mix(in srgb, #d97706 11%, transparent); color: #b45309; }
-.notification-digest-chip.is-red { background: color-mix(in srgb, #dc2626 10%, transparent); color: #b91c1c; }
-.notification-digest-chip.is-green { background: color-mix(in srgb, #16a34a 10%, transparent); color: #15803d; }
-.notification-digest-chip.is-blue { background: color-mix(in srgb, var(--primary, #1456f0) 9%, transparent); color: var(--primary, #1456f0); }
+.notification-digest-chip.is-amber { background: color-mix(in oklch, var(--lg-orange, #d97706) 14%, transparent); color: var(--lg-orange-ink, #b45309); }
+.notification-digest-chip.is-red { background: color-mix(in oklch, var(--lg-red, #dc2626) 12%, transparent); color: var(--lg-red-ink, #b91c1c); }
+.notification-digest-chip.is-green { background: color-mix(in oklch, var(--lg-green, #16a34a) 12%, transparent); color: var(--lg-green-ink, #15803d); }
+.notification-digest-chip.is-blue { background: var(--lg-accent-tint, color-mix(in srgb, var(--primary, #1456f0) 9%, transparent)); color: var(--lg-accent-ink, var(--primary, #1456f0)); }
 
 .notification-digest-details {
   display: grid;
@@ -522,9 +535,10 @@
   margin: 0;
   padding: 9px 11px;
   list-style: none;
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 62%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--muted, #f1f5f9) 40%, transparent);
+  border: 0;
+  border-radius: var(--lg-radius-field, 12px);
+  background: color-mix(in oklch, var(--lg-inset-surface, var(--card, #fff)) 60%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--lg-divider, var(--border, #cbd5e1));
 }
 
 .notification-digest-detail {

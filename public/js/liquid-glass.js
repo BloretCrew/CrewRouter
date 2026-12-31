@@ -235,6 +235,7 @@
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
   const PAGE_PANELS = [
     '.lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"])',
+    '.lg-page.active :is(.sc-content, .sc-editor-canvas, .sc-editor-panel)[data-liquid-surface="panel"]',
     '.lg-page.active :is([data-liquid-surface="empty"], .model-library-empty)',
     '.lg-page.active.blora-agent-page :is(.ba-history, .ba-main)',
     ':is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap',
@@ -339,6 +340,8 @@
       '.app-toast',
       '.cr-pn-bubble',
       '#modelLibraryTaskBar :is(.trace-task, .session-task-bar)',
+      '.sc-fab',
+      '.sc-select-bar',
     ].join(', ')],
   ];
   let serial = 0;

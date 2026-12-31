@@ -439,6 +439,16 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
   backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
+/* My upstream / team models tables are glass boards: their sticky action
+ * column uses the dense translucent tint instead of an opaque white sheet. */
+:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right),
+:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table thead :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right),
+:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table tbody tr:hover :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
+  background: var(--g-tint-menu-dense);
+}
+:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table tbody tr:has(> .blora-table-select-col input:checked) :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
+  background: color-mix(in oklch, var(--g-tint-menu-dense) 82%, var(--lg-accent) 18%);
+}
 /* Quiet inner cards and lists across the console/admin. Imitate the tint
  * and fine rim of the stats cards; reserve optics for the outer board. */
 :root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage, #statsPage, #adminStatsPage) :is(
@@ -863,6 +873,7 @@
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active.blora-agent-page :is(.ba-history, .ba-main),
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap,
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team,
+:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active :is(.sc-content, .sc-editor-canvas, .sc-editor-panel)[data-liquid-surface="panel"],
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(.auth-card, .login-card, .plain-card, .pi-card, .oc-card, .setup-card, .usage-card, .purchase-card, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile, blora-navbar.public-navbar > .blora-navbar, .up-toolbar-slot, .ml-filter-shell, .cr-health-pill, .ml-model-filter-bar, .model-library-sticky-bar, .ml-library-reorder-toolbar, #apiKeysStickyBar, .store-header, .pg-history-panel, .pg-settings-panel, .pg-composer-input, .pg-input-row, .pg-mobile-bar, .data-nav, .showcase-nav, .topnav, .launcher__header-tools, [data-liquid-panel]) {
   -webkit-backdrop-filter: var(--lg-perf-blur);
   backdrop-filter: var(--lg-perf-blur);
@@ -890,7 +901,7 @@
 :root[data-skin="liquid"] blora-drawer:not([open]) .blora-drawer__mask,
 :root[data-skin="liquid"] .lg-performance-layer:not([open]) .lg-performance-panel,
 :root[data-skin="liquid"] details.aml-team-more:not([open]) .aml-team-panel,
-:root[data-skin="liquid"] .page:not(.active) :is(.lg-glass, .lg-glass-pill, .content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, .ba-history, .ba-main, .model-library-team, .model-library-empty, .ml-filter-shell, .cr-health-pill, .blora-table-wrap, [data-liquid-surface]),
+:root[data-skin="liquid"] .page:not(.active) :is(.lg-glass, .lg-glass-pill, .content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, .ba-history, .ba-main, .model-library-team, .model-library-empty, .ml-filter-shell, .cr-health-pill, .blora-table-wrap, .sc-content, .sc-editor-canvas, .sc-editor-panel, [data-liquid-surface]),
 :root[data-skin="liquid"] [data-liquid-offscreen="true"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -905,6 +916,7 @@
   --g-field-glass-focus: var(--sheet);
 }
 :root[data-skin="liquid"][data-translucency="off"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]),
+:root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is(.sc-content, .sc-editor-canvas, .sc-editor-panel)[data-liquid-surface="panel"],
 :root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is([data-liquid-surface="empty"], .model-library-empty),
 :root[data-skin="liquid"][data-translucency="off"] .lg-page.active.blora-agent-page :is(.ba-history, .ba-main),
 :root[data-skin="liquid"][data-translucency="off"] :is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap {

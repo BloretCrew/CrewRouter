@@ -264,7 +264,7 @@
       const state = this._scState();
       const folders = state._scFolders || [];
       const selected = state.selected?.size || 0;
-      return `<div class="sc-org-bar" data-liquid-panel>
+      return `<div class="sc-org-bar">
         <select class="sc-org-select" aria-label="${esc(t('文件夹'))}" onchange="app._scSetFolderFilter(this.value)">
           <option value="">${esc(t('文件夹'))}</option>
           ${folders.map(f => `<option value="${esc(f.id)}"${String(state.scFolderId || '') === String(f.id) ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}

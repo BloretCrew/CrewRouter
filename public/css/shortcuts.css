@@ -1314,10 +1314,12 @@
 .sc-content {
   min-width: 0;
   padding: 18px;
-  border-radius: 28px;
-  background: var(--sheet);
+  border-radius: var(--lg-radius-panel, 28px);
+  background: var(--g-tint);
   color: var(--text);
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--g-depth), var(--shadow-win);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
+  backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 
 .sc-content[aria-busy="true"] {
@@ -1351,17 +1353,17 @@
   flex-direction: column;
   min-width: 0;
   border-radius: 20px;
-  background: var(--sheet-2);
+  background: var(--lg-inset-surface, var(--sheet-2));
   color: var(--text);
   border: 0;
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-card));
   overflow: visible;
   transition: background-color 0.18s var(--ease-out), box-shadow 0.2s var(--ease-out), transform 0.2s var(--spring-soft);
 }
 
 .sc-tile:hover {
-  background: var(--field);
-  box-shadow: var(--lg-shadow-card-hover);
+  background: var(--lg-inset-hover, var(--field));
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-card-hover));
   transform: translateY(-1px);
 }
 
@@ -1691,14 +1693,14 @@
   padding: 10px 14px 10px 12px;
   border: 0;
   border-radius: 18px;
-  background: var(--sheet-2);
+  background: var(--lg-inset-surface, var(--sheet-2));
   color: var(--text);
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-card));
   transition: background-color 0.16s var(--ease-out), transform 0.16s var(--spring-soft);
 }
 
 .sc-row:hover {
-  background: var(--field);
+  background: var(--lg-inset-hover, var(--field));
 }
 
 .sc-row.is-selected {
@@ -2338,10 +2340,12 @@ body.blora-page #shortcutsPage .sc-editor-title:focus {
   min-width: 0;
   min-height: 360px;
   padding: 20px 22px 28px;
-  border-radius: 28px;
-  background: var(--sheet);
+  border-radius: var(--lg-radius-panel, 28px);
+  background: var(--g-tint);
   color: var(--text);
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--g-depth), var(--shadow-win);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
+  backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
 
 .sc-canvas-inner {
@@ -2407,9 +2411,9 @@ body.blora-page #shortcutsPage .sc-editor-title:focus {
   padding: 14px 16px;
   border: 0;
   border-radius: 20px;
-  background: var(--sheet-2);
+  background: var(--lg-inset-surface, var(--sheet-2));
   color: var(--text);
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-card));
 }
 
 .sc-comment-card__head {
@@ -2526,15 +2530,15 @@ body.blora-page #shortcutsPage .sc-comment-card .sc-comment-card__input:focus {
   padding: 0;
   border: 0 !important;
   border-radius: 20px;
-  background: var(--sheet-2) !important;
-  box-shadow: var(--lg-shadow-card) !important;
+  background: var(--lg-inset-surface, var(--sheet-2)) !important;
+  box-shadow: var(--lg-inset-rim, var(--lg-shadow-card)) !important;
   color: var(--text) !important;
   margin: 0;
   transition: background-color 0.18s var(--ease-out), box-shadow 0.18s ease;
 }
 
 .sc-action-card:hover {
-  background: var(--field) !important;
+  background: var(--lg-inset-hover, var(--field)) !important;
 }
 
 .sc-action-card.is-expanded {
@@ -3013,10 +3017,12 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
   max-height: calc(100dvh - 32px);
   min-height: 420px;
   border: 0;
-  border-radius: 28px;
-  background: var(--sheet);
+  border-radius: var(--lg-radius-panel, 28px);
+  background: var(--g-tint);
   color: var(--text);
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: var(--g-depth), var(--shadow-win);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
+  backdrop-filter: var(--lens, var(--g-fallback-clear));
   overflow: hidden;
   z-index: 3;
 }
@@ -3978,9 +3984,11 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
 .sc-template-preview { display: flex; flex-direction: column; gap: 12px; }
 .sc-template-preview__meta, .sc-template-preview__chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sc-template-preview__steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
-.sc-org-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 8px 10px; border-radius: 14px; }
-.sc-org-select, .sc-org-btn { border: 1px solid var(--border, rgba(127,127,127,.25)); background: transparent; color: inherit; border-radius: 10px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
-.sc-org-btn.is-active { background: var(--accent-soft, rgba(127,127,127,.15)); font-weight: 600; }
+.sc-org-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 8px; border-radius: var(--lg-radius-card, 14px); background: var(--hover); }
+.sc-org-select, .sc-org-btn { border: 0; background: var(--field); color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.sc-org-select:hover, .sc-org-btn:hover { background: var(--field-hover); }
+.sc-org-btn:disabled { opacity: .45; cursor: default; }
+.sc-org-btn.is-active { background: var(--accent-soft, rgba(127,127,127,.15)); color: var(--accent-ink, var(--text)); font-weight: 600; }
 .sc-org-dialog { display: flex; flex-direction: column; gap: 12px; }
 .sc-org-dialog__create { display: flex; gap: 8px; }
 .sc-org-dialog__create input { flex: 1; }
@@ -4013,7 +4021,7 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
 .sc-prereq-chip { opacity: .85; }
 
 @media (max-width: 900px) {
-  .sc-org-bar { position: sticky; top: 0; z-index: 3; backdrop-filter: blur(12px); overflow-x: auto; flex-wrap: nowrap; }
+  .sc-org-bar { position: sticky; top: 0; z-index: 3; background: var(--g-tint-menu-dense, var(--sheet-2)); overflow-x: auto; flex-wrap: nowrap; }
   .sc-template-categories { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
   .sc-nested-list { padding: 8px; }
   .sc-var-scroll { max-height: 52vh; }
