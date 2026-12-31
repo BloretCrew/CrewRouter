@@ -63,8 +63,8 @@
   <link rel="stylesheet" href="/css/provider-model-picker.css?v=model-series-icons-20261220a">
   <link rel="stylesheet" href="/css/main.css?v=model-series-icons-20261219d">
   <link rel="stylesheet" href="/css/admin-model-library-base.css?v=ml-align-20261226d">
-  <link rel="stylesheet" href="/css/settings.css?v=settings-liquid-20261229a">
-  <link rel="stylesheet" href="/css/retention-settings.css?v=1">
+  <link rel="stylesheet" href="/css/settings.css?v=settings-liquid-20261231a">
+  <link rel="stylesheet" href="/css/retention-settings.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=cr-liquid-31">
   <link rel="stylesheet" href="/css/admin-stats-blora.css?v=model-series-icons-20261219d">
@@ -81,7 +81,7 @@
   <link rel="stylesheet" href="/css/admin-error-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-audit-logs-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-prompts-blora.css?v=lg-1">
-  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=settings-liquid-20261229a">
+  <link rel="stylesheet" href="/css/admin-settings-blora.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/admin-plugins-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/admin-dialogs-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
@@ -91,15 +91,15 @@
   <link rel="stylesheet" href="/css/admin-model-library.css?v=ml-align-20261226d">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/admin-gateway-console.css?v=gateway-console-1">
-  <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
+  <link rel="stylesheet" href="/css/popup-notices.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/provider-quota-stats.css?v=library-quota-20261220b">
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=cr-liquid-46">
   <link rel="stylesheet" href="/css/fluent-icons.css?v=icons-stats-20261228a">
   <link rel="stylesheet" href="/css/harness-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=unify-shell-20261225a">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-liquid-20261229a">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=auto-rate-once-20261227a">
-  <link rel="stylesheet" href="/css/masking-panel.css?v=masking-ui-20261224a">
+  <link rel="stylesheet" href="/css/masking-panel.css?v=settings-liquid-20261231a">
   <!-- 2. Deferred core & skin scripts -->
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
   <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
@@ -1671,7 +1671,7 @@
                                   <div class="form-group">
                                     <label for="statsRefreshInterval"><span data-i18n="统计信息刷新间隔（秒）">统计信息刷新间隔（秒）</span></label>
                                     <input type="number" id="statsRefreshInterval" class="input" value="10" min="3" max="300" step="1">
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒">管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒">管理后台「统计信息」页自动刷新间隔，默认 10 秒，范围 3–300 秒</span></small>
                                   </div>
                                   <div class="form-actions">
                                     <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存设置">保存设置</span></button>
@@ -1696,12 +1696,12 @@
                                 <input type="radio" name="billingMode" value="rate"><span data-i18n="按速率（每次请求）计费"> 按速率（每次请求）计费
                               </span></label>
                             </div>
-                            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。">按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。</span></small>
+                            <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。">按 Token 计费：根据实际使用量扣费。按速率计费：每次请求扣除固定金额。</span></small>
                           </div>
                           <div class="form-group" id="ratePriceGroup" style="display:none;">
                             <label for="ratePricePerRequest"><span data-i18n="每次请求价格（¥）">每次请求价格（¥）</span></label>
                             <input type="number" id="ratePricePerRequest" class="input" value="0.01" step="0.001" min="0">
-                            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="用户每次 API 调用扣除的固定金额">用户每次 API 调用扣除的固定金额</span></small>
+                            <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="用户每次 API 调用扣除的固定金额">用户每次 API 调用扣除的固定金额</span></small>
                           </div>
                           <div class="form-actions">
                             <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存计费设置">保存计费设置</span></button>
@@ -1735,7 +1735,7 @@
                                     <h4 style="margin:0 0 6px;">模型价格映射</h4>
                                     <p class="settings-hint" style="margin:0 0 8px;">为没有公开报价或需要指定参考价的模型维护映射；映射来源优先级最高，保存后会立即同步报价。</p>
                                     <div id="automaticBillingRatesAliases" class="settings-billing-data" style="overflow:auto;">加载中…</div>
-                                    <div id="billingRateAliasForm" hidden style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:8px;">
+                                    <div id="billingRateAliasForm" hidden style="margin-top:12px;padding:12px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);">
                                       <div class="form-group">
                                         <label for="aliasModelId">模型</label>
                                         <select id="aliasModelId" class="input"></select>
@@ -1836,7 +1836,7 @@
                                 <input type="text" id="modelListInput" class="input" placeholder="输入模型 ID，如 claude-fable-5" data-i18n-placeholder="输入模型 ID，如 claude-fable-5" style="flex:1;">
                                 <button type="button" class="blora-button" id="modelListAddBtn" data-variant="secondary"><span data-i18n="添加">添加</span></button>
                               </div>
-                              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。">
+                              <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。">
                                 fusion 固定保留，不可删除；至少保留一个非 fusion 的模型 ID；可自由添加/删除其他模型。
                               </span></small>
                             </div>
@@ -1854,7 +1854,7 @@
                                                 <input type="checkbox" id="modelSyncEnabled" style="width:16px;height:16px;" onchange="adminApp.toggleModelSyncSettings()">
                                                 <span style="font-weight:600;"><span data-i18n="模型列表自动同步">模型列表自动同步</span></span>
                                               </label>
-                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。">开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。</span></small>
+                                              <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。">开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。</span></small>
                                             </div>
                                 <div class="form-group" id="modelSyncIntervalGroup" style="display:none;">
                                               <label for="modelSyncInterval"><span data-i18n="模型同步间隔">模型同步间隔</span></label>
@@ -1880,64 +1880,64 @@
                                       <input id="providerPrivateOriginsInput" class="input" type="url" spellcheck="false" placeholder="http://100.64.0.7:3425">
                                       <button type="button" class="blora-button" data-variant="secondary" onclick="adminApp.addProviderPrivateOrigin()"><span data-i18n="添加">添加</span></button>
                                     </div>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。">仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。">仅接受完整 HTTP(S) origin；不接受路径、通配符、CIDR 或用户名密码。允许私网访问会扩大服务端出站范围，请仅添加可信目标。保存后立即生效。</span></small>
                                   </div>
                                   <div id="providerPrivateOriginsList" class="provider-private-origins-list" aria-live="polite"></div>
                                   <div class="form-actions">
                                     <button id="saveProviderPrivateOriginsButton" type="button" class="blora-button" data-variant="primary" onclick="adminApp.saveProviderPrivateOrigins()"><span data-i18n="保存私有上游地址">保存私有上游地址</span></button>
                                   </div>
-                                  <p id="providerPrivateOriginsStatus" role="status" style="color:var(--muted-foreground);font-size:13px;margin:0;"></p>
+                                  <p id="providerPrivateOriginsStatus" role="status" style="color:var(--lg-fg-secondary);font-size:13px;margin:0;"></p>
                                 </form>
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-models" id="benchmarkRankingsSettingsSection">
                                 <h2><span data-i18n="外部榜单同步">外部榜单同步</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。">在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。">在模型页手动同步 Artificial Analysis 与 Arena 榜单时使用。保存后立即生效，无需重启服务。</span></p>
                                 <form id="benchmarkRankingsForm" class="settings-form">
                                   <div class="form-group">
                                     <label for="benchmarkRankingsApiKey"><span data-i18n="Artificial Analysis API Key">Artificial Analysis API Key</span></label>
                                     <input type="password" id="benchmarkRankingsApiKey" class="input" autocomplete="new-password" placeholder="未配置，留空时读取公开榜单" data-i18n-placeholder="未配置，留空时读取公开榜单">
-                                    <small id="benchmarkRankingsKeyHint" style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥；未配置时自动读取公开榜单">已配置时留空可保留原密钥；未配置时自动读取公开榜单</span></small>
+                                    <small id="benchmarkRankingsKeyHint" style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥；未配置时自动读取公开榜单">已配置时留空可保留原密钥；未配置时自动读取公开榜单</span></small>
                                     <label id="benchmarkRankingsClearKeyRow" for="benchmarkRankingsClearApiKey" style="display:none;align-items:center;gap:8px;cursor:pointer;margin-top:8px;font-size:13px;">
                                       <input type="checkbox" id="benchmarkRankingsClearApiKey" style="width:auto;"><span data-i18n="保存时清除已配置的 API Key">保存时清除已配置的 API Key</span>
                                     </label>
                                   </div>
-                                  <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。">已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。</span></p>
+                                  <p style="color:var(--lg-fg-secondary);font-size:13px;margin:0 0 12px;"><span data-i18n="已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。">已自动读取 Artificial Analysis 与 Arena 公开榜单，无需配置；填写 API Key 后可改用 Artificial Analysis 分页接口。</span></p>
                                   <div id="benchmarkRankingsAdvancedOptions" hidden>
                                     <div class="form-group" id="benchmarkRankingsAdvancedGroup">
                                       <label for="benchmarkRankingsBaseUrl"><span data-i18n="Artificial Analysis 地址">Artificial Analysis 地址</span></label>
                                       <input type="url" id="benchmarkRankingsBaseUrl" class="input" placeholder="https://artificialanalysis.ai" autocomplete="off">
-                                      <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="默认官方地址，仅支持公网 HTTP/HTTPS 根地址">默认官方地址，仅支持公网 HTTP/HTTPS 根地址</span></small>
+                                      <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="默认官方地址，仅支持公网 HTTP/HTTPS 根地址">默认官方地址，仅支持公网 HTTP/HTTPS 根地址</span></small>
                                     </div>
                                     <div class="form-group" id="benchmarkRankingsArenaConfigsGroup">
                                       <label for="benchmarkRankingsArenaConfigs"><span data-i18n="Arena 榜单分类">Arena 榜单分类</span></label>
                                       <input type="text" id="benchmarkRankingsArenaConfigs" class="input" placeholder="webdev" autocomplete="off">
-                                      <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="多个分类用英文逗号分隔，默认 webdev">多个分类用英文逗号分隔，默认 webdev</span></small>
+                                      <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="多个分类用英文逗号分隔，默认 webdev">多个分类用英文逗号分隔，默认 webdev</span></small>
                                     </div>
                                     <div class="form-group" id="benchmarkRankingsDatasetGroup">
                                       <label for="benchmarkRankingsDataset"><span data-i18n="Arena 数据集">Arena 数据集</span></label>
                                       <input type="text" id="benchmarkRankingsDataset" class="input" placeholder="lmarena-ai/leaderboard-dataset" autocomplete="off">
-                                      <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="格式为组织名/数据集名，留空使用默认数据集">格式为组织名/数据集名，留空使用默认数据集</span></small>
+                                      <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="格式为组织名/数据集名，留空使用默认数据集">格式为组织名/数据集名，留空使用默认数据集</span></small>
                                     </div>
                                   </div>
                                   <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                                     <button type="submit" id="benchmarkRankingsSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存榜单配置">保存榜单配置</span></button>
                                     <button type="button" id="benchmarkRankingsAdvancedToggle" class="blora-button" data-variant="outline"><span data-i18n="显示高级设置">显示高级设置</span></button>
                                   </div>
-                                  <p role="status" id="benchmarkRankingsStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
+                                  <p role="status" id="benchmarkRankingsStatus" aria-live="polite" style="color:var(--lg-fg-secondary);"></p>
                                 </form>
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-models" id="modelTraceBankSettingsSection">
                                 <h2><span data-i18n="模型指纹库自动更新">模型指纹库自动更新</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="自动检查上游官方 lmfpd-data 数据包并热切换指纹库；只更新数据文件，不下载或执行远端脚本。">自动检查上游官方 lmfpd-data 数据包并热切换指纹库；只更新数据文件，不下载或执行远端脚本。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="自动检查上游官方 lmfpd-data 数据包并热切换指纹库；只更新数据文件，不下载或执行远端脚本。">自动检查上游官方 lmfpd-data 数据包并热切换指纹库；只更新数据文件，不下载或执行远端脚本。</span></p>
                                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px;">
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="当前版本">当前版本</span></small><div><code id="modelTraceBankActiveVersion">—</code></div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="候选数量">候选数量</span></small><div id="modelTraceBankCandidateCount">—</div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="数据更新时间">数据更新时间</span></small><div id="modelTraceBankBuiltAt">—</div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="来源">来源</span></small><div id="modelTraceBankSource">—</div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="上游版本">上游版本</span></small><div id="modelTraceBankUpstreamVersion">—</div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="最近检查">最近检查</span></small><div id="modelTraceBankLastChecked">—</div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="最近成功">最近成功</span></small><div id="modelTraceBankLastSuccess">—</div></div>
-                                  <div><small style="color:var(--muted-foreground);"><span data-i18n="最近失败">最近失败</span></small><div id="modelTraceBankLastError">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="当前版本">当前版本</span></small><div><code id="modelTraceBankActiveVersion">—</code></div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="候选数量">候选数量</span></small><div id="modelTraceBankCandidateCount">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="数据更新时间">数据更新时间</span></small><div id="modelTraceBankBuiltAt">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="来源">来源</span></small><div id="modelTraceBankSource">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="上游版本">上游版本</span></small><div id="modelTraceBankUpstreamVersion">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="最近检查">最近检查</span></small><div id="modelTraceBankLastChecked">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="最近成功">最近成功</span></small><div id="modelTraceBankLastSuccess">—</div></div>
+                                  <div><small style="color:var(--lg-fg-secondary);"><span data-i18n="最近失败">最近失败</span></small><div id="modelTraceBankLastError">—</div></div>
                                 </div>
                                 <div class="form-group">
                                   <label for="modelTraceBankAutoEnabled" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -1947,13 +1947,13 @@
                                 <div class="form-group">
                                   <label for="modelTraceBankIntervalInput"><span data-i18n="更新间隔（分钟）">更新间隔（分钟）</span></label>
                                   <input type="number" id="modelTraceBankIntervalInput" class="input" min="1" max="1440" step="1" value="5" style="max-width:180px;">
-                                  <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="范围 1–1440 分钟，默认 5 分钟；失败时自动退避重试。">范围 1–1440 分钟，默认 5 分钟；失败时自动退避重试。</span></small>
+                                  <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="范围 1–1440 分钟，默认 5 分钟；失败时自动退避重试。">范围 1–1440 分钟，默认 5 分钟；失败时自动退避重试。</span></small>
                                 </div>
                                 <div class="form-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                                   <button type="button" id="modelTraceBankSaveBtn" class="blora-button" data-variant="primary"><span data-i18n="保存指纹库设置">保存指纹库设置</span></button>
                                   <button type="button" id="modelTraceBankCheckBtn" class="blora-button" data-variant="secondary"><span data-i18n="立即检查更新">立即检查更新</span></button>
                                 </div>
-                                <p role="status" id="modelTraceBankStatus" aria-live="polite" style="color:var(--muted-foreground);"></p>
+                                <p role="status" id="modelTraceBankStatus" aria-live="polite" style="color:var(--lg-fg-secondary);"></p>
                                 <h3 style="margin:16px 0 8px;"><span data-i18n="版本历史">版本历史</span></h3>
                                 <div id="modelTraceBankVersions"></div>
                               </div>
@@ -1962,15 +1962,15 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-appearance">外观</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-appearance" style="margin-bottom:24px;">
                                 <h2><span data-i18n="界面背景">界面背景</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"><span data-i18n="本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。">本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:12px;"><span data-i18n="本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。">本机壁纸：主题壁纸、原壁纸或自定义图片。保存在浏览器里，立即生效。</span></p>
                                 <div data-skin-picker hidden></div>
                                 <div data-liquid-settings hidden></div>
                                 <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-appearance" style="margin-bottom:24px;">
                                 <h2><span data-i18n="默认主题">默认主题</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"><span data-i18n="为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。">为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。</span></p>
-                                <div id="pluginDefaultThemePicker"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:12px;"><span data-i18n="为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。">为全体用户设置默认外观；用户可在控制台「用户设置 → 界面主题」中自行覆盖。</span></p>
+                                <div id="pluginDefaultThemePicker"><div style="color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
                               </div>
                     </section>
                     <section class="settings-panel admin-settings-panel settings-category-notifications" data-admin-settings-panel="notifications" aria-labelledby="admin-settings-heading-notifications" tabindex="-1">
@@ -1979,7 +1979,7 @@
                                 <div class="section-header">
                                   <div>
                                     <h2><span data-i18n="弹窗通知">弹窗通知</span></h2>
-                                    <p style="color:var(--muted-foreground);font-size:13px;margin:0;"><span data-i18n="用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。">用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。</span></p>
+                                    <p style="color:var(--lg-fg-secondary);font-size:13px;margin:0;"><span data-i18n="用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。">用户打开控制台时展示一次；多条通知会叠放呈现，并在左侧显示切换列表。</span></p>
                                   </div>
                                   <button type="button" class="blora-button" data-variant="primary" onclick="adminApp.openPopupNoticeEditor()"><span data-i18n="新建弹窗">新建弹窗</span></button>
                                 </div>
@@ -1992,7 +1992,7 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-updates">版本与更新</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-updates" id="updateSection">
                                 <h2><span data-i18n="版本与更新">版本与更新</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="从 GitHub Releases 检查版本。直接运行部署可安装更新或开启自动更新（自动下载、SHA256 校验并重启）。">
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="从 GitHub Releases 检查版本。直接运行部署可安装更新或开启自动更新（自动下载、SHA256 校验并重启）。">
                                   从 GitHub Releases 检查版本。直接运行部署可安装更新或开启自动更新（自动下载、SHA256 校验并重启）。
                                 </span></p>
                                 <div class="stats-grid" style="margin-bottom:16px;">
@@ -2013,40 +2013,40 @@
                                     <div class="stat-value" id="updateLastChecked" style="font-size:14px;">-</div>
                                   </div>
                                 </div>
-                                <div id="updateCanApplyHint" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:12px;font-size:13px;color:var(--muted-foreground);"></div>
-                                <div id="updateAutoConfigBox" style="padding:14px 16px;border:1px solid var(--border);border-radius:10px;margin-bottom:16px;background:var(--card);">
+                                <div id="updateCanApplyHint" style="display:none;padding:10px 12px;background:var(--lg-inset-surface);border-radius:var(--lg-radius-field);margin-bottom:12px;font-size:13px;color:var(--lg-fg-secondary);"></div>
+                                <div id="updateAutoConfigBox" style="padding:14px 16px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);margin-bottom:16px;background:var(--lg-inset-surface);">
                                   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
                                     <label for="updateAutoInstallToggle" style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
                                       <input type="checkbox" id="updateAutoInstallToggle">
                                       <span data-i18n="自动安装更新">自动安装更新</span>
                                     </label>
-                                    <div style="font-size:12px;color:var(--muted-foreground);">
+                                    <div style="font-size:12px;color:var(--lg-fg-secondary);">
                                       <span data-i18n="当前渠道">当前渠道</span>：<strong id="updateChannelLabel" data-i18n="Beta 测试版">Beta 测试版</strong>
                                     </div>
                                   </div>
                                   <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
-                                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted-foreground);">
+                                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--lg-fg-secondary);">
                                       <span data-i18n="更新渠道">更新渠道</span>
                                       <select id="updateChannelSelect" class="input" style="min-width:150px;">
                                         <option value="beta" data-i18n="Beta 测试版">Beta 测试版</option>
                                         <option value="stable" data-i18n="正式版">正式版</option>
                                       </select>
                                     </label>
-                                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted-foreground);">
+                                    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--lg-fg-secondary);">
                                       <span data-i18n="检查间隔（小时，1-72）">检查间隔（小时，1-72）</span>
                                       <input type="number" id="updateIntervalInput" class="input" min="1" max="72" step="1" value="6" style="width:150px;">
                                     </label>
                                     <button type="button" class="blora-button" id="updateSaveConfigBtn" onclick="adminApp.saveUpdateConfig()" data-variant="secondary" data-size="sm"><span data-i18n="保存自动更新设置">保存自动更新设置</span></button>
                                   </div>
-                                  <div id="updateConfigHint" style="font-size:12px;color:var(--muted-foreground);" data-i18n="当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。">当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。</div>
+                                  <div id="updateConfigHint" style="font-size:12px;color:var(--lg-fg-secondary);" data-i18n="当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。">当前仅自动检查并在后台提示新版本；开启自动安装后将自动下载并重启。</div>
                                 </div>
                                 <div id="updateReleaseNotesBox" style="display:none;margin-bottom:14px;">
-                                  <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--muted-foreground);" data-i18n="Release 更新说明">Release 更新说明</div>
-                                  <pre id="updateReleaseNotes" style="max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;padding:10px 12px;background:var(--muted);border-radius:8px;margin:0;"></pre>
+                                  <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--lg-fg-secondary);" data-i18n="Release 更新说明">Release 更新说明</div>
+                                  <pre id="updateReleaseNotes" style="max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;padding:10px 12px;background:var(--lg-inset-surface);border-radius:var(--lg-radius-field);margin:0;"></pre>
                                 </div>
-                                <div id="updateProgressBox" style="display:none;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;">
+                                <div id="updateProgressBox" style="display:none;padding:10px 12px;border-radius:var(--lg-radius-field);margin-bottom:12px;font-size:13px;background:var(--lg-accent-tint);color:var(--lg-accent-ink);border:0;box-shadow:var(--lg-inset-rim);">
                                   <div id="updateProgressText"><span data-i18n="准备中…">准备中…</span></div>
-                                  <div style="margin-top:8px;height:6px;background:#dbeafe;border-radius:3px;overflow:hidden;">
+                                  <div style="margin-top:8px;height:6px;background:var(--lg-chip-bg);border-radius:3px;overflow:hidden;">
                                     <div id="updateProgressBar" style="height:100%;width:0%;background:var(--info);transition:width .3s;"></div>
                                   </div>
                                 </div>
@@ -2061,7 +2061,7 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-auth">账户与认证</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="passportInvitesSection">
                                 <h2><span data-i18n="邀请链接">邀请链接</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="生成时可设置使用人数、有效天数，以及加入的 Team。">生成时可设置使用人数、有效天数，以及加入的 Team。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin:0 0 12px;"><span data-i18n="生成时可设置使用人数、有效天数，以及加入的 Team。">生成时可设置使用人数、有效天数，以及加入的 Team。</span></p>
                                 <div class="admin-filter-bar">
                                   <button class="blora-button" type="button" onclick="adminApp.openInviteDialog()" data-variant="primary"><span data-i18n="生成邀请链接">生成邀请链接</span></button>
                                 </div>
@@ -2092,7 +2092,7 @@
                                       <input type="checkbox" id="feishuEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用飞书登录">
                                       启用飞书登录
                                     </span></label>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示飞书入口">关闭后登录页不显示飞书入口</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示飞书入口">关闭后登录页不显示飞书入口</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label for="feishuAppId">App ID</label>
@@ -2101,22 +2101,22 @@
                                   <div class="form-group">
                                     <label for="feishuAppSecret">App Secret</label>
                                     <input type="password" id="feishuAppSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password">
-                                    <small id="feishuSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small>
+                                    <small id="feishuSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label for="feishuTenantKey"><span data-i18n="Tenant Key（可选）">Tenant Key（可选）</span></label>
                                     <input type="text" id="feishuTenantKey" class="input" placeholder="企业 tenant_key，留空则不限制企业" data-i18n-placeholder="企业 tenant_key，留空则不限制企业" autocomplete="off">
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="填写后仅允许该企业租户下的飞书用户登录">填写后仅允许该企业租户下的飞书用户登录</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="填写后仅允许该企业租户下的飞书用户登录">填写后仅允许该企业租户下的飞书用户登录</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label>
                                     <div style="display:flex;gap:8px;align-items:center;">
-                                      <input type="text" id="feishuRedirectUri" class="input" readonly style="font-family:monospace;flex:1;min-width:0;background:var(--muted);color:var(--foreground);">
+                                      <input type="text" id="feishuRedirectUri" class="input" readonly style="font-family:monospace;flex:1;min-width:0;background:var(--field);color:var(--lg-fg);">
                                       <button type="button" class="blora-button" id="feishuCopyRedirectBtn" onclick="adminApp.copyFeishuRedirectUri()" data-variant="secondary"><span data-i18n="复制">复制</span></button>
                                     </div>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到飞书开放平台应用的重定向 URL 中">请将此地址配置到飞书开放平台应用的重定向 URL 中</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到飞书开放平台应用的重定向 URL 中">请将此地址配置到飞书开放平台应用的重定向 URL 中</span></small>
                                   </div>
-                                  <div id="feishuConfigSource" style="font-size:12px;color:var(--muted-foreground);margin-bottom:12px;"></div>
+                                  <div id="feishuConfigSource" style="font-size:12px;color:var(--lg-fg-secondary);margin-bottom:12px;"></div>
                                   <div class="form-actions">
                                     <button type="button" class="blora-button" id="feishuSaveBtn" data-auth-save onclick="adminApp.saveFeishuLoginSettings()" data-variant="primary"><span data-i18n="保存飞书配置">保存飞书配置</span></button>
                                   </div>
@@ -2129,7 +2129,7 @@
                                       <input type="checkbox" id="claudeEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Claude 登录">
                                       启用 Claude 登录
                                     </span></label>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示 Claude 入口">关闭后登录页不显示 Claude 入口</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="关闭后登录页不显示 Claude 入口">关闭后登录页不显示 Claude 入口</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label for="claudeClientId">Client ID</label>
@@ -2138,17 +2138,17 @@
                                   <div class="form-group">
                                     <label for="claudeClientSecret">Client Secret</label>
                                     <input type="password" id="claudeClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password">
-                                    <small id="claudeSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small>
+                                    <small id="claudeSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label>
                                     <div style="display:flex;gap:8px;align-items:center;">
-                                      <input type="text" id="claudeRedirectUri" class="input" readonly style="font-family:monospace;flex:1;min-width:0;background:var(--muted);color:var(--foreground);">
+                                      <input type="text" id="claudeRedirectUri" class="input" readonly style="font-family:monospace;flex:1;min-width:0;background:var(--field);color:var(--lg-fg);">
                                       <button type="button" class="blora-button" id="claudeCopyRedirectBtn" onclick="adminApp.copyClaudeRedirectUri()" data-variant="secondary"><span data-i18n="复制">复制</span></button>
                                     </div>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到 Claude Console 应用的 Redirect URI 中">请将此地址配置到 Claude Console 应用的 Redirect URI 中</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="请将此地址配置到 Claude Console 应用的 Redirect URI 中">请将此地址配置到 Claude Console 应用的 Redirect URI 中</span></small>
                                   </div>
-                                  <div id="claudeConfigSource" style="font-size:12px;color:var(--muted-foreground);margin-bottom:12px;"></div>
+                                  <div id="claudeConfigSource" style="font-size:12px;color:var(--lg-fg-secondary);margin-bottom:12px;"></div>
                                   <div class="form-actions">
                                     <button type="button" class="blora-button" id="claudeSaveBtn" data-auth-save onclick="adminApp.saveClaudeLoginSettings()" data-variant="primary"><span data-i18n="保存 Claude 配置">保存 Claude 配置</span></button>
                                   </div>
@@ -2158,8 +2158,8 @@
                                 <form id="googleLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="googleEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Google 登录">启用 Google 登录</span></label></div>
                                   <div class="form-group"><label for="googleClientId">Client ID</label><input type="text" id="googleClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="googleClientSecret">Client Secret</label><input type="password" id="googleClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="googleSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="googleRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="googleClientSecret">Client Secret</label><input type="password" id="googleClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="googleSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="googleRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="googleSaveBtn" data-auth-save onclick="adminApp.saveGoogleLoginSettings()" data-variant="primary"><span data-i18n="保存 Google 配置">保存 Google 配置</span></button></div>
                                 </form>
                               </div>
@@ -2169,8 +2169,8 @@
                                   <div class="form-group"><label for="appleServicesId">Services ID</label><input type="text" id="appleServicesId" class="input" autocomplete="off"></div>
                                   <div class="form-group"><label for="appleTeamId">Team ID</label><input type="text" id="appleTeamId" class="input" autocomplete="off"></div>
                                   <div class="form-group"><label for="appleKeyId">Key ID</label><input type="text" id="appleKeyId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="applePrivateKey"><span data-i18n=".p8 私钥">.p8 私钥</span></label><textarea id="applePrivateKey" class="input" rows="4" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" style="font-family:monospace;" autocomplete="off"></textarea><small id="appleSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置私钥，留空则保持不变">当前已配置私钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="appleRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="applePrivateKey"><span data-i18n=".p8 私钥">.p8 私钥</span></label><textarea id="applePrivateKey" class="input" rows="4" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" style="font-family:monospace;" autocomplete="off"></textarea><small id="appleSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置私钥，留空则保持不变">当前已配置私钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="appleRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="appleSaveBtn" data-auth-save onclick="adminApp.saveAppleLoginSettings()" data-variant="primary"><span data-i18n="保存 Apple 配置">保存 Apple 配置</span></button></div>
                                 </form>
                               </div>
@@ -2178,8 +2178,8 @@
                                 <form id="xLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="xEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 X 登录">启用 X 登录</span></label></div>
                                   <div class="form-group"><label for="xClientId">Client ID</label><input type="text" id="xClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="xClientSecret"><span data-i18n="Client Secret（可选）">Client Secret（可选）</span></label><input type="password" id="xClientSecret" class="input" placeholder="公开客户端可留空" data-i18n-placeholder="公开客户端可留空" autocomplete="new-password"><small id="xSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="xRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="xClientSecret"><span data-i18n="Client Secret（可选）">Client Secret（可选）</span></label><input type="password" id="xClientSecret" class="input" placeholder="公开客户端可留空" data-i18n-placeholder="公开客户端可留空" autocomplete="new-password"><small id="xSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="xRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="xSaveBtn" data-auth-save onclick="adminApp.saveXLoginSettings()" data-variant="primary"><span data-i18n="保存 X 配置">保存 X 配置</span></button></div>
                                 </form>
                               </div>
@@ -2187,8 +2187,8 @@
                                 <form id="openaiLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="openaiEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 ChatGPT 登录">启用 ChatGPT 登录</span></label></div>
                                   <div class="form-group"><label for="openaiClientId">Client ID</label><input type="text" id="openaiClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="openaiClientSecret"><span data-i18n="Client Secret（可选）">Client Secret（可选）</span></label><input type="password" id="openaiClientSecret" class="input" placeholder="公开客户端可留空" data-i18n-placeholder="公开客户端可留空" autocomplete="new-password"><small id="openaiSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="openaiRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="openaiClientSecret"><span data-i18n="Client Secret（可选）">Client Secret（可选）</span></label><input type="password" id="openaiClientSecret" class="input" placeholder="公开客户端可留空" data-i18n-placeholder="公开客户端可留空" autocomplete="new-password"><small id="openaiSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="openaiRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="openaiSaveBtn" data-auth-save onclick="adminApp.saveOpenAILoginSettings()" data-variant="primary"><span data-i18n="保存 ChatGPT 配置">保存 ChatGPT 配置</span></button></div>
                                 </form>
                               </div>
@@ -2196,8 +2196,8 @@
                                 <form id="linuxdoLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="linuxdoEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 LinuxDo 登录">启用 LinuxDo 登录</span></label></div>
                                   <div class="form-group"><label for="linuxdoClientId">Client ID</label><input type="text" id="linuxdoClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="linuxdoClientSecret">Client Secret</label><input type="password" id="linuxdoClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="linuxdoSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="linuxdoRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="linuxdoClientSecret">Client Secret</label><input type="password" id="linuxdoClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="linuxdoSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="linuxdoRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="linuxdoSaveBtn" data-auth-save onclick="adminApp.saveLinuxDoLoginSettings()" data-variant="primary"><span data-i18n="保存 LinuxDo 配置">保存 LinuxDo 配置</span></button></div>
                                 </form>
                               </div>
@@ -2205,10 +2205,10 @@
                                 <form id="githubLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="githubEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 GitHub 登录">启用 GitHub 登录</span></label></div>
                                   <div class="form-group"><label for="githubClientId">Client ID</label><input type="text" id="githubClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="githubClientSecret">Client Secret</label><input type="password" id="githubClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="githubSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label for="githubRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="githubRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
-                                  <div class="form-group"><label for="githubSignup"><span data-i18n="开户策略">开户策略</span></label><select id="githubSignup" class="input"><option value="auto" data-i18n="自动开户">自动开户</option><option value="invite" data-i18n="仅邀请开户">仅邀请开户</option><option value="closed" data-i18n="关闭新开户">关闭新开户</option></select><small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="自动开户必须至少配置一个允许组织，否则无法创建新账号。">自动开户必须至少配置一个允许组织，否则无法创建新账号。</span></small></div>
-                                  <div class="form-group"><label for="githubAllowedOrganizations"><span data-i18n="允许的 GitHub 组织">允许的 GitHub 组织</span></label><input type="text" id="githubAllowedOrganizations" class="input" placeholder="org1, org2" data-i18n-placeholder="org1, org2" autocomplete="off"><small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="多个组织可用逗号或换行分隔，留空则不按组织限制。">多个组织可用逗号或换行分隔，留空则不按组织限制。</span></small></div>
+                                  <div class="form-group"><label for="githubClientSecret">Client Secret</label><input type="password" id="githubClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="githubSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="githubRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="githubRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
+                                  <div class="form-group"><label for="githubSignup"><span data-i18n="开户策略">开户策略</span></label><select id="githubSignup" class="input"><option value="auto" data-i18n="自动开户">自动开户</option><option value="invite" data-i18n="仅邀请开户">仅邀请开户</option><option value="closed" data-i18n="关闭新开户">关闭新开户</option></select><small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="自动开户必须至少配置一个允许组织，否则无法创建新账号。">自动开户必须至少配置一个允许组织，否则无法创建新账号。</span></small></div>
+                                  <div class="form-group"><label for="githubAllowedOrganizations"><span data-i18n="允许的 GitHub 组织">允许的 GitHub 组织</span></label><input type="text" id="githubAllowedOrganizations" class="input" placeholder="org1, org2" data-i18n-placeholder="org1, org2" autocomplete="off"><small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="多个组织可用逗号或换行分隔，留空则不按组织限制。">多个组织可用逗号或换行分隔，留空则不按组织限制。</span></small></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="githubSaveBtn" data-auth-save onclick="adminApp.saveGithubLoginSettings()" data-variant="primary"><span data-i18n="保存 GitHub 配置">保存 GitHub 配置</span></button></div>
                                 </form>
                               </div>
@@ -2216,8 +2216,8 @@
                                 <form id="discordLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="discordEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Discord 登录">启用 Discord 登录</span></label></div>
                                   <div class="form-group"><label for="discordClientId">Client ID</label><input type="text" id="discordClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="discordClientSecret">Client Secret</label><input type="password" id="discordClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="discordSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label for="discordRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="discordRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="discordClientSecret">Client Secret</label><input type="password" id="discordClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="discordSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="discordRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="discordRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="discordSaveBtn" data-auth-save onclick="adminApp.saveDiscordLoginSettings()" data-variant="primary"><span data-i18n="保存 Discord 配置">保存 Discord 配置</span></button></div>
                                 </form>
                               </div>
@@ -2225,8 +2225,8 @@
                                 <form id="microsoftLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="microsoftEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 Microsoft 登录">启用 Microsoft 登录</span></label></div>
                                   <div class="form-group"><label for="microsoftClientId">Client ID</label><input type="text" id="microsoftClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="microsoftClientSecret">Client Secret</label><input type="password" id="microsoftClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="microsoftSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label for="microsoftRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="microsoftRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="microsoftClientSecret">Client Secret</label><input type="password" id="microsoftClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="microsoftSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="microsoftRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="microsoftRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="microsoftSaveBtn" data-auth-save onclick="adminApp.saveMicrosoftLoginSettings()" data-variant="primary"><span data-i18n="保存 Microsoft 配置">保存 Microsoft 配置</span></button></div>
                                 </form>
                               </div>
@@ -2234,8 +2234,8 @@
                                 <form id="qqLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="qqEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 QQ 登录">启用 QQ 登录</span></label></div>
                                   <div class="form-group"><label for="qqClientId">App ID</label><input type="text" id="qqClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="qqClientSecret">App Key</label><input type="password" id="qqClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="qqSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label for="qqRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="qqRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="qqClientSecret">App Key</label><input type="password" id="qqClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="qqSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="qqRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="qqRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="qqSaveBtn" data-auth-save onclick="adminApp.saveQQLoginSettings()" data-variant="primary"><span data-i18n="保存 QQ 配置">保存 QQ 配置</span></button></div>
                                 </form>
                             </div>
@@ -2243,8 +2243,8 @@
                                 <form id="wechatLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="wechatEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 微信 登录">启用 微信 登录</span></label></div>
                                   <div class="form-group"><label for="wechatClientId">AppID</label><input type="text" id="wechatClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="wechatClientSecret">AppSecret</label><input type="password" id="wechatClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="wechatSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label for="wechatRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="wechatRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="wechatClientSecret">AppSecret</label><input type="password" id="wechatClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="wechatSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="wechatRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="wechatRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="wechatSaveBtn" data-auth-save onclick="adminApp.saveWeChatLoginSettings()" data-variant="primary"><span data-i18n="保存 微信 配置">保存 微信 配置</span></button></div>
                                 </form>
                             </div>
@@ -2252,15 +2252,15 @@
                                 <form id="dingtalkLoginForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="dingtalkEnabled" data-auth-enabled style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 钉钉 登录">启用 钉钉 登录</span></label></div>
                                   <div class="form-group"><label for="dingtalkClientId">Client ID</label><input type="text" id="dingtalkClientId" class="input" autocomplete="off"></div>
-                                  <div class="form-group"><label for="dingtalkClientSecret">Client Secret</label><input type="password" id="dingtalkClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="dingtalkSecretHint" style="color:var(--muted-foreground);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
-                                  <div class="form-group"><label for="dingtalkRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="dingtalkRedirectUri" class="input" readonly style="font-family:monospace;background:var(--muted);"></div>
+                                  <div class="form-group"><label for="dingtalkClientSecret">Client Secret</label><input type="password" id="dingtalkClientSecret" class="input" placeholder="已配置则留空不修改" data-i18n-placeholder="已配置则留空不修改" autocomplete="new-password"><small id="dingtalkSecretHint" style="color:var(--lg-fg-secondary);margin-top:4px;display:none;"><span data-i18n="当前已配置密钥，留空则保持不变">当前已配置密钥，留空则保持不变</span></small></div>
+                                  <div class="form-group"><label for="dingtalkRedirectUri"><span data-i18n="OAuth 回调地址">OAuth 回调地址</span></label><input type="text" id="dingtalkRedirectUri" class="input" readonly style="font-family:monospace;background:var(--lg-inset-surface);"></div>
                                   <div class="form-actions"><button type="button" class="blora-button" id="dingtalkSaveBtn" data-auth-save onclick="adminApp.saveDingTalkLoginSettings()" data-variant="primary"><span data-i18n="保存 钉钉 配置">保存 钉钉 配置</span></button></div>
                                 </form>
                             </div>
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="githubActionsOidcSection">
                                 <h2><span data-i18n="GitHub Actions OIDC（CI 免密调用）">GitHub Actions OIDC（CI 免密调用）</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="允许受信任的 GitHub Actions 工作流用短期 OIDC 身份换取 CrewRouter 模型 token，无需把 API Key 存进 GitHub Secrets。保存后立即生效，无需重启服务。">允许受信任的 GitHub Actions 工作流用短期 OIDC 身份换取 CrewRouter 模型 token，无需把 API Key 存进 GitHub Secrets。保存后立即生效，无需重启服务。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin:0 0 12px;"><span data-i18n="允许受信任的 GitHub Actions 工作流用短期 OIDC 身份换取 CrewRouter 模型 token，无需把 API Key 存进 GitHub Secrets。保存后立即生效，无需重启服务。">允许受信任的 GitHub Actions 工作流用短期 OIDC 身份换取 CrewRouter 模型 token，无需把 API Key 存进 GitHub Secrets。保存后立即生效，无需重启服务。</span></p>
                                 <form id="githubActionsOidcForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group">
                                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -2268,7 +2268,7 @@
                                       <span data-i18n="启用 GitHub Actions OIDC">启用 GitHub Actions OIDC</span>
                                     </label>
                                   </div>
-                                  <div class="form-group" style="font-size:12px;color:var(--muted-foreground);">
+                                  <div class="form-group" style="font-size:12px;color:var(--lg-fg-secondary);">
                                     <div id="crGhOidcSource"></div>
                                     <div id="crGhOidcStatus" style="margin-top:4px;"></div>
                                     <div id="crGhOidcOriginInfo" style="margin-top:6px;word-break:break-all;font-family:monospace;"></div>
@@ -2276,7 +2276,7 @@
                                   <div class="form-group">
                                     <label for="crGhOidcUserId"><span data-i18n="绑定用户 ID（userId）">绑定用户 ID（userId）</span></label>
                                     <input type="number" min="1" id="crGhOidcUserId" class="input" placeholder="例如：7" autocomplete="off">
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="该用户名下启用且含 gateway.chat 权限的 API Key 将提供模型访问、队列与额度。">该用户名下启用且含 gateway.chat 权限的 API Key 将提供模型访问、队列与额度。</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="该用户名下启用且含 gateway.chat 权限的 API Key 将提供模型访问、队列与额度。">该用户名下启用且含 gateway.chat 权限的 API Key 将提供模型访问、队列与额度。</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label><span data-i18n="允许的事件（eventNames）">允许的事件（eventNames）</span></label>
@@ -2286,7 +2286,7 @@
                                       <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crGhOidcEvent" value="workflow_dispatch">workflow_dispatch</label>
                                       <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crGhOidcEvent" value="schedule">schedule</label>
                                     </div>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="评论触发机器人请选择 issue_comment；pull_request 与 PR 行内评论始终拒绝。">评论触发机器人请选择 issue_comment；pull_request 与 PR 行内评论始终拒绝。</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="评论触发机器人请选择 issue_comment；pull_request 与 PR 行内评论始终拒绝。">评论触发机器人请选择 issue_comment；pull_request 与 PR 行内评论始终拒绝。</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label for="crGhOidcRepositories"><span data-i18n="仓库白名单（repositories，每行一个）">仓库白名单（repositories，每行一个）</span></label>
@@ -2295,7 +2295,7 @@
                                   <div class="form-group">
                                     <label for="crGhOidcRefs"><span data-i18n="分支引用白名单（refs，每行一个）">分支引用白名单（refs，每行一个）</span></label>
                                     <textarea id="crGhOidcRefs" class="input" rows="2" style="font-family:monospace;" placeholder="refs/heads/main"></textarea>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="issue_comment 事件的 ref 是默认分支引用（如 refs/heads/main），不是 PR 分支。">issue_comment 事件的 ref 是默认分支引用（如 refs/heads/main），不是 PR 分支。</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="issue_comment 事件的 ref 是默认分支引用（如 refs/heads/main），不是 PR 分支。">issue_comment 事件的 ref 是默认分支引用（如 refs/heads/main），不是 PR 分支。</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label for="crGhOidcWorkflows"><span data-i18n="工作流白名单（workflows，每行一个，含 @ref 后缀）">工作流白名单（workflows，每行一个，含 @ref 后缀）</span></label>
@@ -2317,7 +2317,7 @@
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
                                 <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
                                 <div class="admin-filter-bar">
                                   <button class="blora-button" type="button" data-variant="primary" onclick="adminApp.openOAuthClientDialog()"><span data-i18n="新建 OAuth 应用">新建 OAuth 应用</span></button>
                                 </div>
@@ -2325,7 +2325,7 @@
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" style="margin-top:24px;">
                                 <h2><span data-i18n="账户">账户</span></h2>
-                                <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前管理账号并返回登录页。">退出当前管理账号并返回登录页。</span></p>
+                                <p style="font-size:13px;color:var(--lg-fg-secondary);margin:0 0 12px;"><span data-i18n="退出当前管理账号并返回登录页。">退出当前管理账号并返回登录页。</span></p>
                                 <button type="button" class="blora-button" data-variant="outline" data-user-logout>
                                   <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
                                   <span data-i18n="退出登录">退出登录</span>
@@ -2336,19 +2336,19 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-network">网络与代理</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-network">
                                 <h2><span data-i18n="代理设置">代理设置</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。">配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。">配置系统级代理地址（HTTP / HTTPS / SOCKS4 / SOCKS5）。默认不对全部流量生效；可勾选下方选项让所有上游连接走代理，或仅在供应商中单独开启。</span></p>
                                 <form id="systemProxyForm">
                                   <div class="form-group">
                                     <label for="systemProxyUrl"><span data-i18n="代理地址">代理地址</span></label>
                                     <input type="text" id="systemProxyUrl" class="input" placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" data-i18n-placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" style="font-family:monospace;">
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。">示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。">示例：http://user:pass@host:port、https://host:port、socks5://host:1080、socks5h://host:1080。供应商勾选「使用系统代理」时使用此地址，无需开启下方全局选项。</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label style="display:flex;align-items:center;gap:8px;">
                                       <input type="checkbox" id="systemProxyEnabled" style="width:16px;height:16px;">
                                       <span style="font-weight:600;"><span data-i18n="为所有连接使用代理">为所有连接使用代理</span></span>
                                     </label>
-                                    <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。">开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。</span></small>
+                                    <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。">开启后，所有供应商的上游请求均走上方代理。关闭时，仅在供应商管理中单独启用代理的供应商会走代理（可填自定义地址或引用本页代理地址）。</span></small>
                                   </div>
                                   <div class="form-actions">
                                     <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存代理设置">保存代理设置</span></button>
@@ -2357,10 +2357,10 @@
                               </div>
                               <div class="content-section admin-settings-section admin-settings-category-network">
                                 <h2><span data-i18n="代理池设置">代理池设置</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。">全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。">全局代理池配置，供应商编辑中选择「代理池」模式并启用后自动生效。支持 IP 限速时自动切换代理。</span></p>
 
                                 <!-- 状态面板 -->
-                                <div id="globalProxyPoolStatus" style="display:none;padding:10px 12px;background:var(--muted);border-radius:8px;margin-bottom:16px;font-size:13px;">
+                                <div id="globalProxyPoolStatus" style="display:none;padding:10px 12px;background:var(--lg-inset-surface);border-radius:var(--lg-radius-field);margin-bottom:16px;font-size:13px;">
                                   <div style="font-weight:600;margin-bottom:6px;"><span data-i18n="服务状态">服务状态</span></div>
                                   <div id="globalProxyPoolStatusContent"></div>
                                 </div>
@@ -2371,10 +2371,10 @@
                                     <div style="display:flex;gap:8px;">
                                       <input type="text" id="globalProxySubUrl" class="input" placeholder="http://provider.com/proxy-list?token=xxx" style="font-family:monospace;flex:1;">
                                     </div>
-                                    <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="系统每 5 分钟自动从该地址拉取代理列表，无需手动导入">系统每 5 分钟自动从该地址拉取代理列表，无需手动导入</span></small>
+                                    <small style="color:var(--lg-fg-secondary);margin-top:4px;display:block;"><span data-i18n="系统每 5 分钟自动从该地址拉取代理列表，无需手动导入">系统每 5 分钟自动从该地址拉取代理列表，无需手动导入</span></small>
                                   </div>
 
-                                  <div class="form-group" style="border-top:1px solid var(--border);padding-top:12px;">
+                                  <div class="form-group" style="border-top:1px solid var(--lg-divider);padding-top:12px;">
                                     <label><span data-i18n="手动代理列表">手动代理列表</span></label>
                                     <div id="globalProxyPoolList" style="margin-bottom:8px;"></div>
                                     <div style="display:flex;gap:8px;">
@@ -2415,7 +2415,7 @@
                                   <div class="form-group">
                                     <label for="agentWebApiKey"><span data-i18n="API Key">API Key</span></label>
                                     <input type="password" id="agentWebApiKey" class="input" autocomplete="new-password" placeholder="未配置" data-i18n-placeholder="未配置">
-                                    <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥">已配置时留空可保留原密钥</span></small>
+                                    <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥">已配置时留空可保留原密钥</span></small>
                                   </div>
                                   <div class="form-group">
                                     <label for="agentWebMaxResults"><span data-i18n="最多结果数">最多结果数</span></label>
@@ -2439,12 +2439,12 @@
                               </div>
                               <div class="content-section admin-settings-section" id="cloudAgentHostWizardSection">
                                 <h2><span data-i18n="云端沙箱宿主">云端沙箱宿主</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="配置运行 Blora Agent 云端 Worker 的远端宿主机。保存后立即生效，无需重启服务。">配置运行 Blora Agent 云端 Worker 的远端宿主机。保存后立即生效，无需重启服务。</span></p>
-                                <p id="cloudAgentHostSource" style="font-size:12px;color:var(--muted-foreground);"></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="配置运行 Blora Agent 云端 Worker 的远端宿主机。保存后立即生效，无需重启服务。">配置运行 Blora Agent 云端 Worker 的远端宿主机。保存后立即生效，无需重启服务。</span></p>
+                                <p id="cloudAgentHostSource" style="font-size:12px;color:var(--lg-fg-secondary);"></p>
                                 <div class="form-group">
                                   <label for="cloudAgentHostSsh"><span data-i18n="SSH 主机">SSH 主机</span></label>
                                   <input type="text" id="cloudAgentHostSsh" class="input" placeholder="detrital@detrital-cloud" autocomplete="off">
-                                  <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="使用 user@host 形式；需在服务端配置好该用户的 SSH 免密登录。">使用 user@host 形式；需在服务端配置好该用户的 SSH 免密登录。</span></small>
+                                  <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="使用 user@host 形式；需在服务端配置好该用户的 SSH 免密登录。">使用 user@host 形式；需在服务端配置好该用户的 SSH 免密登录。</span></small>
                                 </div>
                                 <div class="form-group">
                                   <label for="cloudAgentHostRootDir"><span data-i18n="工作区根目录">工作区根目录</span></label>
@@ -2456,7 +2456,7 @@
                                 </div>
                                 <div class="form-group">
                                   <blora-checkbox id="cloudAgentHostRootless" name="rootless" label="rootless Podman（普通用户，keep-id 映射）" data-i18n-label="rootless Podman（普通用户，keep-id 映射）"></blora-checkbox>
-                                  <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="rootless 宿主不支持 XFS 磁盘配额，工作区配额需设为 0（不限制）。">rootless 宿主不支持 XFS 磁盘配额，工作区配额需设为 0（不限制）。</span></small>
+                                  <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:4px;"><span data-i18n="rootless 宿主不支持 XFS 磁盘配额，工作区配额需设为 0（不限制）。">rootless 宿主不支持 XFS 磁盘配额，工作区配额需设为 0（不限制）。</span></small>
                                 </div>
                                 <div class="form-group">
                                   <label for="cloudAgentHostBloraBin"><span data-i18n="Blora 二进制路径（服务端）">Blora 二进制路径（服务端）</span></label>
@@ -2470,7 +2470,7 @@
                                   <button type="button" id="cloudAgentHostBuildBtn" class="blora-button" data-variant="secondary" data-size="sm">构建 Worker 镜像</button>
                                 </div>
                                 <p id="cloudAgentHostWizardStatus" role="status" aria-live="polite" style="white-space:pre-wrap;font-size:13px;"></p>
-                                <pre id="cloudAgentHostProbeResult" style="white-space:pre-wrap;font-size:12px;background:var(--muted);padding:10px;border-radius:8px;max-height:220px;overflow:auto;"></pre>
+                                <pre id="cloudAgentHostProbeResult" style="white-space:pre-wrap;font-size:12px;background:var(--lg-inset-surface);padding:10px;border-radius:var(--lg-radius-field);max-height:220px;overflow:auto;"></pre>
                                 <div id="cloudAgentHostKeyPanel" hidden style="margin-top:10px;">
                                   <p style="font-size:13px;"><span data-i18n="请核对主机密钥指纹后确认信任：">请核对主机密钥指纹后确认信任：</span></p>
                                   <div id="cloudAgentHostKeyList"></div>
@@ -2478,11 +2478,11 @@
                                 </div>
                                 <div id="cloudAgentHostBuildPanel" style="margin-top:12px;">
                                   <p id="cloudAgentHostBuildStatus" role="status" aria-live="polite" style="font-size:13px;"></p>
-                                  <pre id="cloudAgentHostBuildLog" style="white-space:pre-wrap;font-size:12px;background:var(--muted);padding:10px;border-radius:8px;max-height:240px;overflow:auto;"></pre>
+                                  <pre id="cloudAgentHostBuildLog" style="white-space:pre-wrap;font-size:12px;background:var(--lg-inset-surface);padding:10px;border-radius:var(--lg-radius-field);max-height:240px;overflow:auto;"></pre>
                                 </div>
                                 <div style="margin-top:16px;">
                                   <h3 style="font-size:14px;margin-bottom:8px;"><span data-i18n="已启用云端 Agent 的用户">已启用云端 Agent 的用户</span></h3>
-                                  <p id="cloudAgentHostWorkersSummary" style="font-size:13px;color:var(--muted-foreground);"></p>
+                                  <p id="cloudAgentHostWorkersSummary" style="font-size:13px;color:var(--lg-fg-secondary);"></p>
                                   <div style="overflow:auto;">
                                     <table style="width:100%;border-collapse:collapse;font-size:13px;">
                                       <thead><tr><th style="text-align:left;padding:6px;">用户</th><th style="text-align:left;padding:6px;">模式</th><th style="text-align:left;padding:6px;">配额</th><th style="text-align:left;padding:6px;">状态</th><th style="text-align:left;padding:6px;">宿主</th><th style="text-align:left;padding:6px;">容器</th></tr></thead>
@@ -2493,7 +2493,7 @@
                                     <button type="button" id="cloudAgentHostReprovisionBtn" class="blora-button" data-variant="secondary" data-size="sm">重建全部已启用用户的 Worker</button>
                                   </div>
                                   <p id="cloudAgentHostReprovisionStatus" role="status" aria-live="polite" style="font-size:13px;"></p>
-                                  <pre id="cloudAgentHostReprovisionLog" style="white-space:pre-wrap;font-size:12px;background:var(--muted);padding:10px;border-radius:8px;max-height:240px;overflow:auto;"></pre>
+                                  <pre id="cloudAgentHostReprovisionLog" style="white-space:pre-wrap;font-size:12px;background:var(--lg-inset-surface);padding:10px;border-radius:var(--lg-radius-field);max-height:240px;overflow:auto;"></pre>
                                 </div>
                               </div>
                     </section>
@@ -2501,7 +2501,7 @@
                       <header class="settings-panel-header"><h2 id="admin-settings-heading-data">数据管理</h2></header>
                               <div class="content-section admin-settings-section admin-settings-category-retention">
                                 <h2><span data-i18n="数据保留">数据保留</span></h2>
-                                <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。">数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。</span></p>
+                                <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。">数据超过设定天数或数据库表达到设定大小时，会自动压缩或清理。关闭单项条件即可忽略它；删除条件全部关闭时不会自动删除数据。</span></p>
                                 <form id="retentionConfigForm" class="settings-form" onsubmit="return false;">
                                   <div class="form-group">
                                     <label><span data-i18n="自动压缩">自动压缩</span></label>
@@ -2561,14 +2561,14 @@
                                                 <input type="checkbox" id="loginReportEnabled" style="width:16px;height:16px;" checked>
                                                 <span style="font-weight:600;"><span data-i18n="登录状态上报">登录状态上报</span></span>
                                               </label>
-                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。">开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。</span></small>
+                                              <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。">开启后，本实例用户登录或退出时向官方服务器发送一次匿名事件。不记录用户名、邮箱等身份信息，仅记录域名、设备标识、账户类型（是否管理员）与时间，便于发现并跳转其他 CrewRouter 实例。可随时关闭。</span></small>
                                             </div>
                                 <div class="form-group">
                                               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                                                 <input type="checkbox" id="statsReportEnabled" style="width:16px;height:16px;" checked>
                                                 <span style="font-weight:600;"><span data-i18n="统计信息上报">统计信息上报</span></span>
                                               </label>
-                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。">开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。</span></small>
+                                              <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。">开启后，本实例每 1 小时向官方服务器发送一次匿名聚合使用统计。不记录用户名、邮箱、IP、密钥、请求内容等隐私信息，仅统计请求量、Token 消耗、成本、活跃用户/密钥数与用量分布。可随时关闭。</span></small>
                                             </div>
                                 <div class="form-group">
                                               <label for="statsReportGranularity"><span data-i18n="上报粒度">上报粒度</span></label>
@@ -2576,7 +2576,7 @@
                                                 <blora-option value="detailed" data-i18n="含模型与供应商明细（默认）">含模型与供应商明细（默认）</blora-option>
                                                 <blora-option value="counts" data-i18n="仅聚合计数（不含模型/供应商明细）">仅聚合计数（不含模型/供应商明细）</blora-option>
                                               </blora-select>
-                                              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。">影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。</span></small>
+                                              <small style="color:var(--lg-fg-secondary);font-size:12px;display:block;margin-top:6px;"><span data-i18n="影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。">影响上报内容：仅聚合计数更保守，不含具体模型/供应商；含模型与供应商明细会暴露本实例在用哪些模型/供应商。</span></small>
                                             </div>
                                   <div class="form-actions">
                                     <button type="submit" class="blora-button" data-variant="primary"><span data-i18n="保存隐私设置">保存隐私设置</span></button>
@@ -4047,7 +4047,7 @@
   <script src="/js/popup-notices.js?v=lg-6" defer></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003" defer></script>
   <script src="/js/request-quota-config.js?v=unify-shell-20261225a" defer></script>
-  <script src="/js/agent-web-config.js?v=unify-shell-20261225a" defer></script>
+  <script src="/js/agent-web-config.js?v=settings-liquid-20261231a" defer></script>
   <script src="/js/quota-cycle-report.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/provider-quota-overview.js?v=auto-rate-once-20261227a" defer></script>
   <script src="/js/provider-quota-stats.js?v=quota-summary-20261222a" defer></script>
@@ -4103,12 +4103,12 @@
   <script src="/js/admin/logs-00-error-logs.js?v=conversation-reports-20261220" defer></script>
   <script src="/js/shared/harness-icons.js?v=ui-polish-20261219" defer></script>
   <script src="/js/admin/billing-data.js?v=automatic-billing-simple-20261220" defer></script>
-  <script src="/js/admin/settings.js?v=github-oidc-20261227" defer></script>
-  <script src="/js/admin/cloud-agent-host.js?v=cloud-agent-wizard-1" defer></script>
-  <script src="/js/benchmark-ranking-config.js?v=unify-shell-20261225a" defer></script>
-  <script src="/js/model-trace-bank-config.js?v=model-trace-bank-20261230a" defer></script>
-  <script src="/js/masking-config.js?v=masking-ui-20261224a" defer></script>
-  <script src="/js/admin/oauth-clients.js?v=refactor-20261129" defer></script>
+  <script src="/js/admin/settings.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/admin/cloud-agent-host.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/benchmark-ranking-config.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/model-trace-bank-config.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/masking-config.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/admin/oauth-clients.js?v=settings-liquid-20261231a" defer></script>
   <script src="/js/admin/update.js?v=github-update-20261228" defer></script>
   <script src="/js/features/settings/shell-controller.js?v=unify-20261224s" defer></script>
   <script src="/js/shared/feature-registry.js?v=unify-20261224q" defer></script>
@@ -4125,7 +4125,7 @@
   <script src="/js/admin-model-library.js?v=auto-rate-once-20261227a" defer></script>
   <script src="/js/admin-library-team-rules.js?v=admin-library-20261014" defer></script>
   <script src="/js/admin-library-integration.js?v=admin-lazy-team-20261228a" defer></script>
-  <script src="/js/plugin-runtime.js?v=unify-shell-20261225b" defer></script>
+  <script src="/js/plugin-runtime.js?v=settings-liquid-20261231a" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
       const drawer = document.getElementById('mobileSidebarDrawer');

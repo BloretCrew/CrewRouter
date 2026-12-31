@@ -4400,8 +4400,8 @@
   .blora-page #settingsPage .settings-back-button {
     min-height: 36px;
     padding: 6px 12px 6px 8px;
-    border-radius: var(--lg-radius-pill, 999px);
-    background: var(--field, var(--m-grouped-bg));
+    border-radius: var(--lg-radius-pill);
+    background: var(--field);
     font-size: 14px;
   }
 
@@ -4967,7 +4967,7 @@
      ================================================================== */
 
   /* iOS Toggle Switch for boolean checkboxes (settings, filters, plugin enable) */
-  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) label:has(> input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox)) {
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) label:not(.blora-switch):not(.blora-checkbox):not(.masking-switch-wrap):has(> input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):not(.masking-switch):not(.blora-switch input):not(.blora-checkbox > input)) {
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
@@ -4977,7 +4977,7 @@
     cursor: pointer;
   }
 
-  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox) {
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):not(.masking-switch):not(.blora-switch input):not(.blora-checkbox > input) {
     -webkit-appearance: none;
     appearance: none;
     order: 2;
@@ -4988,12 +4988,13 @@
     margin: 0 0 0 auto !important;
     border: 0 !important;
     border-radius: 9999px !important;
-    background: rgba(120, 120, 128, 0.36) !important;
+    background: color-mix(in oklch, var(--lg-fg) 18%, transparent) !important;
+    box-shadow: var(--lg-shadow-control) !important;
     cursor: pointer;
     transition: background-color 0.24s ease;
   }
 
-  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox)::after {
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):not(.masking-switch):not(.blora-switch input):not(.blora-checkbox > input)::after {
     content: "";
     position: absolute;
     top: 2px;
@@ -5001,16 +5002,16 @@
     width: 27px;
     height: 27px;
     border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24), 0 0 1px rgba(0, 0, 0, 0.12);
-    transition: transform 0.24s var(--m-ease-spring, cubic-bezier(0.32, 0.72, 0, 1));
+    background: var(--lg-surface);
+    box-shadow: var(--lg-shadow-card);
+    transition: transform 0.24s var(--spring-soft);
   }
 
-  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):checked {
-    background: #34c759 !important;
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):not(.masking-switch):not(.blora-switch input):not(.blora-checkbox > input):checked {
+    background: var(--lg-accent) !important;
   }
 
-  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):checked::after {
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):not(.masking-switch):not(.blora-switch input):not(.blora-checkbox > input):checked::after {
     transform: translateX(20px);
   }
 
@@ -5330,12 +5331,12 @@
 
   /* Admin Settings (#adminSettingsPage): Inset Grouped divider rhythm & transparent database outer wrapper */
   .blora-admin-page #adminSettingsPage .admin-settings-section .settings-form .form-group + .form-group {
-    border-top: 0.5px solid var(--m-separator);
+    border-top: 1px solid var(--lg-divider);
     padding-top: 14px;
   }
 
   .blora-admin-page #adminSettingsPage .admin-settings-section .settings-form small {
-    color: var(--m-label-2) !important;
+    color: var(--lg-fg-secondary) !important;
     font-size: 12px !important;
     line-height: 1.45 !important;
   }
@@ -5474,9 +5475,10 @@
   .blora-page #settingsPage .settings-shell .settings-nav-list,
   .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-list {
     padding: 6px;
-    border: 1px solid var(--lg-divider, var(--m-grouped-bg-border, var(--border)));
-    border-radius: var(--lg-radius-card, 16px);
-    background: var(--sheet, var(--m-grouped-bg, var(--card)));
+    border: 0;
+    border-radius: var(--lg-radius-card);
+    background: var(--sheet);
+    box-shadow: var(--lg-shadow-card);
   }
   .blora-page #settingsPage .settings-shell .settings-billing-data :is(table, .data-table),
   .blora-admin-page #adminSettingsPage .settings-shell .settings-billing-data :is(table, .data-table),
@@ -5495,8 +5497,8 @@
   .blora-admin-page #adminSettingsPage .settings-shell .settings-back-button {
     min-height: 44px;
     padding: 8px 14px 8px 10px;
-    border-radius: var(--lg-radius-pill, 999px);
-    background: var(--field, var(--m-grouped-bg));
+    border-radius: var(--lg-radius-pill);
+    background: var(--field);
   }
 
   .blora-page #settingsPage .settings-shell[data-settings-view="list"] .settings-content,
@@ -5522,6 +5524,11 @@
   .blora-page #settingsPage .settings-shell .settings-panel[hidden],
   .blora-admin-page #adminSettingsPage .settings-shell .settings-panel[hidden] {
     display: none !important;
+  }
+
+  .blora-page #settingsPage .settings-shell[data-settings-view="detail"] .settings-content,
+  .blora-admin-page #adminSettingsPage .settings-shell[data-settings-view="detail"] .settings-content {
+    min-height: calc(100dvh - 56px);
   }
 }
 

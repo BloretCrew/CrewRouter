@@ -595,7 +595,7 @@
         || code === 'linuxdo_bound' || code === 'discord_bound' || code === 'microsoft_bound' || code === 'qq_bound' || code === 'wechat_bound' || code === 'dingtalk_bound'
         || code === 'feishu_bound' || code === 'passport_bound';
       status.textContent = messages[code] || t('绑定失败（{code}）', { code });
-      status.style.color = success ? 'var(--success)' : 'var(--destructive)';
+      status.style.color = success ? 'var(--lg-green-ink)' : 'var(--lg-red-ink)';
     },
 
     // 插件偏好授权（preferences:read opt-in）
@@ -619,11 +619,11 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || t('保存失败'));
-        if (status) { status.textContent = enabled ? t('已开启') : t('已关闭'); status.style.color = 'var(--success)'; }
+        if (status) { status.textContent = enabled ? t('已开启') : t('已关闭'); status.style.color = 'var(--lg-green-ink)'; }
       } catch (error) {
         const toggle = document.getElementById('pluginPrefOptin');
         if (toggle) toggle.checked = !enabled;
-        if (status) { status.textContent = error.message || t('保存失败'); status.style.color = 'var(--destructive)'; }
+        if (status) { status.textContent = error.message || t('保存失败'); status.style.color = 'var(--lg-red-ink)'; }
       }
       setTimeout(() => { if (status) status.textContent = ''; }, 3000);
     },
@@ -657,7 +657,7 @@
 
     async saveNotificationSettings() {
       const status = document.getElementById('notificationSettingsStatus');
-      if (status) { status.textContent = t('保存中...'); status.style.color = 'var(--muted-foreground)'; }
+      if (status) { status.textContent = t('保存中...'); status.style.color = 'var(--lg-fg-secondary)'; }
       try {
         const res = await fetch('/api/user/notification-settings', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -671,9 +671,9 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || t('保存失败'));
-        if (status) { status.textContent = t('保存成功'); status.style.color = 'var(--success)'; }
+        if (status) { status.textContent = t('保存成功'); status.style.color = 'var(--lg-green-ink)'; }
       } catch (error) {
-        if (status) { status.textContent = error.message || t('保存失败'); status.style.color = 'var(--destructive)'; }
+        if (status) { status.textContent = error.message || t('保存失败'); status.style.color = 'var(--lg-red-ink)'; }
       }
       setTimeout(() => { if (status) status.textContent = ''; }, 3000);
     },
@@ -684,9 +684,9 @@
         const res = await fetch('/api/user/notification-settings/test', { method: 'POST' });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || t('发送失败'));
-        if (status) { status.textContent = t('测试通知已发送'); status.style.color = 'var(--success)'; }
+        if (status) { status.textContent = t('测试通知已发送'); status.style.color = 'var(--lg-green-ink)'; }
       } catch (error) {
-        if (status) { status.textContent = error.message || t('发送失败'); status.style.color = 'var(--destructive)'; }
+        if (status) { status.textContent = error.message || t('发送失败'); status.style.color = 'var(--lg-red-ink)'; }
       }
     },
 
@@ -1186,7 +1186,7 @@
           update();
           clearTimeout(this._signatureSaveTimer);
           status.textContent = t('编辑中，停止输入后自动保存');
-          status.style.color = 'var(--muted-foreground)';
+          status.style.color = 'var(--lg-fg-secondary)';
           this._signatureSaveTimer = setTimeout(() => this.saveSignatureSettings(), 600);
         };
         toggle.onchange = () => {
@@ -1202,7 +1202,7 @@
       } catch (error) {
         // 不制造默认配置或成功缓存；保留现有字段，允许显式重试。
         status.textContent = error.message || t('加载签名配置失败');
-        status.style.color = 'var(--destructive)';
+        status.style.color = 'var(--lg-red-ink)';
         retry.hidden = false;
         retry.style.display = '';
       } finally {
@@ -1276,7 +1276,7 @@
         clearTimeout(this._signatureSaveTimer);
         this._signatureSaveTimer = null;
       }
-      status.style.color = 'var(--destructive)';
+      status.style.color = 'var(--lg-red-ink)';
       if (signatureTemplate.length > 2000) {
         this._signatureSavePending = false;
         status.textContent = t('签名模板不能超过 2000 个字符');
@@ -1285,13 +1285,13 @@
       if (this._signatureSaving) {
         this._signatureSavePending = true;
         status.textContent = t('保存中...');
-        status.style.color = 'var(--muted-foreground)';
+        status.style.color = 'var(--lg-fg-secondary)';
         return;
       }
       this._signatureSaving = true;
       this._signatureSavePending = false;
       status.textContent = t('保存中...');
-      status.style.color = 'var(--muted-foreground)';
+      status.style.color = 'var(--lg-fg-secondary)';
       try {
         const res = await fetch('/api/user/signature', {
           method: 'PUT',
@@ -1308,12 +1308,12 @@
           this.signatureConfig = { enabled: data.enabled, template: data.template, defaults: this._signatureDefaults };
           this._signatureLastSaved = { enabled: data.enabled, template: data.template };
           status.textContent = t('自动保存成功');
-          status.style.color = 'var(--success)';
+          status.style.color = 'var(--lg-green-ink)';
         }
       } catch (error) {
         if (saveRevision === this._signatureEditRevision) {
           status.textContent = error.message || t('保存失败，请稍后重试');
-          status.style.color = 'var(--destructive)';
+          status.style.color = 'var(--lg-red-ink)';
         }
       } finally {
         this._signatureSaving = false;
@@ -1341,7 +1341,7 @@
 
       const statusEl = document.getElementById('avatarUploadStatus');
       setHTML(statusEl, inlineLoadingHtml(t('上传中...'), 'sm'));
-      statusEl.style.color = 'var(--muted-foreground)';
+      statusEl.style.color = 'var(--lg-fg-secondary)';
 
       const formData = new FormData();
       formData.append('image', file);
@@ -1359,14 +1359,14 @@
           this.user.avatar = data.url;
           this.updateUserInfo();
           statusEl.textContent = t('上传成功');
-          statusEl.style.color = 'var(--success)';
+          statusEl.style.color = 'var(--lg-green-ink)';
         } else {
           statusEl.textContent = data.error || t('上传失败');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         }
       } catch (err) {
         statusEl.textContent = t('上传失败，请稍后重试');
-        statusEl.style.color = 'var(--destructive)';
+        statusEl.style.color = 'var(--lg-red-ink)';
       } finally {
         e.target.value = '';
         setTimeout(() => { statusEl.textContent = ''; }, 3000);
@@ -1381,17 +1381,17 @@
 
       if (!newPassword || !confirmPassword) {
         statusEl.textContent = t('请填写新密码并确认');
-        statusEl.style.color = 'var(--destructive)';
+        statusEl.style.color = 'var(--lg-red-ink)';
         return;
       }
       if (newPassword.length < 6) {
         statusEl.textContent = t('新密码长度至少6位');
-        statusEl.style.color = 'var(--destructive)';
+        statusEl.style.color = 'var(--lg-red-ink)';
         return;
       }
       if (newPassword !== confirmPassword) {
         statusEl.textContent = t('两次输入的新密码不一致');
-        statusEl.style.color = 'var(--destructive)';
+        statusEl.style.color = 'var(--lg-red-ink)';
         return;
       }
 
@@ -1405,17 +1405,17 @@
         const data = await res.json();
         if (res.ok) {
           statusEl.textContent = data.message || t('密码修改成功');
-          statusEl.style.color = 'var(--success)';
+          statusEl.style.color = 'var(--lg-green-ink)';
           document.getElementById('currentPassword').value = '';
           document.getElementById('newPassword').value = '';
           document.getElementById('confirmNewPassword').value = '';
         } else {
           statusEl.textContent = data.error || t('修改密码失败');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         }
       } catch (err) {
         statusEl.textContent = t('修改密码失败，请稍后重试');
-        statusEl.style.color = 'var(--destructive)';
+        statusEl.style.color = 'var(--lg-red-ink)';
       }
     }
   });

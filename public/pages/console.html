@@ -76,13 +76,13 @@
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/my-upstream.css?v=model-series-icons-20261217">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-52">
-  <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
-  <link rel="stylesheet" href="/css/notifications.css?v=notify-center-20261229a">
+  <link rel="stylesheet" href="/css/popup-notices.css?v=settings-liquid-20261231a">
+  <link rel="stylesheet" href="/css/notifications.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/model-library-console.css?v=auto-multi-20261230a">
   <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-4">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
-  <link rel="stylesheet" href="/css/masking-panel.css?v=masking-ui-20261224a">
+  <link rel="stylesheet" href="/css/masking-panel.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
   <link rel="stylesheet" href="/css/stats-blora.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223b">
@@ -94,9 +94,9 @@
   <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
   <link rel="stylesheet" href="/css/shortcuts.css?v=shortcuts-autosave-20261229a">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
-  <link rel="stylesheet" href="/css/settings.css?v=settings-liquid-20261229a">
+  <link rel="stylesheet" href="/css/settings.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
-  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-liquid-20261230a">
+  <link rel="stylesheet" href="/css/settings-blora.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/vendor/xterm-5.5.0/xterm.css">
   <link rel="stylesheet" href="/css/blora-agent.css?v=blora-avatar-20261220">
@@ -108,7 +108,7 @@
   <link rel="stylesheet" href="/css/fluent-icons.css?v=icons-stats-20261228a">
   <link rel="stylesheet" href="/css/harness-icons.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=unify-shell-20261225a">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-liquid-20261229a">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=ml-mobile-20261227a">
   <!-- 2. Deferred core & skin scripts -->
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
@@ -1619,7 +1619,7 @@
                           <div class="form-group">
                             <label><span data-i18n="头像">头像</span></label>
                             <div style="display:flex;align-items:center;gap:16px;">
-                              <img id="settingsAvatarPreview" src="" alt="头像预览" data-i18n-title="头像预览" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--muted);" data-i18n-alt="头像预览">
+                              <img id="settingsAvatarPreview" src="" alt="头像预览" data-i18n-title="头像预览" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--lg-inset-surface);" data-i18n-alt="头像预览">
                               <div style="flex:1;">
                                 <input type="hidden" id="settingsAvatar" name="avatar">
                                 <div style="display:flex;gap:8px;align-items:center;">
@@ -1628,7 +1628,7 @@
                                     上传头像
                                   </span></label>
                                   <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
-                                  <span id="avatarUploadStatus" style="font-size:12px;color:var(--muted-foreground);"></span>
+                                  <span id="avatarUploadStatus" style="font-size:12px;color:var(--lg-fg-secondary);"></span>
                                 </div>
                               </div>
                             </div>
@@ -1638,7 +1638,7 @@
 
                       <div class="content-section settings-section settings-category-profile settings-account-card" style="margin-top:24px;">
                         <h2><span data-i18n="账户">账户</span></h2>
-                        <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="退出当前账号并返回登录页。">退出当前账号并返回登录页。</span></p>
+                        <p style="font-size:13px;color:var(--lg-fg-secondary);margin:0 0 12px;"><span data-i18n="退出当前账号并返回登录页。">退出当前账号并返回登录页。</span></p>
                         <button type="button" class="blora-button" data-variant="outline" data-user-logout>
                           <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
                           <span data-i18n="退出登录">退出登录</span>
@@ -1653,11 +1653,11 @@
 
                         <!-- 2FA 设置 -->
                         <form id="twoFactorForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
-                        <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                        <div style="margin-bottom:24px;padding:20px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);">
                           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px;flex-wrap:wrap;">
                             <div>
                               <h3 style="margin:0;font-size:16px;"><span data-i18n="双重认证 (2FA)">双重认证 (2FA)</span></h3>
-                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="使用身份验证器应用增强账户安全">使用身份验证器应用增强账户安全</span></p>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--lg-fg-secondary);"><span data-i18n="使用身份验证器应用增强账户安全">使用身份验证器应用增强账户安全</span></p>
                             </div>
                             <div style="display:flex;align-items:center;gap:8px;">
                               <span id="twoFactorStatus" class="status-badge" style="padding:4px 12px;border-radius:20px;font-size:12px;"></span>
@@ -1669,9 +1669,9 @@
                             <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
                               <div>
                                 <p style="margin-bottom:12px;font-size:14px;"><span data-i18n="使用 Google Authenticator、Microsoft Authenticator 或 iCloud 钥匙串扫描二维码：">使用 Google Authenticator、Microsoft Authenticator 或 iCloud 钥匙串扫描二维码：</span></p>
-                                <img id="twoFactorQR" src="" alt="2FA QR Code" style="width:180px;height:180px;border-radius:8px;background:white;padding:8px;">
-                                <p style="margin-top:8px;font-size:12px;color:var(--muted-foreground);"><span data-i18n="或手动输入密钥：">或手动输入密钥：</span></p>
-                                <code id="twoFactorSecret" style="display:block;margin-top:4px;padding:8px;background:var(--muted);border-radius:4px;font-size:12px;word-break:break-all;"></code>
+                                <img id="twoFactorQR" src="" alt="2FA QR Code" style="width:180px;height:180px;border-radius:var(--lg-radius-field);background:white;padding:8px;">
+                                <p style="margin-top:8px;font-size:12px;color:var(--lg-fg-secondary);"><span data-i18n="或手动输入密钥：">或手动输入密钥：</span></p>
+                                <code id="twoFactorSecret" style="display:block;margin-top:4px;padding:8px;background:var(--lg-inset-surface);border-radius:4px;font-size:12px;word-break:break-all;"></code>
                               </div>
                               <div>
                                 <p style="margin-bottom:8px;font-size:14px;"><span data-i18n="输入应用生成的 6 位验证码：">输入应用生成的 6 位验证码：</span></p>
@@ -1689,18 +1689,18 @@
                             <p style="margin-bottom:12px;font-size:14px;"><span data-i18n="您已启用双重认证。如需关闭，请验证密码：">您已启用双重认证。如需关闭，请验证密码：</span></p>
                             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                               <input type="password" id="tfaDisablePassword" class="blora-input input" placeholder="输入当前密码" data-i18n-placeholder="输入当前密码" autocomplete="current-password" form="twoFactorForm" style="width:200px;">
-                              <button type="button" class="blora-button" onclick="app.disable2FA()" style="color:var(--destructive);border-color:var(--destructive);" data-variant="secondary"><span data-i18n="关闭 2FA">关闭 2FA</span></button>
+                              <button type="button" class="blora-button" onclick="app.disable2FA()" style="color:var(--lg-red-ink);border-color:var(--lg-red-ink);" data-variant="secondary"><span data-i18n="关闭 2FA">关闭 2FA</span></button>
                             </div>
                             <div id="tfaDisableStatus" style="margin-top:8px;font-size:13px;"></div>
                           </div>
                         </div>
 
                         <!-- PassKey 设置 -->
-                        <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                        <div style="margin-bottom:24px;padding:20px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);">
                           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
                             <div>
                               <h3 style="margin:0;font-size:16px;"><span data-i18n="通行密钥 (Passkeys)">通行密钥 (Passkeys)</span></h3>
-                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="使用指纹、面部识别或硬件密钥登录">使用指纹、面部识别或硬件密钥登录</span></p>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--lg-fg-secondary);"><span data-i18n="使用指纹、面部识别或硬件密钥登录">使用指纹、面部识别或硬件密钥登录</span></p>
                             </div>
                             <button type="button" class="blora-button" onclick="app.registerPasskey()" data-variant="secondary"><span data-i18n="添加新设备">添加新设备</span></button>
                           </div>
@@ -1712,10 +1712,10 @@
                         </div>
 
                         <!-- 账号绑定 -->
-                        <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                        <div style="margin-bottom:24px;padding:20px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);">
                           <div style="margin-bottom:16px;">
                             <h3 style="margin:0;font-size:16px;"><span data-i18n="账号绑定">账号绑定</span></h3>
-                            <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="绑定第三方账号后，可直接使用它登录当前账号。">绑定第三方账号后，可直接使用它登录当前账号。</span></p>
+                            <p style="margin:4px 0 0;font-size:13px;color:var(--lg-fg-secondary);"><span data-i18n="绑定第三方账号后，可直接使用它登录当前账号。">绑定第三方账号后，可直接使用它登录当前账号。</span></p>
                           </div>
                           <ul id="accountBindingsList" style="list-style:none;padding:0;margin:0;">
                             <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
@@ -1742,7 +1742,7 @@
                             <input type="password" id="confirmNewPassword" class="blora-input input" placeholder="请再次输入新密码" data-i18n-placeholder="请再次输入新密码" autocomplete="new-password" style="max-width:400px;">
                           </div>
                           <div id="changePasswordStatus" style="font-size:13px;margin-top:8px;"></div>
-                          <button type="button" id="changePasswordBtn" class="blora-button" style="margin-top:12px;padding:8px 24px;border-radius:8px;" data-variant="primary"><span data-i18n="修改密码">修改密码</span></button>
+                          <button type="button" id="changePasswordBtn" class="blora-button" style="margin-top:12px;padding:8px 24px;border-radius:var(--lg-radius-field);" data-variant="primary"><span data-i18n="修改密码">修改密码</span></button>
                         </form>
                       </div>
             </section>
@@ -1788,7 +1788,7 @@
                         <div class="section-header">
                           <div>
                             <h2><span data-i18n="界面背景">界面背景</span></h2>
-                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。">主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。</span></p>
+                            <p style="margin:4px 0 0;color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。">主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。</span></p>
                           </div>
                         </div>
                         <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
@@ -1799,10 +1799,10 @@
                         <div class="section-header">
                           <div>
                             <h2><span data-i18n="界面主题">界面主题</span></h2>
-                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="选择管理员安装的主题插件提供的外观；仅改变界面样式。">选择管理员安装的主题插件提供的外观；仅改变界面样式。</span></p>
+                            <p style="margin:4px 0 0;color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="选择管理员安装的主题插件提供的外观；仅改变界面样式。">选择管理员安装的主题插件提供的外观；仅改变界面样式。</span></p>
                           </div>
                         </div>
-                        <div id="pluginThemePicker"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
+                        <div id="pluginThemePicker"><div style="color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="暂无可选主题">暂无可选主题</span></div></div>
                       </div>
             </section>
             <section class="settings-panel settings-category-notifications" data-settings-panel="notifications" aria-labelledby="settings-heading-notifications" tabindex="-1">
@@ -2004,11 +2004,11 @@
               <header class="settings-panel-header"><h2 id="settings-heading-signature"><span data-i18n="API 签名">API 签名</span></h2></header>
                       <!-- API 签名设置 -->
                       <div class="content-section settings-section settings-category-signature" style="margin-top:24px;">
-                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                        <div style="padding:20px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);">
                           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
                             <div>
                               <h3 style="margin:0;font-size:16px;"><span data-i18n="AI 回复签名">AI 回复签名</span></h3>
-                              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="总开关关闭时不注入签名；开关改动即时保存，模板改动自动保存。">总开关关闭时不注入签名；开关改动即时保存，模板改动自动保存。</span></p>
+                              <p style="margin:4px 0 0;font-size:13px;color:var(--lg-fg-secondary);"><span data-i18n="总开关关闭时不注入签名；开关改动即时保存，模板改动自动保存。">总开关关闭时不注入签名；开关改动即时保存，模板改动自动保存。</span></p>
                             </div>
                             <blora-switch id="apiSignatureToggle" aria-label="启用 AI 回复签名" data-i18n-aria-label="启用 AI 回复签名"></blora-switch>
                           </div>
@@ -2017,10 +2017,10 @@
                             <div class="form-group">
                               <label for="apiSignatureTemplate"><span data-i18n="签名模板">签名模板</span></label>
                               <textarea id="apiSignatureTemplate" maxlength="2000" class="blora-input input" style="width:100%;min-height:60px;font-family:monospace;font-size:13px;resize:vertical;" placeholder="留空表示不注入签名" data-i18n-placeholder="留空表示不注入签名"></textarea>
-                              <p data-signature-variables style="font-size:12px;color:var(--muted-foreground);margin:6px 0 0;line-height:1.6;"></p>
+                              <p data-signature-variables style="font-size:12px;color:var(--lg-fg-secondary);margin:6px 0 0;line-height:1.6;"></p>
                             </div>
                           </div>
-                          <div id="signaturePreview" aria-live="polite" style="margin-top:16px;padding:12px;border-radius:8px;background:var(--muted);font-size:13px;color:var(--muted-foreground);font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;"></div>
+                          <div id="signaturePreview" aria-live="polite" style="margin-top:16px;padding:12px;border-radius:var(--lg-radius-field);background:var(--lg-inset-surface);font-size:13px;color:var(--lg-fg-secondary);font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;"></div>
                           <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
                             <button type="button" class="blora-button" onclick="app.saveSignatureSettings()" data-variant="primary"><span data-i18n="立即保存">立即保存</span></button>
                             <button type="button" class="blora-button" onclick="app.resetSignatureTemplate()" data-variant="secondary"><span data-i18n="填入默认模板">填入默认模板</span></button>
@@ -2257,12 +2257,12 @@
                         <div class="section-header">
                           <div>
                             <h2><span data-i18n="插件授权">插件授权</span></h2>
-                            <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="控制已安装插件可读取的个人数据范围。">控制已安装插件可读取的个人数据范围。</span></p>
+                            <p style="margin:4px 0 0;color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="控制已安装插件可读取的个人数据范围。">控制已安装插件可读取的个人数据范围。</span></p>
                           </div>
                         </div>
-                        <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+                        <div style="padding:20px;border:0;border-radius:var(--lg-radius-card);box-shadow:var(--lg-inset-rim);">
                           <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
-                            <div><label style="margin:0;"><span data-i18n="允许插件读取我的偏好">允许插件读取我的偏好</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。">开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。</span></small></div>
+                            <div><label style="margin:0;"><span data-i18n="允许插件读取我的偏好">允许插件读取我的偏好</span></label><small style="display:block;color:var(--lg-fg-secondary);margin-top:4px;"><span data-i18n="开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。">开启后，声明 preferences:read 权限的插件可通过接口读取你的界面偏好；关闭后立即失效。</span></small></div>
                             <blora-switch id="pluginPrefOptin" aria-label="允许插件读取我的偏好" data-i18n-aria-label="允许插件读取我的偏好"></blora-switch>
                           </div>
                           <span id="pluginPrefOptinStatus" style="display:block;margin-top:8px;font-size:13px;"></span>
@@ -2273,8 +2273,8 @@
               <header class="settings-panel-header"><h2 id="settings-heading-desktop"><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></h2></header>
                       <!-- CrewRouter Desktop 设置 -->
                       <div class="content-section settings-section settings-category-desktop" id="desktopSettingsSection" style="margin-top:24px;">
-                        <div class="section-header"><div><p style="margin:0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></p></div></div>
-                        <div class="settings-desktop-embed" id="desktopSettingsEmbed"><p style="margin:0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="Desktop 设置正在加载">Desktop 设置正在加载</span></p></div>
+                        <div class="section-header"><div><p style="margin:0;color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></p></div></div>
+                        <div class="settings-desktop-embed" id="desktopSettingsEmbed"><p style="margin:0;color:var(--lg-fg-secondary);font-size:13px;"><span data-i18n="Desktop 设置正在加载">Desktop 设置正在加载</span></p></div>
                       </div>
             </section>
             <section class="settings-panel settings-category-about" data-settings-panel="about" aria-labelledby="settings-heading-about" tabindex="-1">
@@ -3230,9 +3230,9 @@
   <script src="/js/app/prompts.js?v=unify-20261224a" defer></script>
   <script src="/js/app/balance.js?v=refactor-20261129" defer></script>
   <script src="/js/app/suites.js?v=suites-20261206b" defer></script>
-  <script src="/js/masking-config.js?v=masking-ui-20261224a" defer></script>
-  <script src="/js/app/settings.js?v=unify-20261224t" defer></script>
-  <script src="/js/app/security.js?v=discord-microsoft-github-login-20261218" defer></script>
+  <script src="/js/masking-config.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/app/settings.js?v=settings-liquid-20261231a" defer></script>
+  <script src="/js/app/security.js?v=settings-liquid-20261231a" defer></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/app/my-upstream.js?v=model-series-icons-20261219d" defer></script>
   <script src="/js/app/my-team-models.js?v=model-series-icons-20261219d" defer></script>
@@ -3270,7 +3270,7 @@
   <script src="/js/ba-right-panel.js?v=agent-pty-5" defer></script>
   <script src="/js/blora-agent.js?v=ba-report-images-sessions-20261220" defer></script>
   <script src="/js/blora-agent-watch.js?v=watch-hig-20261218" defer></script>
-  <script src="/js/plugin-runtime.js?v=unify-shell-20261225b" defer></script>
+  <script src="/js/plugin-runtime.js?v=settings-liquid-20261231a" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
       const drawer = document.getElementById('mobileSidebarDrawer');

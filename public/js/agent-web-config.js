@@ -16,7 +16,7 @@
     const node = document.getElementById('agentWebStatus');
     if (!node) return;
     node.textContent = text || '';
-    node.style.color = isError ? 'var(--destructive)' : 'var(--muted-foreground)';
+    node.style.color = isError ? 'var(--lg-red-ink)' : 'var(--lg-fg-secondary)';
   }
 
   function formEls() {

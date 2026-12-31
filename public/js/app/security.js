@@ -19,27 +19,27 @@
         if (!res.ok) throw new Error(data.error || t('加载账号绑定失败'));
         const providers = (data.providers || []).filter(item => item.available || item.bound);
         if (!providers.length) {
-          list.innerHTML = `<li style="list-style:none;padding:12px 0;color:var(--muted-foreground);font-size:13px;">${escapeHtml(t('当前实例没有可用的第三方账号绑定。'))}</li>`;
+          list.innerHTML = `<li style="list-style:none;padding:12px 0;color:var(--lg-fg-secondary);font-size:13px;">${escapeHtml(t('当前实例没有可用的第三方账号绑定。'))}</li>`;
           return;
         }
         list.innerHTML = providers.map((item, index) => {
           const statusText = item.bound ? t('已绑定') : t('未绑定');
-          const statusColor = item.bound ? 'var(--success)' : 'var(--muted-foreground)';
-          const statusBackground = item.bound ? 'rgba(34,197,94,0.1)' : 'var(--muted)';
+          const statusColor = item.bound ? 'var(--lg-green-ink)' : 'var(--lg-fg-secondary)';
+          const statusBackground = item.bound ? 'color-mix(in oklch, var(--lg-green) 12%, transparent)' : 'var(--lg-group-bg)';
           const detail = item.detail
-            ? `<p style="margin:4px 0 0;font-size:12px;color:var(--muted-foreground);word-break:break-all;">${escapeHtml(item.detail)}</p>`
+            ? `<p style="margin:4px 0 0;font-size:12px;color:var(--lg-fg-secondary);word-break:break-all;">${escapeHtml(item.detail)}</p>`
             : '';
           let action;
           if (item.bound) {
             action = item.canUnbind
-              ? `<button type="button" class="blora-button" style="color:var(--blora-button-fg);text-decoration:none;" data-variant="secondary" data-size="sm" data-account-unbind="${escapeHtml(item.provider)}">${escapeHtml(t('解绑'))}</button>`
-              : `<span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(t('当前唯一登录方式'))}</span>`;
+              ? `<button type="button" class="blora-button"  data-variant="secondary" data-size="sm" data-account-unbind="${escapeHtml(item.provider)}">${escapeHtml(t('解绑'))}</button>`
+              : `<span style="font-size:12px;color:var(--lg-fg-secondary);">${escapeHtml(t('当前唯一登录方式'))}</span>`;
           } else if (item.canBind) {
-            action = `<a class="blora-button" style="color:var(--blora-button-fg);text-decoration:none;" data-variant="secondary" data-size="sm" href="/auth/${encodeURIComponent(item.provider)}?bind=1" data-account-bind="${escapeHtml(item.provider)}">${escapeHtml(t('绑定'))}</a>`;
+            action = `<a class="blora-button"  data-variant="secondary" data-size="sm" href="/auth/${encodeURIComponent(item.provider)}?bind=1" data-account-bind="${escapeHtml(item.provider)}">${escapeHtml(t('绑定'))}</a>`;
           } else {
-            action = `<span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(t('当前不可用'))}</span>`;
+            action = `<span style="font-size:12px;color:var(--lg-fg-secondary);">${escapeHtml(t('当前不可用'))}</span>`;
           }
-          return `<li style="list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;${index ? 'border-top:1px solid var(--border);' : ''}">
+          return `<li style="list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;${index ? 'border-top:1px solid var(--lg-divider);' : ''}">
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <strong style="font-size:14px;">${escapeHtml(item.label || item.provider)}</strong>
@@ -51,7 +51,7 @@
           </li>`;
         }).join('');
       } catch (error) {
-        list.innerHTML = `<li style="list-style:none;padding:12px 0;color:var(--destructive);font-size:13px;">${escapeHtml(error.message || t('加载账号绑定失败'))}</li>`;
+        list.innerHTML = `<li style="list-style:none;padding:12px 0;color:var(--lg-red-ink);font-size:13px;">${escapeHtml(error.message || t('加载账号绑定失败'))}</li>`;
       }
     },
 
@@ -89,13 +89,13 @@
         if (!res.ok) throw new Error(data.error || t('解绑失败'));
         if (status) {
           status.textContent = t('已解绑');
-          status.style.color = 'var(--success)';
+          status.style.color = 'var(--lg-green-ink)';
         }
         await this.loadAccountBindings();
       } catch (error) {
         if (status) {
           status.textContent = error.message || t('解绑失败');
-          status.style.color = 'var(--destructive)';
+          status.style.color = 'var(--lg-red-ink)';
         }
       }
     },
@@ -116,15 +116,15 @@
 
         if (data.enabled) {
           statusBadge.textContent = t('已启用');
-          statusBadge.style.background = 'rgba(34,197,94,0.1)';
-          statusBadge.style.color = 'var(--success)';
+          statusBadge.style.background = 'color-mix(in oklch, var(--lg-green) 12%, transparent)';
+          statusBadge.style.color = 'var(--lg-green-ink)';
           if (setupDiv) setupDiv.style.display = 'none';
           if (disableDiv) disableDiv.style.display = 'block';
           if (startBtn) startBtn.style.display = 'none';
         } else {
           statusBadge.textContent = t('未启用');
-          statusBadge.style.background = 'rgba(239,68,68,0.1)';
-          statusBadge.style.color = 'var(--destructive)';
+          statusBadge.style.background = 'color-mix(in oklch, var(--lg-red) 12%, transparent)';
+          statusBadge.style.color = 'var(--lg-red-ink)';
           // 未在引导流程中时隐藏 setup；保留用户已打开的 setup 区域
           if (setupDiv && setupDiv.dataset.active !== '1') {
             setupDiv.style.display = 'none';
@@ -179,7 +179,7 @@
         console.error(t('生成 2FA 失败:'), error);
         if (statusEl) {
           statusEl.textContent = error.message || t('生成 2FA 失败');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         } else {
           alert(t('生成 2FA 失败: ') + (error.message || t('未知错误')));
         }
@@ -219,7 +219,7 @@
       if (!code || !/^\d{6}$/.test(code)) {
         if (statusEl) {
           statusEl.textContent = t('请输入6位验证码');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         }
         return;
       }
@@ -237,7 +237,7 @@
         if (data.success) {
           if (statusEl) {
             statusEl.textContent = t('2FA 已成功启用');
-            statusEl.style.color = 'var(--success)';
+            statusEl.style.color = 'var(--lg-green-ink)';
           }
           const setupDiv = document.getElementById('twoFactorSetup');
           if (setupDiv) setupDiv.dataset.active = '0';
@@ -245,13 +245,13 @@
         } else {
           if (statusEl) {
             statusEl.textContent = data.error || t('验证失败');
-            statusEl.style.color = 'var(--destructive)';
+            statusEl.style.color = 'var(--lg-red-ink)';
           }
         }
       } catch (error) {
         if (statusEl) {
           statusEl.textContent = t('请求失败');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         }
       } finally {
         if (enableBtn) enableBtn.disabled = false;
@@ -265,7 +265,7 @@
       if (!password) {
         if (statusEl) {
           statusEl.textContent = t('请输入密码');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         }
         return;
       }
@@ -284,7 +284,7 @@
         if (data.success) {
           if (statusEl) {
             statusEl.textContent = t('2FA 已关闭');
-            statusEl.style.color = 'var(--success)';
+            statusEl.style.color = 'var(--lg-green-ink)';
           }
           const pwdInput = document.getElementById('tfaDisablePassword');
           if (pwdInput) pwdInput.value = '';
@@ -292,13 +292,13 @@
         } else {
           if (statusEl) {
             statusEl.textContent = data.error || t('关闭失败');
-            statusEl.style.color = 'var(--destructive)';
+            statusEl.style.color = 'var(--lg-red-ink)';
           }
         }
       } catch (error) {
         if (statusEl) {
           statusEl.textContent = t('请求失败');
-          statusEl.style.color = 'var(--destructive)';
+          statusEl.style.color = 'var(--lg-red-ink)';
         }
       }
     },
@@ -425,7 +425,7 @@
         if (!container) return;
 
         if (passkeys.length === 0) {
-          setHTML(container, '<li style="color:var(--muted-foreground);text-align:center;padding:20px;font-size:14px;">' + t('暂无绑定的通行密钥') + '</li>');
+          setHTML(container, '<li style="color:var(--lg-fg-secondary);text-align:center;padding:20px;font-size:14px;">' + t('暂无绑定的通行密钥') + '</li>');
           return;
         }
 
@@ -433,13 +433,13 @@
           const safeId = (pk.credentialID || '').replace(/'/g, "\\'");
           const deviceLabel = pk.deviceType === 'multiDevice' ? t('同步通行密钥') : t('本机通行密钥');
           return `
-          <li style="display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--border);">
+          <li style="display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--lg-divider);">
             <div>
               <div style="font-weight:500;">${deviceLabel}</div>
-              <div style="font-size:12px;color:var(--muted-foreground);font-family:monospace;">
+              <div style="font-size:12px;color:var(--lg-fg-secondary);font-family:monospace;">
                 ID: ${pk.credentialID ? pk.credentialID.substring(0, 12) + '...' : 'Unknown'}
               </div>
-              <div style="font-size:12px;color:var(--muted-foreground);">
+              <div style="font-size:12px;color:var(--lg-fg-secondary);">
                 ${t('创建于:')} ${pk.createdAt ? CRTime.formatDate(pk.createdAt) : t('未知')}
               </div>
             </div>
@@ -456,7 +456,7 @@
       const setStatus = (msg, ok) => {
         if (!statusEl) return;
         statusEl.textContent = msg;
-        statusEl.style.color = ok ? 'var(--success)' : 'var(--destructive)';
+        statusEl.style.color = ok ? 'var(--lg-green-ink)' : 'var(--lg-red-ink)';
       };
 
       if (!window.PublicKeyCredential) {

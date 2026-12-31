@@ -8,7 +8,7 @@ renderGlobalProxyPoolList() {
 
       const proxies = this._globalProxyPool || [];
       if (proxies.length === 0) {
-        setHTML(container, '<div style="color:var(--muted-foreground);font-size:13px;padding:8px 0;">' + t('暂无手动代理') + '</div>');
+        setHTML(container, '<div class="settings-hint" style="padding:8px 0;">' + t('暂无手动代理') + '</div>');
         return;
       }
 
@@ -19,10 +19,10 @@ renderGlobalProxyPoolList() {
       const fragment = document.createDocumentFragment();
       for (const p of visible) {
         const div = document.createElement('div');
-        div.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--card);border:1px solid var(--border);border-radius:6px;margin-bottom:4px;font-size:13px;';
+        div.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--lg-inset-surface);border:0;box-shadow:var(--lg-inset-rim);border-radius:var(--lg-radius-item);margin-bottom:4px;font-size:13px;';
         setHTML(div, `
           <code style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.url.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code>
-          <button type="button" class="blora-button" title="${t('删除')}" style="font-size:14px;color:var(--destructive);" data-variant="secondary" data-size="icon"><span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`);
+          <button type="button" class="blora-button" title="${t('删除')}" style="font-size:14px;color:var(--lg-red-ink);" data-variant="secondary" data-size="icon"><span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`);
         div.querySelector('button').onclick = () => this.removeGlobalProxy(p.id);
         fragment.appendChild(div);
       }
@@ -32,7 +32,7 @@ renderGlobalProxyPoolList() {
 
       if (hiddenCount > 0) {
         const hint = document.createElement('div');
-        hint.style.cssText = 'color:var(--muted-foreground);font-size:12px;padding:4px 0;';
+        hint.style.cssText = 'color:var(--lg-fg-secondary);font-size:12px;padding:4px 0;';
         hint.textContent = `${t('还有')}${hiddenCount}${t('个代理未显示（共')}${proxies.length}${t('个）')}`;
         container.appendChild(hint);
       }
@@ -138,9 +138,9 @@ renderGlobalProxyPoolList() {
       const lines = [];
 
       if (manualCount > 0) {
-        lines.push(`<span style="color:var(--success);">✓</span> ${t('手动代理:')} <b>${manualCount}${'</b>' + t('个')}`);
+        lines.push(`<span style="color:var(--lg-green-ink);">✓</span> ${t('手动代理:')} <b>${manualCount}${'</b>' + t('个')}`);
       } else {
-        lines.push(`${'<span style="color:var(--muted-foreground);">' + '-' + '</span>' + t('手动代理: 0 个')}`);
+        lines.push(`${'<span style="color:var(--lg-fg-secondary);">' + '-' + '</span>' + t('手动代理: 0 个')}`);
       }
 
       if (subUrl) {
@@ -156,18 +156,18 @@ renderGlobalProxyPoolList() {
           const data = await res.json();
           lines.pop();
           if (res.ok && data.count > 0) {
-            lines.push(`<span style="color:var(--success);">✓</span> ${t('订阅地址:')} <b>${data.count}${'</b>' + t('个代理可用')}`);
+            lines.push(`<span style="color:var(--lg-green-ink);">✓</span> ${t('订阅地址:')} <b>${data.count}${'</b>' + t('个代理可用')}`);
           } else if (res.ok && data.count === 0) {
             lines.push(`${'<span style="color:var(--warning);">' + '⚠' + '</span>' + t('订阅地址: 返回内容中未找到有效代理')}`);
           } else {
-            lines.push(`${'<span style="color:var(--destructive);">' + '✗' + '</span>' + t('订阅地址:')}${data.error || t('请求失败')}`);
+            lines.push(`${'<span style="color:var(--lg-red-ink);">' + '✗' + '</span>' + t('订阅地址:')}${data.error || t('请求失败')}`);
           }
         } catch (e) {
           lines.pop();
-          lines.push(`${'<span style="color:var(--destructive);">' + '✗' + '</span>' + t('订阅地址:')}${e.message}`);
+          lines.push(`${'<span style="color:var(--lg-red-ink);">' + '✗' + '</span>' + t('订阅地址:')}${e.message}`);
         }
       } else {
-        lines.push(`${'<span style="color:var(--muted-foreground);">' + '-' + '</span>' + t('订阅地址: 未配置')}`);
+        lines.push(`${'<span style="color:var(--lg-fg-secondary);">' + '-' + '</span>' + t('订阅地址: 未配置')}`);
       }
 
       setHTML(statusContent, lines.join('<br>'));

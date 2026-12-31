@@ -408,9 +408,10 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 72%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--card, #fff) 92%, transparent);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 
 .notification-toast {

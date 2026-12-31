@@ -438,10 +438,10 @@
         const data = await response.json().catch(() => ({}));
         const message = document.getElementById('retentionConfigMessage');
         if (!response.ok) throw new Error(t(data.code || '') || data.error || t('保存失败'));
-        if (message) { message.textContent = t('数据保留配置已保存'); message.style.color = 'var(--status-success)'; }
+        if (message) { message.textContent = t('数据保留配置已保存'); message.style.color = 'var(--lg-green-ink)'; }
       } catch (error) {
         const message = document.getElementById('retentionConfigMessage');
-        if (message) { message.textContent = error.message; message.style.color = 'var(--status-danger)'; }
+        if (message) { message.textContent = error.message; message.style.color = 'var(--lg-red-ink)'; }
       } finally { if (btn) btn.disabled = false; }
     },
 
@@ -654,10 +654,10 @@
       if (!container) return;
       const origins = Array.isArray(this._providerPrivateOrigins) ? this._providerPrivateOrigins : [];
       container.innerHTML = origins.length ? origins.map((origin, index) => `
-        <div class="provider-private-origin-item" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;margin-top:8px;">
+        <div class="provider-private-origin-item">
           <code>${escapeHtml(origin)}</code>
           <button type="button" class="blora-button" data-variant="ghost" aria-label="${t('删除')} ${escapeHtml(origin)}" onclick="adminApp.removeProviderPrivateOrigin(${index})">${t('删除')}</button>
-        </div>`).join('') : `<p style="color:var(--muted-foreground);margin:8px 0;">${t('尚未添加私有上游地址')}</p>`;
+        </div>`).join('') : `<p class="settings-hint">${t('尚未添加私有上游地址')}</p>`;
     },
 
     addProviderPrivateOrigin() {
@@ -1782,9 +1782,9 @@
       if (!container) return;
       const modelList = this._modelList || [];
       container.innerHTML = modelList.map(m => `
-        <span class="model-tag" data-model="${escapeHtml(m)}" style="display:inline-flex;align-items:center;gap:4px;background:var(--primary);color:#fff;padding:2px 10px;border-radius:12px;font-size:12px;">
+        <span class="model-tag" data-model="${escapeHtml(m)}">
           ${escapeHtml(m)}
-          ${m !== 'fusion' ? `<span class="model-tag-remove" style="cursor:pointer;margin-left:2px;opacity:0.7;" title="${t('删除')}">&times;</span>` : ''}
+          ${m !== 'fusion' ? `<span class="model-tag-remove" title="${t('删除')}">&times;</span>` : ''}
         </span>
       `).join('');
 
@@ -1877,7 +1877,7 @@
         statusEl.textContent = data.active
           ? t('状态：策略有效，换 token 接口（/oauth/github-actions）已开放')
           : t('状态：策略未生效（未启用，或白名单/publicOrigin 不完整）。未生效时兑换接口返回 404。');
-        statusEl.style.color = data.active ? 'var(--success, #16a34a)' : 'var(--muted-foreground)';
+        statusEl.style.color = data.active ? 'var(--lg-green-ink)' : 'var(--lg-fg-secondary)';
       }
       const originEl = document.getElementById('crGhOidcOriginInfo');
       if (originEl) {

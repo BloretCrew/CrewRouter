@@ -635,7 +635,7 @@
 
   function unavailableBadge(selectedId) {
     if (!selectedId || findTheme(selectedId)) return '';
-    return `<span style="font-size:12px;color:var(--destructive);margin-left:8px;">${esc(t('该主题的插件已停用，当前显示为默认样式'))}
+    return `<span style="font-size:12px;color:var(--lg-red-ink);margin-left:8px;">${esc(t('该主题的插件已停用，当前显示为默认样式'))}
       <button class="btn btn-ghost btn-sm" style="padding:2px 8px;" onclick="window.CrewThemes.resetStale()">${esc(t('重置'))}</button></span>`;
   }
 
@@ -644,7 +644,7 @@
     container.innerHTML = `
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <select id="pluginThemeSelect" class="select" style="min-width:220px;">${themeOptionsHtml(state.userThemeId, true)}</select>
-        <span id="pluginThemeStatus" style="font-size:13px;color:var(--muted-foreground);"></span>
+        <span id="pluginThemeStatus" style="font-size:13px;color:var(--lg-fg-secondary);"></span>
       </div>
       <div style="margin-top:6px;">${unavailableBadge(state.userThemeId)}</div>
     `;
@@ -747,7 +747,7 @@
       // 但原生的「插件管理」静态页需要给出明确提示
       if (area === 'admin') {
         const box = document.getElementById('adminPluginsContent');
-        if (box) box.innerHTML = `<p style="color:var(--muted-foreground);font-size:13px;">${esc(t('插件服务未就绪：请重启 CrewRouter 使插件系统生效。'))}</p>`;
+        if (box) box.innerHTML = `<p style="color:var(--lg-fg-secondary);font-size:13px;">${esc(t('插件服务未就绪：请重启 CrewRouter 使插件系统生效。'))}</p>`;
       }
       return;
     }
@@ -883,26 +883,26 @@
 
   const mstyle = `
     .mstat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:14px 0;}
-    .mstat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;}
+    .mstat{background:var(--lg-inset-surface);border:0;box-shadow:var(--lg-inset-rim);border-radius:12px;padding:12px 14px;}
     .mstat .v{font-size:22px;font-weight:700;line-height:1.1;}
-    .mstat .l{font-size:12px;color:var(--muted-foreground);margin-top:2px;}
-    .mstat.err .v{color:var(--destructive);}
-    .mstat.warn .v{color:var(--status-warn);}
-    .mcard{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px;}
+    .mstat .l{font-size:12px;color:var(--lg-fg-secondary);margin-top:2px;}
+    .mstat.err .v{color:var(--lg-red-ink);}
+    .mstat.warn .v{color:var(--lg-orange-ink);}
+    .mcard{background:var(--lg-inset-surface);border:0;box-shadow:var(--lg-inset-rim);border-radius:12px;padding:16px;margin-bottom:12px;}
     .mhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
     .mtitle{font-size:15px;font-weight:600;}
-    .mtag{font-size:11px;color:var(--muted-foreground);font-family:monospace;background:var(--muted);padding:1px 7px;border-radius:6px;}
-    .mdesc{font-size:13px;color:var(--muted-foreground);margin:6px 0 0;}
-    .chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--muted);color:var(--muted-foreground);margin-right:6px;border:1px solid transparent;}
-    .chip.on{background:color-mix(in srgb,var(--status-success) 12%,transparent);color:var(--status-success);}
-    .chip.off{color:var(--muted-foreground);}
-    .chip.warn{background:color-mix(in srgb,var(--status-warn) 12%,transparent);color:var(--status-warn);}
-    .chip.perm{font-family:monospace;background:var(--muted);cursor:help;}
+    .mtag{font-size:11px;color:var(--lg-fg-secondary);font-family:monospace;background:var(--lg-chip-bg);padding:1px 7px;border-radius:6px;}
+    .mdesc{font-size:13px;color:var(--lg-fg-secondary);margin:6px 0 0;}
+    .chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--lg-group-bg);color:var(--lg-fg-secondary);margin-right:6px;border:1px solid transparent;}
+    .chip.on{background:color-mix(in srgb,var(--lg-green-ink) 12%,transparent);color:var(--lg-green-ink);}
+    .chip.off{color:var(--lg-fg-secondary);}
+    .chip.warn{background:color-mix(in srgb,var(--lg-orange-ink) 12%,transparent);color:var(--lg-orange-ink);}
+    .chip.perm{font-family:monospace;background:var(--lg-group-bg);cursor:help;}
     .chip.cap{background:var(--brand-blue-bg);color:var(--brand-blue);}
-    .msec{font-size:12px;color:var(--muted-foreground);margin:14px 0 4px;text-transform:uppercase;letter-spacing:.04em;}
+    .msec{font-size:12px;color:var(--lg-fg-secondary);margin:14px 0 4px;text-transform:uppercase;letter-spacing:.04em;}
     .mtable{width:100%;font-size:12px;border-collapse:collapse;}
-    .mtable th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);color:var(--muted-foreground);font-weight:500;}
-    .mtable td{padding:4px 8px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-all;}
+    .mtable th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--lg-divider);color:var(--lg-fg-secondary);font-weight:500;}
+    .mtable td{padding:4px 8px;border-bottom:1px solid var(--lg-divider);vertical-align:top;word-break:break-all;}
     .msearch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 14px;}
     .mmut{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
   `;
@@ -948,7 +948,7 @@
         <div class="mhead">
           <div style="flex:1;min-width:260px;">
             <div class="mtitle">🧩 ${esc(pl.name)} <span class="mtag">v${esc(pl.version || '-')} · ${esc(pl.id)}</span></div>
-            ${pl.author ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">${t('作者：')}${esc(pl.author)}</div>` : ''}
+            ${pl.author ? `<div style="font-size:12px;color:var(--lg-fg-secondary);margin-top:2px;">${t('作者：')}${esc(pl.author)}</div>` : ''}
             ${pl.description ? `<div class="mdesc">${esc(pl.description)}</div>` : ''}
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
@@ -958,10 +958,10 @@
         </div>
         <div style="margin-top:10px;">${capsHtml}</div>
         <div class="mmut">
-          ${pl.storeUpdateAvailable && pl.storeSource ? `<button class="btn btn-ghost btn-sm" style="color:var(--primary);" onclick="window.__pluginRT.updateFromStore('${esc(pl.id)}')">${esc(t('更新'))}</button>` : ''}
+          ${pl.storeUpdateAvailable && pl.storeSource ? `<button class="btn btn-ghost btn-sm" style="color:var(--lg-accent);" onclick="window.__pluginRT.updateFromStore('${esc(pl.id)}')">${esc(t('更新'))}</button>` : ''}
           <button class="btn btn-ghost btn-sm" onclick="window.__pluginRT.expand('${esc(pl.id)}')">${open ? esc(t('收起')) : esc(t('配置'))}</button>
           <button class="btn btn-ghost btn-sm" onclick="window.__pluginRT.reload('${esc(pl.id)}')">${esc(t('重载'))}</button>
-          <button class="btn btn-ghost btn-sm" style="color:var(--destructive);" onclick="window.__pluginRT.uninstall('${esc(pl.id)}')">${esc(t('卸载'))}</button>
+          <button class="btn btn-ghost btn-sm" style="color:var(--lg-red-ink);" onclick="window.__pluginRT.uninstall('${esc(pl.id)}')">${esc(t('卸载'))}</button>
         </div>
         ${detail}
       </div>`;
@@ -969,10 +969,10 @@
 
   function pluginDetail(pl, perms) {
     const routesHtml = (pl.routes || []).map(r =>
-      `${esc((r.method || 'GET').toUpperCase())} <code style="font-family:monospace;">/api/plugins/${esc(pl.id)}${esc(r.path)}</code> <span style="color:var(--muted-foreground);font-size:11px;">(${esc(r.auth || 'user')})</span>`
+      `${esc((r.method || 'GET').toUpperCase())} <code style="font-family:monospace;">/api/plugins/${esc(pl.id)}${esc(r.path)}</code> <span style="color:var(--lg-fg-secondary);font-size:11px;">(${esc(r.auth || 'user')})</span>`
     ).join('<br>');
     const cronHtml = (pl.cron || []).map(c =>
-      `<code style="font-family:monospace;">${esc(c.expr || '-')}</code> <span style="color:var(--muted-foreground);font-size:11px;">→ ${esc(c.handler || '-')}</span>`
+      `<code style="font-family:monospace;">${esc(c.expr || '-')}</code> <span style="color:var(--lg-fg-secondary);font-size:11px;">→ ${esc(c.handler || '-')}</span>`
     ).join('<br>');
     const themesHtml = (pl.themes || []).map(th => esc(th.name || th.id)).join('、');
     const cfgText = esc(JSON.stringify(pl.config || {}, null, 2));
@@ -982,7 +982,7 @@
           const value = Object.hasOwn(pl.config || {}, key) ? pl.config[key] : field.default;
           const attrs = `data-plugin-config-field="${esc(pl.id)}" data-config-key="${esc(key)}" data-config-type="${esc(field.type)}"`;
           const label = esc(field.label || key);
-          const hint = field.description ? `<small style="display:block;color:var(--muted-foreground);">${esc(field.description)}</small>` : '';
+          const hint = field.description ? `<small style="display:block;color:var(--lg-fg-secondary);">${esc(field.description)}</small>` : '';
           let control;
           if (field.type === 'boolean') {
             control = `<input type="checkbox" ${attrs} ${value === true ? 'checked' : ''}>`;
@@ -1004,11 +1004,11 @@
             control = `<input type="${type}" ${attrs} value="${esc(value === undefined || value === null ? '' : String(value))}"${step ? ` step="${step}"` : ''}${field.min !== undefined ? ` min="${field.min}"` : ''}${field.max !== undefined ? ` max="${field.max}"` : ''} ${field.required ? 'required' : ''} style="width:100%;">`;
           }
           return `<label style="display:block;margin:8px 0;font-size:12px;">${label}${field.required ? ' *' : ''}${hint}${control}</label>`;
-        }).join('') || `<p style="font-size:12px;color:var(--muted-foreground);">${esc(t('此插件没有可配置字段'))}</p>`
-      : `<textarea data-plugin-cfg="${esc(pl.id)}" rows="5" style="width:100%;font-family:monospace;font-size:12px;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:8px;padding:8px;">${cfgText}</textarea>`;
+        }).join('') || `<p style="font-size:12px;color:var(--lg-fg-secondary);">${esc(t('此插件没有可配置字段'))}</p>`
+      : `<textarea data-plugin-cfg="${esc(pl.id)}" rows="5" style="width:100%;font-family:monospace;font-size:12px;background:var(--lg-surface);color:var(--lg-fg);border:1px solid var(--lg-divider);border-radius:8px;padding:8px;">${cfgText}</textarea>`;
 
     return `
-      <div data-plugin-detail="${esc(pl.id)}" style="border-top:1px solid var(--border);margin-top:12px;padding-top:4px;">
+      <div data-plugin-detail="${esc(pl.id)}" style="border-top:1px solid var(--lg-divider);margin-top:12px;padding-top:4px;">
         <div class="msec">${esc(t('权限声明'))}</div>
         <div>${perms}</div>
         ${pl.routes?.length ? `<div class="msec">${esc(t('自有 API'))}</div><div style="font-size:12px;">${routesHtml}</div>` : ''}
@@ -1020,10 +1020,10 @@
           <button class="btn btn-secondary btn-sm" onclick="window.__pluginRT.saveConfig('${esc(pl.id)}')">${esc(t('保存配置'))}</button>
           <div data-plugin-cfg-msg="${esc(pl.id)}" style="font-size:12px;align-self:center;"></div>
         </div>
-        ${(pl.permissions || []).includes('tasks:register') ? `<div class="msec">${t('持久化任务状态')}</div><div data-plugin-tasks="${esc(pl.id)}"><p style="font-size:12px;color:var(--muted-foreground);margin:0;">${t('展开后加载任务统计')}</p></div>` : ''}
+        ${(pl.permissions || []).includes('tasks:register') ? `<div class="msec">${t('持久化任务状态')}</div><div data-plugin-tasks="${esc(pl.id)}"><p style="font-size:12px;color:var(--lg-fg-secondary);margin:0;">${t('展开后加载任务统计')}</p></div>` : ''}
         <div class="msec">${esc(t('插件数据'))}(plugin_data)</div>
-        <div data-plugin-data="${esc(pl.id)}"><p style="font-size:12px;color:var(--muted-foreground);margin:0;">${esc(t('加载中...'))}</p></div>
-        ${pl.lastError ? `<div class="msec">${esc(t('最近错误'))}</div><div style="font-size:12px;color:var(--destructive);">⚠ ${esc(pl.lastError)}</div>
+        <div data-plugin-data="${esc(pl.id)}"><p style="font-size:12px;color:var(--lg-fg-secondary);margin:0;">${esc(t('加载中...'))}</p></div>
+        ${pl.lastError ? `<div class="msec">${esc(t('最近错误'))}</div><div style="font-size:12px;color:var(--lg-red-ink);">⚠ ${esc(pl.lastError)}</div>
           <div style="margin-top:4px;"><button class="btn btn-ghost btn-sm" onclick="window.__pluginRT.resetErrors('${esc(pl.id)}')">${esc(t('清除错误并重载'))}</button></div>` : ''}
       </div>`;
   }
@@ -1035,7 +1035,7 @@
     try {
       data = await helpers.fetchJSON('/api/admin/plugins');
     } catch (e) {
-      container.innerHTML = `<p style="color:var(--destructive)">${esc(t('加载失败'))}: ${esc(e.message)}</p>`;
+      container.innerHTML = `<p style="color:var(--lg-red-ink)">${esc(t('加载失败'))}: ${esc(e.message)}</p>`;
       return;
     }
     manageState.plugins = data.plugins || [];
@@ -1064,7 +1064,7 @@
       <div class="section-header">
         <div>
           <h2>${esc(t('插件管理'))}</h2>
-          <p style="font-size:13px;color:var(--muted-foreground);margin:0;">${esc(t('安装方法：将插件目录放入服务器 plugins/ 目录，重启服务后在此启用。'))}</p>
+          <p style="font-size:13px;color:var(--lg-fg-secondary);margin:0;">${esc(t('安装方法：将插件目录放入服务器 plugins/ 目录，重启服务后在此启用。'))}</p>
         </div>
         <div class="mmut" style="margin-top:0;"><button class="btn btn-secondary btn-sm" onclick="window.__pluginRT.refresh()">${esc(t('刷新'))}</button></div>
       </div>
@@ -1077,7 +1077,7 @@
           <option value="enabled" ${manageState.sort === 'enabled' ? 'selected' : ''}>${esc(t('按状态排序'))}</option>
         </select>
       </div>
-      ${rows ? rows : `<p style="color:var(--muted-foreground);font-size:14px;">${q ? esc(t('未找到匹配插件')) : esc(t('暂无插件。将插件目录放入 plugins/ 后重启服务即可在此看到。'))}</p>`}
+      ${rows ? rows : `<p style="color:var(--lg-fg-secondary);font-size:14px;">${q ? esc(t('未找到匹配插件')) : esc(t('暂无插件。将插件目录放入 plugins/ 后重启服务即可在此看到。'))}</p>`}
     `;
   }
 
@@ -1085,7 +1085,7 @@
     const el = document.querySelector(`[data-plugin-cfg-msg="${id}"]`);
     if (el) {
       el.textContent = text;
-      el.style.color = ok ? 'var(--status-success)' : 'var(--destructive)';
+      el.style.color = ok ? 'var(--lg-green-ink)' : 'var(--lg-red-ink)';
     }
   }
 
@@ -1120,19 +1120,19 @@
           ? Object.entries(stats).map(([status, count]) => `<span class="chip cap">${esc(status)}: ${esc(String(count))}</span>`).join(' ')
           : `<span class="chip off">${t('暂无任务')}</span>`);
       } catch (error) {
-        box.innerHTML = `<span style="font-size:12px;color:var(--destructive);">${esc(error.message)}</span>`;
+        box.innerHTML = `<span style="font-size:12px;color:var(--lg-red-ink);">${esc(error.message)}</span>`;
       }
     },
 
     async loadData(id) {
       const box = document.querySelector(`[data-plugin-data="${id}"]`);
       if (!box) return;
-      box.innerHTML = `<p style="font-size:12px;color:var(--muted-foreground);margin:0;">${esc(t('加载中...'))}</p>`;
+      box.innerHTML = `<p style="font-size:12px;color:var(--lg-fg-secondary);margin:0;">${esc(t('加载中...'))}</p>`;
       try {
         const data = await helpers.fetchJSON(`/api/admin/plugins/${encodeURIComponent(id)}/data`);
         const rows = data.keys || [];
         if (!rows.length) {
-          box.innerHTML = `<p style="font-size:12px;color:var(--muted-foreground);margin:0;">${esc(t('暂无数据'))}</p>`;
+          box.innerHTML = `<p style="font-size:12px;color:var(--lg-fg-secondary);margin:0;">${esc(t('暂无数据'))}</p>`;
           return;
         }
         box.innerHTML = `<table class="mtable">
@@ -1145,7 +1145,7 @@
           </tr>`).join('')}
         </table>`;
       } catch (e) {
-        box.innerHTML = `<p style="font-size:12px;color:var(--destructive);margin:0;">${esc(e.message)}</p>`;
+        box.innerHTML = `<p style="font-size:12px;color:var(--lg-red-ink);margin:0;">${esc(e.message)}</p>`;
       }
     },
     async deleteData(id, key) {
@@ -1249,10 +1249,10 @@
         }
       });
     }
-    paletteEl.innerHTML = `<div style="padding:8px 12px;font-size:12px;color:var(--muted-foreground);border-bottom:1px solid var(--border);">${esc(t('插件命令'))}</div>` +
+    paletteEl.innerHTML = `<div style="padding:8px 12px;font-size:12px;color:var(--lg-fg-secondary);border-bottom:1px solid var(--lg-divider);">${esc(t('插件命令'))}</div>` +
       state.commands.map((cmd, index) => `<button data-cmd-index="${index}" style="display:block;width:100%;text-align:left;padding:10px 12px;background:none;border:0;color:inherit;cursor:pointer;">
         <div style="font-size:13px;font-weight:500;">${esc(cmd.title)}</div>
-        ${cmd.description ? `<div style="font-size:11px;color:var(--muted-foreground);">${esc(cmd.description)}</div>` : ''}
+        ${cmd.description ? `<div style="font-size:11px;color:var(--lg-fg-secondary);">${esc(cmd.description)}</div>` : ''}
       </button>`).join('');
     paletteEl.querySelectorAll('[data-cmd-index]').forEach(btn => {
       btn.addEventListener('click', () => {

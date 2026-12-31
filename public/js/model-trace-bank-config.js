@@ -9,7 +9,7 @@
     const node = el('modelTraceBankStatus');
     if (!node) return;
     node.textContent = text || '';
-    node.style.color = isError ? 'var(--destructive)' : 'var(--muted-foreground)';
+    node.style.color = isError ? 'var(--lg-red-ink)' : 'var(--lg-fg-secondary)';
   }
 
   async function csrfHeaders(extra = {}) {
@@ -46,7 +46,7 @@
     const errorNode = el('modelTraceBankLastError');
     if (errorNode) {
       errorNode.textContent = sync.lastError || '—';
-      errorNode.style.color = sync.lastError ? 'var(--destructive)' : '';
+      errorNode.style.color = sync.lastError ? 'var(--lg-red-ink)' : '';
     }
     const versionsNode = el('modelTraceBankVersions');
     if (versionsNode) {
@@ -58,7 +58,7 @@
       }
       items.push(...rows);
       if (!items.length) {
-        versionsNode.innerHTML = `<p style="color:var(--muted-foreground);font-size:13px;">${esc(tr('暂无已下载版本'))}</p>`;
+        versionsNode.innerHTML = `<p class="settings-hint">${esc(tr('暂无已下载版本'))}</p>`;
       } else {
         versionsNode.innerHTML = `<table class="blora-table" style="width:100%;font-size:13px;"><thead><tr><th>${esc(tr('版本'))}</th><th>${esc(tr('来源'))}</th><th>${esc(tr('候选数量'))}</th><th>${esc(tr('数据更新时间'))}</th><th>${esc(tr('状态'))}</th><th></th></tr></thead><tbody>${items.map(item => `<tr>
           <td><code>${esc(item.version)}</code></td>

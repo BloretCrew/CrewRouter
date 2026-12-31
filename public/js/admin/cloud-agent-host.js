@@ -13,7 +13,7 @@
     const node = el(id);
     if (!node) return;
     node.textContent = text || '';
-    node.style.color = isError ? 'var(--status-danger, #c0392b)' : '';
+    node.style.color = isError ? 'var(--lg-red-ink)' : '';
   }
 
   function setBusy(ids, busy) {

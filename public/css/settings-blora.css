@@ -100,9 +100,10 @@
 .lg-page.blora-settings-page .settings-version-card {
   gap: 14px;
   padding: 18px 20px;
-  border: 1px solid var(--lg-divider);
-  border-radius: var(--lg-radius-group);
-  background: var(--lg-group-bg);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
   color: var(--lg-fg);
 }
 .lg-page.blora-settings-page .settings-brand-icon {
@@ -123,14 +124,14 @@
 .lg-page.blora-settings-page .settings-link-button {
   gap: 6px;
   padding: 5px 10px;
-  border: 1px solid var(--lg-glass-border);
+  border: 0;
   border-radius: var(--lg-radius-pill);
-  background: var(--lg-surface);
+  background: var(--field);
   color: var(--lg-fg);
   font-size: 12px;
   text-decoration: none;
-  box-shadow: 0 0 0 1px var(--lg-glass-edge);
-  transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease);
+  box-shadow: var(--lg-shadow-control);
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease);
 }
 .lg-page.blora-settings-page .settings-link-button:hover {
   border-color: var(--lg-glass-border-strong);
@@ -154,16 +155,15 @@
   padding: 16px 18px;
   border: 0;
   border-radius: var(--lg-radius-card);
-  background-color: var(--lg-card-bg);
-  background-image: var(--lg-sheen);
+  background: var(--lg-inset-surface);
   color: var(--lg-fg);
-  box-shadow: var(--lg-rim), var(--lg-shadow-card);
+  box-shadow: var(--lg-inset-rim);
   transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
 }
 .lg-page.blora-settings-page .settings-category-card:hover {
   border-color: transparent;
-  background-color: var(--lg-card-bg-hover);
-  box-shadow: var(--lg-rim), var(--lg-shadow-card-hover);
+  background: var(--lg-card-bg-hover);
+  box-shadow: var(--lg-inset-rim), var(--lg-shadow-card-hover);
   transform: translateY(-1px);
 }
 .lg-page.blora-settings-page .settings-category-card:active { transform: scale(0.995); }
@@ -228,9 +228,10 @@
 }
 /* 分组内的内联边框块（通知、插件授权、2FA、Passkey、签名）：统一为分组底 */
 .lg-page.blora-settings-page .settings-section > div[style*="border"] {
-  border: 1px solid var(--lg-divider) !important;
-  border-radius: var(--lg-radius-group) !important;
-  background: var(--lg-group-bg) !important;
+  border: 0 !important;
+  border-radius: var(--lg-radius-card) !important;
+  background: var(--lg-inset-surface) !important;
+  box-shadow: var(--lg-inset-rim) !important;
 }
 .lg-page.blora-settings-page .settings-section .form-group label { color: var(--lg-fg); font-size: 13px; font-weight: 500; }
 .lg-page.blora-settings-page .settings-section small { color: var(--lg-fg-secondary); line-height: 1.6; }
@@ -246,10 +247,10 @@
 .lg-page.blora-settings-page .settings-desktop-embed { padding: 0 !important; border: 0 !important; background: transparent !important; }
 
 .lg-page.blora-settings-page .settings-desktop-block {
-  border: 1px solid var(--lg-divider);
+  border: 0;
   border-radius: var(--lg-radius-card);
-  background: var(--lg-group-bg);
-  box-shadow: none;
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 
 /* 头像预览与上传 */
@@ -290,12 +291,13 @@
   font-size: 12px;
   font-weight: 600;
 }
-.lg-page.blora-settings-page #twoFactorQR { border: 1px solid var(--lg-glass-border); border-radius: 12px; background: #fff !important; box-shadow: var(--lg-rim); }
+.lg-page.blora-settings-page #twoFactorQR { border: 0; border-radius: var(--lg-radius-field); background: #fff !important; box-shadow: var(--lg-inset-rim); }
 .lg-page.blora-settings-page #twoFactorSecret {
   padding: 8px 10px;
-  border: 1px solid var(--lg-divider);
-  border-radius: 10px;
-  background: var(--lg-surface) !important;
+  border: 0;
+  border-radius: var(--lg-radius-field);
+  background: var(--lg-inset-surface) !important;
+  box-shadow: var(--lg-inset-rim);
   color: var(--lg-fg);
   font-family: var(--lg-font-mono);
   font-size: 12px;
@@ -319,9 +321,10 @@
 /* 签名预览：等宽分组底 */
 .lg-page.blora-settings-page #signaturePreview {
   padding: 12px 14px;
-  border: 1px solid var(--lg-divider);
-  border-radius: 12px;
-  background: var(--lg-surface) !important;
+  border: 0;
+  border-radius: var(--lg-radius-field);
+  background: var(--lg-inset-surface) !important;
+  box-shadow: var(--lg-inset-rim);
   color: var(--lg-fg-secondary) !important;
   font-family: var(--lg-font-mono) !important;
   font-size: 12.5px;
@@ -342,9 +345,10 @@
   gap: 14px;
   padding: 18px 20px;
   margin-bottom: 16px;
-  border: 1px solid var(--lg-divider);
+  border: 0;
   border-radius: var(--lg-radius-card);
-  background: var(--lg-group-bg);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 .lg-page.blora-settings-page .settings-devices-hero-icon {
   display: inline-flex;
@@ -353,11 +357,11 @@
   inline-size: 42px;
   block-size: 42px;
   flex: none;
-  border: 1px solid var(--lg-glass-border);
-  border-radius: 13px;
+  border: 0;
+  border-radius: var(--lg-radius-card);
   background: var(--lg-chip-bg);
   color: var(--lg-accent);
-  box-shadow: var(--lg-rim);
+  box-shadow: none;
 }
 .lg-page.blora-settings-page .settings-devices-hero-copy {
   display: flex;
@@ -395,13 +399,14 @@
   gap: 14px;
   min-width: 0;
   padding: 16px 18px;
-  border: 1px solid var(--lg-divider);
+  border: 0;
   border-radius: var(--lg-radius-card);
-  background: var(--lg-surface);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 .lg-page.blora-settings-page .settings-device-card.is-current {
-  border-color: color-mix(in srgb, var(--lg-accent) 34%, var(--lg-divider));
   background: var(--lg-accent-tint);
+  box-shadow: var(--lg-inset-rim), 0 0 0 1px color-mix(in oklch, var(--lg-accent) 34%, transparent);
 }
 .lg-page.blora-settings-page .settings-device-icon {
   display: inline-flex;
@@ -410,7 +415,7 @@
   inline-size: 38px;
   block-size: 38px;
   flex: none;
-  border-radius: 12px;
+  border-radius: var(--lg-radius-field);
   background: var(--lg-chip-bg);
   color: var(--lg-fg-secondary);
 }
@@ -442,7 +447,7 @@
   padding: 2px 9px;
   border-radius: var(--lg-radius-pill);
   background: var(--lg-accent);
-  color: var(--lg-accent-contrast, #fff);
+  color: var(--lg-on-accent);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -475,8 +480,10 @@
   justify-content: center;
   gap: 8px;
   padding: 24px 16px;
-  border: 1px dashed var(--lg-divider);
+  border: 0;
   border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
   color: var(--lg-fg-tertiary);
   font-size: 13px;
   text-align: center;
@@ -487,8 +494,8 @@
   color: var(--lg-fg-secondary);
   font-size: 12.5px;
 }
-.lg-page.blora-settings-page .settings-devices-status.is-error { color: var(--destructive); }
-.lg-page.blora-settings-page .settings-devices-status.is-success { color: var(--success); }
+.lg-page.blora-settings-page .settings-devices-status.is-error { color: var(--lg-red-ink); }
+.lg-page.blora-settings-page .settings-devices-status.is-success { color: var(--lg-green-ink); }
 
 @media (max-width: 640px) {
   .lg-page.blora-settings-page .settings-sidebar {
@@ -502,10 +509,10 @@
   }
   .lg-page.blora-settings-page .settings-sidebar-profile,
   .lg-page.blora-settings-page .settings-nav-list {
-    border: 1px solid var(--lg-divider);
+    border: 0;
     border-radius: var(--lg-radius-card);
     background: var(--sheet);
-    box-shadow: none;
+    box-shadow: var(--lg-shadow-card);
   }
   .lg-page.blora-settings-page .settings-nav-item.is-active,
   .lg-page.blora-settings-page .settings-nav-item[aria-current="page"] {

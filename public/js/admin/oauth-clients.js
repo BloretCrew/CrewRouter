@@ -11,7 +11,7 @@
       try {
         const response = await fetch('/api/admin/oauth-clients');
         if (!response.ok) {
-          setHTML(container, `<p style="text-align:center;color:var(--destructive);padding:24px;">${t('加载 OAuth 应用失败')}</p>`);
+          setHTML(container, `<p style="text-align:center;color:var(--lg-red-ink);padding:24px;">${t('加载 OAuth 应用失败')}</p>`);
           return;
         }
         const data = await response.json();
@@ -20,7 +20,7 @@
         this.renderOAuthClients();
       } catch (error) {
         console.error('[OAuth应用] 加载失败:', error);
-        setHTML(container, `<p style="text-align:center;color:var(--destructive);padding:24px;">${t('加载 OAuth 应用失败')}</p>`);
+        setHTML(container, `<p style="text-align:center;color:var(--lg-red-ink);padding:24px;">${t('加载 OAuth 应用失败')}</p>`);
       }
     },
 
@@ -29,7 +29,7 @@
       if (!container) return;
       const clients = this._oauthClients || [];
       if (clients.length === 0) {
-        setHTML(container, `<p style="text-align:center;color:var(--muted-foreground);padding:24px;">${t('暂无 OAuth 应用')}</p>`);
+        setHTML(container, `<p style="text-align:center;color:var(--lg-fg-secondary);padding:24px;">${t('暂无 OAuth 应用')}</p>`);
         return;
       }
       const rows = clients.map((client) => {
@@ -39,17 +39,17 @@
         const redirects = client.allow_loopback_any_path
           ? t('任意回环路径')
           : `${(client.redirect_uris || []).length} ${t('个')}`;
-        const status = client.enabled ? `<span style="color:var(--success);">${t('启用')}</span>` : `<span style="color:var(--muted-foreground);">${t('停用')}</span>`;
+        const status = client.enabled ? `<span style="color:var(--lg-green-ink);">${t('启用')}</span>` : `<span style="color:var(--lg-fg-secondary);">${t('停用')}</span>`;
         const id = escapeHtml(client.client_id);
         const actions = client.editable
           ? `<button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.openOAuthClientDialog('${id}')">${t('编辑')}</button>
              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.rotateOAuthClientSecret('${id}')">${t('轮换密钥')}</button>
              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.deleteOAuthClient('${id}')">${t('删除')}</button>`
-          : `<span style="color:var(--muted-foreground);font-size:12px;">${t('只读')}</span>`;
+          : `<span style="color:var(--lg-fg-secondary);font-size:12px;">${t('只读')}</span>`;
         return `<tr>
-          <td>${window.OAuthClientIcon.markup(client.logo_uri)} <strong>${escapeHtml(client.name)}</strong><div style="font-size:12px;color:var(--muted-foreground);"><code>${id}</code></div></td>
-          <td>${typeLabel}<div style="font-size:12px;color:var(--muted-foreground);">${source}</div></td>
-          <td>${scopes || '-'}<div style="font-size:12px;color:var(--muted-foreground);">${redirects}</div></td>
+          <td>${window.OAuthClientIcon.markup(client.logo_uri)} <strong>${escapeHtml(client.name)}</strong><div style="font-size:12px;color:var(--lg-fg-secondary);"><code>${id}</code></div></td>
+          <td>${typeLabel}<div style="font-size:12px;color:var(--lg-fg-secondary);">${source}</div></td>
+          <td>${scopes || '-'}<div style="font-size:12px;color:var(--lg-fg-secondary);">${redirects}</div></td>
           <td>${client.has_secret ? `${t('已设置')} <code>${escapeHtml(client.secret_hint || '')}…</code>` : t('不使用')}</td>
           <td>${status}</td>
           <td>${actions}</td>
@@ -68,7 +68,7 @@
       const selectedScopes = new Set(existing?.scopes || ['gateway:invoke']);
       const scopeHtml = scopes.map((item) => `<label style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
         <input type="checkbox" class="oauth-client-scope" value="${escapeHtml(item.scope)}" ${selectedScopes.has(item.scope) ? 'checked' : ''} style="margin-top:3px;">
-        <span><code>${escapeHtml(item.scope)}</code><br><small style="color:var(--muted-foreground);">${escapeHtml(item.description || '')}</small></span>
+        <span><code>${escapeHtml(item.scope)}</code><br><small style="color:var(--lg-fg-secondary);">${escapeHtml(item.description || '')}</small></span>
       </label>`).join('');
       const redirects = (existing?.redirect_uris || []).join('\n');
       const content = `
@@ -91,7 +91,7 @@
           <div class="form-group">
             <label>${t('回调地址（每行一个）')}</label>
             <textarea id="oauthClientRedirects" class="input" rows="4" placeholder="https://app.example.com/oauth/callback&#10;http://127.0.0.1/callback&#10;myapp://oauth/callback">${escapeHtml(redirects)}</textarea>
-            <small style="color:var(--muted-foreground);">${t('HTTPS 地址精确匹配；回环地址忽略端口；自定义 scheme 仅用于公共客户端。')}</small>
+            <small style="color:var(--lg-fg-secondary);">${t('HTTPS 地址精确匹配；回环地址忽略端口；自定义 scheme 仅用于公共客户端。')}</small>
           </div>
           <div class="form-group">
             <label style="display:flex;align-items:center;gap:8px;">
@@ -119,7 +119,7 @@
               <span>${t('启用该应用')}</span>
             </label>
           </div>
-          ${existing ? `<small style="color:var(--muted-foreground);">${t('保存时勾选“同时轮换密钥”可生成新的 client_secret，旧密钥立即失效。')}</small><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="oauthClientRotateSecret"><span>${t('同时轮换客户端密钥')}</span></label>` : ''}
+          ${existing ? `<small style="color:var(--lg-fg-secondary);">${t('保存时勾选“同时轮换密钥”可生成新的 client_secret，旧密钥立即失效。')}</small><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="oauthClientRotateSecret"><span>${t('同时轮换客户端密钥')}</span></label>` : ''}
         </div>`;
       const footer = `<button type="button" class="blora-button" data-variant="primary" id="oauthClientSaveBtn">${t('保存')}</button>`;
       const modal = Dialog.showModal({ title: existing ? t('编辑 OAuth 应用') : t('新建 OAuth 应用'), content, footer, width: 620 });
@@ -173,9 +173,9 @@
 
     showOAuthClientSecret(secret, warning) {
       const content = `<div class="setup-form" style="display:grid;gap:12px;">
-        <p style="color:var(--destructive);margin:0;">${escapeHtml(warning || t('客户端密钥只显示一次，请立即保存。'))}</p>
+        <p style="color:var(--lg-red-ink);margin:0;">${escapeHtml(warning || t('客户端密钥只显示一次，请立即保存。'))}</p>
         <input id="oauthClientSecretValue" class="input" type="text" readonly value="${escapeHtml(secret)}" style="font-family:monospace;" onclick="this.select()">
-        <small style="color:var(--muted-foreground);">${t('关闭后无法再次查看；丢失后只能轮换新密钥。')}</small>
+        <small style="color:var(--lg-fg-secondary);">${t('关闭后无法再次查看；丢失后只能轮换新密钥。')}</small>
       </div>`;
       const footer = `<button type="button" class="blora-button" data-variant="primary" id="oauthClientSecretCopyBtn">${t('复制并关闭')}</button>`;
       const modal = Dialog.showModal({ title: t('客户端密钥'), content, footer, width: 560 });

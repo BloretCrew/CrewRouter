@@ -6,9 +6,10 @@
 .retention-threshold-control {
   min-width: 0;
   padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 .retention-toggle {
   display: flex;
@@ -19,18 +20,18 @@
   font-size: 14px;
   font-weight: 600;
 }
-.retention-toggle input { width: 18px; height: 18px; accent-color: var(--primary); }
+.retention-toggle input { width: 18px; height: 18px; accent-color: var(--lg-accent); }
 .retention-threshold-control input[type="range"] {
   display: block;
   width: 100%;
   min-height: 32px;
   margin: 0 0 8px;
-  accent-color: var(--primary);
+  accent-color: var(--lg-accent);
   cursor: pointer;
 }
 .retention-range-value { display: flex; align-items: center; gap: 8px; }
 .retention-range-value .input { width: 110px; min-width: 0; padding: 7px 10px; }
-.retention-range-value span { color: var(--muted-foreground); font-size: 13px; }
+.retention-range-value span { color: var(--lg-fg-secondary); font-size: 13px; }
 .retention-threshold-control:has(.retention-toggle input:not(:checked)) input[type="range"],
 .retention-threshold-control:has(.retention-toggle input:not(:checked)) .retention-range-value { opacity: .45; }
 .retention-threshold-control:has(.retention-toggle input:not(:checked)) input[type="range"] { pointer-events: none; }

@@ -1,150 +1,9 @@
 /* Blora surface migration for admin system settings. */
-.admin-default-theme-control { display: flex; align-items: center; flex-wrap: wrap; gap: var(--blora-space-3); }
+.admin-default-theme-control { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .admin-default-theme-control blora-select { display: block; flex: 1 1 16rem; min-width: 0; border: 0; background: transparent; box-shadow: none; }
 .admin-default-theme-control blora-select::part(trigger) { box-sizing: border-box; width: 100%; min-height: 2.5rem; }
-.admin-default-theme-control [role="status"] { flex: 1 1 100%; color: var(--blora-color-text-subtle); font-size: var(--blora-text-sm); }
-.admin-default-theme-help { margin: .75rem 0 0; color: var(--blora-color-text-subtle); font-size: var(--blora-text-xs); line-height: 1.6; }
-.blora-admin-settings-page {
-  --admin-settings-border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
-  --admin-settings-border-soft: 1px solid color-mix(in srgb, var(--border) 36%, transparent);
-}
-.blora-admin-settings-page .settings-sidebar {
-  border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  background: var(--blora-color-surface-default);
-  box-shadow: var(--blora-shadow-1);
-}
-.blora-admin-settings-page .settings-sidebar-heading {
-  color: var(--blora-color-text-primary);
-  font-family: var(--blora-font-heading);
-}
-.blora-admin-settings-page .settings-sidebar-profile { border-bottom-color: color-mix(in srgb, var(--border) 36%, transparent); }
-.blora-admin-settings-page .settings-sidebar-profile strong { color: var(--blora-color-text-primary); }
-.blora-admin-settings-page .settings-sidebar-profile small,
-.blora-admin-settings-page .settings-nav-group-label,
-.blora-admin-settings-page .settings-nav-label small { color: var(--blora-color-text-subtle); }
-.blora-admin-settings-page .settings-sidebar-avatar {
-  background: var(--blora-color-surface-sunken);
-  color: var(--blora-color-text-subtle);
-}
-.blora-admin-settings-page .settings-nav-item { color: var(--blora-color-text-primary); }
-.blora-admin-settings-page .settings-nav-item:hover { background: var(--blora-color-surface-raised); }
-.blora-admin-settings-page .settings-nav-item:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-.blora-admin-settings-page .settings-nav-item.is-active,
-.blora-admin-settings-page .settings-nav-item[aria-current="page"] {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-}
-.blora-admin-settings-page .settings-nav-icon { color: var(--blora-color-text-subtle); }
-.blora-admin-settings-page .settings-nav-item.is-active .settings-nav-icon,
-.blora-admin-settings-page .settings-nav-item[aria-current="page"] .settings-nav-icon { color: var(--primary); }
-.blora-admin-settings-page .settings-panel-header h2 {
-  color: var(--blora-color-text-primary);
-  font-family: var(--blora-font-heading);
-}
-.blora-admin-settings-page .settings-mobile-title { color: var(--blora-color-text-primary); }
-.blora-admin-settings-page .settings-pagination .blora-button { min-height: 44px; }
-
-.blora-admin-settings-page .settings-overview {
-  max-width: none;
-  padding: var(--blora-space-6);
-  border: var(--admin-settings-border);
-  border-radius: var(--blora-radius-xl);
-  background: var(--blora-color-surface-default);
-  box-shadow: var(--blora-shadow-1);
-}
-
-.blora-admin-settings-page .settings-version-card,
-.blora-admin-settings-page .settings-section,
-.blora-admin-settings-page .settings-section > div[style*="border"] {
-  border: var(--admin-settings-border-soft) !important;
-  border-radius: var(--blora-radius-xl) !important;
-  background: var(--blora-color-surface-raised) !important;
-  box-shadow: var(--blora-shadow-1);
-}
-
-.blora-admin-settings-page .settings-category-card {
-  border: var(--admin-settings-border);
-  border-radius: var(--blora-radius-xl);
-  background: var(--blora-color-surface-default);
-  color: var(--blora-color-text-primary);
-  box-shadow: var(--blora-shadow-1);
-}
-
-.blora-admin-settings-page .settings-category-card:hover {
-  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-  background: var(--blora-color-surface-raised);
-  box-shadow: var(--blora-shadow-2);
-}
-
-.blora-admin-settings-page .settings-category-card small,
-.blora-admin-settings-page .settings-overview-hint,
-.blora-admin-settings-page .settings-section p,
-.blora-admin-settings-page .settings-section small {
-  color: var(--blora-color-text-subtle) !important;
-}
-
-.blora-admin-settings-page .settings-detail-title,
-.blora-admin-settings-page .settings-section h2,
-.blora-admin-settings-page .settings-section h3 {
-  color: var(--blora-color-text-primary);
-  font-family: var(--blora-font-heading);
-}
-
-.blora-admin-settings-page .settings-back-button {
-  color: var(--blora-color-text-subtle);
-}
-
-.blora-admin-settings-page .settings-back-button:hover {
-  color: var(--blora-color-text-primary);
-}
-
-.blora-admin-settings-page .settings-section .input,
-.blora-admin-settings-page .settings-section select,
-.blora-admin-settings-page .settings-section textarea {
-  border-color: color-mix(in srgb, var(--border) 55%, transparent);
-  background: var(--blora-color-surface-default);
-}
-.blora-admin-settings-page .settings-section blora-select {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.blora-admin-settings-page .settings-section blora-select::part(trigger) {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 2.5rem;
-}
-
-@media (max-width: 640px) {
-  .blora-admin-settings-page .settings-sidebar {
-    padding: 8px 0 12px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .blora-admin-settings-page .settings-sidebar-profile,
-  .blora-admin-settings-page .settings-nav-list {
-    border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
-    border-radius: var(--blora-radius-lg);
-    background: var(--blora-color-surface-default);
-    box-shadow: none;
-  }
-  .blora-admin-settings-page .settings-overview,
-  .blora-admin-settings-page .settings-section {
-    padding: var(--blora-space-4);
-  }
-
-  .blora-admin-settings-page .settings-category-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
+.admin-default-theme-control [role="status"] { flex: 1 1 100%; color: var(--lg-fg-tertiary); font-size: 13px; }
+.admin-default-theme-help { margin: .75rem 0 0; color: var(--lg-fg-secondary); font-size: 12px; line-height: 1.6; }
 /* =========================================================================
    Liquid Glass：管理后台系统设置（与用户设置同一套概览与分组材质）
    ========================================================================= */
@@ -350,7 +209,7 @@
 .database-stats-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .database-stats-heading { justify-content: space-between; margin-bottom: 16px; }
 .database-stats-heading h2, .database-stats-heading p { margin: 0; }
-.database-stats-heading p { color: var(--muted-foreground); font-size: .875rem; }
+.database-stats-heading p { color: var(--lg-fg-secondary); font-size: .875rem; }
 .database-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -360,24 +219,25 @@
 .database-stats-panel {
   min-width: 0;
   padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--blora-radius-lg);
-  background: var(--blora-color-surface-default);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 .database-stats-panel h3 { font-size: 1rem; margin: 0 0 12px; }
 .database-stats-panel > span, .database-stats-panel small, .database-stats-legend {
-  color: var(--muted-foreground);
+  color: var(--lg-fg-secondary);
   font-size: .8125rem;
 }
 .database-stats-grid strong { display: block; margin-block: 4px; font-size: 1.25rem; overflow-wrap: anywhere; }
-.database-stats-grid progress { width: 100%; height: 8px; accent-color: var(--primary); }
+.database-stats-grid progress { width: 100%; height: 8px; accent-color: var(--lg-accent); }
 .database-stats-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
   gap: 12px;
   margin: 0 0 8px;
 }
-.database-stats-metrics dt { color: var(--muted-foreground); font-size: .8125rem; }
+.database-stats-metrics dt { color: var(--lg-fg-secondary); font-size: .8125rem; }
 .database-stats-metrics dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .database-stats-tables { overflow-x: auto; }
 .database-stats-tables th:not(:first-child), .database-stats-tables td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -393,8 +253,8 @@
   background: var(--database-segment);
   content: '';
 }
-.database-stats-data { --database-segment: var(--primary); }
-.database-stats-index { --database-segment: var(--blora-color-text-subtle); }
+.database-stats-data { --database-segment: var(--lg-accent); }
+.database-stats-index { --database-segment: var(--lg-fg-tertiary); }
 .database-stats-bar {
   display: flex;
   width: 100%;
@@ -402,17 +262,17 @@
   margin-top: 5px;
   overflow: hidden;
   border-radius: 4px;
-  background: var(--muted);
+  background: var(--lg-chip-bg);
 }
 .database-stats-bar > span { background: var(--database-segment); }
 #databaseStatsSection [hidden] { display: none; }
 .database-stats-tab-content {
   min-width: 0;
   padding: 22px 24px;
-  border: 1px solid var(--lg-glass-border, var(--border));
+  border: 0;
   border-radius: var(--lg-radius-panel, 16px);
-  background: var(--lg-panel-bg, var(--card));
-  box-shadow: var(--lg-rim, none), var(--lg-shadow-panel, none);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 @media (max-width: 640px) {
   .database-stats-tab-content { padding: 18px; }
@@ -437,16 +297,15 @@
   gap: 14px;
   min-width: 0;
   padding: 14px 16px;
-  border: 1px solid var(--lg-divider);
-  border-radius: 14px;
-  background: var(--lg-surface);
-  box-shadow: var(--lg-rim);
-  transition: border-color var(--lg-dur-fast) var(--lg-ease), background-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease);
 }
 .blora-admin-settings-page .auth-method-card:hover {
-  border-color: var(--lg-glass-border-strong);
   background: var(--lg-card-bg-hover);
-  box-shadow: var(--lg-rim), var(--lg-shadow-card-hover);
+  box-shadow: var(--lg-inset-rim), var(--lg-shadow-card-hover);
 }
 .blora-admin-settings-page .auth-method-card-icon {
   display: grid;
@@ -454,21 +313,21 @@
   inline-size: 42px;
   block-size: 42px;
   flex: none;
-  border: 1px solid var(--lg-divider);
-  border-radius: 12px;
+  border: 0;
+  border-radius: var(--lg-radius-field);
   background: var(--lg-chip-bg);
   color: var(--lg-fg);
 }
 .blora-admin-settings-page .auth-method-card-icon svg { inline-size: 22px; block-size: 22px; }
 .blora-admin-settings-page .auth-method-card-icon .fluent-icon { inline-size: 22px; block-size: 22px; }
-.blora-admin-settings-page .auth-method-card-icon--feishu { color: #3370ff; }
-.blora-admin-settings-page .auth-method-card-icon--claude { color: #d97757; }
+.blora-admin-settings-page .auth-method-card-icon--feishu { color: var(--lg-cyan-ink); }
+.blora-admin-settings-page .auth-method-card-icon--claude { color: var(--lg-orange-ink); }
 .blora-admin-settings-page .auth-method-card-icon--apple { color: var(--lg-fg); }
 .blora-admin-settings-page .auth-method-card-icon--x { color: var(--lg-fg); }
-.blora-admin-settings-page .auth-method-card-icon--linuxdo { color: #2563eb; }
+.blora-admin-settings-page .auth-method-card-icon--linuxdo { color: var(--lg-accent-ink); }
 .blora-admin-settings-page .auth-method-card-icon--github { color: var(--lg-fg); }
-.blora-admin-settings-page .auth-method-card-icon--discord { color: #5865f2; }
-.blora-admin-settings-page .auth-method-card-icon--microsoft { color: #0078d4; }
+.blora-admin-settings-page .auth-method-card-icon--discord { color: var(--lg-indigo-ink); }
+.blora-admin-settings-page .auth-method-card-icon--microsoft { color: var(--lg-cyan-ink); }
 .auth-method-brand-glyph { font-size: 22px; line-height: 1; }
 .blora-admin-settings-page .auth-method-card-main { min-width: 0; }
 .blora-admin-settings-page .auth-method-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -487,14 +346,14 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border: 1px solid var(--lg-divider);
-  border-radius: 999px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background: var(--lg-chip-bg);
   font-size: 11px;
   line-height: 1.5;
 }
 .blora-admin-settings-page .auth-method-status.is-enabled {
-  border-color: color-mix(in srgb, var(--lg-green) 30%, transparent);
-  background: color-mix(in srgb, var(--lg-green) 12%, transparent);
+  background: color-mix(in oklch, var(--lg-green) 12%, transparent);
   color: var(--lg-green-ink);
 }
 .blora-admin-settings-page .auth-method-status.is-disabled { color: var(--lg-fg-tertiary); }
@@ -504,8 +363,10 @@
   justify-items: center;
   gap: 8px;
   padding: 28px 18px;
-  border: 1px dashed var(--lg-divider);
-  border-radius: 14px;
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
   color: var(--lg-fg-secondary);
   text-align: center;
 }
@@ -520,21 +381,21 @@
   inline-size: 42px;
   block-size: 42px;
   flex: none;
-  border: 1px solid var(--lg-divider);
-  border-radius: 12px;
+  border: 0;
+  border-radius: var(--lg-radius-field);
   background: var(--lg-chip-bg);
   color: var(--lg-fg);
 }
 .auth-method-picker-grid .auth-method-card-icon svg { inline-size: 22px; block-size: 22px; }
 .auth-method-picker-grid .auth-method-card-icon .fluent-icon { inline-size: 22px; block-size: 22px; }
-.auth-method-picker-grid .auth-method-card-icon--feishu { color: #3370ff; }
-.auth-method-picker-grid .auth-method-card-icon--claude { color: #d97757; }
+.auth-method-picker-grid .auth-method-card-icon--feishu { color: var(--lg-cyan-ink); }
+.auth-method-picker-grid .auth-method-card-icon--claude { color: var(--lg-orange-ink); }
 .auth-method-picker-grid .auth-method-card-icon--apple { color: var(--lg-fg); }
 .auth-method-picker-grid .auth-method-card-icon--x { color: var(--lg-fg); }
-.auth-method-picker-grid .auth-method-card-icon--linuxdo { color: #2563eb; }
+.auth-method-picker-grid .auth-method-card-icon--linuxdo { color: var(--lg-accent-ink); }
 .auth-method-picker-grid .auth-method-card-icon--github { color: var(--lg-fg); }
-.auth-method-picker-grid .auth-method-card-icon--discord { color: #5865f2; }
-.auth-method-picker-grid .auth-method-card-icon--microsoft { color: #0078d4; }
+.auth-method-picker-grid .auth-method-card-icon--discord { color: var(--lg-indigo-ink); }
+.auth-method-picker-grid .auth-method-card-icon--microsoft { color: var(--lg-cyan-ink); }
 .auth-method-picker-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -542,15 +403,16 @@
   gap: 12px;
   width: 100%;
   padding: 12px 14px;
-  border: 1px solid var(--lg-divider);
-  border-radius: 12px;
-  background: var(--lg-surface);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.auth-method-picker-item:hover { background: var(--lg-card-bg-hover); border-color: var(--lg-glass-border-strong); }
+.auth-method-picker-item:hover { background: var(--lg-card-bg-hover); box-shadow: var(--lg-inset-rim), var(--lg-shadow-card-hover); }
 .auth-method-picker-item > span:nth-child(2) { display: grid; gap: 3px; }
 .auth-method-picker-item strong { color: var(--lg-fg); font-size: 13.5px; }
 .auth-method-picker-item small { color: var(--lg-fg-secondary); font-size: 12px; }
@@ -565,29 +427,30 @@
   inline-size: 42px;
   block-size: 42px;
   flex: none;
-  border: 1px solid var(--lg-divider);
-  border-radius: 12px;
+  border: 0;
+  border-radius: var(--lg-radius-field);
   background: var(--lg-chip-bg);
   color: var(--lg-fg);
 }
 .auth-login-dialog .auth-method-card-icon svg { inline-size: 22px; block-size: 22px; }
 .auth-login-dialog .auth-method-card-icon .fluent-icon { inline-size: 22px; block-size: 22px; }
-.auth-login-dialog .auth-method-card-icon--feishu { color: #3370ff; }
-.auth-login-dialog .auth-method-card-icon--claude { color: #d97757; }
+.auth-login-dialog .auth-method-card-icon--feishu { color: var(--lg-cyan-ink); }
+.auth-login-dialog .auth-method-card-icon--claude { color: var(--lg-orange-ink); }
 .auth-login-dialog .auth-method-card-icon--apple { color: var(--lg-fg); }
 .auth-login-dialog .auth-method-card-icon--x { color: var(--lg-fg); }
-.auth-login-dialog .auth-method-card-icon--linuxdo { color: #2563eb; }
+.auth-login-dialog .auth-method-card-icon--linuxdo { color: var(--lg-accent-ink); }
 .auth-login-dialog .auth-method-card-icon--github { color: var(--lg-fg); }
-.auth-login-dialog .auth-method-card-icon--discord { color: #5865f2; }
-.auth-login-dialog .auth-method-card-icon--microsoft { color: #0078d4; }
+.auth-login-dialog .auth-method-card-icon--discord { color: var(--lg-indigo-ink); }
+.auth-login-dialog .auth-method-card-icon--microsoft { color: var(--lg-cyan-ink); }
 .auth-login-dialog-summary {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px;
-  border: 1px solid var(--lg-divider);
-  border-radius: 12px;
-  background: var(--lg-group-bg);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
 }
 .auth-login-dialog-summary strong { color: var(--lg-fg); font-size: 14px; }
 .auth-login-dialog-summary p { margin: 3px 0 0; font-size: 12.5px; }
@@ -608,32 +471,100 @@
 .automatic-rates-card { display: grid; gap: 14px; }
 .automatic-rates-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .automatic-rates-head h3 { margin: 0; }
-.automatic-rates-subtitle { margin: 4px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
+.automatic-rates-subtitle { margin: 4px 0 0; color: var(--lg-fg-secondary); font-size: 13px; line-height: 1.5; }
 .automatic-rates-head .status-pill { flex: none; padding: 4px 10px; font-size: 12px; }
 .automatic-rates-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
-.automatic-rates-metrics > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); min-width: 0; }
-.automatic-rates-metrics dt { color: var(--muted-foreground); font-size: 12px; margin: 0 0 4px; }
-.automatic-rates-metrics dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
-.automatic-rates-status { margin: 0; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.6; }
+.automatic-rates-metrics > div { padding: 10px 12px; border: 0; border-radius: var(--lg-radius-card); background: var(--lg-inset-surface); box-shadow: var(--lg-inset-rim); min-width: 0; }
+.automatic-rates-metrics dt { color: var(--lg-fg-secondary); font-size: 12px; margin: 0 0 4px; }
+.automatic-rates-metrics dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--lg-fg); overflow-wrap: anywhere; }
+.automatic-rates-status { margin: 0; color: var(--lg-fg-secondary); font-size: 12.5px; line-height: 1.6; }
 .automatic-rates-status:empty { display: none; }
-.automatic-rates-preview-summary { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--primary) 7%, var(--card)); color: var(--foreground); font-size: 13px; line-height: 1.6; }
+.automatic-rates-preview-summary { padding: 12px 14px; border: 0; border-radius: var(--lg-radius-card); background: var(--lg-accent-tint); color: var(--lg-fg); box-shadow: var(--lg-inset-rim); font-size: 13px; line-height: 1.6; }
 .automatic-rates-preview-summary strong { display: block; margin-bottom: 2px; }
-.automatic-rates-preview-summary .automatic-rates-preview-hint { color: var(--muted-foreground); font-size: 12px; }
+.automatic-rates-preview-summary .automatic-rates-preview-hint { color: var(--lg-fg-secondary); font-size: 12px; }
 .automatic-rates-actions { margin-top: 0; align-items: center; }
-.automatic-rates-help { margin-top: 2px; color: var(--muted-foreground); font-size: 12.5px; }
-.automatic-rates-help summary { cursor: pointer; color: var(--muted-foreground); }
+.automatic-rates-help { margin-top: 2px; color: var(--lg-fg-secondary); font-size: 12.5px; }
+.automatic-rates-help summary { cursor: pointer; color: var(--lg-fg-secondary); }
 .automatic-rates-help ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; line-height: 1.6; }
 @media (max-width: 640px) {
   .automatic-rates-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .automatic-rates-actions .blora-button { flex: 1 1 auto; justify-content: center; }
 }
 
-.blora-admin-settings-page .auth-method-card-icon--qq { color: #12b7f5; }
-.auth-method-picker-grid .auth-method-card-icon--qq { color: #12b7f5; }
-.auth-login-dialog .auth-method-card-icon--qq { color: #12b7f5; }
-.blora-admin-settings-page .auth-method-card-icon--wechat { color: #07c160; }
-.auth-method-picker-grid .auth-method-card-icon--wechat { color: #07c160; }
-.auth-login-dialog .auth-method-card-icon--wechat { color: #07c160; }
-.blora-admin-settings-page .auth-method-card-icon--dingtalk { color: #1677ff; }
-.auth-method-picker-grid .auth-method-card-icon--dingtalk { color: #1677ff; }
-.auth-login-dialog .auth-method-card-icon--dingtalk { color: #1677ff; }
+.blora-admin-settings-page .auth-method-card-icon--qq { color: var(--lg-cyan-ink); }
+.auth-method-picker-grid .auth-method-card-icon--qq { color: var(--lg-cyan-ink); }
+.auth-login-dialog .auth-method-card-icon--qq { color: var(--lg-cyan-ink); }
+.blora-admin-settings-page .auth-method-card-icon--wechat { color: var(--lg-green-ink); }
+.auth-method-picker-grid .auth-method-card-icon--wechat { color: var(--lg-green-ink); }
+.auth-login-dialog .auth-method-card-icon--wechat { color: var(--lg-green-ink); }
+.blora-admin-settings-page .auth-method-card-icon--dingtalk { color: var(--lg-accent-ink); }
+.auth-method-picker-grid .auth-method-card-icon--dingtalk { color: var(--lg-accent-ink); }
+.auth-login-dialog .auth-method-card-icon--dingtalk { color: var(--lg-accent-ink); }
+
+
+/* ---------- 管理后台设置动态块共享晶液材质 ---------- */
+.lg-page.blora-admin-settings-page .provider-private-origin-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+}
+.lg-page.blora-admin-settings-page .provider-private-origin-item code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--lg-fg-secondary);
+  font-family: var(--lg-font-mono);
+}
+.lg-page.blora-admin-settings-page .model-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--lg-radius-pill);
+  background: var(--lg-accent);
+  color: var(--lg-on-accent);
+  font-size: 12px;
+}
+.lg-page.blora-admin-settings-page :is(.admin-settings-section, .settings-section) table.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+  overflow: hidden;
+}
+.lg-page.blora-admin-settings-page :is(.admin-settings-section, .settings-section) table.data-table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--lg-divider);
+  background: var(--lg-group-bg);
+  color: var(--lg-fg-secondary);
+  font-weight: 600;
+}
+.lg-page.blora-admin-settings-page :is(.admin-settings-section, .settings-section) table.data-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--lg-divider);
+  color: var(--lg-fg);
+}
+.lg-page.blora-admin-settings-page :is(.admin-settings-section, .settings-section) table.data-table tr:last-child td { border-bottom: 0; }
+.lg-page.blora-admin-settings-page :is(.admin-settings-section, .settings-section) pre {
+  max-width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--lg-radius-field);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+  color: var(--lg-fg-secondary);
+  font-family: var(--lg-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+}

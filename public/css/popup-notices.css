@@ -740,11 +740,11 @@ html.cr-pn-lock { overflow: hidden; }
   align-items: center;
   gap: 12px 16px;
   padding: 14px 16px;
-  border: 1px solid var(--lg-glass-border, rgba(255, 255, 255, 0.7));
-  border-radius: var(--lg-radius-card, 16px);
-  background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.74));
-  background-image: var(--lg-sheen, none);
-  box-shadow: var(--lg-rim, none), 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background-color: var(--lg-inset-surface);
+  background-image: none;
+  box-shadow: var(--lg-inset-rim);
 }
 
 .cr-admin-pn-main { min-inline-size: 0; }
@@ -790,9 +790,11 @@ html.cr-pn-lock { overflow: hidden; }
 
 .cr-admin-pn-empty {
   padding: 24px 16px;
-  border: 1px dashed var(--lg-divider, rgba(0, 0, 0, 0.08));
-  border-radius: var(--lg-radius-card, 16px);
-  color: var(--lg-fg-secondary, rgba(0, 0, 0, 0.56));
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+  color: var(--lg-fg-secondary);
   font-size: 13px;
   text-align: center;
 }
