@@ -165,7 +165,7 @@ async _expandLibraryProvidersInitial(container) {
         currentModel && String(currentModel.id) === String(modelId) ? 1 : 0,
         isProviderDisabled ? 1 : 0,
         model.created_by ?? '', this.user?.id ?? '', team?.is_personal ? 1 : 0,
-        model.name || '', model.alias || '', model.series || '', model.description || '',
+        model.name || '', model.display_name || '', model.is_auto_merge ? 1 : 0, model.alias || '', model.series || '', model.description || '',
         model.icon_url || '', model.series_icon_url || '', model.upstream_model_id || '', model.provider_base_url || '',
         model.provider_name || '', model.provider || '',
         model.test_ok === true ? 1 : model.test_ok === false ? 0 : '', model.test_latency_ms ?? '', model.test_tokens_per_second ?? '', model.test_tested_at || '',
@@ -196,6 +196,7 @@ async _expandLibraryProvidersInitial(container) {
       const isCurrent = currentModel && String(currentModel.id) === String(modelId);
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
+      const isAutoMerge = model.is_auto_merge === true || (model.is_auto_system && String(model.auto_variant || '').startsWith('merge-'));
       const providerId = model.provider_id || model.provider || '';
       const teamId = team?.team_id || model.team_id || '';
       const onClick = options.onClick || `app.selectModel('${this._jsString(modelId)}')`;
@@ -253,7 +254,7 @@ async _expandLibraryProvidersInitial(container) {
           </dl>`;
       }
       const matchedModelInfo = window.BenchmarkRankings?.matchedModel?.(model) || null;
-      const modelName = escapeHtml(matchedModelInfo?.name || model.name || model.id || '');
+      const modelName = escapeHtml(matchedModelInfo?.name || (isAutoMerge ? (model.display_name || String(model.name || model.id || '').replace(/^合并·\s*/, '')) : (model.name || model.id || '')));
       const modelNameHtml = matchedModelInfo
         ? `<span class="ml-model-name-wrap is-matched blora-tooltip ml-benchmark-rank-wrap" tabindex="0" style="display:flex;flex:1 1 auto;align-items:flex-start;min-width:0">
             <span class="ml-model-name" title="${modelName}">${modelName}</span>
@@ -279,10 +280,10 @@ async _expandLibraryProvidersInitial(container) {
             ${isModelHidden ? '<span class="blora-tag" data-variant="warning">' + t('已隐藏') + '</span>' : ''}
             ${isProviderDisabled ? '<span class="blora-tag" data-variant="warning">' + t('供应商已禁用') + '</span>' : ''}
           </div>` : ''}
-          ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
+          ${model.description && !isAutoMerge ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
           ${this._renderModelBenchmarkRankings(model)}
           <div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>
-          ${this._renderLibraryUptime(modelId, model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
+          ${this._renderLibraryUptime(modelId, isAutoMerge ? (model.display_name || model.name) : model.name, this._uptimeCache?.[modelId], { compact: true, card: true })}
         </div>
         <div class="ml-card-footer ${perf ? 'ml-card-footer--performance' : ''}"${perf ? ' style="flex-wrap:nowrap;align-items:flex-end;gap:8px"' : ''}>
           ${metricsHtml}

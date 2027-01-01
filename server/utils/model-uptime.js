@@ -313,7 +313,7 @@ async function getModelUptimeHourly(modelIds, hours = HOURS_WINDOW) {
  * @param {string[]} modelIds
  * @param {number} [days=1] days<=1 时按 15 分钟；>1 时按日
  */
-async function getModelUptime(modelIds, days = DEFAULT_DAYS) {
+async function getModelUptimeBase(modelIds, days = DEFAULT_DAYS) {
   if (useSlotGranularity(days)) {
     return getModelUptimeSlots(modelIds, SLOT_COUNT);
   }
@@ -434,7 +434,7 @@ async function withUptimeModelIdentity(detail, modelId, providerId) {
  * @param {number} [days=1]
  * @param {{ providerId?: string }} [options]
  */
-async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS, options = {}) {
+async function getModelUptimeDetailBase(modelId, days = DEFAULT_DAYS, options = {}) {
   const providerId = String(options.providerId || options.provider_id || '').trim();
   if (useSlotGranularity(days)) {
     const slotList = eachSlotRange(SLOT_COUNT);
@@ -565,6 +565,108 @@ async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS, options = {}) 
     granularity: 'day',
     days: daysOut
   }, modelId, providerId);
+}
+
+/**
+ * 解析自动路由「合并·…」虚拟模型 ID 对应的成员真实模型 ID。
+ */
+async function resolveVirtualMergeMembers(ids) {
+  const pairs = [];
+  for (const raw of ids || []) {
+    const id = String(raw || '');
+    if (!/^(?:virtual|group)\//i.test(id)) continue;
+    pairs.push({ id, shortcutId: id.replace(/^(?:virtual|group)\//i, '') });
+  }
+  const resultMap = new Map();
+  if (!pairs.length) return resultMap;
+  try {
+    const queryResult = await pool.query(
+      "SELECT id, auto_meta FROM shortcuts WHERE managed_by = 'auto_system' AND id = ANY($1)",
+      [pairs.map(p => p.shortcutId)]
+    );
+    const byShortcut = new Map((queryResult.rows || []).map(row => [String(row.id), row]));
+    for (const pair of pairs) {
+      const row = byShortcut.get(pair.shortcutId);
+      if (!row) continue;
+      const meta = row.auto_meta && typeof row.auto_meta === 'object' ? row.auto_meta : {};
+      if (!String(meta.variant || '').startsWith('merge-')) continue;
+      const members = Array.isArray(meta.members) ? meta.members : [];
+      const memberIds = [...new Set(members.map(m => m && m.model_id).filter(Boolean).map(String))];
+      if (memberIds.length) resultMap.set(pair.id, memberIds);
+    }
+  } catch (err) {
+    Logger.warn(`[ModelUptime] 合并模型成员解析失败: ${err.message}`);
+  }
+  return resultMap;
+}
+
+function mergeSparkLists(sparks) {
+  const valid = (sparks || []).filter(s => Array.isArray(s) && s.length);
+  if (!valid.length) return [];
+  const n = Math.max(...valid.map(s => s.length));
+  const priority = ['ok', 'degraded', 'outage'];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const statuses = valid.map(s => s[i] || 'none');
+    out.push(priority.find(st => statuses.includes(st)) || 'none');
+  }
+  return out;
+}
+
+async function getModelUptime(modelIds, days = DEFAULT_DAYS) {
+  const ids = [...new Set((modelIds || []).filter(Boolean).map(String))];
+  const mergeMembers = await resolveVirtualMergeMembers(ids);
+  if (!mergeMembers.size) return getModelUptimeBase(ids, days);
+  const allIds = new Set(ids);
+  for (const memberIds of mergeMembers.values()) {
+    for (const mid of memberIds) allIds.add(mid);
+  }
+  const base = await getModelUptimeBase([...allIds], days);
+  const items = { ...(base.items || {}) };
+  for (const [virtualId, memberIds] of mergeMembers.entries()) {
+    const subs = memberIds.map(mid => base.items?.[mid]).filter(Boolean);
+    const stats = subs.map(s => ({ success: s.total_success || 0, fail: s.total_fail || 0 }));
+    items[virtualId] = {
+      ...computeUptime(stats),
+      spark: mergeSparkLists(subs.map(s => s.spark)),
+    };
+  }
+  return { ...base, items };
+}
+
+async function getModelUptimeDetail(modelId, days = DEFAULT_DAYS, options = {}) {
+  const mergeMembers = await resolveVirtualMergeMembers([modelId]);
+  const memberIds = mergeMembers.get(String(modelId));
+  if (!memberIds) return getModelUptimeDetailBase(modelId, days, options);
+
+  const details = (await Promise.all(
+    memberIds.slice(0, 20).map(mid => getModelUptimeDetailBase(mid, days, options))
+  )).filter(Boolean);
+  if (!details.length) return getModelUptimeDetailBase(modelId, days, options);
+
+  const template = details[0].days || [];
+  const daysOut = template.map((d, i) => {
+    let success = 0;
+    let fail = 0;
+    for (const det of details) {
+      const cell = det.days?.[i];
+      success += Number(cell?.success) || 0;
+      fail += Number(cell?.fail) || 0;
+    }
+    return { date: d.date, status: computeDayStatus(success, fail), success, fail };
+  });
+  const summary = computeUptime(daysOut.map(d => ({ success: d.success, fail: d.fail })));
+  const repModel = details.find(d => d.model)?.model || null;
+  const { hours, slots } = details[0];
+  return {
+    model_id: modelId,
+    ...summary,
+    granularity: details[0].granularity,
+    ...(hours !== undefined ? { hours } : {}),
+    ...(slots !== undefined ? { slots } : {}),
+    days: daysOut,
+    model: repModel ? { ...repModel, id: modelId, model_id: modelId } : null,
+  };
 }
 
 module.exports = {

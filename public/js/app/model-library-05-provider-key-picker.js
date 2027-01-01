@@ -58,7 +58,7 @@
         : (indexed || this._libraryCurrentModel || null);
       const modelName = typeof modelOrName === 'string'
         ? modelOrName
-        : (model?.name || model?.upstream_model_id || modelId);
+        : (model?.display_name || model?.name || model?.upstream_model_id || modelId);
       const renderTitle = (resolvedModel, resolvedName) => {
         if (!title) return;
         const label = resolvedName || resolvedModel?.name || resolvedModel?.upstream_model_id || resolvedModel?.model_id || modelId;

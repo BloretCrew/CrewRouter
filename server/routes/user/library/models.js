@@ -11,6 +11,9 @@ const {
   AUTO_PROVIDER_ID, AUTO_PROVIDER_NAME, AUTO_SERIES,
 } = require('../../../utils/virtual-models');
 const { getAutoGroupState } = require('../../../utils/auto-group');
+const {
+  isAutoMergeVariant, cleanMergeModelLabel, enrichAutoMergeLibraryModels,
+} = require('../../../utils/auto-merge-card');
 const { attachModelPerformance, getModelCardMetricsV2Enabled } = require('../../../utils/model-performance-store');
 const { performanceSortOrderSql } = require('../../../utils/model-performance');
 
@@ -57,6 +60,8 @@ function virtualModelToLibraryModel(vm, team) {
     managed_by: vm.managed_by || 'user',
     is_auto_system: !!vm.is_auto_system,
     auto_variant: vm.auto_variant || (vm.is_auto_system ? 'main' : ''),
+    is_auto_merge: !!(vm.is_auto_system && isAutoMergeVariant(vm.auto_variant)),
+    display_name: vm.is_auto_system && isAutoMergeVariant(vm.auto_variant) ? cleanMergeModelLabel(vm.name) : undefined,
     auto_system: vm.auto_system || null,
     virtual_model: vm.virtual_model,
     team_id: team?.id ?? null,
@@ -241,6 +246,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
       list.push(row);
     }
 
+    const allAutoModels = [];
     const teamsWithModels = teams.map(team => {
       const teamProviders = (providerRowsByTeam.get(String(team.id)) || []).map(row => {
         const total = parseInt(row.model_count, 10) || 0;
@@ -339,6 +345,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
           models: autoModels,
           models_loaded: true
         });
+        allAutoModels.push(...autoModels);
       }
       return {
         team_id: team.id,
@@ -454,6 +461,8 @@ router.get('/model-library', requireAuth, async (req, res) => {
     if (await getModelCardMetricsV2Enabled(pool)) {
       await attachModelPerformance(starredModels, pool);
     }
+
+    await enrichAutoMergeLibraryModels(pool, allAutoModels);
 
     const autoModelCount = personalAutoState && personalAutoState.enabled !== false
       ? personalVirtual.filter(vm => vm.is_auto_system).filter(vm => {
@@ -734,24 +743,29 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     ]);
 
     let mergedTotal = total;
+    let pendingVirtualModels = [];
     if (personalTeam && (!teamId || teamId === 'all' || String(personalTeam.id) === String(teamId))) {
       const virtualModels = (await listVirtualModels(pool, userId))
         .filter(vm => matchesVirtualFilters(vm, { search, series, provider, providerId, teamId, starredOnly, freeOnly, testFilter, tagFilter }));
       if (virtualModels.length) {
         mergedTotal += virtualModels.length;
         if (page === 1) {
-          models.unshift(...virtualModels.map(vm => ({
+          pendingVirtualModels = virtualModels.map(vm => ({
             ...virtualModelToLibraryModel(vm, personalTeam),
             provider_format: '',
             provider_notes: '',
             provider_icon_url: '',
-          })));
+          }));
         }
       }
     }
 
     if (await getModelCardMetricsV2Enabled(pool)) {
       await attachModelPerformance(models, pool);
+    }
+    if (pendingVirtualModels.length) {
+      await enrichAutoMergeLibraryModels(pool, pendingVirtualModels);
+      models.unshift(...pendingVirtualModels);
     }
 
     res.json({
@@ -863,6 +877,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
         model.description = state.reason || model.description;
         return model;
       });
+      await enrichAutoMergeLibraryModels(pool, paged);
       if (sort === 'name_desc') paged.reverse();
       return res.json({
         team_id: teamId,

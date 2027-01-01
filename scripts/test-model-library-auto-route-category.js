@@ -205,4 +205,38 @@ function buildApp({ includeStaticSection = true } = {}) {
   assert.ok(html.indexOf('<h3>自动路由</h3>') < html.indexOf('<h3>我的团队</h3>'), '自动路由分组独立展示');
 }
 
+// 6. 合并模型卡片与普通模型卡片结构一致：系列标签、干净名称、无描述段落、含延迟吞吐
+{
+  const { app, models } = buildApp();
+  app._renderModelBenchmarkRankings = () => '<div class="benchmark-rankings-mock">榜单</div>';
+  const team = { team_id: 1, team_name: '我的团队', is_personal: true };
+  const mergeModel = {
+    model_id: 'virtual/auto-1-merge-kimi', name: '合并·Kimi K3.2 Flash', display_name: 'Kimi K3.2 Flash',
+    provider_id: '__auto__', provider_name: '自动系统', series: 'Kimi', model_multiplier: 0.5,
+    is_auto_system: true, is_auto_merge: true, auto_variant: 'merge-kimi',
+    description: '同款模型合并 2 家供应商（A / B），单家故障或额度耗尽自动切换',
+    test_ok: true, test_latency_ms: 1200, test_tokens_per_second: 50,
+  };
+  const regularModel = {
+    model_id: 'm-kimi', name: 'Kimi K3.2 Flash', provider_id: 'p1', provider_name: '供应商A',
+    series: 'Kimi', model_multiplier: 0.5, test_ok: true, test_latency_ms: 1200, test_tokens_per_second: 50,
+  };
+  const opts = { showProvider: false };
+  const mergeHtml = app._renderModelLibraryItem(mergeModel, team, null, false, opts);
+  const regularHtml = app._renderModelLibraryItem(regularModel, team, null, false, opts);
+
+  assert.ok(mergeHtml.includes('data-model-id="virtual/auto-1-merge-kimi"'), '合并卡片保留虚拟模型 ID');
+  assert.ok(mergeHtml.includes('>Kimi K3.2 Flash</span>') && !mergeHtml.includes('>合并·Kimi K3.2 Flash</span>'), '合并卡片标题展示干净模型名');
+  assert.ok(mergeHtml.includes('data-variant="neutral">Kimi</span>'), '合并卡片展示系列标签');
+  assert.ok(!mergeHtml.includes('model-library-item-desc'), '合并卡片不展示供应商合并描述段落');
+  assert.ok(mergeHtml.includes('benchmark-rankings-mock'), '合并卡片渲染榜单区域');
+  assert.match(mergeHtml, /1\.2<span class="ml-card-metric-unit"> s<\/span>/, '合并卡片展示延迟指标');
+  assert.match(mergeHtml, /50<span class="ml-card-metric-unit"> t\/s<\/span>/, '合并卡片展示吞吐指标');
+  const structureOf = html => (html.match(/<div class="[^"]+"/g) || []).map(s => s.replace(/data-[^=]+="[^"]*"/g, '')).join('|');
+  assert.equal(structureOf(mergeHtml), structureOf(regularHtml), '合并模型卡片与普通模型卡片区块结构一致');
+
+  const comboHtml = app._renderModelLibraryItem({ ...models[0] }, team, null, false, opts);
+  assert.ok(comboHtml.includes('model-library-item-desc'), '非合并自动组合仍展示自身描述');
+}
+
 console.log('model-library auto-route category regression: passed');

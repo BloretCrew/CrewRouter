@@ -5,6 +5,7 @@ const { pool, requireAuth, Logger, hasDuplicateIds, ensureUserTeamAccess, valida
 const { attachExpectedMultiplier } = require('../../../utils/expected-multiplier');
 const { attachBenchmarkRankings } = require('../../../utils/benchmark-rankings');
 const { attachModelSeriesIcons } = require('../../../utils/model-series');
+const { enrichAutoMergeLibraryModels } = require('../../../utils/auto-merge-card');
 
 
 router.get('/models/:id/info', requireAuth, async (req, res) => {
@@ -18,7 +19,7 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
       const vm = found?.model;
       if (!vm) return res.status(404).json({ error: '虚拟模型不存在' });
       if (vm.enabled === false) return res.status(403).json({ error: '虚拟模型已停用' });
-      return res.json({
+      const payload = {
         model_id: modelId,
         id: modelId,
         name: vm.name,
@@ -53,7 +54,9 @@ router.get('/models/:id/info', requireAuth, async (req, res) => {
         auto_system: vm.auto_system || null,
         virtual_model: vm.virtual_model,
         benchmark_rankings: []
-      });
+      };
+      await enrichAutoMergeLibraryModels(pool, [payload]);
+      return res.json(payload);
     }
 
     // 权限校验：该模型必须属于用户所在某个 Team 的供应商，且 team_models 关联启用
