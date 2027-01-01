@@ -349,22 +349,11 @@ blora-search.ml-filter-search input {
   border-radius: 16px;
 }
 
-/* 我的上游：去除外层 .up-toolbar-slot 重复胶囊背景，避免双层套壳与错位 */
+/* 我的上游：外层 .up-body 统一承担一级玻璃板，工具槽只负责工具栏/批量条的叠放布局 */
 #myUpstreamPage .up-toolbar-slot {
-  display: block;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-  margin-block-end: 16px;
-}
-#myUpstreamPage .up-toolbar-slot > [data-up-off] {
-  display: none;
+  margin-block-end: 12px;
 }
 #myUpstreamPage .up-toolbar {
-  display: block;
   width: 100%;
 }
 #myUpstreamPage .up-toolbar .ml-filter-anchor {

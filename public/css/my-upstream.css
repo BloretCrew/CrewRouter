@@ -19,26 +19,27 @@
 #myUpstreamPage {
   & .up-hint { margin: 0 4px 14px; color: var(--lg-fg-secondary); font-size: 13.5px; line-height: 1.5; }
 
-  /* 工具栏与批量条叠在同一格，外层为玻璃胶囊（与模型库筛选栏一致） */
+  /* 工具栏与批量条叠在同一格；玻璃只由外层 .up-body 一级板块承担，内部不再套胶囊壳 */
   & .up-toolbar-slot {
     position: relative;
     z-index: 3;
     display: grid;
     align-items: center;
-    margin-block-end: 20px;
-    padding: 6px;
-    isolation: isolate;
+    margin-block-end: 12px;
+    padding: 0;
     border: 0;
-    border-radius: var(--lg-radius-pill);
-    background: var(--g-tint-bar);
-    -webkit-backdrop-filter: var(--g-fallback);
-    backdrop-filter: var(--lens, var(--g-fallback));
-    box-shadow: var(--g-depth), var(--shadow-float);
+    border-radius: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
   }
   & .up-toolbar-slot::before { content: none; }
-  & .up-toolbar-slot > * { grid-area: 1 / 1; margin-block-end: 0; }
-  & .up-toolbar-slot > [data-up-off] { visibility: hidden; }
-  & .up-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: var(--lg-control-h); }
+  & .up-toolbar-slot > * { grid-area: 1 / 1; min-width: 0; margin-block-end: 0; }
+  & .up-toolbar-slot > [data-up-off] { visibility: hidden; pointer-events: none; }
+  & .up-toolbar-slot > .blora-table-bulk:not([data-up-off]) { display: flex; }
+  & .up-toolbar { display: block; width: 100%; min-block-size: 0; }
+  & .up-toolbar .ml-filter-anchor { margin-block-end: 0; }
   & .up-toolbar .blora-button {
     --blora-button-height: var(--lg-control-h);
     min-height: var(--lg-control-h);
@@ -74,7 +75,6 @@
 
 @media (max-width: 640px) {
   #myUpstreamPage {
-    & .up-toolbar-slot { border-radius: 22px; }
     & .up-toolbar { flex-wrap: wrap; }
     & .up-search { flex: 1 1 100%; }
     & .up-provider-filter { flex: 1 1 100%; }

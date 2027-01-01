@@ -410,10 +410,12 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu));
   backdrop-filter: var(--lens, var(--g-fallback-menu));
 }
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-filter-toggle-btn) {
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-filter-toggle-btn),
+:root[data-skin="liquid"] #myUpstreamPage.active > .up-body :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-filter-toggle-btn) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill) {
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill),
+:root[data-skin="liquid"] #myUpstreamPage.active > .up-body :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill) {
   background: var(--hover); box-shadow: none;
 }
 :root[data-skin="liquid"] .ml-filter-shell :is(.ml-filter-chip-btn, .ml-filter-more-btn, .ml-filter-extra button) { border: 0; box-shadow: none; }
@@ -430,9 +432,9 @@
 /* Full optical plate for every top-level page board across Console & Admin;
  * inner rows, charts and sub-cards stay in one paint plane without double-blur. */
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]),
-:root[data-skin="liquid"] .lg-page.active :is([data-liquid-surface="empty"], .model-library-empty),
+:root[data-skin="liquid"] .lg-page.active :is([data-liquid-surface="empty"]:not(.up-body *), .model-library-empty),
 :root[data-skin="liquid"] .lg-page.active.blora-agent-page :is(.ba-history, .ba-main),
-:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap {
+:root[data-skin="liquid"] #myUpstreamPage.active:not(.unified-provider-page) > .up-body {
   animation: none;
   background-color: var(--g-tint);
   background-image: none;
@@ -442,16 +444,10 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear));
   backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
-/* My upstream / team models tables are glass boards: their sticky action
- * column uses the dense translucent tint instead of an opaque white sheet. */
-:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right),
-:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table thead :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right),
-:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table tbody tr:hover :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
-  background: var(--g-tint-menu-dense);
-}
-:root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage) .blora-table tbody tr:has(> .blora-table-select-col input:checked) :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
-  background: color-mix(in oklch, var(--g-tint-menu-dense) 82%, var(--lg-accent) 18%);
-}
+/* 「我的上游」整页只有外层 .up-body 一块一级透镜玻璃板；页签、筛选栏、统计卡与表格
+ * 都在同一板面内使用轻填充/内嵌表面，不再各自挂透镜或形成亮色固定列。 */
+:root[data-skin="liquid"] #myUpstreamPage > .up-body { padding: clamp(16px, 2.2vw, 24px); }
+:root[data-skin="liquid"] #myUpstreamPage .up-body .blora-tabs__panel { padding-top: 12px; }
 /* Quiet inner cards and lists across the console/admin. Imitate the tint
  * and fine rim of the stats cards; reserve optics for the outer board. */
 :root[data-skin="liquid"] :is(.lg-page, #modelLibraryPage, #adminModelLibraryPage, #apiKeysPage, #statsPage, #adminStatsPage) :is(
@@ -461,7 +457,7 @@
   .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill,
   .multi-dimension-panel
 ):not([data-liquid-surface], .selected, .is-selected, .api-key-drag-over, .api-key-sort-over-top, .api-key-sort-over-bottom),
-:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):not(.up-body > *, [data-liquid-surface]) {
+:root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):not([data-liquid-surface]) {
   background-color: var(--lg-inset-surface);
   background-image: none;
   border-color: transparent;
@@ -554,15 +550,17 @@
   justify-content: flex-end;
 }
 :root[data-skin="liquid"] .lg-page.active .up-empty-glass {
-  border-radius: var(--lg-radius-panel);
-  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
   min-height: 160px;
   padding: clamp(18px, 3vw, 30px);
+  border-radius: var(--lg-radius-card);
+  background-color: var(--lg-inset-surface);
+  box-shadow: var(--lg-inset-rim);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="liquid"] .up-empty-glass :is(.blora-empty, .blora-table-empty) {
   min-height: 0; padding: 0; background: transparent; box-shadow: none; border: 0;
 }
-:root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is([data-liquid-surface="empty"], .model-library-empty) {
+:root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is([data-liquid-surface="empty"]:not(.up-body *), .model-library-empty) {
   background-color: var(--sheet); backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 /* Team / starred groups are the large content boards under the toolbar; they
@@ -872,16 +870,17 @@
   --g-fallback-clear: var(--lg-perf-blur);
 }
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]),
-:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active :is([data-liquid-surface="empty"], .model-library-empty),
+:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active :is([data-liquid-surface="empty"]:not(.up-body *), .model-library-empty),
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active.blora-agent-page :is(.ba-history, .ba-main),
-:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap,
+:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) #myUpstreamPage.active:not(.unified-provider-page) > .up-body,
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team,
 :root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) .lg-page.active :is(.sc-content, .sc-editor-canvas, .sc-editor-panel)[data-liquid-surface="panel"],
-:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(.auth-card, .login-card, .plain-card, .pi-card, .oc-card, .setup-card, .usage-card, .purchase-card, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile, blora-navbar.public-navbar > .blora-navbar, .up-toolbar-slot, .ml-filter-shell, .cr-health-pill, .ml-model-filter-bar, .model-library-sticky-bar, .ml-library-reorder-toolbar, #apiKeysStickyBar, .store-header, .pg-history-panel, .pg-settings-panel, .pg-composer-input, .pg-input-row, .pg-mobile-bar, .data-nav, .showcase-nav, .topnav, .launcher__header-tools, [data-liquid-panel]) {
+:root[data-skin="liquid"][data-liquid-perf-panels="true"]:not([data-translucency="off"]) :is(.auth-card, .login-card, .plain-card, .pi-card, .oc-card, .setup-card, .usage-card, .purchase-card, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile, blora-navbar.public-navbar > .blora-navbar, .ml-filter-shell, .cr-health-pill, .ml-model-filter-bar, .model-library-sticky-bar, .ml-library-reorder-toolbar, #apiKeysStickyBar, .store-header, .pg-history-panel, .pg-settings-panel, .pg-composer-input, .pg-input-row, .pg-mobile-bar, .data-nav, .showcase-nav, .topnav, .launcher__header-tools, [data-liquid-panel]) {
   -webkit-backdrop-filter: var(--lg-perf-blur);
   backdrop-filter: var(--lg-perf-blur);
 }
-:root[data-skin="liquid"][data-liquid-perf-panels="true"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .admin-filter-bar, .model-library-sticky-bar, #apiKeysStickyBar) {
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .admin-filter-bar, .model-library-sticky-bar, #apiKeysStickyBar),
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] #myUpstreamPage.active > .up-body :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .admin-filter-bar) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -920,9 +919,9 @@
 }
 :root[data-skin="liquid"][data-translucency="off"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]),
 :root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is(.sc-content, .sc-editor-canvas, .sc-editor-panel)[data-liquid-surface="panel"],
-:root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is([data-liquid-surface="empty"], .model-library-empty),
+:root[data-skin="liquid"][data-translucency="off"] .lg-page.active :is([data-liquid-surface="empty"]:not(.up-body *), .model-library-empty),
 :root[data-skin="liquid"][data-translucency="off"] .lg-page.active.blora-agent-page :is(.ba-history, .ba-main),
-:root[data-skin="liquid"][data-translucency="off"] :is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap {
+:root[data-skin="liquid"][data-translucency="off"] #myUpstreamPage.active:not(.unified-provider-page) > .up-body {
   background-color: var(--sheet) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

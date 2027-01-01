@@ -236,9 +236,9 @@
   const PAGE_PANELS = [
     '.lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"])',
     '.lg-page.active :is(.sc-content, .sc-editor-canvas, .sc-editor-panel)[data-liquid-surface="panel"]',
-    '.lg-page.active :is([data-liquid-surface="empty"], .model-library-empty)',
+    '.lg-page.active :is([data-liquid-surface="empty"]:not(.up-body *), .model-library-empty)',
     '.lg-page.active.blora-agent-page :is(.ba-history, .ba-main)',
-    ':is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap',
+    '#myUpstreamPage.active:not(.unified-provider-page) > .up-body',
   ].join(', ');
   const TEAM_PANELS = ':is(#modelLibraryPage, #adminModelLibraryPage).active .model-library-grid > .model-library-team';
   const VIEWPORT_GATED = `${PAGE_PANELS}, ${TEAM_PANELS}, .lg-page.active .cr-health-pill`;
@@ -255,7 +255,6 @@
       '.blora-page .mobile-topbar',
       'blora-navbar.public-navbar > .blora-navbar',
       '.public-navbar .blora-navbar',
-      '.up-toolbar-slot',
       '.ml-filter-shell',
       '.cr-health-pill',
       '#modelLibraryPage .ml-model-filter-bar',
