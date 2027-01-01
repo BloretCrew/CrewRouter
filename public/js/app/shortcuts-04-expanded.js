@@ -93,8 +93,10 @@
     window.__scExpandedBound = true;
     document.addEventListener('focusin', (event) => {
       const el = event.target;
-      if (el && el.closest && el.closest('#shortcutsRoot') && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
+      if (el && el.closest && el.closest('#shortcutsRoot') && /^(INPUT|TEXTAREA)$/.test(el.tagName)) {
         parts._scLastVariableInput = el;
+        const owner = typeof window !== 'undefined' ? window.app : null;
+        if (owner && owner !== parts) owner._scLastVariableInput = el;
       }
     }, true);
   }
@@ -648,7 +650,7 @@
     },
 
     _scInsertVariable(expr) {
-      const target = this._scLastVariableInput;
+      const target = this._scLastVariableInput || parts._scLastVariableInput;
       const token = `{{${expr}}}`;
       if (target && target.isConnected && /^(INPUT|TEXTAREA)$/.test(target.tagName)) {
         const start = target.selectionStart ?? target.value.length;
@@ -657,10 +659,11 @@
         target.dispatchEvent(new Event('input', { bubbles: true }));
         target.dispatchEvent(new Event('change', { bubbles: true }));
         target.focus?.();
+        this.showToast(t('已插入变量'), 'success');
       } else {
         try { navigator.clipboard?.writeText(token); } catch (_) { /* ignore */ }
+        this.showToast('已复制变量表达式，请粘贴到输入框', 'info');
       }
-      this.showToast(t('已插入变量'), 'success');
       this._scVarDialog?.close?.();
     },
 
@@ -1103,8 +1106,7 @@
         case 'notify':
         case 'plugin_tool':
         case 'modify_request':
-          return `${base.actionBody ? base.actionBody.call(this, action, index) : ''}
-            <div class="sc-inline-actions"><button type="button" class="sc-mini-btn" onclick="app._scOpenVariablePicker()">${esc(t('插入变量'))}</button></div>`;
+          return `${base.actionBody ? base.actionBody.call(this, action, index) : ''}`;
         default:
           return `<div class="sc-schema-form-wrap">
             ${this._scSchemaFormHtml(action, index)}
@@ -1518,17 +1520,5 @@
       }
     },
 
-    /* ================= 信息面板补充 ================= */
-
-    _scInfoPanelHtml() {
-      const html = base.infoPanel ? base.infoPanel.call(this) : '';
-      const extra = `<div class="sc-inline-actions sc-info-tools">
-        <button type="button" class="sc-mini-btn" onclick="app._scOpenVariablePicker()">${esc(t('插入变量'))}</button>
-        <button type="button" class="sc-mini-btn" onclick="app._scOpenSecretManager()">${esc(t('密钥管理'))}</button>
-        <button type="button" class="sc-mini-btn" onclick="app._scOpenVersionHistory('${esc(this._scEditorState()?.id || '')}')">${esc(t('版本历史'))}</button>
-      </div>`;
-      const marker = `<div class="sc-info-section">${t('输出配置')}</div>`;
-      return html.includes(marker) ? html.replace(marker, `${extra}${marker}`) : `${html}${extra}`;
-    },
   });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

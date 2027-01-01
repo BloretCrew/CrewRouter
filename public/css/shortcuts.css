@@ -4016,6 +4016,69 @@ body.blora-page #shortcutsPage .sc-workbench select.rg-editor__select:not([type=
 .sc-timeline-step.is-fail { border-left-color: #e03131; }
 .sc-step__actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .sc-info-tools { flex-wrap: wrap; margin-bottom: 10px; }
+
+.sc-info-panel .sc-info-section { margin-top: 14px; }
+.sc-info-panel .sc-info-ref { margin-bottom: 2px; }
+.sc-info-panel .sc-icon-picker { display: grid; grid-template-columns: repeat(6, 36px); gap: 8px; }
+.sc-info-panel .sc-icon-option { width: 36px; height: 36px; }
+.sc-info-adv,
+.sc-adv-fields {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--field);
+  border: 1px solid var(--line, rgba(127, 127, 127, .14));
+}
+.sc-info-adv > summary,
+.sc-adv-fields > summary {
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  user-select: none;
+}
+.sc-info-adv[open] > summary,
+.sc-adv-fields[open] > summary { margin-bottom: 10px; }
+.sc-info-adv__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sc-adv-fields .rg-editor__field { margin-top: 8px; }
+.sc-adv-fields .rg-editor__row { margin-top: 8px; }
+
+.sc-var-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.sc-var-chips__hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.sc-var-chip {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--line, rgba(127, 127, 127, .2));
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.sc-var-chip:hover,
+.sc-var-chip:focus-visible {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.sc-var-chip--more { border-style: dashed; }
 .sc-schema-form { display: flex; flex-direction: column; gap: 10px; }
 .sc-template-category { font-weight: 600; }
 .sc-prereq-chip { opacity: .85; }

@@ -1152,21 +1152,25 @@
         }
         case 'generate':
           return `
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('生成模型')}</span>
+            <label class="rg-editor__field"><span class="rg-editor__label">${t('用哪个模型')}</span>
               <select class="rg-editor__select" onchange="app._scSetActionField(${index}, 'model_id', this.value)">
                 <option value="">${t('请选择模型')}</option>
                 ${catalog.map(m => `<option value="${esc(m.id)}"${String(cfg.model_id) === String(m.id) ? ' selected' : ''}>${esc(m.name)}${m.provider_name ? ` · ${esc(m.provider_name)}` : ''}</option>`).join('')}
               </select></label>
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('系统提示词（可选）')}</span>
-              <textarea class="rg-editor__input" rows="2" onchange="app._scSetActionField(${index}, 'system', this.value)">${esc(cfg.system || '')}</textarea></label>
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('用户提示词（支持 {{input.text}} 等模板）')}</span>
-              <textarea class="rg-editor__input" rows="3" onchange="app._scSetActionField(${index}, 'prompt', this.value)">${esc(cfg.prompt || '')}</textarea></label>
-            <div class="rg-editor__row">
-              <label class="rg-editor__field"><span class="rg-editor__label">${t('最大输出 Token')}</span>
-                <input class="rg-editor__input" type="number" min="1" max="8192" value="${Number(cfg.max_tokens) || 1024}" onchange="app._scSetActionField(${index}, 'max_tokens', Number(this.value) || 1024)"></label>
-              <label class="rg-editor__field"><span class="rg-editor__label">${t('温度（可选 0-2）')}</span>
-                <input class="rg-editor__input" type="number" step="0.1" min="0" max="2" value="${cfg.temperature ?? ''}" onchange="app._scSetActionField(${index}, 'temperature', this.value === '' ? undefined : Number(this.value))"></label>
-            </div>`;
+            <label class="rg-editor__field"><span class="rg-editor__label">${t('让它做什么（提示词）')}</span>
+              <textarea class="rg-editor__input" rows="3" data-sc-var-field="prompt" placeholder="${esc(t('例如：请把下面这段话总结成三点：'))}" onchange="app._scSetActionField(${index}, 'prompt', this.value)">${esc(cfg.prompt || '')}</textarea></label>
+            ${this._scFieldVarChipsHtml(index, 'prompt')}
+            <details class="sc-adv-fields"${cfg.system ? ' open' : ''}>
+              <summary>${t('高级设置（角色设定、长度、温度）')}</summary>
+              <label class="rg-editor__field"><span class="rg-editor__label">${t('系统提示词 / 角色设定（可选）')}</span>
+                <textarea class="rg-editor__input" rows="2" data-sc-var-field="system" onchange="app._scSetActionField(${index}, 'system', this.value)">${esc(cfg.system || '')}</textarea></label>
+              <div class="rg-editor__row">
+                <label class="rg-editor__field"><span class="rg-editor__label">${t('最大输出 Token')}</span>
+                  <input class="rg-editor__input" type="number" min="1" max="8192" value="${Number(cfg.max_tokens) || 1024}" onchange="app._scSetActionField(${index}, 'max_tokens', Number(this.value) || 1024)"></label>
+                <label class="rg-editor__field"><span class="rg-editor__label">${t('温度（可选 0-2）')}</span>
+                  <input class="rg-editor__input" type="number" step="0.1" min="0" max="2" value="${cfg.temperature ?? ''}" onchange="app._scSetActionField(${index}, 'temperature', this.value === '' ? undefined : Number(this.value))"></label>
+              </div>
+            </details>`;
         case 'if': {
           const cond = cfg.condition || { value: '', op: 'exists', compare: '' };
           return `
@@ -1187,12 +1191,14 @@
           return `<div class="rg-editor__row">
             <label class="rg-editor__field"><span class="rg-editor__label">${t('变量名')}</span>
               <input class="rg-editor__input" type="text" value="${esc(cfg.name || '')}" onchange="app._scSetActionField(${index}, 'name', this.value)"></label>
-            <label class="rg-editor__field"><span class="rg-editor__label">${t('值（支持模板）')}</span>
-              <input class="rg-editor__input" type="text" value="${esc(typeof cfg.value === 'string' ? cfg.value : JSON.stringify(cfg.value ?? ''))}" onchange="app._scSetActionField(${index}, 'value', this.value)"></label>
-          </div>`;
+            <label class="rg-editor__field"><span class="rg-editor__label">${t('保存的内容')}</span>
+              <input class="rg-editor__input" type="text" data-sc-var-field="value" value="${esc(typeof cfg.value === 'string' ? cfg.value : JSON.stringify(cfg.value ?? ''))}" onchange="app._scSetActionField(${index}, 'value', this.value)"></label>
+          </div>
+          ${this._scFieldVarChipsHtml(index, 'value')}`;
         case 'format_text':
-          return `<label class="rg-editor__field"><span class="rg-editor__label">${t('文本模板')}</span>
-            <textarea class="rg-editor__input" rows="3" onchange="app._scSetActionField(${index}, 'template', this.value)">${esc(cfg.template || '')}</textarea></label>`;
+          return `<label class="rg-editor__field"><span class="rg-editor__label">${t('要拼成的文本')}</span>
+            <textarea class="rg-editor__input" rows="3" data-sc-var-field="template" onchange="app._scSetActionField(${index}, 'template', this.value)">${esc(cfg.template || '')}</textarea></label>
+            ${this._scFieldVarChipsHtml(index, 'template')}`;
         case 'delay':
           return `<label class="rg-editor__field"><span class="rg-editor__label">${t('延迟毫秒（0-30000）')}</span>
             <input class="rg-editor__input" type="number" min="0" max="30000" value="${Number(cfg.ms) || 0}" onchange="app._scSetActionField(${index}, 'ms', Math.max(0, Number(this.value) || 0))"></label>`;
@@ -1218,8 +1224,9 @@
             <label class="rg-editor__field"><span class="rg-editor__label">${t('标题')}</span>
               <input class="rg-editor__input" type="text" value="${esc(cfg.title || '')}" onchange="app._scSetActionField(${index}, 'title', this.value)"></label>
           </div>
-          <label class="rg-editor__field"><span class="rg-editor__label">${t('内容（支持模板）')}</span>
-            <textarea class="rg-editor__input" rows="2" onchange="app._scSetActionField(${index}, 'body', this.value)">${esc(cfg.body || '')}</textarea></label>`;
+          <label class="rg-editor__field"><span class="rg-editor__label">${t('通知内容')}</span>
+            <textarea class="rg-editor__input" rows="2" data-sc-var-field="body" onchange="app._scSetActionField(${index}, 'body', this.value)">${esc(cfg.body || '')}</textarea></label>
+          ${this._scFieldVarChipsHtml(index, 'body')}`;
         case 'plugin_tool': {
           const tools = this._scState().data?.plugin_tools || [];
           return `<label class="rg-editor__field"><span class="rg-editor__label">${t('插件工具')}</span>
@@ -1507,7 +1514,89 @@
                ${(editor.preview.queue || []).length ? `<div class="rg-preview__list">${this._scChainHtml(editor.preview.members || editor.preview.queue)}</div>` : ''}
                <div class="rg-preview__note">${esc(this._scPreviewSummary(editor.preview))}</div>`;
       }
-      return `<div class="rg-preview__note">${t('点击「预览」干跑动作链，不写运行记录、不执行副作用。')}</div>`;
+      return `<div class="rg-preview__note">${t('输入测试内容后点「预览」，模拟跑一遍流程：不会真实调用模型、发送通知或保存运行记录。')}</div>`;
+    },
+
+    /* ---------- 小白友好的输出选择与变量快捷标签 ---------- */
+
+    _scVariableNames() {
+      const editor = this._scEditorState();
+      const draft = editor?.draft || {};
+      const names = new Set(Object.keys(draft.config?.variables || {}));
+      for (const a of draft.config?.actions || []) {
+        if (a?.type === 'set_variable' && a.config?.name) names.add(String(a.config.name).trim());
+      }
+      names.delete('');
+      return [...names];
+    },
+
+    _scOutputSourceChoices() {
+      const editor = this._scEditorState();
+      const actions = Array.isArray(editor?.draft.config?.actions) ? editor.draft.config.actions : [];
+      const stepChoices = [];
+      actions.forEach((a, i) => {
+        const id = String(a?.id || '').trim();
+        if (id) stepChoices.push({ value: `steps.${id}.text`, label: `第 ${i + 1} 步 · ${this._scActionName(a.type)}` });
+      });
+      const varChoices = this._scVariableNames().map(name => ({ value: `vars.${name}`, label: name }));
+      return { stepChoices, varChoices };
+    },
+
+    _scOnOutputSourceSelect(choice) {
+      const wrap = document.getElementById('scOutputCustomSourceWrap');
+      if (choice === '__custom') {
+        if (wrap) wrap.style.display = '';
+        wrap?.querySelector('input')?.focus?.();
+        return;
+      }
+      if (wrap) wrap.style.display = 'none';
+      this._scSetOutput('source', choice);
+    },
+
+    _scFieldVarChipsHtml(index, field) {
+      const editor = this._scEditorState();
+      if (!editor) return '';
+      const actions = Array.isArray(editor.draft?.config?.actions) ? editor.draft.config.actions : [];
+      const items = [
+        { token: '{{input.text}}', label: t('用户输入') },
+        { token: '{{last}}', label: t('上一步结果') },
+      ];
+      actions.forEach((a, i) => {
+        if (i >= index || !a?.id) return;
+        items.push({ token: `{{steps.${a.id}.text}}`, label: `第 ${i + 1} 步` });
+      });
+      for (const name of this._scVariableNames().slice(0, 4)) {
+        items.push({ token: `{{vars.${name}}}`, label: name });
+      }
+      const chips = items.slice(0, 9).map(item => `<button type="button" class="sc-var-chip" title="${esc(item.token)}" onclick="app._scInsertFieldToken(this, '${esc(field)}', '${esc(item.token)}')">${esc(item.label)}</button>`).join('');
+      return `<div class="sc-var-chips"><span class="sc-var-chips__hint">${t('点标签插入：')}</span>${chips}<button type="button" class="sc-var-chip sc-var-chip--more" onclick="app._scPickVarForField(this, '${esc(field)}')">${t('更多变量…')}</button></div>`;
+    },
+
+    _scFindVarFieldInput(btn, field) {
+      const scope = btn?.closest?.('.sc-action-card__body') || document;
+      return scope.querySelector(`[data-sc-var-field="${field}"]`) || document.querySelector(`[data-sc-var-field="${field}"]`);
+    },
+
+    _scInsertFieldToken(btn, field, token) {
+      const target = this._scFindVarFieldInput(btn, field);
+      if (!target) return;
+      target.focus?.();
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      target.value = `${target.value.slice(0, start)}${token}${target.value.slice(end)}`;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+      const pos = start + token.length;
+      try { target.setSelectionRange(pos, pos); } catch (_) { /* ignore */ }
+    },
+
+    _scPickVarForField(btn, field) {
+      const target = this._scFindVarFieldInput(btn, field);
+      if (target) {
+        target.focus?.();
+        try { target.setSelectionRange(target.value.length, target.value.length); } catch (_) { /* ignore */ }
+      }
+      this._scOpenVariablePicker?.();
     },
 
     _scInfoPanelHtml() {
@@ -1518,42 +1607,70 @@
       const outputCfg = cfg.output || {};
       const previewHtml = this._scPreviewHtml(editor);
       const icons = ['flash-20-regular', 'sparkle-20-regular', 'wand', 'rocket', 'image-20-regular', 'globe-20-regular'];
+      const emojis = ['⚡', '🚀', '✨', '🤖', '📝', '🎮'];
+      const { stepChoices, varChoices } = this._scOutputSourceChoices();
+      const currentSource = String(outputCfg.source || '');
+      const presetValues = new Set(['', 'input.text', ...stepChoices.map(c => c.value), ...varChoices.map(c => c.value)]);
+      const isCustomSource = !!currentSource && currentSource !== 'last' && !presetValues.has(currentSource);
+      const sourceSelectValue = isCustomSource ? '__custom' : (currentSource === 'last' ? '' : currentSource);
       return `<div class="sc-info-panel rg-editor sc-editor-form">
-        ${editor.id ? `<div class="sc-ref-row"><span>${t('请求名')}</span> <code>virtual/${esc(editor.id)}</code>
-          <button type="button" class="sc-mini-btn" onclick="app.copyShortcutRef('${esc(editor.id)}')">${t('复制')}</button></div>` : `<div class="rg-editor__section-hint">${t('保存后会生成快捷指令 ID 与 virtual/<id> 请求名。')}</div>`}
+        ${editor.id ? `<div class="sc-ref-row sc-info-ref"><span>${t('调用名')}</span> <code>virtual/${esc(editor.id)}</code>
+          <button type="button" class="sc-mini-btn" onclick="app.copyShortcutRef('${esc(editor.id)}')">${t('复制')}</button></div>` : ''}
         <label class="rg-editor__field"><span class="rg-editor__label">${t('名称')}</span>
           <input id="scInfoNameInput" class="rg-editor__input" type="text" maxlength="255" value="${esc(draft.name)}" oninput="app._scSetMeta('name', this.value)"></label>
         <label class="rg-editor__field"><span class="rg-editor__label">${t('说明（可选）')}</span>
           <textarea id="scInfoDescriptionInput" class="rg-editor__input" rows="2" maxlength="2000" oninput="app._scSetMeta('description', this.value)">${esc(draft.description || '')}</textarea></label>
-        <div class="rg-editor__field"><span class="rg-editor__label">${t('图标')}</span>
+        <div class="rg-editor__field"><span class="rg-editor__label">${t('图标（点一下即可换）')}</span>
           <div class="sc-icon-picker">
             ${icons.map(icon => `<button type="button" class="sc-icon-option${String(draft.icon || '') === icon ? ' is-active' : ''}" title="${esc(icon)}" aria-label="${esc(icon)}" onclick="app._scSetIcon('${esc(icon)}')">${this._scIconGlyphHtml(icon)}</button>`).join('')}
+            ${emojis.map(icon => `<button type="button" class="sc-icon-option sc-icon-option--emoji${String(draft.icon || '') === icon ? ' is-active' : ''}" aria-label="${esc(icon)}" onclick="app._scSetIcon('${esc(icon)}')">${this._scIconGlyphHtml(icon)}</button>`).join('')}
           </div>
-          <input class="rg-editor__input" type="text" maxlength="64" value="${esc(draft.icon || '')}" placeholder="flash-20-regular 或 emoji" onchange="app._scSetMeta('icon', this.value)">
         </div>
         <label class="rg-editor__field sc-toggle-field"><input type="checkbox" ${draft.enabled !== false ? 'checked' : ''} onchange="app._scSetMeta('enabled', this.checked)"><span>${t('启用快捷指令')}</span></label>
 
-        <div class="sc-info-section">${t('输出配置')}</div>
-        <label class="rg-editor__field"><span class="rg-editor__label">${t('输出来源（留空取最后一步，可用步骤 id 或 vars.x）')}</span>
-          <input class="rg-editor__input" type="text" value="${esc(outputCfg.source || '')}" placeholder="last / steps.a1.text / vars.result" onchange="app._scSetOutput('source', this.value)"></label>
+        <div class="sc-info-section">${t('结果输出')}</div>
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('要输出哪一份内容？')}</span>
+          <select class="rg-editor__select" onchange="app._scOnOutputSourceSelect(this.value)">
+            <option value=""${sourceSelectValue === '' ? ' selected' : ''}>${t('自动取最后一步的结果（推荐）')}</option>
+            <option value="input.text"${sourceSelectValue === 'input.text' ? ' selected' : ''}>${t('用户输入的原文')}</option>
+            ${stepChoices.length ? `<optgroup label="${esc(t('某一步的输出'))}">${stepChoices.map(c => `<option value="${esc(c.value)}"${sourceSelectValue === c.value ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</optgroup>` : ''}
+            ${varChoices.length ? `<optgroup label="${esc(t('变量'))}">${varChoices.map(c => `<option value="${esc(c.value)}"${sourceSelectValue === c.value ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</optgroup>` : ''}
+            <option value="__custom"${sourceSelectValue === '__custom' ? ' selected' : ''}>${t('自定义来源（高级）')}</option>
+          </select></label>
+        <div id="scOutputCustomSourceWrap" class="rg-editor__field" style="${isCustomSource ? '' : 'display:none'}">
+          <span class="rg-editor__label">${t('自定义来源表达式')}</span>
+          <input class="rg-editor__input" type="text" value="${esc(isCustomSource ? currentSource : '')}" placeholder="last" onchange="app._scSetOutput('source', this.value)">
+        </div>
         <label class="rg-editor__field"><span class="rg-editor__label">${t('输出格式')}</span>
           <select class="rg-editor__select" onchange="app._scSetOutput('format', this.value)">
-            ${[['auto', '自动'], ['text', '文本'], ['json', 'JSON']].map(([v, l]) => `<option value="${v}"${(outputCfg.format || 'auto') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}
+            ${[['auto', '自动（推荐）'], ['text', '纯文本'], ['json', 'JSON（程序调用）']].map(([v, l]) => `<option value="${v}"${(outputCfg.format || 'auto') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}
           </select></label>
-        <div class="rg-editor__section-hint">${esc(t('模板变量：{{input.text}}、{{vars.名称}}、{{步骤id}}、{{steps.步骤id.text}}、{{last}}、{{trigger.type}}。'))}</div>
+        <div class="rg-editor__section-hint">${t('不懂的话保持默认就行，一般会直接输出最后一步的答案。')}</div>
 
-        <div class="sc-info-section">${t('预览（干跑）')}</div>
-        <label class="rg-editor__field"><span class="rg-editor__label">${t('样例输入文本')}</span>
+        <div class="sc-info-section">${t('试一试')}</div>
+        <label class="rg-editor__field"><span class="rg-editor__label">${t('模拟用户输入的话')}</span>
           <input class="rg-editor__input" type="text" value="${esc(editor.previewText || '')}" oninput="app._scSetPreviewText(this.value)"></label>
         <div class="sc-inline-actions"><button id="scPreviewBtn" type="button" class="sc-mini-btn sc-mini-btn--accent" onclick="app._scRunPreview()" ${editor.previewing ? 'disabled' : ''}>${editor.previewing ? t('预览中...') : t('预览')}</button></div>
         <div id="scPreviewBox" class="rg-preview sc-preview-box">${previewHtml}</div>
 
-        <div class="sc-info-section">${t('运行')}</div>
+        <div class="sc-info-section">${t('管理与高级')}</div>
         <div class="sc-inline-actions">
           <button type="button" class="sc-mini-btn" onclick="app._scRunFromEditor()">${t('运行快捷指令')}</button>
           <button type="button" class="sc-mini-btn" onclick="app._scOpenRunsFromEditor()">${t('运行历史')}</button>
           <button type="button" class="sc-mini-btn is-danger" onclick="app._scDeleteFromEditor()">${t('删除')}</button>
         </div>
+        <details class="sc-info-adv">
+          <summary>${t('高级工具（密钥、版本、图标代码）')}</summary>
+          <div class="sc-info-adv__body">
+            ${editor.id ? `<div class="sc-inline-actions">
+              <button type="button" class="sc-mini-btn" onclick="app._scOpenSecretManager()">${t('密钥管理')}</button>
+              <button type="button" class="sc-mini-btn" onclick="app._scOpenVersionHistory('${esc(editor.id)}')">${t('版本历史')}</button>
+            </div>` : `<div class="rg-editor__section-hint">${t('保存后可以使用密钥管理和版本历史。')}</div>`}
+            <label class="rg-editor__field"><span class="rg-editor__label">${t('自定义图标代码或 Emoji')}</span>
+              <input class="rg-editor__input" type="text" maxlength="64" value="${esc(draft.icon || '')}" placeholder="flash-20-regular" onchange="app._scSetMeta('icon', this.value)">
+            </label>
+          </div>
+        </details>
         <button type="button" class="sc-save-big" onclick="app._scSaveEditor({ stay: true })" ${editor.saving ? 'disabled' : ''}>${editor.saving ? t('保存中...') : t('立即保存')}</button>
       </div>`;
     },
