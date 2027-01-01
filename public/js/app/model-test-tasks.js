@@ -15,12 +15,14 @@
   const previousRenderTestResults = parts._renderTestResults;
   const uniqueModelIds = modelIds => [...new Set((Array.isArray(modelIds) ? modelIds : [])
     .filter(id => typeof id === 'string' && id.trim()).map(id => id.trim()))];
+  const modelScopeKey = modelIds => JSON.stringify(uniqueModelIds(modelIds).sort());
 
   let dismissed = new Set();
   try {
     dismissed = new Set(JSON.parse(localStorage.getItem('modelTestDismissed') || '[]').filter(value => typeof value === 'string'));
   } catch (_) { /* Storage may be unavailable. */ }
-  let jobs = new Map();
+  const jobs = new Map();
+  const starting = new Map();
   const announced = new Set();
   let syncing = null;
   let timer = null;
@@ -72,12 +74,38 @@
     return { results, passed, failed: results.length - passed };
   }
 
+  function jobTimestamp(job) {
+    const ms = Date.parse(job?.finished_at || job?.created_at || '');
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function jobScopeKey(job) {
+    return Array.isArray(job?.model_ids) && job.model_ids.length ? modelScopeKey(job.model_ids) : `id:${job.id}`;
+  }
+
+  function visibleTaskJobs() {
+    // 同一批模型只展示一个通知：进行中的优先，否则取最新完成的任务。
+    // 先按组收敛再判断 dismissed，避免关闭最新通知后又冒出同组的旧通知。
+    const byScope = new Map();
+    for (const job of jobs.values()) {
+      if (!job?.id) continue;
+      const key = jobScopeKey(job);
+      const current = byScope.get(key);
+      if (!current || (active(job) && !active(current))
+        || (active(job) === active(current) && jobTimestamp(job) >= jobTimestamp(current))) {
+        byScope.set(key, job);
+      }
+    }
+    const visible = [...byScope.values()].filter(job => active(job) || !dismissed.has(job.id));
+    const finished = visible.filter(job => !active(job)).sort((a, b) => jobTimestamp(b) - jobTimestamp(a));
+    return [...visible.filter(active), ...finished];
+  }
+
   function updateTaskBar() {
     const parent = document.getElementById('modelLibraryTaskBar');
     const root = document.getElementById('modelTestTaskBar');
     if (!parent || !root) return;
-    const visible = [...jobs.values()].filter(job => active(job) || !dismissed.has(job.id));
-    const ordered = [...visible.filter(active), ...visible.filter(job => !active(job))];
+    const ordered = visibleTaskJobs();
     const html = `${syncError ? `<div class="trace-error" role="status">${escapeHtml(tr('状态暂不可用'))}：${escapeHtml(syncError)}</div>` : ''}${ordered.map(job => {
       const { results, passed, failed } = resultSummary(job);
       const finished = !active(job);
@@ -313,6 +341,26 @@
     storeJob(job);
   }
 
+  function createOrReuseJob(modelIds) {
+    const scope = modelScopeKey(modelIds);
+    const running = [...jobs.values()].find(job => active(job) && jobScopeKey(job) === scope);
+    if (running) return Promise.resolve(running);
+    if (starting.has(scope)) return starting.get(scope);
+    let task;
+    task = (async () => {
+      try {
+        const requestId = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const data = await request('', { modelIds, requestId });
+        mergeJob(data.job);
+        return data.job;
+      } finally {
+        if (starting.get(scope) === task) starting.delete(scope);
+      }
+    })();
+    starting.set(scope, task);
+    return task;
+  }
+
   async function sync() {
     if (syncing) return syncing;
     syncing = (async () => {
@@ -464,12 +512,10 @@
     }
 
     async start(modelIds) {
-      const requestId = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const data = await request('', { modelIds, requestId });
-      mergeJob(data.job);
+      const job = await createOrReuseJob(uniqueModelIds(modelIds));
       updateTaskBar();
       schedule();
-      return data.job;
+      return job;
     }
 
     async startAndOpen(modelIds, buttonEl) {

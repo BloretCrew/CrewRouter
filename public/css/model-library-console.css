@@ -671,6 +671,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
 
 /* 模型测试后台任务条 */
 .model-test-task { align-items: flex-start; flex-wrap: wrap; }
+.model-test-task + .model-test-task { margin-block-start: 10px; }
 .model-test-task__body { display: grid; flex: 1 1 260px; gap: 4px; min-inline-size: 0; }
 .model-test-task__body strong { color: var(--lg-fg); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
 .model-test-task .session-task-bar__text { display: block; flex: none; }
