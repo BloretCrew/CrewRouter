@@ -169,6 +169,32 @@
     ];
   }
 
+  function suiteBloraIntroHtml() {
+    const repoUrl = 'https://github.com/BloretCrew/Blora-Agent';
+    return `
+      <div class="suites-blora-intro__copy">
+        <div class="suites-blora-intro__head">
+          <img class="suites-blora-intro__avatar" src="/icons/Bloriko.jpg" alt="" width="46" height="46" loading="lazy" decoding="async">
+          <div class="suites-blora-intro__heading">
+            <span class="suites-blora-intro__eyebrow">${esc(t('本地优先 Agent Harness'))}</span>
+            <h3 class="suites-blora-intro__title" id="suitesBloraIntroTitle">Blora Agent</h3>
+          </div>
+        </div>
+        <p class="suites-blora-intro__desc">${esc(t('从零实现的本地优先 Agent Harness，覆盖 Code、Work 与 Agent 三种工作模式，提供 CLI、TUI、Web 与 Desktop 客户端，可直接接入 CrewRouter 作为模型网关。'))}</p>
+        <div class="suites-blora-intro__actions">
+          <a class="blora-button" data-variant="primary" data-size="sm" href="${repoUrl}" target="_blank" rel="noopener noreferrer">${esc(t('前往 GitHub 仓库'))} ↗</a>
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.navigateTo('bloraAgent')">${esc(t('打开 Blora Agent'))}</button>
+        </div>
+      </div>
+      <a class="suites-blora-intro__figure" href="${repoUrl}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t('前往 GitHub 仓库'))}">
+        <picture>
+          <source srcset="/assets/blora-agent/readme-banner.webp" type="image/webp">
+          <img src="/assets/blora-agent/readme-banner.png" alt="${esc(t('Blora Agent 界面预览'))}" width="1087" height="824" loading="lazy" decoding="async">
+        </picture>
+      </a>
+    `;
+  }
+
   Object.assign(parts, {
     loadSuites() {
       const origin = currentOrigin();
@@ -232,6 +258,20 @@
 
       const origin = currentOrigin();
       const suites = buildSuites(origin);
+
+      // 顶部 Blora Agent 介绍分区（固定在套件总览最上方）
+      let bloraIntroEl = overviewEl.querySelector(':scope > .suites-blora-intro');
+      if (!bloraIntroEl) {
+        bloraIntroEl = document.createElement('section');
+        bloraIntroEl.className = 'suites-blora-intro';
+        bloraIntroEl.setAttribute('aria-labelledby', 'suitesBloraIntroTitle');
+        overviewEl.insertBefore(bloraIntroEl, overviewEl.firstChild);
+      }
+      const bloraIntroHtml = suiteBloraIntroHtml();
+      if (bloraIntroEl._innerHtml !== bloraIntroHtml) {
+        bloraIntroEl.innerHTML = bloraIntroHtml;
+        bloraIntroEl._innerHtml = bloraIntroHtml;
+      }
 
       // 渲染总览（全部展示，无分页）
       gridEl.innerHTML = suites.map((s) => `

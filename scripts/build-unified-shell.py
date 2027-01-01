@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs] + ['/js/provider-editor/logic.js', '/js/provider-editor/index.js']
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'upstream-fixed-col-20270101a'
+V = 'sessions-card-suites-intro-20270101b'
 
 
 def with_v(u, keep_vendor=True):

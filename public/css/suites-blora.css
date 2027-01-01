@@ -28,6 +28,107 @@
   font-size: 13px;
 }
 
+/* ---------- 顶部 Blora Agent 介绍分区 ---------- */
+.lg-page.blora-suites-page .suites-blora-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 22px;
+  padding: 20px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-group, 16px);
+  background: var(--lg-group-bg);
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__copy {
+  min-width: 0;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__avatar {
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--lg-glass-border);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__eyebrow {
+  color: var(--lg-fg-tertiary, var(--lg-fg-secondary));
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__title {
+  margin: 0;
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__desc {
+  margin: 0 0 14px;
+  color: var(--lg-fg-secondary);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__figure {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--lg-divider);
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.08);
+  transition: border-color var(--lg-dur-fast, 0.14s) var(--lg-ease, ease),
+              transform var(--lg-dur-fast, 0.14s) var(--lg-ease, ease);
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__figure:hover {
+  border-color: var(--lg-glass-border-strong, var(--lg-glass-border));
+  transform: translateY(-1px);
+}
+
+.lg-page.blora-suites-page .suites-blora-intro__figure picture,
+.lg-page.blora-suites-page .suites-blora-intro__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 780px) {
+  .lg-page.blora-suites-page .suites-blora-intro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+}
+
 /* ---------- 全部套件网格（无分页，直接展示全部） ---------- */
 .lg-page.blora-suites-page .suites-grid {
   display: grid;

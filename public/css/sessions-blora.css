@@ -157,6 +157,9 @@
   flex-direction: column;
   gap: var(--blora-space-3);
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: var(--blora-space-4);
   text-align: left;
   color: inherit;
@@ -168,7 +171,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--blora-space-2);
+  width: 100%;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .blora-sessions-page .session-card__title {
@@ -176,6 +182,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--blora-space-2);
+  min-width: 0;
+  max-width: 100%;
   color: var(--blora-color-text-primary);
   font-size: var(--blora-text-sm);
   font-weight: 600;
@@ -184,6 +192,9 @@
 .blora-sessions-page .session-card__title .harness-tool-icon { flex: none; }
 
 .blora-sessions-page .session-card__key {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--blora-color-text-muted);
   font-family: var(--blora-font-mono);
   font-size: var(--blora-text-xs);
@@ -193,6 +204,8 @@
 .blora-sessions-page .session-card__cwd,
 .blora-sessions-page .session-card__preview,
 .blora-sessions-page .session-card-meta {
+  min-width: 0;
+  max-width: 100%;
   color: var(--blora-color-text-muted);
   font-size: var(--blora-text-xs);
 }
@@ -202,10 +215,13 @@
   align-items: center;
   gap: var(--blora-space-1);
   min-width: 0;
+  overflow: hidden;
 }
 
 .blora-sessions-page .session-card__cwd > span,
 .blora-sessions-page .session-card__preview {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -216,6 +232,14 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--blora-space-2) var(--blora-space-3);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.blora-sessions-page .session-card-meta > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .blora-sessions-page .session-card__range {
@@ -228,6 +252,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--blora-space-1);
+  min-width: 0;
+  max-width: 100%;
   margin-top: auto;
   padding-top: var(--blora-space-3);
   border-top: var(--blora-border-subtle);
