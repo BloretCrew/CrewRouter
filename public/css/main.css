@@ -3920,6 +3920,7 @@ html.dark .spinner {
 
 /* 折叠时隐藏区块内操作按钮，标题仍可点击展开 */
 .team-detail-section.collapsed .team-detail-section-header > .btn,
+.team-detail-section.collapsed .team-detail-section-header > .blora-button,
 .team-detail-section.collapsed .team-detail-section-actions {
   display: none !important;
 }

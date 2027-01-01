@@ -102,20 +102,6 @@
 #balancePage .blora-progress__bar::after { content: none; }
 
 /* 临时额度福利：原进度条下按倍率叠加的福利进度条（1 整根或按比例宽度的部分根） */
-#balancePage .quota-bonus-banner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin: 0 0 14px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--lg-accent) 28%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--lg-accent) 8%, var(--lg-card-bg));
-  color: var(--lg-fg);
-  font-size: 13px;
-}
-#balancePage .quota-bonus-banner span { color: var(--lg-fg-secondary); font-size: 12.5px; }
 #balancePage .limit-bonus-pill {
   display: inline-block;
   margin-inline-start: 4px;

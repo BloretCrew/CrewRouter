@@ -23,23 +23,11 @@
         const bonusInfo = group?.quota_bonus || { active: false, multiplier: 1 };
         const bonusMultiplier = bonusInfo.active && Number(bonusInfo.multiplier) > 1 ? Number(bonusInfo.multiplier) : 1;
         const name = document.getElementById('balanceTeamName');
-        if (name) name.textContent = group?.name || '';
-        let note = document.getElementById('quotaBonusBanner');
-        if (bonusMultiplier > 1) {
-          if (!note && section) {
-            note = document.createElement('div');
-            note.id = 'quotaBonusBanner';
-            note.className = 'quota-bonus-banner';
-            const grid = document.getElementById('personalLimits');
-            section.insertBefore(note, grid);
-          }
-          if (note) {
-            const ranges = (bonusInfo.bonuses || []).map(b => `${b.start_date} ~ ${b.end_date}`).join('、');
-            setHTML(note, `<strong>🎉 ${escapeHtml(t('临时额度福利'))} ×${bonusMultiplier}</strong><span>${escapeHtml(ranges ? `${t('有效期：')}${ranges}` : t('当前 Team 限额额度已临时翻倍'))}</span>`);
-            note.style.display = 'flex';
-          }
-        } else if (note) {
-          note.style.display = 'none';
+        if (name) {
+          const ranges = bonusMultiplier > 1
+            ? (bonusInfo.bonuses || []).map(b => `${b.start_date.slice(5).replace('-', '.')}–${b.end_date.slice(5).replace('-', '.')}`).join(' ')
+            : '';
+          name.textContent = (group?.name || '') + (bonusMultiplier > 1 ? `  ·  福利 ×${bonusMultiplier}${ranges ? ` (${ranges})` : ''}` : '');
         }
 
         setHTML(container, rules.length ? rules.map(rule => {

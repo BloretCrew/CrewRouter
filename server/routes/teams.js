@@ -308,6 +308,40 @@ router.get('/teams/:id/rules', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
+router.get('/teams/:id/bonuses', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query('SELECT quota_bonuses FROM teams WHERE id = $1', [req.params.id]);
+    if (!result.rows.length) return res.status(404).json({ error: 'Team 不存在' });
+    const { normalizeQuotaBonuses } = require('../utils/team-quota-bonus');
+    res.json(normalizeQuotaBonuses(result.rows[0].quota_bonuses));
+  } catch (error) {
+    Logger.error('[获取Team福利] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.put('/teams/:id/bonuses', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN_TEAM_UPDATE, {
+  resourceType: 'team',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `更新 Team #${req.params.id} 临时额度福利`,
+}), async (req, res) => {
+  try {
+    const { validateQuotaBonusesInput } = require('../utils/team-quota-bonus');
+    const checked = validateQuotaBonusesInput(req.body?.quota_bonuses);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const result = await pool.query(
+      'UPDATE teams SET quota_bonuses = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING quota_bonuses',
+      [JSON.stringify(checked.bonuses), req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Team 不存在' });
+    const { normalizeQuotaBonuses } = require('../utils/team-quota-bonus');
+    res.json(normalizeQuotaBonuses(result.rows[0].quota_bonuses));
+  } catch (error) {
+    Logger.error('[更新Team福利] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
 router.post('/teams/:id/rules', requireAuth, requireAdmin, async (req, res) => {
   const { rule_type, rule_value, duration_hours, description } = req.body;
   if (!['requests', 'equivalent_requests', 'tokens'].includes(rule_type) || !Number.isFinite(Number(rule_value)) || Number(rule_value) <= 0 || !Number.isFinite(Number(duration_hours)) || Number(duration_hours) <= 0) {
