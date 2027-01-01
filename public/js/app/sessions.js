@@ -341,6 +341,7 @@
       }
       listWrap.style.display = 'none';
       detailWrap.style.display = '';
+      document.getElementById('sessionsPage')?.dispatchEvent(new CustomEvent('crewrouter:glass-content', { bubbles: true, detail: { roots: [document.getElementById('sessionsPage')].filter(Boolean) } }));
       setHTML(document.getElementById('sessionTimeline'), '');
       setHTML(document.getElementById('sessionDetailMetaBar'), `<span class="session-loading session-loading--inline" role="status"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(t('加载会话...'))}</span></span>`);
       const moreBtn = document.getElementById('sessionMoreBtn');
@@ -784,6 +785,7 @@
       const detailWrap = document.getElementById('sessionDetailWrap');
       if (listWrap) listWrap.style.display = '';
       if (detailWrap) detailWrap.style.display = 'none';
+      document.getElementById('sessionsPage')?.dispatchEvent(new CustomEvent('crewrouter:glass-content', { bubbles: true, detail: { roots: [document.getElementById('sessionsPage')].filter(Boolean) } }));
       this._detailSessionKey = null;
       const mobileTitle = document.getElementById('mobilePageTitle');
       if (mobileTitle && document.getElementById('sessionsPage')?.classList.contains('active')) {

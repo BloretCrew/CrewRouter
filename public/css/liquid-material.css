@@ -456,7 +456,7 @@
   .stats-card, .admin-stat-card, .stats-table-card, .stats-insight-card, .chart-card, .today-yesterday-card,
   .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill,
   .multi-dimension-panel
-):not([data-liquid-surface], .selected, .is-selected, .api-key-drag-over, .api-key-sort-over-top, .api-key-sort-over-bottom),
+):not([data-liquid-surface], .session-panel, .selected, .is-selected, .api-key-drag-over, .api-key-sort-over-top, .api-key-sort-over-bottom),
 :root[data-skin="liquid"] :is(.lg-page, #adminErrorLogsPage, #adminAuditLogsPage, #statsPage) :is(.blora-table-wrap, .models-table, .users-table, .table-scroll):not([data-liquid-surface]) {
   background-color: var(--lg-inset-surface);
   background-image: none;
@@ -988,6 +988,74 @@
 :root[data-skin="liquid"] :is(#sessionsPage, .blora-sessions-page) .session-card.session-card:hover {
   background-color: var(--field-hover);
   box-shadow: var(--lg-inset-rim);
+}
+
+/* 会话详情（列表与详情共用的 .session-panel 是唯一一级透镜玻璃板）：
+ * 时间线条目、总结块、代码块均使用无独立滤镜的内嵌表面，避免与面板同色透明叠加。 */
+:root[data-skin="liquid"] #sessionsPage .session-panel .session-summary-inline {
+  background: var(--sheet); background-image: none;
+  border: 0; border-left: 3px solid var(--lg-accent);
+  border-radius: 16px; box-shadow: 0 1px 2px oklch(0.2 0.03 var(--hue) / .06);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .timeline-event {
+  background: var(--sheet); background-image: none;
+  border: 0; border-radius: 16px; box-shadow: 0 1px 2px oklch(0.2 0.03 var(--hue) / .06);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .timeline-event.type-lifecycle {
+  background: color-mix(in srgb, var(--sheet) 86%, var(--hover)); box-shadow: none;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .timeline-event .timeline-record-events .timeline-event {
+  background: var(--hover); box-shadow: none;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .role-user-text {
+  background: color-mix(in srgb, var(--lg-accent) 9%, transparent); border: 0; border-radius: 12px;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .role-assistant-text {
+  background: transparent; border: 0; border-radius: 0; padding: 0;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel :is(.timeline-event details pre, .tool-args-full, .tool-result-text, .timeline-md-body pre, .role-system-text) {
+  background: var(--field); border: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .type-tool_result.tool-result-error .tool-result-text {
+  background: color-mix(in srgb, var(--lg-red) 8%, transparent);
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .tool-result-block {
+  margin-left: 0; padding-left: 0; border-left: 0;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .timeline-record-diagnostics {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 2px 0 8px; font-size: 11.5px; line-height: 1.4; color: var(--lg-fg-secondary);
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .timeline-record-diagnostics:empty { display: none; }
+:root[data-skin="liquid"] #sessionsPage .session-panel .tl-diag {
+  display: inline-flex; align-items: center; padding: 2px 8px;
+  border-radius: 999px; background: var(--sheet); color: var(--lg-fg-secondary);
+  box-shadow: inset 0 0 0 .5px var(--line); font-variant-numeric: tabular-nums;
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .tl-diag.purpose {
+  background: color-mix(in srgb, var(--sheet) 85%, var(--accent)); color: var(--accent-ink);
+}
+:root[data-skin="liquid"] #sessionsPage .session-panel .tl-diag.error {
+  background: color-mix(in srgb, var(--sheet) 88%, var(--lg-red)); color: var(--lg-red-ink);
+}
+:root[data-skin="liquid"] #sessionDetailWrap .model-identity-session {
+  margin: 0 0 10px; font-size: 12.5px; color: var(--lg-fg-secondary);
+}
+:root[data-skin="liquid"] #sessionDetailWrap .model-identity-session .model-identity-detail {
+  padding: 8px 0 4px; border-bottom: 0;
+}
+@media (max-width: 640px) {
+  :root[data-skin="liquid"] #sessionsPage .session-panel {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  :root[data-skin="liquid"] #sessionsPage .session-detail__title { flex-wrap: wrap; }
+  :root[data-skin="liquid"] #sessionsPage .session-key-chip {
+    flex: 0 0 auto; max-width: 12rem; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
 }
 
 /* 设置分组：与玻璃侧栏配套的是半透明冷调纸面分组（--sheet-2 / --lg-inset-surface），
