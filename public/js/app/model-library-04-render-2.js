@@ -165,7 +165,7 @@ async _expandLibraryProvidersInitial(container) {
         currentModel && String(currentModel.id) === String(modelId) ? 1 : 0,
         isProviderDisabled ? 1 : 0,
         model.created_by ?? '', this.user?.id ?? '', team?.is_personal ? 1 : 0,
-        model.name || '', model.display_name || '', model.is_auto_merge ? 1 : 0, model.alias || '', model.series || '', model.description || '',
+        model.name || '', model.display_name || '', model.is_auto_merge ? 1 : 0, model.auto_system?.members?.length || 0, model.alias || '', model.series || '', model.description || '',
         model.icon_url || '', model.series_icon_url || '', model.upstream_model_id || '', model.provider_base_url || '',
         model.provider_name || '', model.provider || '',
         model.test_ok === true ? 1 : model.test_ok === false ? 0 : '', model.test_latency_ms ?? '', model.test_tokens_per_second ?? '', model.test_tested_at || '',
@@ -255,10 +255,13 @@ async _expandLibraryProvidersInitial(container) {
       }
       const matchedModelInfo = window.BenchmarkRankings?.matchedModel?.(model) || null;
       const modelName = escapeHtml(matchedModelInfo?.name || (isAutoMerge ? (model.display_name || String(model.name || model.id || '').replace(/^合并·\s*/, '')) : (model.name || model.id || '')));
-      const modelNameHtml = matchedModelInfo
+      const modelInfoTipHtml = matchedModelInfo
+        ? window.BenchmarkRankings.renderModelInfo(model, { t, locale: document.documentElement?.lang || undefined })
+        : (isAutoMerge ? this._renderAutoMergeInfoTip(model) : '');
+      const modelNameHtml = modelInfoTipHtml
         ? `<span class="ml-model-name-wrap is-matched blora-tooltip ml-benchmark-rank-wrap" tabindex="0" style="display:flex;flex:1 1 auto;align-items:flex-start;min-width:0">
             <span class="ml-model-name" title="${modelName}">${modelName}</span>
-            <span class="blora-tooltip__bubble ml-benchmark-tip ml-model-info-tip" role="tooltip">${window.BenchmarkRankings.renderModelInfo(model, { t, locale: document.documentElement?.lang || undefined })}</span>
+            <span class="blora-tooltip__bubble ml-benchmark-tip ml-model-info-tip" role="tooltip">${modelInfoTipHtml}</span>
           </span>`
         : `<span class="ml-model-name" title="${modelName}">${modelName}</span>`;
 
@@ -300,6 +303,24 @@ async _expandLibraryProvidersInitial(container) {
       return window.BenchmarkRankings?.render
         ? window.BenchmarkRankings.render(model, { t, locale: document.documentElement.lang || undefined })
         : '';
+    },
+
+    // 合并模型未匹配榜单时仍提供模型详情气泡，使卡名虚线下划线与悬停交互保持一致
+    _renderAutoMergeInfoTip(model) {
+      const members = Array.isArray(model?.auto_system?.members) ? model.auto_system.members : [];
+      const providerNames = [...new Set(members.map(m => m?.provider_name).filter(Boolean).map(String))];
+      const providerText = providerNames.length
+        ? providerNames.slice(0, 3).join(' / ') + (providerNames.length > 3 ? ` 等 ${providerNames.length} 家` : '')
+        : '';
+      const rows = [];
+      if (model?.name) rows.push(['模型调用名', model.name]);
+      if (model?.series) rows.push(['系列', model.series]);
+      if (providerText) rows.push(['供应商', providerText]);
+      if (model?.description) rows.push(['描述', model.description]);
+      const title = model?.display_name || String(model?.name || '').replace(/^合并·\s*/, '') || model?.name || '';
+      return `<span class="ml-benchmark-tip-title ml-model-info-title">${escapeHtml(title)}</span>`
+        + `<span class="ml-benchmark-tip-row ml-model-info-subtitle"><span>${escapeHtml(t('模型详细信息'))}</span></span>`
+        + rows.map(([label, value]) => `<span class="ml-benchmark-tip-row ml-model-info-row"><span>${escapeHtml(t(label))}</span><b>${escapeHtml(value)}</b></span>`).join('');
     },
 
     // 预期倍率 + 玻璃悬停气泡：卡面只露一个数，气泡 DOM 在首次悬停/聚焦时才挂载。

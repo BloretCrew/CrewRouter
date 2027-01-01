@@ -237,6 +237,11 @@ function buildApp({ includeStaticSection = true } = {}) {
 
   const comboHtml = app._renderModelLibraryItem({ ...models[0] }, team, null, false, opts);
   assert.ok(comboHtml.includes('model-library-item-desc'), '非合并自动组合仍展示自身描述');
+
+  assert.ok(mergeHtml.includes('ml-model-name-wrap is-matched'), '合并卡片未匹配榜单时仍带模型名悬停包装');
+  assert.ok(mergeHtml.includes('ml-model-info-tip') && mergeHtml.includes('模型调用名'), '合并卡片提供详情气泡内容');
+  const regularUnmatchedHtml = app._renderModelLibraryItem({ ...regularModel, name: 'kimi-k3.2-flash' }, team, null, false, opts);
+  assert.ok(!regularUnmatchedHtml.includes('ml-model-name-wrap is-matched'), '普通未匹配模型卡保持原样不强行加虚线');
 }
 
 console.log('model-library auto-route category regression: passed');
