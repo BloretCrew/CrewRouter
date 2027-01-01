@@ -332,7 +332,10 @@
   border-radius: 999px; background: var(--selection-glass); box-shadow: var(--selection-glass-shadow);
   pointer-events: none;
 }
-:root[data-skin="liquid"] :is(.blora-segmented, .blora-tabs__nav) > :not(.indicator, .ind-rim) { position: relative; z-index: 1; }
+:root[data-skin="liquid"] :is(.blora-segmented, .blora-tabs__nav) > :not(.indicator, .ind-rim, .blora-segmented__indicator, .blora-tabs__indicator) { position: relative; z-index: 1; }
+/* Vendor indicators stay absolutely positioned until the runtime hides them;
+ * otherwise they take flex space and offset by relative `left` twice. */
+:root[data-skin="liquid"] :is(.blora-segmented, .blora-tabs__nav) > :is(.blora-segmented__indicator, .blora-tabs__indicator) { position: absolute; }
 
 /* One table scale for the call-log table: the model name gets the room, the
  * numeric columns shrink so rows no longer stretch tall. Both console and

@@ -713,6 +713,22 @@
         details.style.top = `${Math.round(rect.bottom + 10)}px`;
         details.style.maxHeight = `${Math.max(160, window.innerHeight - rect.bottom - 24)}px`;
       });
+      details?.addEventListener('toggle', event => {
+        if (event.newState !== 'open') return;
+        // Mode switch renders while the popover is hidden; measure it once visible.
+        const track = details.querySelector('#baModeSwitch .blora-segmented');
+        const activeItem = track?.querySelector('.blora-segmented__item[data-active]');
+        const indicator = track?.querySelector(':scope > .blora-segmented__indicator');
+        if (track && activeItem && indicator) {
+          const trackRect = track.getBoundingClientRect();
+          const itemRect = activeItem.getBoundingClientRect();
+          indicator.style.left = `${itemRect.left - trackRect.left}px`;
+          indicator.style.width = `${itemRect.width}px`;
+        }
+        requestAnimationFrame(() => {
+          if (details.matches(':popover-open')) window.CrewRouterLiquid?.requestScan?.(details);
+        });
+      });
       details?.addEventListener('click', event => {
         if (event.target.closest('button') && !event.target.closest('#baModeSwitch')) details.hidePopover();
       });
