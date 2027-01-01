@@ -99,8 +99,9 @@ _moveArrayItem(list, index, direction) {
 
       container.addEventListener('dragstart', (e) => {
         const handle = e.target.closest('.library-drag-handle');
-        if (!handle || !this.libraryReorderMode) { e.preventDefault(); return; }
-        const type = handle.getAttribute('data-drag-type');
+        const type = handle?.getAttribute('data-drag-type');
+        const allowed = this.libraryReorderMode || (this.librarySectionEditMode && (type === 'team' || type === 'provider'));
+        if (!handle || !allowed) { e.preventDefault(); return; }
         const teamId = handle.getAttribute('data-team-id');
         const providerId = handle.getAttribute('data-provider-id');
         this._dragData = { type, teamId, providerId };

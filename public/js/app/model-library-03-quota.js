@@ -7,9 +7,57 @@
         this.showToast(t('请先清空搜索和筛选，并选择“默认 / 自定义排序”后再调整排序'), 'error');
         return;
       }
+      if (!this.libraryReorderMode && this.librarySectionEditMode) {
+        this.librarySectionEditMode = false;
+        this._preSectionEditExpandedState = null;
+      }
       this.libraryReorderMode = !this.libraryReorderMode;
       this._updateLibraryReorderButtons();
       this.filterAndRenderModelLibrary();
+    },
+
+    toggleLibrarySectionEditMode() {
+      if (!this.librarySectionEditMode) {
+        if (!this._canUseLibraryReorderMode()) {
+          this.showToast(t('请先清空搜索和筛选，并选择“默认 / 自定义排序”后再调整排序'), 'error');
+          return;
+        }
+        this._preSectionEditExpandedState = this._captureLibraryExpandedState();
+        this.librarySectionEditMode = true;
+        if (this.libraryReorderMode) this.libraryReorderMode = false;
+        this._updateLibraryReorderButtons();
+        this.closeLibraryMoreMenus?.();
+        this.filterAndRenderModelLibrary();
+        this._applyLibrarySectionEditCollapse();
+        this.showToast(t('已折叠所有卡片，可拖拽或用箭头排序，点击眼睛图标切换显隐'), 'info');
+        return;
+      }
+      this.librarySectionEditMode = false;
+      this._updateLibraryReorderButtons();
+      this.filterAndRenderModelLibrary();
+      const prevState = this._preSectionEditExpandedState;
+      this._preSectionEditExpandedState = null;
+      if (prevState) this._restoreLibraryExpandedState(prevState);
+    },
+
+    _applyLibrarySectionEditCollapse() {
+      if (!this.librarySectionEditMode) return;
+      const root = document.getElementById('modelLibraryContent') || document;
+      root.querySelectorAll('.model-library-starred').forEach(el => {
+        this._collapseLibrarySection(el, 'starred');
+      });
+      root.querySelectorAll('.model-library-team:not(.model-library-starred)').forEach(el => {
+        this._expandLibrarySection(el, 'team');
+      });
+      root.querySelectorAll('.model-library-provider').forEach(el => {
+        if (el._libraryCollapseTimer) {
+          clearTimeout(el._libraryCollapseTimer);
+          el._libraryCollapseTimer = null;
+          el.classList.remove('collapsing');
+          el.classList.add('collapsed');
+        }
+        this._collapseLibrarySection(el, 'provider');
+      });
     },
 
     async applyLibraryOrderByTest(sort = 'test_latency_asc') {
@@ -82,6 +130,10 @@
     },
 
     _restoreLibraryExpandedState(state) {
+      if (this.librarySectionEditMode) {
+        this._applyLibrarySectionEditCollapse();
+        return;
+      }
       if (!state) return;
       const root = document.getElementById('modelLibraryContent') || document;
       const collapsedTeams = state.collapsedTeams || new Set();
@@ -119,7 +171,8 @@
     },
 
     _renderLibraryMoveControls(type, id1, id2) {
-      if (!this.libraryReorderMode) return '';
+      const enabled = this.libraryReorderMode || (this.librarySectionEditMode && (type === 'team' || type === 'provider'));
+      if (!enabled) return '';
       const draggableAttr = `draggable="true" data-drag-type="${type}"`;
       const handle = this._libIcon('line.3.horizontal', 14);
       const label = escapeHtml(t('拖拽调整顺序'));

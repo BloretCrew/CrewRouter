@@ -334,6 +334,7 @@
         { label: t('折叠全部 Team'), onClick: 'app.collapseAllTeams()' },
         { label: t('展开全部 供应商'), onClick: 'app.expandAllProviders()' },
         { label: t('折叠全部 供应商'), onClick: 'app.collapseAllProviders()' },
+        { label: this.librarySectionEditMode ? t('完成分区编辑') : t('分区顺序与显隐'), onClick: 'app.toggleLibrarySectionEditMode()' },
         { type: 'divider' },
         { label: t('测试全部模型'), onClick: 'app.testAllModels()' },
         { label: t('测试当前 Team'), onClick: 'app.testAllCurrentTeamModels()' },

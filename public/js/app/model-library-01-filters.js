@@ -443,6 +443,10 @@
         this.libraryReorderMode = false;
         this._updateLibraryReorderButtons();
       }
+      if (this.librarySectionEditMode && !this._canUseLibraryReorderMode()) {
+        this.librarySectionEditMode = false;
+        this._updateLibraryReorderButtons();
+      }
 
       // 只要有搜索、模型级筛选或非默认排序，统一走服务端全局搜索，保证跨供应商排序与分页准确
       if (this._shouldUseLibraryGlobalSearch()) {
@@ -469,7 +473,7 @@
       const provider = this.libraryProviderFilter || 'all';
       const formatFilter = (this.libraryFormatFilter || 'all').toLowerCase();
       const tagFilter = this.libraryProviderTagFilter || 'all';
-      const showHidden = this.libraryShowHidden;
+      const showHidden = this.libraryShowHidden || !!this.librarySectionEditMode;
 
       const matchesTag = (tags) => {
         if (!tagFilter || tagFilter === 'all' || !tagFilter.startsWith('tag:')) return true;

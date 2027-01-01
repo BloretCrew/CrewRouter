@@ -111,14 +111,16 @@
     },
 
     async hideLibraryProvider(teamId, providerId, hidden = true) {
-      if (this._librarySavingHidden) return;
+      if (!this._librarySavingHiddenProviders) this._librarySavingHiddenProviders = new Set();
+      const lockKey = `${teamId}::${providerId}`;
+      if (this._librarySavingHiddenProviders.has(lockKey)) return;
       const team = (this._libraryData?.teams || []).find(t => String(t.team_id) === String(teamId));
       const provider = team?.providers?.find(p => String(p.provider_id) === String(providerId));
       if (!provider) return;
 
       const prevHidden = !!provider.is_hidden;
       provider.is_hidden = !!hidden;
-      this._librarySavingHidden = true;
+      this._librarySavingHiddenProviders.add(lockKey);
       this.filterAndRenderModelLibrary();
       this._updateLibraryHiddenButtons();
       try {
@@ -130,7 +132,44 @@
         this._updateLibraryHiddenButtons();
         this.showToast(e.message || t('操作失败'), 'error');
       } finally {
-        this._librarySavingHidden = false;
+        this._librarySavingHiddenProviders.delete(lockKey);
+      }
+    },
+
+    async toggleLibrarySectionTeamHidden(teamId) {
+      if (!this._librarySectionTeamHiddenSaving) this._librarySectionTeamHiddenSaving = new Set();
+      const key = String(teamId);
+      if (this._librarySectionTeamHiddenSaving.has(key)) return;
+      const team = (this._libraryData?.teams || []).find(tm => String(tm.team_id) === key);
+      const providers = (team?.providers || []).filter(p => !p.is_auto_system);
+      if (!providers.length) return;
+
+      const targetHidden = !providers.every(p => !!p.is_hidden);
+      const changed = providers.filter(p => !!p.is_hidden !== targetHidden);
+      if (!changed.length) return;
+
+      const prevHiddenMap = new Map(changed.map(p => [String(p.provider_id), !!p.is_hidden]));
+      this._librarySectionTeamHiddenSaving.add(key);
+      for (const p of changed) p.is_hidden = targetHidden;
+      this.filterAndRenderModelLibrary();
+      this._updateLibraryHiddenButtons();
+      try {
+        const results = await Promise.allSettled(changed.map(p =>
+          this._setLibraryHidden('provider', { teamId: team.team_id, providerId: p.provider_id, hidden: targetHidden })
+        ));
+        let failed = 0;
+        results.forEach((r, idx) => {
+          if (r.status === 'rejected') {
+            failed++;
+            changed[idx].is_hidden = prevHiddenMap.get(String(changed[idx].provider_id));
+          }
+        });
+        if (failed) this.showToast(t('部分供应商显隐设置失败，请重试'), 'error');
+        else this.showToast(targetHidden ? t('已隐藏该 Team 的供应商') : t('已恢复显示该 Team 的供应商'), 'success');
+      } finally {
+        this._librarySectionTeamHiddenSaving.delete(key);
+        this.filterAndRenderModelLibrary();
+        this._updateLibraryHiddenButtons();
       }
     },
 

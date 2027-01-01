@@ -449,6 +449,43 @@
                 `;
     },
 
+    _renderLibraryProviderActionsHtml(team, provider, displayCount, isProviderHidden) {
+      if (!this.librarySectionEditMode) {
+        return `
+                    <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
+                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
+                    ${this._renderLibraryMoreMenuTrigger({ kind: 'provider' })}
+                    <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>`;
+      }
+      const teamIdJs = this._jsString(String(team.team_id));
+      const providerIdJs = this._jsString(String(provider.provider_id));
+      const eyeIcon = isProviderHidden ? 'eye-off-16-regular' : 'eye-16-regular';
+      const eyeLabel = isProviderHidden ? t('取消隐藏') : t('隐藏此供应商');
+      return `
+                    <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
+                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${eyeLabel}" aria-label="${eyeLabel}" onclick="event.stopPropagation();app.hideLibraryProvider('${teamIdJs}', '${providerIdJs}', ${isProviderHidden ? 'false' : 'true'})"><span data-fluent-icon="${eyeIcon}" data-fluent-size="16" aria-hidden="true"></span></button>
+                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('上移')}" aria-label="${t('上移')}" onclick="event.stopPropagation();app.moveLibraryProvider('${teamIdJs}', '${providerIdJs}', -1)"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('下移')}" aria-label="${t('下移')}" onclick="event.stopPropagation();app.moveLibraryProvider('${teamIdJs}', '${providerIdJs}', 1)"><span data-fluent-icon="arrow-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`;
+    },
+
+    _renderLibraryTeamHeaderEditControls(team) {
+      if (!this.librarySectionEditMode) return '';
+      const srcTeam = (this._libraryData?.teams || []).find(tm => String(tm.team_id) === String(team.team_id)) || team;
+      const providers = (srcTeam.providers || []).filter(p => !p.is_auto_system);
+      const allHidden = providers.length > 0 && providers.every(p => !!p.is_hidden);
+      const someHidden = !allHidden && providers.some(p => !!p.is_hidden);
+      const teamIdJs = this._jsString(String(team.team_id));
+      const eyeIcon = allHidden ? 'eye-off-16-regular' : 'eye-16-regular';
+      const baseEyeLabel = allHidden ? t('显示全部供应商') : t('隐藏全部供应商');
+      const eyeLabel = someHidden ? `${t('部分隐藏')} · ${baseEyeLabel}` : baseEyeLabel;
+      return `
+              <span style="display:inline-flex;align-items:center;gap:2px;">
+                <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${eyeLabel}" aria-label="${eyeLabel}" onclick="event.stopPropagation();app.toggleLibrarySectionTeamHidden('${teamIdJs}')"><span data-fluent-icon="${eyeIcon}" data-fluent-size="16" aria-hidden="true"></span></button>
+                <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('上移')}" aria-label="${t('上移')}" onclick="event.stopPropagation();app.moveLibraryTeam('${teamIdJs}', -1)"><span data-fluent-icon="arrow-up-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+                <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('下移')}" aria-label="${t('下移')}" onclick="event.stopPropagation();app.moveLibraryTeam('${teamIdJs}', 1)"><span data-fluent-icon="arrow-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+              </span>`;
+    },
+
     _renderLibraryProviderBlockHtml(team, provider, teamIndex, providerIndex) {
       const isProviderDisabled = provider.provider_enabled === false;
       const isProviderHidden = !!provider.is_hidden;
@@ -467,11 +504,7 @@
                   <div class="model-library-provider-title">
                     ${this._renderLibraryProviderTitleHtml(provider, isProviderDisabled, isProviderHidden, team)}
                   </div>
-                  <div class="model-library-provider-actions">
-                    <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
-                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
-                    ${this._renderLibraryMoreMenuTrigger({ kind: 'provider' })}
-                    <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
+                  <div class="model-library-provider-actions">${this._renderLibraryProviderActionsHtml(team, provider, displayCount, isProviderHidden)}
                   </div>
                 </div>
                 ${provider.is_auto_system ? `<div class="ml-auto-system-panel-host">${this._renderAutoSystemPanel(provider)}</div>` : ''}
@@ -503,6 +536,7 @@
       const headerSig = [
         provider.provider_name, isProviderDisabled ? 1 : 0, isProviderHidden ? 1 : 0,
         displayCount, this.libraryReorderMode ? 1 : 0, this.libraryShowHidden ? 1 : 0,
+        this.librarySectionEditMode ? 1 : 0,
         (provider.tags || []).map(tg => `${tg.id}:${tg.name}`).join(','),
         summary.tested, summary.success, summary.failed, summary.untested, summary.total,
         summary.avg_latency_ms, summary.avg_tokens_per_second, summary.latest_tested_at
@@ -522,6 +556,12 @@
         } else {
           providerEl.querySelector(':scope > .provider-disabled-overlay')?.remove();
         }
+        const actionsEl = providerEl.querySelector(':scope > .model-library-provider-header .model-library-provider-actions');
+        if (actionsEl && (this.librarySectionEditMode || providerEl._mlActionsEditMode)) {
+          setHTML(actionsEl, this._renderLibraryProviderActionsHtml(team, provider, displayCount, isProviderHidden));
+          window.FluentIcons?.mount?.(actionsEl);
+        }
+        providerEl._mlActionsEditMode = !!this.librarySectionEditMode;
         providerEl._mlHeaderSig = headerSig;
       }
 
@@ -660,7 +700,7 @@
               ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
               ${this._renderLibraryMoveControls('team', team.team_id)}
               <span class="ml-header-spacer"></span>
-              ${this._renderLibraryMoreMenu([{ label: t('测试全部'), icon: 'test', onClick: `app.testTeamModels('${this._jsString(team.team_id)}')` }], { variant: 'secondary' })}
+              ${this.librarySectionEditMode ? this._renderLibraryTeamHeaderEditControls(team) : this._renderLibraryMoreMenu([{ label: t('测试全部'), icon: 'test', onClick: `app.testTeamModels('${this._jsString(team.team_id)}')` }], { variant: 'secondary' })}
             </div>
             <div class="model-library-team-content">
               ${team.providers.map((provider, providerIndex) => this._renderLibraryProviderBlockHtml(team, provider, teamIndex, providerIndex)).join('')}
@@ -691,7 +731,7 @@
               ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
               ${this._renderLibraryMoveControls('team', team.team_id)}
               <span class="ml-header-spacer"></span>
-              ${this._renderLibraryMoreMenuTrigger({ kind: 'team' })}
+              ${this.librarySectionEditMode ? this._renderLibraryTeamHeaderEditControls(team) : this._renderLibraryMoreMenuTrigger({ kind: 'team' })}
           `;
         sectionSpecs.push({
           key: `team:${team.team_id}`,
@@ -723,7 +763,8 @@
         if (header) {
           const onclickText = `app.toggleTeam(${teamIndex})`;
           if (header.getAttribute('onclick') !== onclickText) header.setAttribute('onclick', onclickText);
-          const teamHeaderSig = `${team.team_name}|${team.is_personal ? 1 : 0}|${team.is_default ? 1 : 0}|${this.libraryReorderMode ? 1 : 0}`;
+          const teamHiddenSig = (team.providers || []).map(p => p.is_hidden ? '1' : '0').join('');
+          const teamHeaderSig = `${team.team_name}|${team.is_personal ? 1 : 0}|${team.is_default ? 1 : 0}|${this.libraryReorderMode ? 1 : 0}|${this.librarySectionEditMode ? 1 : 0}|${teamHiddenSig}`;
           if (sectionEl._mlTeamHeaderSig !== teamHeaderSig) {
             setHTML(header, spec.teamHeaderInner());
             window.FluentIcons?.mount?.(header);
