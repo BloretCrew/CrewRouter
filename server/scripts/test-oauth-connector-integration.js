@@ -1,8 +1,8 @@
 'use strict';
 
 // CR-5：一次设备授权打通模型与远程连接的端到端验证。
-// 隔离 PostgreSQL + 真实主服务：设备码 → 绑定 Key 的 step-up 授权 →
-// token 带 api_key_id → 自助注册连接器 → WS hello 在线 → 撤销授权后断开并拒绝。
+// 隔离 PostgreSQL + 真实主服务：设备码 → 无需选 Key 的 step-up 授权 →
+// token api_key_id 为 null → 自助注册连接器 → WS hello 在线 → 撤销授权后断开并拒绝。
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -141,7 +141,7 @@ async function main() {
     await pool.query('UPDATE users SET two_factor_enabled=TRUE, totp_secret=$2 WHERE id=$1',
       [owner.id, JSON.stringify({ base32: totpSecret })]);
 
-    // 设备码（四个 scope）与绑定 Key 的授权页。
+    // 设备码（四个 scope）：账户即使有启用中的 Key，授权页也不提供 Key 选择。
     const deviceResponse = await fetch(`${base}/oauth/device/code`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -154,10 +154,10 @@ async function main() {
     const device = await deviceResponse.json();
     const page = await browser.get(`/oauth/device?user_code=${encodeURIComponent(device.user_code)}`, { raw: true });
     assert.equal(page.statusCode, 200);
-    assert.match(page.text, /name="api_key_id"/);
-    assert.match(page.text, /Work Key/);
+    assert.doesNotMatch(page.text, /name="api_key_id"|id="odApiKey"/);
+    assert.doesNotMatch(page.text, /Work Key/);
     assert.match(page.text, /connector:manage/);
-    assert.match(page.text, /允许此电脑被 CrewRouter 远程驱动/);
+    assert.match(page.text, /本机远程连接/);
 
     const proof = await browser.post('/oauth/authorize/passkey', {
       user_code: device.user_code, verification_method: 'totp',
@@ -166,11 +166,11 @@ async function main() {
     const approval = await browser.post('/oauth/device/authorize', {
       user_code: device.user_code,
       decision: 'approve',
-      api_key_id: String(key.id),
       challenge: proof.challenge,
       totp: speakeasy.totp({ secret: totpSecret, encoding: 'base32' }),
     });
     assert.equal(approval.approved, true);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [device.user_code])).rows[0].api_key_id, null);
 
     const tokenResponse = await fetch(`${base}/oauth/token`, {
       method: 'POST',
@@ -185,8 +185,14 @@ async function main() {
     const tokens = await tokenResponse.json();
     assert.match(tokens.access_token, /^crh_/);
     assert.match(tokens.refresh_token, /^crh_/);
-    assert.equal(tokens.api_key_id, key.id);
+    assert.equal(tokens.api_key_id, null);
     assert.equal(tokens.scope, 'gateway:invoke console:read keys:manage connector:manage');
+    const storedTokenKeys = await pool.query(
+      'SELECT kind, api_key_id FROM oauth_tokens WHERE token_hash = ANY($1::text[])',
+      [[sha256Hex(tokens.access_token), sha256Hex(tokens.refresh_token)]]
+    );
+    assert.equal(storedTokenKeys.rowCount, 2);
+    assert.ok(storedTokenKeys.rows.every(row => row.api_key_id === null));
 
     // 用访问令牌自助注册连接器。
     const enrollResponse = await fetch(`${base}/api/user/connectors/enroll`, {
@@ -225,7 +231,7 @@ async function main() {
       return refreshed.find(item => item.id === enrollment.connectorId)?.online === true;
     }, 8000, 'connector online');
 
-    // 模型网关接受同一 OAuth 令牌，并按绑定的 Key 加载模型授权。
+    // 模型网关接受同一 OAuth 令牌，并按账户级授权返回模型列表。
     const modelList = await fetch(`${base}/v1/models`, {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
@@ -276,7 +282,7 @@ async function main() {
     });
     assert.equal(failedEnroll.status, 401);
 
-    console.log('OAuth connector integration: device login with bound key, gateway token, enroll, single-connector revoke, WS hello and authorization revocation passed.');
+    console.log('OAuth connector integration: device login without key binding (api_key_id=null), gateway token, enroll, single-connector revoke, WS hello and authorization revocation passed.');
   } catch (error) {
     console.error(logs.replace(/crh_[A-Za-z0-9_-]+|crc_[A-Za-z0-9_-]+|[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/g, '[redacted]'));
     throw error;

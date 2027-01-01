@@ -1,7 +1,7 @@
 'use strict';
 
-// CR-4：OAuth 网关调用使用绑定 Key 的模型队列（apiUser.keyId）。
-// 依赖通过 require.cache 替换，避免连接应用数据库。
+// CR-4：历史已绑定 Key 的 OAuth token 仍透传 apiUser.keyId（兼容归因/治理）；
+// 新设备授权与账户级 OAuth 则令 keyId 为 null。依赖通过 require.cache 替换，避免连接应用数据库。
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
@@ -60,7 +60,7 @@ const user = {
   rate_limit_rpm: 0, rate_limit_tpm: 0,
 };
 
-test('OAuth gateway uses the bound API key id for model routing', async () => {
+test('historical OAuth token keeps its bound API key id on apiUser', async () => {
   installStubs();
   const { validateOAuthGateway } = require('../routes/gateway/auth');
   const req = { body: {}, headers: {} };

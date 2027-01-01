@@ -484,14 +484,14 @@
 5. 用户批准后，设备可一次性兑换令牌：
    - 账户级授权（`authorization_id != null`）：签发 15 分钟 `access_token` + 30 天 `refresh_token`；
    - 无 `authorization_id` 的旧设备码路径：签发 24 小时 `access_token`（无 refresh token）。
-6. 若设备授权页列出了当前账户启用中的 API Key 且账户存在可用 Key，批准时须选择绑定 Key（用于网关路由）；无可用 Key 时允许不绑定。
+6. 设备授权页不提供 API Key 选择，批准时也不绑定 Key（`oauth_device_codes.api_key_id` 写入 `NULL`，请求体残留的 `api_key_id` 会被忽略）。由此签发的 access / refresh token 在响应和 `oauth_tokens` 中的 `api_key_id` 均为 `null`（refresh 轮换后仍为 `null`）；模型列表与调用按账户级 Team 模型授权和请求中的 `model` 执行，用量以 `oauth_authorization_id` / `oauth_client_id` 归因。历史已绑定 `api_key_id` 的 token 保持原有兼容行为。
 
 #### 6.4.1 连接器自助注册（Blora Agent）
 
 `blora-agent` 内置客户端通过一次设备授权同时获得模型网关与远程连接能力：
 
 1. 设备码申请 scope 为 `gateway:invoke console:read keys:manage connector:manage shortcuts:manage`；
-2. 用户在设备授权页选择绑定 Key，并在同一页面完成 Passkey/TOTP step-up；
+2. 用户在设备授权页确认客户端与 scope 并完成 Passkey/TOTP step-up（无需选择 API Key）；
 3. 设备用 `crh_...` 调用 `POST /api/user/connectors/enroll`（要求 `req.authActor.type === 'oauth_app'` 且含 `connector:manage`），body `{ name, platform, version, previousConnectorId? }`；
 4. 响应 `{ connectorId, token, wsUrl, replacedConnectorId }`，获得一次性 `crc_` 连接器令牌；
 5. 传入 `previousConnectorId` 时自动撤销并断开旧连接器；撤销 OAuth 授权（`app:<id>`）会连带撤销该授权下的连接器并断开在线连接。

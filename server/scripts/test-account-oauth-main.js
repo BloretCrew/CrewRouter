@@ -121,6 +121,8 @@ async function main() {
       const session = config.getSession(profile);
       assert.ok(session.oauthRefreshToken);
       const bearer = new CliClient({ baseUrl: base, ...session });
+      const cliTokenRow = (await pool.query('SELECT api_key_id FROM oauth_tokens WHERE token_hash=$1', [require('../utils/key-hash').sha256Hex(session.oauthAccessToken)])).rows[0];
+      assert.equal(cliTokenRow.api_key_id, null, '设备登录签发的 CLI token 不绑定 API Key');
       assert.equal((await read(session.oauthAccessToken)).status, 200);
       assert.equal((await bearer.get('/api/user/balance', { raw: true })).statusCode, low ? 403 : 200);
       assert.equal((await bearer.get('/auth/me', { raw: true })).statusCode, 403);
@@ -163,18 +165,24 @@ async function main() {
     const roleDevice = await roleGrant.json();
     const roleFields = { user_code: roleDevice.user_code, decision: 'approve', verification_method: 'totp' };
     const roleProof = await admin.post('/oauth/authorize/passkey', roleFields);
-    // 管理员账户通常已有 API Key：设备授权必须显式绑定，用于模型路由。
-    const adminKey = (await pool.query(
-      'SELECT id FROM api_keys WHERE user_id=$1 AND enabled=TRUE ORDER BY id LIMIT 1',
+    // 管理员账户持有启用中的 API Key：设备授权页无 Key 选择，批准不绑定 Key。
+    const adminKeyCount = Number((await pool.query(
+      'SELECT count(*) FROM api_keys WHERE user_id=$1 AND enabled=TRUE',
       [initial.user.id]
-    )).rows[0];
+    )).rows[0].count);
+    assert.ok(adminKeyCount > 0, '管理员账户已有启用中的 API Key');
+    const adminPage = await admin.get(`/oauth/device?user_code=${encodeURIComponent(roleDevice.user_code)}`, { raw: true });
+    assert.equal(adminPage.statusCode, 200);
+    assert.doesNotMatch(adminPage.text, /name="api_key_id"|id="odApiKey"/);
     const roleApproval = { ...roleFields, challenge: roleProof.challenge,
       totp: speakeasy.totp({ secret: adminSecret, encoding: 'base32' }) };
-    if (adminKey) roleApproval.api_key_id = String(adminKey.id);
     assert.equal((await admin.post('/oauth/device/authorize', roleApproval)).approved, true);
     const adminExchange = await token({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: roleDevice.device_code });
     assert.equal(adminExchange.status, 200);
     const adminTokens = await adminExchange.json();
+    assert.equal(adminTokens.api_key_id, null);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_tokens WHERE token_hash=$1', [require('../utils/key-hash').sha256Hex(adminTokens.access_token)])).rows[0].api_key_id, null);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_tokens WHERE token_hash=$1', [require('../utils/key-hash').sha256Hex(adminTokens.refresh_token)])).rows[0].api_key_id, null);
     const adminAccess = () => fetch(`${base}/api/admin/oauth-clients`, { headers: { Authorization: `Bearer ${adminTokens.access_token}` } });
     assert.equal((await adminAccess()).status, 200);
     await pool.query('UPDATE users SET is_admin=FALSE WHERE id=$1', [initial.user.id]);
@@ -183,7 +191,10 @@ async function main() {
       assert.deepEqual((await (await read(adminTokens.access_token)).json()).scopes, ['gateway:invoke']);
       const roleRefresh = await token({ grant_type: 'refresh_token', refresh_token: adminTokens.refresh_token });
       assert.equal(roleRefresh.status, 200);
-      assert.equal((await roleRefresh.json()).scope, 'gateway:invoke');
+      const rotatedAdminTokens = await roleRefresh.json();
+      assert.equal(rotatedAdminTokens.scope, 'gateway:invoke');
+      assert.equal(rotatedAdminTokens.api_key_id, null);
+      assert.equal((await pool.query('SELECT api_key_id FROM oauth_tokens WHERE token_hash=$1', [require('../utils/key-hash').sha256Hex(rotatedAdminTokens.access_token)])).rows[0].api_key_id, null);
       console.log('Main role downgrade: administrator route 200 before and 403 after; existing and refreshed tokens only retain gateway scope');
     } finally {
       await pool.query('UPDATE users SET is_admin=TRUE WHERE id=$1', [initial.user.id]);

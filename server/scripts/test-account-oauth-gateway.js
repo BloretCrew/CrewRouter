@@ -19,7 +19,7 @@ function installOAuthGatewayTestUpstream(socketDir) {
   assert.equal(process.env.CR_DB_HOST, socketDir);
   const validator = require('../utils/url-validator');
   const validateUrl = validator.validateUrl;
-  validator.validateUrl = async (input, options) => {
+  const allowRegisteredFixture = async (input, options = {}) => {
     let url;
     try { url = new URL(input); } catch { return validateUrl(input, options); }
     const [name, ...path] = url.pathname.slice(1).split('/');
@@ -29,10 +29,21 @@ function installOAuthGatewayTestUpstream(socketDir) {
       let registered;
       try { registered = readFileSync(join(registryPath(socketDir), name), 'utf8'); }
       catch (error) { if (error.code !== 'ENOENT') throw error; }
-      if (registered === url.href) return validateUrl(input, { ...options, allowedPrivateOrigins: [url.origin] });
+      if (registered === url.href) {
+        const baseSet = options.allowedPrivateOriginSet instanceof Set
+          ? [...options.allowedPrivateOriginSet]
+          : [];
+        return validateUrl(input, {
+          ...options,
+          allowedPrivateOriginSet: new Set([...baseSet, url.origin.toLowerCase()]),
+        });
+      }
     }
     return validateUrl(input, options);
   };
+  validator.validateUrl = allowRegisteredFixture;
+  // quotaFetch 通过 validateProviderUrl 做 SSRF 校验，需在加载 server/index 前包装该导出。
+  validator.validateProviderUrl = (input) => allowRegisteredFixture(input, validator.providerUrlOptions());
 }
 
 async function transaction(pool, fn) {

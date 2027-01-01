@@ -1037,22 +1037,6 @@ router.get('/oauth/device', async (req, res) => {
   }
   const verification = stepUp.methods(user, scopes.join(' '));
   const deviceName = deviceLabel(row);
-  // 绑定 Key 用于模型路由：只列出本人启用中的 Key。账户没有 Key 时允许不绑定，
-  // 以兼容只做管理/域名登录的客户端（如 crewrouter-cli）；有 Key 时必须选择。
-  const apiKeys = await pool.query(
-    `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id`,
-    [req.session.user.id]
-  );
-  const keyOptions = apiKeys.rows.map(key => {
-    const label = `${key.name || `Key #${key.id}`}（#${key.id}）`;
-    return `<option value="${key.id}">${esc(label)}</option>`;
-  }).join('');
-  const keyField = apiKeys.rows.length
-    ? `<div class="oc-field">
-        <label class="oc-field__label" for="odApiKey">API Key</label>
-        <select id="odApiKey" name="api_key_id" class="blora-input oc-select" required>${keyOptions}</select>
-      </div>`
-    : '';
   return send(renderDeviceShell(`
     <div class="oc-client">
       <div class="oc-client__main">
@@ -1070,7 +1054,6 @@ router.get('/oauth/device', async (req, res) => {
     <ul class="oc-scopes">${renderScopeItems(scopes, esc)}</ul>
     <form method="post" action="/oauth/device/authorize" data-oauth-approval
       data-required="${stepUp.requiresStepUp(scopes.join(' '))}" data-methods="${verification.join(' ')}">
-      ${keyField}
       <div data-oauth-verification></div>
       <input type="hidden" name="_csrf" value="${esc(csrfToken)}">
       <input type="hidden" name="user_code" value="${esc(row.user_code)}">
@@ -1096,28 +1079,10 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
     if (!client?.enabled) return { rowCount: 0 };
     const userId = req.session.user.id;
     let authorizationId = null;
-    let apiKeyId = null;
+    // 设备授权走账户级模型访问；忽略请求体残留的 api_key_id，兼容旧缓存页面。
+    const apiKeyId = null;
     let scope = device.scope;
     if (decision === 'approve') {
-      // 绑定 Key 决定 OAuth 调用走哪个模型队列。校验失败直接返回 400，
-      // 不推进设备码状态，用户可修正后重试。
-      const requestedKey = req.body?.api_key_id;
-      if (requestedKey !== undefined && requestedKey !== null && requestedKey !== '') {
-        const numericKey = Number(requestedKey);
-        if (!Number.isSafeInteger(numericKey) || numericKey < 1) return { invalidKey: true };
-        const key = await conn.query(
-          'SELECT id FROM api_keys WHERE id = $1 AND user_id = $2 AND enabled = TRUE',
-          [numericKey, userId]
-        );
-        if (!key.rows[0]) return { invalidKey: true };
-        apiKeyId = numericKey;
-      } else {
-        const keys = await conn.query(
-          'SELECT 1 FROM api_keys WHERE user_id = $1 AND enabled = TRUE LIMIT 1',
-          [userId]
-        );
-        if (keys.rows[0]) return { requiresKey: true };
-      }
       await lockTokenPrincipal(conn, userId, device.client_id);
       const user = await authorizationUser(conn, userId, true);
       if (!user || !oauthClients.normalizeScopeRequest(device.scope, client)) return { rowCount: 0 };
@@ -1132,8 +1097,6 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
     [userCode, decision === 'approve' ? 'approved' : 'denied', userId, authorizationId, scope, apiKeyId]);
   });
   if (result.proof) return approvalError(res, result.proof);
-  if (result.invalidKey) return res.status(400).send('请选择属于当前账户且已启用的 API Key');
-  if (result.requiresKey) return res.status(400).send('请选择用于模型路由的 API Key');
   if (!result.rowCount) return res.status(400).send('用户码无效、已过期或已使用');
   const approved = decision === 'approve';
   if (req.headers.accept === 'application/json') return res.json({ approved });

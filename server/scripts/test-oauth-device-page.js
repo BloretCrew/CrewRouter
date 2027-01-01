@@ -32,8 +32,20 @@ function loadOAuthRoute(state) {
     if (/SELECT id, name FROM api_keys/.test(sql)) {
       return Promise.resolve({ rows: state.keys || [], rowCount: (state.keys || []).length });
     }
+    if (/INSERT INTO oauth_authorizations/.test(sql)) {
+      return Promise.resolve({ rows: [{ id: 77 }], rowCount: 1 });
+    }
     if (/UPDATE oauth_device_codes/.test(sql)) {
-      return Promise.resolve({ rows: [{ client_id: 'crewrouter-cli' }], rowCount: 1 });
+      state.lastDeviceUpdate = { sql, params };
+      const row = state.devices[params[0]];
+      if (row) {
+        row.status = params[1];
+        row.user_id = params[2];
+        row.authorization_id = params[3];
+        row.scope = params[4];
+        row.api_key_id = params[5];
+      }
+      return Promise.resolve({ rows: row ? [{ client_id: row.client_id }] : [], rowCount: row ? 1 : 0 });
     }
     return Promise.resolve({ rows: [], rowCount: 0 });
   }
@@ -93,10 +105,10 @@ function makeRes() {
   return out;
 }
 
-async function callRoute(routes, method, routePath, { query = {}, body = {}, session = {} } = {}) {
+async function callRoute(routes, method, routePath, { query = {}, body = {}, session = {}, headers = {}, sessionID = 'test-session-id' } = {}) {
   const handlers = routes.get(`${method} ${routePath}`);
   assert.ok(handlers, `route ${method} ${routePath} registered`);
-  const req = { method, path: routePath, query, body, session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token', ...session }, headers: {} };
+  const req = { method, path: routePath, query, body, session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token', ...session }, headers, sessionID };
   let idx = 0;
   const result = makeRes();
   function run() {
@@ -147,8 +159,9 @@ async function callRoute(routes, method, routePath, { query = {}, body = {}, ses
   assert.match(page.body, /gateway:invoke/);
   assert.doesNotMatch(page.body, /oc-scope-item__desc|oc-notice--warning|CrewRouter 安全授权/);
   assert.doesNotMatch(page.body, /非本人|请核对用户码|模型调用与/);
-  assert.match(page.body, /name="api_key_id"/);
-  assert.match(page.body, />API Key<\/label>/);
+  assert.ok(state.keys.length > 0, '账户存在启用中的 Key');
+  assert.doesNotMatch(page.body, /name="api_key_id"|id="odApiKey"|Detrital Server Grok Build/);
+  assert.match(page.body, /name="_csrf" value="test-csrf-token"/);
   assert.match(page.body, /data-required="true" data-methods="passkey totp"/);
   assert.match(page.body, /value="approve"/);
   assert.match(page.body, /value="deny"/);
@@ -182,13 +195,49 @@ async function callRoute(routes, method, routePath, { query = {}, body = {}, ses
   assert.match(approved.body, /href="\/console"/);
   assert.equal((approved.body.match(/id="auth-title"/g) || []).length, 1);
 
-  // 7. 拒绝授权（非 JS 表单 POST）渲染一致的拒绝结果页
+  // 7. 批准授权：有启用 Key 时不传 api_key_id 也批准成功，且写入 NULL；残留/他人 Key 参数被忽略
+  state.devices[code].status = 'pending';
+  state.devices[code].scope = 'gateway:invoke';
+  state.user.testMethods = [];
+  const missingCsrf = await callRoute(routes, 'POST', '/oauth/device/authorize', {
+    body: { user_code: code, decision: 'approve' },
+  });
+  assert.equal(missingCsrf.statusCode, 403);
+
+  const approvedNoKey = await callRoute(routes, 'POST', '/oauth/device/authorize', {
+    body: { user_code: code, decision: 'approve', _csrf: 'test-csrf-token' },
+    headers: { accept: 'application/json' },
+  });
+  assert.equal(approvedNoKey.statusCode, 200);
+  assert.deepEqual(JSON.parse(approvedNoKey.body), { approved: true });
+  assert.equal(state.lastDeviceUpdate.params[1], 'approved');
+  assert.equal(state.lastDeviceUpdate.params[5], null);
+  assert.equal(state.devices[code].api_key_id, null);
+  assert.equal(state.devices[code].status, 'approved');
+
+  state.devices[code].status = 'pending';
+  const ignoredForeignKey = await callRoute(routes, 'POST', '/oauth/device/authorize', {
+    body: { user_code: code, decision: 'approve', api_key_id: '999', _csrf: 'test-csrf-token' },
+  });
+  assert.equal(ignoredForeignKey.statusCode, 200);
+  assert.equal(state.lastDeviceUpdate.params[5], null);
+  assert.equal(state.devices[code].api_key_id, null);
+
+  const invalidApprove = await callRoute(routes, 'POST', '/oauth/device/authorize', {
+    body: { user_code: 'ABCD-2345', decision: 'approve', _csrf: 'test-csrf-token' },
+  });
+  assert.equal(invalidApprove.statusCode, 400);
+
+  // 拒绝授权（非 JS 表单 POST）渲染一致的拒绝结果页
+  state.devices[code].status = 'pending';
   const denied = await callRoute(routes, 'POST', '/oauth/device/authorize', {
     body: { user_code: code, decision: 'deny', _csrf: 'test-csrf-token' },
   });
   assert.equal(denied.statusCode, 200);
   assert.match(denied.body, /已拒绝设备授权/);
   assert.equal((denied.body.match(/id="auth-title"/g) || []).length, 1);
+  assert.equal(state.lastDeviceUpdate.params[1], 'denied');
+  assert.equal(state.lastDeviceUpdate.params[5], null);
 
   // 8. 静态资源检查：样式无外部 URL，脚本语法有效，确认页使用本地图标
   const css = fs.readFileSync(path.join(root, 'public/css/oauth-flow.css'), 'utf8');

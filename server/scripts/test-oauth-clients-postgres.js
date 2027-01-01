@@ -556,7 +556,7 @@ async function main() {
     assert.match(deviceApprovalPage.body, /Public App/);
     assert.match(deviceApprovalPage.body, /CLI Workstation/);
     assert.match(deviceApprovalPage.body, /gateway:invoke/);
-    assert.doesNotMatch(deviceApprovalPage.body, /name="api_key_id"/);
+    assert.doesNotMatch(deviceApprovalPage.body, /name="api_key_id"|id="odApiKey"/);
     assert.match(deviceApprovalPage.body, /name="_csrf" value="test-csrf-token"/);
     const missingDeviceCsrf = await oauthCall('POST', '/oauth/device/authorize', {
       body: { user_code: deviceStart.body.user_code, decision: 'approve' },
@@ -575,33 +575,66 @@ async function main() {
     assert.equal(approvedDeviceAuthorization.device_name, 'CLI Workstation');
     assert.equal(approvedDeviceAuthorization.device_id, 'cli-workstation-01');
 
-    // 账户存在启用 Key 时，设备授权必须显式绑定本人 Key（用于模型路由）。
-    await pool.query("INSERT INTO api_keys (user_id, enabled, name) VALUES (1, TRUE, 'Work Key'), (2, TRUE, 'Foreign Key')");
-    const keyedStart = await oauthCall('POST', '/oauth/device/code', {
+    // 账户存在本人/他人启用 Key 时，设备授权也不渲染或绑定 Key，统一走账户级模型访问。
+    const insertedKeys = await pool.query(
+      "INSERT INTO api_keys (user_id, enabled, name) VALUES (1, TRUE, 'Work Key'), (2, TRUE, 'Foreign Key') RETURNING id, name"
+    );
+    const ownKeyId = insertedKeys.rows.find(row => row.name === 'Work Key').id;
+    const foreignKeyId = insertedKeys.rows.find(row => row.name === 'Foreign Key').id;
+    const startDevice = () => oauthCall('POST', '/oauth/device/code', {
       body: { client_id: publicId, scope: 'gateway:invoke' }, session: {},
     });
+    const approveDevice = (userCode, extra = {}) => oauthCall('POST', '/oauth/device/authorize', {
+      body: { user_code: userCode, decision: 'approve', _csrf: 'test-csrf-token', ...extra },
+      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    });
+
+    const keyedStart = await startDevice();
     const keyedPage = await oauthCall('GET', '/oauth/device', {
       query: { user_code: keyedStart.body.user_code }, session: { user: { id: 1, username: 'alice' } },
     });
-    assert.match(keyedPage.body, /name="api_key_id"/);
-    assert.match(keyedPage.body, /Work Key/);
-    assert.doesNotMatch(keyedPage.body, /Foreign Key/);
-    const missingKeyApproval = await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: keyedStart.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
-      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    assert.doesNotMatch(keyedPage.body, /name="api_key_id"|id="odApiKey"|Work Key|Foreign Key/);
+    const missingKeyApproval = await approveDevice(keyedStart.body.user_code);
+    assert.equal(missingKeyApproval.statusCode, 200);
+    assert.match(missingKeyApproval.body, /已批准设备授权/);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [keyedStart.body.user_code])).rows[0].api_key_id, null);
+
+    // 新设备 token 与 refresh 轮换后的 token 都不携带 api_key_id。
+    const keyedToken = await oauthCall('POST', '/oauth/token', {
+      body: { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: publicId, device_code: keyedStart.body.device_code },
+      session: {},
     });
-    assert.equal(missingKeyApproval.statusCode, 400);
-    const foreignKeyApproval = await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: keyedStart.body.user_code, decision: 'approve', api_key_id: '2', _csrf: 'test-csrf-token' },
-      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    assert.equal(keyedToken.statusCode, 200);
+    assert.equal(keyedToken.body.api_key_id, null);
+    const keyedAccessRow = (await pool.query('SELECT api_key_id, authorization_id FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(keyedToken.body.access_token)])).rows[0];
+    assert.equal(keyedAccessRow.api_key_id, null);
+    assert.ok(keyedAccessRow.authorization_id != null);
+    const keyedRefresh = await oauthCall('POST', '/oauth/token', {
+      body: { grant_type: 'refresh_token', client_id: publicId, refresh_token: keyedToken.body.refresh_token }, session: {},
     });
-    assert.equal(foreignKeyApproval.statusCode, 400);
-    const keyedApproval = await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: keyedStart.body.user_code, decision: 'approve', api_key_id: '1', _csrf: 'test-csrf-token' },
-      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    assert.equal(keyedRefresh.statusCode, 200);
+    assert.equal(keyedRefresh.body.api_key_id, null);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(keyedRefresh.body.access_token)])).rows[0].api_key_id, null);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(keyedRefresh.body.refresh_token)])).rows[0].api_key_id, null);
+
+    const revokedKeyedApp = await oauthCall('POST', '/oauth/authorizations/revoke', {
+      body: { id: `app:${keyedAccessRow.authorization_id}` },
     });
-    assert.equal(keyedApproval.statusCode, 200);
-    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [keyedStart.body.user_code])).rows[0].api_key_id, 1);
+    assert.equal(revokedKeyedApp.statusCode, 200);
+    assert.equal((await pool.query('SELECT revoked FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(keyedRefresh.body.access_token)])).rows[0].revoked, true);
+    const revokedKeyedRefresh = await oauthCall('POST', '/oauth/token', {
+      body: { grant_type: 'refresh_token', client_id: publicId, refresh_token: keyedRefresh.body.refresh_token }, session: {},
+    });
+    assert.equal(revokedKeyedRefresh.statusCode, 400);
+    assert.equal(revokedKeyedRefresh.body.error, 'invalid_grant');
+
+    // 旧缓存页面残留本人、他人或不存在的 Key 参数均被忽略。
+    for (const staleKeyId of [String(ownKeyId), String(foreignKeyId), '99999999']) {
+      const staleStart = await startDevice();
+      const staleApproval = await approveDevice(staleStart.body.user_code, { api_key_id: staleKeyId });
+      assert.equal(staleApproval.statusCode, 200);
+      assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [staleStart.body.user_code])).rows[0].api_key_id, null);
+    }
     assert.equal(deviceStored.device_code_hash, oauthClients.sha256Hex(deviceStart.body.device_code));
     assert.notEqual(deviceStored.device_code_hash, deviceStart.body.device_code);
 
@@ -622,6 +655,7 @@ async function main() {
     });
     assert.equal(tooFastDevice.body.error, 'slow_down');
     assert.equal((await pool.query('SELECT interval_seconds FROM oauth_device_codes WHERE device_code_hash = $1', [pollStored.device_code_hash])).rows[0].interval_seconds, 10);
+    // 历史遗留的绑定 Key 设备码（无 authorization_id、显式 api_key_id）仍按原逻辑透传。
     await pool.query("UPDATE oauth_device_codes SET last_polled_at = now() - interval '11 seconds', status = 'approved', user_id = 1, api_key_id = 1 WHERE device_code_hash = $1", [pollStored.device_code_hash]);
     const deviceToken = await oauthCall('POST', '/oauth/token', {
       body: { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: publicId, device_code: pollDeviceStart.body.device_code },
