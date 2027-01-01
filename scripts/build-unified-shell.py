@@ -51,7 +51,7 @@ for u in cs + as_:
 personal_all = [u.split('?')[0] for u in cs] + ['/js/provider-editor/logic.js', '/js/provider-editor/index.js']
 team_all = [u.split('?')[0] for u in as_]
 
-V = 'sidebar-footer-20270101a'
+V = 'upstream-glass-20270101c'
 
 
 def with_v(u, keep_vendor=True):
