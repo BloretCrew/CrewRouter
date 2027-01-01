@@ -217,6 +217,9 @@
     // 绝不能 innerHTML 重建（否则监听器全丢）。跨作用域切换时按 data-page 原地复用并仅更新缺失/跨作用域项。
     const aside = document.querySelector('.sidebar');
     const sc = tpls?.[currentScope];
+    // footer 上次挂载时已被移入 .business-sidebar-host，必须先摘下再移除旧外壳，否则会被一并删除
+    let footer = aside?.querySelector('.sidebar-footer') || null;
+    footer?.remove();
     if (aside && sc) {
       // 移除旧的 Blora 导航外壳，保留源 nav 与 footer
       aside.querySelector('.business-sidebar-host')?.remove();
@@ -241,7 +244,11 @@
 
     prepareStaticNavSource(null);
     const src = sourceNav();
-    const footer = document.querySelector('.sidebar .sidebar-footer');
+    if (!footer && sc?.sidebarFooterHtml) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = sc.sidebarFooterHtml.trim();
+      footer = tpl.content.firstElementChild;
+    }
 
     // 桌面导航（.business-sidebar-host 包裹 Blora 导航与 footer，隐藏数据源 nav 留在 aside 内）
     if (src) {
