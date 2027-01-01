@@ -78,8 +78,14 @@ async function main(){
   await check(`document.querySelector('#configToolSelectModal .config-tool-option').getAttribute('onclick')==="app.generateToolConfig('blora_agent')"`,'Blora Agent 排在第一位');
   await check(`(()=>{const img=document.querySelector('#configToolSelectModal .config-tool-option img');if(!img)return false;const r=img.getBoundingClientRect();return r.width<=32&&r.height<=32&&img.complete&&img.naturalWidth>0;})()`,'Blora Agent 图标');
   await check(`['kimi','hermes','qoder','zcode'].every(name=>{const img=document.querySelector('#configToolSelectModal img[src="/icons/harness/'+name+'.png"]');return img&&img.complete&&img.naturalWidth>0;})`,'新图标加载');
-  assert.ok(await cdp.click(`#configToolSelectModal button[onclick="app.generateToolConfig('blora_agent')"]`),'选择 Blora Agent');await sleep(500);
-  await check(`document.getElementById('configToolSelectModal').getAttribute('data-cfg-page')==='output'&&document.getElementById('configOutputDesc').textContent.includes('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter')&&document.getElementById('configManualDetails').hidden&&document.getElementById('configCopyButton').hidden`,'Blora Agent 提示');
+  assert.ok(await cdp.click(`#configToolSelectModal button[onclick="app.generateToolConfig('blora_agent')"]`),'选择 Blora Agent');
+  await waitFor(`document.getElementById('configToolSelectModal').getAttribute('data-cfg-page')==='blora'`,'Blora Agent 子页');await sleep(350);
+  await check(`(()=>{const s=document.getElementById('bloraConnectMode');return (s.value||s.getAttribute('value'))==='desktop'&&!document.getElementById('bloraPaneDesktop').hidden&&document.getElementById('bloraPaneTui').hidden&&document.getElementById('bloraPaneWeb').hidden&&!!document.getElementById('bloraDesktopServer').textContent.trim();})()`,'Blora Agent 默认 Desktop 页');
+  for(const mode of ['tui','web']){
+    await cdp.evaluate(`app._setBloraConnectMode('${mode}')`);await sleep(150);
+    await check(`!document.getElementById('bloraPane${mode==='tui'?'Tui':'Web'}').hidden&&document.getElementById('bloraPane${mode==='tui'?'Tui':'Web'}').textContent.includes('/connect')&&document.getElementById('bloraPaneDesktop').hidden`,'Blora Agent 切换到 '+mode);
+  }
+  await cdp.evaluate(`app._setBloraConnectMode('desktop')`);await sleep(150);
   await cdp.key('Escape');await sleep(450);
   await waitFor(`document.getElementById('configToolSelectModal').hasAttribute('open')&&document.getElementById('configToolSelectModal').getAttribute('data-cfg-page')==='list'`,'Escape 返回列表且不关闭弹窗');
   await cdp.evaluate(`document.querySelector('#configToolSelectModal button[onclick="app.showCcSwitchSubmenu()"]').scrollIntoView({block:'center',behavior:'instant'})`);await sleep(200);

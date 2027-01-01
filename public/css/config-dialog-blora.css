@@ -6,6 +6,7 @@
 
 #configToolSelectModal[data-cfg-page="list"] { --cfg-dialog-width: 840px; }
 #configToolSelectModal[data-cfg-page="output"] { --cfg-dialog-width: 680px; }
+#configToolSelectModal[data-cfg-page="blora"] { --cfg-dialog-width: 600px; }
 #configToolSelectModal[data-cfg-page="ccswitch"] { --cfg-dialog-width: 640px; }
 #configToolSelectModal[data-cfg-page="ccswitch-result"] { --cfg-dialog-width: 540px; }
 
@@ -455,6 +456,102 @@
 
 .config-output-mode blora-segmented {
   width: min(100%, 20rem);
+}
+
+#bloraConnectMode {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#bloraConnectMode > .blora-segmented {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#bloraConnectMode .blora-segmented__item {
+  flex: 1 1 0;
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.blora-connect-card .blora-connect-server,
+.blora-connect-server-row .blora-connect-server {
+  font-family: var(--blora-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  color: var(--lg-fg);
+  word-break: break-all;
+}
+
+.blora-connect-server-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.blora-connect-server-label {
+  color: var(--lg-fg-secondary);
+}
+
+.blora-connect-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--lg-radius-field, 10px);
+  background: var(--lg-group-bg);
+  border: 1px solid oklch(0.5 0 0 / 0.1);
+}
+
+.blora-connect-cmd > code {
+  min-width: 0;
+  overflow-x: auto;
+  font-family: var(--blora-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 14px;
+  color: var(--lg-fg);
+  white-space: nowrap;
+}
+
+.blora-connect-cmd > .blora-button {
+  flex: 0 0 auto;
+}
+
+.blora-connect-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--lg-fg-secondary);
+}
+
+.blora-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.blora-connect-fallback {
+  font-size: 12.5px;
+  color: var(--lg-fg-secondary);
+}
+
+.blora-connect-fallback > summary {
+  cursor: pointer;
+  user-select: none;
+  padding-block: 4px;
+}
+
+.blora-connect-fallback-body {
+  display: grid;
+  gap: 10px;
+  padding-top: 8px;
 }
 
 .cfg-warning-banner {

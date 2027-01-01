@@ -83,7 +83,7 @@
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
   <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
   <link rel="stylesheet" href="/css/masking-panel.css?v=settings-liquid-20261231a">
-  <link rel="stylesheet" href="/css/config-dialog-blora.css?v=client-config-wizard-20261231a">
+  <link rel="stylesheet" href="/css/config-dialog-blora.css?v=blora-connect-wizard-20270101a">
   <link rel="stylesheet" href="/css/stats-blora.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=stats-motion-20261223b">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
@@ -2805,11 +2805,11 @@
       <section class="cfg-tool-group" data-cfg-group>
         <h4 class="cfg-group-title"><span data-i18n="命令行与终端工具">命令行与终端工具</span></h4>
         <div class="config-tool-list config-tool-grid">
-          <button type="button" class="config-tool-option" data-keywords="blora agent connect /connect 连接 crewrouter" onclick="app.generateToolConfig('blora_agent')">
+          <button type="button" class="config-tool-option" data-keywords="blora agent desktop tui web connect /connect 连接 crewrouter" onclick="app.generateToolConfig('blora_agent')">
             <img src="/icons/harness/blora-agent.png" alt="Blora Agent" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">Blora Agent</span>
-              <span class="config-tool-option-path">Web/TUI · /connect</span>
+              <span class="config-tool-option-path">Desktop · TUI · Web</span>
             </span>
           </button>
           <button type="button" class="config-tool-option" data-keywords="claude code anthropic settings.json" onclick="app.generateToolConfig('claude')">
@@ -2996,6 +2996,76 @@
         </div>
       </section>
 
+      <section class="cfg-page" data-cfg-page-panel="blora" aria-label="Blora Agent 连接" hidden>
+        <div class="cfg-stack">
+          <div class="blora-connect-segmented-wrap">
+            <blora-segmented id="bloraConnectMode" value="desktop" aria-label="连接方式" data-i18n-aria-label="连接方式">
+              <blora-segment value="desktop" label="Desktop"></blora-segment>
+              <blora-segment value="tui" label="TUI"></blora-segment>
+              <blora-segment value="web" label="Web"></blora-segment>
+            </blora-segmented>
+          </div>
+
+          <div id="bloraPaneDesktop" class="blora-connect-pane cfg-stack" data-blora-pane="desktop">
+            <p class="cfg-lead" data-i18n="一键拉起本机 Blora Agent Desktop，通过浏览器 OAuth 授权完成模型与远程连接接入，无需手动复制 API Key。">一键拉起本机 Blora Agent Desktop，通过浏览器 OAuth 授权完成模型与远程连接接入，无需手动复制 API Key。</p>
+            <section class="cfg-card blora-connect-card">
+              <p class="cfg-card-title" data-i18n="目标 CrewRouter 服务">目标 CrewRouter 服务</p>
+              <code id="bloraDesktopServer" class="blora-connect-server"></code>
+              <p class="desktop-config-notice" data-i18n="将唤起 Blora Agent Desktop 并打开浏览器授权页，确认授权后自动完成添加。">将唤起 Blora Agent Desktop 并打开浏览器授权页，确认授权后自动完成添加。</p>
+            </section>
+            <div class="blora-connect-actions">
+              <button id="bloraDesktopLaunchBtn" type="button" class="blora-button" data-variant="primary" onclick="app.launchBloraDesktopConnect()"><span data-i18n="拉起 Blora Agent Desktop 并连接">拉起 Blora Agent Desktop 并连接</span></button>
+            </div>
+            <output id="bloraDesktopStatus" class="desktop-config-status" role="status" aria-live="polite"></output>
+            <details class="blora-connect-fallback" id="bloraDesktopFallback">
+              <summary data-i18n="无法唤起？查看手动连接方式">无法唤起？查看手动连接方式</summary>
+              <div class="blora-connect-fallback-body">
+                <p class="cfg-lead" data-i18n="桌面一键拉起需要本机安装并运行支持 blora:// 协议的 Blora Agent Desktop。未安装或版本过旧时，可在本机终端执行以下命令完成 OAuth 登录：">桌面一键拉起需要本机安装并运行支持 blora:// 协议的 Blora Agent Desktop。未安装或版本过旧时，可在本机终端执行以下命令完成 OAuth 登录：</p>
+                <div class="blora-connect-cmd">
+                  <code id="bloraDesktopCliCmd"></code>
+                  <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.copyBloraConnectCommand('cli', this)"><span data-i18n="复制">复制</span></button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div id="bloraPaneTui" class="blora-connect-pane cfg-stack" data-blora-pane="tui" hidden>
+            <p class="cfg-lead" data-i18n="在 Blora Agent 终端界面（TUI）中使用 /connect 命令打开连接向导：">在 Blora Agent 终端界面（TUI）中使用 /connect 命令打开连接向导：</p>
+            <div class="blora-connect-cmd">
+              <code>/connect</code>
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.copyBloraConnectCommand('connect', this)"><span data-i18n="复制">复制</span></button>
+            </div>
+            <ol class="blora-connect-steps">
+              <li data-i18n="在本机终端运行 blora 进入 TUI 界面。">在本机终端运行 blora 进入 TUI 界面。</li>
+              <li data-i18n="输入 /connect 回车，打开 CrewRouter 连接向导。">输入 /connect 回车，打开 CrewRouter 连接向导。</li>
+              <li data-i18n="在「模型」标签选择「登录」完成 OAuth 授权即可启用模型；如需远程连接本机，可在「远程」标签登录或用下方服务器地址与配对码配对。">在「模型」标签选择「登录」完成 OAuth 授权即可启用模型；如需远程连接本机，可在「远程」标签登录或用下方服务器地址与配对码配对。</li>
+            </ol>
+            <div class="blora-connect-server-row">
+              <span class="blora-connect-server-label" data-i18n="当前服务器地址">当前服务器地址</span>
+              <code class="blora-connect-server" data-blora-server></code>
+            </div>
+          </div>
+
+          <div id="bloraPaneWeb" class="blora-connect-pane cfg-stack" data-blora-pane="web" hidden>
+            <p class="cfg-lead" data-i18n="在 Blora Agent Web 的本地会话输入框中使用 /connect 命令：">在 Blora Agent Web 的本地会话输入框中使用 /connect 命令：</p>
+            <div class="blora-connect-cmd">
+              <code>/connect</code>
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.copyBloraConnectCommand('connect', this)"><span data-i18n="复制">复制</span></button>
+            </div>
+            <ol class="blora-connect-steps">
+              <li data-i18n="打开 Blora Agent Web，切换到本地（本机电脑）Chat 会话。">打开 Blora Agent Web，切换到本地（本机电脑）Chat 会话。</li>
+              <li data-i18n="在输入框输入 /connect 发送；也可输入 /connect 空格加服务器地址来指定实例。">在输入框输入 /connect 发送；也可输入 /connect 空格加服务器地址来指定实例。</li>
+              <li data-i18n="在回复消息中点击授权链接并在浏览器确认验证码，授权完成后自动启用模型并接入远程连接器。">在回复消息中点击授权链接并在浏览器确认验证码，授权完成后自动启用模型并接入远程连接器。</li>
+            </ol>
+            <p class="cfg-lead" data-i18n="提示：Web 的 /connect 需要较新版本的 Blora Agent；若提示「暂不支持该命令」，请先升级 Blora Agent 或改用终端登录。">提示：Web 的 /connect 需要较新版本的 Blora Agent；若提示「暂不支持该命令」，请先升级 Blora Agent 或改用终端登录。</p>
+            <div class="blora-connect-server-row">
+              <span class="blora-connect-server-label" data-i18n="当前服务器地址">当前服务器地址</span>
+              <code class="blora-connect-server" data-blora-server></code>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="cfg-page" data-cfg-page-panel="ccswitch" aria-label="CC Switch 一键导入" hidden>
         <div class="cfg-stack">
           <p class="cfg-lead"><span data-i18n="选择要导入的目标应用，将生成 ccswitch:// 深链接并尝试唤起 CC Switch。">选择要导入的目标应用，将生成 ccswitch:// 深链接并尝试唤起 CC Switch。</span></p>
@@ -3073,6 +3143,12 @@
         <div class="cfg-dialog-actions-end">
           <button id="desktopConfigWriteButton" type="button" class="blora-button" onclick="app.writeDesktopClientConfig()" data-variant="primary" hidden><span data-i18n="写入配置">写入配置</span></button>
           <button id="configCopyButton" type="button" class="blora-button" onclick="app.copyConfigOutput()" data-variant="primary"><span data-i18n="复制配置">复制配置</span></button>
+        </div>
+      </div>
+      <div class="cfg-dialog-actions cfg-dialog-actions--split" data-cfg-footer-page="blora" hidden>
+        <button type="button" class="blora-button" data-variant="ghost" onclick="app.backToConfigToolSelect()"><span data-i18n="← 更换工具">← 更换工具</span></button>
+        <div class="cfg-dialog-actions-end">
+          <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="关闭">关闭</span></button>
         </div>
       </div>
       <div class="cfg-dialog-actions cfg-dialog-actions--split" data-cfg-footer-page="ccswitch" hidden>
@@ -3233,7 +3309,7 @@
   <script src="/js/app/api-keys-04-members.js?v=github-oidc-per-key-20261227" defer></script>
   <script src="/js/app/api-keys-05-inline-rename.js?v=github-oidc-per-key-20261227" defer></script>
   <script src="/js/app/api-keys-06-governance.js?v=gateway-console-1" defer></script>
-  <script src="/js/app/client-config.js?v=client-config-wizard-20261231a" defer></script>
+  <script src="/js/app/client-config.js?v=blora-connect-wizard-20270101a" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210" defer></script>
   <script src="/js/app/stats-01-overview.js?v=stats-perf-20261226a" defer></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=model-series-icons-20261219d" defer></script>

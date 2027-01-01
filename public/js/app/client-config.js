@@ -29,9 +29,13 @@
         this._desktopClientConfig = null;
         this._configOutput = null;
         this._configOutputMode = '';
+        this._bloraConnect = null;
+        if (this._bloraLaunchTimer) { clearTimeout(this._bloraLaunchTimer); this._bloraLaunchTimer = null; }
         this._ccSwitchDeepLink = '';
         document.getElementById('configOutputContent').value = '';
         document.getElementById('configShellContent').value = '';
+        this._bloraConnect = null;
+        if (this._bloraLaunchTimer) { clearTimeout(this._bloraLaunchTimer); this._bloraLaunchTimer = null; }
         const linkEl = document.getElementById('ccSwitchResultLink');
         if (linkEl) linkEl.value = '';
         this._goConfigWizardPage('list', { immediate: true });
@@ -48,7 +52,7 @@
     _goConfigWizardPage(page, { title, direction = 'next', immediate = false } = {}) {
       const modal = document.getElementById('configToolSelectModal');
       if (!modal) return;
-      const pages = ['list', 'output', 'ccswitch', 'ccswitch-result'];
+      const pages = ['list', 'output', 'blora', 'ccswitch', 'ccswitch-result'];
       if (!pages.includes(page)) page = 'list';
 
       const prevPanel = modal.querySelector('[data-cfg-page-panel]:not([hidden])');
@@ -118,7 +122,7 @@
     _goConfigWizardBack() {
       const page = document.getElementById('configToolSelectModal')?.getAttribute('data-cfg-page');
       if (page === 'ccswitch-result') this.showCcSwitchSubmenu({ direction: 'back' });
-      else if (page === 'output' || page === 'ccswitch') this.backToConfigToolSelect();
+      else if (page === 'output' || page === 'ccswitch' || page === 'blora') this.backToConfigToolSelect();
     },
 
     _handleToolIconError(img) {
@@ -210,22 +214,36 @@
       const modal = document.getElementById('configToolSelectModal');
       this._ensureConfigWizardBound(modal);
       if (tool === 'blora_agent') {
-        this._configOutput = { content: '', shell: '', hasShell: false, path: '' };
-        this._configOutputMode = '';
-        this._desktopClientConfig = null;
-        document.getElementById('configOutputDesc').textContent = t('在 Web/TUI 界面使用 /connect 命令来连接 CrewRouter');
-        document.getElementById('configOutputContent').value = '';
-        document.getElementById('configShellContent').value = '';
-        document.getElementById('desktopConfigWrite').hidden = true;
-        document.getElementById('desktopConfigStatus').textContent = '';
-        document.getElementById('configOutputModeWrap').hidden = true;
-        document.getElementById('configOutputMetaBar').hidden = true;
-        document.getElementById('configManualDetails').hidden = true;
-        document.getElementById('configManualCopy').hidden = true;
-        document.getElementById('configCopyButton').hidden = true;
-        document.getElementById('desktopConfigWriteButton').hidden = true;
-        this.showModal('configToolSelectModal');
-        this._goConfigWizardPage('output', { title: t('Blora Agent 连接') });
+        const bloraRequest = this._configRequestId = (this._configRequestId || 0) + 1;
+        try {
+          const res = await fetch(`/api/user/api-keys/${keyId}/config`);
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            alert(err.error || t('生成配置失败'));
+            return;
+          }
+          const data = await res.json();
+          if (bloraRequest !== this._configRequestId) return;
+          let serverOrigin = window.location.origin;
+          try { serverOrigin = new URL(data?.env?.ANTHROPIC_BASE_URL || serverOrigin).origin; } catch { /* 保留当前源站 */ }
+          this._bloraConnect = {
+            serverOrigin,
+            deepLink: `blora://connect?server=${encodeURIComponent(serverOrigin)}`,
+            cliCommand: `blora connect login --server ${serverOrigin}`,
+          };
+          document.getElementById('bloraDesktopServer').textContent = serverOrigin;
+          document.querySelectorAll('[data-blora-server]').forEach((el) => { el.textContent = serverOrigin; });
+          document.getElementById('bloraDesktopCliCmd').textContent = this._bloraConnect.cliCommand;
+          document.getElementById('bloraDesktopStatus').textContent = '';
+          document.getElementById('bloraDesktopFallback').open = false;
+          this._bindBloraConnectMode();
+          this._goConfigWizardPage('blora', { title: t('Blora Agent 连接') });
+          this._setBloraConnectMode('desktop');
+          this.showModal('configToolSelectModal');
+          requestAnimationFrame(() => this._syncBloraSegmentedIndicator());
+        } catch (e) {
+          if (bloraRequest === this._configRequestId) alert(t('生成配置失败'));
+        }
         return;
       }
       const configRequest = this._configRequestId = (this._configRequestId || 0) + 1;
@@ -350,6 +368,93 @@
         const span = btn.querySelector('span') || btn;
         span.textContent = label;
       }
+    },
+
+    _bindBloraConnectMode() {
+      const seg = document.getElementById('bloraConnectMode');
+      if (!seg || seg._bloraConnectModeBound) return;
+      seg._bloraConnectModeBound = true;
+      seg.addEventListener('blora-change', (e) => {
+        const value = e.detail?.value || seg.value;
+        if (value) this._setBloraConnectMode(value);
+      });
+    },
+
+    _setBloraConnectMode(mode) {
+      const next = ['desktop', 'tui', 'web'].includes(mode) ? mode : 'desktop';
+      const panes = { desktop: 'bloraPaneDesktop', tui: 'bloraPaneTui', web: 'bloraPaneWeb' };
+      for (const [key, id] of Object.entries(panes)) {
+        const pane = document.getElementById(id);
+        if (pane) pane.hidden = key !== next;
+      }
+      const seg = document.getElementById('bloraConnectMode');
+      if (seg && seg.value !== next) seg.value = next;
+      requestAnimationFrame(() => this._syncBloraSegmentedIndicator());
+    },
+
+    _syncBloraSegmentedIndicator(attempt = 0) {
+      const modal = document.getElementById('configToolSelectModal');
+      if (!modal?.hasAttribute('open')) return;
+      const track = document.querySelector('#bloraConnectMode > .blora-segmented');
+      const active = track?.querySelector('.blora-segmented__item[data-active]');
+      if (!track || !active || !track.offsetWidth) return;
+      // 弹窗打开/重挂载期间有 scale 过渡，等布局宽度与渲染宽度一致后再写指示器。
+      if (Math.abs(active.getBoundingClientRect().width - active.offsetWidth) > 1 && attempt < 90) {
+        requestAnimationFrame(() => this._syncBloraSegmentedIndicator(attempt + 1));
+        return;
+      }
+      const indicator = track.querySelector(':scope > .blora-segmented__indicator');
+      if (indicator) {
+        indicator.style.left = `${active.offsetLeft}px`;
+        indicator.style.width = `${active.offsetWidth}px`;
+      }
+      if (window.CrewRouterLiquid?.updateIndicators) window.CrewRouterLiquid.updateIndicators(track);
+      else window.CrewRouterLiquid?.requestScan?.(modal);
+    },
+
+    launchBloraDesktopConnect() {
+      const config = this._bloraConnect;
+      if (!config?.deepLink) return;
+      const status = document.getElementById('bloraDesktopStatus');
+      if (status) status.textContent = t('正在调起 Blora Agent Desktop，请在弹出的系统确认框中允许打开…');
+      this.showToast(t('正在调起 Blora Agent Desktop...'), 'info');
+      window.location.href = config.deepLink;
+      if (this._bloraLaunchTimer) clearTimeout(this._bloraLaunchTimer);
+      this._bloraLaunchTimer = setTimeout(() => {
+        this._bloraLaunchTimer = null;
+        const modal = document.getElementById('configToolSelectModal');
+        if (!modal?.hasAttribute('open') || this._bloraConnect !== config) return;
+        if (status) status.textContent = t('若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。');
+      }, 1600);
+    },
+
+    copyBloraConnectCommand(kind, buttonEl) {
+      const text = kind === 'cli' ? (this._bloraConnect?.cliCommand || '') : '/connect';
+      if (!text) return;
+      const doCopy = async () => {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      };
+      const btn = buttonEl || (typeof event !== 'undefined' ? event?.target?.closest?.('button') : null);
+      doCopy().then((ok) => {
+        if (ok && btn) {
+          const span = btn.querySelector('span') || btn;
+          span.textContent = t('已复制 ✓');
+          setTimeout(() => { span.textContent = t('复制'); }, 2000);
+        } else if (ok) {
+          this.showToast(t('已复制到剪贴板'), 'success');
+        }
+      }).catch(() => {});
     },
 
     async writeDesktopClientConfig() {
