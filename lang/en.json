@@ -5583,6 +5583,7 @@
   "最近命中": "Last hit",
   "最近 5 分钟内无请求": "No requests in the last 5 minutes",
   "展开其余 {count} 条（共 {total} 条）": "Show remaining {count} ({total} total)",
+  "展开剩下 {count} 个自动路由": "Expand remaining {count} auto routes",
   "通知记录": "Notifications",
   "查看通知记录": "View notifications",
   "计费数据": "Billing data",

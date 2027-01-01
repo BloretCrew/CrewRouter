@@ -261,6 +261,7 @@
           </div>
           <div class="ml-auto-route-content">
             <div id="autoRouteGrid" class="ml-auto-route-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ml-card-min,264px),1fr));gap:12px;padding-inline:4px;"></div>
+            <div id="autoRouteFooter" class="ml-auto-route-footer" style="display:none;justify-content:center;padding-top:12px;"></div>
             <div id="autoRouteEmpty" class="ml-auto-route-empty" style="display:none;padding:24px 16px;border:1px dashed var(--lg-glass-border);border-radius:16px;color:var(--lg-fg-secondary);text-align:center;"></div>
           </div>
         </section>`;
@@ -278,6 +279,81 @@
       quotaSection.insertAdjacentElement('afterend', section);
       window.FluentIcons?.mount?.(section);
       return section;
+    },
+
+    toggleAutoRouteExpanded() {
+      this._autoRouteExpanded = !this._autoRouteExpanded;
+      this._renderAutoRouteSection();
+    },
+
+    // 卡片顺序沿用后端分组排序（常用/最近使用组合在前），单行容量由网格宽度决定
+    _autoRouteRowCapacity(grid) {
+      if (!grid) return 4;
+      const rect = typeof grid.getBoundingClientRect === 'function' ? grid.getBoundingClientRect() : null;
+      const width = grid.clientWidth || rect?.width || grid.parentElement?.clientWidth || 0;
+      if (!width) return 4;
+      const win = grid.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      const styles = win?.getComputedStyle ? win.getComputedStyle(grid) : null;
+      const cardMin = parseFloat(styles?.getPropertyValue?.('--ml-card-min')) || 264;
+      const gap = parseFloat(styles?.columnGap || styles?.gap) || 12;
+      const padX = (parseFloat(styles?.paddingLeft) || 0) + (parseFloat(styles?.paddingRight) || 0);
+      const innerWidth = Math.max(cardMin, width - padX);
+      return Math.max(1, Math.floor((innerWidth + gap) / (cardMin + gap)));
+    },
+
+    _bindAutoRouteGridResize(grid) {
+      if (typeof ResizeObserver !== 'function' || !grid) return;
+      if (this._autoRouteGridResizeObserver && this._autoRouteResizeTarget === grid) return;
+      this._autoRouteGridResizeObserver?.disconnect?.();
+      const observer = new ResizeObserver(() => {
+        if (grid.style?.display === 'none') return;
+        if (this._autoRouteRowCapacity(grid) !== this._autoRouteLastCapacity) {
+          this._renderAutoRouteSection();
+        }
+      });
+      observer.observe(grid);
+      this._autoRouteGridResizeObserver = observer;
+      this._autoRouteResizeTarget = grid;
+    },
+
+    _ensureAutoRouteFooter(grid) {
+      if (!grid?.parentNode) return null;
+      let footer = document.getElementById('autoRouteFooter');
+      if (footer && footer.parentNode === grid.parentNode) return footer;
+      if (!footer && typeof document.createElement === 'function') {
+        footer = document.createElement('div');
+        footer.id = 'autoRouteFooter';
+        footer.className = 'ml-auto-route-footer';
+        footer.style.cssText = 'display:none;justify-content:center;padding-top:12px;';
+      }
+      if (!footer) return null;
+      if (typeof grid.insertAdjacentElement === 'function') grid.insertAdjacentElement('afterend', footer);
+      else if (typeof grid.parentNode.appendChild === 'function') grid.parentNode.appendChild(footer);
+      else if (typeof grid.parentNode.insertBefore === 'function') grid.parentNode.insertBefore(footer, null);
+      return footer;
+    },
+
+    _renderAutoRouteFooter(grid, totalCount, collapsedLimit) {
+      const footer = this._ensureAutoRouteFooter(grid);
+      if (!footer) return;
+      const hiddenCount = Math.max(0, totalCount - collapsedLimit);
+      if (!hiddenCount) {
+        footer.style.display = 'none';
+        footer.innerHTML = '';
+        footer._mlAutoRouteFooterHtml = '';
+        return;
+      }
+      const expanded = !!this._autoRouteExpanded;
+      const label = expanded
+        ? t('收起')
+        : t('展开剩下 {count} 个自动路由', { count: hiddenCount });
+      const html = `<button type="button" class="blora-button ml-auto-route-expand-btn" data-variant="ghost" data-size="sm" aria-expanded="${expanded}" onclick="app.toggleAutoRouteExpanded()">${escapeHtml(label)}</button>`;
+      footer.style.display = 'flex';
+      if (footer._mlAutoRouteFooterHtml !== html) {
+        footer.innerHTML = html;
+        footer._mlAutoRouteFooterHtml = html;
+        window.FluentIcons?.mount?.(footer);
+      }
     },
 
     _renderAutoRouteSection() {
@@ -313,6 +389,12 @@
       const currentModel = this._libraryCurrentModel;
 
       if (grid) grid.style.display = models.length ? 'grid' : 'none';
+      const visibleLimit = models.length ? Math.min(models.length, this._autoRouteRowCapacity(grid)) : 0;
+      this._autoRouteLastCapacity = visibleLimit;
+      const expanded = !!this._autoRouteExpanded;
+      const visibleModels = expanded ? models : models.slice(0, visibleLimit);
+      if (grid) this._bindAutoRouteGridResize(grid);
+      this._renderAutoRouteFooter(grid, models.length, visibleLimit);
       if (emptyEl) {
         emptyEl.style.display = models.length ? 'none' : 'block';
         if (!models.length) {
@@ -331,24 +413,24 @@
         }
       }
 
-      if (grid && models.length) {
+      if (grid && visibleModels.length) {
         const opts = { showProvider: false };
         const cardSig = this._mlCardSig
           ? (m) => this._mlCardSig(m, team, currentModel, false, opts)
           : (m) => JSON.stringify(m);
         if (typeof this._mlReconcileList === 'function' && typeof grid.insertBefore === 'function') {
-          const specs = models.map(m => ({
+          const specs = visibleModels.map(m => ({
             key: `m:${m.model_id || m.id}`,
             sig: cardSig(m),
             html: () => this._renderModelLibraryItem(m, team, currentModel, false, opts)
           }));
           this._mlReconcileList(grid, specs);
         } else if (typeof setHTML === 'function') {
-          setHTML(grid, models.map(m => this._renderModelLibraryItem(m, team, currentModel, false, opts)).join(''));
+          setHTML(grid, visibleModels.map(m => this._renderModelLibraryItem(m, team, currentModel, false, opts)).join(''));
         }
         grid.querySelectorAll?.('.library-drag-handle').forEach(el => el.remove());
         this._scheduleIdleMultiplierBubbles?.();
-        this._loadModelUptimeForIds?.(models.map(m => m.model_id || m.id));
+        this._loadModelUptimeForIds?.(visibleModels.map(m => m.model_id || m.id));
         this.refreshModelTestResults?.();
       }
     },

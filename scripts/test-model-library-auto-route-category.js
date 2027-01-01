@@ -32,6 +32,8 @@ function createNode(id) {
     querySelector() { return null; },
     querySelectorAll() { return []; },
     insertBefore() {}, remove() {},
+    appendChild(child) { child.parentNode = this; this.children.push(child); },
+    insertAdjacentElement(pos, el) { el.parentNode = this.parentNode || body; },
   };
 }
 
@@ -48,6 +50,11 @@ function buildApp({ includeStaticSection = true } = {}) {
   register(createNode('modelLibraryCount'));
   const body = createNode('body');
   byId.get('providerQuotaSection').parentNode = body;
+  const autoContent = createNode('autoRouteContent');
+  autoContent.parentNode = byId.get('autoRouteSection');
+  for (const id of ['autoRouteGrid', 'autoRouteEmpty']) {
+    if (byId.get(id)) byId.get(id).parentNode = autoContent;
+  }
   byId.get('providerQuotaSection').insertAdjacentElement = (_pos, el) => {
     body._insertedAfterQuota = el;
     for (const match of el._childIds || []) byId.set(match.id, match);
@@ -61,6 +68,11 @@ function buildApp({ includeStaticSection = true } = {}) {
       getElementById: id => byId.get(id) || null,
       createElement: tag => {
         const el = createNode('');
+        let nodeId = '';
+        Object.defineProperty(el, 'id', {
+          get() { return nodeId; },
+          set(v) { nodeId = v; if (v) byId.set(v, el); },
+        });
         let html = '';
         Object.defineProperty(el, 'innerHTML', {
           get() { return html; },
@@ -84,7 +96,7 @@ function buildApp({ includeStaticSection = true } = {}) {
       },
       querySelectorAll: () => [],
     },
-    t: k => k,
+    t: (k, vars) => String(k).replace(/\{(\w+)\}/g, (_, n) => (vars && vars[n] != null ? String(vars[n]) : `{${n}}`)),
     escapeHtml: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     setHTML(el, html) { el.innerHTML = html; },
     renderProviderNameTag: name => String(name || ''),
@@ -242,6 +254,55 @@ function buildApp({ includeStaticSection = true } = {}) {
   assert.ok(mergeHtml.includes('ml-model-info-tip') && mergeHtml.includes('模型调用名'), '合并卡片提供详情气泡内容');
   const regularUnmatchedHtml = app._renderModelLibraryItem({ ...regularModel, name: 'kimi-k3.2-flash' }, team, null, false, opts);
   assert.ok(!regularUnmatchedHtml.includes('ml-model-name-wrap is-matched'), '普通未匹配模型卡保持原样不强行加虚线');
+}
+
+// 7. 自动路由默认只展示当前宽度单行放得下的最近使用卡片，剩余通过按钮展开
+{
+  const { app, byId, models, context } = buildApp();
+  const extra = Array.from({ length: 5 }, (_, i) => ({
+    ...models[0], model_id: `virtual/auto-extra-${i}`, id: `virtual/auto-extra-${i}`, name: `自动组合·额外${i + 1}`,
+  }));
+  app._autoRouteProvider = { ...app._autoRouteProvider, models: [...models, ...extra] };
+  const grid = byId.get('autoRouteGrid');
+  // 宽 1380px、卡片最小宽 264px、间距 12px → 单行 5 列
+  grid.clientWidth = 1380;
+  app._autoRouteRowCapacity = app._autoRouteRowCapacity.bind(app);
+  const origGetComputedStyle = context.window.getComputedStyle;
+  context.window.getComputedStyle = () => ({
+    getPropertyValue: name => (name === '--ml-card-min' ? '264px' : ''),
+    columnGap: '12px',
+    gap: '12px',
+  });
+  try {
+    app._renderAutoRouteSection();
+    assert.equal(app._autoRouteRowCapacity(grid), 5, '1380px 宽度下单行容量为 5 个卡片');
+    let html = grid.innerHTML;
+    assert.equal((html.match(/ml-model-detail-card/g) || []).length, 5, '收起态只渲染 5 张卡片');
+    assert.ok(html.includes('自动组合·额外2') && !html.includes('自动组合·额外3'), '优先展示靠前的最近使用卡片');
+    const footer = byId.get('autoRouteFooter') || (() => {
+      throw new Error('展开按钮容器应已挂载');
+    })();
+    assert.equal(footer.style.display, 'flex');
+    assert.ok(footer.innerHTML.includes('展开剩下 3 个自动路由'), `展开按钮文案正确，实际：${footer.innerHTML}`);
+    assert.ok(footer.innerHTML.includes('aria-expanded="false"'));
+
+    app.toggleAutoRouteExpanded();
+    html = grid.innerHTML;
+    assert.equal((html.match(/ml-model-detail-card/g) || []).length, 8, '展开后渲染全部 8 张卡片');
+    assert.ok(footer.innerHTML.includes('收起') && footer.innerHTML.includes('aria-expanded="true"'), '展开后按钮变为收起');
+
+    app.toggleAutoRouteExpanded();
+    assert.equal((grid.innerHTML.match(/ml-model-detail-card/g) || []).length, 5, '收起后恢复单行 5 张卡片');
+
+    // 宽度变化为单行 8 个卡片时，按钮隐藏并展示全部
+    grid.clientWidth = 2210;
+    app._renderAutoRouteSection();
+    assert.equal(app._autoRouteRowCapacity(grid), 8, '2210px 宽度下单行容量为 8');
+    assert.equal((grid.innerHTML.match(/ml-model-detail-card/g) || []).length, 8);
+    assert.equal(footer.style.display, 'none', '单行能全部放下时不显示展开按钮');
+  } finally {
+    context.window.getComputedStyle = origGetComputedStyle;
+  }
 }
 
 console.log('model-library auto-route category regression: passed');
