@@ -6601,5 +6601,13 @@
   "提示：Web 的 /connect 需要较新版本的 Blora Agent；若提示「暂不支持该命令」，请先升级 Blora Agent 或改用终端登录。": "提示：Web 的 /connect 需要较新版本的 Blora Agent；若提示「暂不支持该命令」，请先升级 Blora Agent 或改用终端登录。",
   "正在调起 Blora Agent Desktop，请在弹出的系统确认框中允许打开…": "正在调起 Blora Agent Desktop，请在弹出的系统确认框中允许打开…",
   "正在调起 Blora Agent Desktop...": "正在调起 Blora Agent Desktop...",
-  "若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。": "若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。"
+  "若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。": "若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。",
+  "调用格式": "调用格式",
+  "调用地址": "调用地址",
+  "配置客户端": "配置客户端",
+  "复制调用地址": "复制调用地址",
+  "复制示例": "复制示例",
+  "出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。": "出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。",
+  "API 密钥已创建": "API 密钥已创建",
+  "我已保存": "我已保存"
 }

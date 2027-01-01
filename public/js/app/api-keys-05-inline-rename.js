@@ -517,7 +517,7 @@
         if (res.ok) {
           this.closeModals();
           this.loadApiKeys();
-          if (data.key) this.showCreatedApiKey(data.key);
+          if (data.key) this.showCreatedApiKey(data.key, data);
           if (data.github_oidc_enabled) this.showToast(t('已开启 GitHub Actions 免密调用，可在 Key「选项」中复制 workflow 示例'), 'info');
         } else {
           alert(t('创建失败: ') + (data.error || t('未知错误')));
@@ -527,10 +527,154 @@
       }
     },
 
-    showCreatedApiKey(key) {
+    showCreatedApiKey(key, meta = {}) {
       const valueEl = document.getElementById('apiKeyCreatedValue');
       if (valueEl) valueEl.textContent = key;
+      this._createdApiKey = {
+        key: String(key || ''),
+        id: meta?.id ?? null,
+        model: meta?.custom_model_name || '',
+        baseUrl: String(window.location.origin || '').replace(/\/+$/, ''),
+      };
+      this._createdKeyOpenSeq = (this._createdKeyOpenSeq || 0) + 1;
+      this._createdKeyFormat = 'openai_chat';
+      this._createdKeyExampleLang = 'curl';
+      this._ensureCreatedKeyDialogBound();
+      this.setCreatedKeyFormat('openai_chat');
+      this.setCreatedExampleLang('curl');
       this.showModal('apiKeyCreatedModal');
+      this._scheduleCreatedKeyIndicatorSync(this._createdKeyOpenSeq);
+    },
+
+    _scheduleCreatedKeyIndicatorSync(seq) {
+      requestAnimationFrame(() => this._syncCreatedKeySegmentedIndicator(seq));
+      for (const delay of [360, 680]) {
+        setTimeout(() => {
+          if (seq === this._createdKeyOpenSeq) this._syncCreatedKeySegmentedIndicator(seq);
+        }, delay);
+      }
+    },
+
+    _ensureCreatedKeyDialogBound() {
+      const modal = document.getElementById('apiKeyCreatedModal');
+      if (!modal || modal._createdKeyBound) return;
+      modal._createdKeyBound = true;
+      modal.addEventListener('blora-close', () => {
+        if (modal.hasAttribute('open')) return;
+        this._createdKeyOpenSeq = (this._createdKeyOpenSeq || 0) + 1;
+        this._createdApiKey = null;
+      });
+      const seg = document.getElementById('apiKeyCreatedFormat');
+      if (seg && !seg._createdFormatBound) {
+        seg._createdFormatBound = true;
+        seg.addEventListener('blora-change', (e) => {
+          if (this._createdFormatProgrammatic) return;
+          const value = e.detail?.value || seg.value;
+          if (value) this.setCreatedKeyFormat(value);
+        });
+      }
+      window.addEventListener('resize', () => {
+        if (modal.hasAttribute('open')) this._syncCreatedKeySegmentedIndicator(this._createdKeyOpenSeq);
+      });
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+          if (modal.hasAttribute('open')) this._syncCreatedKeySegmentedIndicator(this._createdKeyOpenSeq);
+        });
+        modal.querySelectorAll('#apiKeyCreatedFormat .blora-segmented__item').forEach(item => ro.observe(item));
+        modal._createdFormatRO = ro;
+      }
+      document.fonts?.ready?.then(() => {
+        if (modal.hasAttribute('open')) this._syncCreatedKeySegmentedIndicator(this._createdKeyOpenSeq);
+      });
+    },
+
+    setCreatedKeyFormat(format) {
+      const next = ['openai_chat', 'openai_responses', 'anthropic_messages', 'gemini'].includes(format) ? format : 'openai_chat';
+      this._createdKeyFormat = next;
+      const seg = document.getElementById('apiKeyCreatedFormat');
+      const item = seg?.querySelector(`.blora-segmented__item[data-value="${next}"]`);
+      if (item && !item.hasAttribute('data-active')) {
+        this._createdFormatProgrammatic = true;
+        try { item.click(); } finally { this._createdFormatProgrammatic = false; }
+      }
+      this._renderCreatedKeyExamples();
+      requestAnimationFrame(() => this._syncCreatedKeySegmentedIndicator(this._createdKeyOpenSeq));
+    },
+
+    setCreatedExampleLang(lang) {
+      const next = ['curl', 'python', 'node'].includes(lang) ? lang : 'curl';
+      this._createdKeyExampleLang = next;
+      document.querySelectorAll('#apiKeyCreatedModal .ak-created-lang').forEach(btn => {
+        const active = btn.dataset.createdLang === next;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      this._renderCreatedKeyExamples();
+    },
+
+    _renderCreatedKeyExamples() {
+      const info = this._createdApiKey;
+      if (!info?.key) return;
+      const format = ['openai_chat', 'openai_responses', 'anthropic_messages', 'gemini'].includes(this._createdKeyFormat)
+        ? this._createdKeyFormat : 'openai_chat';
+      const lang = ['curl', 'python', 'node'].includes(this._createdKeyExampleLang) ? this._createdKeyExampleLang : 'curl';
+      const baseUrl = info.baseUrl || window.location.origin;
+      const presets = window.CrewRouterClientConfig?.connectExamples?.({
+        baseUrl,
+        apiKey: info.key,
+        model: info.model || undefined,
+      });
+      const fallbackLabel = {
+        openai_chat: 'OpenAI Chat Completions',
+        openai_responses: 'OpenAI Responses',
+        anthropic_messages: 'Anthropic Messages',
+        gemini: 'Gemini generateContent',
+      }[format];
+      const preset = presets?.[format] || {};
+      const endpointEl = document.getElementById('apiKeyCreatedEndpoint');
+      const codeEl = document.getElementById('apiKeyCreatedExampleCode');
+      const protocolEl = document.getElementById('apiKeyCreatedProtocolName');
+      if (endpointEl) {
+        endpointEl.textContent = preset.endpoint || baseUrl;
+        endpointEl.title = preset.endpoint || baseUrl;
+      }
+      if (codeEl) codeEl.textContent = preset[lang] || preset.curl || '';
+      if (protocolEl) protocolEl.textContent = preset.label || fallbackLabel;
+    },
+
+    _syncCreatedKeySegmentedIndicator(seq, attempt = 0) {
+      const modal = document.getElementById('apiKeyCreatedModal');
+      if (!modal?.hasAttribute('open') || (seq != null && seq !== this._createdKeyOpenSeq)) return;
+      const track = modal.querySelector('#apiKeyCreatedFormat > .blora-segmented');
+      const active = track?.querySelector('.blora-segmented__item[data-active]');
+      if (!track || !active || !track.offsetWidth) return;
+      if (Math.abs(active.getBoundingClientRect().width - active.offsetWidth) > 1 && attempt < 90) {
+        requestAnimationFrame(() => this._syncCreatedKeySegmentedIndicator(seq, attempt + 1));
+        return;
+      }
+      const indicator = track.querySelector(':scope > .blora-segmented__indicator');
+      if (indicator) {
+        const trackRect = track.getBoundingClientRect();
+        const activeRect = active.getBoundingClientRect();
+        indicator.style.left = `${activeRect.left - trackRect.left}px`;
+        indicator.style.width = `${activeRect.width}px`;
+      }
+      if (window.CrewRouterLiquid?.updateIndicators) window.CrewRouterLiquid.updateIndicators(track);
+      else window.CrewRouterLiquid?.requestScan?.(modal);
+    },
+
+    openCreatedKeyClientConfig() {
+      const keyId = this._createdApiKey?.id;
+      const modal = document.getElementById('apiKeyCreatedModal');
+      if (modal?.hasAttribute('open')) {
+        if (typeof modal.close === 'function') modal.close('api');
+        else modal.removeAttribute('open');
+      }
+      if (keyId != null && keyId !== '') {
+        this.generateClaudeConfig(keyId);
+      } else {
+        this.showToast(t('请在密钥列表中点击「生成配置」选择客户端'), 'info');
+      }
     },
 
     async showKeyMembers(keyId) {

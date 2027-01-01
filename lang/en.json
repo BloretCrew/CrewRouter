@@ -6769,5 +6769,13 @@
   "提示：Web 的 /connect 需要较新版本的 Blora Agent；若提示「暂不支持该命令」，请先升级 Blora Agent 或改用终端登录。": "Note: /connect in Web requires a recent Blora Agent version. If it says the command is unsupported, upgrade Blora Agent or sign in via the terminal.",
   "正在调起 Blora Agent Desktop，请在弹出的系统确认框中允许打开…": "Opening Blora Agent Desktop. Please allow opening it in the system dialog…",
   "正在调起 Blora Agent Desktop...": "Opening Blora Agent Desktop...",
-  "若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。": "If the system did not prompt to open Blora Agent, check that Blora Agent Desktop with blora:// support is installed, or use the manual options below."
+  "若系统未弹出打开 Blora Agent 的确认框，请确认本机已安装支持 blora:// 的 Blora Agent Desktop，或展开下方手动方式连接。": "If the system did not prompt to open Blora Agent, check that Blora Agent Desktop with blora:// support is installed, or use the manual options below.",
+  "调用格式": "API format",
+  "调用地址": "Endpoint",
+  "配置客户端": "Configure client",
+  "复制调用地址": "Copy endpoint",
+  "复制示例": "Copy example",
+  "出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。": "For security, the full key is shown only once and cannot be viewed again after closing. Copy and store it securely right away.",
+  "API 密钥已创建": "API key created",
+  "我已保存": "I've saved it"
 }

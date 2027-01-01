@@ -81,7 +81,7 @@
   <link rel="stylesheet" href="/css/model-library-console.css?v=model-test-task-dedupe-20270101a">
   <link rel="stylesheet" href="/css/year-recap-card.css?v=year-recap-4">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=cr-liquid-38">
-  <link rel="stylesheet" href="/css/api-keys.css?v=ui-polish-20261219">
+  <link rel="stylesheet" href="/css/api-keys.css?v=api-key-created-20270101a">
   <link rel="stylesheet" href="/css/masking-panel.css?v=settings-liquid-20261231a">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=blora-connect-wizard-20270101a">
   <link rel="stylesheet" href="/css/stats-blora.css?v=stats-motion-20261223b">
@@ -2401,20 +2401,75 @@
   </div>
 
   <!-- 创建API密钥模态框 -->
-  <blora-dialog id="apiKeyCreatedModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="apiKeyCreatedModalTitle">
+  <blora-dialog id="apiKeyCreatedModal" class="lg-scope ak-created-dialog" role="dialog" aria-modal="true" aria-labelledby="apiKeyCreatedModalTitle">
     <span slot="title" id="apiKeyCreatedModalTitle" data-i18n="API 密钥已创建">API 密钥已创建</span>
-    <div class="ak-dialog-stack">
-      <p class="ak-dialog-note" data-i18n="出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。">出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。</p>
-      <div class="api-key-prefix">
-        <code id="apiKeyCreatedValue" class="api-key-value" style="white-space:normal;word-break:break-all;user-select:all;cursor:text;"></code>
-        <button type="button" class="blora-button copy-btn" data-variant="primary" data-size="sm" onclick="app.copyFullKey(document.getElementById('apiKeyCreatedValue').textContent, this)" title="复制密钥">
-          <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-          <span data-i18n="复制">复制</span>
-        </button>
+    <div class="ak-dialog-stack ak-created-stack">
+      <div class="ak-created-banner" role="note">
+        <span class="ak-created-banner-icon" data-fluent-icon="info-20-regular" data-fluent-size="18" aria-hidden="true"></span>
+        <p class="ak-created-banner-text" data-i18n="出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。">出于安全考虑，完整密钥仅显示这一次，关闭后无法再次查看，请立即复制并妥善保存。</p>
+      </div>
+
+      <div class="ak-created-group">
+        <div class="ak-created-label-row">
+          <span class="ak-created-label" data-i18n="API 密钥">API 密钥</span>
+        </div>
+        <div class="ak-created-key-box">
+          <code id="apiKeyCreatedValue" class="ak-created-key-value"></code>
+          <button type="button" class="blora-button copy-btn ak-created-copy-key" data-variant="primary" data-size="sm" onclick="app.copyFullKey(document.getElementById('apiKeyCreatedValue').textContent, this)" title="复制密钥" data-i18n-title="复制密钥" aria-label="复制密钥" data-i18n-aria-label="复制密钥">
+            <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-i18n="复制">复制</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ak-created-group">
+        <div class="ak-created-label-row">
+          <span class="ak-created-label" data-i18n="调用格式">调用格式</span>
+          <span id="apiKeyCreatedProtocolName" class="ak-created-protocol-name"></span>
+        </div>
+        <div class="ak-created-segmented">
+          <blora-segmented id="apiKeyCreatedFormat" value="openai_chat" aria-label="调用格式" data-i18n-aria-label="调用格式">
+            <blora-segment value="openai_chat" label="OpenAI Chat" title="OpenAI Chat Completions"></blora-segment>
+            <blora-segment value="openai_responses" label="Responses" title="OpenAI Responses"></blora-segment>
+            <blora-segment value="anthropic_messages" label="Anthropic" title="Anthropic Messages"></blora-segment>
+            <blora-segment value="gemini" label="Gemini" title="Gemini generateContent"></blora-segment>
+          </blora-segmented>
+        </div>
+      </div>
+
+      <div class="ak-created-group">
+        <span class="ak-created-label" data-i18n="调用地址">调用地址</span>
+        <div class="ak-created-endpoint-box">
+          <span class="ak-created-endpoint-icon" data-fluent-icon="link-16-regular" data-fluent-size="15" aria-hidden="true"></span>
+          <code id="apiKeyCreatedEndpoint" class="ak-created-endpoint-value"></code>
+          <button type="button" class="blora-button copy-btn" data-variant="ghost" data-size="sm" onclick="app.copyFullKey(document.getElementById('apiKeyCreatedEndpoint').textContent, this)" title="复制调用地址" data-i18n-title="复制调用地址" aria-label="复制调用地址" data-i18n-aria-label="复制调用地址">
+            <span data-fluent-icon="copy-16-regular" data-fluent-size="15" aria-hidden="true"></span>
+            <span data-i18n="复制">复制</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ak-created-example">
+        <div class="ak-created-example-bar">
+          <div class="ak-created-langs" role="group" aria-label="示例语言">
+            <button type="button" class="ak-created-lang is-active" data-created-lang="curl" aria-pressed="true" onclick="app.setCreatedExampleLang('curl')">cURL</button>
+            <button type="button" class="ak-created-lang" data-created-lang="python" aria-pressed="false" onclick="app.setCreatedExampleLang('python')">Python</button>
+            <button type="button" class="ak-created-lang" data-created-lang="node" aria-pressed="false" onclick="app.setCreatedExampleLang('node')">Node.js</button>
+          </div>
+          <button type="button" class="blora-button copy-btn" data-variant="ghost" data-size="sm" onclick="app.copyFullKey(document.getElementById('apiKeyCreatedExampleCode').textContent, this)" title="复制示例" data-i18n-title="复制示例" aria-label="复制示例" data-i18n-aria-label="复制示例">
+            <span data-fluent-icon="copy-16-regular" data-fluent-size="15" aria-hidden="true"></span>
+            <span data-i18n="复制示例">复制示例</span>
+          </button>
+        </div>
+        <pre class="ak-created-code"><code id="apiKeyCreatedExampleCode"></code></pre>
       </div>
     </div>
-    <div slot="footer" class="ak-dialog-actions">
-      <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="我已保存">我已保存</span></button>
+    <div slot="footer" class="ak-dialog-actions ak-created-actions">
+      <button type="button" class="blora-button ak-created-config-btn" data-variant="secondary" onclick="app.openCreatedKeyClientConfig()">
+        <span data-fluent-icon="options-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+        <span data-i18n="配置客户端">配置客户端</span>
+      </button>
+      <button type="button" class="blora-button" data-variant="primary" onclick="this.closest('blora-dialog').close()"><span data-i18n="我已保存">我已保存</span></button>
     </div>
   </blora-dialog>
 
