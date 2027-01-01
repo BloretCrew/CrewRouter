@@ -401,6 +401,7 @@
       if (element._libraryCollapseTimer) clearTimeout(element._libraryCollapseTimer);
       element._libraryCollapseTimer = null;
       element.classList.remove('collapsed', 'collapsing');
+      element.querySelector(':scope > .model-library-team-header[aria-expanded]')?.setAttribute?.('aria-expanded', 'true');
       const list = type === 'team' ? element.querySelector('.model-library-team-content') : element.querySelector('.model-library-list');
       if (list) {
         if (typeof list.getAttribute !== 'function' || list.getAttribute('aria-hidden') != null) list.removeAttribute('aria-hidden');
@@ -417,6 +418,7 @@
         ? element.querySelector('.model-library-team-content')
         : element.querySelector('.model-library-list');
       if (list) list.setAttribute('aria-hidden', 'true');
+      element.querySelector(':scope > .model-library-team-header[aria-expanded]')?.setAttribute?.('aria-expanded', 'false');
       element._libraryCollapseTimer = setTimeout(() => {
         element.classList.add('collapsed');
         element.classList.remove('collapsing');
@@ -438,6 +440,20 @@
       trigger.setAttribute('aria-expanded', String(!collapsed));
       section.querySelectorAll('.ml-model-quota-title').forEach(el => {
         if (el !== trigger) el.setAttribute('aria-expanded', String(!collapsed));
+      });
+    },
+
+    toggleModelLibraryStarred(trigger) {
+      const section = trigger?.closest?.('.model-library-starred');
+      if (!section) return;
+      if (section.classList.contains('collapsed') || section.classList.contains('collapsing')) {
+        this._expandLibrarySection(section, 'starred');
+      } else {
+        this._collapseLibrarySection(section, 'starred');
+      }
+      const collapsed = section.classList.contains('collapsed') || section.classList.contains('collapsing');
+      section.querySelectorAll('.ml-starred-header').forEach(el => {
+        el.setAttribute('aria-expanded', String(!collapsed));
       });
     },
 

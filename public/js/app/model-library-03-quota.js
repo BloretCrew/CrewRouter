@@ -76,7 +76,8 @@
     _captureLibraryExpandedState() {
       return {
         collapsedTeams: new Set([...document.querySelectorAll('.model-library-team.collapsed')].map(el => String(el.getAttribute('data-team-id')))),
-        expandedProviders: new Set([...document.querySelectorAll('.model-library-provider:not(.collapsed)')].map(el => `${el.getAttribute('data-team-id')}::${el.getAttribute('data-provider-id')}`))
+        expandedProviders: new Set([...document.querySelectorAll('.model-library-provider:not(.collapsed)')].map(el => `${el.getAttribute('data-team-id')}::${el.getAttribute('data-provider-id')}`)),
+        starredCollapsed: !!document.querySelector('#modelLibraryContent .model-library-starred.collapsed')
       };
     },
 
@@ -92,7 +93,13 @@
         el.classList.remove('collapsing');
         el.classList.add('collapsed');
         el.querySelector(listSelector)?.setAttribute('aria-hidden', 'true');
+        el.querySelector(':scope > .model-library-team-header[aria-expanded]')?.setAttribute?.('aria-expanded', 'false');
       };
+      const starredSection = root.querySelector('.model-library-starred');
+      if (starredSection) {
+        if (state.starredCollapsed) settleCollapsed(starredSection, ':scope > .model-library-list');
+        else if (starredSection.classList.contains('collapsed')) this._expandLibrarySection(starredSection, 'starred');
+      }
       root.querySelectorAll('.model-library-team:not(.model-library-starred):not(.model-search-team)').forEach(el => {
         if (collapsedTeams.has(String(el.getAttribute('data-team-id')))) settleCollapsed(el, '.model-library-team-content');
       });

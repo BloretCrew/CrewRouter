@@ -587,9 +587,15 @@
       }
       const starredEl = document.querySelector('#modelLibraryContent [data-starred-section]');
       if (starredEl && this._libraryData) {
+        const wasCollapsed = starredEl.classList.contains('collapsed') || starredEl.classList.contains('collapsing');
         const wrap = document.createElement('div');
         setHTML(wrap, this._renderStarredModelsSection(this._libraryData.starred_models || [], this._libraryCurrentModel));
         const next = wrap.firstElementChild;
+        if (next && wasCollapsed) {
+          next.classList.add('collapsed');
+          next.querySelector(':scope > .model-library-team-header[aria-expanded]')?.setAttribute?.('aria-expanded', 'false');
+          next.querySelector(':scope > .model-library-list')?.setAttribute?.('aria-hidden', 'true');
+        }
         if (next) starredEl.replaceWith(next);
       }
     },

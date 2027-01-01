@@ -467,6 +467,7 @@ blora-dialog.lg-scope > [slot="title"] > [data-fluent-icon] { flex: 0 0 auto; di
   transition: opacity 180ms ease, padding 180ms ease;
 }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed:not(.collapsing) .model-library-list { display: none; }
+:is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed:not(.collapsing) > :is(.ml-provider-quota-summary, .ml-auto-system-panel-host) { display: none !important; }
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider,
 :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team,

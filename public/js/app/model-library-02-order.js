@@ -326,7 +326,7 @@
 
       return `
         <div class="model-library-team model-library-starred" data-starred-section="1">
-          <div class="model-library-team-header ml-starred-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <div class="model-library-team-header ml-starred-header" role="button" tabindex="0" aria-expanded="true" onclick="app.toggleModelLibraryStarred(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();app.toggleModelLibraryStarred(this);}">
             <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span class="ml-model-star-heading-icon" data-fluent-icon="star-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <h3>${t('已收藏')}</h3>

@@ -905,8 +905,13 @@
     gap: 4px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .ml-provider-model-count {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-actions .ml-provider-model-count {
     order: -1;
+    color: var(--m-label-2);
+    font-size: 13px;
+  }
+
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-starred > .model-library-team-header .ml-provider-model-count {
     color: var(--m-label-2);
     font-size: 13px;
   }
@@ -918,12 +923,16 @@
     border-radius: 9999px;
   }
 
-  /* Model list = rows with inset separators */
+  /* Model list = rows with inset separators; 折叠态必须保持隐藏（此处 !important 高于折叠规则） */
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.model-library-provider, .model-library-starred) .model-library-list {
     display: flex !important;
     flex-direction: column;
     gap: 0 !important;
     padding: 0 !important;
+  }
+
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.model-library-provider.collapsed:not(.collapsing), .model-library-starred.collapsed:not(.collapsing)) > .model-library-list {
+    display: none !important;
   }
 
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-starred {
