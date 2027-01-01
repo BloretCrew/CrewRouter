@@ -68,6 +68,32 @@
   & .blora-table-wrap { animation: up-glass-in 0.36s var(--lg-ease-out) backwards; }
 }
 
+/* 晶液下「我的上游」表格行是透明底（透出外层玻璃板），而 liquid-glass.css 给固定操作列
+ * 刷了不透明的深黑 --sheet 色块；且列多横向溢出时固定列浮在中间列上方，遮住「格式」等列文字。
+ * 这里取消固定列浮动、恢复为普通最后一列（宽屏一屏放下，窄屏由 .blora-table-wrap 原生横滑，
+ * 各列互不遮挡，hover/选中背景随整行统一着色），并收紧内边距与长文本列宽减少横向溢出。 */
+:root[data-skin="liquid"] #myUpstreamPage .blora-table-wrap .blora-table :is(th, td):is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right),
+:root[data-skin="liquid"] #myUpstreamPage .blora-table tbody tr:hover > :is([data-blora-fixed], .blora-table-col--fixed-left, .blora-table-col--fixed-right) {
+  position: static;
+  inset-inline: auto;
+  z-index: auto;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+#myUpstreamPage .blora-table .up-cell-title,
+#myUpstreamPage .blora-table .up-cell-title + .up-cell-sub {
+  max-inline-size: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#myUpstreamPage .blora-table .up-cell-url { max-inline-size: 220px; }
+:root[data-skin="liquid"] #myUpstreamPage .blora-table :is(thead th, tbody td) { padding-inline: 12px; }
+:root[data-skin="liquid"] #myUpstreamPage .blora-table .blora-table-select-col { width: 2.25rem; padding-inline: 8px; }
+
 @keyframes up-glass-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
