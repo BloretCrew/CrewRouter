@@ -33,6 +33,7 @@ const config = require('../config-loader');
 const { requireAuth } = require('../middleware/auth');
 const { ensureCsrfToken, csrfProtection } = require('../middleware/csrf');
 const oauthClients = require('../utils/oauth-clients');
+const ghBindings = require('../utils/github-actions-bindings');
 const stepUp = require('../utils/oauth-step-up');
 const { accountScopes } = require('../utils/oauth-scopes');
 const { consumeRateLimit } = require('../utils/agent-connector-security');
@@ -895,6 +896,7 @@ const DEVICE_SCOPE_TITLES = {
   'authorizations:manage': '管理应用授权',
   'admin:manage': '管理员操作',
   'shortcuts:manage': '管理快捷指令',
+  'github_actions:manage': 'GitHub Actions 仓库绑定',
 };
 
 function renderScopeItems(scopes, esc) {
@@ -1037,22 +1039,51 @@ router.get('/oauth/device', async (req, res) => {
   }
   const verification = stepUp.methods(user, scopes.join(' '));
   const deviceName = deviceLabel(row);
+  const isGithubActionsClient = row.client_id === 'blora-github-actions';
   // 绑定 Key 用于模型路由：只列出本人启用中的 Key。账户没有 Key 时允许不绑定，
   // 以兼容只做管理/域名登录的客户端（如 crewrouter-cli）；有 Key 时必须选择。
   const apiKeys = await pool.query(
-    `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id`,
+    isGithubActionsClient
+      ? `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE
+           AND (expires_at IS NULL OR expires_at > now()) AND permissions @> '["gateway.chat"]'::jsonb ORDER BY id`
+      : `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id`,
     [req.session.user.id]
   );
   const keyOptions = apiKeys.rows.map(key => {
     const label = `${key.name || `Key #${key.id}`}（#${key.id}）`;
     return `<option value="${key.id}">${esc(label)}</option>`;
   }).join('');
+  let ghExtraFields = '';
+  if (isGithubActionsClient) {
+    const identityResult = await pool.query(
+      `SELECT metadata FROM user_identities WHERE user_id = $1 AND provider = 'github' LIMIT 1`,
+      [req.session.user.id]
+    );
+    const linkedLogin = identityResult.rows[0]?.metadata?.login || '';
+    const preRepo = String(req.query.gh_repo || '').trim().slice(0, 255);
+    const preWorkflow = String(req.query.gh_workflow || '').trim().slice(0, 255) || '.github/workflows/blora.yml';
+    ghExtraFields = `
+        <div class="oc-field" style="margin-top:12px;">
+          <label class="oc-field__label" for="odGhRepo">GitHub 仓库（owner/repo）</label>
+          <input id="odGhRepo" class="blora-input" name="gh_repo" required value="${esc(preRepo)}" placeholder="例如 BloretCrew/Blora-Agent" maxlength="255">
+          <div class="oc-hint" style="margin:4px 0 0;">只有这个仓库里、你本人账号发表的触发评论，才会使用你上面选中的 Key 计费；其他人的评论不会花你的额度。</div>
+        </div>
+        <div class="oc-field" style="margin-top:12px;">
+          <label class="oc-field__label" for="odGhLogin">你的 GitHub 用户名</label>
+          <input id="odGhLogin" class="blora-input" name="github_username" ${linkedLogin ? `value="${esc(linkedLogin)}" readonly` : 'required placeholder="例如 octocat"'} maxlength="100" autocomplete="off">
+          <div class="oc-hint" style="margin:4px 0 0;">${linkedLogin ? '已自动填入你账户绑定的 GitHub 账号。' : 'Blora 会按这个账号核对评论者身份，请填你自己的 GitHub 登录名。'}</div>
+        </div>
+        <input type="hidden" name="gh_workflow" value="${esc(preWorkflow)}">`;
+  }
   const keyField = apiKeys.rows.length
     ? `<div class="oc-field">
-        <label class="oc-field__label" for="odApiKey">API Key</label>
+        <label class="oc-field__label" for="odApiKey">${isGithubActionsClient ? '选择用于 GitHub Actions 计费的本人 API Key' : 'API Key'}</label>
         <select id="odApiKey" name="api_key_id" class="blora-input oc-select" required>${keyOptions}</select>
-      </div>`
-    : '';
+        ${isGithubActionsClient ? `<div class="oc-hint" style="margin:4px 0 0;">模型调用与“切换模型”会使用该 Key 的服务端模型队列。</div>` : ''}
+      </div>${ghExtraFields}`
+    : isGithubActionsClient
+      ? `<div class="blora-message" data-variant="danger" role="note">当前账户没有可用于网关对话的启用 API Key（需开启 gateway.chat 权限）。请先在控制台创建 API Key 后再授权。</div>`
+      : '';
   return send(renderDeviceShell(`
     <div class="oc-client">
       <div class="oc-client__main">
@@ -1075,7 +1106,7 @@ router.get('/oauth/device', async (req, res) => {
       <input type="hidden" name="_csrf" value="${esc(csrfToken)}">
       <input type="hidden" name="user_code" value="${esc(row.user_code)}">
       <div class="oc-actions">
-        <button type="submit" name="decision" value="approve" id="ocApproveBtn" class="blora-button oc-btn-approve" data-variant="primary">同意授权</button>
+        <button type="submit" name="decision" value="approve" id="ocApproveBtn" class="blora-button oc-btn-approve" data-variant="primary" ${isGithubActionsClient && !apiKeys.rows.length ? 'disabled' : ''}>${isGithubActionsClient ? '授权并绑定仓库' : '同意授权'}</button>
         <button type="submit" name="decision" value="deny" class="blora-button oc-btn-deny" data-variant="outline">拒绝</button>
       </div>
     </form>
@@ -1087,6 +1118,26 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
   const userCode = String(req.body?.user_code || '').toUpperCase();
   const decision = req.body?.decision;
   if (!/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(userCode) || !['approve', 'deny'].includes(decision)) return res.status(400).send('无效的设备授权请求');
+  // 在开启数据库事务前解析仓库与 GitHub 用户名（可能需调用 GitHub API），避免持锁等待外网请求。
+  let preparedBinding = null;
+  if (decision === 'approve') {
+    const preview = await pool.query(`SELECT client_id FROM oauth_device_codes
+      WHERE user_code = $1 AND status = 'pending' AND expires_at > now()`, [userCode]);
+    if (preview.rows[0]?.client_id === 'blora-github-actions') {
+      try {
+        preparedBinding = await ghBindings.prepareUserBinding(pool, req.session.user.id, {
+          repository: req.body?.gh_repo,
+          workflowPath: req.body?.gh_workflow,
+          githubUsername: req.body?.github_username,
+          apiKeyId: req.body?.api_key_id,
+        });
+      } catch (error) {
+        const message = error.status ? error.message : 'GitHub 仓库绑定信息无效，请检查后重试';
+        if (req.headers.accept === 'application/json') return res.status(error.status || 400).json({ error: message, code: error.code || 'binding_invalid' });
+        return res.status(error.status || 400).type('text/plain').send(message);
+      }
+    }
+  }
   const result = await withOAuthTransaction(async conn => {
     const found = await conn.query(`SELECT * FROM oauth_device_codes
       WHERE user_code = $1 AND status = 'pending' AND expires_at > now() FOR UPDATE`, [userCode]);
@@ -1125,6 +1176,10 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
       if (!scope) return { rowCount: 0 };
       const proof = await stepUp.approveStepUp(conn, req, user, scope, deviceHash(device, scope));
       if (!proof.ok) return { proof };
+      if (preparedBinding) {
+        preparedBinding = { ...preparedBinding, keyId: apiKeyId };
+        await ghBindings.persistUserBinding(conn, userId, preparedBinding);
+      }
       authorizationId = await authorizeApplication(conn, userId, device.client_id, proof.method, device);
     }
     return conn.query(`UPDATE oauth_device_codes SET status = $2, user_id = $3, authorization_id = $4, scope = $5, api_key_id = $6

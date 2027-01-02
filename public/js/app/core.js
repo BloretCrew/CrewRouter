@@ -47,18 +47,21 @@
       return new Set([
         'home', 'modelLibrary', 'shortcuts', 'myUpstream', 'apiKeys', 'stats', 'projectWork',
         'leaderboard', 'balance', 'suites', 'settings', 'auditLogs', 'prompts', 'sessions', 'bloraAgent',
-        'policyCenter'
+        'bloraGroups', 'policyCenter'
       ]);
     },
 
     _parseConsoleHash(hash) {
       const raw = String(hash || '').replace(/^#/, '').trim();
-      if (!raw) return { page: null, upstreamTab: null, agentMode: null };
+      if (!raw) return { page: null, upstreamTab: null, agentMode: null, groupExtra: null };
 
-      const [pagePart, extra] = raw.split('/');
+      const slash = raw.indexOf('/');
+      const pagePart = slash >= 0 ? raw.slice(0, slash) : raw;
+      const extra = slash >= 0 ? raw.slice(slash + 1) : null;
       let page = pagePart || null;
       let upstreamTab = null;
       let agentMode = null;
+      let groupExtra = null;
 
       // 旧入口兼容
       if (page === 'dashboard') page = 'modelLibrary';
@@ -78,8 +81,11 @@
       if (page === 'bloraAgent') {
         agentMode = extra === 'imagine' || extra === 'manage' || extra === 'chat' ? extra : 'chat';
       }
+      if (page === 'bloraGroups') {
+        groupExtra = extra ? String(extra).slice(0, 300) : null;
+      }
 
-      return { page, upstreamTab, agentMode };
+      return { page, upstreamTab, agentMode, groupExtra };
     },
 
     _buildConsoleHash(page, options = {}) {
@@ -92,6 +98,10 @@
           ? options.agentMode
           : 'chat';
         return `#bloraAgent/${mode}`;
+      }
+      if (page === 'bloraGroups') {
+        const extra = options.groupExtra != null ? String(options.groupExtra).replace(/^\/+/, '') : '';
+        return extra ? `#bloraGroups/${extra}` : '#bloraGroups';
       }
       return `#${page}`;
     },
@@ -128,7 +138,8 @@
         this.navigateTo(page, {
           skipHash: true,
           upstreamTab: restored.upstreamTab,
-          agentMode: restored.agentMode
+          agentMode: restored.agentMode,
+          groupExtra: restored.groupExtra
         });
       });
     },
@@ -186,7 +197,8 @@
       await this.navigateTo(startPage, {
         skipHash: true,
         upstreamTab: restored.upstreamTab,
-        agentMode: restored.agentMode
+        agentMode: restored.agentMode,
+        groupExtra: restored.groupExtra
       });
       // 若无 hash，写入默认 hash，便于复制链接
       if (!restored.page) {
@@ -482,13 +494,17 @@
           : 'chat';
         this._agentMode = requestedMode === 'manage' && this.user?.isAdmin !== true ? 'chat' : requestedMode;
       }
+      if (targetPage === 'bloraGroups') {
+        this._groupExtra = typeof options.groupExtra === 'string' && options.groupExtra ? options.groupExtra : null;
+      }
       if (!options.skipHash) {
         this._ignoreHashChange = true;
         this._writeConsoleHash(targetPage, {
           upstreamTab: targetPage === 'myUpstream'
             ? (upstreamTab || this._myUpstreamTab || 'providers')
             : null,
-          agentMode: targetPage === 'bloraAgent' ? this._agentMode : null
+          agentMode: targetPage === 'bloraAgent' ? this._agentMode : null,
+          groupExtra: targetPage === 'bloraGroups' ? this._groupExtra : null
         });
         queueMicrotask(() => { this._ignoreHashChange = false; });
       }
@@ -518,6 +534,8 @@
         this._statsRefreshTimer = null;
       }
       this._statsLoadSeq = (this._statsLoadSeq || 0) + 1;
+      if (page !== 'bloraGroups' && this._groupExtra) this._groupExtra = null;
+      if (page !== 'bloraGroups') window.BloraGroupsPage?.close?.();
       if (page !== 'stats') {
         this._setStatsLoadingState?.(false);
       }
@@ -623,6 +641,9 @@
         case 'sessions': await runWithLocalCache('sessions', () => this.loadSessions(this._sessionsPage || 1)); break;
         case 'bloraAgent':
           if (window.BloraAgentPage) await window.BloraAgentPage.open(this._agentMode || 'chat');
+          break;
+        case 'bloraGroups':
+          if (window.BloraGroupsPage) await window.BloraGroupsPage.open(this._groupExtra || null);
           break;
       }
     },

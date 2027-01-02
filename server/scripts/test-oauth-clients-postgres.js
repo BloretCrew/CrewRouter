@@ -311,7 +311,7 @@ async function main() {
       assert(columns.includes(column), `oauth_clients.${column} exists`);
     }
     const builtins = await pool.query("SELECT client_id FROM oauth_clients WHERE first_party = TRUE ORDER BY client_id");
-    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
+    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'blora-github-actions', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
 
     // 未登记的公共客户端首次授权时自动注册（无需管理员预先登记）。
     const autoVerifier = 'auto-verifier-' + 'y'.repeat(50);
