@@ -311,7 +311,7 @@ async function main() {
       assert(columns.includes(column), `oauth_clients.${column} exists`);
     }
     const builtins = await pool.query("SELECT client_id FROM oauth_clients WHERE first_party = TRUE ORDER BY client_id");
-    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
+    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'blora-github-actions', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
 
     const publicCreate = await admin.call('POST', '/', {
       body: { name: 'Public App', type: 'public', logo_uri: '/icons/oauth-cli.svg', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },

@@ -54,7 +54,7 @@
     "test:sudo": "node server/scripts/test-sudo-lifecycle.js && node server/scripts/test-sudo-audit.js && node server/scripts/test-connector-sudo.js && node server/scripts/test-pairing-flow.js && node server/scripts/test-sudo-server-launch.js",
     "test:auth-regressions": "node --test server/scripts/test-auth-status-security.js server/scripts/test-auth-session-failure.js server/scripts/test-auth-password-concurrency.js server/scripts/test-auth-guards.js",
     "test:oauth-bearer-policy": "node --test server/scripts/test-oauth-bearer-policy.js",
-    "test:github-actions-oidc": "node --test server/scripts/test-github-actions-token-source.js server/scripts/test-github-oidc.js server/scripts/test-github-actions-oidc-route.js",
+    "test:github-actions-oidc": "node --test server/scripts/test-github-actions-token-source.js server/scripts/test-github-oidc.js server/scripts/test-github-actions-oidc-route.js server/scripts/test-github-actions-bindings.js",
     "test:oauth-clients": "node --test server/scripts/test-oauth-clients.js",
     "test:client-events": "node --test server/scripts/test-client-events.js server/scripts/test-client-events-route.js",
     "test:hook-notify-rules": "node --test server/scripts/test-hook-notify-rules.js",

@@ -74,6 +74,21 @@ const BUILTIN_CLIENTS = Object.freeze([
     editable: false,
     builtin: true,
   }),
+  Object.freeze({
+    client_id: 'blora-github-actions',
+    name: 'Blora GitHub 工作流配置',
+    type: 'public',
+    first_party: true,
+    enabled: true,
+    scopes: Object.freeze(['gateway:invoke', 'github_actions:manage']),
+    redirect_uris: Object.freeze([]),
+    allow_loopback_any_path: false,
+    description: '为 GitHub Actions 工作流绑定模型调用权限与本人 GitHub Actions 仓库',
+    logo_uri: '/icons/oauth-app.svg',
+    source: 'builtin',
+    editable: false,
+    builtin: true,
+  }),
 ]);
 
 const BUILTIN_BY_ID = new Map(BUILTIN_CLIENTS.map((client) => [client.client_id, client]));
@@ -88,6 +103,7 @@ const SCOPE_DEFINITIONS = Object.freeze({
   'admin:manage': Object.freeze({ description: '执行账户角色允许的管理员操作', assignable: false }),
   'console:read': Object.freeze({ description: '读取控制台数据', assignable: true }),
   'connector:manage': Object.freeze({ description: '允许本机 Blora 连接器接入并接受远程运行与审批', assignable: true }),
+  'github_actions:manage': Object.freeze({ description: '查看和设置本人的 GitHub Actions 仓库模型绑定（不含密钥明文与管理后台权限）', assignable: true }),
 });
 
 const ASSIGNABLE_SCOPES = Object.freeze(

@@ -23,6 +23,7 @@ router.use(require('./admin/provider-proxy-pool'));
 router.use(require('./admin/settings'));
 router.use(require('./admin/account-settings'));
 router.use(require('./admin/github-login'));
+router.use(require('./admin/github-actions-oidc'));
 router.use(require('./admin/claude-login'));
 router.use(require('./admin/federated-login'));
 router.use(require('./admin/agent-web'));

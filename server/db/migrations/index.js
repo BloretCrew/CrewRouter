@@ -13,9 +13,10 @@ const billingRates = require('./billing-rates');
 const connectors = require('./connectors');
 const security = require('./security');
 const accounts = require('./accounts');
+const githubActions = require('./github-actions');
 const agent = require('../../utils/agent-schema');
 
-const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...billingRates, ...agent, ...connectors, ...security, ...accounts };
+const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...billingRates, ...agent, ...connectors, ...security, ...accounts, ...githubActions };
 
 // 让启动顺序表可以直接引用函数名（同时保持单一来源：各领域文件）。
 const {
@@ -115,6 +116,7 @@ const {
   ensureAgentGroupSchema,
   ensureSudoSecuritySchema,
   ensurePluginsTables,
+  ensureGithubActionsBindingsTable,
   migrateUtcWallTimestampsToShanghai,
   migrateUsageModelIdToLocalId
 } = ALL;
@@ -227,6 +229,7 @@ const STARTUP_MIGRATIONS = [
     // security_epoch / 配对元数据 / TOTP 重放保护，须在 users 与连接器表之后
     ensureSudoSecuritySchema,
     ensurePluginsTables,
+    ensureGithubActionsBindingsTable,
     // 须在 usage/fusion 表就绪后执行：UTC 墙钟 → 上海墙钟
     migrateUtcWallTimestampsToShanghai,
     // 须在 models / usage_records 就绪后：上游 model_id → 本地 models.id

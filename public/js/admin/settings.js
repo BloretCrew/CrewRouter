@@ -546,6 +546,7 @@
             this.loadOpenAILoginSettings?.(),
             this.loadLinuxDoLoginSettings?.(),
             this.loadOAuthClients?.(),
+            this.loadGithubActionsOidcSettings?.(),
           ]);
         } else if (category === 'agent') {
           await window.CrewRouterAgentWebConfig?.load?.();
@@ -1162,6 +1163,51 @@
         this.renderLoginMethods();
       } catch (error) {
         console.error(t('[Claude 配置] 加载异常:'), error);
+      }
+    },
+
+    async loadGithubActionsOidcSettings() {
+      try {
+        const response = await fetch('/api/admin/github-actions-oidc', { credentials: 'same-origin' });
+        if (!response.ok) return;
+        const data = await response.json();
+        const enabledEl = document.getElementById('ghActionsOidcEnabled');
+        const reposEl = document.getElementById('ghActionsOidcAllowedRepos');
+        const metaEl = document.getElementById('ghActionsOidcMeta');
+        if (enabledEl) enabledEl.checked = data.enabled === true;
+        if (reposEl) reposEl.value = Array.isArray(data.allowedRepositories) ? data.allowedRepositories.join(', ') : '';
+        if (metaEl) {
+          const origin = data.publicOrigin ? `${t('当前公网地址：')}${data.publicOrigin}` : t('未配置公网地址（app.publicOrigin）');
+          metaEl.textContent = `${origin} · ${t('已有绑定')}: ${data.boundCount || 0}（${data.boundRepoCount || 0} ${t('个仓库')}）${data.legacyConfigEnabled ? ` · ${t('检测到 config.json 旧版静态 OIDC 配置')}` : ''}`;
+        }
+      } catch (error) {
+        console.warn(t('[GitHub Actions 授权] 加载失败:'), error);
+      }
+    },
+
+    async saveGithubActionsOidcSettings() {
+      const enabled = document.getElementById('ghActionsOidcEnabled')?.checked === true;
+      const allowedRepositories = (document.getElementById('ghActionsOidcAllowedRepos')?.value || '')
+        .split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
+      const btn = document.getElementById('ghActionsOidcSaveBtn');
+      if (btn) { btn.disabled = true; setButtonLoading(btn, t('保存中…')); }
+      try {
+        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+        const headers = { 'Content-Type': 'application/json' };
+        if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
+        const response = await fetch('/api/admin/github-actions-oidc', {
+          method: 'PUT', credentials: 'same-origin', headers, body: JSON.stringify({ enabled, allowedRepositories }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) { alert(data.error || t('保存失败')); return; }
+        alert(t('GitHub Actions 模型授权设置已保存（即时生效，无需重启）'));
+        await this.loadGithubActionsOidcSettings();
+        return true;
+      } catch (error) {
+        console.error(t('[GitHub Actions 授权] 保存失败:'), error);
+        alert(t('保存失败'));
+      } finally {
+        if (btn) { btn.disabled = false; clearButtonLoading(btn, t('保存 GitHub Actions 授权设置')); }
       }
     },
 

@@ -45,6 +45,7 @@ function verifyJwt(token, jwks, options = {}) {
   if (!Number.isFinite(claims.iat) || !Number.isFinite(claims.exp) || claims.exp <= now - CLOCK_SKEW_SEC || claims.iat > now + CLOCK_SKEW_SEC || claims.exp <= claims.iat || claims.exp - claims.iat > MAX_TOKEN_TTL_SEC) return { error: 'invalid_time' };
   if (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf > now + CLOCK_SKEW_SEC)) return { error: 'invalid_time' };
   if (typeof claims.sub !== 'string' || !claims.sub || typeof claims.jti !== 'string' || !claims.jti) return { error: 'invalid_subject' };
+  if (options.bindingMode === true) return { claims };
   const repository = claims.repository;
   const ref = claims.ref;
   const workflow = claims.workflow_ref;

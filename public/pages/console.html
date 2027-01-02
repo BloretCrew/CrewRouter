@@ -1723,6 +1723,23 @@
                           <div id="accountBindingStatus" role="status" style="margin-top:8px;font-size:13px;"></div>
                         </div>
 
+                        <!-- GitHub Actions 模型绑定 -->
+                        <div id="githubActionsBindingsCard" style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+                          <div style="margin-bottom:12px;">
+                            <h3 style="margin:0;font-size:16px;"><span data-i18n="GitHub Actions 模型绑定">GitHub Actions 模型绑定</span></h3>
+                            <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="把指定仓库里你本人的评论与你自己名下的 API Key 关联。只有你触发的任务才会消耗你的额度，团队其他成员使用他们自己的绑定。">把指定仓库里你本人的评论与你自己名下的 API Key 关联。只有你触发的任务才会消耗你的额度，团队其他成员使用他们自己的绑定。</span></p>
+                          </div>
+                          <p id="ghActionsServerBanner" style="display:none;font-size:12px;padding:8px 12px;border-radius:8px;background:var(--muted);margin:0 0 12px;"></p>
+                          <ul id="ghActionsBindingList" style="list-style:none;padding:0;margin:0;"></ul>
+                          <form id="ghActionsAddBindingForm" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                            <input id="ghActionsBindingRepo" class="blora-input input" type="text" placeholder="owner/repo（如 org/project）" style="max-width:230px;" required>
+                            <input id="ghActionsBindingLogin" class="blora-input input" type="text" placeholder="你的 GitHub 用户名" style="max-width:170px;" required>
+                            <select id="ghActionsBindingKey" class="blora-input input" style="max-width:210px;" required></select>
+                            <button type="submit" class="blora-button" data-variant="secondary" data-size="sm">保存绑定</button>
+                          </form>
+                          <div id="ghActionsBindingStatus" role="status" style="margin-top:8px;font-size:13px;"></div>
+                        </div>
+
                       </div>
 
                       <div class="content-section settings-section settings-category-security" style="margin-top:24px;">
@@ -2793,6 +2810,7 @@
   <script src="/js/app/suites.js?v=suites-20261206b" defer></script>
   <script src="/js/app/settings.js?v=linuxdo-login-20261218" defer></script>
   <script src="/js/app/security.js?v=linuxdo-login-20261218" defer></script>
+  <script src="/js/app/github-actions-bindings.js?v=1" defer></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/app/my-upstream.js?v=model-series-icons-20261218" defer></script>
   <script src="/js/app/my-team-models.js?v=model-series-icons-20261218" defer></script>
