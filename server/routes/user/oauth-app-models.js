@@ -84,13 +84,18 @@ router.put('/oauth-app-models', requireAuth, async (req, res) => {
       if (!own.rows[0]) return res.status(404).json({ error: '授权不存在或不属于当前账户' });
     }
 
+    const existing = target.oauthSelf || target.authorizationId == null
+      ? await getClientSetting(pool, userId, target.clientId)
+      : await resolveEffectiveSetting(pool, userId, target.clientId, target.authorizationId);
     let modelIds = normalizeModelIds(req.body?.model_ids ?? req.body?.modelIds);
     if (modelIds && modelIds.error) return res.status(400).json({ error: modelIds.error });
-    const harnessModels = normalizeHarnessModels(req.body?.harness_models ?? req.body?.harnessModels);
+    const rawHarness = req.body?.harness_models ?? req.body?.harnessModels;
+    const harnessModels = normalizeHarnessModels(rawHarness);
     if (harnessModels.error) return res.status(400).json({ error: harnessModels.error });
-    modelIds = modelIds || [];
+    modelIds = modelIds || (Array.isArray(existing?.model_ids) ? existing.model_ids : []);
+    const nextHarness = rawHarness == null ? (existing?.harness_models || {}) : harnessModels;
 
-    const invalid = await assertModelsAllowed(pool, userId, [...modelIds, ...Object.values(harnessModels)]);
+    const invalid = await assertModelsAllowed(pool, userId, [...modelIds, ...Object.values(nextHarness)]);
     if (invalid) return res.status(400).json({ error: invalid });
 
     const saved = await upsertSetting(pool, {
@@ -98,7 +103,7 @@ router.put('/oauth-app-models', requireAuth, async (req, res) => {
       clientId: target.clientId,
       authorizationId: target.oauthSelf ? null : target.authorizationId,
       modelIds,
-      harnessModels,
+      harnessModels: nextHarness,
     });
     return res.json({ ok: true, ...saved });
   } catch (error) {
