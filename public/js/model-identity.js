@@ -3,12 +3,24 @@ const ModelIdentity = (() => {
   const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const text = value => typeof value === 'string' && value.trim() ? value.trim() : null;
   const translate = value => typeof t === 'function' ? t(value) : value;
+  // 归一化模型名后再比对：去掉供应商/路由前缀（provider/、group/、virtual/ 等），
+  // 统一大小写与 -_. 空白分隔符，消除同一模型的展示差异导致的误报。
+  function normalizeModelName(value) {
+    const raw = text(value);
+    if (!raw) return '';
+    let name = raw.toLowerCase();
+    name = name.replace(/^(?:[a-z0-9_.-]+\/)+/, '');
+    name = name.replace(/[\s_.-]+/g, '-').replace(/^-+|-+$/g, '');
+    return name;
+  }
   function status(record) {
     const resolved = text(record?.resolved_model);
     const response = text(record?.response_model);
     if (!response) return { label: t('上游未提供'), variant: 'neutral' };
     if (!resolved) return { label: t('路由模型未采集，无法比对'), variant: 'neutral' };
-    return resolved === response
+    const resolvedNorm = normalizeModelName(resolved);
+    const responseNorm = normalizeModelName(response);
+    return resolvedNorm && resolvedNorm === responseNorm
       ? { label: t('模型名称一致'), variant: 'success' }
       : { label: t('模型名称不一致'), variant: 'warning' };
   }
@@ -35,5 +47,5 @@ const ModelIdentity = (() => {
     const content = calls.map(call => `${calls.length > 1 ? `<p>${escape(translate('调用'))} #${escape(call.id ?? '—')}</p>` : ''}${detail(call)}`).join('');
     return `<details class="model-identity-session"><summary>${escape(translate('模型身份'))} ${badge(warning || record)}</summary>${content}</details>`;
   }
-  return { status, badge, summary, detail, session };
+  return { status, badge, summary, detail, session, normalizeModelName };
 })();

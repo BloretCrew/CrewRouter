@@ -158,13 +158,15 @@
     _renderApiKeyRoutePill(key, modelDisplay, queueLen) {
       const hasModel = !!modelDisplay;
       const hasQueue = queueLen > 1;
+      const isVirtualModel = key.current_model_series === 'virtual-model';
       const label = hasModel ? modelDisplay : t('未绑定模型');
       const hoverAttrs = hasQueue
         ? ` onmouseenter="app.showApiKeyRouteQueueTip(event, ${key.id})" onmouseleave="app.hideApiKeyRouteQueueTip(event)"`
         : '';
+      const virtualNote = isVirtualModel ? `${t('组合模型，按策略路由到成员')} · ` : '';
       const title = hasQueue
-        ? `${t('模型队列共')}${queueLen}${t('个，悬停查看 · 失败时按顺序回退')}`
-        : (hasModel ? modelDisplay : t('尚未绑定模型，可点击「模型队列」配置'));
+        ? `${virtualNote}${t('模型队列共')}${queueLen}${t('个，悬停查看 · 点击立即切换首选模型')}`
+        : (hasModel ? `${virtualNote}${modelDisplay} · ${t('点击切换绑定模型')}` : t('尚未绑定模型，点击选择并立即绑定'));
 
       const routePillModel = hasModel ? {
         id: key.current_model_id || '',
@@ -189,7 +191,7 @@
           <button type="button"
             class="blora-button api-key-route-pill${!hasModel ? ' is-empty' : ''}${hasQueue ? ' has-queue' : ''}" data-variant="outline" data-size="sm"
             title="${escapeHtml(title)}"
-            onclick="app.showKeyModels(${key.id})"
+            onclick="app.showKeyModels(${key.id}, { autoBind: true })"
             ${hoverAttrs}>
             <span class="api-key-route-pill-label">${t('路由')}</span>
             ${iconHtml}
@@ -224,6 +226,7 @@
           ${queue.map((item, i) => {
             const name = item.name || item.model_id || item.id || t('未知模型');
             const isPrimary = i === 0;
+            const isVirtualItem = item.series === 'virtual-model';
             const iconHtml = window.ModelIcon?.modelIconHtml(item, {
               className: 'api-key-route-queue-icon',
               escape: escapeHtml
@@ -232,6 +235,7 @@
               <span class="api-key-route-queue-tip-order">${i + 1}</span>
               ${iconHtml}
               <span class="api-key-route-queue-tip-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+              ${isVirtualItem ? '<span class="api-key-route-queue-tip-badge">' + t('组合') + '</span>' : ''}
               ${isPrimary ? '<span class="api-key-route-queue-tip-badge">' + t('首选') + '</span>' : ''}
             </li>`;
           }).join('')}

@@ -126,8 +126,28 @@ async function readUsageLogsPage(db, filter, columns, limit, offset) {
 
 async function attachModelIcons(db, rows) {
   if (!Array.isArray(rows) || rows.length === 0) return rows;
+  await attachOAuthClientNames(db, rows);
   const { attachModelSeriesIcons } = require('./model-series');
   return attachModelSeriesIcons(db, rows);
+}
+
+// OAuth 请求的归属展示：补上 OAuth 客户端名称（oauth_clients 表按需惰性创建，缺失时静默跳过）。
+async function attachOAuthClientNames(db, rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  const ids = [...new Set(rows.map(row => row?.oauth_client_id).filter(Boolean).map(String))];
+  if (!ids.length) return rows;
+  try {
+    const { rows: clients } = await db.query(
+      'SELECT client_id, name FROM oauth_clients WHERE client_id = ANY($1::text[])', [ids]
+    );
+    const nameById = new Map(clients.map(client => [String(client.client_id), client.name || null]));
+    for (const row of rows) {
+      if (row?.oauth_client_id) row.oauth_client_name = nameById.get(String(row.oauth_client_id)) || null;
+    }
+  } catch (error) {
+    if (error.code !== '42P01') throw error;
+  }
+  return rows;
 }
 
 function normalizePurpose(raw) {
@@ -290,6 +310,7 @@ module.exports = {
   readUsageLogsExport,
   readUsageLogsPage,
   attachModelIcons,
+  attachOAuthClientNames,
   usageLogsPageParams,
   normalizeRequestType,
   normalizeRequestSource,

@@ -29,6 +29,7 @@ async _expandLibraryProvidersInitial(container) {
       const modelId = model.model_id || model.id;
       if (modelId == null || modelId === '') return '';
       const isKeyPicker = options.mode === 'keyPicker';
+      const isAutoBindKeyPicker = isKeyPicker && this._keyModelPicker?.autoBind === true;
       let queueIndex = -1;
       let inQueue = false;
       if (isKeyPicker && this._keyModelPicker) {
@@ -93,9 +94,13 @@ async _expandLibraryProvidersInitial(container) {
           ${isProviderDisabled
             ? '<button type="button" class="blora-button model-action-disabled" data-variant="secondary" data-size="sm" disabled>' + t('供应商已禁用') + '</button>'
             : isKeyPicker
-              ? (queueIndex >= 0
-                ? `<span class="blora-tag model-action-bound" data-variant="primary" title="${t('再次点击可移出队列')}">${t('队列 #')}${queueIndex + 1}</span>`
-                : '<button type="button" class="blora-button model-action-primary" data-variant="secondary" data-size="sm">' + t('加入队列') + '</button>')
+              ? (isAutoBindKeyPicker
+                ? (queueIndex === 0
+                  ? `<span class="blora-tag model-action-bound" data-variant="primary">${t('当前绑定')}</span>`
+                  : `<button type="button" class="blora-button model-action-primary" data-variant="${queueIndex > 0 ? 'secondary' : 'primary'}" data-size="sm">${t('绑定')}</button>`)
+                : (queueIndex >= 0
+                  ? `<span class="blora-tag model-action-bound" data-variant="primary" title="${t('再次点击可移出队列')}">${t('队列 #')}${queueIndex + 1}</span>`
+                  : '<button type="button" class="blora-button model-action-primary" data-variant="secondary" data-size="sm">' + t('加入队列') + '</button>'))
             : `
               ${isOwner
                 ? ''

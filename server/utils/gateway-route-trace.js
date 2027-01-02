@@ -77,6 +77,8 @@ function ensureState(req) {
       errorMessage: null,
       usageRecordId: null,
       requestType: null,
+      bindingSource: null,
+      boundModel: null,
       ttftMs: null,
       attemptsPersisted: false,
       persistChain: Promise.resolve(),
@@ -104,6 +106,8 @@ function setRouteModelQueue(req, queue, meta = {}) {
   state.modelQueue = Array.isArray(queue) ? queue.map(item => String(item || '').slice(0, 200)).filter(Boolean).slice(0, 50) : [];
   if (meta.requestedModel) state.requestedModel = sanitizeText(meta.requestedModel, 128);
   if (meta.requestType) state.requestType = meta.requestType;
+  if (meta.bindingSource) state.bindingSource = sanitizeText(meta.bindingSource, 64);
+  if (meta.boundModel) state.boundModel = sanitizeText(meta.boundModel, 200);
 }
 
 function startRouteAttempt(req, attempt = {}) {
@@ -307,8 +311,8 @@ async function writeRouteTrace(state) {
     const row = await client.query(`INSERT INTO gateway_route_traces
       (trace_id, logical_request_id, user_id, team_id, api_key_id, request_type, requested_model, model_queue,
        selected_model, provider_id, status, http_status, error_code, error_message, attempt_count, retry_count,
-       started_at, ended_at, total_ms, ttft_ms, usage_record_id, request_source, session_key)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+       started_at, ended_at, total_ms, ttft_ms, usage_record_id, request_source, session_key, binding_source, bound_model)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
       ON CONFLICT (trace_id) DO UPDATE SET
         logical_request_id = COALESCE(EXCLUDED.logical_request_id, gateway_route_traces.logical_request_id),
         user_id = COALESCE(EXCLUDED.user_id, gateway_route_traces.user_id),
@@ -331,13 +335,15 @@ async function writeRouteTrace(state) {
         ttft_ms = EXCLUDED.ttft_ms,
         usage_record_id = COALESCE(EXCLUDED.usage_record_id, gateway_route_traces.usage_record_id),
         request_source = EXCLUDED.request_source,
-        session_key = EXCLUDED.session_key`,
+        session_key = EXCLUDED.session_key,
+        binding_source = COALESCE(EXCLUDED.binding_source, gateway_route_traces.binding_source),
+        bound_model = COALESCE(EXCLUDED.bound_model, gateway_route_traces.bound_model)`,
     [state.traceId, req._quotaRequestContext?.id || req._upstreamAttemptContext?.requestId || null,
       ctx.user_id, ctx.team_id, ctx.api_key_id, state.requestType, state.requestedModel,
       JSON.stringify(state.modelQueue || []), selectedModel, providerId, status, httpStatus,
       errorCode, errorMessage, state.attempts.length, Math.max(0, state.attempts.length - 1),
       state.startedAtIso, new Date(endedAt).toISOString(), totalMs, ttftMs, state.usageRecordId,
-      requestSource, sessionKey]);
+      requestSource, sessionKey, state.bindingSource || null, state.boundModel || null]);
     if (!state.attemptsPersisted) {
       const attempts = attemptsForPersist(state);
       for (const a of attempts) {
@@ -465,6 +471,8 @@ function maskTraceForUser(trace, attempts = []) {
     requestedModel: trace.requested_model,
     modelQueue: trace.model_queue || [],
     selectedModel: trace.selected_model,
+    bindingSource: trace.binding_source || null,
+    boundModel: trace.bound_model || null,
     providerId: trace.provider_id,
     status: trace.status,
     httpStatus: trace.http_status,
@@ -509,6 +517,8 @@ async function loadTraceWithAttempts(trace, { admin = false } = {}) {
     requestedModel: trace.requested_model,
     modelQueue: trace.model_queue || [],
     selectedModel: trace.selected_model,
+    bindingSource: trace.binding_source || null,
+    boundModel: trace.bound_model || null,
     providerId: trace.provider_id,
     status: trace.status,
     httpStatus: trace.http_status,

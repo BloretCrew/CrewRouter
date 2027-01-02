@@ -70,7 +70,7 @@
     };
     const assistantEl = this.appendMessage('assistant', '', undefined, meta);
     const contentEl = assistantEl.querySelector('.pg-msg-content');
-    setHTML(contentEl, '<div class="pg-typing"><span></span><span></span><span></span></div>');
+    setHTML(contentEl, '<div class="pg-typing" role="status" aria-label="' + t('加载中...') + '"><svg class="blora-loader-svg" viewBox="0 0 100 100" style="--blora-loader-size:22px" aria-hidden="true"></svg></div>');
 
     this.setStreaming(true);
 

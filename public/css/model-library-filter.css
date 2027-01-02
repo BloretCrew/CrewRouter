@@ -408,3 +408,69 @@ blora-search.ml-filter-search input {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 }
+
+/* Mobile (<= 640px): the filter capsule stays a compact control layer.
+ * Row 1: search + more-filters; row 2: sort + current key (when sticky). */
+@media (max-width: 640px) {
+  .ml-filter-shell {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 22px;
+  }
+  .ml-filter-primary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "search more"
+      "sort key";
+    align-items: center;
+    gap: 8px;
+  }
+  .ml-filter-search {
+    grid-area: search;
+    min-width: 0;
+    flex: none;
+  }
+  .ml-filter-more-btn {
+    grid-area: more;
+    height: 40px;
+    min-height: 40px;
+    padding-inline: 12px;
+    border-radius: 999px;
+  }
+  .ml-filter-sort-wrap {
+    grid-area: sort;
+    min-width: 0;
+    max-width: none;
+    flex: none;
+  }
+  .ml-filter-sticky-right {
+    grid-area: key;
+    justify-self: end;
+    min-width: 0;
+  }
+  .ml-filter-primary:not(:has(.ml-filter-sticky-right:not([hidden]))) .ml-filter-sort-wrap {
+    grid-column: 1 / -1;
+  }
+  .ml-filter-sort-wrap blora-select::part(trigger),
+  .ml-filter-field blora-select::part(trigger) {
+    min-height: 40px;
+    height: 40px;
+  }
+  .ml-filter-quick-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .ml-filter-quick-row::-webkit-scrollbar { display: none; }
+  .ml-filter-quick-row > * { flex: 0 0 auto; }
+  .ml-filter-chip-btn {
+    height: 32px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  .ml-filter-advanced-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

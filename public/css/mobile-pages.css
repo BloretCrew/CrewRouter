@@ -5682,3 +5682,141 @@
     animation: none !important;
   }
 }
+
+/* =========================================================================
+   Mobile polish pass (<= 640px): page-level layout fixes on top of the paper
+   content system. Glass remains on navigation, sticky filters and sheets.
+   ========================================================================= */
+@media (max-width: 640px) {
+  /* --- Settings: single large title, grouped labels, colored entry tiles --- */
+  .blora-page #settingsPage .settings-shell .settings-sidebar-heading,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-sidebar-heading {
+    display: none !important;
+  }
+  .blora-page #settingsPage .settings-shell .settings-nav-group-label,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-group-label {
+    margin: 6px 4px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--m-section-label);
+  }
+  .blora-page #settingsPage .settings-shell .settings-nav-item,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-item {
+    gap: 12px;
+  }
+  .blora-page #settingsPage .settings-shell .settings-nav-icon,
+  .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-icon {
+    --tile-tone: var(--hue);
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 32%;
+    corner-shape: superellipse(1.37);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: oklch(.44 .12 var(--tile-tone));
+    background: linear-gradient(oklch(1 0 0 / .5), transparent 70%), oklch(.9 .05 var(--tile-tone));
+    box-shadow: 0 2px 6px -2px oklch(.25 .03 var(--tile-tone) / .28);
+  }
+  html.dark .blora-page #settingsPage .settings-shell .settings-nav-icon,
+  html[data-theme="dark"] .blora-page #settingsPage .settings-shell .settings-nav-icon,
+  html.dark .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-icon,
+  html[data-theme="dark"] .blora-admin-page #adminSettingsPage .settings-shell .settings-nav-icon {
+    color: oklch(.86 .06 var(--tile-tone));
+    background: oklch(.34 .03 var(--tile-tone));
+  }
+  .blora-page #settingsPage .settings-shell [data-settings-category="profile"] .settings-nav-icon { --tile-tone: 212; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="security"] .settings-nav-icon { --tile-tone: 258; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="devices"] .settings-nav-icon { --tile-tone: 190; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="interface"] .settings-nav-icon { --tile-tone: 292; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="notifications"] .settings-nav-icon { --tile-tone: 32; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="signature"] .settings-nav-icon { --tile-tone: 150; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="masking"] .settings-nav-icon { --tile-tone: 350; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="plugins"] .settings-nav-icon { --tile-tone: 268; }
+  .blora-page #settingsPage .settings-shell [data-settings-category="desktop"] .settings-nav-icon { --tile-tone: 224; }
+
+  /* --- API keys overview: compact metrics that never wrap their value --- */
+  .blora-page #apiKeysPage .ak-overview .blora-stat { gap: 4px; }
+  .blora-page #apiKeysPage .ak-overview .blora-stat__label {
+    font-size: 12px;
+    line-height: 1.35;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .blora-page #apiKeysPage .ak-overview .blora-stat__value {
+    font-size: 22px;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  /* --- Model library: header actions & binding rows --- */
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) #libraryQuickAddSystemProvider {
+    min-height: 40px;
+    justify-content: flex-start;
+    padding-inline: 12px;
+    border-radius: 12px;
+    background: var(--m-paper-2);
+    box-shadow: inset 0 0 0 .5px var(--m-card-line);
+    color: var(--m-label);
+    font-size: 14px;
+  }
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-binding-bar {
+    padding: 2px 16px 10px;
+  }
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-item {
+    min-height: 44px;
+    padding: 10px 0;
+  }
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-binding-item-label {
+    font-size: 15px;
+    color: var(--m-label-2);
+  }
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .binding-key-button,
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-mobile-key-switch-btn {
+    background: var(--m-paper-2);
+    box-shadow: inset 0 0 0 .5px var(--m-card-line);
+    color: var(--m-label);
+    font-weight: 500;
+  }
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-request-model-summary {
+    margin: 2px 0 4px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: var(--m-paper-2);
+    box-shadow: inset 0 0 0 .5px var(--m-card-line);
+  }
+
+  /* --- Year recap: no orphan half-width tile --- */
+  #yearRecapCard .yr-grid > .yr-tile:nth-child(3) {
+    grid-column: span 2;
+  }
+  @media (max-width: 380px) {
+    #yearRecapCard .yr-grid > .yr-tile:nth-child(3) {
+      grid-column: auto;
+    }
+  }
+
+  /* --- Shortcuts: horizontal action pills, never vertical CJK text --- */
+  .blora-page #shortcutsPage .sc-org-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .blora-page #shortcutsPage .sc-org-bar::-webkit-scrollbar { display: none; }
+  .blora-page #shortcutsPage .sc-org-bar > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    writing-mode: horizontal-tb;
+  }
+  .blora-page #shortcutsPage .sc-org-select {
+    max-width: 9rem;
+    text-overflow: ellipsis;
+  }
+}

@@ -235,6 +235,54 @@
           const modelLabel = log => log.model_name || (log.request_type === 'fusion' ? 'Fusion' : null) || (log.model_id ? String(log.model_id) : null) || t('(未知)');
           const modelHtml = log => global.ModelIcon?.modelDisplayHtml?.(log, modelLabel(log), { className: 'model-inline-icon', escape: esc }) || esc(modelLabel(log));
 
+          // OAuth 请求归属：账户级 OAuth 按请求模型路由，历史 token 仍可能带 api_key_id，
+          // 展示时以 OAuth 客户端为准，避免误读成“该 Key 没按绑定走”。
+          const oauthAttribution = log => {
+            if (log?.oauth_authorization_id == null && !log?.oauth_client_id) return null;
+            return {
+              client: log.oauth_client_name || log.oauth_client_id || '',
+              clientId: log.oauth_client_id || '',
+              authId: log.oauth_authorization_id ?? null,
+            };
+          };
+          const oauthSourceText = log => {
+            const oauth = oauthAttribution(log);
+            if (!oauth) return '';
+            const parts = [oauth.client];
+            if (oauth.clientId && oauth.clientId !== oauth.client) parts.push(oauth.clientId);
+            if (oauth.authId != null) parts.push(`${t('授权')} #${oauth.authId}`);
+            return parts.filter(Boolean).join(' · ');
+          };
+          const oauthSourceHtml = log => {
+            if (!oauthAttribution(log)) return '';
+            return `<span class="blora-badge" data-variant="info">${t('OAuth 客户端')}</span> <span title="${esc(oauthSourceText(log))}">${esc(oauthSourceText(log))}</span>`;
+          };
+          const routingOf = log => log?.routing_meta || log?.plugin_meta?.routing || null;
+          const shortcutOf = log => log?.shortcut_meta || log?.plugin_meta?.shortcut || null;
+          const routingSourceLabel = source => ({
+            virtual_expand: t('组合展开'),
+            harness_override: t('Harness 覆盖'),
+            request_model_binding: t('请求名映射'),
+            oauth_request_model: t('OAuth 按请求模型'),
+            shortcut_override: t('快捷指令覆盖'),
+            policy_override: t('策略覆盖'),
+            internal_override: t('内部覆盖'),
+            key_queue: t('Key 默认队列'),
+          }[source] || source);
+          const routingHintHtml = log => {
+            const routing = routingOf(log);
+            const shortcut = shortcutOf(log);
+            if (!routing) return '';
+            const source = routing.binding_source || '';
+            if (!source || source === 'key_queue') return '';
+            const parts = [routingSourceLabel(source)];
+            if (shortcut?.strategy && source === 'virtual_expand') parts.push(`${t('策略')}:${shortcut.strategy}`);
+            if (routing.bound_model && source !== 'oauth_request_model') parts.push(`${t('绑定')}:${routing.bound_model}`);
+            if (routing.harness && source === 'harness_override') parts.push(routing.harness);
+            if (routing.request_model_name && source === 'request_model_binding') parts.push(routing.request_model_name);
+            return `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;" title="${esc(parts.join(' · '))}">${esc(parts.join(' · '))}</div>`;
+          };
+
           const thead = ctx.isTeam
             ? `<tr><th>${t('时间')}</th><th>${t('用户')}</th><th>${t('模型')}</th><th>${t('供应商')}</th><th>${t('类型')}</th><th>${t('客户端')}</th><th>Token</th><th>${t('积分')}</th><th>${t('延迟')}</th><th></th></tr>`
             : `<tr><th>${t('时间')}</th><th>${t('模型')}</th><th>${t('系列')}</th><th>${t('客户端')}</th><th>API Key</th><th>Token</th><th>${t('缓存命中')}</th><th>${t('积分')}</th></tr>`;
@@ -252,11 +300,13 @@
               const providerLabel = log.provider_name || log.provider_id || '-';
               const tokenSub = [`${t('入')}${bigNum(promptTokens)}`, `${t('出')}${bigNum(completionTokens)}`, cachedTokens > 0 ? `${t('缓存')}${bigNum(cachedTokens)} (${cacheRate}%)` : null].filter(Boolean).join(' · ');
               const seriesLine = log.series ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;">${esc(log.series)}</div>` : '';
-              const keyHint = log.key_prefix ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;"><code style="font-size:11px;">${esc(log.key_prefix)}****</code>${log.key_name ? ` ${esc(log.key_name)}` : ''}</div>` : '';
+              const keyHint = oauthAttribution(log)
+                ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;">${oauthSourceHtml(log)}</div>`
+                : (log.key_prefix ? `<div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;"><code style="font-size:11px;">${esc(log.key_prefix)}****</code>${log.key_name ? ` ${esc(log.key_name)}` : ''}</div>` : '');
               return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" title="${t('点击查看详情')}" onclick="${ctx.isTeam ? 'adminApp' : 'app'}.showUsageDetail(${idx})">
                 <td style="white-space:nowrap;">${esc(fmtTime(log.created_at))}</td>
                 <td class="cell-clip-sm" title="${esc(log.username || String(log.user_id || ''))}">${esc(log.username || String(log.user_id || '-'))}</td>
-                <td style="white-space:normal;overflow-wrap:anywhere;" title="${esc(modelLabel(log))}"><div style="font-weight:500;">${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${seriesLine}${keyHint}</td>
+                <td style="white-space:normal;overflow-wrap:anywhere;" title="${esc(modelLabel(log))}"><div style="font-weight:500;">${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${routingHintHtml(log)}${seriesLine}${keyHint}</td>
                 <td class="cell-clip-sm" title="${esc(providerLabel)}">${global.renderProviderNameTag ? global.renderProviderNameTag(providerLabel) : esc(providerLabel)}</td>
                 <td>${typeBadge(log.request_type)}${log.request_semantics?.type ? ` <span class="blora-badge" data-variant="neutral">${esc(log.request_semantics.type)}</span>` : ''}${log.call_purpose ? ` <span class="blora-badge" data-variant="info">${esc(log.call_purpose)}</span>` : ''}</td>
                 <td>${ui.sourceBadge(log.request_source)}</td>
@@ -272,10 +322,12 @@
             const personalPurpose = `${log.request_semantics?.type ? `<span class="blora-badge" data-variant="neutral">${esc(log.request_semantics.type)}</span>` : ''}${log.call_purpose ? ` <span class="blora-badge" data-variant="info">${esc(log.call_purpose)}</span>` : ''}`;
           return `<tr style="cursor:pointer;" data-usage-log-idx="${idx}" onclick="app.showUsageDetail(${idx})">
               <td style="white-space:nowrap;">${esc(fmtTime(log.created_at))}</td>
-              <td style="white-space:normal;overflow-wrap:anywhere;"><div>${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${personalPurpose ? `<div style="margin-top:2px;">${personalPurpose}</div>` : ''}</td>
+              <td style="white-space:normal;overflow-wrap:anywhere;"><div>${modelHtml(log)}</div>${(typeof ModelIdentity !== 'undefined' ? ModelIdentity.summary(log) : '')}${routingHintHtml(log)}${personalPurpose ? `<div style="margin-top:2px;">${personalPurpose}</div>` : ''}</td>
               <td>${esc(log.series || '-')}</td>
               <td>${ui.sourceBadge(log.request_source)}</td>
-              <td><code style="font-size:12px;">${esc(log.key_prefix || '-')}****</code> ${log.key_name ? `<span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''}</td>
+              <td>${oauthAttribution(log)
+                ? oauthSourceHtml(log)
+                : `<code style="font-size:12px;">${esc(log.key_prefix || '-')}****</code> ${log.key_name ? `<span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''}`}</td>
               <td title="${(log.tokens_used || 0).toLocaleString()}">${bigNum(totalTokens)}</td>
               <td>${cacheDisplay}</td>
               <td>${costDisplay(log)}</td>
@@ -389,6 +441,54 @@
         const providerLabel = log.provider_name || log.provider_id || '-';
         const providerTag = global.renderProviderNameTag ? global.renderProviderNameTag(providerLabel) : esc(providerLabel);
 
+        const detailOAuth = (() => {
+          if (log?.oauth_authorization_id == null && !log?.oauth_client_id) return null;
+          return {
+            client: log.oauth_client_name || log.oauth_client_id || '',
+            clientId: log.oauth_client_id || '',
+            authId: log.oauth_authorization_id ?? null,
+          };
+        })();
+        const detailOAuthText = detailOAuth
+          ? [detailOAuth.client, detailOAuth.clientId && detailOAuth.clientId !== detailOAuth.client ? detailOAuth.clientId : null, detailOAuth.authId != null ? `${t('授权')} #${detailOAuth.authId}` : null].filter(Boolean).join(' · ')
+          : '';
+        const detailRoutingRows = (() => {
+          const routing = log?.routing_meta || log?.plugin_meta?.routing || null;
+          const shortcut = log?.shortcut_meta || log?.plugin_meta?.shortcut || null;
+          const out = [];
+          const sourceLabels = {
+            virtual_expand: t('组合展开'),
+            harness_override: t('Harness 覆盖'),
+            request_model_binding: t('请求名映射'),
+            oauth_request_model: t('OAuth 按请求模型'),
+            shortcut_override: t('快捷指令覆盖'),
+            policy_override: t('策略覆盖'),
+            internal_override: t('内部覆盖'),
+            key_queue: t('Key 默认队列'),
+          };
+          if (routing) {
+            if (routing.binding_source) out.push([t('绑定来源'), esc(sourceLabels[routing.binding_source] || routing.binding_source)]);
+            if (routing.bound_model) out.push([t('绑定引用'), `<code>${esc(routing.bound_model)}</code>`]);
+            if (routing.harness) out.push([t('覆盖 Harness'), esc(routing.harness)]);
+            if (routing.request_model_name) out.push([t('请求模型名'), esc(routing.request_model_name)]);
+            if (routing.selected_model) out.push([t('实际命中模型'), `<code>${esc(routing.selected_model)}</code>`]);
+          }
+          if (shortcut && (shortcut.virtual_model_id || shortcut.strategy)) {
+            const bits = [];
+            if (shortcut.virtual_model_id) bits.push(`${t('虚拟模型')} ${shortcut.virtual_model_id}`);
+            if (shortcut.strategy) bits.push(`${t('策略')} ${shortcut.strategy}`);
+            if (shortcut.rule) bits.push(`${t('规则')} #${shortcut.rule}`);
+            if (shortcut.intent) bits.push(`${t('意图')} ${shortcut.intent}`);
+            out.push([t('组合路由'), esc(bits.join(' · '))]);
+          }
+          return out;
+        })();
+        const apiKeyDetailHtml = detailOAuth
+          ? (log.key_prefix
+            ? `<code style="font-size:12px;">${esc(log.key_prefix)}****</code>${log.key_name ? ` <span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''} <span style="color:var(--muted-foreground);font-size:11px;">${t('（OAuth 历史归属 Key）')}</span>`
+            : `<span style="color:var(--muted-foreground);">${t('无（账户级 OAuth）')}</span>`)
+          : `<code style="font-size:12px;">${esc(log.key_prefix || '-')}****</code>${log.key_name ? ` <span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''}`;
+
         const rows = [
           [t('调用时间'), esc(fmtTime(log.created_at))],
           ...(ctx.isTeam ? [[t('用户'), esc(log.username || (log.user_id != null ? `ID: ${log.user_id}` : '-'))]] : []),
@@ -405,7 +505,9 @@
           })()],
           [t('调用来源'), esc(log.call_purpose || log.plugin_meta?.call_purpose || '-')],
           [t('客户端'), ui.sourceBadge(log.request_source) + (log.user_agent ? ` <span style="color:var(--muted-foreground);font-size:11px;word-break:break-all;">${esc(String(log.user_agent).slice(0, 120))}</span>` : '')],
-          ['API Key', `<code style="font-size:12px;">${esc(log.key_prefix || '-')}****</code>${log.key_name ? ` <span style="color:var(--muted-foreground);font-size:11px;">(${esc(log.key_name)})</span>` : ''}`],
+          ...(detailOAuth ? [[t('OAuth 客户端'), `<span class="blora-badge" data-variant="info">${t('OAuth 客户端')}</span> ${esc(detailOAuthText)}`]] : []),
+          ...detailRoutingRows,
+          ['API Key', apiKeyDetailHtml],
           [t('总 Token'), bigNum(tokensVal)],
           [t('输入 Token'), bigNum(promptTokens)],
           [t('输出 Token'), bigNum(parseInt(log.completion_tokens || 0, 10))],

@@ -7,7 +7,7 @@ const pluginHooks = require('../../plugins/hooks');
 const { validateBeforeUpstreamRewrite } = require('../../utils/before-upstream-policy');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const { readUpstreamBodyMetadata } = require('../../utils/upstream-body-metadata');
-const { MAX_UPSTREAM_ATTEMPTS, canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
+const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_HEADERS_TIMEOUT_CODE, canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
@@ -25,6 +25,13 @@ const UPSTREAM_TIMEOUT = 180000;
 
 // 流式请求超时 5 分钟
 const UPSTREAM_STREAM_TIMEOUT = 300000;
+
+// 响应头等待超时：超过该时长仍未收到响应头即放弃本次尝试，
+// 允许队列/合并组切换到下一成员（须低于常见客户端 30s 超时）。
+const UPSTREAM_HEADERS_TIMEOUT = (() => {
+  const raw = Number(process.env.UPSTREAM_HEADERS_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw >= 1000 ? Math.floor(raw) : 25000;
+})();
 
 function isUpstreamTimeoutError(err) {
   if (!err) return false;
@@ -147,26 +154,47 @@ async function fetchWithProxyRetry(request, provider, route, logPrefix, hookCtx 
 
   for (let retry = 0; retry < attempts; retry++) {
     throwIfAborted();
+    // 响应头等待超时：fetch 返回（收到响应头）后立即清除；超时 abort 并标记错误码，
+    // 交由外层端点/队列回退处理，不在代理重试循环内重复等待。
+    const headersController = new AbortController();
+    let headersTimedOut = false;
+    const headersTimer = setTimeout(() => {
+      headersTimedOut = true;
+      headersController.abort(Object.assign(
+        new Error(`Upstream response headers timed out (${UPSTREAM_HEADERS_TIMEOUT}ms)`),
+        { name: 'TimeoutError', code: UPSTREAM_HEADERS_TIMEOUT_CODE }
+      ));
+    }, UPSTREAM_HEADERS_TIMEOUT);
+    if (typeof headersTimer.unref === 'function') headersTimer.unref();
+    const fetchSignals = [AbortSignal.timeout(request.timeoutMs), headersController.signal];
+    if (signal && !requestContext) fetchSignals.push(signal);
     const fetchOpts = {
       method: 'POST',
       headers: { ...headers },
       body,
-      signal: AbortSignal.timeout(request.timeoutMs),
+      signal: combineAbortSignals(...fetchSignals),
       agent: proxyInfo?.agent,
       requestContext,
       quotaProvider: provider,
       quotaKey: provider.api_key,
     };
-    if (signal && !requestContext) fetchOpts.signal = combineAbortSignals(fetchOpts.signal, signal);
 
     try {
       response = await fetchWithModelIdentity(url, fetchOpts, bodyMetadata);
+      clearTimeout(headersTimer);
       lastError = null;
     } catch (err) {
+      clearTimeout(headersTimer);
+      if (headersTimedOut) {
+        err.code = UPSTREAM_HEADERS_TIMEOUT_CODE;
+        if (!err.name || err.name === 'AbortError') err.name = 'TimeoutError';
+      }
       lastError = err;
       response = null;
       try { requestContext?.metrics?.noteRouteError?.(err); } catch (_) {}
-      const nextProxy = retry < attempts - 1 && canRetryUpstreamError(err, requestContext) ? route.nextProxy() : null;
+      const nextProxy = retry < attempts - 1
+        && err.code !== UPSTREAM_HEADERS_TIMEOUT_CODE
+        && canRetryUpstreamError(err, requestContext) ? route.nextProxy() : null;
       Logger.warn(`[${logPrefix}] 上游尝试失败 ${retry + 1}/${attempts}: retry=${Boolean(nextProxy)}, code=${err.code || err.name || 'unknown'}`);
       if (!nextProxy) throw err;
       proxyInfo = nextProxy;
@@ -194,12 +222,18 @@ async function fetchWithProxyRetry(request, provider, route, logPrefix, hookCtx 
   return { response, currentProxyInfo: proxyInfo };
 }
 
+const RETRYABLE_UPSTREAM_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
+
 /**
- * 是否可对 Key 模型队列做失败回退（换下一个模型重试）
- * HTTP 响应不能证明生成尚未开始；只允许明确的发送前异常进行回退。
+ * 是否可对 Key 模型队列做失败回退（换下一个模型重试）。
+ * 仅当上游返回明确可重试的 HTTP 状态且尚未向客户端发送任何响应时安全：
+ * 代理层在 response.ok 之前从不 flushHeaders，错误体也不会流向客户端，
+ * 因此可以丢弃本次尝试并切换队列中的下一成员/下一端点。
+ * 400/401/403/404 等客户端语义错误不重试，避免掩盖绑定或参数配置问题。
  */
 function isRetryableUpstreamStatus(status) {
-  return false;
+  const code = Number(status);
+  return Number.isFinite(code) && RETRYABLE_UPSTREAM_STATUS.has(code);
 }
 
 function isProxyErrorResult(result) {
@@ -278,6 +312,7 @@ function respondProxyError(res, status, body, options = {}) {
 module.exports = {
   UPSTREAM_TIMEOUT,
   UPSTREAM_STREAM_TIMEOUT,
+  UPSTREAM_HEADERS_TIMEOUT,
   MAX_UPSTREAM_ATTEMPTS,
   isUpstreamTimeoutError,
   buildUpstreamExceptionError,

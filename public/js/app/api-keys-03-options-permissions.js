@@ -404,6 +404,10 @@
     selectKeyModelFromPicker(modelId, modelName) {
       const ctx = this._keyModelPicker;
       if (!ctx?.keyId || !modelId) return;
+      if (ctx.autoBind) {
+        this._autoBindKeyModelFromPicker(modelId, modelName);
+        return;
+      }
       const id = String(modelId);
       const existingIdx = (ctx.queue || []).findIndex(m => String(m.id) === id);
       if (existingIdx >= 0) {
@@ -432,6 +436,93 @@
         provider_name: model?.provider_name || ''
       });
       this._syncKeyModelPickerQueueState();
+    },
+
+    // 路由入口（卡片 route pill）：点选模型即设为首选并立即落库，其余队列项保留为回退
+    async _autoBindKeyModelFromPicker(modelId, modelName) {
+      const ctx = this._keyModelPicker;
+      if (!ctx || ctx._autoBindSaving) return;
+      const id = String(modelId);
+      const keyId = ctx.keyId;
+      const prevQueue = (ctx.queue || []).map(m => ({ ...m }));
+      if (prevQueue.length === 1 && String(prevQueue[0].id) === id) {
+        this.closeModals();
+        this.showToast(`${t('已绑定：')}${prevQueue[0].name || id}`, 'info');
+        return;
+      }
+      const resolvedName = this._resolveKeyPickerModelName(modelId, modelName);
+      const model = this._findModelInKeyPicker(modelId);
+      const entry = {
+        ...(model || {}),
+        id,
+        name: resolvedName,
+        series: model?.series || '',
+        alias: model?.alias || '',
+        upstream_model_id: model?.upstream_model_id || '',
+        provider_base_url: model?.provider_base_url || model?.base_url || '',
+        icon_url: model?.icon_url || '',
+        series_icon_url: model?.series_icon_url || '',
+        provider_name: model?.provider_name || ''
+      };
+      const nextQueue = [entry, ...prevQueue.filter(m => String(m.id) !== id)].slice(0, 10);
+      const modelIds = nextQueue.map(m => String(m.id));
+
+      ctx._autoBindSaving = true;
+      ctx.queue = nextQueue;
+      this._syncKeyModelPickerQueueState();
+      try {
+        const res = await fetch(`/api/user/api-keys/${keyId}/models`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modelIds })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || t('保存失败'));
+        }
+        this.closeModals();
+        await this._refreshAfterKeyModelBind(entry);
+        this.showToast(`${t('已绑定：')}${entry.name || id}`, 'success');
+      } catch (error) {
+        ctx.queue = prevQueue;
+        this._syncKeyModelPickerQueueState();
+        console.error(t('保存密钥绑定模型失败:'), error);
+        this.showToast(error?.message || t('保存失败'), 'error');
+      } finally {
+        ctx._autoBindSaving = false;
+      }
+    },
+
+    async _refreshAfterKeyModelBind(currentModelInfo) {
+      const onApiKeysPage = this.currentPage === 'apiKeys' && !!document.getElementById('usageOverview');
+      if (onApiKeysPage) {
+        try { await this.loadApiKeys(); } catch (_) {}
+      }
+      // 同步本地 Key 缓存，保证切到模型库页前读取到的也是最新绑定
+      try {
+        const res = await fetch('/api/user/api-keys');
+        if (res.ok) {
+          const all = await res.json();
+          if (Array.isArray(all)) {
+            this._lastApiKeys = all;
+            if (Array.isArray(this._libraryKeys)) {
+              for (const lk of this._libraryKeys) {
+                const fresh = all.find(k => Number(k.id) === Number(lk.id));
+                if (fresh) Object.assign(lk, fresh);
+              }
+            }
+            if (currentModelInfo?.id && this._librarySelectedKeyId != null
+              && (this._libraryKeys || []).some(k => Number(k.id) === Number(this._librarySelectedKeyId))) {
+              this._libraryCurrentModel = null;
+            }
+          }
+        }
+      } catch (_) {}
+      if (this.currentPage === 'modelLibrary') {
+        try { await this._loadLibraryKeys?.(); } catch (_) {}
+        this._refreshExpandedProviderLists?.('selection');
+        this._updateLibraryBindingBar?.();
+      }
     },
 
     _resolveKeyPickerModelName(modelId, hintName) {

@@ -175,6 +175,8 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
         u.user_id,
         u.model_id,
         u.api_key_id,
+        u.oauth_authorization_id,
+        u.oauth_client_id,
         u.tokens_used,
         u.prompt_tokens,
         u.completion_tokens,

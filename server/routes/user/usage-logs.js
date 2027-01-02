@@ -58,6 +58,8 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         u.response_model,
         u.plugin_meta->'request_semantics' AS request_semantics,
         u.plugin_meta->>'call_purpose' AS call_purpose,
+        u.plugin_meta->'routing' AS routing_meta,
+        u.plugin_meta->'shortcut' AS shortcut_meta,
         p.name as provider_name
     `, limit, offset);
 

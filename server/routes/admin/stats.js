@@ -202,6 +202,8 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.user_id,
         u.model_id,
         u.api_key_id,
+        u.oauth_authorization_id,
+        u.oauth_client_id,
         u.tokens_used,
         u.prompt_tokens,
         u.completion_tokens,
@@ -237,6 +239,8 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.response_model,
         u.plugin_meta->'request_semantics' AS request_semantics,
         u.plugin_meta->>'call_purpose' AS call_purpose,
+        u.plugin_meta->'routing' AS routing_meta,
+        u.plugin_meta->'shortcut' AS shortcut_meta,
         p.name as provider_name,
         p.base_url as provider_base_url
     `, limit, offset);

@@ -14,6 +14,9 @@ const { source, extract } = require('./test-support/gateway-source');
 function routeFunctions(overrides = {}) {
   const context = {
     createModelIdentity, observeModelResponse, JSON, AbortSignal,
+    AbortController, setTimeout, clearTimeout,
+    UPSTREAM_HEADERS_TIMEOUT: 25000,
+    UPSTREAM_HEADERS_TIMEOUT_CODE: 'UPSTREAM_HEADERS_TIMEOUT',
     ...require('../utils/upstream-body-metadata'),
     ...require('../utils/request-lifecycle'),
     ...require('../utils/upstream-retry-policy'),

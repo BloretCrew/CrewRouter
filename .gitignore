@@ -57,3 +57,5 @@ data/
 !public/vendor/modeltrace/data/
 !public/vendor/modeltrace/data/unified_bank.json
 !public/vendor/modeltrace/data/shared_detector.bin
+
+/materials/

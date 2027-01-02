@@ -233,9 +233,14 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
             <div class="model-library-list">${routingGroups.map(group => {
               const queueIndex = (this._keyModelPicker?.queue || []).findIndex(m => String(m?.id) === String(group.id));
               const meta = group.routing_group || {};
-              const badge = queueIndex >= 0
-                ? `<span class="blora-tag model-action-bound" data-variant="primary" title="${escapeHtml(t('再次点击可移出队列'))}">${escapeHtml(t('队列 #'))}${queueIndex + 1}</span>`
-                : `<button type="button" class="blora-button model-action-primary" data-variant="secondary" data-size="sm">${escapeHtml(t('加入队列'))}</button>`;
+              const autoBindMode = this._keyModelPicker?.autoBind === true;
+              const badge = autoBindMode
+                ? (queueIndex === 0
+                  ? `<span class="blora-tag model-action-bound" data-variant="primary">${escapeHtml(t('当前绑定'))}</span>`
+                  : `<button type="button" class="blora-button model-action-primary" data-variant="${queueIndex > 0 ? 'secondary' : 'primary'}" data-size="sm">${escapeHtml(t('绑定'))}</button>`)
+                : (queueIndex >= 0
+                  ? `<span class="blora-tag model-action-bound" data-variant="primary" title="${escapeHtml(t('再次点击可移出队列'))}">${escapeHtml(t('队列 #'))}${queueIndex + 1}</span>`
+                  : `<button type="button" class="blora-button model-action-primary" data-variant="secondary" data-size="sm">${escapeHtml(t('加入队列'))}</button>`);
               return `<div class="model-library-item rg-key-picker-item ${queueIndex >= 0 ? 'selected' : ''}" data-model-id="${escapeHtml(group.id)}" onclick="app.selectKeyModelFromPicker('${this._jsString(group.id)}','${this._jsString(group.name || group.id)}')">
                   <div class="model-library-item-info">
                     <div class="model-library-item-name">

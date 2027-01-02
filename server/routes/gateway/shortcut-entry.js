@@ -540,7 +540,11 @@ async function applyShortcutEntry(req, res, meta = {}) {
 async function resolveShortcutQueueForRequest(req, resolved, options = {}) {
   const queue = Array.isArray(resolved?.queue) ? resolved.queue : [];
   if (req?._shortcutQueue && req._shortcutQueue.length) {
-    return { ...resolved, queue: [...new Set(req._shortcutQueue)] };
+    return {
+      ...resolved,
+      queue: [...new Set(req._shortcutQueue)],
+      routing: { ...(resolved.routing || {}), binding_source: 'shortcut_override', bound_model: req._shortcutQueue[0] || null },
+    };
   }
   if (!queue.some(id => virtualModelIdFromRef(id))) return resolved;
   const db = options.db || pool;
@@ -550,6 +554,7 @@ async function resolveShortcutQueueForRequest(req, resolved, options = {}) {
   const sessionKey = sessionKeyForRequest(req, requestSource);
   const isAdmin = req?.apiUser?.isAdmin === true;
   const outQueue = [];
+  let expandedRef = '';
   for (const entry of queue) {
     const vid = virtualModelIdFromRef(entry);
     if (!vid) {
@@ -576,8 +581,10 @@ async function resolveShortcutQueueForRequest(req, resolved, options = {}) {
       });
       if (Array.isArray(result.queue) && result.queue.length) {
         const allowed = await authorizedModelIds(db, userId);
-        for (const member of result.queue) if (allowed.has(member)) outQueue.push(member);
-        req._shortcutMeta = { shortcut_id: shortcut.id, trigger_type: 'virtual_model', trigger_id: trigger.id, virtual_model_id: shortcut.id, ...(result.routeMeta || {}) };
+        const validMembers = result.queue.filter(member => allowed.has(member));
+        for (const member of validMembers) outQueue.push(member);
+        if (validMembers.length && !expandedRef) expandedRef = entry;
+        req._shortcutMeta = { shortcut_id: shortcut.id, trigger_type: 'virtual_model', trigger_id: trigger.id, virtual_model_id: shortcut.id, bound_ref: entry, ...(result.routeMeta || {}) };
       } else {
         outQueue.push(entry);
       }
@@ -586,7 +593,10 @@ async function resolveShortcutQueueForRequest(req, resolved, options = {}) {
       outQueue.push(entry);
     }
   }
-  return { ...resolved, queue: [...new Set(outQueue)] };
+  const routing = expandedRef
+    ? { ...(resolved.routing || {}), binding_source: 'virtual_expand', bound_model: expandedRef }
+    : resolved.routing;
+  return { ...resolved, queue: [...new Set(outQueue)], ...(routing ? { routing } : {}) };
 }
 
 module.exports = {

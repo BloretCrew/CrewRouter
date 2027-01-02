@@ -1094,3 +1094,125 @@
 :root[data-skin="liquid"] #injectPromptModal #injectPromptKeyList > label:last-child {
   border-bottom: 0 !important;
 }
+
+/* =========================================================================
+   Mobile (<= 640px) — 晶液 Rule 1: glass belongs to the control layer.
+   On narrow screens the SVG lens is suspended for large boards, so low-alpha
+   panel tints left content transparent over the wallpaper. Content boards
+   and rows switch to paper here; navigation bars, sticky toolbars, menus,
+   sheets and toasts keep the lens. This block must stay last: it resets the
+   desktop panel recipes above on purpose.
+   ========================================================================= */
+@media (max-width: 640px) {
+  :root[data-skin="liquid"] :is(body.blora-page, body.lg-scope) {
+    --m-paper: oklch(.994 .002 var(--hue));
+    --m-paper-2: oklch(.955 .006 var(--hue));
+    --m-paper-3: oklch(.925 .008 var(--hue));
+    --m-card-line: oklch(.2 .03 var(--hue) / .07);
+    --m-card-shadow: 0 1px 2px oklch(.25 .04 var(--hue) / .05), 0 10px 22px -18px oklch(.25 .05 var(--hue) / .22);
+    --m-veil: oklch(.965 .008 var(--hue) / .58);
+    /* Panel/inset tokens resolve to paper so shared component recipes follow. */
+    --g-tint: var(--m-paper);
+    --sheet-2: var(--m-paper-2);
+    --field: oklch(.945 .008 var(--hue) / .92);
+    --field-hover: oklch(.92 .01 var(--hue) / .94);
+    --lg-inset-surface: var(--m-paper-2);
+    --lg-inset-hover: color-mix(in oklch, var(--m-paper-2) 86%, var(--field-hover));
+    --lg-inset-rim: inset 0 0 0 .5px var(--m-card-line);
+  }
+  :root[data-skin="liquid"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) :is(body.blora-page, body.lg-scope) {
+    --m-paper: oklch(.195 .012 var(--hue));
+    --m-paper-2: oklch(.255 .014 var(--hue));
+    --m-paper-3: oklch(.3 .014 var(--hue));
+    --m-card-line: oklch(1 0 0 / .07);
+    --m-card-shadow: 0 1px 2px oklch(0 0 0 / .24), 0 10px 22px -18px oklch(0 0 0 / .5);
+    --m-veil: oklch(.12 .01 var(--hue) / .46);
+    --g-tint: var(--m-paper);
+    --sheet-2: var(--m-paper-2);
+    --field: oklch(.3 .014 var(--hue) / .82);
+    --field-hover: oklch(.34 .016 var(--hue) / .88);
+    --lg-inset-surface: var(--m-paper-2);
+    --lg-inset-rim: inset 0 0 0 .5px var(--m-card-line);
+  }
+
+  /* Calm the wallpaper behind the paper cards so labels on the canvas keep
+   * contrast in every palette; the shapes stay visible in the gutters. */
+  :root[data-skin="liquid"] :is(body.blora-page, body.lg-scope) > .lg-wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--m-veil);
+    pointer-events: none;
+  }
+
+  /* --- Content boards: opaque paper, no lens, no rim ------------------- */
+  :root[data-skin="liquid"] body.blora-page .lg-page :is(
+    .content-section, .page-glass-panel, .settings-overview, .session-panel,
+    .suites-overview, .suites-detail, .up-body, .yr-card,
+    [data-liquid-surface="panel"],
+    .mobile-browse-profile, .mobile-browse-group__card,
+    .model-library-provider, .model-library-starred .model-library-list,
+    .m-key-picker__card
+  ) {
+    background-color: var(--m-paper) !important;
+    background-image: none !important;
+    border: 0 !important;
+    box-shadow: 0 0 0 .5px var(--m-card-line), var(--m-card-shadow) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root[data-skin="liquid"] body.blora-page .lg-page :is(
+    .content-section, .page-glass-panel, .settings-overview, .session-panel,
+    .suites-overview, .suites-detail, .up-body, .yr-card, [data-liquid-surface="panel"]
+  ) {
+    border-radius: 22px !important;
+  }
+
+  /* --- Inner cards inside a paper board: the inset tile tone ----------- */
+  :root[data-skin="liquid"] body.blora-page .lg-page :is(
+    .content-section, .up-body, .suites-overview, .session-panel,
+    .page-glass-panel, [data-liquid-surface="panel"]
+  ) :is(
+    .blora-card:not(.session-panel), .chart-card, .stat-card, .session-card,
+    .api-key-card, .audit-log-row, .project-work-stat, .project-work-heading,
+    .suite-item-card, .model-library-item, .quota-provider-card,
+    .ml-model-quota-card, .m-ios27-card, .m-health-card, .m-ios27-pill,
+    .stats-overview-card, .today-yesterday-card, .cache-hit-section,
+    .multi-dimension-panel, .prompt-card, .policy-card, .leaderboard-card,
+    .balance-info, .admin-stat-card, .admin-filter-bar, .cr-audit-controls,
+    .cr-log-filters, .cr-prompt-filters
+  ) {
+    background-color: var(--m-paper-2) !important;
+    background-image: none !important;
+    box-shadow: inset 0 0 0 .5px var(--m-card-line) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Model library: team sections are layout only; providers and the starred
+   * list are the paper cards (no lens on the huge team board). */
+  :root[data-skin="liquid"] body.blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-grid > .model-library-team {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root[data-skin="liquid"] body.blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-provider, .model-library-starred .model-library-list) {
+    border-radius: 22px !important;
+  }
+  :root[data-skin="liquid"] body.blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed .model-library-provider-header {
+    border-radius: 22px !important;
+  }
+
+  /* --- Control layer: sticky filters keep a readable glass capsule ------ */
+  :root[data-skin="liquid"] body.blora-page .ml-filter-shell,
+  :root[data-skin="liquid"] body.blora-page .ml-filter-shell:not(.is-sticky) {
+    background-color: var(--g-tint-menu) !important;
+    -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)) !important;
+    backdrop-filter: var(--lens, var(--g-fallback-menu)) !important;
+    box-shadow: var(--g-depth), var(--shadow-float) !important;
+    border: 0 !important;
+  }
+}

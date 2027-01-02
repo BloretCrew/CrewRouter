@@ -36,12 +36,13 @@ copyFullKey(key, btnEl) {
       });
     },
 
-    async showKeyModels(keyId) {
+    async showKeyModels(keyId, options = {}) {
+      const autoBind = options?.autoBind === true;
       const container = setBloraState('keyModelsContent', 'loading');
       this._configureKeyModelsModal({
-        title: t('模型队列（失败按顺序回退）'),
+        title: autoBind ? t('绑定') : t('模型队列（失败按顺序回退）'),
         picker: true,
-        saveVisible: true,
+        saveVisible: !autoBind,
         saveText: t('保存队列'),
         cancelText: t('关闭')
       });
@@ -73,6 +74,7 @@ copyFullKey(key, btnEl) {
         const virtualModels = assignedModels.filter(m => m && (m.is_virtual_model || m.is_routing_group));
         this._keyModelPicker = {
           keyId,
+          autoBind,
           data: libraryData,
           routingGroups: virtualModels,
           virtualModels,

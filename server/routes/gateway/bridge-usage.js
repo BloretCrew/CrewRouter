@@ -35,7 +35,7 @@ const { adjustBillingCost } = require('./billing-hook');
 const { clientErrorBody } = require('./formats-ir');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { getAuthorizedModelIds, resolveModelQueueForRequest, recordRequestModelBindingUse } = require('./model-queue');
+const { getAuthorizedModelIds, resolveModelQueueForRequest, recordRequestModelBindingUse, markSessionFailureForQueue } = require('./model-queue');
 const { resolveRequestModelQueue } = require('./model-resolution');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
@@ -135,8 +135,14 @@ async function runBridgeModelQueue({
   requestType, upstreamAction, onSuccess
 }) {
   const resolved = await resolveRequestModelQueue({ ...req, body: body || req.body }, req.apiUser, { requestType: 'bridge' });
+  req._routingMeta = resolved.routing || null;
   const modelQueue = resolved.queue;
-  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType });
+  routeTrace.setRouteModelQueue(req, modelQueue, {
+    requestedModel: req._requestedModel,
+    requestType,
+    bindingSource: resolved.routing?.binding_source || null,
+    boundModel: resolved.routing?.bound_model || null,
+  });
   if (req.policyDecision?.modelQueueOverride?.length) {
     const policyAllowed = await getAuthorizedModelIds(req.apiUser.userId, modelQueue);
     if (modelQueue.some(id => !policyAllowed.has(id))) {
@@ -232,7 +238,11 @@ async function runBridgeModelQueue({
       if (isProxyErrorResult(result)) {
         lastError = { status: result.status, body: result.body, retryable: result.retryable };
         routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: result.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: routeTrace.errorCodeFromBody(result.body), errorMessage: routeTrace.errorMessageFromBody(result.body) });
-        if (hasMore && result.retryable && !res.headersSent) continue;
+        if (hasMore && result.retryable && !res.headersSent) {
+          markSessionFailureForQueue(req, resolved, queueModelId);
+          Logger.warn(`[Bridge/${requestType}] 队列回退 attempt=${i + 1}/${modelQueue.length} model=${queueModelId} status=${result.status}`);
+          continue;
+        }
         break;
       }
       if (!result) {
@@ -277,7 +287,11 @@ async function runBridgeModelQueue({
         isFinal: !hasMore
       });
       if (res.headersSent) return null;
-      if (hasMore && canRetryUpstreamError(error, req._upstreamAttemptContext)) continue;
+      if (hasMore && canRetryUpstreamError(error, req._upstreamAttemptContext)) {
+        markSessionFailureForQueue(req, resolved, queueModelId);
+        Logger.warn(`[Bridge/${requestType}] 队列回退 attempt=${i + 1}/${modelQueue.length} model=${queueModelId} reason=exception`);
+        continue;
+      }
       break;
     }
   }

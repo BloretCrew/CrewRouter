@@ -353,6 +353,9 @@
         || '';
       const modelSeriesIconModel = this._getLibraryModelIconModel(key, modelId);
       const harnessChips = this._renderLibraryBindingHarnessChips(key);
+      const virtualBindingHint = key.current_model_series === 'virtual-model'
+        ? `<div class="binding-hint binding-virtual-hint">${t('组合模型：按策略从成员中选择实际模型，用量详情可查看实际命中成员。')}</div>`
+        : '';
       if (!modelName) {
         return `
           <div class="binding-active">
@@ -390,6 +393,7 @@
           ${uptimeHtml}
           ${keySwitchRow}
           ${harnessChips}
+          ${virtualBindingHint}
         </div>`;
     },
 

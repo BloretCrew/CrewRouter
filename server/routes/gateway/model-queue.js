@@ -173,13 +173,36 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   const requestSource = normalizeRequestSource(meta.requestSource);
   const requestedModel = String((typeof req?._requestedModel === 'string' ? req._requestedModel : '') || (typeof req?.body?.model === 'string' ? req.body.model : '') || (typeof metadata?.model === 'string' ? metadata.model : '')).trim();
   if (apiUser?.internalModelOverride === true) {
-    return { queue: requestedModel ? [requestedModel] : resolveModelQueue(apiUser), requestSource, harnessOverride: false };
+    const queue = requestedModel ? [requestedModel] : resolveModelQueue(apiUser);
+    return {
+      queue,
+      requestSource,
+      harnessOverride: false,
+      routing: { binding_source: 'internal_override', bound_model: queue[0] || null },
+    };
   }
   if (req?.policyDecision?.modelQueueOverride?.length) {
-    return { queue: req.policyDecision.modelQueueOverride, requestSource, harnessOverride: false, policyOverride: true, requestedModelName: requestedModel };
+    return {
+      queue: req.policyDecision.modelQueueOverride,
+      requestSource,
+      harnessOverride: false,
+      policyOverride: true,
+      requestedModelName: requestedModel,
+      routing: { binding_source: 'policy_override', bound_model: req.policyDecision.modelQueueOverride[0] || null },
+    };
   }
   if (apiUser?.oauthAuthorizationId != null) {
-    return { queue: requestedModel ? [requestedModel] : [], requestSource, harnessOverride: false };
+    // 账户级 OAuth：按请求模型路由，不使用 Key 绑定队列。
+    return {
+      queue: requestedModel ? [requestedModel] : [],
+      requestSource,
+      harnessOverride: false,
+      routing: {
+        binding_source: 'oauth_request_model',
+        bound_model: requestedModel || null,
+        oauth_authorization_id: apiUser.oauthAuthorizationId ?? null,
+      },
+    };
   }
   const requestModelBindings = Array.isArray(apiUser?.requestModelBindings) ? apiUser.requestModelBindings : [];
   if (requestedModel && !req?._skipRequestModelMapping) {
@@ -202,6 +225,12 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
         requestModelBindingKey: modelId ? requestBindingKey : null,
         requestModelKeyId: apiUser?.keyId ?? null,
         mappingDenied: !modelId || mappingDenied || !(apiUser?.modelAuthorization?.requestModelIds || []).includes(modelId),
+        routing: {
+          binding_source: 'request_model_binding',
+          bound_model: modelId || null,
+          request_model_name: requestedModel,
+          harness: binding.harness || null,
+        },
       };
     }
   }
@@ -211,13 +240,20 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   if (isHarnessSource(requestSource) && harnessMap[requestSource]) {
     const mid = String(harnessMap[requestSource] || '').trim();
     if (mid) {
-      return { queue: [mid], requestSource, harnessOverride: true };
+      return {
+        queue: [mid],
+        requestSource,
+        harnessOverride: true,
+        routing: { binding_source: 'harness_override', bound_model: mid, harness: requestSource },
+      };
     }
   }
+  const queue = resolveModelQueue(apiUser);
   return {
-    queue: resolveModelQueue(apiUser),
+    queue,
     requestSource,
     harnessOverride: false,
+    routing: { binding_source: 'key_queue', bound_model: queue[0] || apiUser?.currentModelId || null },
   };
 }
 

@@ -111,15 +111,26 @@ async function buildUsagePluginMeta(ctxMeta, messages, system, req) {
     ? { shortcut: { ...req._shortcutMeta, requestedMember: req._upstreamAttemptContext?.quotaModel?.id || null } }
     : null;
   const withRoutingGroup = shortcutMeta ? { ...(withMasking || {}), ...shortcutMeta } : withMasking;
-  if (messages == null) return withRoutingGroup;
+  // 路由来源透明化：记录 Key 绑定/组合展开/Harness 覆盖等绑定引用与实际命中的成员，
+  // 便于用量详情解释“为什么不是绑定的那个模型”。
+  const routingMeta = req?._routingMeta && typeof req._routingMeta === 'object'
+    ? {
+      routing: {
+        ...req._routingMeta,
+        selected_model: req._upstreamAttemptContext?.quotaModel?.id || null,
+      },
+    }
+    : null;
+  const withRouting = routingMeta ? { ...(withRoutingGroup || {}), ...routingMeta } : withRoutingGroup;
+  if (messages == null) return withRouting;
   const res = extractCustomInstructions(messages, system, { requestSource });
   if (res.skipped === 'size') {
-    return { ...(withRoutingGroup || {}), customInstructions: { skipped: 'size' } };
+    return { ...(withRouting || {}), customInstructions: { skipped: 'size' } };
   }
   if (res.items && res.items.length) {
-    return { ...(withRoutingGroup || {}), customInstructions: res.items };
+    return { ...(withRouting || {}), customInstructions: res.items };
   }
-  return withRoutingGroup;
+  return withRouting;
 }
 
 module.exports = {

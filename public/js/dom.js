@@ -173,18 +173,18 @@
   }
 
   /**
-   * 圆环 Spinner HTML（对齐 LoadingAnimationDesign）
+   * Blora 加载器 HTML（由全局 BloraLoader 自动挂载为 Blora Agent 形变星形加载器）
    * @param {'sm'|'md'|'lg'|''} [size]
    * @returns {string}
    */
   function loadingSpinnerHtml(size) {
     const s = size === 'sm' || size === 'md' || size === 'lg' ? size : '';
     const cls = s ? `loading-spinner ${s}` : 'loading-spinner';
-    return `<div class="${cls}" role="status" aria-label="${t('加载中')}"></div>`;
+    return `<span class="${cls}" role="status" aria-label="${t('加载中')}"></span>`;
   }
 
   /**
-   * 页面/列表加载占位（垂直居中圆环 + 文案）
+   * 页面/列表加载占位（Blora 星形加载器 + 文案）
    * @param {string} [text='加载中...']
    * @param {{ size?: 'sm'|'md'|'lg'|'', compact?: boolean, minHeight?: string, padding?: string }} [options]
    * @returns {string}
@@ -223,7 +223,7 @@
   }
 
   /**
-   * 按钮进入加载态（禁用 + 圆环 + 文案），会缓存原 innerHTML
+   * 按钮进入加载态（禁用 + Blora 加载器 + 文案），会缓存原 innerHTML
    * @param {Element|string} btn
    * @param {string} [text='处理中...']
    */

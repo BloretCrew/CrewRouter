@@ -1,0 +1,178 @@
+/* ==========================================================================
+   BloraLoader — 全站统一加载器（对齐 Blora Agent 的 ba-loader-svg / mountBloraLoader）
+   原 .loading-spinner / .blora-spinner / .ml-loading-spinner 等类名仅作挂载与尺寸钩子，
+   圆环边框与旋转动画全部移除，内部由 /js/blora-loader.js 渲染 42 形星形序列。
+   ========================================================================== */
+
+:root {
+  --blora-loader-color: #fecb3e;
+}
+
+.blora-loader-svg {
+  display: block;
+  width: var(--blora-loader-size, 24px);
+  height: var(--blora-loader-size, 24px);
+  flex: none;
+  color: var(--blora-loader-color, #fecb3e);
+  overflow: visible;
+  will-change: transform, opacity;
+  transform-origin: 50% 50%;
+}
+
+.cr-blora-loader-svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  flex: none;
+  color: var(--blora-loader-color, #fecb3e);
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 1. 去掉所有旧圆环的边框、旋转动画与底色 */
+.loading-spinner,
+.blora-spinner,
+.ml-loading-spinner,
+.trace-spinner,
+.notifications-loading__spinner,
+.sc-loading__spinner,
+.desktop-settings-spinner,
+.model-library-loading > span[aria-hidden="true"],
+.library-inline-loading > span[aria-hidden="true"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+  animation: none !important;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  color: var(--blora-loader-color, #fecb3e);
+}
+
+:is(.loading-spinner, .blora-spinner, .trace-spinner, .notifications-loading__spinner, .sc-loading__spinner, .desktop-settings-spinner) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ml-loading-spinner {
+  display: inline-block;
+}
+
+/* JS 接管前的首帧兜底：静态黄色四角星，避免出现空白 */
+.loading-spinner:not(svg):not(.cr-blora-mounted),
+.blora-spinner:not(svg):not(.cr-blora-mounted),
+.ml-loading-spinner:not(svg):not(.cr-blora-mounted),
+.trace-spinner:not(svg):not(.cr-blora-mounted),
+.notifications-loading__spinner:not(svg):not(.cr-blora-mounted),
+.sc-loading__spinner:not(svg):not(.cr-blora-mounted),
+.desktop-settings-spinner:not(svg):not(.cr-blora-mounted),
+.model-library-loading > span[aria-hidden="true"]:not(svg):not(.cr-blora-mounted),
+.library-inline-loading > span[aria-hidden="true"]:not(svg):not(.cr-blora-mounted) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 6 Q54 46 94 50 Q54 54 50 94 Q46 54 6 50 Q46 46 50 6 Z' fill='%23fecb3e' stroke='%23fecb3e' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 88% 88%;
+}
+
+.cr-blora-mounted {
+  background-image: none !important;
+}
+
+/* 2. 尺寸保持原有视觉规格 */
+.blora-spinner {
+  inline-size: 20px !important;
+  block-size: 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  vertical-align: middle;
+}
+
+.blora-spinner[data-size="sm"] {
+  inline-size: 16px !important;
+  block-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.blora-spinner[data-size="md"] {
+  inline-size: 20px !important;
+  block-size: 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+}
+
+.blora-spinner[data-size="lg"] {
+  inline-size: 28px !important;
+  block-size: 28px !important;
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.ml-loading-spinner {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.trace-spinner {
+  inline-size: 18px !important;
+  block-size: 18px !important;
+}
+
+.notifications-loading__spinner {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.sc-loading__spinner {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.desktop-settings-spinner {
+  width: 16px !important;
+  height: 16px !important;
+  flex: none;
+}
+
+:is(.model-library-loading, .library-inline-loading) > span[aria-hidden="true"]:not(.blora-spinner) {
+  inline-size: 18px !important;
+  block-size: 18px !important;
+  flex: none;
+}
+
+/* 3. 伪元素圆环改由真实 DOM 插槽承载 Blora 加载器 */
+#projectWorkPage .project-work-loading::before,
+.project-work-loading::before {
+  content: none !important;
+  display: none !important;
+  border: 0 !important;
+  animation: none !important;
+}
+
+.cr-blora-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  color: var(--blora-loader-color, #fecb3e);
+}
+
+.cr-blora-project-slot {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* 4. Blora 按钮 data-loading 伪元素圆环也换成 Blora 星形 */
+.blora-button[data-loading]::before {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+}
+
+.cr-blora-btn-slot {
+  inline-size: 16px;
+  block-size: 16px;
+  margin-inline-end: 6px;
+}

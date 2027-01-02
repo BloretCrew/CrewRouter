@@ -38,8 +38,9 @@
     --m-label-2: rgba(235, 235, 245, 0.6);
     --m-label-3: rgba(235, 235, 245, 0.3);
     --m-separator: rgba(84, 84, 88, 0.55);
-    --m-grouped-bg: rgba(28, 28, 30, 0.86);
+    --m-grouped-bg: var(--m-paper, oklch(.2 .012 200));
     --m-row-pressed: rgba(255, 255, 255, 0.08);
+    --m-section-label: rgba(240, 242, 250, 0.82);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -55,8 +56,9 @@
     --m-label-2: rgba(60, 60, 67, 0.6);
     --m-label-3: rgba(60, 60, 67, 0.3);
     --m-separator: rgba(60, 60, 67, 0.18);
-    --m-grouped-bg: rgba(255, 255, 255, 0.9);
+    --m-grouped-bg: var(--m-paper, oklch(.994 .002 200));
     --m-row-pressed: rgba(0, 0, 0, 0.05);
+    --m-section-label: rgba(40, 44, 52, 0.82);
   }
 
   /* Native touch behavior: no 300ms delay, no grey tap flash, no callouts on chrome */
@@ -177,8 +179,10 @@
     height: 22px;
   }
 
+  /* Theme switching lives in Settings → Appearance; the nav bar keeps only
+     notifications and the account button (Apple HIG: minimal bar items). */
   .blora-page .mobile-topbar #themeToggleMobile {
-    margin-inline-start: auto;
+    display: none !important;
   }
 
   /* The navigation bar back button already pops settings detail → settings root */
@@ -295,8 +299,8 @@
     position: relative;
     z-index: 1;
     padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
-    padding-top: calc(56px + env(safe-area-inset-top, 0px));
-    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+    padding-top: calc(58px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
   }
 
   body[data-mobile-nav-depth="sub"] .main-content {
@@ -705,11 +709,11 @@
   }
 
   .mobile-browse-group__title {
-    margin: 0 0 7px 16px;
+    margin: 0 0 8px 16px;
     font-size: 13px;
-    font-weight: 400;
-    letter-spacing: 0;
-    color: var(--m-label-2);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--m-section-label, var(--m-label-2));
   }
 
   .mobile-browse-group__card {
@@ -780,7 +784,7 @@
   .mobile-browse-row__icon :is(svg, .sf-icon) {
     width: 19px;
     height: 19px;
-    color: #ffffff;
+    color: inherit;
     fill: currentColor;
   }
 

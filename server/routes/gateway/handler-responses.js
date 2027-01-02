@@ -100,8 +100,14 @@ async function handleResponses(req, res) {
   // CrewRouter: 使用请求名映射；无匹配时按 Harness 与默认队列回退
   req._requestedModel = req._requestedModel ?? req.body?.model;
   const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'responses' });
+  req._routingMeta = resolved.routing || null;
   const modelQueue = resolved.queue;
-  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType: 'responses' });
+  routeTrace.setRouteModelQueue(req, modelQueue, {
+    requestedModel: req._requestedModel,
+    requestType: 'responses',
+    bindingSource: resolved.routing?.binding_source || null,
+    boundModel: resolved.routing?.bound_model || null,
+  });
   if (resolved.mappingDenied) {
     routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, retryable: false });
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });
@@ -257,7 +263,7 @@ async function handleResponses(req, res) {
           recordLiveCallTest(modelConfig.id || model, { ok: false, latency_ms: Date.now() - liveCallStart, error: `HTTP ${result.status}` });
           lastError = { status: result.status, body: result.body, retryable: result.retryable };
           routeTrace.setRouteOutcome(req, { status: 'failed', httpStatus: result.status, selectedModel: queueModelId, providerId: provider?.id || null, errorCode: routeTrace.errorCodeFromBody(result.body), errorMessage: routeTrace.errorMessageFromBody(result.body) });
-          const willRetry = hasMore && result.retryable;
+          const willRetry = hasMore && result.retryable && !res.headersSent;
           captureCallError(req, {
             modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
             status: result.status, body: result.body, latencyMs: Date.now() - liveCallStart, isFinal: !willRetry

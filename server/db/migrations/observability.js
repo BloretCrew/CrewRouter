@@ -69,6 +69,9 @@ async function ensureGatewayObservabilitySchema() {
     CREATE INDEX IF NOT EXISTS idx_gateway_route_attempts_trace ON gateway_route_attempts(trace_id, attempt_no);
     CREATE INDEX IF NOT EXISTS idx_gateway_route_attempts_provider_time ON gateway_route_attempts(provider_id, created_at DESC);
   `);
+  // 路由来源透明化：记录绑定引用与来源（key_queue / harness_override / virtual_expand / oauth_request_model 等）。
+  await pool.query(`ALTER TABLE gateway_route_traces ADD COLUMN IF NOT EXISTS binding_source TEXT`);
+  await pool.query(`ALTER TABLE gateway_route_traces ADD COLUMN IF NOT EXISTS bound_model TEXT`);
 }
 
 async function ensureModelsContextWindowColumn() {

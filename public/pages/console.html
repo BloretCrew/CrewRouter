@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-console-boot="loading">
 <head>
+  <script src="/js/blora-loader.js?v=blora-loader-20270101" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="disabled-adaptations" content="watch">
@@ -110,6 +111,7 @@
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=unify-shell-20261225a">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=ml-starred-collapse-20270101a">
   <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=surfaces-glass-20261231d">
+  <link rel="stylesheet" href="/css/blora-loader.css?v=blora-loader-20270101">
   <!-- 2. Deferred core & skin scripts -->
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
   <script src="/js/model-series-rules.js?v=model-series-icons-20261219d" defer></script>
@@ -330,7 +332,7 @@
         <div id="modelLibraryBindingBar" class="model-library-binding-bar" data-liquid-surface="panel">
           <div class="model-library-binding-main">
             <div id="modelLibraryBindingSummary" class="model-library-binding-summary">
-              <span class="binding-placeholder library-inline-loading" role="status"><span aria-hidden="true"></span><span data-i18n="加载中...">加载中...</span></span>
+              <span class="binding-placeholder library-inline-loading" role="status"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span data-i18n="加载中...">加载中...</span></span>
             </div>
           </div>
           <div id="modelLibraryKeySelector" class="model-library-key-selector" style="display:none;" hidden aria-hidden="true">
@@ -402,7 +404,7 @@
 
         <!-- 模型列表 -->
         <div id="modelLibraryContent" data-blora-state="loading" class="model-library-grid">
-          <div class="model-library-loading" role="status"><span aria-hidden="true"></span><span data-i18n="加载中...">加载中...</span></div>
+          <div class="model-library-loading" role="status"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span data-i18n="加载中...">加载中...</span></div>
         </div>
       </div>
 
@@ -2400,7 +2402,7 @@
     </nav>
   </div>
 
-  <!-- 创建API密钥模态框 -->
+  <!-- 创建API密钥成功弹窗：完整密钥 + 格式滑块 + 调用地址/示例 + 配置客户端 -->
   <blora-dialog id="apiKeyCreatedModal" class="lg-scope ak-created-dialog" role="dialog" aria-modal="true" aria-labelledby="apiKeyCreatedModalTitle">
     <span slot="title" id="apiKeyCreatedModalTitle" data-i18n="API 密钥已创建">API 密钥已创建</span>
     <div class="ak-dialog-stack ak-created-stack">
@@ -4054,7 +4056,7 @@
         new MutationObserver(syncLargeTitle).observe(mobileTitle, { subtree: true, childList: true, characterData: true });
       }
 
-      // Scroll-driven chrome: scroll-edge effect, large-title collapse, tab bar minimize on scroll down
+      // Scroll-driven chrome: scroll-edge effect and large-title collapse; the tab bar stays put so navigation never hides
       (() => {
         const body = document.body;
         let lastY = window.scrollY;
@@ -4080,15 +4082,10 @@
           if (body.dataset.mobileScrolled !== scrolled) body.dataset.mobileScrolled = scrolled;
           const collapsed = (y > 30 || body.dataset.mobileNavDepth === 'sub') ? 'true' : 'false';
           if (body.dataset.mobileTitleCollapsed !== collapsed) body.dataset.mobileTitleCollapsed = collapsed;
-          const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
-          if (y < 80 || nearBottom) {
-            travel = 0;
-            setMinimized(false);
-            return;
-          }
-          travel = (Math.sign(delta) === Math.sign(travel)) ? travel + delta : delta;
-          if (travel > 28) setMinimized(true);
-          else if (travel < -18) setMinimized(false);
+          // Keep all destinations visible while scrolling: a stable tab bar is
+          // easier to aim for than a capsule that shrinks into a single icon.
+          travel = 0;
+          setMinimized(false);
         };
         const requestUpdate = () => {
           if (ticking) return;

@@ -160,8 +160,14 @@ async function handleAnthropicMessage(req, res) {
   // CrewRouter: 请求名映射按 Harness 专属优先、通用次之；无匹配时沿用原有路由。
   req._requestedModel = req._requestedModel ?? req.body?.model;
   const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'anthropic' });
+  req._routingMeta = resolved.routing || null;
   const modelQueue = resolved.queue;
-  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType: 'anthropic' });
+  routeTrace.setRouteModelQueue(req, modelQueue, {
+    requestedModel: req._requestedModel,
+    requestType: 'anthropic',
+    bindingSource: resolved.routing?.binding_source || null,
+    boundModel: resolved.routing?.bound_model || null,
+  });
   if (resolved.mappingDenied) {
     routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, retryable: false });
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });

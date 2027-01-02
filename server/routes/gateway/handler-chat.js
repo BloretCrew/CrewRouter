@@ -118,8 +118,14 @@ async function handleChatCompletion(req, res) {
   // CrewRouter: 有请求名映射时按请求名选择；否则使用 Harness / 默认队列。
   req._requestedModel = req._requestedModel ?? req.body?.model;
   const resolved = await resolveRequestModelQueue(req, req.apiUser, { requestType: 'chat' });
+  req._routingMeta = resolved.routing || null;
   const modelQueue = resolved.queue;
-  routeTrace.setRouteModelQueue(req, modelQueue, { requestedModel: req._requestedModel, requestType: 'chat' });
+  routeTrace.setRouteModelQueue(req, modelQueue, {
+    requestedModel: req._requestedModel,
+    requestType: 'chat',
+    bindingSource: resolved.routing?.binding_source || null,
+    boundModel: resolved.routing?.bound_model || null,
+  });
   if (resolved.mappingDenied) {
     routeTrace.recordLocalAttempt(req, { stage: 'model', status: 'rejected', httpStatus: 403, errorCode: 'model_access_denied', errorMessage: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, retryable: false });
     return res.status(403).json({ error: { message: `Mapped target for request model '${resolved.requestModelName}' is no longer authorized.`, type: 'permission_error', code: 'model_access_denied', model_ids: modelQueue } });
