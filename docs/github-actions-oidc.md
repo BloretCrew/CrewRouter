@@ -26,7 +26,7 @@ CrewRouter 支持两种互不影响的模式：
 
 ### 2. 成员绑定自己的仓库（一次 OAuth 完成）
 
-方式 A：在控制台「安全设置 → GitHub Actions 仓库绑定」里填写仓库、GitHub 用户名（已关联 GitHub 登录会自动带出）并选择自己的 API Key。
+方式 A：在控制台「安全设置 → GitHub Actions 模型绑定」里填写仓库、GitHub 用户名（已关联 GitHub 登录会自动带出）并选择自己的 API Key。
 
 方式 B：在本地仓库执行 `blora github setup`（Blora Agent 提供）。它会：
 

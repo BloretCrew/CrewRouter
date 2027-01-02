@@ -132,7 +132,7 @@ async function handleBindingMode(req, res, policy) {
       Logger.info(`[GitHub OIDC] 无可用绑定 (${repository}, actor=${claimCheck.actorId}): ${resolved.error}`);
       return res.status(403).json({
         error: 'github_actions_binding_required',
-        error_description: '当前评论者未绑定该仓库的模型额度。请在 CrewRouter 控制台「GitHub Actions」页面绑定此仓库，或使用 blora github setup 完成 OAuth 绑定。',
+        error_description: '当前评论者未绑定该仓库的模型额度。请在 CrewRouter 控制台「安全设置 → GitHub Actions 模型绑定」绑定此仓库，或使用 blora github setup 完成 OAuth 绑定。',
       });
     }
     const accessToken = await issueGatewayToken({
