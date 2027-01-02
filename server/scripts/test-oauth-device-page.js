@@ -147,14 +147,18 @@ async function callRoute(routes, method, routePath, { query = {}, body = {}, ses
   assert.match(page.body, /gateway:invoke/);
   assert.doesNotMatch(page.body, /oc-scope-item__desc|oc-notice--warning|CrewRouter 安全授权/);
   assert.doesNotMatch(page.body, /非本人|请核对用户码|模型调用与/);
-  assert.match(page.body, /name="api_key_id"/);
-  assert.match(page.body, />API Key<\/label>/);
+  assert.doesNotMatch(page.body, /name="api_key_id"/);
   assert.match(page.body, /data-required="true" data-methods="passkey totp"/);
   assert.match(page.body, /value="approve"/);
   assert.match(page.body, /value="deny"/);
   assert.equal((page.body.match(/id="auth-title"/g) || []).length, 1);
 
-  // 2. 无启用 API Key 时不渲染 Key 选择
+  // 2. 账户有 Key 的普通 OAuth 客户端也不再渲染 Key 选择；GitHub Actions 客户端仍需要选择计费 Key
+  state.devices[code].client_id = 'blora-github-actions';
+  state.devices[code].scope = 'gateway:invoke github_actions:manage';
+  const ghPage = await callRoute(routes, 'GET', '/oauth/device', { query: { user_code: code } });
+  assert.match(ghPage.body, /name="api_key_id"/);
+  state.devices[code].client_id = 'crewrouter-cli';
   state.keys = [];
   const noKeyPage = await callRoute(routes, 'GET', '/oauth/device', { query: { user_code: code } });
   assert.doesNotMatch(noKeyPage.body, /name="api_key_id"/);

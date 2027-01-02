@@ -495,6 +495,12 @@
               "methods": [
                 "GET"
               ],
+              "path": "/api/user/oauth-app-models"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
               "path": "/api/user/key-tags"
             }
           ]
@@ -515,6 +521,12 @@
                 "PUT"
               ],
               "path": "/api/user/api-keys/*"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/user/oauth-app-models"
             },
             {
               "methods": [

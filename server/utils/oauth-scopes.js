@@ -22,6 +22,7 @@ function consoleScope(method, pathname) {
   // carrying connector:manage can reach the handler.
   if (path === '/api/user/connectors' || path.startsWith('/api/user/connectors/')) return 'connector:manage';
   if (path === '/api/user/github-actions-bindings' || path.startsWith('/api/user/github-actions-bindings/')) return 'github_actions:manage';
+  if (path === '/api/user/oauth-app-models' || path.startsWith('/api/user/oauth-app-models/')) return 'keys:manage';
   const { isSessionOnly } = require('../constants/route-access');
   if (isSessionOnly(path)) return null;
   const permission = require('./api-key-permissions').matchPermission(method, path);

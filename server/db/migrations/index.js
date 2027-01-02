@@ -14,10 +14,11 @@ const connectors = require('./connectors');
 const security = require('./security');
 const accounts = require('./accounts');
 const githubActions = require('./github-actions');
+const oauthAppModels = require('./oauth-app-models');
 const agent = require('../../utils/agent-schema');
 const gateways = require('./gateways');
 
-const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...billingRates, ...agent, ...gateways, ...connectors, ...security, ...accounts, ...githubActions };
+const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...billingRates, ...agent, ...gateways, ...connectors, ...security, ...accounts, ...githubActions, ...oauthAppModels };
 
 // 让启动顺序表可以直接引用函数名（同时保持单一来源：各领域文件）。
 const {
@@ -124,6 +125,7 @@ const {
   ensurePluginsTables,
   ensureGatewaysSchema,
   ensureGithubActionsBindingsTable,
+  ensureOauthAppModelSettingsTable,
   migrateUtcWallTimestampsToShanghai,
   migrateUsageModelIdToLocalId
 } = ALL;
@@ -244,6 +246,7 @@ const STARTUP_MIGRATIONS = [
     // gateways 表与 providers/models 网关子供应商字段，须在 providers / models 就绪后
     ensureGatewaysSchema,
     ensureGithubActionsBindingsTable,
+    ensureOauthAppModelSettingsTable,
     // 须在 usage/fusion 表就绪后执行：UTC 墙钟 → 上海墙钟
     migrateUtcWallTimestampsToShanghai,
     // 须在 models / usage_records 就绪后：上游 model_id → 本地 models.id

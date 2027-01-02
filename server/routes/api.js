@@ -79,7 +79,13 @@ router.post('/chat/completions', oauthBearer, policyGate, handleChatCompletion);
 router.get('/models', oauthBearer, policyGate, async (req, res) => {
   try {
     if (req.apiUser.oauthAuthorizationId != null) {
-      const ids = await require('../utils/resolved-model-access').listAuthorizedModelIds(pool, req.apiUser.userId);
+      const { resolveEffectiveSetting } = require('../utils/oauth-app-models');
+      const setting = await resolveEffectiveSetting(pool, req.apiUser.userId, req.apiUser.oauthClientId, req.apiUser.oauthAuthorizationId);
+      const bound = [...new Set([...(setting?.model_ids || []), ...Object.values(setting?.harness_models || {})].filter(Boolean))];
+      const allowed = bound.length
+        ? await require('../utils/resolved-model-access').getAuthorizedModelInputs(pool, req.apiUser.userId, bound)
+        : new Set();
+      const ids = bound.filter(id => allowed.has(id));
       return res.json({ object: 'list', data: ids.map(id => ({ id, object: 'model', owned_by: 'crewrouter' })) });
     }
     // 读取系统设置中配置的模型列表

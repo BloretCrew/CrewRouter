@@ -349,6 +349,7 @@ async function createOAuthTables() {
       REFERENCES oauth_authorizations(id) ON DELETE CASCADE`);
   }
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_oauth_tokens_authorization ON oauth_tokens (authorization_id)`);
+  await require('../utils/oauth-app-models').ensureSchema(pool);
 
   await pool.query(`ALTER TABLE oauth_authorizations ADD COLUMN IF NOT EXISTS mfa_method TEXT,
     ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ`);
@@ -1042,13 +1043,13 @@ router.get('/oauth/device', async (req, res) => {
   const isGithubActionsClient = row.client_id === 'blora-github-actions';
   // 绑定 Key 用于模型路由：只列出本人启用中的 Key。账户没有 Key 时允许不绑定，
   // 以兼容只做管理/域名登录的客户端（如 crewrouter-cli）；有 Key 时必须选择。
-  const apiKeys = await pool.query(
-    isGithubActionsClient
-      ? `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE
-           AND (expires_at IS NULL OR expires_at > now()) AND permissions @> '["gateway.chat"]'::jsonb ORDER BY id`
-      : `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id`,
-    [req.session.user.id]
-  );
+  const apiKeys = isGithubActionsClient
+    ? await pool.query(
+      `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE
+         AND (expires_at IS NULL OR expires_at > now()) AND permissions @> '["gateway.chat"]'::jsonb ORDER BY id`,
+      [req.session.user.id]
+    )
+    : { rows: [] };
   const keyOptions = apiKeys.rows.map(key => {
     const label = `${key.name || `Key #${key.id}`}（#${key.id}）`;
     return `<option value="${key.id}">${esc(label)}</option>`;
@@ -1075,15 +1076,15 @@ router.get('/oauth/device', async (req, res) => {
         </div>
         <input type="hidden" name="gh_workflow" value="${esc(preWorkflow)}">`;
   }
-  const keyField = apiKeys.rows.length
-    ? `<div class="oc-field">
-        <label class="oc-field__label" for="odApiKey">${isGithubActionsClient ? '选择用于 GitHub Actions 计费的本人 API Key' : 'API Key'}</label>
+  const keyField = isGithubActionsClient
+    ? apiKeys.rows.length
+      ? `<div class="oc-field">
+        <label class="oc-field__label" for="odApiKey">选择用于 GitHub Actions 计费的本人 API Key</label>
         <select id="odApiKey" name="api_key_id" class="blora-input oc-select" required>${keyOptions}</select>
-        ${isGithubActionsClient ? `<div class="oc-hint" style="margin:4px 0 0;">模型调用与“切换模型”会使用该 Key 的服务端模型队列。</div>` : ''}
+        <div class="oc-hint" style="margin:4px 0 0;">模型调用与“切换模型”会使用该 Key 的服务端模型队列。</div>
       </div>${ghExtraFields}`
-    : isGithubActionsClient
-      ? `<div class="blora-message" data-variant="danger" role="note">当前账户没有可用于网关对话的启用 API Key（需开启 gateway.chat 权限）。请先在控制台创建 API Key 后再授权。</div>`
-      : '';
+      : `<div class="blora-message" data-variant="danger" role="note">当前账户没有可用于网关对话的启用 API Key（需开启 gateway.chat 权限）。请先在控制台创建 API Key 后再授权。</div>`
+    : '';
   return send(renderDeviceShell(`
     <div class="oc-client">
       <div class="oc-client__main">
@@ -1150,24 +1151,29 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
     let apiKeyId = null;
     let scope = device.scope;
     if (decision === 'approve') {
-      // 绑定 Key 决定 OAuth 调用走哪个模型队列。校验失败直接返回 400，
-      // 不推进设备码状态，用户可修正后重试。
+      // OAuth 应用默认按应用级模型绑定路由，不再强制选择 API Key；
+      // GitHub Actions 专用流程仍需绑定用于计费的本人 Key。
+      const isGithubActionsClient = client.client_id === 'blora-github-actions';
       const requestedKey = req.body?.api_key_id;
-      if (requestedKey !== undefined && requestedKey !== null && requestedKey !== '') {
-        const numericKey = Number(requestedKey);
-        if (!Number.isSafeInteger(numericKey) || numericKey < 1) return { invalidKey: true };
-        const key = await conn.query(
-          'SELECT id FROM api_keys WHERE id = $1 AND user_id = $2 AND enabled = TRUE',
-          [numericKey, userId]
-        );
-        if (!key.rows[0]) return { invalidKey: true };
-        apiKeyId = numericKey;
-      } else {
-        const keys = await conn.query(
-          'SELECT 1 FROM api_keys WHERE user_id = $1 AND enabled = TRUE LIMIT 1',
-          [userId]
-        );
-        if (keys.rows[0]) return { requiresKey: true };
+      if (isGithubActionsClient || (requestedKey !== undefined && requestedKey !== null && requestedKey !== '')) {
+        if (requestedKey === undefined || requestedKey === null || requestedKey === '') {
+          if (isGithubActionsClient) {
+            const keys = await conn.query(
+              'SELECT 1 FROM api_keys WHERE user_id = $1 AND enabled = TRUE LIMIT 1',
+              [userId]
+            );
+            if (keys.rows[0]) return { requiresKey: true };
+          }
+        } else {
+          const numericKey = Number(requestedKey);
+          if (!Number.isSafeInteger(numericKey) || numericKey < 1) return { invalidKey: true };
+          const key = await conn.query(
+            'SELECT id FROM api_keys WHERE id = $1 AND user_id = $2 AND enabled = TRUE',
+            [numericKey, userId]
+          );
+          if (!key.rows[0]) return { invalidKey: true };
+          apiKeyId = numericKey;
+        }
       }
       await lockTokenPrincipal(conn, userId, device.client_id);
       const user = await authorizationUser(conn, userId, true);

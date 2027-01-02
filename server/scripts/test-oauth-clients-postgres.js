@@ -575,7 +575,7 @@ async function main() {
     assert.equal(approvedDeviceAuthorization.device_name, 'CLI Workstation');
     assert.equal(approvedDeviceAuthorization.device_id, 'cli-workstation-01');
 
-    // 账户存在启用 Key 时，设备授权必须显式绑定本人 Key（用于模型路由）。
+    // 账户存在启用 Key 时，普通 OAuth 设备授权也无需选择 Key；提供他人 Key 仍会被拒绝。
     await pool.query("INSERT INTO api_keys (user_id, enabled, name) VALUES (1, TRUE, 'Work Key'), (2, TRUE, 'Foreign Key')");
     const keyedStart = await oauthCall('POST', '/oauth/device/code', {
       body: { client_id: publicId, scope: 'gateway:invoke' }, session: {},
@@ -583,25 +583,18 @@ async function main() {
     const keyedPage = await oauthCall('GET', '/oauth/device', {
       query: { user_code: keyedStart.body.user_code }, session: { user: { id: 1, username: 'alice' } },
     });
-    assert.match(keyedPage.body, /name="api_key_id"/);
-    assert.match(keyedPage.body, /Work Key/);
-    assert.doesNotMatch(keyedPage.body, /Foreign Key/);
-    const missingKeyApproval = await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: keyedStart.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
-      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
-    });
-    assert.equal(missingKeyApproval.statusCode, 400);
+    assert.doesNotMatch(keyedPage.body, /name="api_key_id"/);
     const foreignKeyApproval = await oauthCall('POST', '/oauth/device/authorize', {
       body: { user_code: keyedStart.body.user_code, decision: 'approve', api_key_id: '2', _csrf: 'test-csrf-token' },
       session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
     });
     assert.equal(foreignKeyApproval.statusCode, 400);
     const keyedApproval = await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: keyedStart.body.user_code, decision: 'approve', api_key_id: '1', _csrf: 'test-csrf-token' },
+      body: { user_code: keyedStart.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
       session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
     });
     assert.equal(keyedApproval.statusCode, 200);
-    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [keyedStart.body.user_code])).rows[0].api_key_id, 1);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [keyedStart.body.user_code])).rows[0].api_key_id, null);
     assert.equal(deviceStored.device_code_hash, oauthClients.sha256Hex(deviceStart.body.device_code));
     assert.notEqual(deviceStored.device_code_hash, deviceStart.body.device_code);
 

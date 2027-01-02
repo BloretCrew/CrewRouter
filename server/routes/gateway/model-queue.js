@@ -39,8 +39,65 @@ async function getAuthorizedModelIds(userId, modelIds) {
   return require('../../utils/resolved-model-access').getAuthorizedModelInputs(pool, userId, modelIds, { allowUpstream: true });
 }
 
+async function refreshOauthAppModelQueue(apiUser) {
+  const { resolveEffectiveSetting } = require('../../utils/oauth-app-models');
+  const setting = await resolveEffectiveSetting(
+    pool,
+    apiUser.userId,
+    apiUser.oauthClientId,
+    apiUser.oauthAuthorizationId
+  );
+  const settingRow = setting || { model_ids: [], harness_models: {} };
+  const modelIds = (settingRow.model_ids || []).map(id => String(id || '').trim()).filter(Boolean);
+  const harnessModels = settingRow.harness_models && typeof settingRow.harness_models === 'object'
+    ? settingRow.harness_models
+    : {};
+  const allConfiguredIds = [...modelIds, ...Object.values(harnessModels)].map(String).filter(Boolean);
+  const { getAuthorizedModelMatches } = require('../../utils/resolved-model-access');
+  const { virtualModelIdFromRef, virtualModelRef } = require('../../utils/virtual-models');
+  const ordinaryIds = allConfiguredIds.filter(id => !virtualModelIdFromRef(id));
+  const authorized = ordinaryIds.length
+    ? await getAuthorizedModelMatches(pool, apiUser.userId, ordinaryIds, { allowUpstream: false })
+    : new Map();
+  const virtualIds = [...new Set(allConfiguredIds.map(id => virtualModelIdFromRef(id)).filter(Boolean))];
+  const allowedVirtualRefs = new Set();
+  if (virtualIds.length) {
+    try {
+      const virtualRows = await pool.query(
+        `SELECT s.id FROM shortcuts s
+           JOIN shortcut_triggers t ON t.shortcut_id = s.id AND t.type = 'virtual_model'
+          WHERE s.id = ANY($1::text[]) AND s.enabled = TRUE AND t.enabled = TRUE
+            AND s.user_id = $2`,
+        [virtualIds, apiUser.userId]
+      );
+      for (const row of virtualRows.rows) allowedVirtualRefs.add(virtualModelRef(row.id));
+    } catch (_) { /* 表尚未建立时按未授权处理 */ }
+  }
+  const allowedIds = new Set(ordinaryIds.filter(id => authorized.has(id)));
+  for (const id of allConfiguredIds) {
+    const vid = virtualModelIdFromRef(id);
+    if (vid && allowedVirtualRefs.has(virtualModelRef(vid))) allowedIds.add(id);
+  }
+  const effectiveQueue = modelIds.filter(id => allowedIds.has(id));
+  apiUser.modelQueue = effectiveQueue;
+  apiUser.currentModelId = effectiveQueue[0] || null;
+  apiUser.harnessModels = Object.fromEntries(
+    Object.entries(harnessModels)
+      .map(([harness, modelId]) => [harness, allowedIds.has(String(modelId)) ? String(modelId) : null])
+      .filter(([, modelId]) => modelId)
+  );
+  apiUser.modelAuthorization = {
+    deniedModelIds: effectiveQueue.length !== modelIds.length ? modelIds.filter(id => !allowedIds.has(id)) : [],
+    deniedRequestModelBindings: [],
+    requestModelIds: [],
+  };
+  return apiUser;
+}
+
 async function refreshApiUserModelAuthorization(apiUser) {
-  if (apiUser.oauthAuthorizationId != null) return;
+  if (apiUser.oauthAuthorizationId != null) {
+    return refreshOauthAppModelQueue(apiUser);
+  }
   const virtualModelIdFromRef = (ref) => {
     const value = String(ref || '').trim();
     const lower = value.toLowerCase();
@@ -179,7 +236,21 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
     return { queue: req.policyDecision.modelQueueOverride, requestSource, harnessOverride: false, policyOverride: true, requestedModelName: requestedModel };
   }
   if (apiUser?.oauthAuthorizationId != null) {
-    return { queue: requestedModel ? [requestedModel] : [], requestSource, harnessOverride: false };
+    const harnessMap = apiUser.harnessModels && typeof apiUser.harnessModels === 'object'
+      ? apiUser.harnessModels
+      : {};
+    if (isHarnessSource(requestSource) && harnessMap[requestSource]) {
+      const mid = String(harnessMap[requestSource] || '').trim();
+      if (mid) return { queue: [mid], requestSource, harnessOverride: true };
+    }
+    // 账户级 OAuth 应用绑定模型队列：客户端显式传入的有效模型名仅在已绑定队列内生效，
+    // 'auto' / 空值 / 未绑定名称统一使用应用的有序模型队列。
+    const bound = resolveModelQueue(apiUser);
+    const wanted = requestedModel && requestedModel !== 'auto' ? requestedModel : '';
+    if (wanted && bound.includes(wanted)) {
+      return { queue: [wanted, ...bound.filter(id => id !== wanted)], requestSource, harnessOverride: false, oauthAppQueue: true };
+    }
+    return { queue: bound, requestSource, harnessOverride: false, oauthAppQueue: true };
   }
   const requestModelBindings = Array.isArray(apiUser?.requestModelBindings) ? apiUser.requestModelBindings : [];
   if (requestedModel && !req?._skipRequestModelMapping) {

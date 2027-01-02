@@ -38,7 +38,13 @@ function geminiModelResource(id) {
 
 async function listGeminiModels(req) {
   if (req.apiUser?.oauthAuthorizationId != null) {
-    const ids = await require('../../utils/resolved-model-access').listAuthorizedModelIds(pool, req.apiUser.userId);
+    const { resolveEffectiveSetting } = require('../../utils/oauth-app-models');
+    const setting = await resolveEffectiveSetting(pool, req.apiUser.userId, req.apiUser.oauthClientId, req.apiUser.oauthAuthorizationId);
+    const bound = [...new Set([...(setting?.model_ids || []), ...Object.values(setting?.harness_models || {})].filter(Boolean))];
+    const allowed = bound.length
+      ? await require('../../utils/resolved-model-access').getAuthorizedModelInputs(pool, req.apiUser.userId, bound)
+      : new Set();
+    const ids = bound.filter(id => allowed.has(id));
     return ids.map(geminiModelResource);
   }
   let ids = (collectDiscoverableKeyModels(req.apiUser) || []).map(entry => entry.id);
