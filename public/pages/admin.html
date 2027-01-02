@@ -2317,6 +2317,14 @@
                                   </div>
                                 </form>
                               </div>
+                              <div class="content-section admin-settings-section admin-settings-category-auth" id="githubActionsBindingsSection">
+                                <h2><span data-i18n="GitHub Actions 模型授权">GitHub Actions 模型授权</span></h2>
+                                <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="开启后，团队成员各自在控制台绑定自己的 GitHub 仓库和自己的 API Key，评论 /blora 触发时由 GitHub OIDC 自动换取本人短期令牌，谁触发谁计费，不需要写 config.json，也不需要重启服务。">开启后，团队成员各自在控制台绑定自己的 GitHub 仓库和自己的 API Key，评论 /blora 触发时由 GitHub OIDC 自动换取本人短期令牌，谁触发谁计费，不需要写 config.json，也不需要重启服务。</span></p>
+                                <div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="ghActionsOidcEnabled" style="width:18px;height:18px;flex:0 0 auto;"><span data-i18n="启用 GitHub Actions 按评论者绑定换取令牌">启用 GitHub Actions 按评论者绑定换取令牌</span></label></div>
+                                <div class="form-group"><label for="ghActionsOidcAllowedRepos" data-i18n="允许使用的仓库白名单（可选，逗号或换行分隔；留空允许所有已绑定仓库）">允许使用的仓库白名单（可选，逗号或换行分隔；留空允许所有已绑定仓库）</label><textarea id="ghActionsOidcAllowedRepos" class="blora-input input" rows="3" placeholder="BloretCrew/Blora-Agent, org/another-repo"></textarea></div>
+                                <p id="ghActionsOidcMeta" style="font-size:12px;color:var(--muted-foreground);margin:0 0 12px;"></p>
+                                <div class="form-actions"><button type="button" class="blora-button" id="ghActionsOidcSaveBtn" onclick="adminApp.saveGithubActionsBindingsPolicySettings()" data-variant="primary"><span data-i18n="保存 GitHub Actions 授权设置">保存 GitHub Actions 授权设置</span></button></div>
+                              </div>
                               <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
                                 <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
                                 <p style="color:var(--lg-fg-secondary);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>

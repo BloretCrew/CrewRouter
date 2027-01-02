@@ -2,6 +2,58 @@
 
 本功能让可信 GitHub Actions workflow 用短期 OIDC 身份换取 CrewRouter 的短期 Bearer access token，避免把 CrewRouter API Key 存入 GitHub Secrets。
 
+支持三种模式：按用户绑定（管理员开关，谁触发谁计费）、单 Key 绑定（用户自助）与管理员全局策略；优先级见下文「模式与优先级」。
+
+## 模式与优先级
+
+`POST /oauth/github-actions` 同时支持三种模式，按以下顺序匹配：
+
+1. **按用户绑定模式**：管理后台开启「GitHub Actions 模型授权」总开关后，请求完全走按评论者绑定校验；未找到绑定或校验失败直接返回 403/401，不会回退到其他用户或全局策略。
+2. **单 Key 绑定**（用户自助）：管理开关关闭时，按 API Key 上的「GitHub Actions 免密调用（OIDC）」配置匹配（见下文）。
+3. **管理员全局信任策略**：以上都未命中时，回退到在线配置或 `config.json` 的固定 `userId` 策略。
+
+## 按用户绑定模式（团队共用实例）
+
+### 1. 管理员开启开关
+
+在管理后台「系统设置 → 账户与认证 → GitHub Actions 模型授权」中勾选启用（可留空仓库白名单以允许任意仓库绑定，或填入允许的 `owner/repo` 列表限制范围），保存后即时生效。该区块与「GitHub Actions OIDC（CI 免密调用）」在线策略配置是两个独立设置，互不覆盖。
+
+对应 API（管理员会话）：
+
+- `GET /api/admin/github-actions-bindings` → `{ enabled, allowedRepositories, updatedAt, publicOrigin, audience, legacyConfigEnabled, boundCount, boundRepoCount }`
+- `PUT /api/admin/github-actions-bindings`，body `{ enabled: true, allowedRepositories: ["owner/repo", ...] }`
+
+配置保存在 `settings` 表的 `github_actions_oidc_policy` 键中，服务运行时热读取，不需要重启。
+
+### 2. 成员绑定自己的仓库（一次 OAuth 完成）
+
+方式 A：在控制台「安全设置 → GitHub Actions 模型绑定」里填写仓库、GitHub 用户名（已关联 GitHub 登录会自动带出）并选择自己的 API Key。
+
+方式 B：在本地仓库执行 `blora github setup`（Blora Agent 提供）。它会：
+
+1. 用内置公开 OAuth 客户端 `blora-github-actions` 发起设备码登录，scope 仅为 `gateway:invoke github_actions:manage`；
+2. 在浏览器授权页填入/确认仓库路径并选择本人 API Key，授权与绑定在同一事务内完成；
+3. 生成带 `BLORA_CREWROUTER_OIDC_BASE` 的 `.github/workflows/blora.yml`。
+
+对应 API（登录会话或 `github_actions:manage` scope 的 OAuth token）：
+
+- `GET /api/user/github-actions-bindings`
+- `POST /api/user/github-actions-bindings`，body `{ repository: "owner/repo", apiKeyId: 123, githubUsername: "octocat", workflowPath: ".github/workflows/blora.yml" }`
+- `DELETE /api/user/github-actions-bindings/:id`
+
+绑定记录存于 `github_actions_bindings` 表，唯一键 `(user_id, repository)`，保存 `github_actor_id`（GitHub 数字 ID，不可改名）、`github_login`、`api_key_id`、`workflow_path`。`api_key_id` 必须属于本人、启用、未过期且包含 `gateway.chat` 权限。
+
+### 3. 换 token 时的校验
+
+`POST /oauth/github-actions` 在绑定模式下：
+
+- 验证 GitHub OIDC JWT 的签名（GitHub JWKS RS256）、`iss/aud/iat/exp/sub`，并额外校验 `event_name` 属于 `issue_comment` / `push` / `workflow_dispatch`、`ref` 是 `refs/heads/*` 且不含 `..`、`actor` 非空、`actor_id` 为数字、仓库命中管理员白名单（若配置）。
+- 用 `(repository, actor_id)` 查找绑定；找不到、Key 被禁用/过期/移除 `gateway.chat`、用户被停用或删除、`workflow_ref` 与绑定记录的 `workflow_path` 不匹配时，返回 `403`，错误码 `github_actions_binding_required`。
+- 校验通过后签发 10 分钟 `crh_` token，绑定到该绑定记录的 `api_key_id`；token 使用该 Key 的既有模型访问、额度、速率限制和策略。
+- 校验失败不会回退到其他用户或旧版固定用户。
+
+注意：GitHub OIDC 的 `actor_id` 取自 JWT 中的数字 ID，评论者改名不会影响绑定；若在 CrewRouter 中未关联 GitHub 身份，则绑定时通过 `https://api.github.com/users/{login}` 解析并保存数字 ID，之后无需再次查询。
+
 ## 用户自助开启（推荐）：在 Key 上勾选一个选项即可
 
 任何普通用户都可以直接为自己的 API Key 开启，无需管理员预先配置 `userId` 或仓库/ref/workflow 白名单：

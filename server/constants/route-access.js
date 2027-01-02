@@ -22,6 +22,7 @@ const SESSION_ONLY = [
   /^\/api\/user\/model-tests(?:\/|$)/,
   /^\/api\/user\/notifications\/stream(?:\/|$)/,
   /^\/api\/connectors(?:\/|$)/,
+  /^\/api\/agent\/groups(?:\/|$)/,
   // Step-up and sudo grants bind to the browser session, so an API Key can
   // never satisfy them.
   /^\/api\/security(?:\/|$)/,

@@ -721,6 +721,8 @@ async function runPendingMigrations() {
 
   await require('./utils/model-trace-migration').ensureModelTraceTables(pool);
   await require('./utils/provider-quota-history').importLegacyQuotaHistory(pool);
+  // Blora Agent 群聊：恢复遗留的运行/排队状态（内部自行吞掉异常，不阻塞启动）
+  await require('./utils/agent-group-runner').recoverAgentGroupRuns();
   const writeGuardClient = await pool.connect();
   try {
     await writeGuardClient.query('BEGIN');

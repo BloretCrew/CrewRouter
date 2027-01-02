@@ -65,7 +65,17 @@ async function policyGate(req, res, next) {
       ...(signals.actor?.requestModelBindings || []).map(binding => binding.modelId),
       signals.actor?.currentModelId,
     ].filter(Boolean).map(String));
-    if (!configured.has(String(target))) {
+    let allowed = configured.has(String(target));
+    if (!allowed && req.apiUser?.oauthAuthorizationId != null) {
+      const setting = await require('../utils/oauth-app-models')
+        .getClientSetting(require('../models/database').pool, req.apiUser.userId, req.apiUser.oauthClientId)
+        .catch(() => null);
+      allowed = Boolean(setting && (
+        setting.model_ids.map(String).includes(String(target))
+        || Object.values(setting.harness_models || {}).map(String).includes(String(target))
+      ));
+    }
+    if (!allowed) {
       Logger.warn(`[策略] 忽略未配置的降级模型: ${target}`);
       decision.modelQueueOverride = null;
     }

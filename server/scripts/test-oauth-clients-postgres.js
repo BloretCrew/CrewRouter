@@ -311,7 +311,7 @@ async function main() {
       assert(columns.includes(column), `oauth_clients.${column} exists`);
     }
     const builtins = await pool.query("SELECT client_id FROM oauth_clients WHERE first_party = TRUE ORDER BY client_id");
-    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
+    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'blora-github-actions', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
 
     // 未登记的公共客户端首次授权时自动注册（无需管理员预先登记）。
     const autoVerifier = 'auto-verifier-' + 'y'.repeat(50);
@@ -575,7 +575,7 @@ async function main() {
     assert.equal(approvedDeviceAuthorization.device_name, 'CLI Workstation');
     assert.equal(approvedDeviceAuthorization.device_id, 'cli-workstation-01');
 
-    // 账户存在本人/他人启用 Key 时，设备授权也不渲染或绑定 Key，统一走账户级模型访问。
+    // 账户存在启用 Key 时，普通 OAuth 设备授权也无需选择 Key；提供他人 Key 仍会被拒绝。
     const insertedKeys = await pool.query(
       "INSERT INTO api_keys (user_id, enabled, name) VALUES (1, TRUE, 'Work Key'), (2, TRUE, 'Foreign Key') RETURNING id, name"
     );
@@ -594,9 +594,11 @@ async function main() {
       query: { user_code: keyedStart.body.user_code }, session: { user: { id: 1, username: 'alice' } },
     });
     assert.doesNotMatch(keyedPage.body, /name="api_key_id"|id="odApiKey"|Work Key|Foreign Key/);
-    const missingKeyApproval = await approveDevice(keyedStart.body.user_code);
-    assert.equal(missingKeyApproval.statusCode, 200);
-    assert.match(missingKeyApproval.body, /已批准设备授权/);
+    const foreignKeyApproval = await approveDevice(keyedStart.body.user_code, { api_key_id: String(foreignKeyId) });
+    assert.equal(foreignKeyApproval.statusCode, 400);
+    const keyedApproval = await approveDevice(keyedStart.body.user_code);
+    assert.equal(keyedApproval.statusCode, 200);
+    assert.match(keyedApproval.body, /已批准设备授权/);
     assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [keyedStart.body.user_code])).rows[0].api_key_id, null);
 
     // 新设备 token 与 refresh 轮换后的 token 都不携带 api_key_id。
@@ -628,12 +630,16 @@ async function main() {
     assert.equal(revokedKeyedRefresh.statusCode, 400);
     assert.equal(revokedKeyedRefresh.body.error, 'invalid_grant');
 
-    // 旧缓存页面残留本人、他人或不存在的 Key 参数均被忽略。
-    for (const staleKeyId of [String(ownKeyId), String(foreignKeyId), '99999999']) {
-      const staleStart = await startDevice();
-      const staleApproval = await approveDevice(staleStart.body.user_code, { api_key_id: staleKeyId });
-      assert.equal(staleApproval.statusCode, 200);
-      assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [staleStart.body.user_code])).rows[0].api_key_id, null);
+    // 旧缓存页面显式携带本人有效 Key 时沿用兼容绑定；他人或不存在的 Key 仍被拒绝。
+    const ownKeyStart = await startDevice();
+    const ownKeyApproval = await approveDevice(ownKeyStart.body.user_code, { api_key_id: String(ownKeyId) });
+    assert.equal(ownKeyApproval.statusCode, 200);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [ownKeyStart.body.user_code])).rows[0].api_key_id, ownKeyId);
+    for (const badKeyId of [String(foreignKeyId), '99999999']) {
+      const badStart = await startDevice();
+      const badApproval = await approveDevice(badStart.body.user_code, { api_key_id: badKeyId });
+      assert.equal(badApproval.statusCode, 400);
+      assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [badStart.body.user_code])).rows[0].api_key_id, null);
     }
     assert.equal(deviceStored.device_code_hash, oauthClients.sha256Hex(deviceStart.body.device_code));
     assert.notEqual(deviceStored.device_code_hash, deviceStart.body.device_code);

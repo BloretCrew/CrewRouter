@@ -4,10 +4,9 @@
 
 const { usageSourceFilterSql } = require('./usage-request-source-sql');
 
-const ALLOWED_REQUEST_TYPES = new Set(['chat', 'anthropic', 'responses', 'fusion', 'playground', 'imagine', 'agent_manage', 'gemini', 'interactions', 'model_test', 'shortcut_classifier', 'shortcut', 'shortcut_generate', 'routing_group_classifier']);
+const ALLOWED_REQUEST_TYPES = new Set(['chat', 'anthropic', 'responses', 'fusion', 'playground', 'imagine', 'agent_manage', 'agent_group', 'gemini', 'interactions', 'model_test', 'shortcut_classifier', 'shortcut', 'shortcut_generate', 'routing_group_classifier']);
 const ALLOWED_PURPOSES = new Set(['primary', 'compaction', 'review', 'subagent', 'title', 'plan', 'heartbeat', 'retry', 'other_automation']);
 const INTERNAL_CALL_PURPOSES = new Set(['session_summary', 'provider_parse', 'model_trace']);
-
 const ALLOWED_REQUEST_SOURCES = new Set([
   'grok',
   'codex',

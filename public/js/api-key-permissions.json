@@ -460,6 +460,31 @@
               "path": "/api/user/policy-appeals"
             }
           ]
+        },
+        {
+          "id": "account.github_actions",
+          "name": "GitHub Actions 模型绑定",
+          "description": "查看和设置本人的 GitHub Actions 仓库模型绑定",
+          "routes": [
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/github-actions-bindings"
+            },
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/user/github-actions-bindings"
+            },
+            {
+              "methods": [
+                "DELETE"
+              ],
+              "path": "/api/user/github-actions-bindings/*"
+            }
+          ]
         }
       ]
     },
@@ -489,6 +514,12 @@
               "methods": [
                 "GET"
               ],
+              "path": "/api/user/oauth-app-models"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
               "path": "/api/user/key-tags"
             }
           ]
@@ -509,6 +540,12 @@
                 "PUT"
               ],
               "path": "/api/user/api-keys/*"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/user/oauth-app-models"
             },
             {
               "methods": [
@@ -1816,6 +1853,12 @@
                 "PUT"
               ],
               "path": "/api/admin/dingtalk-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/github-actions-bindings"
             }
           ]
         },
@@ -1950,6 +1993,12 @@
                 "GET"
               ],
               "path": "/api/admin/dingtalk-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/github-actions-bindings"
             }
           ]
         },

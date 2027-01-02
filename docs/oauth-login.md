@@ -441,6 +441,7 @@
 | POST | `/oauth/register` | RFC 7591 动态客户端注册（支持 `none` / `client_secret_basic` / `client_secret_post`） |
 | POST | `/oauth/github-actions` | GitHub Actions OIDC JWT 换取 10 分钟 `crh_...`（见 [github-actions-oidc.md](./github-actions-oidc.md)） |
 | POST | `/api/user/connectors/enroll` | OAuth 应用自助注册本机连接器（需 `connector:manage`），返回一次性 `crc_` 令牌 |
+| GET/PUT | `/api/user/oauth-app-models` | 读取/更新 OAuth 应用的模型绑定（应用令牌需 `keys:manage` 且仅限自身 `client_id`） |
 | GET | `/api/user/connectors` | 列出本人连接器及在线状态（需 `connector:manage`） |
 | DELETE | `/api/user/connectors/:id` | 撤销本人连接器（需 `connector:manage`） |
 | GET | `/.well-known/oauth-authorization-server` | RFC 8414 授权服务器元数据 |
@@ -484,14 +485,23 @@
 5. 用户批准后，设备可一次性兑换令牌：
    - 账户级授权（`authorization_id != null`）：签发 15 分钟 `access_token` + 30 天 `refresh_token`；
    - 无 `authorization_id` 的旧设备码路径：签发 24 小时 `access_token`（无 refresh token）。
-6. 设备授权页不提供 API Key 选择，批准时也不绑定 Key（`oauth_device_codes.api_key_id` 写入 `NULL`，请求体残留的 `api_key_id` 会被忽略）。由此签发的 access / refresh token 在响应和 `oauth_tokens` 中的 `api_key_id` 均为 `null`（refresh 轮换后仍为 `null`）；模型列表与调用按账户级 Team 模型授权和请求中的 `model` 执行，用量以 `oauth_authorization_id` / `oauth_client_id` 归因。历史已绑定 `api_key_id` 的 token 保持原有兼容行为。
+6. 账户级设备授权（`authorization_id != null`）**不再要求选择绑定 Key**（`api_key_id` 保持 `NULL`）；只有 GitHub Actions 专用客户端（`blora-github-actions`）仍在授权页选择计费用的本人 Key。普通客户端即使在旧缓存页面里残留 `api_key_id`，也只有本人已启用的 Key 会被兼容绑定，他人或不存在的 Key 会被拒绝。账户级授权签发的 access / refresh token 在响应和 `oauth_tokens` 中的 `api_key_id` 均为 `null`（refresh 轮换后仍为 `null`）；模型列表与调用按应用的模型绑定队列与请求中的 `model` 执行，用量以 `oauth_authorization_id` / `oauth_client_id` 归因。历史已绑定 `api_key_id` 的 token 保持原有兼容行为。
 
-#### 6.4.1 连接器自助注册（Blora Agent）
+#### 6.4.1 OAuth 应用模型绑定
+
+账户级 OAuth 令牌在网关路由时不再依赖某一把 API Key 的模型队列，而是使用按应用保存的模型设置：
+
+- 表 `oauth_app_model_settings` 按 `(user_id, client_id)` 或 `authorization_id` 保存有序队列 `model_ids`（最多 10 个）与 `harness_models`（Harness 专属绑定）。
+- 管理端点 `GET / PUT /api/user/oauth-app-models`：OAuth 应用令牌需 `keys:manage` scope，且只能读写自身 `client_id` 的绑定；控制台浏览器会话可管理指定 `client_id` 的绑定。
+- 网关对账户级 OAuth 令牌加载应用模型设置并按其校验 Team 可用性：请求 `model` 为 `"auto"` 或空时按 `model_ids` 有序回退；显式传入已在绑定队列中的模型 ID 时将其置顶、其余作为回退；已配置的 Harness 专属绑定优先于默认队列。
+- `GET /v1/models` 对账户级 OAuth 令牌返回该应用绑定队列中的模型。
+
+#### 6.4.2 连接器自助注册（Blora Agent）
 
 `blora-agent` 内置客户端通过一次设备授权同时获得模型网关与远程连接能力：
 
 1. 设备码申请 scope 为 `gateway:invoke console:read keys:manage connector:manage shortcuts:manage`；
-2. 用户在设备授权页确认客户端与 scope 并完成 Passkey/TOTP step-up（无需选择 API Key）；
+2. 用户在设备授权页确认（无需选择 API Key），并在同一页面完成 Passkey/TOTP step-up；
 3. 设备用 `crh_...` 调用 `POST /api/user/connectors/enroll`（要求 `req.authActor.type === 'oauth_app'` 且含 `connector:manage`），body `{ name, platform, version, previousConnectorId? }`；
 4. 响应 `{ connectorId, token, wsUrl, replacedConnectorId }`，获得一次性 `crc_` 连接器令牌；
 5. 传入 `previousConnectorId` 时自动撤销并断开旧连接器；撤销 OAuth 授权（`app:<id>`）会连带撤销该授权下的连接器并断开在线连接。

@@ -30,6 +30,7 @@
     prompts: '提示词',
     sessions: '会话',
     bloraAgent: 'Blora Agent',
+    bloraGroups: '群聊',
     suites: '套件',
     policyCenter: '安全与策略',
     settings: '用户设置',
@@ -109,6 +110,7 @@
             item('prompts', 'text-quote-20-regular', '提示词', { attrs: 'id="promptsNav" style="display: none;"' }),
             item('sessions', 'chat-20-regular', '会话'),
             item('bloraAgent', 'sparkle-20-regular', 'Blora Agent', { rawLabel: 'Blora Agent' }),
+            item('bloraGroups', 'people-team-20-regular', '群聊'),
             item('suites', 'cube-20-regular', '套件')
           ]
         },

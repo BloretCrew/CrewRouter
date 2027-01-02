@@ -66,16 +66,33 @@ test('请求名映射：binding_source=request_model_binding 并记录请求模�
   assert.equal(out.routing.request_model_name, 'gpt-x');
 });
 
-test('账户级 OAuth：按请求模型路由并记录 oauth_authorization_id', () => {
+test('账户级 OAuth：按应用绑定模型队列路由并记录 oauth_authorization_id', () => {
   const resolve = loadQueueResolver();
   const out = resolve(
     { oauthAuthorizationId: 29, keyId: 180, modelQueue: ['bound-model'] },
     { body: { model: 'auto' } }
   );
-  assert.deepEqual([...out.queue], ['auto']);
-  assert.equal(out.routing.binding_source, 'oauth_request_model');
-  assert.equal(out.routing.bound_model, 'auto');
+  assert.deepEqual([...out.queue], ['bound-model']);
+  assert.equal(out.oauthAppQueue, true);
+  assert.equal(out.routing.binding_source, 'oauth_app_queue');
+  assert.equal(out.routing.bound_model, 'bound-model');
   assert.equal(out.routing.oauth_authorization_id, 29);
+
+  const explicit = resolve(
+    { oauthAuthorizationId: 29, keyId: 180, modelQueue: ['bound-model', 'other-model'] },
+    { body: { model: 'other-model' } }
+  );
+  assert.deepEqual([...explicit.queue], ['other-model', 'bound-model']);
+  assert.equal(explicit.routing.binding_source, 'oauth_app_queue');
+  assert.equal(explicit.routing.bound_model, 'other-model');
+
+  const harnessOut = resolve(
+    { oauthAuthorizationId: 29, keyId: 180, modelQueue: ['bound-model'], harnessModels: { deepseek_harness: 'harness-model' } },
+    { body: { model: 'whatever' }, __source: 'deepseek_harness' }
+  );
+  assert.deepEqual([...harnessOut.queue], ['harness-model']);
+  assert.equal(harnessOut.routing.binding_source, 'harness_override');
+  assert.equal(harnessOut.routing.oauth_authorization_id, 29);
 });
 
 test('策略覆盖与内部覆盖也带有 binding_source', () => {

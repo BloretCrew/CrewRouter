@@ -32,6 +32,10 @@ function loadOAuthRoute(state) {
     if (/SELECT id, name FROM api_keys/.test(sql)) {
       return Promise.resolve({ rows: state.keys || [], rowCount: (state.keys || []).length });
     }
+    if (/SELECT id FROM api_keys WHERE id = \$1/.test(sql)) {
+      const found = (state.keys || []).find(key => String(key.id) === String(params[0]));
+      return Promise.resolve({ rows: found ? [{ id: found.id }] : [], rowCount: found ? 1 : 0 });
+    }
     if (/INSERT INTO oauth_authorizations/.test(sql)) {
       return Promise.resolve({ rows: [{ id: 77 }], rowCount: 1 });
     }
@@ -167,7 +171,12 @@ async function callRoute(routes, method, routePath, { query = {}, body = {}, ses
   assert.match(page.body, /value="deny"/);
   assert.equal((page.body.match(/id="auth-title"/g) || []).length, 1);
 
-  // 2. 无启用 API Key 时不渲染 Key 选择
+  // 2. 账户有 Key 的普通 OAuth 客户端也不再渲染 Key 选择；GitHub Actions 客户端仍需要选择计费 Key
+  state.devices[code].client_id = 'blora-github-actions';
+  state.devices[code].scope = 'gateway:invoke github_actions:manage';
+  const ghPage = await callRoute(routes, 'GET', '/oauth/device', { query: { user_code: code } });
+  assert.match(ghPage.body, /name="api_key_id"/);
+  state.devices[code].client_id = 'crewrouter-cli';
   state.keys = [];
   const noKeyPage = await callRoute(routes, 'GET', '/oauth/device', { query: { user_code: code } });
   assert.doesNotMatch(noKeyPage.body, /name="api_key_id"/);
@@ -195,7 +204,8 @@ async function callRoute(routes, method, routePath, { query = {}, body = {}, ses
   assert.match(approved.body, /href="\/console"/);
   assert.equal((approved.body.match(/id="auth-title"/g) || []).length, 1);
 
-  // 7. 批准授权：有启用 Key 时不传 api_key_id 也批准成功，且写入 NULL；残留/他人 Key 参数被忽略
+  // 7. 批准授权：有启用 Key 时不传 api_key_id 也批准成功，且写入 NULL；他人或不存在的 Key 参数被拒绝，
+  //    旧缓存页面显式携带本人有效 Key 时沿用兼容绑定。
   state.devices[code].status = 'pending';
   state.devices[code].scope = 'gateway:invoke';
   state.user.testMethods = [];
@@ -216,12 +226,21 @@ async function callRoute(routes, method, routePath, { query = {}, body = {}, ses
   assert.equal(state.devices[code].status, 'approved');
 
   state.devices[code].status = 'pending';
-  const ignoredForeignKey = await callRoute(routes, 'POST', '/oauth/device/authorize', {
+  state.keys = [{ id: 102, name: 'Detrital Server Grok Build' }];
+  const foreignKeyApproval = await callRoute(routes, 'POST', '/oauth/device/authorize', {
     body: { user_code: code, decision: 'approve', api_key_id: '999', _csrf: 'test-csrf-token' },
   });
-  assert.equal(ignoredForeignKey.statusCode, 200);
-  assert.equal(state.lastDeviceUpdate.params[5], null);
+  assert.equal(foreignKeyApproval.statusCode, 400);
   assert.equal(state.devices[code].api_key_id, null);
+  assert.equal(state.devices[code].status, 'pending');
+
+  const ownKeyApproval = await callRoute(routes, 'POST', '/oauth/device/authorize', {
+    body: { user_code: code, decision: 'approve', api_key_id: '102', _csrf: 'test-csrf-token' },
+  });
+  assert.equal(ownKeyApproval.statusCode, 200);
+  assert.equal(state.devices[code].api_key_id, 102);
+  assert.equal(state.devices[code].status, 'approved');
+  state.devices[code].api_key_id = null;
 
   const invalidApprove = await callRoute(routes, 'POST', '/oauth/device/authorize', {
     body: { user_code: 'ABCD-2345', decision: 'approve', _csrf: 'test-csrf-token' },

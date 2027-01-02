@@ -7,6 +7,7 @@ const config = require('../config-loader');
 const Logger = require('../logger');
 const githubOidc = require('../utils/github-oidc');
 const oidcConfigStore = require('../utils/github-actions-oidc-config');
+const bindingsStore = require('../utils/github-actions-bindings');
 const { ensureOAuthTables } = require('./oauth');
 
 const router = express.Router();
@@ -107,7 +108,98 @@ const KEY_ELIGIBILITY_SQL = `
    ))
    AND (u.suspended_at IS NULL OR (u.suspended_until IS NOT NULL AND u.suspended_until <= now()))`;
 
+async function consumeAssertion(jti, exp) {
+  await ensureReplayTable();
+  const result = await pool.query(
+    `INSERT INTO github_actions_oidc_assertions (jti_hash, expires_at)
+     VALUES ($1, to_timestamp($2)) ON CONFLICT (jti_hash) DO NOTHING RETURNING jti_hash`,
+    [sha256Hex(jti), Math.min(exp, Math.floor(Date.now() / 1000) + ASSERTION_TTL_SEC)]
+  );
+  return result.rowCount > 0;
+}
+
+async function issueGatewayToken({ userId, apiKeyId }) {
+  const accessToken = `crh_${crypto.randomBytes(32).toString('base64url')}`;
+  await pool.query(
+    `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at)
+     VALUES ($1, $2, $3, $4, $5, 'access', now() + ($6 || ' seconds')::interval)`,
+    [sha256Hex(accessToken), userId, apiKeyId, CLIENT_ID, SCOPE, String(ACCESS_TOKEN_TTL_SEC)]
+  );
+  return accessToken;
+}
+
+function sendToken(res, accessToken) {
+  return res.set('Cache-Control', 'no-store').json({
+    access_token: accessToken,
+    token_type: 'Bearer',
+    expires_in: ACCESS_TOKEN_TTL_SEC,
+    scope: SCOPE,
+  });
+}
+
+// 按用户绑定模式：管理员开关打开时优先于单 Key 绑定与全局策略。
+async function handleBindingMode(req, res, policy) {
+  const audience = bindingsStore.resolveAudience(config, req);
+  if (!audience) return res.status(503).json({ error: 'temporarily_unavailable' });
+  const assertion = req.body?.assertion;
+  if (typeof assertion !== 'string' || assertion.length > JWT_MAX) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+  const ipLimit = Math.max(IP_EXCHANGE_RATE_LIMIT, EXCHANGE_RATE_LIMIT * 4);
+  if (!allowExchange(`ip:${String(req.ip || req.socket?.remoteAddress || 'unknown')}`, ipLimit)) {
+    return res.status(429).json({ error: 'slow_down' });
+  }
+  try {
+    const verified = await githubOidc.verifyGitHubActionsToken(assertion, { audience, bindingMode: true });
+    if (verified.error) {
+      Logger.warn(`[GitHub OIDC] binding-mode assertion rejected: ${verified.error}`);
+      return res.status(401).json({ error: 'invalid_grant' });
+    }
+    const claimCheck = bindingsStore.verifyBindingClaims(verified.claims, policy);
+    if (!claimCheck.ok) {
+      Logger.warn(`[GitHub OIDC] binding-mode claims rejected: ${claimCheck.error}`);
+      return res.status(401).json({ error: 'invalid_grant' });
+    }
+    const { repository } = claimCheck;
+    if (!allowExchange(`repo:${repository.toLowerCase()}`, EXCHANGE_RATE_LIMIT)) {
+      res.set('Retry-After', '60');
+      return res.status(429).json({ error: 'slow_down' });
+    }
+    await ensureOAuthTables();
+    if (!(await consumeAssertion(verified.claims.jti, verified.claims.exp))) {
+      return res.status(401).json({ error: 'invalid_grant' });
+    }
+    const resolved = await bindingsStore.resolveBindingForClaims(pool, verified.claims);
+    if (resolved.error) {
+      // 不区分“没绑定仓库”和“绑定的 Key 不可用”，避免向外部探测绑定关系。
+      Logger.info(`[GitHub OIDC] 无可用绑定 (${repository}, actor=${claimCheck.actorId}): ${resolved.error}`);
+      return res.status(403).json({
+        error: 'github_actions_binding_required',
+        error_description: '当前评论者未绑定该仓库的模型额度。请在 CrewRouter 控制台「安全设置 → GitHub Actions 模型绑定」绑定此仓库，或使用 blora github setup 完成 OAuth 绑定。',
+      });
+    }
+    const accessToken = await issueGatewayToken({
+      userId: resolved.binding.userId,
+      apiKeyId: resolved.binding.apiKeyId,
+    });
+    return sendToken(res, accessToken);
+  } catch (error) {
+    Logger.error('[GitHub OIDC] binding-mode exchange failed:', error.message);
+    return res.status(503).json({ error: 'temporarily_unavailable' });
+  }
+}
+
 router.post('/oauth/github-actions', async (req, res) => {
+  let bindingPolicy = null;
+  try {
+    bindingPolicy = await bindingsStore.getAdminPolicy(pool);
+  } catch (error) {
+    Logger.error('[GitHub OIDC] 读取绑定开关失败:', error.message);
+    return res.status(503).json({ error: 'temporarily_unavailable' });
+  }
+  if (bindingPolicy?.enabled === true) {
+    return handleBindingMode(req, res, bindingPolicy);
+  }
   const trust = await oidcConfigStore.getEffectiveTrustPolicy();
   const audience = resolveAudience(config.app?.publicOrigin, trust);
   if (!audience) return res.status(404).json({ error: 'not_found' });
@@ -141,13 +233,9 @@ router.post('/oauth/github-actions', async (req, res) => {
       return res.status(429).json({ error: 'slow_down' });
     }
     await ensureOAuthTables();
-    await ensureReplayTable();
-    const assertionUse = await pool.query(
-      `INSERT INTO github_actions_oidc_assertions (jti_hash, expires_at)
-       VALUES ($1, to_timestamp($2)) ON CONFLICT (jti_hash) DO NOTHING RETURNING jti_hash`,
-      [sha256Hex(verified.claims.jti), Math.min(verified.claims.exp, Math.floor(Date.now() / 1000) + ASSERTION_TTL_SEC)]
-    );
-    if (!assertionUse.rowCount) return res.status(401).json({ error: 'invalid_grant' });
+    if (!(await consumeAssertion(verified.claims.jti, verified.claims.exp))) {
+      return res.status(401).json({ error: 'invalid_grant' });
+    }
 
     // 优先匹配用户开启 GitHub OIDC 的具体 API Key：精确仓库白名单优先于留空不限仓库的 Key
     const boundKeyResult = await pool.query(
